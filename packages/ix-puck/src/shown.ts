@@ -17,8 +17,10 @@ export function createFeed(): Feed {
 }
 
 export interface Shown { run: RunId; puck: PuckId; part: Id; page: string; things: Thing[]; colour: ReturnType<typeof pageColour>; faces: Faces; side: Side; style: string; /** No room beside the other puck: only its thin line is drawn. */ waits: boolean }
-/** Of the values of a node only what may change its size or its look; numbers move all the time, and `paint` shows them. It shows the chosen item too: a card turned by the puck must not draw the whole page again. */
-const shapeOf = (v: Record<string, Value>) => Object.entries(v).flatMap(([k, x]) => (typeof x === 'number' || k === 'Chosen' ? [] : [k, x]));
+/** Numbers that say how a dial is read: they change how wide its number is. */
+const READS = new Set(['Lowest', 'Highest']);
+/** Of the values of a node only what may change its size or its look; the other numbers move all the time, and `paint` shows them. It shows the chosen item too: a card turned by the puck must not draw the whole page again. */
+const shapeOf = (v: Record<string, Value>) => Object.entries(v).flatMap(([k, x]) => ((typeof x === 'number' && !READS.has(k)) || k === 'Chosen' ? [] : [k, x]));
 /** A puck is carried when it leaves its place by more than this, and lies again after so long without that. */
 const MOVES_MM = 3, MOVES_DEGREES = 4, RESTS_MS = 200;
 const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);

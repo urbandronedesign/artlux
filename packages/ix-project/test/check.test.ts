@@ -85,7 +85,7 @@ test('two puck UIs: which puck has which, by the rule of the logic, and no word 
   says(first(2, second({ puck: 2 })), 'error', /both the page of puck 2/); says(second(), 'error', /both the page of every puck: choose/);
   says(p => { first(1, second({ puck: 2 }))(p); put(p, 'p3', 'puck:menu'); }, 'warning', /never seen/, { node: 'p3' });
 });
-test('a puck UI without a wire to the Table is told; through a Switch it has one', () => {
+test('a puck UI without a wire to the Table is told; through a Route it has one', () => {
   const lone = (more = {}) => (p: any) => { p.root.nodes.puck.puck = 1; put(p, 'p2', 'puck:menu', { puck: 2, ...more }); };
   says(lone(), 'warning', /no wire to "Puck UI" of the Table/, { node: 'p2' }); quiet(p => { lone()(p); delete p.root.nodes.table; p.root.wires = p.root.wires.filter((x: any) => x.to[0] !== 'table'); }, /no wire to/);
   says(p => { lone()(p); w(p, 'p2', 'Puck UI', 'switch', 'In'); }, 'warning', /no wire to "Puck UI"/, { node: 'p2' });

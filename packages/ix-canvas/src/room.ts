@@ -125,7 +125,11 @@ export function bandOf(line: ReadLine, wide: number): Band {
 export type ScreenPlace = { open: boolean; as: 'window'; x?: number; y?: number; width?: number; height?: number } | { open: boolean; as: 'full'; display: string };
 /** What the page *Mapping* tells its editor. */
 export interface MappingPlace { /** Every screen of the room, in their order. */ screens: { id: Id; name: string; /** How many slices and other pictures. */ parts?: number }[]; choose(output: Id): void; /** Only to look at, as while a proposal is shown or tried: this project then, and nothing can be changed. */ proposed?: Project; /** The rest about this screen: where its window is, its size. Absent: it stands elsewhere. */ details?: ReactNode; /** Below the screens: the mappings that are kept by name. */ saved?: ReactNode }
+export interface SoundNow { /** The sound outputs of this PC, by name. */ devices: readonly string[]; /** '': the one that the system uses. */ name: string; volume: number; mute: boolean; /** Ms all sounds come later, or the films earlier (below 0). */ delay: number; /** Blackout is on: nobody hears anything now. */ dark: boolean; /** In words: the chosen one is not there, or there is none. */ says: string | null }
+/** The sound of this PC (`src/sound.tsx`). `now` gives the same object until `on` calls. */
+export interface SoundSide { now(): SoundNow; on(f: () => void): () => void; set(part: Partial<Pick<SoundNow, 'name' | 'volume' | 'mute' | 'delay'>>): void; /** Two short tones. */ test(): void }
 export interface OutputsSide {
+  /** Absent: no such button. */ sound?: SoundSide;
   /** In the help: only its pictures. Nothing can be opened, sent or made dark. */ still?: true;
   /** The monitors of this PC. `table`: it is the table's, and is not offered. `app`: the window of the app is on it. */
   displays: { id: string; name: string; width: number; height: number; table?: boolean; app?: boolean }[];

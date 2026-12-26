@@ -1,4 +1,4 @@
-// Draws the pictures and films of the help patches: node packages/ix-help/test/make-assets.ts   [names]   (needs ffmpeg; it writes over the files in assets/. Eight minutes for all)
+// Draws the pictures and films of the help patches: node packages/ix-help/test/make-assets.ts   [names]   (needs ffmpeg; make-sound.ts gives count.mp4 its bells afterwards; it writes over the files in assets/. Eight minutes for all)
 // All of it is computed here, so nothing in the help belongs to anybody else, and each film ends where it began.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

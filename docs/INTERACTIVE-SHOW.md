@@ -19,10 +19,10 @@ You can carry the folder to another PC: everything is in it. How each screen sta
 - **A show plays what is saved.** With something unsaved the app asks before. If you do not save, your work waits until you stop the show. When a phone or an hour starts the show nobody is asked, and your work waits too.
 - **You cannot edit meanwhile.** *Stop the show* gives your project back, with its Undo and the places of its outputs. A question that was open when the show started is closed, and nothing is done.
 - **Next, Back, Pause.** *Pause* keeps the project that plays now.
-- **Blackout** makes the screens and the lamps black. The table stays on.
+- **Blackout** makes the screens and the lamps black, and all sound silent. The table stays on. The piece goes on, so the sound comes back in the middle, not at its beginning.
 - After *Stop the show* nothing goes to the lamps until you press *Send to the room* again.
 
-Between two projects the room is black for a moment. The next one gets ready before that, while the old one still plays.
+Between two projects the room is black and silent for a moment. The next one gets ready before that, while the old one still plays.
 Each project begins as new: nothing of the visitors before is left in it.
 
 A project that cannot be opened is skipped. What plays goes on, and the reason stands in the list.

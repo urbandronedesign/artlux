@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "id": "five-patterns",
+  "name": "Five patterns",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [864, 384]
+      },
+      "fine": {
+        "name": "Fine",
+        "use": "artlux/divide@1",
+        "at": [232, 144],
+        "in": {
+          "A": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 432],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [1096, 456]
+      },
+      "p1": {
+        "use": "block:pattern-clouds",
+        "at": [608, 0]
+      },
+      "p2": {
+        "use": "block:pattern-cells",
+        "at": [608, 216]
+      },
+      "p3": {
+        "use": "block:pattern-water",
+        "at": [608, 432]
+      },
+      "p4": {
+        "use": "block:pattern-flow",
+        "at": [608, 648]
+      },
+      "p5": {
+        "use": "block:pattern-stripes",
+        "at": [608, 864]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["fine", "Result"], "to": ["p1", "Fine"] },
+      { "from": ["fine", "Result"], "to": ["p2", "Fine"] },
+      { "from": ["fine", "Result"], "to": ["p3", "Fine"] },
+      { "from": ["fine", "Result"], "to": ["p4", "Fine"] },
+      { "from": ["fine", "Result"], "to": ["p5", "Fine"] },
+      { "from": ["in", "Chosen"], "to": ["p1", "Chosen"] },
+      { "from": ["in", "Chosen"], "to": ["p2", "Chosen"] },
+      { "from": ["in", "Chosen"], "to": ["p3", "Chosen"] },
+      { "from": ["in", "Chosen"], "to": ["p4", "Chosen"] },
+      { "from": ["in", "Chosen"], "to": ["p5", "Chosen"] },
+      { "from": ["in", "Colour"], "to": ["p1", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["p2", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["p3", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["p4", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["p5", "Colour"] },
+      { "from": ["in", "Colour 2"], "to": ["p1", "Colour 2"] },
+      { "from": ["in", "Colour 2"], "to": ["p2", "Colour 2"] },
+      { "from": ["in", "Colour 2"], "to": ["p3", "Colour 2"] },
+      { "from": ["in", "Colour 2"], "to": ["p4", "Colour 2"] },
+      { "from": ["in", "Colour 2"], "to": ["p5", "Colour 2"] },
+      { "from": ["in", "Size"], "to": ["fine", "B"] },
+      { "from": ["in", "Time"], "to": ["p1", "Time"] },
+      { "from": ["in", "Time"], "to": ["p2", "Time"] },
+      { "from": ["in", "Time"], "to": ["p3", "Time"] },
+      { "from": ["in", "Time"], "to": ["p4", "Time"] },
+      { "from": ["in", "Time"], "to": ["p5", "Time"] },
+      { "from": ["p1", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["p2", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["p3", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["p4", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["p5", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Time", "kind": "number", "value": 0, "about": "The time that moves it.", "max": 100000, "min": -100000 },
+    { "name": "Size", "kind": "number", "value": 1, "about": "How large it is: 2 is twice as large.", "max": 10, "min": 0.1 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The bright colour. The light on water is always white."
+    },
+    {
+      "name": "Colour 2",
+      "kind": "colour",
+      "value": {
+        "b": 0.30980392156862746,
+        "g": 0.19607843137254902,
+        "r": 0.0784313725490196
+      },
+      "about": "The deep colour."
+    },
+    { "name": "Chosen", "kind": "number", "value": 1, "about": "The number that is chosen.", "max": 20, "min": 1 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

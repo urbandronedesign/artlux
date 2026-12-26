@@ -9,7 +9,7 @@ import { shaders } from '../src/shaders/index.ts';
 import { split, turning } from '../src/shaders/pass.ts';
 
 const main = (body: string, top = '') => `${top}\nvoid main() {\n${body}\n}`;
-test('each node of the shelf Shader has its maker, and ShaderMaterial', () => assert.deepEqual(shaders.makers.map(m => m.use).sort(), [...Object.entries(DRAW).filter(([, d]) => d.category === 'Shader').map(([u]) => u), 'artlux/shader-material@1'].sort()));
+test('each node of the shelf Shader has its maker, and ShaderMaterial', () => assert.deepEqual(shaders.makers.map(m => m.use).sort(), [...Object.entries(DRAW).filter(([, d]) => d.category === 'Shader' || d.category === 'Video').map(([u]) => u), 'artlux/shader-material@1'].sort()));
 test('starters and examples: no fault, their uniforms are the pins, each number starts inside its limits', () => {
   for (const [kind, code] of [['shader', SHADER_STARTERS.shader], ['material', SHADER_STARTERS.material], ...SHADER_EXAMPLES.map(e => [e.for, e.code])] as ['shader' | 'material', string][]) {
     const b = build(code, kind), pins = shaderPins(code);

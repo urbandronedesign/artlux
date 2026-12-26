@@ -5,6 +5,7 @@ import type { Project } from '@artlux/ix-contracts';
 import { HELP, LESSONS } from '@artlux/ix-help';
 import { HELP_FILES } from '../preload/bridge.ts';
 import { contentSide, lengthsOf } from './content.ts';
+import { devices } from './av.ts';
 import { feeds } from './feeds.ts';
 import { filesOf, filesSide, urlOf, whyOf } from './files.ts';
 import { Glass } from './glass.tsx';
@@ -15,13 +16,13 @@ import { run } from './visit.ts';
 import type { Sink } from './visit.ts';
 
 /** To nobody: no screen, no strip, no window of the table. */
-const NOWHERE: Sink = { door: { on: () => () => {}, ready() {}, port(p) { p.close(); }, dead() {} }, who: 'help', room() {}, frame() {} }, LIT = { current: false };
+const NOWHERE: Sink = { door: { on: () => () => {}, ready() {}, port(p) { p.close(); }, dead() {} }, who: 'help', session: HELP_FILES, room() {}, frame() {} }, LIT = { current: false };
 const side = filesSide(HELP_FILES);
 
 /** `session`: whose files it plays with. Also for a block of the Library that is tried (library.ts). */
 export function playAlone(project: Project, session: number): HelpRun & Required<Pick<HelpRun, 'problems'>> & { outputs: Pick<OutputsSide, 'preview' | 'reads' | 'picture' | 'map'> } {
   const files = filesOf(session), url = urlOf(session), why = whyOf(session);
-  const live = createLive(), { running } = run(project, live, null, { table: null, printed: null }, NOWHERE, files), pictures = createPictures(url, why, running.studio.look);
+  const live = createLive(), { running } = run(project, live, null, { table: null, printed: null }, { ...NOWHERE, session }, files), pictures = createPictures(url, why, running.studio.look);
   const looks = createLooks(running, pictures), ears = new Set<() => void>(), heard = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
   let now = project;
   void lengthsOf(session).then(f => running.lengths(f)).catch(e => console.warn('[content]', e));
@@ -32,4 +33,4 @@ export function playAlone(project: Project, session: number): HelpRun & Required
 /** The ticks are of this PC, and `main` keeps them: what this window keeps itself goes when another project opens (forgetScenes). */
 let ticks: string[] = [];
 export const ticked = (done: string[]): void => { ticks = done; };
-export const help: HelpSide = { patches: HELP, lessons: LESSONS, play: p => playAlone(p, HELP_FILES), files: side, content: contentSide(HELP_FILES, side.thumbs), feeds, get done() { return ticks; }, onDone: l => { ticks = l; window.ix.lessons(l); } };
+export const help: HelpSide = { patches: HELP, lessons: LESSONS, play: p => playAlone(p, HELP_FILES), files: side, content: contentSide(HELP_FILES, side.thumbs), feeds, devices, get done() { return ticks; }, onDone: l => { ticks = l; window.ix.lessons(l); } };

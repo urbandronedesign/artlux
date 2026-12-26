@@ -345,7 +345,8 @@ test('three points are a puck only after keeping its shape for 120 ms, at any fr
   // But three fingers that stay, and only passed the shape, are fingers a moment later; so are their taps after that.
   const h = start(), hand = f.map((p, i) => ({ ...p, x: p.x + [-12, 12, 0][i]! }));
   h.rest(f, 60); h.rest(hand, 200); h.rest([], 100);
-  assert.deepEqual(h.said().sort(), ['down 100', 'down 101', 'down 102', 'up 100', 'up 101', 'up 102']);
+  assert.deepEqual(h.said().filter(s => !s.startsWith('move')).sort(), ['down 100', 'down 101', 'down 102', 'up 100', 'up 101', 'up 102']);
+  assert.deepEqual(h.log.flatMap(e => e.kind === 'finger' && e.phase === 'down' ? [[e.at.x, e.since]] : []), f.map(p => [p.x, 2 * HZ]), 'and told with the place and the time where they landed');
   // A foot that bounced before the others came is no tap either, if the puck then goes.
   const b = start(); b.send([{ ...f[0]!, id: 50 }]); b.send([]); b.rest(f, 100); b.rest([], 300);
   assert.deepEqual(b.said(), []);
@@ -380,12 +381,13 @@ test('a tap or a finger beside pucks is as quick as ever', () => {
   assert.ok(ms <= 60 + 2 * HZ, `${ms} ms`); assert.deepEqual(k.said().slice(from), ['down 1', 'down 2']);
 });
 
-test('a young puck whose points stop keeping their shape was a hand: gone at once, and its fingers go on as fingers', () => {
+test('a young puck whose points stop keeping their shape was a hand: gone at once, and its fingers do nothing until they lift', () => {
   const k = start(), f = feet(one, 500, 300), spread = f.map((p, i) => ({ ...p, x: p.x + [-12, 12, 0][i]! }));
   k.rest(f, 300);
   assert.deepEqual(k.send(spread).pucks, []);
   k.rest(spread, 300); k.rest([], 100);
-  assert.deepEqual(k.said(), ['placed 1', 'lifted 1', 'down 100', 'down 101', 'down 102', 'up 100', 'up 101', 'up 102']);
+  assert.deepEqual(k.said(), ['placed 1', 'lifted 1']);
+  k.rest([{ id: 100, x: 500, y: 300 }], 100); assert.deepEqual(k.said().slice(2), ['down 100'], 'and are fingers again after that');
   // Not when it is an id that jumps, nor when the puck is no longer young: then it is the table that errs.
   const a = start(); a.rest(f, 300); a.rest([f[0]!, f[1]!, { ...f[2]!, x: 900 }], 100);
   const b = start(); b.rest(f, 2500); b.rest(spread, 100);
@@ -624,7 +626,7 @@ test('random runs: down/up balance, no foot as a tap, at most 2 pucks, order of 
   for (let seed = 1; seed <= 60; seed++) {
     const rnd = random(seed), pick = <T>(l: T[]) => l[Math.floor(rnd() * l.length)]!;
     let state = freeze(startTable(s)), t = 0, next = 1;
-    const down = new Set<number>(), footIds = new Set<number>(), cancelled = new Set<number>();
+    const down = new Set<number>(), footIds = new Set<number>(), cancelled = new Set<number>(), told = new Map<number, { x: number; y: number }>(), far = new Set<number>();
     const fingers = new Map<number, { x: number; y: number }>();
     const onTable: ({ shape: PuckShape; x: number; y: number; angle: number; ids: number[]; hidden: number; whole: number; landed: number[] } | null)[] = [null, null];
     for (let step = 0; step < 300; step++) {
@@ -650,14 +652,15 @@ test('random runs: down/up balance, no foot as a tap, at most 2 pucks, order of 
       for (const e of r.events) {
         if (e.kind === 'placed') placements++;
         if (e.kind !== 'finger') continue;
-        if (e.phase === 'down') { assert.ok(!down.has(e.id), 'two downs'); down.add(e.id); }
+        if (e.phase === 'down') { assert.ok(!down.has(e.id), 'two downs'); down.add(e.id); told.set(e.id, e.at); }
+        if (e.phase === 'move' && Math.hypot(e.at.x - told.get(e.id)!.x, e.at.y - told.get(e.id)!.y) > 9) far.add(e.id);
         else assert.ok(down.has(e.id), `${e.phase} without down, seed ${seed}`);
         if (e.phase === 'cancel') { down.delete(e.id); cancelled.add(e.id); }
         if (e.phase === 'up') { down.delete(e.id); ups++; }
       }
       assert.ok(down.size <= 4);
-      // A foot may go down while its puck is still incomplete (one foot hidden on landing), and until the whole one has kept its shape for 120 ms; never after, unless its feet landed more than 1 s apart.
-      for (const p of onTable) if (p && p.hidden < 0 && t - p.whole >= 120 && Math.max(...p.landed) - Math.min(...p.landed) <= 1000) { checked++; for (const id of p.ids) assert.ok(!down.has(id), `foot ${id} is a finger, seed ${seed} step ${step}`); }
+      // A foot may go down while its puck is still incomplete (one foot hidden on landing), and until the whole one has kept its shape for 120 ms; never after, unless its feet landed more than 0.3 s apart, or one was told as a finger meanwhile and has gone 10 mm: who has begun keeps it.
+      for (const p of onTable) if (p && p.hidden < 0 && t - p.whole >= 120 && Math.max(...p.landed) - Math.min(...p.landed) <= 300 && !p.ids.some(id => far.has(id))) { checked++; for (const id of p.ids) assert.ok(!down.has(id), `foot ${id} is a finger, seed ${seed} step ${step}`); }
     }
     const end = stepTable(s, state, { t: t + 1, points: [] });
     for (const e of end.events) if (e.kind === 'finger' && (e.phase === 'up' || e.phase === 'cancel')) down.delete(e.id);

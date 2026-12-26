@@ -11,7 +11,7 @@ import { HELP, helpOf, LESSONS } from '../src/index.ts';
 import { THREE } from '../src/codes.ts';
 import { LESSON_DONE } from '../src/own.ts';
 import { PUCK_HANDS } from '../src/widgets.ts';
-import { FILMS, FILM_MS, inCode, KITE, KITE_PINS, MIDDLE, pictureRoom } from '../src/make.ts';
+import { FILMS, FILM_MS, hiddenSet, inCode, KITE, KITE_PINS, MIDDLE, pictureRoom } from '../src/make.ts';
 
 const HELPS = Object.values(HELP), ALL: HelpPatch[] = [...HELPS, ...LESSONS], root = new URL('../', import.meta.url), NOTE = 'artlux/note@1', EDGE = ['in', 'out', NOTE];
 const isOf = (key: string, use: string) => use === key || helpOf(use) === key;
@@ -21,12 +21,12 @@ const ideaOf = (h: HelpPatch): { path: string; graph: Graph } => graphs(h.projec
 test('every node of the library has its patch, and nothing else has one: a new node without help is stopped here', () => {
   const things = [...Object.keys(LIBRARY), 'automata', 'block', 'puck', 'channel'].sort();
   assert.deepEqual(things.filter(u => !HELP[u]), [], 'these have no help patch: write one in packages/ix-help/src');
-  assert.deepEqual(Object.keys(HELP).filter(k => !/^(own|screen):/.test(k)).sort(), things);
+  assert.deepEqual(Object.keys(HELP).filter(k => !/^(own|screen|how):/.test(k)).sort(), things);
   // What a person can choose on a shelf opens something, and so does what stands on a canvas.
   for (const u of [...SHELVES.flatMap(s => s.groups.flatMap(g => g.uses)), 'block:intro', 'puck:menu', 'automata']) assert.ok(HELP[helpOf(u)], u);
   assert.deepEqual(Object.keys(LIBRARY).filter(u => !SHELVES.some(s => s.groups.some(g => g.uses.includes(u)))), [], 'these stand on no shelf: nobody finds them');
   for (const [use, h] of Object.entries(HELP)) {
-    if (use.startsWith('own:')) assert.ok(isOf(h.use!, h.use === 'block' ? 'block' : THREE_CODE)); else if (use.startsWith('screen:')) assert.equal(h.use, 'artlux/screen@1'); else assert.equal(h.use, use);
+    if (use.startsWith('own:')) assert.ok(isOf(h.use!, h.use === 'block' ? 'block' : THREE_CODE)); else if (use.startsWith('screen:')) assert.equal(h.use, 'artlux/screen@1'); else if (use.startsWith('how:')) { assert.ok(things.includes(h.use!), use); assert.ok(h.words && h.words.split(', ').length >= 3, `${use}: nobody finds it without words`); } else assert.equal(h.use, use);
     if (use === 'channel') assert.ok(Object.keys(h.project.channels).length); else assert.ok(graphs(h.project).some(g => Object.values(g.graph.nodes).some(n => isOf(h.use!, n.use))), `${use}: its patch does not contain it`);
   }
 });
@@ -35,7 +35,7 @@ test('small, and few words', () => {
   const bad: string[] = [], ok = (is: unknown, what: string) => { if (!is) bad.push(what); };
   for (const h of ALL) {
     const { graph } = ideaOf(h), l = Object.values(graph.nodes), notes = graphs(h.project).flatMap(g => Object.values(g.graph.nodes)).filter(n => n.use === NOTE).map(n => String(n.set!.Text)), here = l.filter(n => n.use === NOTE).length, rest = l.filter(n => !EDGE.includes(n.use)).length;
-    ok(rest >= 3 && rest <= 8, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
+    ok(rest >= 3 && rest <= (/makes room/.test(h.title) ? 9 : 8) /* a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
     const said: [string, number][] = [[h.title, 40], [h.tryThis, 160], ...notes.map((n): [string, number] => [n, 140]), ...((h as Lesson).steps ?? []).map((s): [string, number] => [s, 120])];
     for (const [text, most] of said) { ok(text.trim() && text.length <= most, `${h.title}: ${text.length} letters, ${most} at most: ${text}`); ok(!/[—–;]/.test(text), `${h.title}: a sentence that is two: ${text}`); }
     // Many readers have English as their second or third language.
@@ -43,7 +43,7 @@ test('small, and few words', () => {
   }
   assert.deepEqual(bad, []);
   assert.equal(new Set(ALL.map(h => h.title)).size, ALL.length);
-  assert.equal(LESSONS.length, 15); assert.equal(new Set(LESSONS.map(l => l.id)).size, 15);
+  assert.equal(LESSONS.length, 18); assert.equal(new Set(LESSONS.map(l => l.id)).size, 18);
   LESSONS.forEach(l => { assert.ok(!/^\d/.test(l.title), 'its number is its place in the list'); assert.ok(l.steps.length >= 3 && l.steps.length <= 6, l.title); });
 });
 
@@ -149,9 +149,9 @@ function boxes(h: HelpPatch, path: string, g: Graph): (Box & { id: string })[] {
   return Object.entries(g.nodes).map(([id, n]) => {
     const at = { id, x: n.at[0], y: n.at[1] }, pins = pinsOfNode(h.project, path, id, libraryPins)!, wired = new Set(g.wires.filter(w => w.to[0] === id).map(w => w.to[1]));
     if (n.use === NOTE) return { ...at, ...noteBox(String(n.set!.Text), n.set!.Width as number) };
-    if (n.machine) return { ...at, w: Math.max(...Object.values(n.machine.states).map(s => s.at[0] + s.name.length * 8.2 + 62)) + 80, h: 176 };
+    if (n.machine) return { ...at, w: Math.max(...Object.values(n.machine.states).map(s => s.at[0] + s.name.length * 8.2 + 62)) + 80, h: 176 + Math.max(...Object.values(n.machine.states).map(s => s.at[1])) };
     // What a page thing looks like is not written on its node: only its file of settings knows, so its rows are not counted here (its own test asks the canvas).
-    const set = ON_PAGE.has(n.use) ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && !inCode(n.use, s.name) && (s.name !== 'Tracks' || n.set?.Tracks) && !(n.use === 'artlux/led-strip@1')).length;
+    const set = ON_PAGE.has(n.use) ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && !inCode(n.use, s.name) && !hiddenSet(n, s, wired) && (s.name !== 'Tracks' || n.set?.Tracks) && !(n.use === 'artlux/led-strip@1')).length;
     return { ...at, w: 168, h: 24 + pictureRoom(n) + 24 * (pins.in.filter(p => !p.optional || wired.has(p.name)).length + pins.out.filter(p => !p.optional).length + set + (n.use === 'in' || n.use === 'out' || n.use.startsWith('block:') ? 1 : 0)) };
   });
 }
@@ -162,7 +162,7 @@ test('from left to right, and nothing lies on anything', () => {
     const all = boxes(h, path, graph);
     all.forEach((a, i) => { for (const b of all.slice(i + 1)) assert.ok(a.x >= b.x + b.w + 8 || b.x >= a.x + a.w + 8 || a.y >= b.y + b.h + 8 || b.y >= a.y + a.h + 8, `${h.title}, ${path}: ${a.id} and ${b.id}`); });
     // What a node gives goes somewhere: a value that nobody takes would explain nothing.
-    for (const [id, n] of Object.entries(graph.nodes)) if (!n.machine && n.use !== 'in' && !Object.values(graph.nodes).some(a => Object.values(a.machine?.states ?? {}).some(s => s.play === id)) && !ON_PAGE.has(n.use) && !ends(h).includes(id) && pinsOfNode(h.project, path, id, libraryPins)!.out.length) assert.ok(graph.wires.some(w => w.from[0] === id), `${h.title}, ${path}: nobody takes what ${id} gives`);
+    for (const [id, n] of Object.entries(graph.nodes)) if (!n.machine && n.use !== 'in' && !Object.values(graph.nodes).some(a => Object.values(a.machine?.states ?? {}).some(s => s.play === id)) && !ON_PAGE.has(n.use) && !(/* It writes the channel. */ n.use === 'artlux/channel@1' && graph.wires.some(w => w.to[0] === id)) && !ends(h).includes(id) && pinsOfNode(h.project, path, id, libraryPins)!.out.length) assert.ok(graph.wires.some(w => w.from[0] === id), `${h.title}, ${path}: nobody takes what ${id} gives`);
     // One wire may go back: the event that comes home to the Layer, and the loop of a FrameDelay. Two would be a knot.
     const x = (id: string) => graph.nodes[id]!.at[0]; assert.ok(graph.wires.filter(w => x(w.to[0]) <= x(w.from[0])).length <= 2, `${h.title}, ${path}`);
   }
@@ -173,15 +173,17 @@ test('from left to right, and nothing lies on anything', () => {
 // ── it runs ──
 type Out = PlayOut;
 /** The hand of `tryThis`, for what does not move by itself. `tap`: a finger, short. `turn`: the puck. `lift`: the puck away and back. `press`: the first thing that can be touched. */
-const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'code'> = { 'own:touch': 'code', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
+const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part'> = { 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'hit-zone', 'audio-player', 'video-in', 'audio-in'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
   ...Object.fromEntries(['button', 'radial-menu', 'button-ring', 'toggle', 'carousel', 'dial', 'arc-slider', 'step-ring', 'xy-pad'].map(w => [`artlux/${w}@1`, 'press' as const])), ...Object.fromEntries(Object.entries(PUCK_HANDS).map(([use, id]) => [use, id === 'puck' ? 'turn' as const : 'press' as const])) };
 /** These only name something, or draw it: what they give never changes, so that is looked for where it is seen. */
-const NAMES = ['artlux/random-spread@1', 'artlux/film-info@1', 'artlux/video-file@1', 'artlux/image-file@1', 'artlux/ndi-receiver@1', 'artlux/spout-receiver@1', 'artlux/scene-file@1', NOTE];
+const NAMES = ['artlux/random-spread@1', 'artlux/film-info@1', 'artlux/video-file@1', 'artlux/image-file@1', 'artlux/ndi-receiver@1', 'artlux/spout-receiver@1', 'artlux/scene-file@1', /* Gives only an event. */ 'artlux/changed@1', NOTE];
 
+/** What the window of the app says of the sound, the camera and the microphone (renderer/av.ts). */
+const AV = (f: number) => ({ sounds: { 'assets/bell.wav': { ms: 1600, level: Array.from({ length: 80 }, (_, i) => 1 - i / 80) } }, cameras: { '': { is: 'running' as const, width: 640, height: 480 } }, mics: { '': { is: 'running' as const, level: f % 60 / 60, bass: f % 40 / 40, middle: 0.5, treble: f % 30 / 30 } } });
 const LONG = Object.fromEntries(Object.values(FILMS).map(f => [f, FILM_MS]));
 /** Ten seconds, with a hand between 4 and 6. Every image must be free of faults. Returns what each node gave, and what the room showed. */
 function run(h: HelpPatch, hand?: string) {
-  const puck = !['outputs', 'mapping'].includes(h.show); let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films: LONG }), angle = 0, touched = 0, told = nothingDrawn(); const last = ends(h).map(id => `0/${id}`);
+  const puck = !['outputs', 'mapping'].includes(h.show); let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films: LONG, av: AV(0) }), angle = 0, touched = 0, told = nothingDrawn(); const last = ends(h).map(id => `0/${id}`);
   const seen = new Map<string, Set<string>>(), note = (o: Out) => { for (const [k, v] of [...Object.entries(o.values).map(([k, v]) => [k.slice(k.indexOf('/') + 1), v] as const), ...Object.entries({ ...o.room.screens, ...o.room.strips, ...o.room.sampled, ...o.room.pieces, table: o.values }).map(([k, v]) => [`room ${k}`, v] as const), ['channels', o.visit.channels] as const, ['pucks', o.visit.pucks] as const, ['runs', o.visit.runs] as const]) { if (!seen.has(k)) seen.set(k, new Set()); const s = seen.get(k)!; if (s.size < 900) s.add(JSON.stringify(v)); }
     // What the page is told of each thing it draws, for the last picture and for the outputs.
     const d = drawn(o.values, { values: [...wantedByRoom(h.project, o.values), ...last.map(k => o.values[k]?.Picture)], keys: last }, told, o.visit.now); told = d.state; for (const x of d.all.values()) { const k = `drawn ${x.node}`, s = seen.get(k) ?? new Set(); seen.set(k, s); if (s.size < 900) s.add(JSON.stringify(x.in)); } };
@@ -189,8 +191,15 @@ function run(h: HelpPatch, hand?: string) {
     const s = f / 60, hands: Omit<Hand, 't'>[] = [], touch = puck ? testFeet(1, MIDDLE.x, MIDDLE.y, angle) : [];
     if (!hand || s < 4 || s >= 6) return { hands, touch };
     if (hand === 'turn') { angle += 120 / 120; return { hands, touch: testFeet(1, MIDDLE.x, MIDDLE.y, angle) }; }
-    if (hand === 'tap' && s < 4.2) touch.push({ id: 7, x: 300, y: 300 });
+    // Three taps.
+    if (hand === 'tap' && (s - 4) % 0.6 < 0.2 && s < 5.6) touch.push({ id: 7, x: 300, y: 300 });
+    // Two fingers that go apart.
+    if (hand === 'pinch') touch.push({ id: 7, x: 300 - (s - 4) * 40, y: 300 }, { id: 8, x: 380 + (s - 4) * 40, y: 300 });
+    // What the page says of a tap: name, which, place, size, and that it was a finger (ix-draw/test/three-d-real.cjs).
+    if (hand === 'part' && f === 240) hands.push({ kind: 'gave', run: 0, node: 'parts', values: { Answer: ['Roof', 0, 0, 700, 0, 300, 1] } } as never);
     if (hand === 'thing' && f === 240) hands.push({ kind: 'press', run: 0, node: 'touch', pin: 'Tapped' } as never);
+    // What the page says: here nobody draws, so nobody knows the hill (ix-draw/test/crowd-real.cjs).
+    if (hand === 'place' && f === 240) hands.push({ kind: 'gave', run: 0, node: 'places', values: { Places: [{ kind: 'transform', m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 40, 899, 0, 1] }], Count: 1 } } as never);
     // What its code says when a finger comes: here no code runs (tests/interactive/own-nodes.cjs).
     if (hand === 'code' && f === 240) hands.push({ kind: 'press', run: 0, node: 'stones', pin: 'Touched' } as never, { kind: 'gave', run: 0, node: 'stones', values: { Colour: { r: 1, g: 0, b: 0 } } } as never);
     if (hand === 'kite' && f === 240) { const k = Object.keys(out.values).find(k => k.endsWith('/layer'))!; hands.push({ kind: 'press', run: +k.split('/')[0]!, node: 'layer', pin: 'Tapped' } as never); }
@@ -205,7 +214,7 @@ function run(h: HelpPatch, hand?: string) {
   ok(out);
   // Its patch says what it would do. Here a show plays it, and brings the next project when it is asked.
   let show: ShowFacts | undefined = h.use === 'artlux/show@1' ? { name: 'One', row: 1, left: 60_000, playing: true, there: true, names: ['One', 'Two'] } : undefined, came = 0;
-  for (let f = 1; f <= 600; f++) { const t = f * 1000 / 60, { hands, touch } = from(f); if (show && out.show) { show = { ...show, name: 'Two', row: 2, there: false }; came = f + 30; } else if (show && f === came) show = { ...show, there: true }; ({ play, out } = playFrame(play, { t, clock: { ms: 43_200_000 + t, day: 1 }, films: LONG, ...(show && { show }), hands: hands.map(x => ({ ...x, t })) as Hand[], touch })); ok(out); note(out); }
+  for (let f = 1; f <= 600; f++) { const t = f * 1000 / 60, { hands, touch } = from(f); if (show && out.show) { show = { ...show, name: 'Two', row: 2, there: false }; came = f + 30; } else if (show && f === came) show = { ...show, there: true }; ({ play, out } = playFrame(play, { t, clock: { ms: 43_200_000 + t, day: 1 }, films: LONG, av: AV(f), ...(show && { show }), hands: hands.map(x => ({ ...x, t })) as Hand[], touch })); ok(out); note(out); }
   return { seen, moved: (k: string) => (seen.get(k)?.size ?? 0) > 1 };
 }
 test('ten seconds without a fault, and the node of the patch really does something: by itself, or by the hand that `tryThis` names', () => {
@@ -219,10 +228,10 @@ test('ten seconds without a fault, and the node of the patch really does somethi
     const its = h.use === 'channel' ? r.moved('channels') : NAMES.includes(h.use!) || ON_PAGE.has(h.use!) ? any : mine.some(id => r.moved(id) || r.moved(`room ${out(id)}`) || (r.seen.has(`drawn ${id}`) || /* A block that gives a drawing: its things move inside. */ h.use === 'block') && pictured);
     if (!its) still.push(key);
     // Nobody is told to use a hand where none is needed, and the other way round.
-    if (need) { const words = { tap: /\b[Tt]ap\b|finger/, turn: /[Tt]urn/, press: /[Pp]ress|[Ss]witch|[Tt]ap|[Pp]ull|[Tt]urn/, pull: /[Pp]ull/, kite: /[Tt]ap the kite/, thing: /^Tap/, code: /^Tap/ }[need]; assert.match(h.tryThis, words, h.title); }
+    if (need) { const words = { tap: /\b[Tt]ap\b|finger/, turn: /[Tt]urn/, press: /[Pp]ress|[Ss]witch|[Tt]ap|[Pp]ull|[Tt]urn/, pull: /[Pp]ull/, kite: /[Tt]ap the kite/, thing: /^Tap/, pinch: /two fingers/i, part: /^Tap/, place: /^Pull/, code: /^Tap/ }[need]; assert.match(h.tryThis, words, h.title); }
   }
   assert.deepEqual(still, [], 'these do nothing');
 });
 test('the lessons run too: with a finger on what can be touched, where there is a puck', () => {
-  for (const l of LESSONS) { const r = run(l, l.show === 'outputs' ? undefined : 'press'); assert.ok([...r.seen.keys()].some(k => k.startsWith('room ') && r.moved(k)), l.title); }
+  for (const l of LESSONS) { const r = run(l, l.show === 'outputs' ? undefined : Object.keys(l.project.pucks).length ? 'press' : 'turn'); assert.ok([...r.seen.keys()].some(k => k.startsWith('room ') && r.moved(k)), l.title); }
 });

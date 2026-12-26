@@ -15,6 +15,7 @@ export type { View } from './api.ts';
 export type { PuckSide } from './puck.tsx';
 export type { Mark, Place } from './model.ts';
 export { isShown, placeOn } from './room.ts';
-export type { OutputsSide, ScreenPlace } from './room.ts';
+export type { OutputsSide, ScreenPlace, SoundNow, SoundSide } from './room.ts';
+export type { DevicesSide } from './sound.tsx';
 export { ShowAlone, ShowComes } from './show-alone.tsx';
 export type { RemoteSide, ShowSide } from './show.ts';

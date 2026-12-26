@@ -1,18 +1,21 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
 import type { EvaluateFrame, FrameState, Input, NodeCtx, NodeOut, PinSpec, Problem, PuckId, Run, ShowWish, Value, Write } from '@artlux/ix-contracts';
-import { MAX_COPIES, pageNamed } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, MAX_COPIES, pageNamed } from '@artlux/ix-contracts';
+import { alike } from './alike.ts';
 import { allOf, BAD, convert, cut as first, fits, own, plain, takesList } from './convert.ts';
-import { feed, FEEDBACK, unsized } from './draw.ts';
+import { feed, FEEDBACK, TOUCH_PLACES, unsized } from './draw.ts';
 import { pass } from './fade.ts';
 import type { Shown } from './fade.ts';
 import { GIVEN } from './given.ts';
+import { chosenOf, MODEL_PARTS } from './parts.ts';
 import { cmp, prepare } from './graphs.ts';
 import type { GraphIx, NodeIx, Source } from './graphs.ts';
 import { STEADY } from './library.ts';
+import { channelNow } from './small.ts';
 import { inside, settings, sideOf } from './size.ts';
 import type { Place } from './size.ts';
 
-const BUTTON = 'artlux/button@1';
+const BUTTON = 'artlux/button@1', DIAL = 'artlux/dial@1';
 
 export const startFrame = (): FrameState => ({ t: 0, memory: {}, last: {}, draws: {} });
 
@@ -36,19 +39,11 @@ const had = new WeakMap<Values, { use: string; in: Values; set: Values; quiet: b
 export const inputsOf = (values: Values): Values | undefined => had.get(values)?.in;
 /** Lists that several wires made, by the wires and the run. */
 const joins = new WeakMap<Source[], Map<number, { parts: Value[]; all: Value }>>();
-/** Equal, looked at quickly. An edit makes all settings of its graph anew, and a list is often made again with the same in it: what did not change must not look changed. */
-function alike(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.length <= MAX_COPIES && a.every((v, i) => alike(v, b[i]));
-  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) || Array.isArray(b)) return false;
-  const x = a as Record<string, unknown>, y = b as Record<string, unknown>, k = Object.keys(x);
-  return k.length === Object.keys(y).length && k.every(n => { const p = x[n], q = y[n]; return p === q || (Array.isArray(p) && Array.isArray(q) ? p.length <= 16 && p.length === q.length && p.every((v, i) => alike(v, q[i])) : alike(p, q)); });
-}
-
-/** The same visit, run, node and count always give the same number, whoever asks and in whatever order. */
-function chance(visit: number, run: number, node: string, count: number): number {
+/** The same start, visit, run, node and count always give the same number, whoever asks and in whatever order. */
+function chance(start: number | undefined, visit: number, run: number, node: string, count: number): number {
   let h = 0x811c9dc5;
   const mix = (x: number) => { h = Math.imul(h ^ x, 0x01000193); h ^= h >>> 15; };
+  if (start !== undefined) { mix(start); mix(-2); }
   mix(visit); mix(run); for (let i = 0; i < node.length; i++) mix(node.charCodeAt(i)); mix(-1); mix(count);
   h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35);
   return ((h ^ h >>> 16) >>> 0) / 0x100000000;
@@ -63,8 +58,9 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   let troubled = false;
   const wrong = (l: Live, n: NodeIx, text: string, level: Problem['level'] = 'error') => { troubled = true; say({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id }); };
 
+  const glass = Object.values(project.room?.outputs ?? {}).find(o => o.kind === 'table'), table = glass?.kind === 'table' && glass.widthMm > 0 && glass.heightMm > 0 ? { width: glass.widthMm, height: glass.heightMm } : undefined;
   const ups = frame.ups ?? [], placed = frame.placed ?? [], resumed = frame.resumed === true;
-  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed);   // from here on nobody can change them
+  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.screens); plain(frame.taken);   // from here on nobody can change them
 
   // ---- orders: what starts from nothing, and the events of each node
   const fresh = new Set<number>(), events = new Map<string, Event[]>(), heads = new Map<string, NonNullable<NodeCtx['head']>>(), gaves = new Map<string, Values>();
@@ -116,7 +112,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       plain(v[i.pin.name] = c === BAD ? i.pin.value ?? null : c);
     }
     // A button whose words come over a wire, and there are none: not shown. Said here once, so whoever draws it or touches it knows it from Show.
-    if (n.use === BUTTON && !v.Text && n.ins.some(i => i.from && i.pin.name === 'Text')) v.Show = false;
+    if ((n.use === BUTTON || n.use === DIAL) && !v.Text && n.ins.some(i => i.from && i.pin.name === 'Text')) v[n.use === DIAL ? 'Show Text' : 'Show'] = false;
     const was = before && had.get(before), old = was?.use === n.use ? was.in : undefined;
     if (old) {
       let same = Object.keys(old).length === n.ins.length;   // an edit may have taken one away
@@ -217,7 +213,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     // The inputs of the same object twice: what a node of the room gives is what it gets.
     const now = n.room ? i === before ? { ...i } : i : n.drawn ? { ...i, ...v } : v;
     had.set(now, { use: n.use, in: i, set, quiet });
-    if (n.feeds) feed(now, { run: l.run.id, node: n.id, use: n.use, in: i, set, since: l.run.since });
+    if (n.feeds) feed(now, { run: l.run.id, node: n.id, use: n.use, in: n.use === MODEL_PARTS ? { ...i, ...chosenOf(v) } : n.use === TOUCH_PLACES && table ? { ...i, '#table': [table.width, table.height] } : i, set, since: l.run.since });
     return now;
   }
   const nothing = (n: NodeIx): Values => Object.fromEntries(n.outs.map(p => [p.name, null]));
@@ -240,6 +236,8 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   function delayed(l: Live, n: NodeIx, key: string): Values {
     waiting.push([l, n, key]);
     const k = kept(l, n, key), pin = n.outs[0]!;
+    // What the channel holds now. What this node writes is there in the next image, so a wire may go round through it.
+    if (n.use === CHANNEL_NODE) return { [pin.name]: channelNow({ set: n.set, channel: id => channel(id, l.puck, l, n) }) };
     if (n.use === FEEDBACK) return { [pin.name]: k ? k.m as Value : unsized(l.run.id, n.id) };
     return { [pin.name]: k ? k.m as Value : pin.value ?? null };
   }
@@ -257,10 +255,10 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const bad = (text: string) => { good = false; wrong(l, n, text); }, before = last(l, key);
     // Added or built again while the run goes on: it starts now, and has not lived the time since the last frame.
     const dt = !l.fresh && (!before || def.create && !was) ? 0 : l.dt;
-    const ctx: NodeCtx = { t, dt, since: l.run.since, run: l.run.id, node: n.id, set, ...(l.puck !== undefined && { puck: l.puck }), ...(head && { head }), ...(gave && { gave }), pucks: frame.pucks, touches: frame.touches, ups, placed, resumed, ...(frame.clock && { clock: frame.clock }), ...(frame.films && { films: frame.films }), ...(frame.show && { show: frame.show }),
+    const ctx: NodeCtx = { t, dt, since: l.run.since, run: l.run.id, node: n.id, set, ...(l.puck !== undefined && { puck: l.puck }), ...(head && { head }), ...(gave && { gave }), pucks: frame.pucks, touches: frame.touches, ...(frame.screens && { screens: frame.screens }), ...(frame.taken && { taken: frame.taken }), ...(table && { table }), ups, placed, resumed, ...(frame.clock && { clock: frame.clock }), ...(frame.films && { films: frame.films }), ...(frame.av && { av: frame.av }), ...(frame.show && { show: frame.show }),
       events: heard ? heard.filter(e => n.hears.has(e.pin)).sort((a, b) => a.t - b.t) : NONE,
-      wired: pin => n.wired.has(pin),
-      channel: (id, puck) => channel(id, puck ?? l.puck, l, n), limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }) }; }, get page() { return shownBefore(l); }, pageNamed: name => l.ix.part && pageNamed(l.ix.part.graph, name), random: () => chance(visit.visit, l.run.id, n.id, drawn++) };
+      wired: pin => n.wired.has(pin), given: pin => { const v = own(n.node.in, pin); return n.wired.has(pin) ? 'wire' : v === undefined ? undefined : 'channel' in v ? 'channel' : 'value'; },
+      channel: (id, puck) => channel(id, puck ?? l.puck, l, n), limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }), ...(c?.write === 'logic' && { locked: true as const }), ...(c?.of === 'puck' && { puck: true as const }) }; }, get page() { return shownBefore(l); }, pageNamed: name => l.ix.part && pageNamed(l.ix.part.graph, name), random: () => chance(visit.chance, visit.visit, l.run.id, n.id, drawn++) };
     const out: Values = {}, fires: typeof fired = [], sends: Write[] = []; let asks: ShowWish | undefined;
     try {
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
@@ -330,6 +328,14 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   for (const key of gaves.keys()) {
     const i = key.indexOf('/'), l = live.get(Number(key.slice(0, i))), n = l?.ix.byId.get(key.slice(i + 1));
     if (l && n && !GIVEN.has(n.use)) wrong(l, n, 'a scene gave it values, but it has no code');
+  }
+
+  // Two nodes write another value into one channel in the same image: the step takes the last one by run and id. The other one says so, or nobody would find out why its value is gone.
+  const wrote = new Map<string, { write: Write; name: string; part: string; node: string; run: number }[]>();
+  for (const w of writes) if (w.author.by === 'node') { const a = w.author, l = live.get(a.run), n = l?.ix.byId.get(a.node); if (l && n) push(wrote, `${w.channel}/${w.puck ?? ''}`, { write: w, name: n.name, part: l.ix.path, node: n.id, run: a.run }); }
+  for (const l of wrote.values()) if (l.length > 1) {
+    const last = l.reduce((a, b) => (b.run - a.run || cmp(b.node, a.node)) > 0 ? b : a);
+    for (const x of l) if (x !== last && !alike(x.write.value, last.write.value)) say({ level: 'warning', text: `${x.name}: ${last.name} writes into the channel ${own(project.channels, x.write.channel)?.name ?? x.write.channel} at the same moment, and wins`, part: x.part, node: x.node });
   }
 
   // At one moment: writes (the step puts them in order), then events by run, node, pin (build.md §4).

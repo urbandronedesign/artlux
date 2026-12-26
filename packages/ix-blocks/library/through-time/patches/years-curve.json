@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "id": "years-curve",
+  "name": "Curve of the years",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1296, 240]
+      },
+      "curve": {
+        "use": "block:curve-so-far",
+        "at": [1048, 176]
+      },
+      "dot": {
+        "name": "Point",
+        "use": "artlux/circle@1",
+        "at": [1048, 512],
+        "in": {
+          "Radius": {
+            "value": 20
+          }
+        }
+      },
+      "here": {
+        "use": "artlux/point-join@1",
+        "at": [776, 408]
+      },
+      "in": {
+        "at": [0, 144],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [776, 528]
+      },
+      "marks": {
+        "name": "Marks",
+        "use": "artlux/points@1",
+        "at": [1048, 344],
+        "in": {
+          "Size": {
+            "value": 16
+          }
+        }
+      },
+      "mid": {
+        "name": "From the middle",
+        "use": "artlux/subtract@1",
+        "at": [272, 624],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "LinearSpread leaves half a step free at both ends. 5 places in 5/4 of the width stand from end to end.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1528, 312]
+      },
+      "points": {
+        "use": "artlux/point-join@1",
+        "at": [776, 288]
+      },
+      "wide": {
+        "name": "With half steps",
+        "use": "artlux/multiply@1",
+        "at": [272, 16],
+        "in": {
+          "B": {
+            "value": 1.25
+          }
+        }
+      },
+      "x": {
+        "name": "X",
+        "use": "artlux/multiply@1",
+        "at": [520, 168]
+      },
+      "xs": {
+        "name": "Years",
+        "use": "artlux/linear-spread@1",
+        "at": [520, 0],
+        "in": {
+          "Count": {
+            "value": 5
+          }
+        }
+      },
+      "y": {
+        "name": "Height now",
+        "use": "artlux/map-range@1",
+        "at": [272, 744],
+        "in": {
+          "Out Max": {
+            "value": -130
+          },
+          "Out Min": {
+            "value": 135
+          }
+        }
+      },
+      "ys": {
+        "name": "Heights",
+        "use": "artlux/map-range@1",
+        "at": [272, 408],
+        "in": {
+          "Out Max": {
+            "value": -130
+          },
+          "Out Min": {
+            "value": 135
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["curve", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["dot", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["here", "Point"], "to": ["dot", "At"] },
+      { "from": ["in", "At"], "to": ["mid", "A"] },
+      { "from": ["in", "Colour"], "to": ["curve", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Highest"], "to": ["y", "In Max"] },
+      { "from": ["in", "Highest"], "to": ["ys", "In Max"] },
+      { "from": ["in", "Lowest"], "to": ["y", "In Min"] },
+      { "from": ["in", "Lowest"], "to": ["ys", "In Min"] },
+      { "from": ["in", "Now"], "to": ["y", "Input"] },
+      { "from": ["in", "Values"], "to": ["ys", "Input"] },
+      { "from": ["in", "Width"], "to": ["wide", "A"] },
+      { "from": ["in", "Width"], "to": ["x", "B"] },
+      { "from": ["ink", "Paint"], "to": ["dot", "Paint"] },
+      { "from": ["ink", "Paint"], "to": ["marks", "Paint"] },
+      { "from": ["marks", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["mid", "Result"], "to": ["x", "A"] },
+      { "from": ["points", "Point"], "to": ["curve", "Points"] },
+      { "from": ["points", "Point"], "to": ["marks", "Points"] },
+      { "from": ["wide", "Result"], "to": ["xs", "Width"] },
+      { "from": ["x", "Result"], "to": ["curve", "X"] },
+      { "from": ["x", "Result"], "to": ["here", "X"] },
+      { "from": ["xs", "Values"], "to": ["points", "X"] },
+      { "from": ["y", "Output"], "to": ["here", "Y"] },
+      { "from": ["ys", "Output"], "to": ["points", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Values", "kind": "number", "value": 50, "about": "The values: a list.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Now", "kind": "number", "value": 50, "about": "The number where one is.", "max": 1000000000, "min": -1000000000 },
+    { "name": "At", "kind": "number", "value": 0.5, "about": "Where one is: 0 is the first year, 1 the last one.", "max": 1, "min": 0 },
+    { "name": "Lowest", "kind": "number", "value": 0, "about": "The number at the foot of the curve.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Highest", "kind": "number", "value": 100, "about": "The number at its top.", "max": 1000000000, "min": -1000000000 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Width", "kind": "number", "value": 1400, "about": "How wide the curve is.", "max": 6000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

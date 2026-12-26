@@ -1,8 +1,8 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
-import { LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
 import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
 import type { Viewer } from './viewers.tsx';
-import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, splitUse } from '@artlux/ix-project';
+import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, splitUse, writesChannel } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
 
 /** Where a pane is. `trail`: the nodes entered one after the other, so *StonesEvening* and *Stones* are two places with one graph. */
@@ -178,7 +178,7 @@ export function channelUses(p: Project, channel: Id): Use[] {
   for (const { path, graph } of graphs(p)) for (const id of Object.keys(graph.nodes).sort()) {
     const n = graph.nodes[id]!, title = (path === 'root' ? '' : `${partOf(p, path)!.name} › `) + nodeName(p, n, id);
     for (const [pin, v] of Object.entries(n.in ?? {})) if ('channel' in v && v.channel === channel) uses.push({ path, node: id, writes: false, name: title, how: pinName(pin) });
-    if (n.set?.Channel === channel) uses.push({ path, node: id, writes: true, name: title, how: 'turns it' });
+    if (n.set?.Channel === channel) { const writes = n.use !== CHANNEL_NODE || writesChannel(graph, id, n); uses.push({ path, node: id, writes, name: title, how: n.use !== CHANNEL_NODE ? 'turns it' : writes ? 'writes what arrives' : 'reads it' }); }
     for (const { machine, chain: inside } of n.machine ? machines(n.machine) : []) {
       for (const s of Object.keys(machine.states).sort()) if (machine.states[s]!.sets?.some(x => x.channel === channel)) uses.push({ path, node: id, machine: inside, state: s, writes: true, name: `${title} › ${machine.states[s]!.name}`, how: 'written on entering' });
       for (const a of machine.arrows) if (inCond(a.if) || ('value' in a.when && inCond(a.when.value))) uses.push({ path, node: id, machine: inside, arrow: a.id, writes: false, name: `${title} › ${own(machine.states, a.from)?.name ?? '?'}`, how: 'an arrow looks at it' });

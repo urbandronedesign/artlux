@@ -234,8 +234,9 @@ One node, *Timeline*. **Without tracks** it plays *Film 1*, then *Film 2*, as be
 | **After a restart** | The head is where it was, and marks already passed do not fire again. |
 | **Hidden, locked** | A hidden track is not seen, but its films go on, so it comes back at the right place. *Locked* is only for the hand of the author. |
 | **Another name** | An input or a track gets another name: its wires follow, in the same step to undo. A track or an input that goes away takes its wires with it. |
+| **Sound** | Films play with their sound while the setting *Sound* is on; *Volume* for all, *Volume* and *Sound* for a clip. How: [node-gaps.md](node-gaps.md), "the sound of films". |
 
-**Not built:** texts, sounds and 3D objects as clips, speed, there and back, hand-drawn curves, a Timeline that belongs to a puck, clips that name content of the content table directly.
+**Not built:** texts, sound files and 3D objects as clips, speed, there and back, hand-drawn curves, a Timeline that belongs to a puck, clips that name content of the content table directly.
 
 ### Several timelines at the same time (owner, 2026-12-24)
 

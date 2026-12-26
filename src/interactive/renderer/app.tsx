@@ -23,6 +23,7 @@ import { TEMPLATES } from '@artlux/ix-help';
 import type { Template } from '@artlux/ix-help';
 import { isKept } from '@artlux/ix-puck';
 import type { Kept } from '@artlux/ix-puck';
+import { devices, roomLive, sound } from './av.ts';
 import { feeds } from './feeds.ts';
 import { contentSide, lengthsOf } from './content.ts';
 import { aged, copied, filesOf, filesSide, urlOf, whyOf } from './files.ts';
@@ -89,7 +90,7 @@ export function App() {
     const show = (o: Opened, more?: Partial<View>) => {
       doc.current?.running.stop(); doc.current?.looks.stop(); doc.current?.pictures.stop(); doc.current?.files.stop();
       const url = urlOf(o.session);
-      const live = createLive(), { running, lost } = run(o.project, live, o.visit, o, { door: doorOf(0), who: 'piece', room: r => window.ix.room(o.session, r), frame: f => { if (wanted.current) window.ix.frame(o.session, f); } }, filesOf(o.session)), fresh = createHistory(o.saved), unsaved = o.saved !== o.project && JSON.stringify(o.saved) !== JSON.stringify(o.project);
+      const live = createLive(), { running, lost } = run(o.project, live, o.visit, o, { door: doorOf(0), who: 'piece', session: o.session, room: r => window.ix.room(o.session, r), frame: f => { if (wanted.current) window.ix.frame(o.session, f); } }, filesOf(o.session)), fresh = createHistory(o.saved), unsaved = o.saved !== o.project && JSON.stringify(o.saved) !== JSON.stringify(o.project);
       const view = { ...kept(o.view), ...more }, onChange = (f: (files: string[]) => void) => { onFiles.add(f); return () => { onFiles.delete(f); }; };
       onFiles.clear();
       const pictures = createPictures(url, whyOf(o.session), running.studio.look), files = filesSide(o.session, { onChange }), content = contentSide(o.session, files.thumbs, { onChange, renamed: (from, to) => renamedFile(from, to), fresh: f => { files.thumbs.changed([f]); pictures.changed([f]); }, hold: f => { files.thumbs.changed(f); return pictures.hold(f); },
@@ -226,7 +227,7 @@ export function App() {
     if (news || visit) window.ix.keep({ session: x.session, ...(news && { project }), ...(visit && { visit: x.running.save() }) });
   }, []);
   useEffect(() => { window.ix.onCommand(c => { if (c === 'last') { takeText(); keep(false); const x = doc.current; if (x) window.ix.keep({ session: x.session, project: x.kept, visit: x.running.save() }); return; } if (!blocked.current || c === 'close') void command(c); }); }, [command, keep]);
-  useEffect(() => { window.ix.onTrouble(setTrouble); window.ix.onAssets(({ session, files, folders }) => { const x = doc.current; if (x?.session !== session) { runs.changed(session, [...files, ...folders]); return; } if (files.length + folders.length) x.running.changed([...files, ...folders]); /* Whoever shows a file asks for its address again, and gets another one. */ if (files.length) { aged(session, files); x.pictures.changed(files); change({ url: urlOf(session) }); } for (const f of [...onFiles]) f(files); }); window.ix.onOutputs(now => { wanted.current = now.wants; setOutputs(now); }); }, [runs]);
+  useEffect(() => { window.ix.onTrouble(setTrouble); window.ix.onAssets(({ session, files, folders }) => { const x = doc.current; if (x?.session !== session) { runs.changed(session, [...files, ...folders]); return; } if (files.length + folders.length) x.running.changed([...files, ...folders]); /* Whoever shows a file asks for its address again, and gets another one. */ if (files.length) { aged(session, files); x.pictures.changed(files); change({ url: urlOf(session) }); } for (const f of [...onFiles]) f(files); }); window.ix.onOutputs(now => { wanted.current = now.wants; roomLive(now.live || onAir.current !== null); setOutputs(now); }); }, [runs]);
   const start = useRef<() => void>(() => {});
   const staged = useCallback(async (s: StageNow | null) => {
     const was = onAir.current;
@@ -344,7 +345,7 @@ function Piece({ d, show, assistant, chat, outputs, real, put, note, trouble, on
   const side = useMemo((): OutputsSide | undefined => {
     if (!outputs) return undefined;
     const act = (a: OutputAct) => window.ix.output(d.session, a), { wants: _, ...now } = outputs;
-    return { ...now, place: (output, place) => act({ do: 'place', output, place }), front: output => act({ do: 'front', output }), setLive: on => act({ do: 'live', on }), setDark: on => act({ do: 'dark', on }), identify: output => act({ do: 'identify', output }), light: (output, rgb) => act({ do: 'light', output, rgb }),
+    return { ...now, sound, place: (output, place) => act({ do: 'place', output, place }), front: output => act({ do: 'front', output }), setLive: on => act({ do: 'live', on }), setDark: on => act({ do: 'dark', on }), identify: output => act({ do: 'identify', output }), light: (output, rgb) => act({ do: 'light', output, rgb }),
       preview: output => <Preview key={output} running={running} pictures={d.pictures} output={output} dark={dark} />, reads, picture: l => (l.kind === 'image' ? d.url(l.file) ?? undefined : undefined),
       map: (output, send, page) => <MapSide key={output} page={page} output={output} real={real} running={running} pictures={d.pictures} outputs={outputs} send={send} act={act} session={d.session} />,
       mappings: { out: m => window.ix.mappingOut(d.session, m), in: () => window.ix.mappingIn(d.session) } };
@@ -368,7 +369,7 @@ function Piece({ d, show, assistant, chat, outputs, real, put, note, trouble, on
     onTry={p => running.change(p ?? real().h.now)}
     onEdit={(edits, merge) => { const r = applyEdits(real().h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(real().h, r.project, merge)); }}
     bar={<><ChatButton c={chat} /><AssistantButton a={assistant} /><span className="note" role="status">{note}</span>{running.studio.rests && <span className="trouble" role="alert" title="Your work is safe. The page that draws stopped three times in a minute: perhaps the last thing you changed is too heavy for the graphics card.">Nothing is drawn now <button className="bt" onClick={() => running.studio.again()}>Start again</button></span>}{trouble !== null && <span className="trouble" role="alert" title={`The copy that is kept for a crash cannot be written: ${trouble}. Save often.`}>No protection against a crash: {trouble}</span>}<span className={`saved ${unsaved ? 'not' : ''}`} role="status">{unsaved ? 'Not saved' : 'Saved'}</span><button className="bt" title={MAC ? '⌘S' : 'Ctrl+S'} onClick={onSave}>Save</button></>}
-    show={show} puck={tried ? { ...puck, ...tried.run.puck } : puck} files={d.files} content={d.content} feeds={feeds} looks={tried?.run.looks ?? d.looks} coder={CODER} blocks={blocks} help={help} /></Guard>
+    show={show} puck={tried ? { ...puck, ...tried.run.puck } : puck} files={d.files} content={d.content} feeds={feeds} devices={devices} looks={tried?.run.looks ?? d.looks} coder={CODER} blocks={blocks} help={help} /></Guard>
     {chat.open && <ChatPanel c={chat} a={assistant} session={d.session} project={now} trying={tried?.name ?? null} onTry={onTrial} />}
     {tried ? <div className="trying-line" role="status">You try the proposal. The piece and the room stay as they are.<button className="bt" onClick={() => setTrial(null)}>Stop trying</button></div> : !(waits && chat.has(waits.name)) && <AssistantLine a={assistant} session={d.session} project={now} />}
     {assistant.now.show && <ScheduleLine a={assistant} c={assistant.now.show} />}</div>;

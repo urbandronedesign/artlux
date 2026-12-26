@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "id": "mirror",
+  "name": "Mirror",
+  "graph": {
+    "nodes": {
+      "both": {
+        "use": "artlux/group-2d@1",
+        "at": [1192, 120]
+      },
+      "gate": {
+        "use": "artlux/switch@1",
+        "at": [472, 72]
+      },
+      "in": {
+        "at": [0, 80],
+        "use": "in"
+      },
+      "on": {
+        "at": [232, 192],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        },
+        "name": "Is it wanted?",
+        "use": "artlux/threshold@1"
+      },
+      "out": {
+        "use": "out",
+        "at": [1424, 192]
+      },
+      "plain": {
+        "name": "As it is",
+        "use": "artlux/draw-picture@1",
+        "at": [720, 0],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "round": {
+        "name": "Mirrored",
+        "use": "artlux/draw-picture@1",
+        "at": [952, 216],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "slices": {
+        "use": "artlux/kaleidoscope-fx@1",
+        "at": [720, 192]
+      },
+      "turn": {
+        "name": "Turn",
+        "use": "artlux/lfo@1",
+        "at": [232, 360],
+        "in": {
+          "Speed": {
+            "value": 0.004
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["both", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["gate", "Left"], "to": ["plain", "Picture"] },
+      { "from": ["gate", "Right"], "to": ["slices", "Picture"] },
+      { "from": ["in", "Picture"], "to": ["gate", "In"] },
+      { "from": ["in", "Slices"], "to": ["on", "Value"] },
+      { "from": ["in", "Slices"], "to": ["slices", "Slices"] },
+      { "from": ["on", "Above"], "to": ["gate", "Which"] },
+      { "from": ["plain", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["round", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["slices", "Picture"], "to": ["round", "Picture"] },
+      { "from": ["turn", "Phase"], "to": ["slices", "Turn"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "Any picture." },
+    { "name": "Slices", "kind": "number", "value": 0, "about": "So many slices are mirrored round the middle. 0: none.", "max": 64, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

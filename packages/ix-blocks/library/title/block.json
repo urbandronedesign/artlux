@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "title",
+  "name": "Title",
+  "by": "ArtLux",
+  "example": {
+    "Picture": "hills.jpg",
+    "Title": "A new chapter",
+    "Words": "And a short line below"
+  },
+  "main": {
+    "id": "title",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Large words that come from the dark, stay for a while and go again.",
+    "shelf": "Welcome",
+    "tags": ["words", "text", "chapter", "heading", "headline", "intro", "end"]
+  },
+  "version": 1
+}

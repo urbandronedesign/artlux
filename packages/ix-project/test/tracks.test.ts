@@ -130,3 +130,8 @@ test('a copied Timeline has its tracks, and its wires fit', () => {
   const p = made(), edits = pasteNodes(p, 'root', copyNodes(p, 'root', ['sea', 'logo', 'tl', 'lamp'])); assert.ok(Array.isArray(edits));
   const q = ok(p, ...edits as Edit[]); assert.equal(q.root.nodes.tl_2!.set!.Tracks, p.root.nodes.tl!.set!.Tracks); assert.ok(lines(q).includes('logo_2.Picture > tl_2.Logo') && lines(q).includes('tl_2.Light > lamp_2.Input'));
 });
+test('the sound of a clip: it is kept when the clip is cut or copied, and goes away when it is as at first', () => {
+  const t = legal(setClip(base(), 'l1', { volume: 0.4, silent: true })); assert.deepEqual([clipOf(t, 'l1')!.volume, clipOf(t, 'l1')!.silent], [0.4, true]);
+  const { tracks, id } = splitClip(t, 'l1', 1500); for (const k of ['l1', id!]) assert.deepEqual([clipOf(legal(tracks), k)!.volume, clipOf(tracks, k)!.silent], [0.4, true]);
+  const back = clipOf(setClip(t, 'l1', { volume: undefined, silent: undefined }), 'l1')!; assert.ok(!('volume' in back) && !('silent' in back));
+});

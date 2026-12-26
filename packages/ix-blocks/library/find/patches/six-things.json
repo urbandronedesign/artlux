@@ -1,0 +1,230 @@
+{
+  "format": 1,
+  "id": "six-things",
+  "name": "Things to find",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [760, 112]
+      },
+      "in": {
+        "at": [0, 760],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [1032, 1152]
+      },
+      "sum": {
+        "use": "block:six-together",
+        "at": [760, 256]
+      },
+      "thing1": {
+        "name": "Thing 1",
+        "use": "block:thing-to-find",
+        "at": [464, 0],
+        "in": {
+          "Number": {
+            "value": 1
+          }
+        }
+      },
+      "thing2": {
+        "name": "Thing 2",
+        "use": "block:thing-to-find",
+        "at": [464, 336],
+        "in": {
+          "Number": {
+            "value": 2
+          }
+        }
+      },
+      "thing3": {
+        "name": "Thing 3",
+        "use": "block:thing-to-find",
+        "at": [464, 672],
+        "in": {
+          "Number": {
+            "value": 3
+          }
+        }
+      },
+      "thing4": {
+        "name": "Thing 4",
+        "use": "block:thing-to-find",
+        "at": [464, 1008],
+        "in": {
+          "Number": {
+            "value": 4
+          }
+        }
+      },
+      "thing5": {
+        "name": "Thing 5",
+        "use": "block:thing-to-find",
+        "at": [464, 1344],
+        "in": {
+          "Number": {
+            "value": 5
+          }
+        }
+      },
+      "thing6": {
+        "name": "Thing 6",
+        "use": "block:thing-to-find",
+        "at": [464, 1680],
+        "in": {
+          "Number": {
+            "value": 6
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["in", "Colour"], "to": ["thing1", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["thing2", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["thing3", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["thing4", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["thing5", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["thing6", "Colour"] },
+      { "from": ["in", "Count"], "to": ["thing1", "Count"] },
+      { "from": ["in", "Count"], "to": ["thing2", "Count"] },
+      { "from": ["in", "Count"], "to": ["thing3", "Count"] },
+      { "from": ["in", "Count"], "to": ["thing4", "Count"] },
+      { "from": ["in", "Count"], "to": ["thing5", "Count"] },
+      { "from": ["in", "Count"], "to": ["thing6", "Count"] },
+      { "from": ["in", "Hint"], "to": ["thing1", "Hint"] },
+      { "from": ["in", "Hint"], "to": ["thing2", "Hint"] },
+      { "from": ["in", "Hint"], "to": ["thing3", "Hint"] },
+      { "from": ["in", "Hint"], "to": ["thing4", "Hint"] },
+      { "from": ["in", "Hint"], "to": ["thing5", "Hint"] },
+      { "from": ["in", "Hint"], "to": ["thing6", "Hint"] },
+      { "from": ["in", "Name 1"], "to": ["thing1", "Name"] },
+      { "from": ["in", "Name 2"], "to": ["thing2", "Name"] },
+      { "from": ["in", "Name 3"], "to": ["thing3", "Name"] },
+      { "from": ["in", "Name 4"], "to": ["thing4", "Name"] },
+      { "from": ["in", "Name 5"], "to": ["thing5", "Name"] },
+      { "from": ["in", "Name 6"], "to": ["thing6", "Name"] },
+      { "from": ["in", "Place 1"], "to": ["thing1", "Place"] },
+      { "from": ["in", "Place 2"], "to": ["thing2", "Place"] },
+      { "from": ["in", "Place 3"], "to": ["thing3", "Place"] },
+      { "from": ["in", "Place 4"], "to": ["thing4", "Place"] },
+      { "from": ["in", "Place 5"], "to": ["thing5", "Place"] },
+      { "from": ["in", "Place 6"], "to": ["thing6", "Place"] },
+      { "from": ["in", "Scale"], "to": ["thing1", "Scale"] },
+      { "from": ["in", "Scale"], "to": ["thing2", "Scale"] },
+      { "from": ["in", "Scale"], "to": ["thing3", "Scale"] },
+      { "from": ["in", "Scale"], "to": ["thing4", "Scale"] },
+      { "from": ["in", "Scale"], "to": ["thing5", "Scale"] },
+      { "from": ["in", "Scale"], "to": ["thing6", "Scale"] },
+      { "from": ["in", "Size"], "to": ["thing1", "Size"] },
+      { "from": ["in", "Size"], "to": ["thing2", "Size"] },
+      { "from": ["in", "Size"], "to": ["thing3", "Size"] },
+      { "from": ["in", "Size"], "to": ["thing4", "Size"] },
+      { "from": ["in", "Size"], "to": ["thing5", "Size"] },
+      { "from": ["in", "Size"], "to": ["thing6", "Size"] },
+      { "from": ["sum", "Sum"], "to": ["out", "Found"] },
+      { "from": ["thing1", "Found"], "to": ["sum", "Number 1"] },
+      { "from": ["thing1", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["thing1", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["thing2", "Found"], "to": ["sum", "Number 2"] },
+      { "from": ["thing2", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["thing2", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["thing3", "Found"], "to": ["sum", "Number 3"] },
+      { "from": ["thing3", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["thing3", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["thing4", "Found"], "to": ["sum", "Number 4"] },
+      { "from": ["thing4", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["thing4", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["thing5", "Found"], "to": ["sum", "Number 5"] },
+      { "from": ["thing5", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["thing5", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["thing6", "Found"], "to": ["sum", "Number 6"] },
+      { "from": ["thing6", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["thing6", "Tapped"], "to": ["out", "Tapped"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Place 1",
+      "kind": "point",
+      "value": {
+        "x": 344,
+        "y": -247
+      },
+      "about": "Where thing 1 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name 1", "kind": "text", "value": "", "about": "What thing 1 is. Shown when it is found." },
+    {
+      "name": "Place 2",
+      "kind": "point",
+      "value": {
+        "x": -560,
+        "y": -60
+      },
+      "about": "Where thing 2 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name 2", "kind": "text", "value": "", "about": "What thing 2 is. Shown when it is found." },
+    {
+      "name": "Place 3",
+      "kind": "point",
+      "value": {
+        "x": 90,
+        "y": 130
+      },
+      "about": "Where thing 3 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name 3", "kind": "text", "value": "", "about": "What thing 3 is. Shown when it is found." },
+    {
+      "name": "Place 4",
+      "kind": "point",
+      "value": {
+        "x": -330,
+        "y": -330
+      },
+      "about": "Where thing 4 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name 4", "kind": "text", "value": "", "about": "What thing 4 is. Shown when it is found." },
+    {
+      "name": "Place 5",
+      "kind": "point",
+      "value": {
+        "x": 610,
+        "y": 90
+      },
+      "about": "Where thing 5 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name 5", "kind": "text", "value": "", "about": "What thing 5 is. Shown when it is found." },
+    {
+      "name": "Place 6",
+      "kind": "point",
+      "value": {
+        "x": -170,
+        "y": 170
+      },
+      "about": "Where thing 6 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name 6", "kind": "text", "value": "", "about": "What thing 6 is. Shown when it is found." },
+    { "name": "Count", "kind": "number", "value": 5, "about": "How many there are.", "max": 6, "min": 1 },
+    { "name": "Scale", "kind": "number", "value": 1, "about": "How large the picture is.", "max": 10, "min": 0 },
+    { "name": "Hint", "kind": "number", "value": 0.5, "about": "How bright a small light blinks there. 0: there is none.", "max": 1, "min": 0 },
+    { "name": "Size", "kind": "number", "value": 60, "about": "How large each is, for a finger too.", "max": 400, "min": 10 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "All of them, to be drawn." },
+    { "name": "Found", "kind": "number", "about": "How many are found." },
+    { "name": "Tapped", "kind": "event", "about": "One was found." }
+  ]
+}

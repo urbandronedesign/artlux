@@ -35,7 +35,7 @@ export function createStageRuns(o: { /** An engine plays the room. */ wanted: ()
     const films = await lengthsOf(n).catch(() => ({}));
     if (all.get(n) !== x) return;
     let use = false, visit = false;
-    const r = run(is.project, createLive(), is.visit, { table: is.table, printed: null }, { door: doorOf(is.side), who: WHO[is.side], room: () => { /* Main has it from the project itself. */ }, frame: f => { if (air === n && o.wanted()) window.ix.frame(n, f); } }, filesOf(n), {
+    const r = run(is.project, createLive(), is.visit, { table: is.table, printed: null }, { door: doorOf(is.side), who: WHO[is.side], session: n, room: () => { /* Main has it from the project itself. */ }, frame: f => { if (air === n && o.wanted()) window.ix.frame(n, f); } }, filesOf(n), {
       held: is.held, films, air: () => air === n, facts: there => factsOf(o.now(), x.is.row, there), wish: wish => { if (air === n) say(n, { is: 'wish', wish }); },
       played(play, out) {
         const p = presence.see(performance.now(), play.table.touches.some(t => t.role === 'finger'), out.pucks, out.visit.visit);

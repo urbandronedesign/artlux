@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "id": "fit-model",
+  "name": "Fit a model",
+  "graph": {
+    "nodes": {
+      "group": {
+        "name": "Model",
+        "use": "artlux/group-3d@1",
+        "at": [744, 32]
+      },
+      "in": {
+        "at": [0, 120],
+        "use": "in"
+      },
+      "many": {
+        "name": "So many times",
+        "use": "artlux/divide@1",
+        "at": [248, 176],
+        "in": {
+          "A": {
+            "value": 1000
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "1000 divided by the size: so large must it be made.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [976, 80]
+      },
+      "rings": {
+        "use": "block:rings",
+        "at": [248, 0]
+      },
+      "scale": {
+        "use": "artlux/transform-3d@1",
+        "at": [496, 128]
+      }
+    },
+    "wires": [
+      { "from": ["group", "Entity"], "to": ["out", "Entity"] },
+      { "from": ["in", "Colour"], "to": ["rings", "Colour"] },
+      { "from": ["in", "Model"], "to": ["group", "Entities"] },
+      { "from": ["in", "Model"], "to": ["rings", "Model"] },
+      { "from": ["in", "Size"], "to": ["many", "B"] },
+      { "from": ["many", "Result"], "to": ["scale", "Scale X"] },
+      { "from": ["many", "Result"], "to": ["scale", "Scale Y"] },
+      { "from": ["many", "Result"], "to": ["scale", "Scale Z"] },
+      { "from": ["rings", "Entity"], "to": ["group", "Entities"] },
+      { "from": ["scale", "Transform"], "to": ["group", "Transform"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Model", "kind": "entity", "about": "Your model." },
+    { "name": "Size", "kind": "number", "value": 1000, "about": "How large it is.", "max": 100000, "min": 1 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Entity", "kind": "entity", "about": "The same, 1000 large. Without a model: rings." }
+  ]
+}

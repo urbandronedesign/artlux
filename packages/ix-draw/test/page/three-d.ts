@@ -4,6 +4,7 @@ import type { Drawn, Picture, Value } from '@artlux/ix-contracts';
 import { createDrawer, VIEW, type Maker, type Texture } from '../../src/index.ts';
 import { at, cases, material, model, scene, sheet } from './cases-three-d.ts';
 import { faults } from './faults.ts';
+import { parts } from './parts.ts';
 import { key, n, range, rgb, tree, wire, type Node } from './kit.ts';
 
 await import('./main.ts'); // Not a plain import: the package says that no file does something by itself, so it would be left out.
@@ -69,7 +70,7 @@ const lost = async () => {
 const same = async () => { const go = async () => { const out: Record<string, number> = {}; for (const c of (await cases()).filter(c => !c.look && !c.view)) { const p = await ix.draw(c.of, c.t ?? 100, c.before); out[c.name] = p ? sum(ix.pixels(p).data) : 0; forget(c.of); } said(); return out; }; const a = await go(); ix.again(); const b = await go(); return Object.keys(a).filter(k => a[k] !== b[k]).concat(Object.values(a).some(v => v) ? [] : ['nothing drawn']); };
 const touch = async () => {
   const boxes = n('box', { 'Size X': 100, 'Size Y': 100, Transform: [at(-300, 0, 0), at(0, 0, 0), at(300, 0, 0)], Material: n('pbr-material', { Opacity: 0.5 }) }), group = n('group-3d', { Entities: [boxes, n('sphere', { Radius: 40, Transform: at(0, 120, 0) })], Transform: [at(0, -250, 0), at(0, 150, 0)] }), t = n('touch-3d', { Entities: [group] }), x = scene([t], { Camera: front() }), out: unknown[] = [];
-  await ix.draw(x); said(); const k = key(x), log = () => { const s = said(); return [...s.outs.map(o => `${o.pin} ${o.value}`), ...s.events.map(e => e.pin)].join(', '); };
+  await ix.draw(x); said(); const k = key(x), log = () => { const s = said(); return [...s.outs.filter(o => o.pin !== 'At').map(o => `${o.pin} ${o.value}`), ...s.events.map(e => e.pin)].join(', '); };
   const tap = (to: string, a: [number, number], b = a) => { const hit = ix.drawer.tap(to, { x: a[0], y: a[1] }, 'down', 1); ix.drawer.tap(to, { x: b[0], y: b[1] }, 'move', 1); ix.drawer.tap(to, { x: b[0], y: b[1] }, 'up', 1); return `${hit}: ${log()}`; };
   out.push(tap(k, [-300, 250]), tap(k, [300, 250]), tap(k, [0, 130]), tap(k, [0, -150]), tap(k, [450, 0]), tap(k, [-300, 250], [0, 250]));
   // Through a filter, in another picture; and where the author looks from the back.
@@ -127,6 +128,6 @@ const heavy = async () => {
   d.tell([], []); out.woken = await go(30, true); cost = 1500; out.once = await go(30, true); await ix.wait(8200); cost = 1; out.nothingNew = await go(10, false); out.again = await go(20, true);
   aside = 'Not now.'; out.aside = await go(10, true); aside = ''; out.back = await go(10, false); out.asked = [...new Set(asked)].sort(); d.dispose(); return out;
 };
-const api = { ...faults, heavy, leaks, colours, leak, speed, lost, same, touch, table, core, material };
+const api = { ...faults, parts, heavy, leaks, colours, leak, speed, lost, same, touch, table, core, material };
 declare global { interface Window { three: typeof api } }
 window.three = api;

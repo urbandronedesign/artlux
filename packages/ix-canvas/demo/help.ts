@@ -44,7 +44,7 @@ function play(project: Project): HelpRun {
   return { live, looks, ...(MAPS && { outputs: { map: (id: string) => createElement('div', { className: 'help-map' }, `The corners of ${id}`) } }), puck: { feed, sim }, hand: h => { hands.push({ ...h, t: performance.now() - from } as Hand); }, change: p => { run = changeProject(run, p); }, stop: () => { on = false; (window as unknown as { helps: number }).helps--; } };
 }
 /** The files of the help, and for the piece those that its nodes name. `?bring`: one more can come from this PC, slowly. */
-const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, model: /\.gl(b|tf)$/, scene: /\/scene\.json$/, font: /\.(ttf|otf|ttc|woff2?)$/ };
+const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, model: /\.gl(b|tf)$/, scene: /\/scene\.json$/, font: /\.(ttf|otf|ttc|woff2?)$/, sound: /\.(wav|mp3|ogg|m4a|flac)$/ };
 const picks = (all: () => readonly string[]): FilesSide => ({ list: async kind => [...new Set(all().filter(f => OF[kind].test(f)).map(f => (kind === 'scene' ? f.replace(/\/[^/]*$/, '') : f)))].sort().map((file, i) => ({ file, size: 2e5 * (i + 1) ** 3 })) });
 export function filesOf(has: string[], bring: boolean): FilesSide & { has: string[] } {
   const told = new Set<() => void>(), side = { has, ...picks(() => side.has), onChange: (f: () => void) => { told.add(f); return () => { told.delete(f); }; } } as FilesSide & { has: string[] };

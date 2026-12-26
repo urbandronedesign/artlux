@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "light-mood",
+  "name": "Light mood",
+  "by": "ArtLux",
+  "main": {
+    "id": "light-mood",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Light strips that breathe slowly from one colour to another.",
+    "needs": ["light"],
+    "shelf": "Mood",
+    "tags": ["led", "strip", "lamp", "breathe", "ambient", "colour", "wave"]
+  },
+  "version": 1
+}

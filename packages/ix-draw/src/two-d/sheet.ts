@@ -1,12 +1,12 @@
 // The renderer of the 2D sheet. It never reads the graphics card back: what the canvas draws goes up as pictures, cut where a picture of another node lies in between,
 // and everything is joined on the card. What did not change is not drawn again: only its picture is laid down.
 import * as THREE from 'three';
-import type { Colour, Point, Value } from '@artlux/ix-contracts';
+import { HAND, UNITS_PER_MM, type Colour, type Point, type Value } from '@artlux/ix-contracts';
 import type { Ctx, Finger, Maker, Texture } from '../api.ts';
 import { pass } from '../core/pass.ts';
 import { Batch, Dots, type Placed } from './dots.ts';
 import { colours, cut, grown, grows, inverse, joined, meets, SAME, seen, slice, stand, times, type Box, type Mat } from './flat.ts';
-import { Flat, layersOf, Leaf, type Found, type Pen, type Sprite, type Touch, type Visitor } from './layer.ts';
+import { comes, Flat, layersOf, Leaf, type Found, type Pen, type Sprite, type Visitor } from './layer.ts';
 import { pen, reach, stamp, style, type Ink } from './paint.ts';
 
 /** From this many simple shapes in a row on, the graphics card draws them: below, the canvas is as fast and needs no call of its own. */
@@ -161,7 +161,7 @@ function planned(ctx: Ctx, layers: Flat[], v: Mat, w: number, h: number): Step[]
   if (plan.crowded) ctx.problem(`Pictures and drawn things lie over each other in more than ${SHEETS} turns. What comes after is drawn too low.`);
   return plan.steps;
 }
-export interface Sheet { kit: Kit | null; layers: Flat[]; ground: Colour | null; keep: boolean; kept: THREE.WebGLRenderTarget | null; steps: Step[]; fingers: Map<number, { touch: Touch; which: number }> }
+export interface Sheet { kit: Kit | null; layers: Flat[]; ground: Colour | null; keep: boolean; kept: THREE.WebGLRenderTarget | null; steps: Step[]; fingers: Map<number, Found> }
 export const renderer: Maker<Sheet> = {
   use: 'artlux/renderer-2d@1', make: () => ({ kit: null, layers: [], ground: null, keep: false, kept: null, steps: [], fingers: new Map() }), gives: s => s,
   update(ctx, s, i: Record<string, Value>) { s.layers = layersOf(ctx, i.Layers); s.keep = i.Clear === false; s.ground = i.Transparent === false ? slice(colours(i.Background, { r: 0, g: 0, b: 0 }), 0) ?? null : null; },
@@ -173,16 +173,19 @@ export const renderer: Maker<Sheet> = {
     const old = s.kept?.width === w && s.kept.height === h ? s.kept : null; if (!old) { s.kept?.dispose(); s.kept = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter }); }
     kit.sheet(ctx, steps, v, s.kept!, old ? undefined : s.ground); ctx.copy(s.kept!.texture, into);
   },
-  tap: (_ctx, s, _i, at, kind, finger) => touch(s, at, kind, finger),
+  tap: (ctx, s, _i, at, kind, finger) => touch(s, at, kind, finger, HAND.slack * ctx.hand),
   free(s) { s.kit?.dispose(); s.kit = null; s.kept?.dispose(); s.kept = null; for (const [f, t] of s.fingers) t.touch.up(f, false); s.fingers.clear(); },
 };
 /** A finger on this sheet, in units. True: something that can be touched is there. */
-export function touch(s: Sheet, at: Point, kind: Finger, finger: number): boolean {
+export function touch(s: Sheet, at: Point, kind: Finger, finger: number, slack = HAND.slack * UNITS_PER_MM): boolean {
   const find = (): Found | null => { for (let k = s.layers.length - 1; k >= 0; k--) { const f = s.layers[k]!.find(at.x, at.y, SAME, 0); if (f) return f; } return null; }, was = s.fingers.get(finger);
-  if (kind === 'down') { was?.touch.up(finger, false); const f = find(); if (!f) { s.fingers.delete(finger); return false; } s.fingers.set(finger, f); f.touch.down(finger, f.which); return true; }
+  if (kind === 'down') { was?.touch.up(finger, false); const f = comes(finger, find); if (!f) { s.fingers.delete(finger); return false; } s.fingers.set(finger, f); f.from = { x: at.x, y: at.y }; f.touch.down(finger, f.which, at); return true; }
   if (!was) return false;
+  // Who pulls, taps nothing: the pull may move what is drawn, or a camera.
+  if (kind !== 'cancel' && was.from && Math.hypot(at.x - was.from.x, at.y - was.from.y) > slack) was.far = true;
+  if (kind === 'move') was.touch.move(finger, at);
   // It counts as a tap when the finger leaves the thing on which it came down.
-  if (kind !== 'move') { s.fingers.delete(finger); const f = kind === 'up' ? find() : null; was.touch.up(finger, !!f && f.touch === was.touch && f.which === was.which); }
+  else { s.fingers.delete(finger); const f = kind === 'up' && !was.far ? find() : null; was.touch.up(finger, !!f && f.touch === was.touch && f.which === was.which, kind === 'up' ? at : undefined); }
   return true;
 }
 

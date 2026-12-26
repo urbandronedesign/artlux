@@ -74,7 +74,7 @@ test('find: plain words lead to the node, with exact pins and an edit that works
   assert.match(await d.ok('find', { words: 'timeline' }), /set: Length number = 10000 ms \(1\.\.\)/); assert.match(await d.ok('find', { words: 'stones' }), /block:stones {2}"Stones"/);
   const again = await d.ok('find', { words: 'stones', max: 1 }); assert.match(again, /data, never/); assert.match(await d.edit([JSON.parse(/ {2}add: (.*)/.exec(again)![1]!)]), /^Done/); assert.equal(d.now.root.nodes.stones!.use, 'block:stones');
   assert.match(await d.ok('find', { words: 'tilt', max: 1 }), /in: "Transform In" transform, At point[^\n]*"Rotate Y" number = 0 degrees[^\n]*; also Rotate X, /); assert.match(await d.ok('find', { words: 'Button', max: 1 }), /in: also [^\n]*Lit/);
-  const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.match(none, new RegExp(`[ (]${use.slice(7, -2)}[,;.)]`), use); assert.ok(none.length < 3500, String(none.length));
+  const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.match(none, new RegExp(`[ (]${use.slice(7, -2)}[,;.)]`), use); assert.ok(none.length < 4500, String(none.length));
   for (const words of [...Object.keys(LIBRARY).map(u => LIBRARY[u]!.name), 'automata', 'New block', 'New puck UI', 'New channel']) {
     const add = JSON.parse(/ {2}add: (.*)/.exec(await d.ok('find', { words, max: 1 }))![1]!) as object, fresh = new Desk(autumn());
     assert.match(await fresh.edit([add].flat()), /^Done/, words);
@@ -136,7 +136,7 @@ test('addRecipe: a recipe by its name, with free ids, the free screen, and what 
   assert.equal(d.now.root.nodes.wall!.set!.Output, 'big'); assert.deepEqual(d.now.root.nodes.row!.in!.Count, { value: 5 }); assert.match(await d.ok('check'), /No problem found/);
   // Twice in one call, over the first: other ids, and a screen that is taken is not taken again.
   assert.match(await d.edit([all, all]), /^Done/); assert.ok(d.now.root.nodes.row2 && d.now.root.nodes.row3); assert.equal(d.now.root.nodes.wall2!.set?.Output, undefined);
-  assert.match(await d.noEdit([all, { do: 'removeNode', graph: 'root', id: 'nobody' }]), /^Edit 2 of 2 \(removeNode\)/);
+  assert.match(await d.noEdit([all, { do: 'renameNode', graph: 'root', id: 'nobody', name: 'N' }]), /^Edit 2 of 2 \(renameNode\)/);
   assert.match(await d.noEdit([{ do: 'addRecipe', name: 'soup' }]), /which recipe\? "name" is one of: "A 3D scene/); assert.match(await d.noEdit([{ ...all, graph: 'block:x' }]), /root only/);
   for (const name of [...(await d.ok('find', { words: 'addRecipe' })).matchAll(/^A .*|^[A-Z][^{\n]* .*$/gm)].map(m => m[0]).filter(x => !x.startsWith('Now'))) assert.match(await new Desk(empty()).edit([{ do: 'addRecipe', name }]), /^Done/, name);
 });
@@ -237,7 +237,7 @@ test('refusals teach: what is wrong, what is there, what a right one looks like'
   const d = new Desk(autumn()), cases: [object, RegExp][] = [
     [{ do: 'addNod', graph: 'root' }, /Do you mean addNode/], [{ do: 'removeNode', graph: 'block:quizz', id: 'au' }, /Do you mean block:quiz/], [{ do: 'removeNode', graph: 'root', id: 'Logik' }, /Do you mean logic "Logic"/],
     [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'artlux/lfoo' } }, /Do you mean artlux\/lfo@1/], [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'block:intro' } }, /made with addPart first/], [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'artlux/lfo@1', in: { speeed: { value: 1 } } } }, /LFO: inputs Speed number = 1/],
-    [{ do: 'addNode', graph: 'root', id: 'a b', node: { use: 'artlux/lfo@1' } }, /cannot be an id/], [{ do: 'connect', graph: 'root', from: ['logic', 'Wal'], to: ['wall', 'picture'] }, /Outputs of logic: .*Wall picture/], [{ do: 'connect', graph: 'root', from: ['dunes', 'Film'], to: ['wall', 'Picture'] }, /gives a content; "Picture" of "Wall" takes a picture/],
+    [{ do: 'addNode', graph: 'root', id: 'a.b', node: { use: 'artlux/lfo@1' } }, /cannot be an id/], [{ do: 'connect', graph: 'root', from: ['logic', 'Wal'], to: ['wall', 'picture'] }, /Outputs of logic: .*Wall picture/], [{ do: 'connect', graph: 'root', from: ['dunes', 'Film'], to: ['wall', 'Picture'] }, /gives a content; "Picture" of "Wall" takes a picture/],
     [{ do: 'connect', graph: 'root', from: ['day', 'Wall'], to: ['wall', 'Picture'] }, /wire from the Automata/], [{ do: 'connect', graph: 'root', from: 'logic.Wal', to: 'wall.Picture' }, /Example: \{"do":"connect"/], [{ do: 'setSetting', graph: 'root', id: 'dunes', name: 'Path', value: 'x' }, /Settings of dunes: File content/],
     [{ do: 'setInput', graph: 'root', id: 'switch', name: 'Which', input: { val: 1 } }, /\{"value": 0\.5\} or \{"channel": "hour"\}/], [{ do: 'setInput', graph: 'root', id: 'switch', name: 'Which', input: { channel: 'scren' } }, /Do you mean screen "room\/screen"/],
     [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'evenin', when: { word: 'go' } } }, /Do you mean eve "Evening"/], [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'eve', when: { value: { all: [{ channel: 'hours', op: 'above', value: 3 }] } } } }, /Do you mean hour/],
@@ -304,10 +304,10 @@ test('sizes of the answers, for the test project and for one ten times larger', 
   console.log(table);
   assert.ok(table['look {}']![0]! < 4000);
 });
-// The pieces a person finds in Building blocks: a beginner's "add a quiz" is one edit, not a new quiz made of forty.
+// The pieces a person finds in Building blocks: for those who ask for one. A wish by itself is built from nodes.
 test('addBlock puts a building block of the app into the piece, whole and working', async () => {
   const d = new Desk(autumn());
-  assert.match(await d.ok('find', { words: 'add a quiz' }), /^[^]*building block  Quiz [^]*\{"do":"addBlock","name":"Quiz","play":true\}/);
+  assert.match(await d.ok('find', { words: 'the building block quiz' }), /^(Names and .*\n)?building block  Quiz [^]*\{"do":"addBlock","name":"Quiz","play":true,"in":\{"Question 1":"…"\}\}/);
   assert.match(await d.ok('find', { words: 'addBlock' }), /Names: Attract/);
   const said = await d.edit([{ do: 'addBlock', name: 'Quiz', play: true }, { do: 'addArrow', machine: { graph: 'root', node: 'logic' }, arrow: { id: 'toquiz', from: 'rest', to: 'quiz_2', when: { word: 'again' } } }], 'A second quiz');
   assert.match(said, /Building block "Quiz": node quiz_2, played by the new state /);

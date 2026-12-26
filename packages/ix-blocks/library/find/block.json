@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "find",
+  "name": "Find them all",
+  "by": "ArtLux",
+  "example": {
+    "Name 1": "The moon",
+    "Name 2": "The green hill",
+    "Picture": "hills.jpg"
+  },
+  "main": {
+    "id": "find",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Up to six things hidden in a picture. One touches them, and it counts them.",
+    "needs": ["picture", "touch"],
+    "shelf": "Play",
+    "tags": ["search", "game", "hidden", "touch", "count", "seek", "hotspot"]
+  },
+  "version": 1
+}

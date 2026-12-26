@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "id": "all-found",
+  "name": "Are all found?",
+  "graph": {
+    "nodes": {
+      "done": {
+        "name": "All?",
+        "use": "artlux/threshold@1",
+        "at": [472, 144]
+      },
+      "in": {
+        "at": [0, 216],
+        "use": "in"
+      },
+      "limit": {
+        "name": "Nearly all",
+        "use": "artlux/subtract@1",
+        "at": [232, 80],
+        "in": {
+          "B": {
+            "value": 0.05
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1200, 144]
+      },
+      "rest": {
+        "name": "Rest",
+        "use": "artlux/map-range@1",
+        "at": [952, 0],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "soft": {
+        "use": "artlux/damper@1",
+        "at": [720, 120],
+        "in": {
+          "Time": {
+            "value": 0.4
+          }
+        }
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [720, 264]
+      }
+    },
+    "wires": [
+      { "from": ["done", "Above"], "to": ["soft", "Input"] },
+      { "from": ["done", "Above"], "to": ["wait", "Runs"] },
+      { "from": ["in", "Count"], "to": ["limit", "A"] },
+      { "from": ["in", "Found"], "to": ["done", "Value"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["limit", "Result"], "to": ["done", "Limit"] },
+      { "from": ["rest", "Output"], "to": ["out", "Seek"] },
+      { "from": ["soft", "Output"], "to": ["out", "Done"] },
+      { "from": ["soft", "Output"], "to": ["rest", "Input"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Found", "kind": "number", "value": 0, "about": "How many are found.", "max": 6, "min": 0 },
+    { "name": "Count", "kind": "number", "value": 5, "about": "How many there are.", "max": 6, "min": 1 },
+    { "name": "Seconds", "kind": "number", "value": 6, "about": "So long the last words are read.", "max": 3600, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Seek", "kind": "number", "about": "1 as long as one seeks, then 0." },
+    { "name": "Done", "kind": "number", "about": "0 as long as one seeks, then 1." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

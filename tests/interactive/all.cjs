@@ -7,4 +7,4 @@ const run = name => new Promise(res => {
   p.on('exit', code => { console.log(`── ${name}\n${text}`); res(code ?? 1); });
 });
 // One after the other: the processor draws them all (IX_CARD in app-driver.cjs).
-(async () => { let worst = 0; for (const n of ['app', 'app-table', 'author', 'assistant', 'timeline', 'content', 'library', 'carry', 'studio', 'slices-app', 'slices-help', 'lay', 'show', 'wake']) worst = Math.max(worst, await run(n)); process.exit(worst); })();
+(async () => { let worst = 0; for (const n of ['app', 'app-table', 'author', 'assistant', 'timeline', 'content', 'library', 'carry', 'studio', 'slices-app', 'slices-help', 'lay', 'show', 'wake', 'av', 'sound-page', 'capture-page']) worst = Math.max(worst, await run(n)); process.exit(worst); })();

@@ -111,6 +111,20 @@ One place decides who receives each touch, always in this order. The first that 
 - A finger that starts on a slider and slides over the scene stays with the slider. A finger that starts in the scene never presses a button.
 - **`cancel` means: forget this finger, do nothing.** The first foot of a puck often lands a moment before the two others, and looks like a finger until they arrive. So a scene acts on a tap **when the finger lifts**, not when it lands. It may *show* something at once, such as a ripple.
 - The scene can receive as many fingers as the table has points left: four, with two pucks on a 10-point table.
+- A flat picture on *Background* of the table comes after the scene: it is the lowest thing that can want a finger.
+
+**Three fingers or a puck.** The rule is written once, in `packages/ix-table/src/index.ts`, and everything that hears fingers stands behind it:
+
+1. Feet of pucks that are there come first.
+2. Three new points are a puck only when they landed within 300 ms (`TOGETHER_MS`), fit the triangle of a puck of this project that is not on the table, and keep it. Until then they are undecided and nobody hears them.
+3. No fit, or no longer rigid (2.4 mm after smoothing, or 10 mm moved, `BEGUN_MM`): fingers, told with the place and time where they landed.
+4. Who has begun keeps it. A finger that was told as one is never a foot afterwards, unless it still rests young where it came down.
+5. A puck that was a hand is taken back with the event for a false puck. Its fingers pan nothing until they are up.
+6. Three fingers move something only after all three have moved 3 mm.
+7. Fingers belong together only within *Reach*, and one gesture at a time holds a thing.
+8. The points of the glass are limited: 6 stay free for two pucks, the rest are for fingers.
+
+An undecided point is told at the latest after 250 ms (`DECIDE_MS`; measured 283 ms with one image more). One or two fingers do not wait at all.
 
 ## 7. What the scene sends
 

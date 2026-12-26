@@ -8,6 +8,7 @@ import { isShown } from '@artlux/ix-canvas/room';
 import type { ScreenPlace } from '@artlux/ix-canvas/room';
 import type { OutputAct, OutputsNow } from '../preload/bridge.ts';
 import { fold } from './os.ts';
+import type { createTouch, Fingers } from './touch.ts';
 
 type Room = Project['room'];
 /** All in real pixels of the desktop. `work`: without the taskbar. */
@@ -31,6 +32,8 @@ export interface OutputsOptions {
   /** Writes a test picture, and says where: each one in a file of its own, because the engine keeps a picture by its path. */
   test?: (png: Uint8Array) => string;
   tell: (now: OutputsNow) => void;
+  /** The sound goes with the light of the room: to nothing (0) or back (1), in `ms`. It is not Mute: the piece goes on unheard, and nothing begins anew. */
+  hush?: (to: number, ms: number) => void;
   /** What the hidden page has to draw for the outputs (studio.ts). Null: nothing. */
   sheet?: (s: Sheet | null) => void;
   /** Is there a key that brings the app back from behind a screen? Without one its monitor is not covered. */
@@ -38,11 +41,15 @@ export interface OutputsOptions {
   /** The app is being closed, with Windows or without: a window that goes now was not closed by the author. */
   closing?: () => boolean;
   now?: () => number;
+  /** The fingers on the screens of the project `n`, each time they change. `touch`: who works out what lies under them. */
+  touch?: typeof createTouch; fingers?: (n: number, f: Fingers) => void;
 }
 /** Of the title bar of a window, that stands above its picture. */
 const NO_WAY = 'Another program uses the key Escape, and only that key would bring this app back. Choose another monitor, or a window';
 /** So long the window of before stays under the one that takes its place. */
 const UNDER = 1500;
+/** Ms. Blackout at the desk cuts the picture at once. A sound that is cut clicks and frightens. */
+const HUSH = 400;
 const TITLE = 40, SHIFT = 32, BLINK = 200, IDENTIFY = 1600;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (a: string | null, b: string | null) => a === b || (a !== null && b !== null && fold(a) === fold(b));
@@ -190,6 +197,7 @@ export function createOutputs(o: OutputsOptions) {
     return news;
   };
   let sheet: Sheet | null = null;
+  const touch = o.touch?.(f => o.fingers?.(session, f));
   const paper = () => { const s = running?.scenes?.sheet ?? null; if (s !== sheet) { sheet = s; o.sheet?.(s); } };
 
   const side = (): OutputsNow => {
@@ -210,8 +218,14 @@ export function createOutputs(o: OutputsOptions) {
     tell();
   });
   const heard = (e: EngineEvent): void => {
+    if (e.kind === 'fingers') {
+      const id = idOf(e.screen), s = id === undefined ? undefined : screens().find(x => x.id === id);
+      // On a dark screen there is nothing to touch, and a screen that only says its name has no picture of the piece.
+      if (s && !dark && level > 0.5 && !blinks.has(s.id)) touch?.heard(e.screen, s.id, room!.outputs[s.id] as typeof s, own(ready, s.id), e.points, e.ups); else touch?.none(e.screen, e.points);
+      return;
+    }
     if (e.kind === 'place') {
-      const id = idOf(e.screen);
+      const id = idOf(e.screen); if (!e.place) touch?.gone(e.screen);
       if (e.place) { if (own(stands, e.screen)) stands = { ...stands, [e.screen]: { ...e.place, window: true } }; } else if (!o.closing?.()) { const { [e.screen]: _, ...rest } = stands; stands = rest; }
       // A window that is only kept black.
       if (id === undefined) { if (own(held, e.screen)) { if (e.place) held[e.screen] = { ...e.place, window: true }; else if (!o.closing?.()) delete held[e.screen]; sentTo = JSON.stringify(engineSeats(seats().to)); stub = null; } return; }
@@ -223,7 +237,7 @@ export function createOutputs(o: OutputsOptions) {
       sentTo = JSON.stringify(engineSeats(seats().to));
       // It may say this in the middle of `show`, so nothing is shown from here. The last window that closes ends the engine.
       if (!e.place) refresh();
-    } else if (e.kind === 'state') engine = { ...engine, up: e.state === 'up', none: e.state === 'missing' || e.state === 'refused', trouble: e.state === 'up' || e.state === 'starting' || e.state === 'off' ? null : e.state === 'missing' ? 'The engine that plays the outputs is not installed' : e.text, ...(e.state === 'up' && { owns: null, refused: {} }) };
+    } else if (e.kind === 'state') { if (e.state !== 'up') touch?.gone(); engine = { ...engine, up: e.state === 'up', none: e.state === 'missing' || e.state === 'refused', trouble: e.state === 'up' || e.state === 'starting' || e.state === 'off' ? null : e.state === 'missing' ? 'The engine that plays the outputs is not installed' : e.text, ...(e.state === 'up' && { owns: null, refused: {} }) }; }
     else if (e.kind === 'lamps') engine = { ...engine, owns: e.owns ? null : e.text };
     else if (e.kind === 'screens') engine = { ...engine, refused: Object.fromEntries(e.refused.flatMap(n => { const id = idOf(n); return id === undefined ? [] : [[id, e.text || 'This screen cannot be opened']]; })) };
     else console.error('[engine]', e.text);
@@ -231,7 +245,7 @@ export function createOutputs(o: OutputsOptions) {
   };
   /** Never two engines: both would speak to the same lamps. */
   const end = (darken: boolean): Promise<void> => {
-    const r = running;
+    const r = running; touch?.gone();
     running = null; born++; seated.clear(); sentTo = ''; stands = {}; engine = { up: false, trouble: null, owns: null, refused: {} }; problems = {}; blinks.clear(); lights.clear(); paper();
     if (r) ending = Promise.resolve(ending).then(() => r.stop({ dark: darken })).catch(e => console.error('[engine]', e)).then(() => { ending = null; if (!over) refresh(); });
     return ending ?? Promise.resolve();
@@ -239,6 +253,9 @@ export function createOutputs(o: OutputsOptions) {
   const engineSeats = (to: Record<Id, Place>): Record<Id, Place> => ({ ...named(to), ...held });
   /** The clock of a fade goes on also when no image comes: the page that makes them may just have died. */
   const fadeOn = () => { const f = fading; if (!f) return; const k = f.ms > 0 ? Math.min(1, (now() - f.at) / f.ms) : 1; level = f.from + (f.to - f.from) * k; if (k >= 1) { level = f.to; clearInterval(f.timer); fading = null; for (const d of f.done) d(); } };
+  let hush = 1;
+  /** What is heard: nothing on Blackout, else what the fade of a show leads to. */
+  const hushes = (ms: number) => { const to = dark ? 0 : fading?.to ?? level; if (to !== hush) { hush = to; o.hush?.(to, ms); } };
   const unheld = () => { holding = false; as = new Map(); held = {}; leaving.clear(); heldSeat = lastSeat = null; stub = null; if (fading) { clearInterval(fading.timer); const { done } = fading; fading = null; for (const d of done) d(); } level = 1; };
   /** After anything that may change what is open. */
   function refresh(): void {
@@ -255,6 +272,7 @@ export function createOutputs(o: OutputsOptions) {
       give();
     } else if (running && text !== sentTo) { sentTo = text; stands = to; running.displays(to); }
     if (live && running) lit = true;
+    hushes(HUSH);
     show();
     tell();
   }
@@ -280,7 +298,7 @@ export function createOutputs(o: OutputsOptions) {
   return {
     /** `again`: the same project, after only the window of the app has died. The room never stopped. */
     opened(n: number, to: string | null, again: boolean) {
-      session = n; lights.clear();
+      touch?.away(); session = n; lights.clear();
       if (again && same(to, path)) return;
       unheld();
       if (running) void end(lit);
@@ -297,7 +315,7 @@ export function createOutputs(o: OutputsOptions) {
       const before = { ...stands, ...held }, whose = new Map(holding ? [...as].map(([id, name]) => [name, id]) : Object.keys(stands).map(id => [id, id])), maps = Object.fromEntries(Object.entries(ready).map(([id, c]) => [nameOf(id), c.key])), night = dark, was = level;
       if (first) { putAside(); unheld(); level = was; }
       leaving.clear();
-      session = n; lights.clear(); blinks.clear(); seated.clear(); path = to; frame = null; problems = {}; engine = { ...engine, refused: {} }; as = new Map(); held = {}; holding = true; room = r;
+      touch?.away(); session = n; lights.clear(); blinks.clear(); seated.clear(); path = to; frame = null; problems = {}; engine = { ...engine, refused: {} }; as = new Map(); held = {}; holding = true; room = r;
       // Nothing is told to the engine before all of it is known.
       const old = running; running = null; reset(true); dark = night; running = old;
       const { to: want, seat } = seats(), free = new Map(Object.entries(before));
@@ -322,6 +340,7 @@ export function createOutputs(o: OutputsOptions) {
         const others = fading?.done ?? [], step = () => { fadeOn(); if (show()) tell(); };
         if (fading) clearInterval(fading.timer);
         fading = { from: level, to, at: now(), ms: ms * Math.abs(to - level), done: [...others, done], timer: setInterval(step, 16) };
+        hushes(fading.ms);
         step();
       });
     },
@@ -336,7 +355,7 @@ export function createOutputs(o: OutputsOptions) {
     room(n: number, r: Room) { if (n !== session) return; const changed = follow(r); room = r; readLines(false); refresh(); if (changed) save(); },
     /** The hidden page: it painted; it has drawn by the sheet `n`; it is gone. */
     painted(p: Painted) { if (running?.scenes) running.scenes.painted(p); else p.release(); }, drew(n: number) { running?.scenes?.drew(n); }, unpainted() { running?.scenes?.closed(); },
-    get sheet() { return sheet; },
+    get sheet() { return sheet; }, get hush() { return hush; },
     frame(n: number, f: RoomFrame) { if (n !== session) return; frame = f; if (show()) tell(); },
     act(n: number, a: OutputAct) {
       if (n !== session) return;

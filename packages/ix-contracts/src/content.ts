@@ -3,11 +3,12 @@
 import type { Id, Ms } from './values.ts';
 import type { GraphPath } from './edits.ts';
 
-export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*. */ 'film' | 'image' | 'model' | 'scene' | 'font';
+export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*; `sound`: for an *AudioPlayer*. */ 'film' | 'image' | 'model' | 'scene' | 'font' | 'sound';
 /** A setting that names a font: a file of the project, or a font of this PC by its name. So it is a text and no pin for content. */
 export const isFontPin = (use: string, pin: string): boolean => use === 'artlux/text-2d@1' && pin === 'Font';
 /** A font that was copied from this PC into the project. `bold`, `italic`: its letters are so by themselves, so the button is not needed any more. */
 export interface PcFace { file: string; bold: boolean; italic: boolean }
+export interface FilmSoundInfo { inside?: string; wrong?: string }
 export interface ContentItem {
   /** As it is written in a pin: `assets/films/sea.mp4`, or the folder of a 3D scene. Forward slashes. */
   file: string;
@@ -16,7 +17,9 @@ export interface ContentItem {
   /** Ms since 1970, from the disk: with `size` it says if a small picture is still right. */ modified: number;
   /** Known a moment later than the rest. `ms` of a model: its longest movement. */ width?: number; height?: number; ms?: Ms; fps?: number;
   /** In a few words, what stands inside: `H.264`, `HAP Q`, `PNG with transparency`, `GLB, 268 triangles`. */ inside?: string;
+  /** Of a model: the names of its parts, as *ModelParts* selects them. */ parts?: string[];
   /** In words: it cannot be shown, or only at a price. */ wrong?: string;
+  /** Of a film: how its sound is made, and in words if it cannot be played. Null: it has none. Absent: not known yet. */ sound?: FilmSoundInfo | null;
 }
 /** A live sender that is there now. It is content as well, but no file: it becomes an NDIReceiver or a SpoutReceiver. */
 export interface LiveItem { from: 'ndi' | 'spout'; source: string }
@@ -34,6 +37,8 @@ export interface ContentSide {
   picture(file: string, at?: Ms): Promise<string | null>;
   /** To look at it large. Null: the browser cannot play it. */
   url(file: string): string | null;
+  /** Only to listen to a film, also to one that the browser cannot show. */
+  listen?(file: string): string | null;
   /** Copies into `folder`. Without `from` it asks for files of this PC. The same content is taken once. */
   bring(folder: string, from: File[] | null, work: Work): Promise<Done<{ files: string[] }>>;
   makeFolder(folder: string): Promise<Done>;

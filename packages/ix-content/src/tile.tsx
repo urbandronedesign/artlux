@@ -32,7 +32,7 @@ export const Tile = memo(function Tile({ e, id, look, on, here, naming, drop, hi
       {url ? <img src={url} alt="" draggable={false} /> : <Sign of={sign} />}
       {film && place !== null && <i className="f-head" style={{ left: `${place * 100}%` }} />}
       {look === 'tile' && film ? <b className="f-long">{clock(place !== null ? place * item.ms! : item.ms!)}</b> : null}
-      {look === 'tile' && item && !drawn(item.kind) && <b className="f-long">3D</b>}
+      {look === 'tile' && item && !drawn(item.kind) && (item.kind !== 'sound' || item.ms) && <b className="f-long">{item.kind === 'sound' ? clock(item.ms!) : '3D'}</b>}
       {e.is === 'live' && look === 'tile' && <b className="f-long">live</b>}
       {item?.wrong && <b className="f-wrong" title={item.wrong}>!</b>}
     </span>

@@ -91,6 +91,16 @@ export class Studio extends SceneHost {
   /** The code of all nodes. That of the table is made only when somebody shows it here. True: a text was exchanged. */
   codesAre(all: ReadonlyMap<string, CodeText>): { other: boolean; files: string[] } { return { other: this.write(all), files: [...all].filter(([k, c]) => c.space !== 'Table' || this.slots.has(k)).map(([k]) => k) }; }
   override changed(names: readonly string[]): void { super.changed(names); this.drawer.changed([...names]); this.calm = false; }
+  /** Which picture has the finger that lies over several of them. */
+  private readonly pressed = new Map<number, { key: Key; at: Point }>();
+  press(finger: number, kind: Finger, ways: { key: Key; at: Point }[]): void {
+    const was = this.pressed.get(finger), now = was && ways.find(w => w.key === was.key);
+    if (kind === 'down') { if (was) this.tap(was.key, was.at, 'cancel', finger); this.pressed.delete(finger); const w = ways.find(w => this.tap(w.key, w.at, 'down', finger)); if (w) this.pressed.set(finger, w); return; }
+    if (!was) return;
+    if (now) was.at = now.at;
+    // Not shown there any more: a finger that is lifted then has pressed nothing.
+    if (kind === 'move') { if (now) this.tap(was.key, was.at, 'move', finger); } else { this.pressed.delete(finger); this.tap(was.key, was.at, now ? kind : 'cancel', finger); }
+  }
   tap(key: Key, at: Point, kind: Finger, finger: number): boolean { this.calm = false; return this.drawer.tap(key, at, kind, finger); }
 
   // ── The code of a node ──

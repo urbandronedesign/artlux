@@ -1,6 +1,7 @@
 // A stand-in for the page that really runs the code (ix-scene): enough to see a starter move. The old code plays on until the new one is ready, and stays when that one is wrong.
 import * as THREE from 'three';
 import { layerPins } from '@artlux/ix-contracts';
+import { plainly } from '../../ix-scene/src/plainly.ts';
 import type { CodeProblem, CodeSettings, LiveValues } from '../src/index.tsx';
 
 interface Layer { group: THREE.Object3D; camera?: THREE.Camera; update?(now: object): void; tap?(hit: object, emit: (name: string) => void): void }
@@ -40,7 +41,7 @@ export class Runner {
     } catch (e) { if (n === this.asked) this.say([this.words(e, url, lines)]); } finally { URL.revokeObjectURL(url); }
   }
   private pins(text: string) { if (this.playing) this.playing.inputs = Object.fromEntries(layerPins(text).in.map(p => [p.name, p.kind === 'picture' ? this.picture : p.value])); }
-  private words(e: unknown, url: string, lines: number): CodeProblem { const x = e as Error, at = new RegExp(`${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:(\\d+):(\\d+)`).exec(x.stack ?? ''), l = Number(at?.[1]); return { message: x.message ?? String(e), ...(l > 0 && l <= lines && { line: l, column: Number(at![2]) }) }; }
+  private words(e: unknown, url: string, lines: number): CodeProblem { const x = e as Error, at = new RegExp(`${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:(\\d+):(\\d+)`).exec(x.stack ?? ''), l = Number(at?.[1]); return { message: plainly(x.message ?? String(e)), ...(l > 0 && l <= lines && { line: l, column: Number(at![2]) }) }; }
   /** For each image that is seen. */
   draw(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const p = this.playing;
@@ -50,7 +51,7 @@ export class Runner {
     try {
       p.layer.update?.({ t, since: p.since, dt: 16, inputs: p.inputs, pucks: [], out: (name: string, v: unknown) => { if (!known.out.some(o => o.name === name)) throw new Error(`"${name}" is no output of this node.`); this.live.outputs![name] = v; }, emit: (name: string) => this.fire(name) });
       if (this.bad) { this.bad = ''; this.say([]); }
-    } catch (e) { const x = e as Error, m = /blob:[^)\s]*:(\d+):(\d+)/.exec(x.stack ?? ''); if (this.bad !== x.message) { this.bad = x.message; this.say([{ message: x.message, ...(m && { line: Number(m[1]), column: Number(m[2]) }) }]); } }
+    } catch (e) { const x = e as Error, m = /blob:[^)\s]*:(\d+):(\d+)/.exec(x.stack ?? ''); if (this.bad !== x.message) { this.bad = x.message; this.say([{ message: plainly(x.message), ...(m && { line: Number(m[1]), column: Number(m[2]) }) }]); } }
     this.live.inputs = p.inputs;
     this.renderer.setSize(w, h, false); this.renderer.render(p.scene, p.camera); ctx.drawImage(this.renderer.domElement, 0, 0, w, h); this.images++;
   }

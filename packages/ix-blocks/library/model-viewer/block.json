@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "model-viewer",
+  "name": "Model Viewer",
+  "by": "ArtLux",
+  "main": {
+    "id": "model-viewer",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A model on the table. Fingers go around it, zoom, and select its parts.",
+    "needs": ["model"],
+    "shelf": "Explore",
+    "tags": ["3d", "model", "glb", "orbit", "touch", "zoom", "pinch", "part", "select", "museum"]
+  },
+  "version": 1
+}

@@ -6,12 +6,13 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Rectangle } from 'electron';
 import { fold } from './os.ts';
-import type { Recent } from '../preload/bridge.ts';
+import type { Recent, SoundOut } from '../preload/bridge.ts';
+import { soundOut } from './devices.ts';
 import { why, writeSafe } from './files.ts';
 import type { Files } from './files.ts';
 import type { Team } from './libraries.ts';
 
-export interface State { /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files that were chosen before they went into the project (lines.ts). Read, never forgotten: what was not saved may still need them. */ lines: Record<string, unknown>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
+export interface State { /** Where this PC plays sound, and how loud. */ sound: SoundOut; /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files that were chosen before they went into the project (lines.ts). Read, never forgotten: what was not saved may still need them. */ lines: Record<string, unknown>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
 const RECENT = 10, ROOMS = 50;
 const json = async (path: string): Promise<unknown> => { try { return JSON.parse(await readFile(path, 'utf8')); } catch { return null; } };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,7 +35,7 @@ function queue() {
 export async function openState(dir: string) {
   const file = join(dir, 'state.json'), line = queue(), read = await json(file), s = isObj(read) ? read : {}, w = s.window;
   const state: State = {
-    window: rect(w) as State['window'],
+    sound: soundOut(s.sound), window: rect(w) as State['window'],
     recent: Array.isArray(s.recent) ? s.recent.filter((r): r is Recent => isObj(r) && typeof r.path === 'string' && typeof r.name === 'string' && Number.isFinite(r.at)).slice(0, RECENT) : [],
     views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons), team: isObj(s.team) && [s.team.path, s.team.id, s.team.name].every(x => typeof x === 'string') ? s.team as unknown as Team : null,
   };
@@ -50,6 +51,7 @@ export async function openState(dir: string) {
     lines(path: string, lines: unknown) { put(state.lines, path, lines); this.later(); },
     table(path: string | null, table: unknown) { state.printed = pair(isObj(table) && table.printed) ?? state.printed; if (path !== null) put(state.tables, path, table); this.later(); },
     team(t: Team | null) { state.team = t; void flush(); },
+    sound(v: unknown) { state.sound = soundOut(v); this.later(); },
     lessons(done: unknown) { state.lessons = words(done); this.later(); },
     forget(path: string | null) { state.recent = path === null ? [] : state.recent.filter(r => !same(r.path, path)); this.trim(); void flush(); },
     trim() { for (const k of Object.keys(state.views)) if (!state.recent.some(r => same(r.path, k))) delete state.views[k]; },

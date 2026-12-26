@@ -1,0 +1,64 @@
+// Title and Story: words that come and go, and pages that one turns.
+import { automata, block, comes, gives, machine, MORE, n, number, part, rgb, to, uses, words, yes } from './make.ts';
+import { accent, appears, backdrop, comesAndGoes, fades, fit, ground, INK, notUsed, patience, steps, wait, waits, wide } from './patches.ts';
+import { over, sheet, wall } from './tell.ts';
+
+type To = Parameters<typeof machine>[1][number];
+const layer = (about: string) => gives('Layer', 'layer', about), four = [1, 2, 3, 4], FADE = 900;
+
+// ── Title ───────────────────────────────────────────────────────────
+const title = part('title', 'Title',
+  [words('Title', 'A new chapter', 'The large words. Up to three lines have room.'), words('Words', 'And a short line below', 'Smaller, below the title.'), comes('Picture', 'picture', 'What lies behind the words. Without one there are clouds.'), number('Seconds', 6, 0, 3600, 'How long it is there. 0: it stays until somebody says Next.', { unit: 's' }), accent(),
+    comes('Next', 'event', 'Goes on at once.', MORE), number('Size', 96, 20, 300, 'How high a capital is. The picture is 1000 high.', MORE), ground],
+  [wall, over], {
+    notes: ['A Map is used as a choice: with 0 seconds the end is so far away that nobody sees it.', 'The words grow a little all the time. That makes them come nearer.'],
+    columns: [{ wait: uses(wait), till: n('map-range', { 'In Max': 0.001, 'Out Min': 100000 }, { name: 'Till' }) }, { there: uses(comesAndGoes, { Fade: 1.4 }, 'It is there'), grow: to('Grow', 1, 1.08, { 'In Max': 15 }) }, { size: n('multiply', {}, { name: 'Size' }), line: to('Line', 0, 170), fit: uses(fit) },
+      { behind: uses(backdrop, { Shade: 0.5 }), title: uses(fades, { Place: -85 }), ink: n('fill-paint'), words: uses(fades, { Size: 34, Place: 265, After: 0.9 }) }, { mark: n('rectangle', { At: { x: 0, y: 200 }, Height: 5 }, { name: 'Mark' }) }, { sheet: sheet() }],
+    wires: `${waits('in.Seconds', 'wait')}; in.Next > wait.Again; wait.finished > wait.Again; in.Seconds > till.Input; in.Seconds > till.Out Max; wait.Since > there.Since; till.Output > there.Seconds; wait.Since > grow.Input; in.Size > size.A; grow.Output > size.B; there.Amount > line.Input; sheet.Width > fit.Wide;
+      in.Picture > behind.Picture; in.Colour > behind.Colour; in.Ground > behind.Ground; fit.Wide > behind.Wide; in.Title > title.Text; size.Result > title.Size; there.Amount > title.Show; fit.Wide > title.Wide; in.Colour > ink.Colour; there.Amount > ink.Opacity; line.Output > mark.Width; ink.Paint > mark.Paint; in.Words > words.Text; there.Amount > words.Show; fit.Wide > words.Wide;
+      behind.Layer > sheet.Layers; title.Layer > sheet.Layers; mark.Layer > sheet.Layers; words.Layer > sheet.Layers; sheet.Picture > out.Wall; wait.finished > out.finished; in.Next > out.finished` });
+
+// ── Story ───────────────────────────────────────────────────────────
+const place = part('reading-place', 'Where one reads', [(({ more: _, ...p }) => p)(wide)],
+  [gives('At', 'point', 'The middle of the card.'), gives('Width', 'number', 'Of the card.'), gives('Height', 'number', 'Of the card.'), gives('Break', 'number', 'Where a line must end.'), gives('Left', 'number', 'Where a line begins, from the middle of the card.'), gives('Top', 'number', 'Where the title stands, from the middle of the card.')], {
+    notes: ['At the right side on a wide screen, below the picture on a narrow one.'],
+    columns: [{ half: n('multiply', { B: 0.5 }, { name: 'Half' }), two: n('threshold', { Limit: 1000 }, { name: 'Is it wide?' }) }, { right: n('subtract', { B: 430 }, { name: 'From the side' }) }, { x: to('Left and right', 0, 0), y: to('Height', 205, -20), w: to('Width', 500, 640), h: to('Height', 370, 720), end: to('Break', 420, 540) }, { at: n('point-join'), left: n('multiply', { B: -0.42 }, { name: 'Left edge' }), high: n('multiply', { B: -0.5 }, { name: 'Upper edge' }) }, { top: n('add', { B: 62 }, { name: 'Below the edge' }) }],
+    wires: 'w.Output > left.A; h.Output > high.A; left.Result > out.Left; high.Result > top.A; top.Result > out.Top; in.Wide > half.A; in.Wide > two.Value; half.Result > right.A; two.Above > x.Input; right.Result > x.Out Max; two.Above > y.Input; two.Above > w.Input; two.Above > h.Input; two.Above > end.Input; x.Output > at.X; y.Output > at.Y; at.Point > out.At; w.Output > out.Width; h.Output > out.Height; end.Output > out.Break' });
+const reading = part('reading-card', 'Words to read',
+  [words('Title', '', 'Small, above the words.'), words('Text', 'Some words to read', 'Up to forty words can be read well.'), number('Size', 27, 4, 200, 'How high a capital is.'), accent(), ground, wide], [layer('A dark card with words on it.')], {
+    notes: ['Everything is placed around the middle of the card. Then one Transform puts all of it where it belongs.', 'The words come a little late: so they never lie on the words of the page before.'],
+    columns: [{ place: uses(place), there: uses(appears, { After: 0.55 }), small: n('multiply', { B: 0.93 }, { name: 'A little smaller' }) }, { dark: n('fill-paint', { Opacity: 0.8 }), shine: n('fill-paint') }, { move: n('transform-2d'), headAt: n('point-join'), textAt: n('point-join', { Y: 18 }), ink: n('fill-paint', { Colour: INK }) },
+      { plate: n('rectangle', { Round: 28 }), head: n('text-2d', { Align: 'Left' }, { name: 'Title' }), text: n('text-2d', { Align: 'Left' }, { name: 'Words' }) }, { all: n('group-2d') }],
+    wires: `in.Wide > place.Wide; there.Amount > ink.Opacity; in.Ground > dark.Colour; in.Colour > shine.Colour; place.At > move.At; place.Left > headAt.X; place.Top > headAt.Y; place.Left > textAt.X; place.Width > plate.Width; place.Height > plate.Height; dark.Paint > plate.Paint; in.Title > head.Text; in.Size > small.A; small.Result > head.Size; headAt.Point > head.At; shine.Paint > head.Paint; place.Break > head.Break;
+      in.Text > text.Text; textAt.Point > text.At; in.Size > text.Size; place.Break > text.Break; ink.Paint > text.Paint; move.Transform > all.Transform; plate.Layer > all.Layers; head.Layer > all.Layers; text.Layer > all.Layers; all.Layer > out.Layer` });
+const sign = part('arrow-sign', 'Arrow', [accent()], [layer('An arrow in a ring. It points to the right.')], {
+  columns: [{ line: n('stroke', { Width: 4 }) }, { ring: n('circle', { Radius: 34 }), tip: n('path', { 'SVG Path': 'M-6 -13 L8 0 L-6 13' }, { name: 'Tip' }) }, { both: n('group-2d') }],
+  wires: 'in.Colour > line.Colour; line.Paint > ring.Paint; line.Paint > tip.Paint; ring.Layer > both.Layers; tip.Layer > both.Layers; both.Layer > out.Layer' });
+const arrow = part('arrow-button', 'Arrow to touch',
+  [number('Side', 1, -1, 1, '1: at the right side. -1: at the left side.'), yes('Show', true, 'Off: it is not there.'), accent(), wide], [layer('The arrow, to be drawn.'), gives('Tapped', 'event', 'Somebody touched this half of the picture.')], {
+    notes: ['A finger need not find the arrow: a sheet that nobody sees covers the whole half of the picture.', 'Side is also the Scale: -1 turns everything to the other side.'],
+    columns: [{ half: n('multiply', { B: 0.5 }, { name: 'Half' }) }, { edge: n('subtract', { B: 75 }, { name: 'From the edge' }), quarter: n('multiply', { B: 0.5 }, { name: 'Quarter' }) }, { x: n('multiply', {}, { name: 'Left or right' }), back: n('subtract', { A: 75 }, { name: 'Middle of the half' }) }, { move: n('transform-2d', { 'Translate Y': 442 }), at: n('point-join'), none: n('fill-paint', { Opacity: 0 }, { name: 'Not seen' }) },
+      { zone: n('rectangle', { Height: 2400 }, { name: 'Half of the picture' }), sign: uses(sign) }, { all: n('group-2d') }, { touch: n('touch-2d') }],
+    wires: 'in.Wide > half.A; half.Result > edge.A; half.Result > quarter.A; edge.Result > x.A; in.Side > x.B; quarter.Result > back.B; x.Result > move.Translate X; in.Side > move.Scale X; back.Result > at.X; at.Point > zone.At; half.Result > zone.Width; none.Paint > zone.Paint; in.Colour > sign.Colour; move.Transform > all.Transform; in.Show > all.Enabled; zone.Layer > all.Layers; sign.Layer > all.Layers; all.Layer > touch.Layers; touch.Layer > out.Layer; touch.Tapped > out.Tapped' });
+const page = part('story-page', 'Page',
+  [comes('Picture', 'picture', 'The picture of this page.'), words('Title', '', 'Small, above the words.'), words('Words', 'Some words to read', 'What one reads on this page.'), number('Size', 27, 4, 200, 'How high a capital is.'), number('Number', 1, 1, 20, 'Which page this is.'), number('Count', 4, 1, 20, 'How many pages there are.'), accent(), ground],
+  [wall, gives('Next', 'event', 'Somebody touched the right half.'), gives('Back', 'event', 'Somebody touched the left half.'), over], {
+    columns: [{ first: n('threshold', { Limit: 1.5 }, { name: 'Is there one before?' }) }, { behind: uses(backdrop, { Shade: 0.1 }), card: uses(reading), back: uses(arrow, { Side: -1 }, 'Back'), next: uses(arrow, {}, 'Next'), dots: uses(steps, { Place: 442 }) }, { sheet: sheet(), skip: uses(notUsed) }],
+    wires: `in.Number > first.Value; in.Picture > behind.Picture; in.Colour > behind.Colour; in.Ground > behind.Ground; sheet.Width > behind.Wide; in.Title > card.Title; in.Words > card.Text; in.Size > card.Size; in.Colour > card.Colour; in.Ground > card.Ground; sheet.Width > card.Wide; first.Above > back.Show; in.Colour > back.Colour; sheet.Width > back.Wide; in.Colour > next.Colour; sheet.Width > next.Wide;
+      in.Count > dots.Count; in.Number > dots.Now; in.Colour > dots.Colour; behind.Layer > sheet.Layers; card.Layer > sheet.Layers; back.Layer > sheet.Layers; next.Layer > sheet.Layers; dots.Layer > sheet.Layers; in.Number > skip.Number; in.Count > skip.Count; sheet.Picture > out.Wall; back.Tapped > out.Back; next.Tapped > out.Next; skip.finished > out.finished` });
+const TEXT = ['A drop of rain fell on a hill.', 'It ran into a stream, and the stream ran into a river.', 'The river was slow and wide. It carried the drop to the sea.', 'At night the drop rose into a cloud. One day it will rain again.'], id = (k: number) => `page${k}`;
+const story = part('story', 'Story',
+  [words('Title', 'The way of a drop', 'Small, above the words of each page.'), ...four.map(k => comes(`Picture ${k}`, 'picture', `The picture of page ${k}: from an ImageFile.`)),
+    ...four.map(k => words(`Words ${k}`, TEXT[k - 1]!, `What one reads on page ${k}. Up to forty words can be read well.`, MORE)), number('How many', 4, 1, 4, 'So many pages it has.', MORE), number('Size', 27, 4, 200, 'How high a capital is. The picture is 1000 high.', MORE), comes('Next', 'event', 'To the next page.', MORE), comes('Back', 'event', 'To the page before.', MORE), patience, accent(MORE), ground],
+  [wall, over], {
+    notes: ['Each state plays one page. A finger on the right half of the picture says Next, on the left half Back: the words go out of the Logic and into it again.', 'After the last page it says finished, and begins again.'],
+    columns: [{ nobody: uses(wait, {}, 'Nobody there'), ...Object.fromEntries(four.map(k => [id(k), uses(page, { Number: k }, `Page ${k}`)])) }, { logic: automata('Logic', machine({ ...Object.fromEntries(four.map(k => [`s${k}`, { name: `Page ${k}`, play: id(k) }])), end: { name: 'End', end: true, at: [800, 0] } }, [
+      ...four.flatMap(k => { const next = k < 4 ? `s${k + 1}` : 'end', fade = k < 4 ? FADE : undefined; return [[`s${k}`, next, { block: 'finished' }, fade], [`s${k}`, next, { word: 'Next' }, fade]] as To[]; }),
+      ...[2, 3, 4].map((k): To => [`s${k}`, `s${k - 1}`, { word: 'Back' }, FADE]), ...four.map((k): To => [`s${k}`, 'end', { word: 'Left' }]), ['end', 's1', { word: 'Again' }, FADE]])) }],
+    wires: `${four.map(k => `in.Title > ${id(k)}.Title; in.Picture ${k} > ${id(k)}.Picture; in.Words ${k} > ${id(k)}.Words; in.How many > ${id(k)}.Count; in.Size > ${id(k)}.Size; in.Colour > ${id(k)}.Colour; in.Ground > ${id(k)}.Ground`).join('; ')};
+      ${waits('in.Wait', 'nobody')}; in.Next > nobody.Again; in.Back > nobody.Again; logic.Next > nobody.Again; logic.Back > nobody.Again; logic.finished > nobody.Again; nobody.finished > logic.Left; in.Next > logic.Next; in.Back > logic.Back; logic.Next > logic.Next; logic.Back > logic.Back; logic.finished > logic.Again; logic.Wall > out.Wall; logic.finished > out.finished` });
+
+export const PAGES = [
+  block(title, { about: 'Large words that come from the dark, stay for a while and go again.', tags: ['words', 'text', 'chapter', 'heading', 'headline', 'intro', 'end'], shelf: 'Welcome' }, { Title: 'A new chapter', Words: 'And a short line below', Picture: 'hills.jpg' }),
+  block(story, { about: 'Up to four pages with a picture and words. One turns them with a finger, or with Next and Back.', tags: ['pages', 'book', 'read', 'text', 'tale', 'chapter', 'turn'], shelf: 'Tell', needs: ['picture', 'touch'] }, { 'Picture 1': 'hills.jpg', 'Picture 3': 'sea.png', 'Picture 4': 'moon.png' }),
+];

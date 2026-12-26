@@ -1,0 +1,172 @@
+{
+  "format": 1,
+  "id": "title-and-words",
+  "name": "Title and words",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1008, 336]
+      },
+      "band": {
+        "name": "Band",
+        "use": "artlux/rectangle@1",
+        "at": [760, 0],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": 470
+            }
+          },
+          "Height": {
+            "value": 360
+          },
+          "Width": {
+            "value": 6000
+          }
+        }
+      },
+      "dark": {
+        "use": "artlux/fill-paint@1",
+        "at": [240, 304]
+      },
+      "in": {
+        "at": [0, 432],
+        "use": "in"
+      },
+      "line": {
+        "use": "artlux/fill-paint@1",
+        "at": [488, 360]
+      },
+      "mark": {
+        "name": "Mark",
+        "use": "artlux/rectangle@1",
+        "at": [760, 216],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": 222
+            }
+          },
+          "Height": {
+            "value": 5
+          },
+          "Width": {
+            "value": 72
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The soft dark band lies behind the words, so they can be read on any picture.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1240, 408]
+      },
+      "small": {
+        "use": "block:text-that-fades",
+        "at": [760, 672],
+        "in": {
+          "After": {
+            "value": 0.9
+          },
+          "Place": {
+            "value": 398
+          },
+          "Size": {
+            "value": 29
+          }
+        }
+      },
+      "soft": {
+        "use": "artlux/soft@1",
+        "at": [488, 176],
+        "in": {
+          "Blur": {
+            "value": 150
+          }
+        }
+      },
+      "title": {
+        "use": "block:text-that-fades",
+        "at": [760, 432],
+        "in": {
+          "After": {
+            "value": 0.6
+          },
+          "Place": {
+            "value": 306
+          },
+          "Size": {
+            "value": 50
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["band", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["dark", "Paint"], "to": ["soft", "Paint"] },
+      { "from": ["in", "Colour"], "to": ["line", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["dark", "Colour"] },
+      { "from": ["in", "Show"], "to": ["dark", "Opacity"] },
+      { "from": ["in", "Show"], "to": ["line", "Opacity"] },
+      { "from": ["in", "Show"], "to": ["small", "Show"] },
+      { "from": ["in", "Show"], "to": ["title", "Show"] },
+      { "from": ["in", "Title"], "to": ["title", "Text"] },
+      { "from": ["in", "Wide"], "to": ["small", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["title", "Wide"] },
+      { "from": ["in", "Words"], "to": ["small", "Text"] },
+      { "from": ["line", "Paint"], "to": ["mark", "Paint"] },
+      { "from": ["mark", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["small", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["soft", "Paint"], "to": ["band", "Paint"] },
+      { "from": ["title", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Title", "kind": "text", "value": "A title", "about": "The large line." },
+    { "name": "Words", "kind": "text", "value": "", "about": "Smaller, below it." },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there. 1: there.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Both, to be drawn." }
+  ]
+}

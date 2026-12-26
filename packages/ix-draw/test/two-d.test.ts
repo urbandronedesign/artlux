@@ -7,6 +7,7 @@ import { apply, flat, inverse, seen, times, type Mat } from '../src/two-d/flat.t
 import { Group, Mask, type Flat, type Leaf, type Touch } from '../src/two-d/layer.ts';
 import { paints } from '../src/two-d/paint.ts';
 import { holders, shapes } from '../src/two-d/shapes.ts';
+import { touch, type Sheet } from '../src/two-d/sheet.ts';
 import { arc, boxOfLines, flatten, inside, length, near, part, polygon, star, svg, type Outline } from '../src/two-d/shape.ts';
 
 const p = (x: number, y: number) => ({ x, y }), close = (a: number, b: number, by = 1e-6, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`), lines = (o: Outline) => o.map(flatten), ID: Mat = [1, 0, 0, 1, 0, 0];
@@ -99,6 +100,24 @@ test('a mask made of lines is open only on its lines', () => {
   // Through a group and a mask in the mask; each copy with its own width.
   const g = node<Group>('group-2d', { Transform: [srt(0, 0), srt(500, 0)], Layers: [node('circle', { Radius: 100, Paint: [node('stroke', { Width: [10, 60] }).it] }).it] }).it; assert.equal(hit(by(g), 125, 0), -1); assert.equal(hit(by(g), 425, 0), 0); assert.equal(hit(by(g), 0, 0), -1);
   assert.equal(hit(by(node('group-2d', { Opacity: 0, Layers: [under] }).it), 0, 0), -1); assert.equal(hit(by(ring), 0, 0), -1); assert.equal(hit(by(ring), 300, 0), 0);
+});
+/** Two pieces that a finger can touch, on a sheet without a card. */
+const pieces = () => { const t = node<Touch>('touch-2d', { Layers: [node('circle', { Radius: 50, At: [p(0, 0), p(200, 0)] }).it] }), s = { layers: [t.it], fingers: new Map() } as unknown as Sheet; return { t, at: (kind: 'down' | 'move' | 'up' | 'cancel', x: number, y = 0, finger = 1) => touch(s, p(x, y), kind, finger) }; };
+test('At: where the finger is; it goes with it, also beside the drawing, and stays where it was lifted', () => {
+  const { t, at } = pieces(); at('move', 9); assert.deepEqual(t.outs, {}); assert.ok(!at('down', 400)); assert.deepEqual(t.outs, {}, 'beside it nothing is said');
+  assert.ok(at('down', 30, 10)); assert.deepEqual(t.outs, { Down: true, Which: 0, At: p(30, 10) }); assert.ok(at('move', 700, -300)); assert.deepEqual(t.outs, { Down: true, Which: 0, At: p(700, -300) }, 'it is still the one that came down here');
+  at('up', 710, -300); assert.deepEqual(t.outs, { Down: false, Which: 0, At: p(710, -300) }); assert.deepEqual(t.events, []); at('move', 0); assert.deepEqual(t.outs.At, p(710, -300));
+  at('down', 10); at('up', 12); assert.deepEqual([t.outs.At, t.events], [p(12, 0), ['Tapped']]);
+});
+test('At belongs to Which: the finger that came down last has it, and nobody takes it over with a jump', () => {
+  const { t, at } = pieces(); at('down', 0); at('down', 210, 0, 2); assert.deepEqual(t.outs, { Down: true, Which: 1, At: p(210, 0) }); at('move', -30); assert.deepEqual(t.outs.At, p(210, 0), 'the first one is not asked any more'); at('move', 250, 5, 2); assert.deepEqual(t.outs.At, p(250, 5));
+  at('up', 260, 5, 2); at('move', -90); assert.deepEqual(t.outs, { Down: true, Which: 1, At: p(260, 5) }, 'the first one still lies there'); at('up', -90); assert.equal(t.outs.Down, false); assert.deepEqual(t.outs.At, p(260, 5));
+});
+test('a finger that is lost, and one whose Touchable was switched off or begins again: nothing is down, and At stays', () => {
+  const { t, at } = pieces(); at('down', 0); at('move', 40); at('cancel', 0); assert.deepEqual(t.outs, { Down: false, Which: 0, At: p(40, 0) }, 'the place of a lost finger is no place'); assert.deepEqual(t.events, []);
+  at('down', 5); at('down', 205); assert.deepEqual(t.outs, { Down: true, Which: 1, At: p(205, 0) }, 'its up was lost'); at('up', 205);
+  const layers = [node('circle', { Radius: 50 }).it]; at('down', 0); t.set({ Layers: layers, Enabled: false }); assert.equal(t.outs.Down, false); t.set({ Layers: layers }); at('move', 44); assert.deepEqual(t.outs.At, p(0, 0), 'it must come down anew'); at('up', 44); assert.equal(t.outs.Down, false); at('down', 7); assert.deepEqual([t.outs.Down, t.outs.At], [true, p(7, 0)]);
+  t.free(); at('move', 20); assert.deepEqual([t.outs.Down, t.outs.At], [false, p(7, 0)]);
 });
 test('Which goes on from wire to wire, and then from copy to copy of a group', () => {
   const c = (x: number[]) => node('circle', { Radius: 20, At: x.map(x => p(x, 0)) }).it, at = (l: Flat, x: number, y = 0) => l.find(x, y, ID, 0)?.which;

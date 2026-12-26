@@ -40,6 +40,8 @@ export interface Visit {
   format: number;
   now: Ms;
   visit: number;
+  /** Which chance this start of the app has: every `random` of a node hangs on it. Without it two starts would play the same "surprise". Absent (a preview, a test, an old save): always the same one. */
+  chance?: number;
   /** Never goes back, even at a new visit: a late tap from an old run must not reach a new one. */
   nextRun: RunId;
   runs: Record<string, Run>;
@@ -97,7 +99,7 @@ export interface LogLine {
 export interface StepResult { visit: Visit; orders: Order[]; log: LogLine[] }
 /** Pure: no clock, no chance, no DOM, and `visit` is never changed in place. */
 export type Step = (project: Project, visit: Visit, input: Input) => StepResult;
-export type StartVisit = (project: Project, t: Ms) => StepResult;
+export type StartVisit = (project: Project, t: Ms, chance?: number) => StepResult;
 
 /** Blocks and states inside each other, counted together. More is an error of the check. Each level that finishes costs two rounds. */
 export const MAX_DEPTH = 20;

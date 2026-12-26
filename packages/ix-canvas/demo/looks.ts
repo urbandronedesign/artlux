@@ -23,9 +23,9 @@ export const CODER: CoderSide = {
   check: code => { const l = code.split('\n').findIndex(x => /=\s*;/.test(x)); return l < 0 ? null : { text: 'Something is missing before ;', line: l + 1 }; },
 };
 const CUBE = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1].map(v => v * 150)), EDGES = CUBE.flatMap((_, i) => [1, 2, 4].filter(b => !(i & b)).map(b => [i, i | b] as const));
-export function looksOf(out: () => PlayOut, project: () => Project): LooksSide & { asked: { looks: number; views: Map<string, LookView>; drawn: number; taps: [string, number, number][] } } {
+export function looksOf(out: () => PlayOut, project: () => Project): LooksSide & { asked: { looks: number; views: Map<string, LookView>; drawn: number; taps: [string, number, number][]; /** On: everything can be pulled. */ holds: boolean; held: [string, number, number, number][] } } {
   interface One { of: LookOf; canvas: HTMLCanvasElement; size: LookSize; next: number }
-  const all = new Set<One>(), views = new Map<string, LookView>(), asked = { get looks() { return all.size; }, views, drawn: 0, taps: [] as [string, number, number][] };
+  const all = new Set<One>(), views = new Map<string, LookView>(), asked = { get looks() { return all.size; }, views, drawn: 0, taps: [] as [string, number, number][], holds: false, held: [] as [string, number, number, number][] };
   const paint = (l: One, t: number) => {
     const { canvas: c, size: s, of } = l, v = out().values[`${of.run}/${of.node}`]?.[of.pin];
     if (v === null || v === undefined) return;
@@ -45,5 +45,5 @@ export function looksOf(out: () => PlayOut, project: () => Project): LooksSide &
   };
   const each = () => { const t = performance.now(); for (const l of all) if (l.size.fps && t >= l.next) { l.next = Math.max(l.next + 1000 / l.size.fps, t - 50); paint(l, t); } requestAnimationFrame(each); };
   requestAnimationFrame(each);
-  return { asked, look(of, canvas, size) { const l: One = { of, canvas, size, next: 0 }; all.add(l); return { size: s => { l.size = s; }, close: () => { all.delete(l); } }; }, view(key, v) { if (v) views.set(key, v); else views.delete(key); }, tap(of, at) { asked.taps.push([of.node, at.x, at.y]); }, stats: () => ({ fps: 60, ms: 1.2, copies: 200, triangles: 2400 }) };
+  return { asked, look(of, canvas, size) { const l: One = { of, canvas, size, next: 0 }; all.add(l); return { size: s => { l.size = s; }, close: () => { all.delete(l); } }; }, view(key, v) { if (v) views.set(key, v); else views.delete(key); }, tap(of, at) { asked.taps.push([of.node, at.x, at.y]); }, hold(of, at, finger) { if (!asked.holds) return null; const say = (what: string, p: { x: number; y: number } | null) => { asked.held.push([what, finger, p?.x ?? -9, p?.y ?? -9]); }; say(`down ${of.node}`, at); return { move: p => say('move', p), up: p => say('up', p) }; }, stats: () => ({ fps: 60, ms: 1.2, copies: 200, triangles: 2400 }) };
 }

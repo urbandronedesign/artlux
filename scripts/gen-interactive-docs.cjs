@@ -80,7 +80,7 @@ function nodes() {
   for (const s of SHELVES) {
     const groups = s.groups.map((g) => ({ ...g, items: g.uses.map((u) => found.get(u) ?? (() => { throw new Error(`gen-interactive-docs: ${u} is not in the node browser`); })()) }));
     out.push(`## ${s.name}`, '', `${s.about}.`, '');
-    if (groups.some((g) => g.name)) { for (const g of groups) out.push(`- **${g.name}:** ${g.items.map((i) => md(i.name)).join(', ')}`); out.push(''); }
+    if (groups.some((g) => g.name)) { for (const g of groups) out.push(`- ${g.name ? `**${g.name}:** ` : ''}${g.items.map((i) => md(i.name)).join(', ')}`); out.push(''); }
     for (const g of groups) for (const i of g.items) out.push(...node(i, seen));
   }
   const lost = Object.keys(HELP).filter((k) => !seen.has(k));

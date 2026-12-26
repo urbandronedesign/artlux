@@ -1,0 +1,156 @@
+{
+  "format": 1,
+  "id": "compare",
+  "name": "Before and after",
+  "graph": {
+    "nodes": {
+      "hand": {
+        "use": "block:touch-across",
+        "at": [232, 0]
+      },
+      "in": {
+        "at": [0, 560],
+        "use": "in"
+      },
+      "knob": {
+        "use": "block:line-with-knob",
+        "at": [816, 1256]
+      },
+      "label": {
+        "use": "block:two-words",
+        "at": [816, 1064]
+      },
+      "nobody": {
+        "use": "block:nobody-turns",
+        "at": [496, 456]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A finger pulls the line, or puts it where it taps. A puck moves it bit by bit.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1312, 448]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1072, 528],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "title": {
+        "use": "block:title-and-words",
+        "at": [816, 824]
+      },
+      "two": {
+        "use": "block:two-pictures",
+        "at": [816, 560]
+      },
+      "value": {
+        "use": "block:value-one-moves",
+        "at": [496, 240]
+      }
+    },
+    "wires": [
+      { "from": ["hand", "Held"], "to": ["value", "Held"] },
+      { "from": ["hand", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["hand", "Value"], "to": ["value", "Value"] },
+      { "from": ["in", "After"], "to": ["two", "After"] },
+      { "from": ["in", "Before"], "to": ["two", "Before"] },
+      { "from": ["in", "Colour"], "to": ["knob", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["title", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["two", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["title", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["two", "Ground"] },
+      { "from": ["in", "Left"], "to": ["label", "Left"] },
+      { "from": ["in", "Right"], "to": ["label", "Right"] },
+      { "from": ["in", "Start"], "to": ["value", "Start"] },
+      { "from": ["in", "Title"], "to": ["title", "Title"] },
+      { "from": ["in", "Turn"], "to": ["value", "Turn"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Wait"] },
+      { "from": ["knob", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["label", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["nobody", "finished"], "to": ["out", "finished"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["hand", "Width"] },
+      { "from": ["sheet", "Width"], "to": ["label", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["title", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["two", "Wide"] },
+      { "from": ["title", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["two", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["two", "X"], "to": ["knob", "X"] },
+      { "from": ["value", "Exact"], "to": ["nobody", "Turn"] },
+      { "from": ["value", "Value"], "to": ["label", "Line"] },
+      { "from": ["value", "Value"], "to": ["two", "Line"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Before", "kind": "picture", "about": "The old picture: from an ImageFile." },
+    { "name": "After", "kind": "picture", "about": "The new one, taken from the same place." },
+    {
+      "name": "Turn",
+      "kind": "number",
+      "value": 0,
+      "about": "Moves the line: 1 is the whole way. Wire the Turns of a Puck here.",
+      "max": 1000,
+      "min": -1000
+    },
+    { "name": "Title", "kind": "text", "value": "Touch to compare", "about": "What it is, or what one should do." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Left", "kind": "text", "value": "Before", "about": "The word at the left side.", "more": true },
+    { "name": "Right", "kind": "text", "value": "After", "about": "The word at the right side.", "more": true },
+    {
+      "name": "Start",
+      "kind": "number",
+      "value": 0.5,
+      "about": "Where the line begins: 0 is the left side, 1 the right side.",
+      "max": 1,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

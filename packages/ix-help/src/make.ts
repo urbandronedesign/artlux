@@ -1,7 +1,7 @@
 // How a patch of the help is written down: what stands in it, column by column, and the wires. The places come from here, so that all of them look alike.
-import { FORMAT, LIBRARY, libraryPins, writeTracks } from '@artlux/ix-contracts';
+import { FORMAT, IO_BOX, LIBRARY, libraryPins, writeTracks, writtenIn } from '@artlux/ix-contracts';
 import { ON_PAGE } from '@artlux/ix-graph';
-import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Piece, Pin, Pins, Track, Value, ValueKind } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Piece, Pin, Pins, PinSpec, Track, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -60,14 +60,16 @@ interface Size { w: number; h: number; /** The height of a pin, from the top of 
 /** These show their picture open on the node (16:9). */
 const OPEN = new Set(['renderer-3d', 'renderer-2d', 'shader', 'three', 'preview'].map(w => `artlux/${w}@1`)), PICTURE = 94;
 export const pictureRoom = (n: Pick<GraphNode, 'use' | 'set'>): number => (OPEN.has(n.use) && n.set?.Space !== 'Table' ? PICTURE : 0);
+/** Of an IOBox only the value has a row, and what is seldom used has one when it was changed. */
+export const hiddenSet = (n: Pick<GraphNode, 'use' | 'set'>, s: PinSpec, wired: ReadonlySet<string>): boolean => !!s.optional && (s.kind === 'choice' || s.kind === 'switch') && n.set?.[s.name] === undefined || n.use === IO_BOX && (s.name !== writtenIn(n.set ?? {}).name || wired.has('Input'));
 /** Written in the page Code, so they have no row on the node. */
 export const inCode = (use: string, set: string): boolean => (set === 'Code' || set === 'Pins') && ['three', 'shader', 'shader-material'].some(w => use === `artlux/${w}@1`);
 /** What the canvas draws (ix-canvas, geometry.ts), near enough to keep nodes apart and to see where a wire runs. */
 function size(n: Bare, wired: ReadonlySet<string>, used: ReadonlySet<string>, parts: Record<Id, Part>, edge: Pins): Size {
   const row = (i: number) => HEAD + ROW * (Math.max(0, i) + 0.5);
-  if (n.machine) return { w: Math.max(...Object.values(n.machine.states).map(s => s.at[0] + Math.max(88, s.name.length * 8.2 + 62))) + 96, h: 200, pin: () => row(0) };
+  if (n.machine) return { w: Math.max(...Object.values(n.machine.states).map(s => s.at[0] + Math.max(88, s.name.length * 8.2 + 62))) + 96, h: 200 + Math.max(...Object.values(n.machine.states).map(s => s.at[1])), pin: () => row(0) };
   const part = parts[n.use.slice(n.use.indexOf(':') + 1)], pins: Pins = n.use === 'in' ? { in: [], out: edge.in } : n.use === 'out' ? { in: edge.out, out: [] } : part ? { in: part.inputs, out: part.outputs } : libraryPins(n.use, n.set ?? {}) ?? { in: [], out: [] };
-  const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = n.use === 'artlux/led-strip@1' ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && !inCode(n.use, s.name) && (s.name !== 'Tracks' || n.set?.Tracks) && (!ON_PAGE.has(n.use) || s.name === 'On Page' && n.set?.[s.name])).length;
+  const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = n.use === 'artlux/led-strip@1' ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && !hiddenSet(n, s, wired) && !inCode(n.use, s.name) && (s.name !== 'Tracks' || n.set?.Tracks) && (!ON_PAGE.has(n.use) || s.name === 'On Page' && n.set?.[s.name])).length;
   return { w: NODE, h: HEAD + pictureRoom(n) + ROW * (ins.length + outs.length + set + (part || n.use === 'in' || n.use === 'out' ? 1 : 0)), pin: (side, name) => row(side === 'in' ? ins.indexOf(name) : ins.length + set + outs.indexOf(name)) };
 }
 /** Words over the drawing, in a row, the first one first. */

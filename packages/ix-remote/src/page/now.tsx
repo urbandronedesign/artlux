@@ -27,7 +27,7 @@ export function Now({ stop }: { /** Here, and not at the top of the list. */ sto
       <h1>{!now.plays ? 'The show is stopped' : nothing ? now.closed ? sayClosed(now.closed, said.wall.slice(0, 10)) : nonePlays(now) ? 'No project can play' : 'Black' : nameOf(now, now.row)}</h1>
       {now.plays && !nothing && <Time now={now} end={said.end} />}
       {c && <p className="when">Next hour: {c.when} · <b>{c.closed ? 'Closed' : 'black' in c.do ? 'Black' : sayDo(now, c)}</b></p>}
-      {now.dark && <p className="when warn">Blackout: the screens and the lamps are off</p>}
+      {now.dark && <p className="when warn">Blackout: the screens, the lamps and the sound are off</p>}
     </div>
     <div className="does">
       {now.plays ? <>

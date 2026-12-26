@@ -1,0 +1,144 @@
+{
+  "format": 1,
+  "id": "thing-to-find",
+  "name": "Thing to find",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "block:place-in-picture",
+        "at": [264, 216]
+      },
+      "found": {
+        "use": "block:it-is-found",
+        "at": [1016, 456]
+      },
+      "in": {
+        "at": [0, 288],
+        "use": "in"
+      },
+      "last": {
+        "name": "Found",
+        "use": "artlux/framedelay@1",
+        "at": [264, 120]
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [1256, 232],
+        "machine": {
+          "first": "seek",
+          "arrows": [
+            { "id": "a1", "from": "seek", "to": "found", "when": { "word": "Touched" } }
+          ],
+          "states": {
+            "found": {
+              "name": "Found",
+              "at": [200, 0],
+              "end": true,
+              "play": "found"
+            },
+            "seek": {
+              "name": "Seek",
+              "at": [0, 0]
+            }
+          }
+        }
+      },
+      "mark": {
+        "use": "block:mark",
+        "at": [776, 264]
+      },
+      "more": {
+        "name": "So many come after",
+        "use": "artlux/subtract@1",
+        "at": [264, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The Logic keeps in mind that it was found. A second touch changes nothing.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The mark needs to know this, and the Logic needs the touch on the mark. FrameDelay opens this ring.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1792, 136]
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [1016, 32]
+      },
+      "used": {
+        "name": "Is it one of them?",
+        "use": "artlux/threshold@1",
+        "at": [504, 24],
+        "in": {
+          "Limit": {
+            "value": -0.5
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "At"], "to": ["mark", "At"] },
+      { "from": ["in", "Colour"], "to": ["mark", "Colour"] },
+      { "from": ["in", "Count"], "to": ["more", "A"] },
+      { "from": ["in", "Hint"], "to": ["mark", "Hint"] },
+      { "from": ["in", "Name"], "to": ["mark", "Name"] },
+      { "from": ["in", "Number"], "to": ["more", "B"] },
+      { "from": ["in", "Place"], "to": ["at", "Place"] },
+      { "from": ["in", "Scale"], "to": ["at", "Scale"] },
+      { "from": ["in", "Size"], "to": ["mark", "Size"] },
+      { "from": ["last", "Output"], "to": ["mark", "Found"] },
+      { "from": ["last", "Output"], "to": ["out", "Found"] },
+      { "from": ["logic", "Found"], "to": ["last", "Input"] },
+      { "from": ["mark", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["more", "Result"], "to": ["used", "Value"] },
+      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["touch", "Tapped"], "to": ["logic", "Touched"] },
+      { "from": ["touch", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["used", "Above"], "to": ["mark", "Show"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Place",
+      "kind": "point",
+      "value": {
+        "x": 0,
+        "y": 0
+      },
+      "about": "0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Name", "kind": "text", "value": "", "about": "Shown when it is found." },
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which one this is.", "max": 6, "min": 1 },
+    { "name": "Count", "kind": "number", "value": 5, "about": "How many there are.", "max": 6, "min": 1 },
+    { "name": "Scale", "kind": "number", "value": 1, "about": "How large the picture is.", "max": 10, "min": 0 },
+    { "name": "Hint", "kind": "number", "value": 0.5, "about": "How bright a small light blinks there. 0: there is none.", "max": 1, "min": 0 },
+    { "name": "Size", "kind": "number", "value": 60, "about": "How large each is, for a finger too.", "max": 400, "min": 10 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." },
+    { "name": "Found", "kind": "number", "about": "1 when it is found, else 0." },
+    { "name": "Tapped", "kind": "event", "about": "One was found." }
+  ]
+}

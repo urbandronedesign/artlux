@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "it-is-found",
+  "name": "It is found",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [688, 120]
+      },
+      "up": {
+        "name": "Up",
+        "use": "artlux/map-range@1",
+        "at": [456, 0],
+        "in": {
+          "In Max": {
+            "value": 0.4
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "watch": {
+        "use": "artlux/stopwatch@1",
+        "at": [224, 0]
+      }
+    },
+    "wires": [
+      { "from": ["up", "Output"], "to": ["out", "Found"] },
+      { "from": ["watch", "Time"], "to": ["up", "Input"] }
+    ]
+  },
+  "inputs": [],
+  "outputs": [
+    { "name": "Found", "kind": "number", "about": "From 0 to 1 in a moment. Then it stays 1." }
+  ]
+}

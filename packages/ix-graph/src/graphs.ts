@@ -1,6 +1,6 @@
 // A document made ready for the frames: wires resolved, constants converted, nodes in the order they can be computed, loops found.
 // Done once per Project object. Everything is sorted by id first, so the order in the file cannot be seen from here on.
-import { DRAW, givesSize, LIBRARY, partPins, SCREEN, screenPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, SCREEN, screenPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
 import type { Graph, GraphNode, Id, Machine, Part, PinSpec, Problem, Project, PuckId, Registry, NodeDef, Value } from '@artlux/ix-contracts';
 import { BAD, convert, own, plain } from './convert.ts';
 import { DELAY } from './library.ts';
@@ -28,6 +28,7 @@ export interface NodeIx {
   hears: Set<string>; fires: Set<string>;
   /** The inputs where a wire arrives, events too. */
   wired: Set<string>;
+  /** What it gives is known before its inputs are: a FrameDelay, a Channel. */
   delay: boolean;
   /** For a node of the room, `values` holds its inputs. */
   room: boolean;
@@ -57,7 +58,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
   const byId = new Map<Id, NodeIx>(), plays = new Map<NodeIx, NodeIx[]>();
   const nodes = Object.keys(graph.nodes).sort(cmp).map((id, i): NodeIx => {
     const node = graph.nodes[id]!, use = node.use;
-    const n: NodeIx = { i, id, use, name: node.name ?? id, path, node, kind: 'none', sig: '', set: {}, ins: [], outs: [], hears: new Set(), fires: new Set(), wired: new Set(), delay: use === DELAY, room: own(LIBRARY, use)?.place === 'root', sized: false, drawn: SHOWN.has(use), feeds: use === THREE_CODE || Object.hasOwn(DRAW, use), loop: false, problems: [] };
+    const n: NodeIx = { i, id, use, name: node.name ?? id, path, node, kind: 'none', sig: '', set: {}, ins: [], outs: [], hears: new Set(), fires: new Set(), wired: new Set(), delay: use === DELAY || use === CHANNEL_NODE, room: own(LIBRARY, use)?.place === 'root', sized: false, drawn: SHOWN.has(use), feeds: use === THREE_CODE || Object.hasOwn(DRAW, use), loop: false, problems: [] };
     byId.set(id, n);
     return n;
   });
@@ -93,7 +94,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
       n.sized = n.feeds && sized(n.set);
       n.sig = def.live ? n.use : n.use + text(n.set);
       try {
-        const pins = n.use === SCREEN ? screenPins(project.room.outputs, n.node.set) : def.pins ? def.pins(n.set) : def;
+        const pins = n.use === SCREEN ? screenPins(project.room.outputs, n.node.set) : n.use === CHANNEL_NODE ? channelPins(project.channels, n.node.set) : def.pins ? def.pins(n.set) : def;
         ins = pins.in; n.outs = pins.out.filter(isValue);
         n.hears = new Set(pins.in.filter(p => !isValue(p)).map(p => p.name)); n.fires = new Set(pins.out.filter(p => !isValue(p)).map(p => p.name));
         n.kind = 'code'; n.def = def;

@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badPieceName, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badPieceName, CHANNEL_NODE, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
@@ -147,7 +147,7 @@ function contains(p: Project, use: string, path: string): boolean {
 }
 function knowSetting(p: Project, use: string, name: string, value: unknown) {
   if (value === '') return;
-  if (name === 'Channel' && (Object.hasOwn(WRITES, use) || hasItems(use))) channelOf(p, value as string);
+  if (name === 'Channel' && (Object.hasOwn(WRITES, use) || hasItems(use) || use === CHANNEL_NODE)) channelOf(p, value as string);
   if (name === 'Output' && get(LIBRARY, use)?.place === 'root' && !get(p.room.outputs, value as string)) no(`The room has no output ${show(value)}`);
   // Broken tracks, and broken pins, are none: written, they would take every wire off the node.
   if (name === 'Code' && typeof value === 'string' && value.length > MAX_CODE) no(`This code has ${value.length} letters, ${MAX_CODE} at most. Put long data into a file of the project`);

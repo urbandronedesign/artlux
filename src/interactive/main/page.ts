@@ -22,7 +22,7 @@ import { tablePolicy } from '@artlux/ix-scene/table-link';
 
 export const PAGE = 'app://interactive/index.html', TABLE_PAGE = 'app://table/', STUDIO_PAGE = 'app://studio/', NOTHING = 'app://nothing/';
 const HOST = 'app://interactive', TABLE = 'app://table', TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
-const PICTURES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm' };
+const PICTURES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.flac': 'audio/flac' };
 const CSP = `default-src 'none'; script-src ${HOST}; style-src ${HOST} 'unsafe-inline'; font-src ${HOST} data:; img-src ${HOST} app://project app://library app://show data: blob:; media-src app://project; connect-src app://project; frame-src ${TABLE}; object-src 'none'; base-uri 'none'; form-action 'none'`;
 /** It asks only for its own script and for the files of the outputs. */
 const OUTPUT = 'app://output', OUTPUT_CSP = `default-src 'none'; script-src ${OUTPUT}; style-src 'unsafe-inline'; img-src ${OUTPUT}; media-src ${OUTPUT}; connect-src ${OUTPUT}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
@@ -82,11 +82,11 @@ const alone = (name: string): Session => { const s = session.fromPartition(name)
 /** `side`: while a show plays, the next project gets ready beside the one that plays, and neither finds what the other has kept. */
 export const tableSession = (side: Side = 0): Session => alone(side ? 'persist:table-2' : 'persist:table'), studioSession = (side: Side = 0): Session => alone(side ? 'persist:studio-2' : 'persist:studio'), outputSession = (): Session => alone('persist:output');
 /** Once, for all sessions: what a scene could do beside its policy. */
-export function shut(): void {
+export function shut(/** Asked before anything else is let through (devices.ts). */ check: (permission: string, d: Electron.PermissionCheckHandlerHandlerDetails, or: boolean) => boolean = (p, _d, or) => p !== 'media' && or): void {
   const own = [tableSession(), tableSession(1), studioSession(), studioSession(1), outputSession()];
   for (const x of [...own, session.defaultSession]) x.on('will-download', e => e.preventDefault());
   // The frame of the table stands in the session of the app.
-  session.defaultSession.setPermissionCheckHandler((_w, _p, from) => !from.startsWith(TABLE));
+  session.defaultSession.setPermissionCheckHandler((_w, p, from, d) => { const or = !from.startsWith(TABLE); return check(p, d, or) && or; });
   // WebRTC may then only go through a proxy, and this one is nobody.
   for (const x of devUrl() ? own : [...own, session.defaultSession]) void x.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '<-loopback>' });
 }

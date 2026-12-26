@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "wait-then-go",
+  "name": "Wait, then go",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 104],
+        "use": "in"
+      },
+      "late": {
+        "use": "artlux/framedelay@1",
+        "at": [480, 0]
+      },
+      "limit": {
+        "name": "Limit",
+        "use": "artlux/map-range@1",
+        "at": [248, 128],
+        "in": {
+          "Out Min": {
+            "value": 100000
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Threshold only speaks when it goes from below to above. FrameDelay is 0 in the first image, so there is always a below.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [960, 152]
+      },
+      "over": {
+        "use": "artlux/threshold@1",
+        "at": [720, 0]
+      },
+      "watch": {
+        "use": "artlux/stopwatch@1",
+        "at": [248, 8]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Again"], "to": ["watch", "Reset"] },
+      { "from": ["in", "By itself"], "to": ["limit", "Input"] },
+      { "from": ["in", "Runs"], "to": ["watch", "Speed"] },
+      { "from": ["in", "Seconds"], "to": ["limit", "Out Max"] },
+      { "from": ["late", "Output"], "to": ["over", "Value"] },
+      { "from": ["limit", "Output"], "to": ["over", "Limit"] },
+      { "from": ["over", "Goes Above"], "to": ["out", "finished"] },
+      { "from": ["watch", "Time"], "to": ["late", "Input"] },
+      { "from": ["watch", "Time"], "to": ["out", "Since"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Seconds", "kind": "number", "value": 8, "about": "After this time it says finished.", "max": 3600, "min": 0 },
+    { "name": "By itself", "kind": "switch", "value": true, "about": "Off: it only counts, and never says finished." },
+    { "name": "Again", "kind": "event", "about": "Counts from 0 again." },
+    { "name": "Runs", "kind": "switch", "value": true, "about": "Off: the clock stands still." }
+  ],
+  "outputs": [
+    { "name": "Since", "kind": "number", "about": "Seconds since it began." },
+    { "name": "finished", "kind": "event", "about": "The time is over." }
+  ]
+}

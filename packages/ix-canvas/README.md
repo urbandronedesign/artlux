@@ -32,6 +32,8 @@ The eye stands at `target + distance · (sin yaw · cos pitch, sin pitch, cos ya
 
 **`tap`** (optional) is a short click in a picture that is open beside the canvas or in a window: under 5 pixels and 300 ms. `x` and `y` are 0..1 of the picture, from its top left corner, without bars, pan and zoom. Let the finger come and go at once. While the author looks at a 3D Renderer from their own place, or with the axis and the grid, nothing is asked. A click on the small picture of a node still chooses the node.
 
+**`hold`** (optional) is a press in a flat picture that may last and move: a finger that pulls something. Give null when nothing in this picture can be touched; then a drag moves the picture. With `hold`, Shift or the middle or right button moves it.
+
 Without `looks` the frames are there, with the words "No picture here". `demo/looks.ts` is a small stand-in; `?draw` and `?draw=20` show it.
 
 ## The page Code

@@ -1,0 +1,209 @@
+{
+  "format": 1,
+  "id": "language",
+  "name": "Language",
+  "graph": {
+    "nodes": {
+      "button1": {
+        "name": "Language 1",
+        "use": "artlux/button@1",
+        "at": [296, 0],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Page"
+        }
+      },
+      "button2": {
+        "name": "Language 2",
+        "use": "artlux/button@1",
+        "at": [296, 264],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Page"
+        }
+      },
+      "button3": {
+        "name": "Language 3",
+        "use": "artlux/button@1",
+        "at": [296, 528],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Page"
+        }
+      },
+      "button4": {
+        "name": "Language 4",
+        "use": "artlux/button@1",
+        "at": [296, 792],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Page"
+        }
+      },
+      "in": {
+        "at": [0, 1032],
+        "use": "in"
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [544, 472],
+        "machine": {
+          "first": "l1",
+          "arrows": [
+            { "id": "a1", "from": "l1", "to": "l2", "when": { "word": "Language 2" } },
+            { "id": "a2", "from": "l1", "to": "l3", "when": { "word": "Language 3" } },
+            { "id": "a3", "from": "l1", "to": "l4", "when": { "word": "Language 4" } },
+            { "id": "a4", "from": "l2", "to": "l1", "when": { "word": "Language 1" } },
+            { "id": "a5", "from": "l2", "to": "l3", "when": { "word": "Language 3" } },
+            { "id": "a6", "from": "l2", "to": "l4", "when": { "word": "Language 4" } },
+            { "id": "a7", "from": "l3", "to": "l1", "when": { "word": "Language 1" } },
+            { "id": "a8", "from": "l3", "to": "l2", "when": { "word": "Language 2" } },
+            { "id": "a9", "from": "l3", "to": "l4", "when": { "word": "Language 4" } },
+            { "id": "a10", "from": "l4", "to": "l1", "when": { "word": "Language 1" } },
+            { "id": "a11", "from": "l4", "to": "l2", "when": { "word": "Language 2" } },
+            { "id": "a12", "from": "l4", "to": "l3", "when": { "word": "Language 3" } }
+          ],
+          "states": {
+            "l1": {
+              "name": "Language 1",
+              "at": [0, 0],
+              "play": "this1"
+            },
+            "l2": {
+              "name": "Language 2",
+              "at": [260, 0],
+              "play": "this2"
+            },
+            "l3": {
+              "name": "Language 3",
+              "at": [0, 160],
+              "play": "this3"
+            },
+            "l4": {
+              "name": "Language 4",
+              "at": [260, 160],
+              "play": "this4"
+            }
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Each state is one language. The first one counts until somebody presses another, and again when the puck is lifted.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1400, 464]
+      },
+      "page": {
+        "use": "artlux/puck-page@1",
+        "at": [1152, 320],
+        "in": {
+          "Page": {
+            "value": "Page"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          }
+        }
+      },
+      "this1": {
+        "name": "It is 1",
+        "use": "block:this-language",
+        "at": [296, 1056],
+        "in": {
+          "Number": {
+            "value": 1
+          }
+        }
+      },
+      "this2": {
+        "name": "It is 2",
+        "use": "block:this-language",
+        "at": [296, 1320],
+        "in": {
+          "Number": {
+            "value": 2
+          }
+        }
+      },
+      "this3": {
+        "name": "It is 3",
+        "use": "block:this-language",
+        "at": [296, 1584],
+        "in": {
+          "Number": {
+            "value": 3
+          }
+        }
+      },
+      "this4": {
+        "name": "It is 4",
+        "use": "block:this-language",
+        "at": [296, 1848],
+        "in": {
+          "Number": {
+            "value": 4
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["button1", "Pressed"], "to": ["logic", "Language 1"] },
+      { "from": ["button2", "Pressed"], "to": ["logic", "Language 2"] },
+      { "from": ["button3", "Pressed"], "to": ["logic", "Language 3"] },
+      { "from": ["button4", "Pressed"], "to": ["logic", "Language 4"] },
+      { "from": ["in", "Language 1"], "to": ["button1", "Text"] },
+      { "from": ["in", "Language 1"], "to": ["this1", "Name"] },
+      { "from": ["in", "Language 2"], "to": ["button2", "Text"] },
+      { "from": ["in", "Language 2"], "to": ["this2", "Name"] },
+      { "from": ["in", "Language 3"], "to": ["button3", "Text"] },
+      { "from": ["in", "Language 3"], "to": ["this3", "Name"] },
+      { "from": ["in", "Language 4"], "to": ["button4", "Text"] },
+      { "from": ["in", "Language 4"], "to": ["this4", "Name"] },
+      { "from": ["logic", "Is 1"], "to": ["button1", "Lit"] },
+      { "from": ["logic", "Is 2"], "to": ["button2", "Lit"] },
+      { "from": ["logic", "Is 3"], "to": ["button3", "Lit"] },
+      { "from": ["logic", "Is 4"], "to": ["button4", "Lit"] },
+      { "from": ["logic", "Name"], "to": ["out", "Name"] },
+      { "from": ["logic", "Number"], "to": ["out", "Number"] },
+      { "from": ["page", "Puck UI"], "to": ["out", "Puck UI"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Language 1", "kind": "text", "value": "English", "about": "The words on button 1. Empty: it is not there." },
+    { "name": "Language 2", "kind": "text", "value": "Français", "about": "The words on button 2. Empty: it is not there." },
+    { "name": "Language 3", "kind": "text", "value": "Deutsch", "about": "The words on button 3. Empty: it is not there." },
+    { "name": "Language 4", "kind": "text", "value": "Español", "about": "The words on button 4. Empty: it is not there." }
+  ],
+  "outputs": [
+    { "name": "Number", "kind": "number", "about": "Which one is chosen, from 1. Wire it to the Number of Words in a language." },
+    { "name": "Name", "kind": "text", "about": "The words on the chosen button." },
+    { "name": "Puck UI", "kind": "picture", "about": "For the Table." }
+  ]
+}

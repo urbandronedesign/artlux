@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "id": "this-language",
+  "name": "This language",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "is1": {
+        "name": "Is it 1?",
+        "use": "block:same-number",
+        "at": [248, 456],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "is2": {
+        "name": "Is it 2?",
+        "use": "block:same-number",
+        "at": [248, 600],
+        "in": {
+          "B": {
+            "value": 2
+          }
+        }
+      },
+      "is3": {
+        "name": "Is it 3?",
+        "use": "block:same-number",
+        "at": [248, 744],
+        "in": {
+          "B": {
+            "value": 3
+          }
+        }
+      },
+      "is4": {
+        "name": "Is it 4?",
+        "use": "block:same-number",
+        "at": [248, 888],
+        "in": {
+          "B": {
+            "value": 4
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [512, 456]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Name"], "to": ["out", "Name"] },
+      { "from": ["in", "Number"], "to": ["is1", "A"] },
+      { "from": ["in", "Number"], "to": ["is2", "A"] },
+      { "from": ["in", "Number"], "to": ["is3", "A"] },
+      { "from": ["in", "Number"], "to": ["is4", "A"] },
+      { "from": ["in", "Number"], "to": ["out", "Number"] },
+      { "from": ["is1", "Same"], "to": ["out", "Is 1"] },
+      { "from": ["is2", "Same"], "to": ["out", "Is 2"] },
+      { "from": ["is3", "Same"], "to": ["out", "Is 3"] },
+      { "from": ["is4", "Same"], "to": ["out", "Is 4"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which one it is.", "max": 4, "min": 1 },
+    { "name": "Name", "kind": "text", "value": "", "about": "Its name." }
+  ],
+  "outputs": [
+    { "name": "Number", "kind": "number", "about": "Which one it is." },
+    { "name": "Name", "kind": "text", "about": "Its name." },
+    { "name": "Is 1", "kind": "number", "about": "1 when it is language 1, else 0." },
+    { "name": "Is 2", "kind": "number", "about": "1 when it is language 2, else 0." },
+    { "name": "Is 3", "kind": "number", "about": "1 when it is language 3, else 0." },
+    { "name": "Is 4", "kind": "number", "about": "1 when it is language 4, else 0." }
+  ]
+}

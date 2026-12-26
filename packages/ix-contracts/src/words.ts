@@ -1,0 +1,153 @@
+// The words by which a person finds a node: one list for the node browser and for the assistant, so that both know the same ones. Pure.
+import { SHELVES } from './shelves.ts';
+import type { LibraryPins } from './library.ts';
+
+/** Small letters, without accents, and one spelling: colour and color, grey and gray, centre and center are the same word. */
+export const simple = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/colour/g, 'color').replace(/grey/g, 'gray').replace(/centre/g, 'center').replace(/metre/g, 'meter').replace(/(?<=analog|dialog|catalog)ue/g, '').replace(/programme/g, 'program').replace(/travell/g, 'travel')
+  // Not every "ise": noise, raise and exercise are no American words with a z.
+  .replace(/(random|normal|color|poster|quant|synchron|visual|minim|maxim|initial|organ|pixel|hexagon)is(?=e|ing)/g, '$1iz');
+/** Without spaces, brackets and lines: "maprange" is Map (Range), and "mono flop" is MonoFlop. A name that is only a sign stays one. */
+export const tight = (s: string): string => { const t = simple(s); return t.replace(/[^\p{L}\p{N}]+/gu, '') || t.trim(); };
+/** One and many are the same word. */
+const one = (w: string): string => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+/** "RandomSpread" is two words, and so is "Random spread". */
+const apart = (s: string): string[] => simple(s.replace(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, ' ')).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(one);
+/** Words that say nothing beside others. Alone they are the name of a node: AND, OR. */
+const SMALL = new Set('a an the and or of to with for by is my some'.split(' '));
+/** The words to look for. A number beside a word is an amount: "timer 10 seconds". */
+export function wordsOf(text: string): string[] {
+  const all = simple(text).split(/\s+/).filter(Boolean), some = all.filter(w => !SMALL.has(w) && !/^\d+$/.test(w));
+  return some.length ? some : all;
+}
+
+/** For whom a word is meant first, when many have it: "light" in a room is the strip. */
+const FIRST = new Map<string, Set<string>>();
+
+export interface Sought { /** Its `use`, or the key of what one makes. */ key: string; name: string; /** Its shelf and its category. */ where: string; tags: readonly string[]; about: string }
+/** 0: no. Higher is better. A whole word comes before the beginning of a longer one, or "rain" would be a rainbow. */
+export function score(word: string, s: Sought): number {
+  const w = one(word), near = (l: string[]) => l.some(x => x.startsWith(w)), names = apart(s.name);
+  if (simple(s.name) === word || tight(s.name) === tight(word)) return 100;
+  if (FIRST.get(w)?.has(s.key)) return 90;
+  if (names.includes(w)) return 80;
+  // What is written * is still called multiply: before a filter that can also do that.
+  if (s.key === `artlux/${word}@1`) return 75;
+  if (s.tags.some(t => simple(t) === word || one(tight(t)) === one(tight(word)) && /[\p{L}\p{N}]/u.test(word))) return 70;
+  const tags = s.tags.map(apart);
+  if (tags.some(t => t.includes(w))) return 65;
+  if (!/[\p{L}\p{N}]/u.test(word)) return 0;   // a sign is a name or nothing
+  if (tight(s.name).startsWith(w)) return 60;
+  if (near(names)) return 55;
+  if (tags.some(near)) return 50;
+  if (w.length > 2 && tight(s.name).includes(w)) return 45;
+  const where = apart(s.where), about = apart(s.about);
+  return where.includes(w) ? 40 : near(where) ? 30 : about.includes(w) ? 20 : near(about) ? 10 : 0;
+}
+/** From here on the word itself is in the name or among the search words, not only its beginning or its place. */
+export const WHOLE = 65;
+/** All that was written is one name or one search word: "sample and hold", "map range". As good as a word of it, or 0. */
+export function exact(text: string, s: Sought): number { const t = tight(text); return !t ? 0 : tight(s.name) === t ? 100 : s.tags.some(x => tight(x) === t) ? 70 : 0; }
+
+/**
+ * More words for what is there: how vvvv, cables.gl and other programs call it, and what a person says who has never seen one. `!`: this one is meant first.
+ * What a node says of itself stands in its own row; here is what somebody typed and did not find.
+ */
+const WORDS: Record<string, string> = {
+  'map-range': 'maprange, mapclamp, clamp, normalize, limit, map!, percent, min, max',
+  transition: 'interpolate, tween, crossfade text',
+  power: 'sqrt, square root, ^',
+  subtract: 'negate, minus one',
+  multiply: 'times, product, x, negate, amount',
+  add: 'offset',
+  modulo: 'fract!, frac!, fractional, every second, loop round',
+  'circular-spread': 'polar!, circlespread, clock face, instancing, clone, spiral',
+  'linear-spread': 'instancing, clone, spread, stairs, series, range, centre',
+  'grid-spread': 'instancing, clone, table of, centre',
+  'mono-flop': 'delay!', counter: 'clicks, count clicks',
+  'random-spread': 'instancing, clone, random list, randomspread2d, random points, seed',
+  'point-join': 'vector2, vec2, join xy',
+  'point-split': 'vector2, vec2, split xy',
+  lfo: 'oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave',
+  animator: 'ease, easing, tween, ramp, delay, restart',
+  'curve-3d': 'bezier',
+  path: 'bezier',
+  threshold: '>, <, greater than, less than, larger, smaller, higher than, compare number',
+  automata: 'ifelse, if else, statemachine, story, order, sequence of events, wait',
+  'format-number': 'tostring, number text, points shown',
+  'local-time': 'day of week, weekday, time of day, wall clock, calendar',
+  'video-file': 'videoplayer, player, play film, mp4, file',
+  'film-info': 'film length',
+  'video-in': 'camera picture!, webcam!, videoin!, photo booth, see myself',
+  'audio-player': 'sound!, audio!, music!, play music, volume!, loudness!, jingle, soundtrack, playsound, audio file',
+  'audio-in': 'microphone!, mic!, audioin!, beat!, fft!, spectrum!, audio analysis, sound reactive, vu meter',
+  'image-file': 'filetexture, show image, texture!, image!, file',
+  'led-strip': 'artnet, art-net, sacn, light!, lamps, leds, neopixel',
+  dial: 'knob, fader',
+  toggle: 'checkbox, on off, tick',
+  button: 'click, bang, press!, trigger',
+  'value-to-colour': 'colorramp, color ramp, number to colour',
+  'from-hsl': 'color picker, colour wheel, colour from numbers, colour!',
+  'renderer-3d': 'scenewindow',
+  'transform-2d': 'transformsrt, translate',
+  'transform-3d': 'transformsrt, translate',
+  'new channel': 'publicchannel, public channel, global, shared, remember, score, store',
+  camera: 'lookat, look at', 'orbit-camera': 'orbitcontrols, lookat, look at',
+  points: 'pointcloud, many dots',
+  fill: 'solid', 'fill-paint': 'opacity, transparent',
+  'text-2d': 'text size, font size, big words', 'text-3d': 'text size, font size',
+  stopwatch: 'pause, restart, reset, timer!, count time',
+  timeline: 'pause, restart, video player, play films, sequencer, cue',
+  damper: 'ease, smooth value, soft, inertia, lag, lowpass, slow!',
+  puck: 'marker, fiducial, tangible, two pucks', table: 'touch table',
+  'puck-page': 'pages', 'radial-menu': 'choices',
+  'scene-file': 'folder', 'noise-fx': 'fog of noise, smoke',
+  'glow-fx': 'shine', screen: 'beamer, monitor, display',
+  preview: 'texture window, see picture',
+  'get-slice': 'getspread, element, nth, take one',
+  cons: 'list!, make list, append, add to list',
+  'transform-video': 'zoom picture, scale picture',
+  framedelay: 'frame before, last value',
+  idle: 'nobody there', note: 'documentation',
+};
+const keyOf = (word: string): string => (/^(automata|new .+)$/.test(word) ? word : `artlux/${word}@1`);
+const MORE = new Map<string, string[]>();
+for (const [k, l] of Object.entries(WORDS)) MORE.set(keyOf(k), l.split(', ').map(t => { if (!t.endsWith('!')) return t; const w = one(simple(t.slice(0, -1))); FIRST.set(w, (FIRST.get(w) ?? new Set()).add(keyOf(k))); return t.slice(0, -1); }));
+/** Those of what is no node of the library: Automata, New block, New puck UI, New channel. */
+export const moreWords = (key: string): string[] => MORE.get(key) ?? [];
+/** Gives each node its words. */
+export function teach(library: Record<string, LibraryPins>): void { for (const [use, l] of Object.entries(library)) { const more = MORE.get(use); if (more) l.tags = [...l.tags, ...more.filter(t => !l.tags.includes(t))]; } }
+/** For the test: words of something that is not there. */
+export const untaught = (library: Record<string, LibraryPins>): string[] => { const made = new Set(SHELVES.flatMap(s => s.groups.flatMap(g => g.uses))); return [...MORE.keys()].filter(k => !library[k] && !made.has(k)); };
+
+/** What nobody has built, or what is made in another way. Only said when no node has the word itself. Never a wrong node instead. */
+const ANSWERS: [words: string, say: string][] = [
+  ['physics, collision, spring, bounce, gravity, ragdoll', 'There is no physics yet. A soft movement: Damper, or Wanderer.'],
+  ['snow, rain, fire, particle, particles, particlesystem, confetti, sparks, leaves', 'There are no particles yet. Many copies that move: a list from RandomSpread on a Circle, with an LFO.'],
+  ['arduino, serial, sensor, udp, tcp, http, websocket, mqtt, osc, network message', 'No node speaks with other devices yet. Live pictures come in with NDIReceiver and SpoutReceiver.'],
+  ['midi, keyboard, gamepad, joystick, keypress', 'No node hears a keyboard, a gamepad or MIDI yet. Use Button, Dial or a puck.'],
+  ['skeleton, body tracking, face, face tracking, pose', 'No node finds a face or a body in a picture yet. VideoIn shows the camera, and FrameDifference shows what moves.'],
+  ['synth, synthesizer, tone, oscillator sound, reverb, echo sound, equalizer, mixer sound', 'No node makes a sound or changes one yet. AudioPlayer plays a file.'],
+  ['syphon', 'Syphon is not there yet. NDIReceiver works on Windows and on a Mac.'],
+  ['csv, json, xml, spreadsheet, excel, filereader, read file, database', 'No node reads a table of data yet. Short lists: Cons.'],
+  ['expression, formula, script, eval', 'No node takes a formula. Join small ones, such as * and +, or write code in a ThreeJS or a Shader.'],
+  ['sort, reverse, max, min, minmax, average, mean, reduce, queue, ringbuffer, zip, resample, nearest, closest, sum of list', 'No node does this with a list yet. One thing out of a list: GetSlice.'],
+  ['uppercase, lowercase, substring, split text, replace', 'No node changes the letters of a text yet. Words and values into one text: FormatText.'],
+  ['typewriter, letter by letter', 'No node writes a text letter by letter yet. A soft change of words: Transition.'],
+  ['slideshow, gallery', 'There is a ready block for this: Slides, in the Library.'],
+  ['quiz, question, questions, riddle', 'There is a ready block for this: Quiz, in the Library.'],
+  ['before after, before and after, compare pictures', 'There is a ready block for this: Before and after, in the Library.'],
+  ['languages, translate text, translation', 'There is a ready block for this: Language, in the Library.'],
+  ['foreach, for each, for loop, repeat many, while', 'There is no frame that repeats its inside yet. A list on a pin makes copies: see the shelf Lists.'],
+  ['screenshot, record, recorder, export, capture', 'No node saves a picture or a film.'],
+  ['qr, qr code, barcode', 'No node makes a QR code. Bring it in as an image, with ImageFile.'],
+  ['chart, graph, plot data, diagram', 'No node draws a chart. Make one from Rectangles, with a list on Height.'],
+  ['fps, frame rate, framecounter, performance', 'No node tells how fast the piece runs. Double-click a picture on a node, then press F2: there it stands.'],
+  ['console, log, print', 'To look at a value, use IOBox.'],
+  ['dropdown, text field, input field, colorpicker', 'There is no such widget yet. See the shelf Interface for those that are there.'],
+  ['lottie, gif', 'This kind of file cannot be played yet. Films come in with VideoFile.'],
+  ['tooltip, teapot, heightmap, phyllotaxis, pdf, web page, browser, iframe', 'There is no node for this.'],
+];
+const SAID = new Map(ANSWERS.flatMap(([l, say]) => l.split(', ').map(w => [one(tight(w)), say] as const)));
+/** What to say to these words when no node has them. Null: we do not know them either. */
+export function answer(text: string): string | null { const all = SAID.get(one(tight(text))); if (all) return all; for (const w of wordsOf(text)) { const s = SAID.get(one(tight(w))); if (s) return s; } return null; }

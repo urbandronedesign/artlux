@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import type { Transform, Value } from '@artlux/ix-contracts';
 import type { Surface, Texture } from '../api.ts';
-import type { Fingers } from './fingers.ts';
+import type { Crowd } from './crowd.ts';
+import type { Hears } from './fingers.ts';
 
 let clock = 0;
 /** Another number for each change: who remembers it knows whether it has the newest. */
@@ -17,16 +18,20 @@ export interface Part3 {
   /** Turns to who looks, around its middle. */ faces?: true;
   /** It only shows the author where something will be: never on an output. */ hint?: true;
   skin?: THREE.SkinnedMesh; /** How much of each form (morph) is seen. */ forms?: THREE.Mesh;
+  /** The same mesh as it was made: without its movement. */ rest?: THREE.Mesh; /** Its places on a picture count v down, as in a glb. */ down?: true;
+  /** Of a model: the names of this piece and of what it belongs to, from the outside in. */ names?: readonly string[];
 }
-export interface Shape { is: 'shape'; stamp: number; parts: Part3[]; copies: number; shadow: boolean }
+export interface Shape { is: 'shape'; stamp: number; parts: Part3[]; copies: number; shadow: boolean; /** Made around its middle: CopyToPoints lifts it, so that it stands on its foot. */ middle?: true }
 export interface Group { is: 'group'; stamp: number; kids: Entity[]; m: Float32Array | null; count: number }
-export interface Touchable { is: 'touch'; stamp: number; kids: Entity[]; on: Fingers | null }
+/** What *CopyToPoints* makes. Each set is some things at some of the points; `ids`: the numbers of these points, which choose from the lists of a material and are what a finger learns. */
+export interface Copies { is: 'copies'; stamp: number; sets: { kids: Entity[]; m: Float32Array; count: number; ids: Uint32Array; /** Red, green, blue of each, as light. */ tint: Float32Array | null; /** The same places told in a few numbers, for the graphics card. Then `m` is counted only when it is read. */ crowd?: Crowd }[]; /** One more than the highest number. */ size: number }
+export interface Touchable { is: 'touch'; stamp: number; kids: Entity[]; on: Hears | null }
 export interface Lamp { kind: 'sun' | 'point' | 'spot'; colour: THREE.Color; intensity: number; at: THREE.Vector3; to: THREE.Vector3; angle: number; soft: number; radius: number }
 export interface Lamps { is: 'lamps'; stamp: number; lamps: Lamp[]; shadow: boolean; picture: Texture | null }
 export interface Fill { is: 'fill'; stamp: number; sky: THREE.Color; ground: THREE.Color; intensity: number }
 export interface Sky { is: 'sky'; stamp: number; picture: Texture | null; intensity: number; turn: number; background: boolean; blur: number }
 export interface Mist { is: 'mist'; stamp: number; colour: THREE.Color; near: number; far: number }
-export type Entity = Shape | Group | Touchable | Lamps | Fill | Sky | Mist | THREE.Object3D;
+export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | THREE.Object3D;
 export const isObject = (e: Entity): e is THREE.Object3D => (e as THREE.Object3D).isObject3D === true;
 
 export interface Eye { at: THREE.Vector3; to: THREE.Vector3; angle: number; flat: boolean; roll: number }

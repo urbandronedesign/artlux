@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "if-chosen",
+  "name": "If it is chosen",
+  "graph": {
+    "nodes": {
+      "apart": {
+        "name": "How far",
+        "use": "artlux/subtract@1",
+        "at": [240, 72]
+      },
+      "gate": {
+        "use": "artlux/switch@1",
+        "at": [712, 24]
+      },
+      "in": {
+        "at": [0, 24],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Route sends the picture to Left only near its number. What goes to Right is wired to nothing, so it is never computed.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1176, 96]
+      },
+      "show": {
+        "use": "artlux/draw-picture@1",
+        "at": [944, 0],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "size": {
+        "use": "artlux/absolute@1",
+        "at": [472, 96]
+      }
+    },
+    "wires": [
+      { "from": ["apart", "Result"], "to": ["size", "Input"] },
+      { "from": ["gate", "Left"], "to": ["show", "Picture"] },
+      { "from": ["in", "Chosen"], "to": ["apart", "A"] },
+      { "from": ["in", "Picture"], "to": ["gate", "In"] },
+      { "from": ["in", "This"], "to": ["apart", "B"] },
+      { "from": ["show", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["size", "Output"], "to": ["gate", "Which"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "A pattern." },
+    { "name": "This", "kind": "number", "value": 1, "about": "Its number.", "max": 20, "min": 1 },
+    { "name": "Chosen", "kind": "number", "value": 1, "about": "The number that is chosen.", "max": 20, "min": 1 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

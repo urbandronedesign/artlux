@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { isFontPin, REF_KINDS, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, REF_KINDS, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, fileTitle, pinsOfNode } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -15,6 +15,8 @@ import { ASK } from './clipboard.ts';
 import { unused, wireId } from './geometry.ts';
 import { kindsOf } from './files.tsx';
 import { FontField } from './font.tsx';
+import { ModelNames } from './model-parts.tsx';
+import { DeviceField, DevicesContext } from './sound.tsx';
 import { useLive } from './live.ts';
 import { useRun } from './machine.tsx';
 import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePin, graphAt, kindName, linesOf, lookedAt, machineAt, machineKey, newArrow, newChannel, newLine, nodeName, outputKind, own, partOf, pinName, pinText, removal, rivals, sources, pinKey, splitUse, stateKey, tipOf, usersOf, whenText, otherPages } from './model.ts';
@@ -131,6 +133,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     {edge && path !== 'root' ? <Pins project={project} path={path} side={kind as 'in' | 'out'} /> : <>
       {onPage && <><h4>Slot</h4><Setting project={project} path={path} id={id} node={node} pin={spec!.set!.find(s => s.name === 'On Page')!} /><DesignSlot project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} /></>}
       {onPage ? <>{looks}{values}</> : <>{values}{looks}</>}
+      <ModelNames project={project} path={path} id={id} node={node} />
       {events.length > 0 && <><h4>Events</h4>{onPage && <DesignLeads project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} />}{events.map(o => <Fires key={o.name} project={project} path={path} trail={trail} id={id} pin={o} />)}</>}
       {!onPage && given.length > 0 && <><h4>Outputs</h4>{results}</>}
       {(rest.ins.length > 0 || rest.sets.length > 0 || (onPage && given.length > 0)) && <details><summary>More</summary>{settings(rest.sets)}{inputs(rest.ins)}{onPage && results}</details>}</>}
@@ -185,8 +188,11 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
   // Four settings name something of the project: they are chosen, not typed.
   const side = useContext(OutputsContext), outputs = outputKind(node.use), channel = pin.name === 'Channel';
   const paged = pin.name === 'On Page', EVERY = 'every page', pages = paged ? [...new Set(Object.values(graphAt(project, path)!.nodes).flatMap(n => (n.machine ? Object.values(n.machine.states).map(s => s.name) : [])))] : [];
-  const options: [string, string][] | null = pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
-    : channel ? [['+', NEW], ...byName(project).filter(c => project.channels[c]!.kind === 'number').map((c): [string, string] => [c, project.channels[c]!.name])] : pin.name === 'Otherwise' && node.use === 'artlux/puck-page@1' ? otherPages(graphAt(project, path)) : pages.length ? [['', EVERY], ...pages.map((s): [string, string] => [s, s])] : null;
+  /** The table, all, or one screen: whose glass is heard. */
+  const glass = pin.name === 'Where' && pin.value === ON_TABLE ? [ON_TABLE, ...outputOrder(project.room.outputs).filter(o => project.room.outputs[o]!.kind === 'screen'), ON_ALL].map((o): [string, string] => [o, own(project.room.outputs, o)?.name ?? o]) : null;
+  const device = deviceOf(node.use, pin.name), devices = useContext(DevicesContext);
+  const options: [string, string][] | null = glass ?? (pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
+    : channel ? [['+', NEW], ...byName(project).filter(c => node.use === CHANNEL_NODE || project.channels[c]!.kind === 'number').map((c): [string, string] => [c, project.channels[c]!.name])] : pin.name === 'Otherwise' && node.use === 'artlux/puck-page@1' ? otherPages(graphAt(project, path)) : pages.length ? [['', EVERY], ...pages.map((s): [string, string] => [s, s])] : null);
   const choose = (to: string) => {
     if (channel && to === '+') { const c = newChannel(project); if (api.send([{ do: 'setChannel', id: c.id, channel: c.channel }, { do: 'setSetting', graph: path, id, name: pin.name, value: c.id }])) api.select({ is: 'channel', id: c.id }); return; }
     if (outputs && outputs !== 'table' && pin.name === 'Output' && to === '+') { const n = newOutput(project, outputs, api.pins, api.lib, side?.places); api.send([n.edits[0], { do: 'setSetting', graph: path, id, name: pin.name, value: n.id }, ...(!node.name || node.name === own(project.room.outputs, text)?.name ? [{ do: 'renameNode', graph: path, id, name: n.output.name } as Edit] : [])]); return; }
@@ -194,7 +200,7 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
     const o = outputs && pin.name === 'Output' ? own(project.room.outputs, to) : undefined, follows = !node.name || node.name === own(project.room.outputs, text)?.name;
     api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: to }, ...(o && follows ? [{ do: 'renameNode', graph: path, id, name: o.name } as Edit] : [])]);
   };
-  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
+  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : device && devices ? <DeviceField kind={device} value={text} label={pinName(pin.name)} put={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
 }
 /** The edge of a part: what it receives, what it gives. */
 function Pins({ project, path, side }: { project: Project; path: string; side: 'in' | 'out' }) {

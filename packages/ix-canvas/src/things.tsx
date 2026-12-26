@@ -2,7 +2,7 @@
 import { useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Colour, Project, Tracks } from '@artlux/ix-contracts';
-import { moveClip, moveThings, removeThings, removeTrack, setClip, setKey, setTrack, trimClip } from '@artlux/ix-project';
+import { graphAt, moveClip, moveThings, removeThings, removeTrack, setClip, setKey, setTrack, trimClip } from '@artlux/ix-project';
 import { useApi } from './api.ts';
 import type { Selection } from './api.ts';
 import { changeLine, ContentMenu, infoNow, menuAt, useInfos } from './content.tsx';
@@ -51,6 +51,7 @@ function OneClip({ project, here, thing: { track, clip }, says, ends }: { projec
   useInfos(film ? [c.file!] : []);
   const ms = film ? infoNow(side, c.file)?.ms ?? clip.span : undefined, put = (op: (t: Tracks) => Tracks, merge?: string) => changeLine(api, here, op, [], merge), set = (x: Parameters<typeof setClip>[2], merge?: string) => put(t => setClip(t, clip.id, x), merge);
   const NAME = { film: 'Film', image: 'Image', live: `Live, ${c.from === 'ndi' ? 'NDI' : 'Spout'}`, picture: 'Picture', none: 'No content' }[c.kind], num = (label: string, value: number, change: (v: number, m?: string) => void, more: { min?: number; max?: number } = {}) => <Row label={label}><Num label={label} min={0} unit="ms" {...more} value={value} onChange={change} /></Row>;
+  const inside = film ? infoNow(side, c.file)?.sound : undefined, hint = inside === null ? 'This film has no sound.' : inside?.wrong ? inside.wrong : graphAt(project, here.path)?.nodes[here.node]?.set?.Sound === true ? null : 'One hears it when Sound of this Timeline is on.';
   return <><h3 title={c.name}>{c.kind === 'none' ? 'Clip' : contentTitle(c)}</h3><p className="mute">{NAME}, on {track.name}</p>{says}
     {c.kind === 'none' && <p className="problem warning">Nothing gives a content to {clip.in}: the clip is empty.</p>}
     <Row label="Content">{c.at ? <button className="chip" title={`${clip.in}: show the node that gives it`} onClick={() => api.show(c.at!.path, c.at!.node)}>{clip.in}</button> : <span className="mute">{clip.in}</span>}{!track.locked && <Act onClick={() => setMenu(menuAt(innerWidth - 300, 190))}>{c.kind === 'none' ? 'Choose…' : 'Change…'}</Act>}</Row>
@@ -61,5 +62,8 @@ function OneClip({ project, here, thing: { track, clip }, says, ends }: { projec
       {num('Fade in', clip.fadeIn ?? 0, (v, m) => set({ fadeIn: v || undefined }, m), { max: clip.length })}
       {num('Fade out', clip.fadeOut ?? 0, (v, m) => set({ fadeOut: v || undefined }, m), { max: clip.length })}
       {film && <Tick on={!!clip.again} onPut={on => (on && !ms ? api.say('The length of this film is not known yet') : void set(on ? { again: true, span: ms } : { again: undefined, span: undefined }))}>Again, when the film is shorter</Tick>}
+      {film && <Tick on={!clip.silent} onPut={on => set({ silent: on ? undefined : true })}>Sound</Tick>}
+      {film && !clip.silent && <Row label="Volume"><Num label="Volume" min={0} max={1} value={clip.volume ?? 1} onChange={(v, m) => set({ volume: v < 1 ? v : undefined }, m)} /></Row>}
+      {film && !clip.silent && hint && <p className="mute">{hint}</p>}
       {film && ms ? <p className="mute">The film lasts {+(ms / 1000).toFixed(2)} s.</p> : null}</>}{ends}</>;
 }

@@ -62,8 +62,12 @@ async function main() {
         const shot = await p.screenshot({ encoding: 'base64' }); if (outTo) fs.writeFileSync(path.join(outTo, 'table.png'), Buffer.from(shot, 'base64'));
         const px = await p.evaluate(async (s, at) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return at.map(([x, y]) => [...c.getImageData(x, y, 1, 1).data]); }, shot, [[300, 300], [1300, 300], [300, 700], [830, 700]].map(([x, y]) => [Math.round(x * 720 / 934), Math.round(y * 720 / 934)]));
         assert.deepEqual(await run(app => app.tableSays), []); near(px[0], [255, 0, 0, 255], 1); near(px[1], [0, 255, 0, 255], 1); near(px[2], [64, 128, 192, 255], 2); assert.ok(px[3][0] > 60, J(px[3]));
-        await run(app => { app.fingers.push({ kind: 'finger', id: 1, phase: 'down', at: { x: 830, y: 700 } }); }); await run(app => app.wait(() => app.values['0/touch'].Down === true));
-        await run(app => { app.fingers.push({ kind: 'finger', id: 1, phase: 'up', at: { x: 830, y: 700 } }); }); await run(app => app.wait(() => app.values['0/touch'].Down === false && app.hands.some(h => h.kind === 'press' && h.pin === 'Tapped')));
+        await run(app => { app.fingers.push({ kind: 'finger', id: 1, phase: 'down', at: { x: 830, y: 700 } }); }); await run(app => app.wait(() => app.values['0/touch'].Down === true && app.values['0/touch'].At.x === 830 && app.values['0/touch'].At.y === 700));
+        await run(app => { app.fingers.push({ kind: 'finger', id: 1, phase: 'move', at: { x: 90, y: 40 } }); }); await run(app => app.wait(() => app.values['0/touch'].At.x === 90 && app.values['0/touch'].Down === true)); await run(app => { app.fingers.push({ kind: 'finger', id: 1, phase: 'move', at: { x: 830, y: 700 } }); });
+        // It has pulled, so it taps nothing, also back where it began. One that stays there does.
+        const lift = id => run((app, id) => { app.fingers.push({ kind: 'finger', id, phase: 'up', at: { x: 830, y: 700 } }); }, id), taps = () => run(app => app.hands.filter(h => h.kind === 'press' && h.pin === 'Tapped').length);
+        await lift(1); await run(app => app.wait(() => app.values['0/touch'].Down === false)); assert.equal(await taps(), 0); await run(app => { app.fingers.push({ kind: 'finger', id: 2, phase: 'down', at: { x: 830, y: 700 } }); }); await run(app => app.wait(() => app.values['0/touch'].Down === true)); await lift(2);
+        await run(app => app.wait(() => app.values['0/touch'].Down === false && app.hands.some(h => h.kind === 'press' && h.pin === 'Tapped')));
         assert.deepEqual(await run(app => app.taken.at(-1)), { on: 'scene', run: 0, node: 'touch' });
       } finally { await run(app => app.tableOff()); }
     });

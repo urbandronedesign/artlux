@@ -107,3 +107,22 @@ test('the lengths of the films: a kept visit has its own, also those that came i
   // An old one without them: none, and not those of today.
   const { films: _, ...old } = kept; old.items = old.items.filter((i: object) => !('films' in i)); assert.equal(sim.load(old), true); sim.replay(); assert.equal(seen(100)[0], undefined);
 });
+test('a glass that says how many points it sees: more fingers than four when it can, never fewer; one that says nothing changes nothing', () => {
+  const t = table(), was = t.sim.settings.maxFingers; t.sim.report({ t: t.clock(), points: [] }); assert.deepEqual([t.sim.sees, t.sim.settings.maxFingers], [0, was]);
+  t.sim.report({ t: t.clock(), sees: 40, points: [] }); assert.deepEqual([t.sim.sees, t.sim.settings.maxFingers], [40, 34]); t.sim.setPrinted(1, 5); assert.equal(t.sim.settings.maxFingers, 34, 'also with other pucks');
+  t.sim.report({ t: t.clock(), sees: 5, points: [] }); assert.equal(t.sim.settings.maxFingers, was);
+});
+test('fingers on the screens: none is lost between two images, and a kept visit has them again', () => {
+  let real = 0; const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real }), p = (id: number, x: number) => ({ id, x, y: 0, output: 'wall' });
+  const next = (ms = 16) => { real += ms; return [...sim.frames()].map(f => f.screens ?? null); };
+  sim.record(); assert.deepEqual(next(), [null]);
+  sim.onScreens({ points: [p(1, 0)], ups: [] }); assert.deepEqual(next(), [{ points: [p(1, 0)], ups: [] }]);
+  // Only moves: the last one is enough.
+  sim.onScreens({ points: [p(1, 5)], ups: [] }); sim.onScreens({ points: [p(1, 9)], ups: [] }); assert.deepEqual(next(), [{ points: [p(1, 9)], ups: [] }]);
+  // A whole tap of another one between two images.
+  sim.onScreens({ points: [p(1, 9), p(2, 50)], ups: [] }); sim.onScreens({ points: [p(1, 9)], ups: [2] }); assert.deepEqual(next(), [{ points: [p(1, 9), p(2, 50)], ups: [] }, { points: [p(1, 9)], ups: [2] }]);
+  assert.deepEqual(next(), [{ points: [p(1, 9)], ups: [] }], 'an up counts once'); sim.onScreens({ points: [], ups: [] }); assert.deepEqual(next(), [null], 'taken back');
+  next(100); sim.stop(); const kept = JSON.parse(JSON.stringify(sim.recording)); assert.equal(sim.load({ ...kept, items: [{ t: 0, screens: [{ id: 'x' }], ups: [] }] }), false); assert.equal(sim.load(kept), true); sim.replay();
+  const seen: string[] = []; while (sim.speed !== null) for (const s of next(5)) { const t = s ? `${s.points.map(q => `${q.id}:${q.x}`).join(' ')}|${s.ups}` : ''; if (t !== seen.at(-1)) seen.push(t); }
+  assert.deepEqual(seen, ['', '1:0|', '1:9|', '1:9 2:50|', '1:9|2', '1:9|', '']);
+});

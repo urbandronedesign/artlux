@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "id": "light-mood",
+  "name": "Light mood",
+  "graph": {
+    "nodes": {
+      "breath": {
+        "name": "Breath",
+        "use": "artlux/lfo@1",
+        "at": [504, 0]
+      },
+      "bright": {
+        "name": "Lightness",
+        "use": "artlux/map-range@1",
+        "at": [768, 72],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "drift": {
+        "name": "From one to the other",
+        "use": "artlux/lfo@1",
+        "at": [256, 576],
+        "in": {
+          "Speed": {
+            "value": 0.02
+          }
+        }
+      },
+      "full": {
+        "name": "Full light",
+        "use": "artlux/multiply@1",
+        "at": [256, 456],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "hue": {
+        "name": "Hue",
+        "use": "artlux/map-range@1",
+        "at": [768, 288],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "in": {
+        "at": [0, 96],
+        "use": "in"
+      },
+      "later": {
+        "name": "Later",
+        "use": "artlux/linear-spread@1",
+        "at": [256, 288],
+        "in": {
+          "Centre": {
+            "value": 0
+          },
+          "Count": {
+            "value": 24
+          }
+        }
+      },
+      "least": {
+        "name": "Least light",
+        "use": "artlux/multiply@1",
+        "at": [504, 144]
+      },
+      "light": {
+        "use": "artlux/from-hsl@1",
+        "at": [1016, 216]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Shift is a list of 24: each light is a little later than the one before. That makes the wave.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1256, 288]
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [256, 696]
+      }
+    },
+    "wires": [
+      { "from": ["breath", "Wave"], "to": ["bright", "Input"] },
+      { "from": ["bright", "Output"], "to": ["light", "Lightness"] },
+      { "from": ["drift", "Wave"], "to": ["hue", "Input"] },
+      { "from": ["full", "Result"], "to": ["bright", "Out Max"] },
+      { "from": ["full", "Result"], "to": ["least", "A"] },
+      { "from": ["hue", "Output"], "to": ["light", "Hue"] },
+      { "from": ["in", "Bright"], "to": ["full", "A"] },
+      { "from": ["in", "Hue"], "to": ["hue", "Out Min"] },
+      { "from": ["in", "Hue 2"], "to": ["hue", "Out Max"] },
+      { "from": ["in", "Least"], "to": ["least", "B"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "By itself"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["in", "Speed"], "to": ["breath", "Speed"] },
+      { "from": ["in", "Strong"], "to": ["light", "Saturation"] },
+      { "from": ["in", "Waves"], "to": ["later", "Width"] },
+      { "from": ["later", "Values"], "to": ["breath", "Shift"] },
+      { "from": ["least", "Result"], "to": ["bright", "Out Min"] },
+      { "from": ["light", "Colour"], "to": ["out", "Light"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["wait", "finished"], "to": ["wait", "Again"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Hue",
+      "kind": "number",
+      "value": 0.09,
+      "about": "The colour: 0 is red, 0.08 orange, 0.33 green, 0.67 blue, and 1 is red again.",
+      "max": 1,
+      "min": 0
+    },
+    {
+      "name": "Hue 2",
+      "kind": "number",
+      "value": 0.03,
+      "about": "The other colour. The light goes slowly from one to the other, through all that lie between: 0.03 and 0.09 are near each other.",
+      "max": 1,
+      "min": 0
+    },
+    { "name": "Bright", "kind": "number", "value": 0.8, "about": "How bright it gets. 0 is dark.", "max": 1, "min": 0 },
+    { "name": "Speed", "kind": "number", "value": 0.12, "about": "How often it breathes in a second.", "max": 5, "min": 0 },
+    {
+      "name": "Waves",
+      "kind": "number",
+      "value": 1,
+      "about": "So many waves run along the strip. 0: all lights breathe together.",
+      "max": 20,
+      "min": 0
+    },
+    {
+      "name": "Least",
+      "kind": "number",
+      "value": 0.25,
+      "about": "How much of the light stays when it breathes out.",
+      "max": 1,
+      "min": 0,
+      "more": true
+    },
+    { "name": "Strong", "kind": "number", "value": 0.9, "about": "How strong the colour is. 0 is white.", "max": 1, "min": 0, "more": true },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 0,
+      "about": "It is finished after so long. 0: it stays.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    }
+  ],
+  "outputs": [
+    { "name": "Light", "kind": "colour", "about": "For the Colour of a LEDStrip: a list that is stretched along it." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

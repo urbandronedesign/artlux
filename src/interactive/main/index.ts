@@ -5,7 +5,7 @@ import { APP_NAME } from './identity.ts';
 import { mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell, webContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
 import type { Done, Line, Project, RoomFrame, SavedMapping } from '@artlux/ix-contracts';
 import { readCalibration } from '@artlux/ix-map/calibration';
 import { ENDS, HELP_FILES, STUDIOS, TRY_FILES } from '../preload/bridge.ts';
@@ -16,6 +16,9 @@ import type { From } from '../preload/feeds.ts';
 import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest, Who } from '../preload/bridge.ts';
 import { createAssistant } from './assistant.ts';
 import { createChat } from './chat.ts';
+import { createDevices } from './devices.ts';
+import { soundOf } from './sound-facts.ts';
+import { filmSounds, soundIn } from './film-sound.ts';
 import { createGiven } from './given.ts';
 import type { ChatAct } from '../preload/chat.ts';
 import type { Way } from '../preload/given.ts';
@@ -39,6 +42,7 @@ import { setMenu } from './menu.ts';
 import type { Can } from './menu.ts';
 import { MAC, throughX11, WIN } from './os.ts';
 import { createOutputs } from './outputs.ts';
+import { createTouch } from './touch.ts';
 import { createAssets } from './assets.ts';
 import { bringIn } from './bring.ts';
 import { bringLine, lineAt, oldLines } from './lines.ts';
@@ -79,11 +83,16 @@ async function folderIn(argv: string[], cwd: string): Promise<string | null> {
 async function start(): Promise<void> {
   // Electron would open a box, and everything stands still behind it: also the room, with nobody there to press OK. What it says is in the log, and the app goes on, as after that button.
   process.on('uncaughtException', e => console.error('[main]', e));
+  // Nobody hears a test, whatever else goes wrong.
+  if (HIDDEN) app.commandLine.appendSwitch('mute-audio');
   await app.whenReady();
   const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); }, (n, file) => given.real(n, file)), given = createGiven({ root: n => assets.root(n) });
-  serve(join(__dirname, '..'), assets.at, key => libraries.picture(key), project => show?.picture(project) ?? Promise.resolve(null)); shut();
+  serve(join(__dirname, '..'), assets.at, key => libraries.picture(key), project => show?.picture(project) ?? Promise.resolve(null));
   nativeTheme.themeSource = 'dark';
-  session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
+  // `shut` has closed the door for the page of the table; this one opens it to cameras and microphones, and only while a node needs them.
+  const ourPage = (u: string) => { const dev = devUrl(); return u.startsWith('app://interactive/') || (!!dev && u.startsWith(dev)); };
+  const devices = createDevices({ session: session.defaultSession, ours: ourPage, fake: app.commandLine.hasSwitch('use-fake-device-for-media-stream'), hidden: HIDDEN, mac: MAC ? systemPreferences : null });
+  shut(devices.check);
   const userData = app.getPath('userData'), keeper = await openState(userData), widgets = await openWidgets(userData), drafts = await openDrafts(userData), recovery = openRecovery(userData, w => { trouble = w; win?.webContents.send('ix:trouble', w); });
   let wake: Wake | null = null, win: BrowserWindow | null = null, desk: number | null = null, can: Can = { save: false, undo: false, redo: false }, boots = 0, answers = false, leaving = false, asked = false, crashes: number[] = [], unanswered = false, trouble: string | null = null;
   let toOpen = await folderIn(process.argv, process.cwd()), waiting: ReturnType<typeof setTimeout> | undefined;
@@ -105,7 +114,7 @@ async function start(): Promise<void> {
   const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
     lines: { old: p => oldLines(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: (l, root) => { let file: string; try { file = root === null ? l.file : lineAt(root, l.file); } catch (e) { return e instanceof Error && !('code' in e) ? e.message : why(e); } const r = readCalibration(file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
-    tell: now => { win?.webContents.send('ix:outputs', now); wayOut(); },
+    tell: now => { win?.webContents.send('ix:outputs', now); wayOut(); }, hush: (to, ms) => win?.webContents.send('ix:hush', { to, ms }), touch: createTouch, fingers: (n, f) => { win?.webContents.send('ix:fingers', { session: n, ...f }); },
     sheet: sheet => { studios?.[air].sheet(sheet); win?.webContents.send('ix:studio-sheet', { who: air, sheet }); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
   const toBrowser = () => browser?.studio(p => { if (studios) studios[air].out(p); else p.close(); });
@@ -200,6 +209,8 @@ async function start(): Promise<void> {
       ...place(keeper.state.window, 1440, 900), minWidth: 960, minHeight: 600, show: false, title: APP_NAME, icon, backgroundColor: '#0d0d0d', skipTaskbar: HIDDEN,
       // The visit runs in this window: its clock must go on behind another one, and when it is minimised (renderer/visit.ts).
       webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false,
+        // A show that starts by itself sounds, and nobody has clicked before.
+        autoplayPolicy: 'no-user-gesture-required',
         // A window that is never shown draws no image, and the visit goes with the images: for the tests they are drawn beside the screen.
         offscreen: HIDDEN },
     });
@@ -226,7 +237,7 @@ async function start(): Promise<void> {
     w.webContents.on('render-process-gone', (_e, d) => {
       if (leaving) return;
       console.error(`[window] died: ${d.reason}`);
-      answers = false; stage.lost();
+      answers = false; stage.lost(); devices.lost();
       crashes = [...crashes.filter(t => Date.now() - t < IN_A_ROW_MS), Date.now()];
       wake?.failed('dead', `Its process ended: ${d.reason}.`);
     });
@@ -271,11 +282,15 @@ async function start(): Promise<void> {
   const load = (w: BrowserWindow) => { wake?.loading(); const dev = devUrl(); void w.loadURL(dev ?? PAGE).catch(() => { /* did-fail-load says it */ }); };
 
   // Only our own page may ask: whatever else gets into this window has no hands.
-  const ours = (e: { senderFrame: Electron.WebFrameMain | null }) => { const u = e.senderFrame?.url ?? '', dev = devUrl(); return u.startsWith('app://interactive/') || (!!dev && u.startsWith(dev)); };
+  const ours = (e: { senderFrame: Electron.WebFrameMain | null }) => ourPage(e.senderFrame?.url ?? '');
   const answer = <A extends unknown[], R>(name: string, f: (...a: A) => R) => ipcMain.handle(`ix:${name}`, (e, ...a) => { if (!ours(e)) throw new Error('not allowed'); return f(...a as A); });
   const hear = <A extends unknown[]>(name: string, f: (...a: A) => void) => ipcMain.on(`ix:${name}`, (e, ...a) => { if (ours(e) && !leaving) f(...a as A); });
   /** The engine of an app that was killed. It is looked for while the window opens already: that may take seconds, and nothing of the room starts before it is gone. */
   const old = endOld(join(userData, 'engine.json')).catch(e => console.error('[engine]', e));
+  answer('devices', (need: unknown) => devices.need(need));
+  answer('sound', (set: unknown) => { if (set !== null) keeper.sound(set); return { ...keeper.state.sound, quiet: HIDDEN, hush: outputs.hush }; });
+  answer('film-sound', async (n: number, file: string) => filmSounds.look(await assets.at(n, file)).catch(() => null));
+  answer('film-sound-part', async (n: number, file: string, from: number, to: number) => filmSounds.read(await assets.at(n, file), from, to).catch(() => null));
   answer('boot', async (): Promise<Boot> => {
     bringing?.stop.abort();
     answers = true;
@@ -350,14 +365,14 @@ async function start(): Promise<void> {
     try { return await over; } finally { bringing = null; }
   };
   answer('bring', async (n: number, kind: FileKind): Promise<Brought> => (Object.hasOwn(ENDS, kind) ? bring(n, async () => {
-    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', model: 'A 3D model for this project', font: 'A font for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', model: '3D models', font: 'Fonts', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
+    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', sound: 'A sound for this project', model: 'A 3D model for this project', font: 'A font for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', sound: 'Sounds', model: '3D models', font: 'Fonts', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
     return f.canceled || !from ? null : { from, kind };
   }) : { ok: false, reason: '' }));
   answer('drop-in', async (n: number, path: unknown) => {
     if (typeof path !== 'string' || !path) return { ok: false, reason: 'This is not a file of this PC.' };
     const at = await stat(path).catch(() => null), from = at?.isDirectory() ? join(path, 'scene.json') : path, end = extname(from).slice(1).toLowerCase(), kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(end));
     if (at?.isDirectory() && !(await stat(from).catch(() => null))) return { ok: false, reason: `"${basename(path)}" is a folder without a scene.json. Drop the files themselves.` };
-    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}, a 3D model with ${ENDS.model.map(x => `.${x}`).join(', ')}, a font with ${ENDS.font.map(x => `.${x}`).join(', ')}.` };
+    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}, a 3D model with ${ENDS.model.map(x => `.${x}`).join(', ')}, a font with ${ENDS.font.map(x => `.${x}`).join(', ')}, a sound with ${ENDS.sound.map(x => `.${x}`).join(', ')}.` };
     return bring(n, async () => ({ from, kind }));
   });
   hear('stop-bring', () => bringing?.stop.abort());
@@ -369,7 +384,7 @@ async function start(): Promise<void> {
   answer('content-list', async (n: number) => {
     if (n === HELP_FILES) return listContent(helpRoot);
     // Of a block that is tried, and of a project in a show: only its films, for their lengths. Nothing is written there.
-    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.filter(f => ENDS.film.includes(extname(f).slice(1).toLowerCase())).map(async f => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind: 'film' as const, size: s.size, modified: s.mtimeMs, ...await factsOf(p) }; })), folders: [] }; }
+    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.flatMap(f => { const end = extname(f).slice(1).toLowerCase(), kind = (['film', 'sound'] as const).find(k => ENDS[k].includes(end)); return kind ? [{ f, kind }] : []; }).map(async ({ f, kind }) => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind, size: s.size, modified: s.mtimeMs, ...await (kind === 'film' ? factsOf(p) : soundOf(p)), ...(kind === 'film' && { sound: await soundIn(p) }) }; })), folders: [] }; }
     const root = assets.root(n);
     if (root === null) return { items: [], folders: [] };
     const all = await listContent(root, () => win?.webContents.send('ix:assets', { session: n, files: [], folders: [] }));
@@ -389,14 +404,14 @@ async function start(): Promise<void> {
   answer('content-remove', (n: number, files: string[]) => inProject(n, root => remove(root, files, trash)));
   answer('content-bring', (n: number, folder: string, from: string[] | null) => copying(n, async () => {
     if (from) return from.filter(Boolean);
-    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, 3D models, 3D scenes and fonts for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, sounds, 3D models, 3D scenes and fonts for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images, sounds, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
     return f.canceled || !f.filePaths.length ? null : f.filePaths;
   }, (c, paths) => bringAll({ ...c, folder, paths })));
   answer('given-bring', (n: number, files: unknown) => copying(n, async () => (Array.isArray(files) ? files.map(String) : []), ({ signal, progress }, f) => given.bring(n, f, signal, progress)));
   answer('content-replace', (n: number, file: string, from: string | null) => copying(n, async () => {
     if (from !== null) return from || null;
     const kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(extname(file).slice(1).toLowerCase())) ?? 'scene';
-    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', model: '3D models', font: 'Fonts', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] });
+    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', sound: 'Sounds', model: '3D models', font: 'Fonts', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] });
     return f.canceled ? null : f.filePaths[0] ?? null;
   }, (c, path) => replace({ ...c, file, from: path, trash })));
   const fontsAsked = new Map<number, (good: boolean) => void>();
@@ -457,7 +472,7 @@ async function start(): Promise<void> {
       const all = await Promise.all(from.slice(0, 100).map(async (f): Promise<[string, Way]> => (f instanceof Uint8Array ? [await pasted(f), 'paste'] : [String(f), 'file'])));
       return chat.act({ give: all.map(x => x[0]), way: all.map(x => x[1]), talk });
     }
-    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, 3D models, 3D scenes and fonts for the chat', buttonLabel: 'Add', filters: [{ name: 'Films, images, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, sounds, 3D models, 3D scenes and fonts for the chat', buttonLabel: 'Add', filters: [{ name: 'Films, images, sounds, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
     return chat.act(f.canceled ? 'state' : { give: f.filePaths, way: 'file', talk });
   });
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);

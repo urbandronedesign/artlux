@@ -59,7 +59,7 @@ test('what a scene brought with it is not lent out: the same file from outside i
 });
 test('a 3D model is content: listed, brought once, another name, another version, removed', async t => {
   const b = bench(t, ['assets/3d/mill.glb', 'mill.glb'], ['assets/scenes/kite', 'scenes/kite']); cpSync(join(OF, 'mill.glb'), b.at('assets/scenes/kite/part.glb'));
-  const l = async () => (await listContent(b.root)).items.filter(i => i.kind === 'model'), one = (await l())[0]!; assert.deepEqual((await l()).map(i => i.file), ['assets/3d/mill.glb'], 'what lies in a scene belongs to it'); assert.equal(one.inside, 'GLB, 176 triangles'); assert.equal(one.ms, 4000); assert.equal(one.wrong, undefined); assert.ok(one.size > 1000);
+  const l = async () => (await listContent(b.root)).items.filter(i => i.kind === 'model'), one = (await l())[0]!; assert.deepEqual((await l()).map(i => i.file), ['assets/3d/mill.glb'], 'what lies in a scene belongs to it'); assert.equal(one.inside, 'GLB, 176 triangles'); assert.equal(one.ms, 4000); assert.deepEqual(one.parts, ['Tower', 'Roof', 'Wheel', 'Door'], 'the names that ModelParts selects'); assert.equal(one.wrong, undefined); assert.ok(one.size > 1000);
   assert.deepEqual(await b.bring('assets', b.src('again.glb', 'mill.glb')), { ok: true, files: ['assets/3d/mill.glb'] }, 'the same is taken once');
   const v2 = join(b.from, 'Wind.gltf'), notes = join(b.from, 'notes.glb'); writeFileSync(v2, JSON.stringify({ ...V2, buffers: [{ uri: 'data:,x' }] })); writeFileSync(notes, 'my notes');
   const r = await b.bring('assets/3d', v2, notes, join(b.from, 'again.glb')); assert.ok(r.ok); assert.deepEqual(r.files, ['assets/3d/Wind.gltf', 'assets/3d/mill.glb']); assert.match(r.said!, /^"notes\.glb": This is no 3D model/);

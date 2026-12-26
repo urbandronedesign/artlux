@@ -16,7 +16,8 @@ import { write } from './live.ts';
 import { family, machineAt } from './model.ts';
 import { place, placeAlone, spotAt } from './placing.ts';
 import type { Item } from './placing.ts';
-import { BEST, findNodes, LAST, score, shelves, simple } from './search.ts';
+import { scoreWord, wordsOf } from '@artlux/ix-contracts';
+import { BEST, findNodes, LAST, nothing, shelves } from './search.ts';
 import type { Found } from './search.ts';
 import { tryBlock } from './try-block.ts';
 import { textOf } from './values.ts';
@@ -28,7 +29,7 @@ export function useViews(): readonly LibraryView[] {
   const side = useContext(BlocksContext);
   return useSyncExternalStore(useCallback((f: () => void) => side?.onChange(f) ?? never(), [side]), () => side?.views ?? NONE);
 }
-export const NEEDED: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck', table: 'a table', light: 'a light', touch: 'touch' };
+export const NEEDED: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck', table: 'a table', light: 'a light', touch: 'touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone' };
 const NAMES: Record<LibraryKind, string> = { artlux: 'ArtLux', mine: 'Mine', team: 'Team' }, KINDS: LibraryKind[] = ['artlux', 'mine', 'team'];
 const HERE = 'In this project', MOST = 60;
 
@@ -50,7 +51,7 @@ function shelvesOf(project: Project, path: string, lib: Parameters<typeof shelve
   return (root ? [...blocks, here, { ...patches, shut: true as const }, ...named] : [patches, here, ...named, ...blocks.map(b => ({ ...b, shut: true as const }))]).filter(s => s.lines.length);
 }
 function found(project: Project, path: string, lib: Parameters<typeof shelves>[2], views: readonly LibraryView[], text: string): Shelf[] {
-  const words = simple(text).split(/\s+/).filter(Boolean), all = views.flatMap((v, i) => v.blocks.map(b => { const s = b.card.sheet, points = words.map(w => score(w, b.card.name, s.shelf ?? '', s.tags ?? [], s.about ?? '', b.card.id)); return { line: lineOf(v, b), patch: s.shelf === PATCH_SHELF, i, n: points.every(Boolean) ? points.reduce((x, y) => x + y, 0) : 0 }; })).filter(x => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
+  const words = wordsOf(text), all = views.flatMap((v, i) => v.blocks.map(b => { const s = b.card.sheet, points = words.map(w => scoreWord(w, { key: b.card.id, name: b.card.name, where: s.shelf ?? '', tags: s.tags ?? [], about: s.about ?? '' })); return { line: lineOf(v, b), patch: s.shelf === PATCH_SHELF, i, n: points.every(Boolean) ? points.reduce((x, y) => x + y, 0) : 0 }; })).filter(x => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
   const blocks: Shelf = { name: 'Blocks', lines: all.filter(x => !x.patch).map(x => x.line) }, patches: Shelf = { name: PATCH_SHELF, lines: all.filter(x => x.patch).map(x => x.line) }, nodes: Shelf = { name: 'Nodes', lines: findNodes(project, path, lib, text).filter(f => f.key !== 'new channel').slice(0, MOST).map(nodeLine) };
   return (path === 'root' ? [blocks, patches, nodes] : [patches, nodes, blocks]).filter(s => s.lines.length);
 }
@@ -112,7 +113,7 @@ export const LibraryPanel = memo(function LibraryPanel({ project, path, close, b
       {shown.map(s => <div key={s.name} role="group" aria-label={s.name}>
         <h4>{text.trim() ? s.name : <button tabIndex={-1} aria-expanded={open(s)} onClick={() => { const f = fold(s), was = open(s); setFolds(x => ({ ...x, [f]: !was })); }}><i>{open(s) ? '▾' : '▸'}</i>{s.name}</button>}</h4>
         {open(s) && s.lines.map(l => <Card key={l.key} line={l} on={l.key === at} id={id(l.key)} where={!!text.trim() && !!l.from && l.from.kind !== 'artlux' ? NAMES[l.from.kind] : undefined} onTake={e => { setAt(l.key); if (!e.button) take(l, e); }} onPut={() => put(l)} />)}</div>)}
-      {!shown.length && (text.trim() ? <p className="says">{views.some(v => v.reading) ? 'Nothing by that name so far: a library is still being read.' : 'Nothing by that name. Try a plain word: film, slow, touch.'}</p>
+      {!shown.length && (text.trim() ? <p className="says">{views.some(v => v.reading) ? 'Nothing by that name so far: a library is still being read.' : nothing(text)}</p>
         : team ? <><p className="says">A folder that all of you reach, for the blocks of the team.</p>{side.chooseTeam && <p className="buttons"><Bt onClick={() => void choose()}>Choose the folder…</Bt></p>}</>
         : !view?.away && !view?.reading && !view?.broken.length && <p className="says">Nothing is kept here yet. Choose a block on the canvas, then <b>Keep in the Library</b> at the right.</p>)}
       {!text.trim() && !!view?.broken.length && <details className="bad"><summary>{view.broken.length === 1 ? 'One block cannot be read' : `${view.broken.length} blocks cannot be read`}</summary>{view.broken.map(b => <div key={b.folder}><p><b>{b.back ? `${b.back.name} is damaged.` : b.folder}</b> {b.why}</p>{b.back?.versions.length && view.canWrite && side.back ? <p className="buttons"><Bt onClick={() => void takeBack(b.back!.block, b.back!.name, b.back!.versions[0]!)}>Take back version {b.back.versions[0]}</Bt></p> : null}</div>)}</details>}

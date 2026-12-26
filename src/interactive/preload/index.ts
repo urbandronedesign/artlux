@@ -6,9 +6,10 @@ import { FEEDS_PORT, FROMS } from './feeds.ts';
 const ask = (name: string) => (...a: unknown[]) => ipcRenderer.invoke(`ix:${name}`, ...a), tell = (name: string) => (...a: unknown[]) => ipcRenderer.send(`ix:${name}`, ...a);
 const on = (name: string) => (f: (x: never) => void) => { ipcRenderer.removeAllListeners(`ix:${name}`); ipcRenderer.on(`ix:${name}`, (_e, x) => f(x as never)); };
 const bridge = {
+  devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
   boot: ask('boot'), recover: ask('recover'), discard: ask('discard'), start: ask('start'), open: ask('open'), save: ask('save'), drop: ask('drop'), back: ask('back'), forget: ask('forget'),
   keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), shown: tell('shown'), drafts: tell('drafts'), loadAgain: tell('load-again'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
-  onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'),
+  onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'), onFingers: on('fingers'),
   asset: ask('asset'), bring: ask('bring'), senders: ask('senders'),
   // The page has only what was dropped on it, and never hears where that was: a file that it made itself has no path.
   dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), bringGiven: ask('given-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'), mappingOut: ask('mapping-out'), mappingIn: ask('mapping-in'),

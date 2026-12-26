@@ -33,9 +33,13 @@ export type EngineEvent =
   | { kind: 'scene'; n: number; why: string; text: string }
   /** The objects of a projector that the engine leaves out, by name, and why. `''`: all of them; `mask`: the mask of a single picture. */
   | { kind: 'pieces'; screen: Id; why: Record<string, string>; text: string }
+  /** All fingers that lie on the window of a screen now, by places from 0 to 1 of it, and those that were lifted since. Who is gone without that was taken back. */
+  | { kind: 'fingers'; screen: Id; points: { id: number; x: number; y: number }[]; ups: number[]; text: string }
   | { kind: 'problem'; text: string }
   /** The engine could not draw a frame: nothing moves any more, until what it names is taken away. */
   | { kind: 'failed'; text: string };
+/** No glass sees more. */
+const MOST_FINGERS = 64;
 export interface ProcessOptions {
   path: string;
   /** `true` for a `failed`, or for the `restarting` after a death: its cause was taken away. The restart then comes at once and does not count. */
@@ -66,7 +70,7 @@ export interface EngineProcess {
 const HELLO = 10_000, PING = 1000, SILENT = 3000, STALLED = 3000, FIRST_PAUSE = 200, LONGEST_PAUSE = 10_000, OFTEN = 3, REST = 60_000, CALM = 60_000, REFUSAL = 60_000, HEAL = 300, HEAL_DRAWN = 1500, LONGEST_LINE = 1 << 20, QUIT = 2000, REFUSED = 2, FULL = 4 << 20;
 const realClock: Clock = { now: () => performance.now(), after: (ms, f) => { const t = setTimeout(f, ms); return () => clearTimeout(t); } };
 // Not detached: Windows then ends it with us, however we end. That holds even for an engine that hangs, which would not see its input close.
-const realSpawn = (path: string, args: string[]): Child => nodeSpawn(path, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: false });
+const realSpawn = (path: string, args: string[]): Child => nodeSpawn(path, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: false, /* It tells the fingers on its windows only to whoever asks (engine/…/touch.rs). */ env: { ...process.env, ARTLUX_ENGINE_TOUCH: '1' } });
 
 function lines(f: (line: string) => void): (d: Buffer | string) => void {
   let rest = '', skip = false;
@@ -131,6 +135,10 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     else if (m.type === 'pieces' && typeof m.id === 'string') {
       const why = typeof m.why === 'object' && m.why !== null ? Object.fromEntries(Object.entries(m.why).map(([k, v]) => [k, typeof v === 'string' ? v : 'no reason given'])) : {};
       o.on({ kind: 'pieces', screen: m.id, why, text: 'The engine lights the objects of a projector.' });
+    }
+    else if (m.type === 'fingers' && typeof m.id === 'string' && Array.isArray(m.points)) {
+      const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+      o.on({ kind: 'fingers', screen: m.id, points: m.points.slice(0, MOST_FINGERS).flatMap((p: unknown) => (Array.isArray(p) && ok(p[0]) && ok(p[1]) && ok(p[2]) ? [{ id: p[0], x: p[1], y: p[2] }] : [])), ups: Array.isArray(m.ups) ? m.ups.filter(ok).slice(0, MOST_FINGERS) : [], text: 'Fingers on a screen.' });
     }
     else if (m.type === 'outputClosed' && typeof m.id === 'string') o.on({ kind: 'place', screen: m.id, place: null, text: 'The window was closed.' });
     else if (m.type === 'outputPlace' && typeof m.id === 'string' && [m.x, m.y, m.w, m.h].every(Number.isInteger) && (m.w as number) > 0 && (m.h as number) > 0)

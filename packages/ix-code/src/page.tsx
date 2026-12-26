@@ -103,10 +103,6 @@ const heldBy = (p: Whole, text: string, r: Read, w: string | null): Held | null 
 /** The pins that a code brings in its first lines go to the node, not into the project as a note. */
 const notes = (text: string, have: string): Held | null => { const b = pinsIn(text, have); return !b ? null : isBad(b) ? { text: `The pins cannot be read: ${b.text}`, line: b.line } : { text: 'This code brings its own pins.', pins: true }; };
 
-/** What the names of an error of JavaScript mean here. */
-const GIVEN_BY: Record<string, string> = { inputs: 'update', out: 'update', emit: 'update', t: 'update', since: 'update', dt: 'update', random: 'layer', seed: 'layer', THREE: 'make', stage: 'make', table: 'make', assets: 'make' };
-const hint = (m: string): string => { const n = /^(?:ReferenceError: )?(\w+) is not defined/.exec(m)?.[1], by = n && Object.hasOwn(GIVEN_BY, n) ? GIVEN_BY[n] : ''; return by ? `${m.replace(/\.$/, '')}. Ask for it: ${by}({ …, ${n} })` : m; };
-
 /** Why the text is given: half a second after the last key; the author said so; or said so in spite of a fault. */
 type How = 'typed' | 'use' | 'anyway';
 const cut = (t: string): string => (t.length > 40 ? `${t.slice(0, 39)}…` : t);
@@ -283,7 +279,7 @@ function Page(p: Whole) {
     if (e.text !== seen) return;
     const line = (n: number): [number, number] => { const l = d.line(Math.min(d.lines, Math.max(1, n))), t = l.text.trimStart(); return [l.from + l.text.length - t.length, l.to]; }, list: Diagnostic[] = [];
     if (reading.fault) list.push({ from: reading.fault.from, to: Math.max(reading.fault.to, reading.fault.from + 1), severity: 'error', message: reading.fault.text });
-    for (const x of problems) if (x.line !== undefined) { const n = moved(x.line); let [a, b] = line(n); if (x.column !== undefined && n <= d.lines) { const l = d.line(n), at = l.from + x.column - 1, w = at < l.to ? e.view.state.wordAt(at) : null; if (w) [a, b] = [w.from, w.to]; } list.push({ from: a, to: b, severity: x.level ?? 'error', message: hint(x.message) }); }
+    for (const x of problems) if (x.line !== undefined) { const n = moved(x.line); let [a, b] = line(n); if (x.column !== undefined && n <= d.lines) { const l = d.line(n), at = l.from + x.column - 1, w = at < l.to ? e.view.state.wordAt(at) : null; if (w) [a, b] = [w.from, w.to]; } list.push({ from: a, to: b, severity: x.level ?? 'error', message: x.message }); }
     const none = new Set(lost.map(m => `${m.side} ${m.name}`));
     if (!page) for (const u of reading.uses) { const m = none.has(`${u.side} ${u.name}`) && lost.find(m => m.side === u.side && m.name === u.name); if (m) list.push({ from: u.at[0], to: u.at[1], severity: 'warning', message: `There is no ${m.side} "${m.name}".`, actions: off ? [] : [...(m.near ? [{ name: `It is ${m.near}`, apply: () => say(m.side, m.name, m.near!) }] : []), { name: `Make this ${m.side}`, apply: () => make(m) }] }); }
     e.show(list, page ? [] : reading.uses.map(u => ({ from: u.at[0], to: u.at[1], lost: none.has(`${u.side} ${u.name}`) })));
@@ -348,7 +344,7 @@ function Page(p: Whole) {
   const suit = () => { const f = fit(s.text); if (!f.ok) { setPlan(f); return; } door({ Code: f.code, ...(now.current.Space === 'Table' && { Space: '3D' as const }) }, {}, () => { held.current = false; s.other = null; write(f.code); setPlan(f); }); };
 
   const copy = async () => {
-    const more: Trouble[] = [...(why && !why.pins ? [why] : []), ...problems.map(x => ({ text: hint(x.message), line: x.line === undefined ? undefined : moved(x.line) })), ...lost.map(m => ({ text: `There is no ${m.side} "${m.name}" in the pins.`, line: m.line }))];
+    const more: Trouble[] = [...(why && !why.pins ? [why] : []), ...problems.map(x => ({ text: x.message, line: x.line === undefined ? undefined : moved(x.line) })), ...lost.map(m => ({ text: `There is no ${m.side} "${m.name}" in the pins.`, line: m.line }))];
     setCopied(await toClipboard(forAssistant({ skill: SKILLS[p.language], language: p.language, set: now.current, code: s.text, troubles: more })) ? 'Copied' : 'Not copied');
     clearTimeout(said.current); said.current = window.setTimeout(() => setCopied(''), 2000);
   };
@@ -393,7 +389,7 @@ function Page(p: Whole) {
         <div className="k-foot" role="log" aria-label="Problems">
           {refused && <p className="k-err"><span>{refused}</span></p>}
           {!w && !off && draft && why && !why.pins && !(page && !why.line) && <p className="k-err"><button onClick={() => why.line && go(why.line)}>{why.line && <b>Line {why.line}</b>}<span>{why.text}</span></button>{!off && <button className="k-any" title="Give it to the piece as it is" onClick={() => apply('anyway')}>Use it anyway</button>}</p>}
-          {problems.slice(0, 20).map((x, i) => { const n = x.line === undefined ? undefined : moved(x.line); return <p key={i} className={x.level === 'warning' ? 'k-wrn' : 'k-err'}><button onClick={() => n && go(n)}>{n !== undefined && <b>Line {n}</b>}<span>{hint(x.message)}</span></button></p>; })}
+          {problems.slice(0, 20).map((x, i) => { const n = x.line === undefined ? undefined : moved(x.line); return <p key={i} className={x.level === 'warning' ? 'k-wrn' : 'k-err'}><button onClick={() => n && go(n)}>{n !== undefined && <b>Line {n}</b>}<span>{x.message}</span></button></p>; })}
           <p className="k-state" data-state={w ? 'draft' : !s.text.trim() ? 'empty' : draft ? 'draft' : faults ? 'fault' : 'used'}>{off ? 'Only to look at' : w || draft ? (w || why || other || refused || held.current ? 'Not in use yet. The picture shows the last code that was.' : 'Writing…') : !s.text.trim() ? 'Empty' : faults ? 'It has a fault while it runs' : 'In use'}</p>
         </div>
       </div>

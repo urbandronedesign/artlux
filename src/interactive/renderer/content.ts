@@ -9,7 +9,7 @@ import type { Thumbs } from './thumbs.ts';
 /** Of films that are looked through under the hand. */
 const KEEP = 300;
 /** The window can neither play nor draw one: it may not even fetch it (page.ts). */
-const MODEL = /\.(glb|gltf)$/i, FONT = /\.(ttf|otf|ttc|woff2?)$/i, /** Of a font that is read whole for its small picture. */ MOST_FONT = 32 << 20;
+const MODEL = /\.(glb|gltf)$/i, FONT = /\.(ttf|otf|ttc|woff2?)$/i, SOUND = /\.(wav|mp3|ogg|m4a|flac)$/i, /** Of a font that is read whole for its small picture. */ MOST_FONT = 32 << 20;
 /** `turn`: never while the project is saved or another one opens. `renamed`: everything the window holds gets the new name. */
 export interface Host { onChange(f: (files: string[]) => void): () => void; turn<T extends object>(f: () => Promise<Done<T>>): Promise<Done<T>>; renamed(from: string, to: string): void; /** Nobody here opens these until the answer is called: Windows moves no folder in which somebody reads. */ hold(files: string[]): () => void; /** Another version of it is there. */ fresh(file: string): void }
 
@@ -35,7 +35,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
     async list() { const r = await window.ix.content.list(session); hap.clear(); for (const i of r.items) if (i.inside?.startsWith('HAP')) hap.add(i.file); return r; },
     async live() { return (await Promise.all((['ndi', 'spout'] as const).map(async from => (await feeds.senders(from)).names.map(source => ({ from, source }))))).flat(); },
     picture(file, at) {
-      if (MODEL.test(file)) return Promise.resolve(null);
+      if (MODEL.test(file) || SOUND.test(file)) return Promise.resolve(null);
       const ms = at === undefined ? '' : Math.round(at / 250) * 250, k = `${ms} ${file}`, had = made.get(k);
       if (had) return had;
       const p = make(file, at).catch(() => null);
@@ -45,6 +45,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
       if (ms !== '' && made.size > KEEP) for (const x of made.keys()) if (!x.startsWith(' ') && x !== k) { made.delete(x); break; }
       return p;
     },
+    listen: url,
     url: file => (hap.has(file) || MODEL.test(file) || FONT.test(file) || !/\.[a-z0-9]+$/i.test(file) ? null : url(file)),
   } satisfies Partial<ContentSide>;
   if (!host) { const no = () => Promise.resolve({ ok: false as const, reason: 'The files of the help stay as they are.' }); return { ...looks, onChange: () => () => {}, bring: no, makeFolder: no, move: no, replace: no, remove: no, reveal() {} }; }

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "words-in-a-language",
+  "name": "Words in a language",
+  "by": "ArtLux",
+  "main": {
+    "id": "words-in-a-language",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Up to four languages of the same words. A number says which one is shown.",
+    "shelf": "Patches",
+    "tags": ["language", "translate", "text", "choose"]
+  },
+  "version": 1
+}

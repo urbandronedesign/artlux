@@ -837,7 +837,7 @@ async function learn(b, w, h) {
   await a.button('Fit');
 
   await step('the shelves, with the keys alone', async () => {
-    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', '3D', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
+    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', 'Sound', '3D', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
     assert.equal(await shelf(), 'Blocks'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
     await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'LFO'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
     const was = await nodes(); await a.key('Enter'); assert.equal(await nodes(), was + 1); assert.equal(await a.has('.add'), false);
@@ -855,7 +855,9 @@ async function learn(b, w, h) {
     await a.key('Escape'); while ((await a.text('.crumbs')).includes('›')) await a.key('Escape');
   });
   await step('a wire that waits', async () => {
-    const wires = () => a.project(p => p.root.wires.length), n = await wires(); await a.drag(out(['logic', 'Strip']), await a.empty()); const l = await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)); assert.ok(l.includes('Values') && !l.includes('Channels') && !l.includes('Help'), l.join()); assert.equal(await a.count('.found button:disabled'), 0); await looksAt('wire');
+    const wires = () => a.project(p => p.root.wires.length), n = await wires(); await a.drag(out(['logic', 'Strip']), await a.empty()); const l = await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)); assert.ok(l.includes('Values'), l.join()); assert.equal(await a.count('.found button:disabled'), 0); await looksAt('wire');
+    // A wire may write into a channel and into an IOBox. A new channel and a Note take none, so they are not offered.
+    const offered = async n => { await pick(n); return a.page.evaluate(() => [...document.querySelectorAll('.found .item b')].map(e => e.textContent)); }; assert.deepEqual(await offered('Channels'), ['Channel']); assert.deepEqual(await offered('Help'), ['IOBox']);
     await pick('Values'); await a.click('.found .item b'); assert.equal(await wires(), n + 1); await a.key('z', 'Control'); assert.equal(await wires(), n);
   });
   await step('a node is pulled out onto the canvas', async () => {
@@ -903,7 +905,7 @@ async function learn(b, w, h) {
   });
   await step('the ? in the browser, and F1 with no help', async () => {
     await a.twice(await a.empty()); await k.type('lfo'); await a.wait(80); await a.key('F1'); await a.wait(200); assert.equal(await title(), 'Help: LFO'); await a.click('.help-head .x'); await a.twice(await a.empty()); await k.type('damper'); await a.wait(80); await a.click('.found .ask-help'); await a.wait(200); assert.equal(await title(), 'Help: Damper'); await a.click('.help-head .x');
-    await a.click(head('switch')); await a.page.mouse.move(w / 2, 20); await a.key('F1'); assert.equal(await a.has('.helpbox'), false); assert.match(await a.text('.toast'), /no help for Switch/);
+    await a.click(head('switch')); await a.page.mouse.move(w / 2, 20); await a.key('F1'); assert.equal(await a.has('.helpbox'), false); assert.match(await a.text('.toast'), /no help for Route/);
     await a.click(head('switch')); await a.move(head('logic')); await a.key('F1'); await a.wait(200); assert.equal(await title(), 'Help: Automata', 'the one under the pointer'); await a.key('Escape'); await a.key('Escape'); assert.equal(await a.has('.helpbox'), false); await a.key('ArrowRight'); assert.ok(await a.page.evaluate(() => !!document.activeElement.closest('.ixc')), 'the keys are back');
   });
   await step('Escape goes to the patch first, and what was changed in it is kept', async () => {

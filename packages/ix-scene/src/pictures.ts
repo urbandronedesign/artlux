@@ -6,7 +6,8 @@ import type { Id, Picture, RunId } from '@artlux/ix-contracts';
 import type { SceneFiles } from './assets.ts';
 import { Film, type Screen } from './film.ts';
 
-export interface LiveName { from: 'ndi' | 'spout'; source: string }
+/** `camera`: only for a *VideoIn*. No picture of the document says so: which camera is open is not for the code of a scene to choose. */
+export interface LiveName { from: 'ndi' | 'spout' | 'camera'; source: string }
 /** What the app sends for a live source: its newest picture, or why there is none. */
 export type LiveSaid = LiveName & { kind: 'live'; image: ImageBitmap | null; why: string | null };
 type Drawable = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;

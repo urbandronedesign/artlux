@@ -3,12 +3,13 @@
 // The graph computes numbers, never pixels. A node that draws gives a NAME of itself (`Ref`), and the page that draws gets its inputs, flat, only
 // when they change. So a scene is wired like anything else, a fade between two blocks works, and a visit can be saved and replayed.
 // One row here gives a node its pins; the page has the code that draws it, under the same `use`.
+import { CAMERA_NODES } from './av.ts';
 import type { Pins, PinSpec } from './nodes.ts';
 import type { Id, RunId, Value } from './values.ts';
 
-/** `entity`: something in a 3D scene. `layer`: something on a 2D sheet. `effects`: what is done to the finished picture. They travel on wires, never in channels. */
-export type RefKind = 'entity' | 'material' | 'camera' | 'effects' | 'layer' | 'paint';
-export const REF_KINDS: RefKind[] = ['entity', 'material', 'camera', 'effects', 'layer', 'paint'];
+/** `entity`: something in a 3D scene. `points`: places on things, which only the page knows. `layer`: something on a 2D sheet. `effects`: what is done to the finished picture. They travel on wires, never in channels. */
+export type RefKind = 'entity' | 'points' | 'material' | 'camera' | 'effects' | 'layer' | 'paint';
+export const REF_KINDS: RefKind[] = ['entity', 'points', 'material', 'camera', 'effects', 'layer', 'paint'];
 export interface Ref { kind: 'ref'; of: RefKind; run: RunId; node: Id }
 export const isRef = (v: unknown): v is Ref => typeof v === 'object' && v !== null && (v as Ref).kind === 'ref';
 
@@ -17,8 +18,10 @@ export interface Drawn { run: RunId; node: Id; use: string; in: Record<string, V
 
 /** A list on a pin makes copies: as many as the longest list; a shorter one starts again from its first. More than this are not drawn, and that is said. */
 export const MAX_COPIES = 10_000;
+/** Points of a Scatter, and their copies: the graphics card places them, so there may be more. Lists stay with MAX_COPIES. */
+export const MAX_POINTS = 100_000;
 
-export interface DrawNode extends Pins { name: string; category: '3D' | '2D' | 'Shader'; group: string; tags: string[]; about: string; /** It gives a picture of its own, in pixels. */ picture?: true }
+export interface DrawNode extends Pins { name: string; category: '3D' | '2D' | 'Shader' | /** VideoIn: the page makes its picture as well. */ 'Video'; group: string; tags: string[]; about: string; /** It gives a picture of its own, in pixels. */ picture?: true }
 
 // ── Pins ──
 const num = (name: string, value: number, more: Partial<PinSpec> = {}): PinSpec => ({ name, kind: 'number', value, also: ['list'], ...more });
@@ -29,8 +32,10 @@ const at = (name: string, more: Partial<PinSpec> = {}): PinSpec => ({ name, kind
 const yes = (name: string, value = true, more: Partial<PinSpec> = {}): PinSpec => ({ name, kind: 'switch', value, ...more });
 const pick = (name: string, choices: string[], more: Partial<PinSpec> = {}): PinSpec => ({ name, kind: 'choice', value: choices[0]!, choices, ...more });
 const ref = (name: string, kind: RefKind | 'picture', more: Partial<PinSpec> = {}): PinSpec => ({ name, kind, value: more.many ? [] : null, ...more });
-const move: PinSpec = { name: 'Transform', kind: 'transform', value: null, also: ['list'] }, on = yes('Enabled', true, late);
-const out = (kind: RefKind | 'picture', name = ({ entity: 'Entity', material: 'Material', camera: 'Camera', effects: 'Effects', layer: 'Layer', paint: 'Paint', picture: 'Picture' } as const)[kind]): PinSpec[] => [{ name, kind, value: null }];
+const move: PinSpec = { name: 'Transform', kind: 'transform', value: null, also: ['list'] }, /** In 3D also the points of a Scatter: the page makes a list of them. */ move3: PinSpec = { ...move, also: ['list', 'points'] }, on = yes('Enabled', true, late);
+const out = (kind: RefKind | 'picture', name = ({ entity: 'Entity', points: 'Points', material: 'Material', camera: 'Camera', effects: 'Effects', layer: 'Layer', paint: 'Paint', picture: 'Picture' } as const)[kind]): PinSpec[] => [{ name, kind, value: null }];
+/** What both Touchables say of a finger. */
+const touched: PinSpec[] = [{ name: 'Down', kind: 'switch', value: false }, { name: 'Which', kind: 'number', value: 0 }, { name: 'Tapped', kind: 'event' }, { name: 'At', kind: 'point', value: { x: 0, y: 0 }, ...late }];
 /** The setting Size: the Renderer is as large as the screen it goes to (ix-graph/size.ts). Without it: its own Width and Height, as in every project before. */
 export const AS_SCREEN = 'As the screen', OWN_SIZE = 'Own';
 const size: PinSpec[] = [pick('Size', [AS_SCREEN, OWN_SIZE], { value: OWN_SIZE, fresh: AS_SCREEN }), one('Width', 1920, { min: 16, max: 4096, unit: 'px' }), one('Height', 1080, { min: 16, max: 4096, unit: 'px' })];
@@ -44,7 +49,7 @@ const add = (category: DrawNode['category'], group: string, rows: [use: string, 
 };
 
 // ── 3D ── x right, y up, z towards who looks. 1000 units are the height of the picture where the camera looks; on the table they are millimetres.
-const thing = (...own: PinSpec[]): PinSpec[] => [move, ...own, ref('Material', 'material'), yes('Shadow', true, late), on];
+const thing = (...own: PinSpec[]): PinSpec[] => [move3, ...own, ref('Material', 'material'), yes('Shadow', true, late), on];
 const lamp = (...own: PinSpec[]): PinSpec[] => [...own, col('Colour', 1), num('Intensity', 1, more0), on];
 const spot = [num('X', 200), num('Y', 600), num('Z', 400)], aim = [num('Target X', 0, late), num('Target Y', 0, late), num('Target Z', 0, late)];
 add('3D', 'Renderer', [
@@ -57,15 +62,22 @@ add('3D', 'Shapes', [
   ['cylinder', 'Cylinder', 'cone tube pipe shape mesh', 'A cylinder or a cone.', thing(num('Radius', 100, more0), num('Top', 100, more0), num('Height', 200, more0), one('Detail', 48, { min: 3, max: 128, ...late })), out('entity')],
   ['torus', 'Torus', 'ring donut shape mesh', 'A ring with a round tube, like a tyre.', thing(num('Radius', 100, more0), num('Thickness', 50, more0), num('Part', 1, { ...share, ...late }), one('Detail', 64, { min: 3, max: 256, ...late })), out('entity')],
   ['capsule', 'Capsule', 'pill shape mesh', 'A cylinder with round ends.', thing(num('Radius', 60, more0), num('Length', 160, more0)), out('entity')],
-  ['quad', 'Quad', 'picture image film card billboard texture', 'A film or an image that stands in the 3D scene.', [move, ref('Picture', 'picture'), num('Size', 400, more0), pick('Facing', ['Front', 'Up', 'Camera']), num('Opacity', 1, share), yes('Lit', false, late), on], out('entity')],
+  ['quad', 'Quad', 'picture image film card billboard texture', 'A film or an image that stands in the 3D scene.', [move3, ref('Picture', 'picture'), num('Size', 400, more0), pick('Facing', ['Front', 'Up', 'Camera']), num('Opacity', 1, share), yes('Lit', false, late), on], out('entity')],
   ['text-3d', 'Text', 'words letters title font type', 'Words in the 3D scene, flat or thick.', thing({ name: 'Text', kind: 'text', value: 'Text', also: ['list'] }, num('Size', 100, more0), num('Depth', 0, more0), pick('Align', ['Middle', 'Left', 'Right'], late)), out('entity')],
-  ['curve-3d', 'Curve', 'line path tube spline wire', 'A smooth line through places, as a tube. Until lists arrive, you see a wave, and nobody else does.', [move, num('X', 0), num('Y', 0), num('Z', 0), one('Thickness', 6, more0), yes('Closed', false), one('Part', 1, share), ref('Material', 'material'), on], out('entity')],
-  ['model-file', 'ModelFile', 'gltf glb object mesh import load blender', 'A 3D model of the project, a glb file. When the model has a movement, Time plays it.', [move, num('Size', 0, more0), one('Time', 0, { ...more0, unit: 's' }), ref('Material', 'material', late), yes('Shadow', true, late), on], out('entity'), [{ name: 'File', kind: 'content', value: null }, { name: 'Animation', kind: 'text', value: '' }]],
-  ['axis-and-grid', 'AxisAndGrid', 'helper measure floor guide', 'Lines that show where things are: X red, Y green, Z blue. A square is 100 units.', [move, one('Size', 1000, more0), on], out('entity')],
+  ['curve-3d', 'Curve', 'line path tube spline wire', 'A smooth line through places, as a tube. Until lists arrive, you see a wave, and nobody else does.', [move3, num('X', 0), num('Y', 0), num('Z', 0), one('Thickness', 6, more0), yes('Closed', false), one('Part', 1, share), ref('Material', 'material'), on], out('entity')],
+  ['model-file', 'ModelFile', 'gltf glb object mesh import load blender', 'A 3D model of the project, a glb file. When the model has a movement, Time plays it.', [move3, num('Size', 0, more0), one('Time', 0, { ...more0, unit: 's' }), ref('Material', 'material', late), yes('Shadow', true, late), on], out('entity'), [{ name: 'File', kind: 'content', value: null }, { name: 'Animation', kind: 'text', value: '' }]],
+  ['axis-and-grid', 'AxisAndGrid', 'helper measure floor guide', 'Lines that show where things are: X red, Y green, Z blue. A square is 100 units.', [move3, one('Size', 1000, more0), on], out('entity')],
 ]);
 add('3D', 'Group', [
-  ['group-3d', 'Group', 'children parent scene together', 'Puts things together, so that one Transform moves them all.', [move, ref('Entities', 'entity', { many: true }), on], out('entity')],
-  ['touch-3d', 'Touchable', 'tap press pick mouse finger click interaction', 'Makes things of a 3D scene that a finger can touch, on the table or on a touch screen.', [ref('Entities', 'entity', { many: true }), on], [...out('entity'), { name: 'Down', kind: 'switch', value: false }, { name: 'Which', kind: 'number', value: 0 }, { name: 'Tapped', kind: 'event' }]],
+  ['group-3d', 'Group', 'children parent scene together', 'Puts things together, so that one Transform moves them all.', [move3, ref('Entities', 'entity', { many: true }), on], out('entity')],
+  ['touch-3d', 'Touchable', 'tap press pick mouse finger click interaction hittest hit test raycast multitouch touch hover drag button', 'Makes things of a 3D scene that a finger can touch, on the table or on a touch screen.', [ref('Entities', 'entity', { many: true }), on], [...out('entity'), ...touched]],
+  ['model-parts', 'ModelParts', 'part piece select pick tap touch highlight name mesh object glb model explode submodel component', 'The parts of a model by their names: a finger selects one with a tap, or a wire says which. It lights up, and you learn its name and where it is.', [ref('Entities', 'entity', { many: true }), { name: 'Select', kind: 'text', value: '' }, { name: 'Clear', kind: 'event' }, { name: 'Words', kind: 'text', value: '', lines: true }, col('Colour', 1, 0.6, 0.1, { also: [] }), one('Glow', 0.35, more0), one('Others', 1, share), ref('Material', 'material', late), on], [...out('entity'), { name: 'Part', kind: 'text', value: '' }, { name: 'Text', kind: 'text', value: '' }, { name: 'Selected', kind: 'event' }, { name: 'Cleared', kind: 'event' }, one('X', 0), one('Y', 0), one('Z', 0), one('Size', 0), one('Which', -1, late), { name: 'Parts', kind: 'text', many: true, value: [], ...late }, { name: 'Answer', kind: 'list', value: [], ...late }]],
+]);
+add('3D', 'Points', [
+  ['scatter', 'Scatter', 'points surface distribute faces sample random spread mesh from volume pointcloud attribute houdini geometry', 'Lays points on the surface of a shape or a model, evenly or where a picture is bright. CopyToPoints puts a thing on each.', [ref('Entities', 'entity', { many: true }), one('Count', 100, { min: 0, max: MAX_POINTS }), one('Seed', 0), one('Distance', 0, more0), one('Slope', 180, { min: 0, max: 180, unit: 'degrees' }), ref('Density', 'picture', late), num('Size', 1, { ...more0, ...late }), col('Colour', 1, 1, 1, late), one('Index', 0, late), on], [...out('points'), one('Found', 0), one('X', 0, late), one('Y', 0, late), one('Z', 0, late)]],
+  ['copy-to-points', 'CopyToPoints', 'instance on points instancer instancing gpu graphics card many copies copy stamp clone duplicate attach trees grass houdini', 'Puts a copy of a thing on each point, standing on the surface: trees on a hill, stones on a ball.', [move3, ref('Entities', 'entity', { many: true }), { name: 'Points', kind: 'points', value: null, also: ['list', 'transform', 'point'] }, num('Size', 1, more0), one('Random Size', 0, share), num('Turn', 0, { unit: 'degrees' }), one('Random Turn', 0, share), num('Offset', 0, late), yes('Upright', false), yes('On Foot', true, late), pick('Choose', ['By chance', 'In turn'], late), one('Seed', 0, late), on], out('entity')],
+  ['move-points', 'MovePoints', 'wind sway wave noise swirl swarm drift flutter breeze grass meadow gpu instancing animate motion jitter turbulence points push away repel attract magnet force part finger puck field', 'Moves points: wind, a wave, a swarm, or away from a finger. It goes between Scatter and CopyToPoints.', [{ name: 'Points', kind: 'points', value: null, also: ['list', 'transform', 'point'] }, pick('Move', ['Wind', 'Wave', 'Noise', 'Swirl', 'Lean Away', 'Push Away']), one('Amount', 20), one('Speed', 1), one('Scale', 400, { min: 1 }), one('Direction', 0, { unit: 'degrees', ...late }), one('Time', 0, { unit: 's' }), { name: 'Places', kind: 'transform', many: true, value: [], also: ['point', 'points'], ...late }, one('Reach', 200, { min: 1, ...late }), num('Strength', 1, late), one('Return', 1, { min: 0, max: 60, unit: 's', ...late }), on], out('points')],
+  ['touch-places', 'TouchPlaces', 'finger puck surface hit raycast pick project ground touch mouse world', 'Tells where on a thing of a 3D scene the fingers are, also behind grass. MovePoints pushes the copies away from there.', [ref('Entities', 'entity', { many: true }), yes('Fingers', true, late), { name: 'Points', kind: 'point', many: true, value: [], ...late }, pick('Units', ['Millimetres', 'Picture'], late), on], [...out('entity'), { name: 'Places', kind: 'transform', many: true, value: [] }, one('Count', 0), one('X', 0, late), one('Y', 0, late), one('Z', 0, late)]],
 ]);
 add('3D', 'Material', [
   ['colour-material', 'ColourMaterial', 'flat unlit plain', 'One plain colour. Light and shadow do not change it.', [col('Colour', 1), num('Opacity', 1, share), yes('Wireframe', false, late)], out('material')],
@@ -110,7 +122,7 @@ add('2D', 'Shapes', [
 add('2D', 'Group', [
   ['group-2d', 'Group', 'layers together order', 'Puts drawings over each other, so that one Transform moves them all.', [move, ref('Layers', 'layer', { many: true }), one('Opacity', 1, share), pick('Mix', ['Over', 'Add', 'Multiply', 'Screen', 'Difference'], late), on], out('layer')],
   ['mask-2d', 'Mask', 'clip cut hole stencil', 'Shows drawings only inside of another shape.', [ref('Layers', 'layer', { many: true }), ref('Mask', 'layer'), yes('Invert', false), on], out('layer')],
-  ['touch-2d', 'Touchable', 'tap press pick mouse finger click interaction', 'Makes drawings that a finger can touch.', [ref('Layers', 'layer', { many: true }), on], [...out('layer'), { name: 'Down', kind: 'switch', value: false }, { name: 'Which', kind: 'number', value: 0 }, { name: 'Tapped', kind: 'event' }]],
+  ['touch-2d', 'Touchable', 'tap press pick mouse finger click interaction hittest hit test raycast multitouch touch hover drag button', 'Makes drawings that a finger can touch.', [ref('Layers', 'layer', { many: true }), on], [...out('layer'), ...touched]],
 ]);
 add('2D', 'Paint', [
   ['fill-paint', 'Fill', 'colour paint inside', 'Fills a shape with one colour.', [col('Colour', 1), num('Opacity', 1, share)], out('paint')],
@@ -121,7 +133,9 @@ add('2D', 'Paint', [
 
 // ── Shaders ── a picture computed for each pixel. Sources need nothing, filters change a picture, mixers join two.
 const fx = (...own: PinSpec[]): PinSpec[] => [ref('Picture', 'picture'), ...own], two = (...own: PinSpec[]): PinSpec[] => [ref('Picture', 'picture'), ref('Picture 2', 'picture'), one('Fader', 0.5, share), ...own];
-const time = one('Time', 0, { unit: 's' }), c0 = (n: string, r: number, g = r, b = r) => col(n, r, g, b, { also: [] }), amount = one('Amount', 1, share);
+const time = one('Time', 0, { unit: 's' }), c0 = (n: string, r: number, g = r, b = r) => col(n, r, g, b, { also: [] }), amount = one('Amount', 1, share), both = { min: -1, max: 1 };
+/** Where the middle of an effect is: in units, y down, as At in 2D. */
+const here: PinSpec = { name: 'At', kind: 'point', value: { x: 0, y: 0 } };
 add('Shader', 'Yours', [
   ['shader', 'Shader', 'glsl code texturefx custom fragment pixel shadertoy', 'Your own picture, written in GLSL. Its uniforms become inputs, also pictures. Double-click the node to open its code or its nodes.', [], [...out('picture'), ...sides], [...size, { name: 'Code', kind: 'text', value: '', lines: true }]],
 ]);
@@ -133,35 +147,72 @@ add('Shader', 'Sources', [
   ['stripes-fx', 'Stripes', 'lines bars pattern wave source', 'Stripes in two colours, sharp or soft. An LFO on Phase lets them run.', [one('Count', 10, more0), one('Phase', 0, { unit: 'turns' }), one('Angle', 0, { unit: 'degrees' }), one('Soft', 0, share), c0('Colour A', 0), c0('Colour B', 1)], out('picture'), size],
   ['plasma-fx', 'Plasma', 'waves liquid colours psychedelic source', 'Three colours that flow into each other. A Stopwatch on Time moves them.', [time, one('Scale', 3, more0), c0('Colour A', 0.1, 0.2, 0.9), c0('Colour B', 0.9, 0.1, 0.5), c0('Colour C', 1, 0.8, 0.3)], out('picture'), size],
   ['water-fx', 'Water', 'sea caustics ripple waves source', 'Light on moving water. A Stopwatch on Time moves it.', [time, one('Scale', 4, more0), one('Bright', 1, more0), c0('Colour', 0, 0.35, 0.5)], out('picture'), size],
+  ['halo-fx', 'Halo', 'ring glow light lamp aura circle source', 'A ring of light, with nothing behind it. With a Radius of 0 it is one soft lamp.', [here, one('Radius', 250, more0), one('Thickness', 20, more0), one('Soft', 150, more0), c0('Colour', 1, 0.8, 0.45)], out('picture'), size],
+  ['tunnel-fx', 'Tunnel', 'tunnels fly corridor hole depth demo source', 'One flies through a tunnel of squares, or of a picture. A Stopwatch on Time starts the flight.', [time, pick('Shape', ['Round', 'Square']), one('Count', 12, { min: 2, max: 200 }), one('Twist', 0, { min: -2, max: 2 }), c0('Colour A', 0.02, 0.03, 0.1), c0('Colour B', 0.3, 0.75, 1), ref('Picture', 'picture', late)], out('picture'), size],
 ]);
-add('Shader', 'Filters', [
-  ['blur-fx', 'Blur', 'soft gaussian filter', 'Makes a picture soft, as if it was out of focus.', fx(one('Strength', 0.2, share)), out('picture')],
-  ['glow-fx', 'Glow', 'bloom light filter', 'Lets the bright parts of a picture shine.', fx(one('Strength', 0.3, share), one('From', 0.6, share), amount), out('picture')],
-  ['colour-fx', 'ColourAdjust', 'brightness contrast saturation hue levels grade filter', 'Changes how bright, how hard and how colourful a picture is.', fx(one('Brightness', 0, { min: -1, max: 1 }), one('Contrast', 1, { min: 0, max: 3 }), one('Saturation', 1, { min: 0, max: 3 }), one('Hue', 0, { unit: 'turns' })), out('picture')],
-  ['map-colour-fx', 'MapColour', 'duotone tint palette grayscale filter', 'Gives a picture two new colours: one for its dark parts, one for its bright parts.', fx(c0('Dark', 0), c0('Bright', 1), amount), out('picture')],
+add('Shader', 'Colour', [
+  ['colour-fx', 'ColourAdjust', 'brightness contrast saturation hue grade temperature warm cold vibrance hsl color filter', 'Changes how bright, how hard and how colourful a picture is.', fx(one('Brightness', 0, { min: -1, max: 1 }), one('Contrast', 1, { min: 0, max: 3 }), one('Saturation', 1, { min: 0, max: 3 }), one('Hue', 0, { unit: 'turns' }), one('Temperature', 0, { ...both, ...late }), one('Vibrance', 0, { ...both, ...late })), out('picture')],
+  ['levels-fx', 'Levels', 'black white gamma contrast exposure grade curves filter', 'Says which brightness becomes black and which becomes white. So a pale picture gets strong.', fx(one('Black', 0, share), one('White', 1, share), one('Middle', 1, { min: 0.1, max: 5 }), one('Darkest', 0, { ...share, ...late }), one('Brightest', 1, { ...share, ...late })), out('picture')],
+  ['map-colour-fx', 'MapColour', 'duotone tint palette gradient map lut colorize grayscale filter', 'Gives a picture two new colours: one for its dark parts, one for its bright parts.', fx(c0('Dark', 0), c0('Bright', 1), amount, ref('Palette', 'picture', late)), out('picture')],
+  ['invert-fx', 'Invert', 'negative opposite reverse filter', 'Turns a picture into its negative: dark becomes bright, and each colour its opposite.', fx(amount), out('picture')],
   ['threshold-fx', 'Threshold', 'black white cut filter', 'Makes a picture black and white, without grey.', fx(one('Level', 0.5, share), one('Soft', 0.02, share)), out('picture')],
-  ['edge-fx', 'Edge', 'outline contour filter', 'Draws the edges in a picture as lines.', fx(one('Width', 2, more0), amount), out('picture')],
-  ['pixelate-fx', 'Pixelate', 'mosaic blocks filter', 'Makes a picture of large pixels.', fx(one('Count', 40, { min: 1 })), out('picture')],
-  ['kaleidoscope-fx', 'Kaleidoscope', 'mirror symmetry filter', 'Mirrors a slice of the picture around the middle, again and again.', fx(one('Slices', 6, { min: 1, max: 64 }), one('Turn', 0, { unit: 'turns' }), one('Zoom', 1, { min: 0.01 })), out('picture')],
-  ['displace-fx', 'Displace', 'distort bend warp heat filter', 'Bends a picture with another one: where Map is bright, the pixels are pushed.', [ref('Picture', 'picture'), ref('Map', 'picture'), one('X', 100), one('Y', 100)], out('picture')],
-  ['shift-rgb-fx', 'ShiftRGB', 'chromatic aberration glitch filter', 'Pulls the red and the blue of a picture apart, like a broken screen.', fx(one('Amount', 0.01, share), one('Angle', 0, { unit: 'degrees' })), out('picture')],
-  ['key-fx', 'Key', 'green screen chroma transparent cut filter', 'Removes one colour from a picture, like a green wall behind a person. One sees through there. Dark and bright green both go.', fx(c0('Colour', 0, 1, 0), one('Range', 0.3, share), one('Soft', 0.1, share)), out('picture')],
-  ['transform-fx', 'Crop', 'zoom tile repeat move cut filter', 'Shows a part of a picture larger, turned, or many times.', fx(one('X', 0), one('Y', 0), one('Zoom', 1, { min: 0.001 }), one('Turn', 0, { unit: 'degrees' }), pick('Outside', ['Empty', 'Repeat', 'Mirror'])), out('picture')],
-  ['feedback-fx', 'Feedback', 'trail echo delay loop filter', 'Keeps a trail of the images before, and can let it grow or turn.', fx(one('Stay', 0.95, share), one('Zoom', 1.01, { min: 0.5, max: 2 }), one('Turn', 0, { unit: 'degrees' })), out('picture')],
+  ['posterize-fx', 'Posterize', 'steps quantize reduce poster cartoon flat colours filter', 'Leaves only a few steps of each colour, as on a printed poster.', fx(one('Steps', 4, { min: 2, max: 32 }), pick('Kind', ['Each colour', 'Brightness'])), out('picture')],
+  ['key-fx', 'Key', 'green screen chroma luma keying transparent cut filter', 'Removes one colour from a picture, like a green wall behind a person. One sees through there. Dark and bright green both go.', fx(c0('Colour', 0, 1, 0), one('Range', 0.3, share), one('Soft', 0.1, share), pick('By', ['Colour', 'Bright', 'Dark'], late)), out('picture')],
 ]);
-add('Shader', 'Mixers', [
+add('Shader', 'Blur', [
+  ['blur-fx', 'Blur', 'soft gaussian filter', 'Makes a picture soft, as if it was out of focus.', fx(one('Strength', 0.2, share)), out('picture')],
+  ['directional-blur-fx', 'DirectionalBlur', 'motion speed movement linear soft streak filter', 'Makes a picture soft in one direction, as if it moved fast.', fx(one('Length', 100, { min: 0, max: 1000 }), one('Angle', 0, { unit: 'degrees' })), out('picture')],
+  ['radial-blur-fx', 'RadialBlur', 'zoom spin rays speed soft filter', 'Makes a picture soft away from a place, or around it.', fx(one('Strength', 0.2, share), pick('Kind', ['Zoom', 'Turn']), here), out('picture')],
+  ['glow-fx', 'Glow', 'bloom light filter', 'Lets the bright parts of a picture shine.', fx(one('Strength', 0.3, share), one('From', 0.6, share), amount), out('picture')],
+]);
+add('Shader', 'Edges', [
+  ['edge-fx', 'Edge', 'outline contour filter', 'Draws the edges in a picture as lines.', fx(one('Width', 2, more0), amount), out('picture')],
+  ['sharpen-fx', 'Sharpen', 'unsharp mask crisp clear detail filter', 'Makes the fine parts of a soft picture clearer.', fx(one('Strength', 2, { min: 0, max: 5 }), one('Radius', 6, { min: 0.5, max: 20 })), out('picture')],
+  ['emboss-fx', 'Emboss', 'relief bump stone coin filter', 'Shows a picture as if it was pressed into grey paper, with light from one side.', fx(one('Strength', 2, { min: 0, max: 5 }), one('Width', 5, { min: 0.5, max: 50 }), one('Angle', 45, { unit: 'degrees' }), amount), out('picture')],
+  ['dilate-fx', 'Dilate', 'erode grow shrink thick thin morphology outline filter', 'Lets the bright parts of a picture grow. With a Size below 0 they shrink.', fx(one('Size', 12, { min: -50, max: 50 })), out('picture')],
+  ['drop-shadow-fx', 'DropShadow', 'shade depth behind cutout filter', 'Lays a soft shadow behind a picture that has transparent parts, like words or a cut-out person.', fx({ name: 'Shadow At', kind: 'point', value: { x: 15, y: 15 } }, one('Blur', 15, { min: 0, max: 200 }), one('Opacity', 0.6, share), c0('Colour', 0)), out('picture')],
+]);
+add('Shader', 'Look', [
+  ['pixelate-fx', 'Pixelate', 'mosaic blocks filter', 'Makes a picture of large pixels.', fx(one('Count', 40, { min: 1 })), out('picture')],
+  ['hexagonize-fx', 'Hexagonize', 'hexagon honeycomb mosaic cells filter', 'Makes a picture of large hexagons, like a honeycomb.', fx(one('Count', 30, { min: 1, max: 400 }), one('Gap', 0, share), c0('Colour', 0)), out('picture')],
+  ['led-panel-fx', 'LEDPanel', 'led wall dots matrix pixels screen display filter', 'Shows a picture as a wall of round lamps, seen from near.', fx(one('Count', 48, { min: 1, max: 400 }), one('Size', 0.8, share), pick('Shape', ['Round', 'Square']), c0('Colour', 0.03)), out('picture')],
+  ['halftone-fx', 'Halftone', 'print newspaper dots comic raster cmyk screen filter', 'Prints a picture with dots, as in a newspaper: dark parts have large dots.', fx(one('Count', 80, { min: 2, max: 600 }), pick('Kind', ['Colours', 'Two colours']), one('Angle', 45, { unit: 'degrees' }), c0('Dark', 0), c0('Bright', 1)), out('picture')],
+  ['dither-fx', 'Dither', 'bayer retro old computer 8bit pixel pattern filter', 'Mixes a few colours in a fine pattern of squares, as old computers did.', fx(one('Count', 216, { min: 4, max: 2160 }), one('Steps', 2, { min: 2, max: 16 }), pick('Kind', ['Colours', 'Two colours']), c0('Dark', 0), c0('Bright', 1)), out('picture')],
+  ['ascii-fx', 'ASCII', 'text letters characters terminal matrix code filter', 'Writes a picture with letters and signs, as on an old terminal.', fx(one('Count', 45, { min: 4, max: 200 }), yes('Colours'), c0('Ink', 0.2, 1, 0.4), c0('Behind', 0)), out('picture')],
+  ['crt-fx', 'CRT', 'scanline scanlines tv television monitor tube old retro vhs filter', 'Shows a picture as on an old television: lines, small colour dots and bent glass.', fx(one('Lines', 200, { min: 10, max: 1080 }), one('Strength', 0.6, share), one('Dots', 0.35, share), one('Bend', 0.2, share)), out('picture')],
+  ['grain-fx', 'Grain', 'film noise dust analog filter', 'Lays fine grain over a picture, as on film. A Stopwatch on Time lets it dance.', fx(time, one('Amount', 0.6, share), one('Size', 4, { min: 0.5, max: 50 }), one('Coloured', 0, share)), out('picture')],
+  ['vignette-fx', 'Vignette', 'dark corners edge frame lens lomo filter', 'Makes the corners of a picture darker, so one looks to the middle.', fx(one('Amount', 0.8, share), one('From', 0.4, share), c0('Colour', 0)), out('picture')],
+  ['glitch-fx', 'Glitch', 'broken error signal disturb datamosh digital filter', 'Breaks a picture like a bad signal. A Stopwatch on Time makes new faults all the time.', fx(time, one('Strength', 0.5, share), one('Count', 24, { min: 2, max: 200 })), out('picture')],
+  ['shift-rgb-fx', 'ShiftRGB', 'chromatic aberration glitch filter', 'Pulls the red and the blue of a picture apart, like a broken screen.', fx(one('Amount', 0.01, share), one('Angle', 0, { unit: 'degrees' })), out('picture')],
+  ['oil-paint-fx', 'OilPaint', 'kuwahara painting brush watercolour paint art filter', 'Makes flat strokes of colour, as in an oil painting. Borders stay sharp. A very smooth picture hardly changes: put a Grain before it.', fx(one('Size', 24, { min: 0, max: 30 })), out('picture')],
+]);
+add('Shader', 'Shape', [
+  ['transform-fx', 'Crop', 'zoom tile repeat move cut filter', 'Shows a part of a picture larger, turned, or many times.', fx(one('X', 0), one('Y', 0), one('Zoom', 1, { min: 0.001 }), one('Turn', 0, { unit: 'degrees' }), pick('Outside', ['Empty', 'Repeat', 'Mirror'])), out('picture')],
+  ['tiles-fx', 'Tiles', 'repeat grid many copies bricks wallpaper filter', 'Shows the picture many times, in columns and rows, also like bricks.', fx(one('Columns', 3, { min: 1, max: 100 }), one('Rows', 3, { min: 1, max: 100 }), one('Shift', 0, share), yes('Mirror', false), one('Gap', 0, { min: 0, max: 500 })), out('picture')],
+  ['mirror-fx', 'Mirror', 'reflect symmetry flip half filter', 'Shows one half of a picture again on the other side, as in a mirror.', fx(one('Angle', 0, { unit: 'degrees' }), here, yes('Both Ways', false)), out('picture')],
+  ['kaleidoscope-fx', 'Kaleidoscope', 'mirror symmetry filter', 'Mirrors a slice of the picture around the middle, again and again.', fx(one('Slices', 6, { min: 1, max: 64 }), one('Turn', 0, { unit: 'turns' }), one('Zoom', 1, { min: 0.01 })), out('picture')],
+  ['twirl-fx', 'Twirl', 'swirl vortex spiral whirl distort filter', 'Turns the middle of a picture more than its border, like water that runs off.', fx(one('Turn', 0.25, { unit: 'turns' }), one('Radius', 500, { min: 1 }), here), out('picture')],
+  ['ripple-fx', 'Ripple', 'waves rings water drop distort filter', 'Bends a picture in rings, as when a drop falls into water. An LFO on Phase lets them run.', fx(one('Phase', 0, { unit: 'turns' }), one('Height', 15, { min: 0, max: 200 }), one('Length', 120, { min: 5 }), here), out('picture')],
+  ['bulge-fx', 'Bulge', 'magnify pinch lens zoom ball distort filter', 'Makes one place of a picture larger, as under a magnifying glass. Below 0 it is pulled together.', fx(one('Amount', 0.5, both), one('Radius', 400, { min: 1 }), here), out('picture')],
+  ['lens-fx', 'Lens', 'undistort barrel pincushion fisheye wide angle straighten camera filter', 'Bends a picture like a lens. Below 0 it straightens the bent lines of a wide camera.', fx(one('Amount', 0.4, both), yes('Fill')), out('picture')],
+  ['polar-fx', 'PolarCoordinates', 'polar cartesian circle ring planet round unroll filter', 'Bends a picture into a disc, or unrolls a disc into a strip.', fx(pick('Kind', ['Bend', 'Unroll']), one('Turn', 0, { unit: 'turns' }), one('Radius', 500, { min: 1 })), out('picture')],
+  ['displace-fx', 'Displace', 'distort bend warp heat filter', 'Bends a picture with another one: where Map is bright, the pixels are pushed.', [ref('Picture', 'picture'), ref('Map', 'picture'), one('X', 100), one('Y', 100)], out('picture')],
+]);
+add('Shader', 'Mix', [
   ['blend-fx', 'Blend', 'mix add multiply screen layer mixer', 'Lays a second picture over the first one.', two(pick('Mode', ['Normal', 'Add', 'Multiply', 'Screen', 'Overlay', 'Difference', 'Lighten', 'Darken'])), out('picture')],
-  ['dissolve-fx', 'Dissolve', 'transition noise crossfade wipe mixer', 'Changes from one picture to another in spots. An Animator on Fader does it once.', two(one('Scale', 6, more0), one('Soft', 0.1, share)), out('picture')],
   ['mask-fx', 'Mask', 'alpha matte cut mixer', 'Shows a picture only where another one is bright.', [ref('Picture', 'picture'), ref('Mask', 'picture'), yes('Invert', false)], out('picture')],
+  ['dissolve-fx', 'Dissolve', 'transition noise crossfade wipe mixer', 'Changes from one picture to another in spots. An Animator on Fader does it once.', two(one('Scale', 6, more0), one('Soft', 0.1, share)), out('picture')],
+  ['wipe-fx', 'Wipe', 'transition slide circle iris blinds clock change mixer', 'Changes from one picture to another along a line, a circle, blinds or a clock. An Animator on Fader does it once.', two(pick('Kind', ['Line', 'Circle', 'Blinds', 'Clock']), one('Angle', 0, { unit: 'degrees' }), one('Soft', 0.02, share), one('Count', 8, { min: 1, max: 200 })), out('picture')],
+]);
+add('Shader', 'In time', [
+  ['feedback-fx', 'Feedback', 'trail echo delay loop filter', 'Keeps a trail of the images before, and can let it grow or turn.', fx(one('Stay', 0.95, share), one('Zoom', 1.01, { min: 0.5, max: 2 }), one('Turn', 0, { unit: 'degrees' })), out('picture')],
+  ['frame-difference-fx', 'FrameDifference', 'motion movement detect camera background subtraction change filter', 'Shows only what moves in a film or before a camera.', fx(one('From', 0.1, share), one('Memory', 0.3, { min: 0, max: 60, unit: 's' }), pick('Show', ['White', 'Picture'])), out('picture')],
+  ['reaction-diffusion-fx', 'ReactionDiffusion', 'turing coral growth organic gray scott pattern source', 'A pattern that grows by itself, like coral or the skin of a fish. With a Picture it grows only where that is bright.', [pick('Kind', ['Coral', 'Worms', 'Spots', 'Maze']), one('Scale', 24, { min: 4, max: 60 }), one('Speed', 1, { min: 0, max: 4 }), c0('Colour A', 0), c0('Colour B', 1), ref('Picture', 'picture')], out('picture'), size],
 ]);
 
-export const DRAW: Record<string, DrawNode> = D;
+export const DRAW: Record<string, DrawNode> = { ...D, ...CAMERA_NODES };
 /** An output that is known before anything is drawn: a wire from it can never make a loop. */
 export const givesSize = (use: string, pin: string): boolean => (pin === 'Width' || pin === 'Height') && Object.hasOwn(DRAW, use) && DRAW[use]!.out.some(p => p.name === pin);
-/** What to write into a new node of this kind. */
-export function freshSet(use: string): Record<string, Value> | undefined { const l = (Object.hasOwn(DRAW, use) ? DRAW[use]!.set ?? [] : []).filter(p => p.fresh !== undefined); return l.length ? Object.fromEntries(l.map(p => [p.name, p.fresh!])) : undefined; }
-/** The settings of a new node that somebody writes as text. Who writes a Width or a Height means it. */
-export function bornSet(use: string, set?: Record<string, Value>): Record<string, Value> | undefined { const fresh = freshSet(use); return !fresh || (set && ['Size', 'Width', 'Height'].some(k => Object.hasOwn(set, k))) ? set : { ...fresh, ...set }; }
 /** Those that make a picture: a preview, a screen, a strip can ask for it. */
 export const makesPicture = (use: string): boolean => Object.hasOwn(DRAW, use) && DRAW[use]!.picture === true;
 export const RENDERER_3D = 'artlux/renderer-3d@1', RENDERER_2D = 'artlux/renderer-2d@1', SHADER = 'artlux/shader@1', SHADER_MATERIAL = 'artlux/shader-material@1';

@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "id": "first-and-last",
+  "name": "First and last year",
+  "graph": {
+    "nodes": {
+      "a": {
+        "name": "First as words",
+        "use": "artlux/format-number@1",
+        "at": [248, 16]
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [736, 472],
+        "in": {
+          "Y": {
+            "value": 183
+          }
+        }
+      },
+      "b": {
+        "name": "Last as words",
+        "use": "artlux/format-number@1",
+        "at": [248, 208]
+      },
+      "in": {
+        "at": [0, 184],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [736, 592],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.9058823529411765,
+              "g": 0.9450980392156862,
+              "r": 0.9647058823529412
+            }
+          },
+          "Opacity": {
+            "value": 0.75
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Two texts and two places in a list make two of it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1224, 616]
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [984, 424],
+        "in": {
+          "Size": {
+            "value": 20
+          }
+        }
+      },
+      "texts": {
+        "name": "Both",
+        "use": "artlux/cons@1",
+        "at": [496, 0]
+      },
+      "wide": {
+        "name": "With half steps",
+        "use": "artlux/multiply@1",
+        "at": [248, 400],
+        "in": {
+          "B": {
+            "value": 2
+          }
+        }
+      },
+      "xs": {
+        "name": "Both ends",
+        "use": "artlux/linear-spread@1",
+        "at": [496, 424],
+        "in": {
+          "Centre": {
+            "value": 0
+          },
+          "Count": {
+            "value": 2
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["a", "Text"], "to": ["texts", "Input"] },
+      { "from": ["at", "Point"], "to": ["text", "At"] },
+      { "from": ["b", "Text"], "to": ["texts", "Input"] },
+      { "from": ["in", "First year"], "to": ["a", "Value"] },
+      { "from": ["in", "Last year"], "to": ["b", "Value"] },
+      { "from": ["in", "Width"], "to": ["wide", "A"] },
+      { "from": ["ink", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["text", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["texts", "List"], "to": ["text", "Text"] },
+      { "from": ["wide", "Result"], "to": ["xs", "Width"] },
+      { "from": ["xs", "Values"], "to": ["at", "X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "First year", "kind": "number", "value": 1900, "about": "The year at the left end.", "max": 100000, "min": -100000 },
+    { "name": "Last year", "kind": "number", "value": 2000, "about": "The year at the right end.", "max": 100000, "min": -100000 },
+    { "name": "Width", "kind": "number", "value": 1400, "about": "How far they stand from each other.", "max": 6000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

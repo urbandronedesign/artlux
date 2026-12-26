@@ -30,6 +30,7 @@ export interface Sized {
   shape?: 'Pill' | 'Round' | 'Square';
   /** Dials. */
   look?: 'Ring' | 'Slider'; channel?: Id; min?: number; max?: number; unit?: string; /** Of a dial: which way it is open, 0 = away from the reader. */ gap?: 0 | 180;
+  /** Of a dial: what one reads at `min` and at `max`, when that is not the value itself. */ reads?: { from: number; to: number } | undefined; /** Only when somebody has chosen it. */ digits?: number | undefined; /** Only its number, no words. */ bare?: true | undefined;
   file?: string | null; group?: Grouping;
   /** Whatever its own drawing needs. */
   more?: unknown;

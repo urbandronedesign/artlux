@@ -2,7 +2,7 @@
 // In the bar over the glass, or as a column of its own (`TableTools`) where the glass stands in a small window.
 import { useEffect, useReducer } from 'react';
 import type { PuckId } from '@artlux/ix-contracts';
-import { PRINTED_PUCKS } from '@artlux/ix-play';
+import { glassWords, PRINTED_PUCKS } from '@artlux/ix-play';
 import { Sign } from './disc.tsx';
 import { SIDES } from './layout.ts';
 import { PUCKS } from './sim.ts';
@@ -35,6 +35,7 @@ export function TableTools({ sim }: { sim: Sim }) {
   useEffect(() => sim.subscribe(again), [sim]);
   return <div className="ixp ixp-tools">
     {PUCKS.map(p => <label key={p}><span>Puck {p}</span><Printed sim={sim} puck={p} /></label>)}
+    {sim.sees > 0 && <p className="glass-says">{glassWords(sim.sees)}</p>}
     <div className="line"><span>Visitors</span><span className="seg" role="group" aria-label="Where visitors stand">{SIDES.map(s => { const on = sim.sides.includes(s), alone = on && sim.sides.length === 1; return <button key={s} className={on ? 'on' : ''} aria-pressed={on} title={on ? 'Visitors stand here' : 'Nobody stands here'} onClick={() => { if (!alone) sim.setSides(on ? sim.sides.filter(x => x !== s) : [...sim.sides, s]); }}>{s[0]!.toUpperCase() + s.slice(1)}</button>; })}</span></div>
     <div className="line"><Tape sim={sim} /></div>
     <div className="line"><Faults sim={sim} /></div>

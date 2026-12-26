@@ -17,11 +17,28 @@ export const quoted = (name: string, q = "'"): string => q + name.replace(/[\\\n
 const OPEN: Record<string, string> = { '(': ')', '[': ']', '{': '}', InterpolationStart: 'InterpolationEnd' }, CLOSE = new Set(Object.values(OPEN));
 const shown = (s: string) => s.replace('InterpolationStart', '${').replace('InterpolationEnd', '}');
 
+function typeScript(code: string, top: SyntaxNode, first: number | null): { from: number; to: number } | null {
+  let at: { from: number; to: number } | null = null;
+  top.cursor().iterate(n => {
+    if (at) return false;
+    if (n.name === 'TypeAnnotation' || n.name === 'Optional' || n.name === 'as' && n.node.parent?.name === 'BinaryExpression') at = { from: n.from, to: n.to };
+    // "b!" at the end of a line can also be the beginning of the next one.
+    else if (n.name === 'LogicOp' && n.node.parent?.name === 'PostfixExpression' && code[n.from] === '!' && /^![ \t]*[;,.)\]]/.test(code.slice(n.from, n.from + 20))) at = { from: n.from, to: n.to };
+  });
+  if (first === null || at && (at as { from: number }).from < first) return at;
+  // A word that begins something of TypeScript is taken for a name: the fault is right behind it.
+  const start = code.lastIndexOf('\n', first - 1) + 1, line = code.slice(start).split('\n', 1)[0]!, m = /^(\s*(?:export\s+)?(?:declare\s+)?)(interface|type|enum|namespace|abstract)\s+[\p{ID_Start}$_]/u.exec(line) ?? /^(.*?\b)(private|public|protected|readonly|satisfies|implements)\s+[\p{ID_Start}$_]/u.exec(line) ?? /^(.*?\bnew\s+(?:Map|Set|Array|Promise|WeakMap))(<[\w\s,.[\]<>]+>)\s*\(/.exec(line);
+  return m && start + m[1]!.length <= first + 1 ? { from: start + m[1]!.length, to: start + m[1]!.length + m[2]!.length } : at;
+}
 function faultOf(code: string, top: SyntaxNode): Fault | null {
   let first: { from: number; to: number } | null = null;
   const open: { name: string; from: number }[] = [];
   let wrong: Fault | null = null;
   const say = (from: number, to: number, text: string): Fault => ({ line: lineOf(code, from), from, to, text });
+  // The parser takes such a quote for a letter of a name.
+  let fat = -1;
+  top.cursor().iterate(n => { if (fat < 0 && (n.type.isError || !n.node.firstChild && !/^(String|TemplateString|Interpolation|LineComment|BlockComment|RegExp|Escape)/.test(n.name))) { const i = code.slice(n.from, n.to).search(/[‘’“”„]/); if (i >= 0) fat = n.from + i; } });
+  if (fat >= 0) return say(fat, fat + 1, `${code[fat]} is a quote for reading. Code needs a straight one: ' or "`);
   top.cursor().iterate(n => {
     if (n.type.isError) first ??= { from: n.from, to: n.to };
     if (wrong || n.to === n.from) return;
@@ -29,6 +46,9 @@ function faultOf(code: string, top: SyntaxNode): Fault | null {
     if (OPEN[n.name]) open.push({ name: n.name, from: n.from });
     else if (CLOSE.has(n.name)) { const o = open.pop(); if (!o) wrong = say(n.from, n.to, `This ${shown(n.name)} closes nothing`); else if (OPEN[o.name] !== n.name) wrong = say(o.from, o.from + 1, `This ${shown(o.name)} is not closed before the ${shown(n.name)} in line ${lineOf(code, n.from)}`); }
   });
+  // The parser takes much of TypeScript without a word, and the browser takes none of it.
+  const type = typeScript(code, top, (first as { from: number } | null)?.from ?? null);
+  if (type) return say(type.from, type.to, `"${code.slice(type.from, Math.min(type.to, type.from + 30))}" is TypeScript, and only JavaScript runs here: take it away`);
   if (!first) return null;
   // A bracket that is missing is noticed far below: where it was opened is what helps.
   if (wrong) return wrong;

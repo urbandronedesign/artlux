@@ -1,0 +1,249 @@
+{
+  "format": 1,
+  "id": "title",
+  "name": "Title",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [1064, 96],
+        "in": {
+          "Shade": {
+            "value": 0.5
+          }
+        }
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [760, 1032]
+      },
+      "grow": {
+        "name": "Grow",
+        "use": "artlux/map-range@1",
+        "at": [512, 2368],
+        "in": {
+          "In Max": {
+            "value": 15
+          },
+          "Out Max": {
+            "value": 1.08
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [1064, 1448]
+      },
+      "line": {
+        "name": "Line",
+        "use": "artlux/map-range@1",
+        "at": [760, 816],
+        "in": {
+          "Out Max": {
+            "value": 170
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "mark": {
+        "name": "Mark",
+        "use": "artlux/rectangle@1",
+        "at": [1304, 1008],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": 200
+            }
+          },
+          "Height": {
+            "value": 5
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A Map is used as a choice: with 0 seconds the end is so far away that nobody sees it.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The words grow a little all the time. That makes them come nearer.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1800, 1352]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1552, 528],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/multiply@1",
+        "at": [760, 400]
+      },
+      "there": {
+        "name": "It is there",
+        "use": "block:comes-and-goes",
+        "at": [512, 2200],
+        "in": {
+          "Fade": {
+            "value": 1.4
+          }
+        }
+      },
+      "till": {
+        "name": "Till",
+        "use": "artlux/map-range@1",
+        "at": [264, 584],
+        "in": {
+          "In Max": {
+            "value": 0.001
+          },
+          "Out Min": {
+            "value": 100000
+          }
+        }
+      },
+      "title": {
+        "use": "block:text-that-fades",
+        "at": [1064, 616],
+        "in": {
+          "Place": {
+            "value": -85
+          }
+        }
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [264, 368]
+      },
+      "words": {
+        "use": "block:text-that-fades",
+        "at": [1064, 1904],
+        "in": {
+          "After": {
+            "value": 0.9
+          },
+          "Place": {
+            "value": 265
+          },
+          "Size": {
+            "value": 34
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["title", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["words", "Wide"] },
+      { "from": ["grow", "Output"], "to": ["size", "B"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Next"], "to": ["out", "finished"] },
+      { "from": ["in", "Next"], "to": ["wait", "Again"] },
+      { "from": ["in", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["in", "Seconds"], "to": ["till", "Input"] },
+      { "from": ["in", "Seconds"], "to": ["till", "Out Max"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "By itself"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["in", "Size"], "to": ["size", "A"] },
+      { "from": ["in", "Title"], "to": ["title", "Text"] },
+      { "from": ["in", "Words"], "to": ["words", "Text"] },
+      { "from": ["ink", "Paint"], "to": ["mark", "Paint"] },
+      { "from": ["line", "Output"], "to": ["mark", "Width"] },
+      { "from": ["mark", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
+      { "from": ["size", "Result"], "to": ["title", "Size"] },
+      { "from": ["there", "Amount"], "to": ["ink", "Opacity"] },
+      { "from": ["there", "Amount"], "to": ["line", "Input"] },
+      { "from": ["there", "Amount"], "to": ["title", "Show"] },
+      { "from": ["there", "Amount"], "to": ["words", "Show"] },
+      { "from": ["till", "Output"], "to": ["there", "Seconds"] },
+      { "from": ["title", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["wait", "Since"], "to": ["grow", "Input"] },
+      { "from": ["wait", "Since"], "to": ["there", "Since"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["wait", "finished"], "to": ["wait", "Again"] },
+      { "from": ["words", "Layer"], "to": ["sheet", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Title", "kind": "text", "value": "A new chapter", "about": "The large words. Up to three lines have room." },
+    { "name": "Words", "kind": "text", "value": "And a short line below", "about": "Smaller, below the title." },
+    { "name": "Picture", "kind": "picture", "about": "What lies behind the words. Without one there are clouds." },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 6,
+      "about": "How long it is there. 0: it stays until somebody says Next.",
+      "max": 3600,
+      "min": 0,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Next", "kind": "event", "about": "Goes on at once.", "more": true },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 96,
+      "about": "How high a capital is. The picture is 1000 high.",
+      "max": 300,
+      "min": 20,
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

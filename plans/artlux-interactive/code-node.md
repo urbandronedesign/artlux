@@ -82,3 +82,41 @@ Not changed: this PC only, no web page may call it, propose only, never where an
 | 5 | the code page, mounted in the canvas | a student makes a pin and sees it on the node |
 | 6 | the assistant's door and tools | the client that Open WebUI uses passes every tool; a small local model makes a moving scene |
 | 7 | lesson, review, repair | as for every part |
+
+## 7. Used as a student would (2026-12-26)
+
+14 nodes were written from the documentation and the skill only, and played in a block on the hidden page: a drawing, every kind of pin, an event that moves an *Automata*, a pull with a finger, a film and an image as texture, files, 6000 instances, sand that keeps its state, pucks, two shaders, two copies with their own lists, an example of three.js, a game of life. 13 ran as written. One did not: nothing said what `finger` is given. Then about 70 mistakes were made on purpose.
+
+**Held:** a mistake never stopped the page or another node. An endless loop is set aside after two stops. Over 210 restarts of a block the textures, the shapes and the memory stay bounded, also when the code forgets `dispose`. A change of the code while it plays begins the state of the scene again; the outputs go on.
+
+**Repaired:**
+
+| Was | Is |
+|---|---|
+| "THREE.X is not a constructor" for an addon, an old name or a typing mistake | says what it is called now, or what to do instead |
+| `THREE.TextureLoader` and old names such as `sRGBEncoding`: silent | a warning with the right line |
+| a colour of an input given whole to three.js or to a sheet: silent, wrong colour | a warning with the right line |
+| a place that is not a number, an `update` of 50 ms: silent | a warning |
+| `mesh.position = …`, a forgotten `new`, `await` outside of an `async` make, something undefined | the words of JavaScript, and after them what to do |
+| an output that gets something wrong | says what it got |
+| `group: paper` | "Write: group: paper.mesh" |
+| TypeScript and round quotes passed the check of the page *Code* and went into the project | stopped there, with the line |
+| "Ask for it: make({ …, stage })" was written, but never matched a real message | it is made where the message is made: `ix-scene/src/plainly.ts` |
+
+The guide and the skill now explain `finger`, a colour on a sheet, a film through a *Timeline*, and *Make it fit*.
+
+**Left, on purpose:** `fetch`, `alert`, `setTimeout` and a sheet without `changed()` say nothing. A texture larger than the card allows is only told in the console. Code that is a scene of its own (no group, one object) is refused with a general sentence.
+
+**Proposals, the most useful for students first.** Each changes the contract, so none is made.
+
+1. A colour of an input that works as it is, in `color.set(…)` and in `fillStyle`.
+2. `tap` and `finger` also in the spaces 2D and 3D.
+3. `noise(x, y, z)` in *ThreeJS*, the same as in the shaders.
+4. A few checked helpers from the addons: a camera that one turns, rounded boxes, merged shapes, 3D text, glow.
+5. More than one picture as output.
+6. Code that two nodes share: a file of the project that both may import.
+7. The level and the bands of the sound as a word of `update`, without wires.
+8. Keys and the mouse, for work on the desk.
+9. TypeScript, with its types taken away before it runs.
+
+The time since the last image (`dt`) and a chance that repeats (`random`) are there already.

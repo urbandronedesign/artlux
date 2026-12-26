@@ -53,6 +53,22 @@ void main() {
   roughness = 0.4;
 }
 `;
+export const LAND = `// Each uniform is an input of the node. Behind it: its start, and its limits.
+uniform float Height; // 350, 0 to 1000
+uniform float Way; // 0, 0 to 100000
+
+// How high the land is there. The place goes by with Way: that is the flight.
+float high(vec3 at) { return clouds(vec3(at.x / 500.0, at.z / 500.0 - Way * 0.3, 0.0)); }
+
+vec3 push(vec3 at, vec3 normal) { return at + normal * Height * high(at); }
+
+void main() {
+  float h = high(at);
+  colour = mix(vec3(0.06, 0.2, 0.25), vec3(0.45, 0.6, 0.35), smoothstep(0.3, 0.55, h));
+  colour = mix(colour, vec3(1.0), smoothstep(0.55, 0.7, h));
+  roughness = 0.9;
+}
+`;
 export const RINGS = `// Each uniform is an input of the node. Behind it: its start, and its limits.
 uniform float Bend; // 0.5, 0 to 1
 uniform vec3 Colour; // colour 1 0.55 0.12

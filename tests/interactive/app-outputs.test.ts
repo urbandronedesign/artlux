@@ -291,3 +291,16 @@ test('what the author had open keeps the places of its outputs over a show, also
   // Another project never gets them.
   b.o.swap(103, 'p', room(), true); stop(9, null); assert.equal(b.now.is.places.wall, undefined);
 });
+test('the sound goes with the light: Blackout at the desk, the fade of a show, and a change of project in it', async () => {
+  const said: [number, number][] = [], b = bench({}, { is: true }, { hush: (to, ms) => said.push([to, ms]) }), heard = () => said.splice(0); b.open('p'); b.place('wall', window()); assert.deepEqual(heard(), [], 'nothing is said while nothing changes'); assert.equal(b.o.hush, 1);
+  // At the desk the picture is cut; a sound that is cut would click.
+  b.act({ do: 'dark', on: true }); assert.deepEqual(heard(), [[0, 400]]); assert.equal(b.o.hush, 0); b.act({ do: 'dark', on: true }); b.act({ do: 'live', on: true }); assert.deepEqual(heard(), []); b.act({ do: 'dark', on: false }); assert.deepEqual(heard(), [[1, 400]]);
+  // As a show does it (stage.ts): it fades, then it is dark, and the fade is put back behind it.
+  void b.o.fade(0, 1000); assert.deepEqual(heard(), [[0, 1000]]); b.play(1100); b.o.dark(true); void b.o.fade(1, 0); b.play(60); assert.deepEqual(heard(), [], 'silent all the time'); assert.equal(b.o.hush, 0);
+  void b.o.fade(0, 0); b.play(40); b.o.dark(false); assert.deepEqual(heard(), []); void b.o.fade(1, 800); assert.deepEqual(heard(), [[1, 800]]); b.play(900);
+  // Half way back: the rest takes the rest of the time.
+  void b.o.fade(0, 1000); b.play(500); heard(); void b.o.fade(1, 1000); const [[to, ms]] = heard() as [[number, number]]; assert.equal(to, 1); assert.ok(ms > 400 && ms < 600, `${ms}`); b.play(1100);
+  b.act({ do: 'dark', on: true }); heard(); b.open('z'); assert.deepEqual(heard(), [[1, 400]], 'another project begins with light, and with sound');
+  void b.o.fade(0, 500); b.play(600); heard(); b.o.swap(7, 'q', room(), false); assert.deepEqual(heard(), [], 'the next project begins unheard'); void b.o.fade(1, 500); assert.deepEqual(heard(), [[1, 500]]); b.play(600);
+  await b.rest();
+});

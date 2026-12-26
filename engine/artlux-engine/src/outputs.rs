@@ -179,6 +179,8 @@ struct Out {
     spec: Spec, window: Arc<Window>, stop: Arc<AtomicBool>, thread: Option<std::thread::JoinHandle<()>>,
     /// E6f, windowed: the content rect last reported to main, and when the window last moved or resized.
     reported: Option<(i32, i32, u32, u32)>, moved_at: Option<std::time::Instant>,
+    /// The fingers on it (touch.rs), only when the host asked for them.
+    glass: crate::touch::Glass,
 }
 
 struct App {
@@ -258,8 +260,9 @@ impl App {
             let thread = std::thread::Builder::new().name(format!("present:{}", spec.id))
                 .spawn(move || present(gpu, w2, surface, st, sh, sp)).ok();
             eprintln!("artlux-engine: output '{}' {place}", spec.id);
+            if crate::touch::asked() { crate::touch::quiet(&window); }
             let reported = spec.window;
-            self.outs.insert(spec.id.clone(), Out { spec, window, stop, thread, reported, moved_at: None });
+            self.outs.insert(spec.id.clone(), Out { spec, window, stop, thread, reported, moved_at: None, glass: Default::default() });
         }
         (self.report)(self.outs.keys().cloned().collect(), refused);
     }
@@ -432,6 +435,12 @@ impl ApplicationHandler<Cmd> for App {
         }
     }
     fn window_event(&mut self, _el: &ActiveEventLoop, id: WindowId, e: WindowEvent) {
+        if crate::touch::asked() {
+            if let Some((oid, o)) = self.outs.iter_mut().find(|(_, o)| o.window.id() == id) {
+                let s = o.window.inner_size();
+                if let Some(rest) = o.glass.hear(&e, (s.width, s.height), std::time::Instant::now()) { (self.view_event)(crate::touch::line(oid, &rest)); }
+            }
+        }
         // An OUTPUT is not closed from the wall: the host decides what is open (an Alt-F4 on a projector
         // would otherwise silently hand the display back to nobody). The 3D VIEW is the operator's own
         // window: its title bar closes it, and its mouse drives its camera.
@@ -671,8 +680,10 @@ impl ApplicationHandler<Cmd> for App {
         self.revive_view(el);
         self.report_place(false);
         self.report_outputs(false);
+        let now = std::time::Instant::now();
+        for (oid, o) in self.outs.iter_mut() { if let Some(rest) = o.glass.due(now) { (self.view_event)(crate::touch::line(oid, &rest)); } }
         let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE)
-            .into_iter().chain(backstop)
+            .into_iter().chain(backstop).chain(self.outs.values().filter_map(|o| o.glass.next()))
             // While the 3D view is open, a look twice a second at whether its thread still lives (revive_view).
             .chain(self.view.as_ref().map(|_| std::time::Instant::now() + Duration::from_millis(500))).min();
         // A closing 3D VIEW polls too, not only a closing output: its window is hidden at once but freed (with its

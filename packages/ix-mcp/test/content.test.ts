@@ -35,6 +35,9 @@ test('one file: its edits can be sent as they stand', async () => {
   const add = JSON.parse(/to use it: (.*)/.exec(await d.ok('look', { at: ['assets/logo.png'] }))![1]!); await d.edit([{ ...add, id: 'logo' }]);
   assert.deepEqual(d.now.root.nodes.logo!.use, 'artlux/image-file@1'); assert.equal(d.now.root.nodes.logo!.set!.File, 'assets/logo.png');
 });
+test('a model says the names of its parts', async () => {
+  const t = await new Desk(piece(), { content: () => ({ items: [{ ...item('assets/mill.glb', 'model'), parts: ['Roof', 'Big wheel'] }] }) }).ok('look', { at: ['assets/mill.glb'] }); assert.match(t, /its parts, for Select and Words of a ModelParts: "Roof", "Big wheel"/);
+});
 test('a host that has only names: uses all the same, a scene is there by its files, and a list that was cut calls nothing missing', async () => {
   const p = piece(); p.root.nodes.kite = { use: 'artlux/scene-file@1', at: [0, 600], set: { File: 'assets/scenes/kite' } };
   const files = ['assets/scenes/kite/scene.js', 'assets/scenes/kite/scene.json', 'assets/sea.mp4'], look = (more: boolean) => new Desk(p, { assets: () => ({ files, more }) }).ok('look', { at: ['assets'] });

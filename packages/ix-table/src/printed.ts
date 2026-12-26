@@ -37,12 +37,25 @@ export function printedPuck(points: readonly Point[]): number | null {
  * All pairs can be told apart. Measured, the safest is 1 and 10: 11 mm unlike (1 and 2: 4.8), and a relaxed hand of 3 to 5
  * resting fingers is taken for one of them in 0.5 of 100 (1 and 2: 1.3; the worst, 4 and 7: 2.8, for they have the feet of a hand).
  */
-export function tableSettings(first = 1, second = 2): TableSettings {
+export const POINTS_OF_A_PUCK = 3;
+/** Fingers the table always takes: what a glass of 10 points leaves beside two pucks. */
+const FINGERS = 4;
+/** What the author should know about the glass, in plain words. Null: the glass does not say how many points it sees, and nobody guesses. */
+export function glassWords(points: number | undefined, pucks = 2): string | null {
+  if (!points || points < 0) return null;
+  const used = pucks * POINTS_OF_A_PUCK, left = points - used, says = `This glass sees ${points} point${points === 1 ? '' : 's'}.`;
+  if (!pucks) return `${says} All are for fingers.`;
+  const use = pucks === 1 ? 'One puck uses 3.' : `${pucks === 2 ? 'Two' : pucks} pucks use ${used}.`;
+  if (left < 0) return `${says} ${use} That is too few: ${points < POINTS_OF_A_PUCK ? 'no puck can be seen' : 'use one puck'}.`;
+  return `${says} ${use} ${left === 0 ? 'None is' : left === 1 ? '1 is' : `${left} are`} left for fingers.`;
+}
+/** `points`: how many the glass can see at once, if it says so. */
+export function tableSettings(first = 1, second = 2, points = 0): TableSettings {
   const shape = (puck: 1 | 2, number: number): PuckShape => {
     const p = PRINTED_PUCKS.find(o => o.number === number);
     if (!p) throw new Error(`there is no printed puck ${number}`);
     return { puck, feet: p.feet, tolerance: TOLERANCE_MM };
   };
   if (first === second) throw new Error('Puck 1 and Puck 2 must be two different printed pucks');
-  return { pucks: [shape(1, first), shape(2, second)], keepMs: 1000, maxFingers: 4 };
+  return { pucks: [shape(1, first), shape(2, second)], keepMs: 1000, maxFingers: Math.max(FINGERS, points - 2 * POINTS_OF_A_PUCK) };
 }

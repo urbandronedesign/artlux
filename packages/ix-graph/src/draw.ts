@@ -9,6 +9,8 @@ import { sideOf } from './size.ts';
 type Values = Record<string, Value>;
 /** The one node that a ring of pictures may go through: it reads the image before. */
 export const FEEDBACK = 'artlux/feedback-fx@1';
+/** It is told how large the table is: a puck is somewhere in mm. */
+export const TOUCH_PLACES = 'artlux/touch-places@1';
 /** For a picture that has no size of its own, and gets none from what arrives. */
 const WIDE = 1920, HIGH = 1080;
 
@@ -34,7 +36,7 @@ export function threeOut(ctx: NodeCtx): Values {
 
 /** One code for all of them. `live`: a slider that is moved changes the thing, it does not make it again. */
 export function drawCode(use: string): Pick<NodeDef<any>, 'update' | 'live'> {
-  const d = DRAW[use]!, others = d.out.filter(p => p.kind !== 'event' && p.kind !== 'picture' && !REF_KINDS.includes(p.kind as RefKind) && !givesSize(use, p.name)), changes = d.group === 'Filters' || d.group === 'Mixers', sized = d.set?.some(s => s.name === 'Width') === true;
+  const d = DRAW[use]!, others = d.out.filter(p => p.kind !== 'event' && p.kind !== 'picture' && !REF_KINDS.includes(p.kind as RefKind) && !givesSize(use, p.name)), /* A filter or a mixer: without its picture there is none. */ changes = d.category === 'Shader' && d.in[0]?.kind === 'picture', sized = d.set?.some(s => s.name === 'Width') === true;
   const picture = (ctx: NodeCtx, i: Values): Picture | null => {
     if (i.Enabled === false || changes && !i.Picture && !i['Picture 2'] || d.set?.some(s => s.name === 'Code') && !String(ctx.set.Code ?? '').trim()) return null;
     let size = sized ? { width: Math.round(ctx.set.Width as number), height: Math.round(ctx.set.Height as number) } : undefined;

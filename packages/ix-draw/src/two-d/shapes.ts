@@ -81,7 +81,7 @@ export const shapes: Maker<any>[] = [
 
 export const holders: Maker<any>[] = [
   { use: 'artlux/draw-picture@1', make: () => new Sprite(), gives: l => l, update(ctx: Ctx, l: Sprite, i: In) {
-    l.count = copies(ctx, i, ['Transform', 'At', 'Height', 'Opacity']); l.height = numbers(i.Height, 400, 0); l.opacity = numbers(i.Opacity, 1, 0, 1); l.look = ctx.picture(i.Picture); ctx.copies(l.count);
+    l.count = copies(ctx, i, ['Transform', 'At', 'Height', 'Opacity']); l.height = numbers(i.Height, 400, 0); l.opacity = numbers(i.Opacity, 1, 0, 1); l.look = ctx.picture(i.Picture); ctx.copies(l.count); l.tap = (at, kind, finger) => ctx.tap?.(i.Picture, at, kind, finger) ?? false;
     const t = places(i.Transform), p = points(i.At); l.place = Array.from({ length: l.count }, (_, k) => { const q = slice(p, k); return moved(stand(t, k), q.x, q.y); });
   } },
   { use: 'artlux/group-2d@1', make: () => new Group(), gives: l => l, update(ctx: Ctx, l: Group, i: In) { l.count = copies(ctx, i, ['Transform']); l.place = places(i.Transform); l.layers = layersOf(ctx, i.Layers); l.opacity = number(i.Opacity, 1, 0, 1); l.mix = typeof i.Mix === 'string' ? i.Mix : 'Over'; } },

@@ -26,14 +26,14 @@ function slimGraph(g: Graph): Graph {
 /** The puck UIs stay whole: where a node stands on the canvas orders the page. */
 export const slim = (p: Project): Project => ({ format: p.format, name: '', root: slimGraph(p.root), blocks: Object.fromEntries(Object.entries(p.blocks).map(([id, b]) => [id, { format: b.format, id, name: '', inputs: [], outputs: [], graph: slimGraph(b.graph) } satisfies Part])), pucks: p.pucks, channels: p.channels, room: { format: p.room.format, outputs: {} } });
 
-/** All that the table needs drawn: what stands in its 3D scene, the pictures on the inputs of its layers, and code that something listens to. */
+/** All that the table needs drawn: what stands in its 3D scene, the picture that lies under it, the pictures on the inputs of its layers, and code that something listens to. */
 export function wantedByTable(p: Project, visit: Visit, values: FrameResult['values']): { values: Value[]; keys: string[] } {
   const out: Value[] = [], keys: string[] = [];
   for (const r of Object.values(visit.runs)) for (const [id, n] of Object.entries(graphOf(p, r.part)?.nodes ?? {})) {
     const key = `${r.id}/${id}`;
     if (n.use === THREE_CODE && graphOf(p, r.part)!.wires.some(w => w.from[0] === id)) keys.push(key);
     if (n.use !== TABLE && n.use !== LAYER) continue;
-    for (const [name, v] of Object.entries(own(values, key) ?? {})) if (n.use === TABLE ? name === '3D Scene' : name !== '3D Scene') out.push(v);
+    for (const [name, v] of Object.entries(own(values, key) ?? {})) if (n.use === TABLE ? name === '3D Scene' || name === 'Background' : name !== '3D Scene') if (v !== null && v !== undefined) out.push(v);
   }
   return { values: out, keys };
 }

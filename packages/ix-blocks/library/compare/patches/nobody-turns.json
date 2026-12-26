@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "id": "nobody-turns",
+  "name": "Nobody turns it",
+  "graph": {
+    "nodes": {
+      "away": {
+        "name": "How far",
+        "use": "artlux/subtract@1",
+        "at": [472, 248]
+      },
+      "far": {
+        "use": "artlux/absolute@1",
+        "at": [704, 296]
+      },
+      "in": {
+        "at": [0, 32],
+        "use": "in"
+      },
+      "moves": {
+        "name": "Is it turned?",
+        "use": "artlux/threshold@1",
+        "at": [936, 224],
+        "in": {
+          "Limit": {
+            "value": 0.02
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It compares the value with where it was a moment ago. A puck that lies there trembles a little: that is no hand.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The clock stands at 0 as long as somebody turns.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1656, 296]
+      },
+      "rests": {
+        "name": "It rests",
+        "use": "artlux/map-range@1",
+        "at": [1168, 0],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "slow": {
+        "name": "A moment ago",
+        "use": "artlux/damper@1",
+        "at": [232, 272],
+        "in": {
+          "Time": {
+            "value": 1
+          }
+        }
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [1424, 176]
+      }
+    },
+    "wires": [
+      { "from": ["away", "Result"], "to": ["far", "Input"] },
+      { "from": ["far", "Output"], "to": ["moves", "Value"] },
+      { "from": ["in", "Turn"], "to": ["away", "A"] },
+      { "from": ["in", "Turn"], "to": ["slow", "Input"] },
+      { "from": ["in", "Wait"], "to": ["wait", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["wait", "Seconds"] },
+      { "from": ["moves", "Above"], "to": ["rests", "Input"] },
+      { "from": ["moves", "Goes Above"], "to": ["wait", "Again"] },
+      { "from": ["rests", "Output"], "to": ["wait", "Runs"] },
+      { "from": ["slow", "Output"], "to": ["away", "B"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["wait", "finished"], "to": ["wait", "Again"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Turn", "kind": "number", "value": 0, "about": "What a hand turns: 1 is once round.", "max": 1000, "min": -1000 },
+    { "name": "Wait", "kind": "number", "value": 60, "about": "So many seconds without a hand. 0: for ever.", "max": 3600, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "finished", "kind": "event", "about": "Nobody has turned it for so long." }
+  ]
+}

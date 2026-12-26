@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "id": "arrow-sign",
+  "name": "Arrow",
+  "graph": {
+    "nodes": {
+      "both": {
+        "use": "artlux/group-2d@1",
+        "at": [712, 72]
+      },
+      "in": {
+        "at": [0, 96],
+        "use": "in"
+      },
+      "line": {
+        "use": "artlux/stroke@1",
+        "at": [232, 96],
+        "in": {
+          "Width": {
+            "value": 4
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [944, 144]
+      },
+      "ring": {
+        "use": "artlux/circle@1",
+        "at": [472, 0],
+        "in": {
+          "Radius": {
+            "value": 34
+          }
+        }
+      },
+      "tip": {
+        "name": "Tip",
+        "use": "artlux/path@1",
+        "at": [472, 168],
+        "in": {
+          "SVG Path": {
+            "value": "M-6 -13 L8 0 L-6 13"
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["both", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["in", "Colour"], "to": ["line", "Colour"] },
+      { "from": ["line", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["line", "Paint"], "to": ["tip", "Paint"] },
+      { "from": ["ring", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["tip", "Layer"], "to": ["both", "Layers"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "An arrow in a ring. It points to the right." }
+  ]
+}

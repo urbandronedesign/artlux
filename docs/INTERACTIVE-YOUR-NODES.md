@@ -7,6 +7,7 @@ You can do it without code, and you can do it with code. Begin at the top: the f
 
 | You want | Take | Code? |
 | --- | --- | --- |
+| something that is ready: a title, a quiz, a slider | [a block of the Library](#blocks-that-are-ready) | no |
 | to use the same group of nodes again and again | [a block](#a-patch-is-a-node-too) | no |
 | to make a drawing, a 3D scene, a thing one can touch, or something that tells other nodes a value | [ThreeJS](#the-threejs-node) | JavaScript |
 | to make a pattern, or to change a film pixel by pixel | [Shader](#the-shader-node) | GLSL |
@@ -59,6 +60,48 @@ for you, on this PC. A team folder is for all who can open that folder. The key 
 Films and images do not go with it. So give the block an input for them. The window says what is missing.
 
 A *ThreeJS* or *Shader* node can be kept too: choose it, make a block of it, and keep that block.
+
+## Blocks that are ready
+
+The key **B** opens the Library. Drag a block from it onto the *Automata*: it becomes a state. Each one works at once,
+with an example. Then write your own words, and wire your own pictures.
+
+| Shelf | Block | What it does |
+| --- | --- | --- |
+| Welcome | **Attract** | A moving picture and a call to begin. A touch says *Start*. |
+| | **Title** | Large words that come, stay and go. With *Seconds* 0 they stay until *Next*. |
+| Tell | **Film** | A film with a title. |
+| | **Slides** | Pictures with words, one after the other. |
+| | **Story** | Up to four pages with a picture and words. A finger on the right half goes on, on the left half back. |
+| Explore | **Object** | A 3D thing that one turns. |
+| | **Before and after** | Two pictures and a line between them. A finger pulls the line, or a tap puts it there. The puck moves it too. |
+| | **Through time** | A curve of five values. A finger or the puck moves a point on it, and the year and the number follow. |
+| Play | **Quiz** | Three questions, answers and a score. |
+| | **Find them all** | Up to six things in a picture. One touches them, and it counts them. |
+| Mood | **Living pattern** | Clouds, cells, water, colours or stripes that move. *Mirror* makes a flower of them. |
+| | **Light mood** | A light strip that breathes from one colour to another. |
+| Controls | **Menu** | Buttons around the puck. They change with what is on the wall. |
+| | **Dial** | A ring around the puck that changes a number, from *Lowest* to *Highest*. It shows this number, with its *Unit*. |
+| | **Language** | One button for each language, around the puck. |
+
+- **Finished.** Blocks that wait for a person have *Wait* under *More*: when nobody does anything for so long, they say
+  `finished`. So the next visitor begins at the beginning. *Wait* 0 waits for ever.
+- **The puck turns it.** *Object*, *Before and after* and *Through time* have an input *Turn*. Wire the *Turns* of a
+  *Puck* to it. For *Before and after* and *Through time*, one turn is the whole way.
+- **Find them all: where are the things?** *Place 1* to *Place 6* are under *More*. 0, 0 is the middle of the picture,
+  and its height is 1000. A *Hint* of 0 hides the small lights, and it gets hard.
+- **Pull with a finger** in the picture of the block, or where the wall is shown in the app. To move the picture itself
+  there, hold Shift. On a touch screen, and on the table when the picture is wired to its **Background**, a real finger does
+  the same: see [touch](INTERACTIVE-START.md#touch-with-many-fingers).
+- **Menu, Dial and Language go to the table by themselves.** The first one is for every puck, the second one for puck 2.
+  A third one finds no free puck, and *things to do* says so. When the puck is lifted, Dial and Language go back to their
+  start.
+- **More languages.** Take **Words in a language** from the shelf *Patches*, once for each text. Wire the *Number* of
+  *Language* to all of them, and *Words* to the block that shows the text.
+- **A strip that follows the picture** needs no block: wire the picture of the wall to *Picture* of the *LEDStrip*.
+  Remove that wire for *Light mood*, because a picture wins over a colour.
+
+A block from the Library is a copy, and it is yours. Double-click it to see how it is made, and change it.
 
 ## The ThreeJS node
 
@@ -175,6 +218,9 @@ export default function make({ THREE }) {
 
 The kinds of inputs are number, switch, text, choice, colour, point, list and picture. What they are stands in
 [What goes into what](INTERACTIVE-NODES.md#what-goes-into-what).
+
+A colour is three numbers from 0 to 1: `c.r`, `c.g` and `c.b`. three.js and the sheet of paper do not take it whole. Write
+the line with `setRGB` as above. On a sheet write `` ctx.fillStyle = `rgb(${c.r * 255} ${c.g * 255} ${c.b * 255})` ``.
 
 ### Step 3: outputs and events
 
@@ -330,10 +376,60 @@ export default function make({ THREE, table }) {
 }
 ```
 
+### Things one can pull
+
+`tap` hears a short touch. `finger` hears the whole way of a finger that came down on a thing with `userData.touch`:
+
+| `finger.…` | What it is |
+| --- | --- |
+| `kind` | `'down'`, `'move'`, `'up'`, or `'cancel'` when it was taken away, for example because the block ended |
+| `id` | the number of the finger: there can be several |
+| `x`, `y` | where it is, in millimetres |
+| `hit` | what is under it now: `hit.object`; or `null` |
+
+```js
+/* pins
+{ "space": "Table",
+  "inputs": [ { "name": "Size", "kind": "number", "value": 120, "min": 60, "max": 200 } ],
+  "outputs": [ { "name": "Where", "kind": "point", "value": { "x": 0, "y": 0 } } ],
+  "events": [ "Dropped" ] }
+*/
+export default function make({ THREE, table }) {
+  return {
+    layer() {
+      const group = new THREE.Group();
+      const boat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 48), new THREE.MeshStandardMaterial({ color: '#e2574c' }));
+      boat.userData.touch = true;
+      group.add(boat);
+      const place = { x: table.width / 2, z: table.height / 2 };
+      let holds = null; // the number of the finger that holds it
+
+      return {
+        group,
+        finger(finger, emit) {
+          if (finger.kind === 'down' && holds === null) holds = finger.id;
+          if (finger.id !== holds) return;
+          place.x = finger.x;
+          place.z = finger.y; // y of a finger goes down the table, as z
+          if (finger.kind === 'up') emit('Dropped');
+          if (finger.kind === 'up' || finger.kind === 'cancel') holds = null;
+        },
+        update({ inputs, out }) {
+          boat.scale.setScalar(inputs.Size);
+          boat.position.set(place.x, inputs.Size * 0.15, place.z);
+          out('Where', { x: place.x, y: place.z });
+        },
+      };
+    },
+  };
+}
+```
+
 ### Films, images and 3D models
 
 **From a wire** (the best way): make an input of the kind *picture*. It takes a film, an image, or the picture of another
-node. While nothing is wired it is `null`, so ask for that first.
+node. While nothing is wired it is `null`, so ask for that first. A film needs a *Timeline* that plays it. When you pull the
+wire from a *VideoFile* to your node, the app puts the Timeline between them.
 
 ```js
 /* pins
@@ -424,12 +520,27 @@ jump to any moment.
 | `It makes new shapes, textures or materials in each update()` | Move the lines with `new THREE.…` from `update` to `layer`. |
 | `There is no file "wood.jpg"` | The project does not have this file. Bring it into the project, or correct its name. |
 | `is still being loaded` | Write `await` before `assets.…`. |
+| `There is no THREE.` | The name is written wrong, or it is an old one, or an addon. The message says the right one when there is one. |
+| `finds no file here` | Files come with `await assets.texture('wood.jpg')` in `make`. |
+| `three.js does not take it whole` | A colour of an input is `r`, `g` and `b`. Write the line of the message. |
+| `It cannot be exchanged, only changed` | Write `mesh.position.set(1, 2, 0)`, not `mesh.position = …`. |
+| `Is it "await"?` | `await` may stand only in `make`. Write `export default async function make`. |
+| `only JavaScript runs here` | Take the types away: `const speed = 2`, not `const speed: number = 2`. |
+| `that is not a number, so nobody sees it` | Something was computed wrong: a name with a mistake, or a division by 0. |
+| `Its update() takes` | Compute less in each image. What stays the same belongs in `layer`. |
+| `The group is a sheet of stage.paper()` | Write `group: paper.mesh`. |
 | `A puck has no "x"` | The place of a puck is `puck.at.x` and `puck.at.y`. |
 | `Only the background lights the table` | Delete the lamps in your code. The table has its own light. |
 | `This code never came to an end` | There is a loop that never stops. Look at each `for` and `while`. |
 
 **You see nothing, and there is no message?** Perhaps the camera stands inside the thing, the size is 0, the thing is in
 no group, or `paper.changed()` is missing.
+
+### Code from a page of the internet
+
+Paste a whole example of three.js over the code. The app sees that it is a web page of its own, and offers **Make it fit**. It
+takes away the page, the renderer and the loop, and keeps the picture. Where it is not sure, it changes nothing and tells
+you the lines.
 
 ## Let an assistant write the code
 

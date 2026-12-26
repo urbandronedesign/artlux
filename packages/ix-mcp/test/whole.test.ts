@@ -113,5 +113,5 @@ test('slices keep their names and wires when the screen gets another name, and a
 });
 test('a visit takes a touch and a look in one move, and one who tries again what waits already is told so', async () => {
   const c = chat(room()), a = [auto('au'), node('b', 'lfo')]; await c.edit(a); assert.match(await c.say('simulate', { script: [{ wait: 1, tap: [500, 400], look: true }] }), /a finger at 500, 400[^]*look/);
-  assert.match(await c.say('simulate', { edits: [a[1], { do: 'removeNode', id: 'none' }] }, true), /ALREADY/);
+  assert.match(await c.say('simulate', { edits: [a[1], { do: 'moveNode', id: 'none' }] }, true), /ALREADY/);
 });

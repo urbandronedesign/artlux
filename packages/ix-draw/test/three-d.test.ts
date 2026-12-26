@@ -14,7 +14,7 @@ const at = (x: number, y = 0, z = 0, s = 1) => ({ kind: 'transform' as const, m:
 /** A node without a core: names on wires are the things themselves. */
 function node<T = Shape>(use: string, more: Record<string, unknown> = {}) {
   const m = part.makers.find(m => m.use === `artlux/${use}@1`)!, said: string[] = [], outs: string[] = [], all = (v: unknown) => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(x => x != null);
-  const ctx = { problem: (t: string) => { said.push(t); }, copies() {}, own: (x: unknown) => x, all, get: (v: unknown) => v ?? null, picture: () => null, file: () => null, out: (p: string, v: unknown) => outs.push(`${p} ${v}`), emit: (p: string) => outs.push(p) } as unknown as Ctx;
+  const ctx = { problem: (t: string) => { said.push(t); }, copies() {}, own: (x: unknown) => x, all, get: (v: unknown) => v ?? null, picture: () => null, file: () => null, out: (p: string, v: unknown) => outs.push(`${p} ${p === 'At' ? Object.values(v as object).join(' ') : v}`), emit: (p: string) => outs.push(p) } as unknown as Ctx;
   const usual = Object.fromEntries([...DRAW[m.use]!.in, ...DRAW[m.use]!.set ?? []].map(p => [p.name, p.value])), input = { ...usual, ...more } as Record<string, Value>, state = m.make(ctx, input), set = (i: Record<string, unknown>) => { said.length = 0; m.update(ctx, state, { ...input, ...i } as Record<string, Value>); };
   set({}); return { it: m.gives(state) as T, set, said, outs };
 }
@@ -72,7 +72,7 @@ test('many different forms of one node are at most 64 calls, and every copy keep
   assert.equal(node('box', { 'Size X': [100, 200], Round: 20 }).it.parts.length, 2);
 });
 test('nothing, a broken number and a null in a list are what the contract says, on every pin', () => {
-  const plain = (x: unknown): string => JSON.stringify(x, (k, v) => k === 'stamp' || k === 'uuid' || k === 'id' || k === 'metadata' || k === 'geometry' || k === 'version' ? undefined : v instanceof Float32Array ? [...v] : v && (v as THREE.Material).isMaterial ? Object.fromEntries(['color', 'emissive', 'emissiveIntensity', 'metalness', 'roughness', 'opacity', 'ior', 'thickness', 'transparent', 'wireframe', 'side'].map(p => [p, (v as unknown as Record<string, unknown>)[p]])) : v);
+  const plain = (x: unknown): string => JSON.stringify(x, (k, v) => k === 'stamp' || k === 'uuid' || k === 'id' || k === 'metadata' || k === 'geometry' || k === 'version' ? undefined : v instanceof Float32Array ? [...v] : v && (v as THREE.Material).isMaterial ? Object.fromEntries(['color', 'emissive', 'emissiveIntensity', 'metalness', 'roughness', 'opacity', 'ior', 'thickness', 'transparent', 'wireframe', 'side'].map(p => [p, (v as unknown as Record<string, unknown>)[p]])) : (v as { ground?: true } | null)?.ground ? 'the thing itself' : v);
   for (const [use, d] of Object.entries(DRAW)) if (d.category === '3D' && use !== SHADER_MATERIAL && !/renderer|model|text/.test(use)) {
     const x = node<unknown>(use.slice(7, -2)), was = plain(x.it);
     for (const p of d.in) if (['number', 'colour', 'transform', 'choice', 'switch'].includes(p.kind)) for (const bad of [undefined, null, NaN, 'x', { r: NaN, g: 1, b: null }]) { if (typeof bad === 'string' && p.kind === 'switch' || p.kind === 'transform' && use.includes('group') || p.value === null && bad === undefined) continue; x.set({ [p.name]: bad }); assert.equal(plain(x.it), was, `${use} ${p.name} ${JSON.stringify(bad)}`); }
@@ -91,6 +91,11 @@ test('an empty list on a material draws nothing with it, on a light it is no lig
 test('on the table each node says what it is about; a picture of a node says a thing once', () => {
   const box = node('box').it, lamp = node<Entity>('point-light').it, fog = node<Entity>('fog').it, in2 = node<Entity>('group-3d', { Entities: [lamp] }).it, said = (l: Entity[]) => { const out: [unknown, string][] = []; part.hang!(l, 'k', { t: 0, dt: 0, seed: 0 }, (of, t) => { out.push([of, t]); }); return out; };
   const all = said([box, in2, fog]); assert.deepEqual(all.map(x => x[0]), [lamp, fog]); assert.match(all[0]![1], /light/); assert.deepEqual(said([box, in2, fog]), all, 'as long as it is so'); assert.deepEqual(said([box]), []);
+});
+test('At in 3D, as in 2D: it goes with the finger of Which, also beside the thing; on the table in its mm', () => {
+  const two = node<Entity>('touch-3d', { Entities: [node('box', { Transform: [at(-300), at(300)] }).it] }), now = { t: 0, dt: 0, seed: 0 }, o = part.hang!([two.it], 'at', now, () => {})[0]!.children[0] as THREE.InstancedMesh, say = (kind: 'down' | 'move' | 'up' | 'cancel', i: number, x: number, finger = 1) => { const was = two.outs.length; part.touch!(o, i, kind, finger, now, { x, y: 5 }); return two.outs.slice(was).join(', '); };
+  assert.equal(say('down', 0, -300), 'Which 0, Down true, At -300 5'); assert.equal(say('move', 0, 90), 'At 90 5'); assert.equal(say('down', 1, 310, 2), 'Which 1, Down true, At 310 5'); assert.equal(say('move', 0, 95), '', 'the first one is not asked any more'); assert.equal(say('move', 1, 320, 2), 'At 320 5');
+  assert.equal(say('up', 1, 330, 2), 'At 330 5, Down true', 'who pulled taps nothing'); say('down', 1, 310, 2); assert.equal(say('up', 1, 314, 2), 'At 314 5, Down true, Which 1, Tapped', 'a hand shakes'); assert.equal(say('move', 0, 99), '', 'nobody takes it over with a jump'); assert.equal(say('cancel', 0, 99), 'Down false'); say('down', 0, 1); assert.equal(say('cancel', 0, 2), 'Down false', 'the place of a lost finger is no place'); assert.equal(say('move', 0, 3), '');
 });
 test('a finger that comes down twice lets the first thing go', () => {
   const boxes = [-300, 300].map(x => node<Entity>('touch-3d', { Entities: [node('box', { Transform: at(x) }).it] })), root = part.hang!(boxes.map(b => b.it), 'two', { t: 0, dt: 0, seed: 0 }, () => {})[0]!, l = root.children as THREE.InstancedMesh[], now = { t: 0, dt: 0, seed: 0 };

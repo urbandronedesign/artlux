@@ -51,6 +51,9 @@ export function complete(given: unknown[]): Filled {
     need(n, { graph, node: id });
     machine(n.machine, graph, id, []);
   };
+  // The inside of a finished building block, and of the parts it brings, is not written by anybody here: it does not count as new.
+  const parts = new Map<string, Obj>(edits.flatMap(e => (isObj(e) && e.do === 'addPart' && isObj(e.part) ? [[`${e.as}:${e.part.id}`, e.part] as const] : []))), taken = new Set([...parts].filter(([, x]) => x.from).map(([k]) => k));
+  for (const k of taken) for (const n of Object.values(parts.get(k)?.graph?.nodes ?? {})) if (isObj(n) && parts.has(String(n.use))) taken.add(String(n.use));
   for (const e of edits) {
     if (!isObj(e)) continue;
     const m = isObj(e.machine) ? e.machine : {}, chain = Array.isArray(m.inside) ? m.inside : [];
@@ -69,7 +72,8 @@ export function complete(given: unknown[]): Filled {
       const uses = Object.values(p.graph.nodes).map(n => (isObj(n) ? n.use : ''));
       if (e.as === 'block' && !uses.includes('in') && !Object.hasOwn(p.graph.nodes, 'in')) p.graph.nodes.in = { use: 'in' };
       if (!uses.includes('out') && !Object.hasOwn(p.graph.nodes, 'out')) p.graph.nodes.out = { use: 'out' };
-      for (const [id, n] of Object.entries(p.graph.nodes)) node(n, `${e.as}:${p.id}`, id);
+      const so = fresh; for (const [id, n] of Object.entries(p.graph.nodes)) node(n, `${e.as}:${p.id}`, id);
+      if (taken.has(`${e.as}:${p.id}`)) fresh = so;
     }
   }
   return { edits: edits as Edit[], open, fresh };

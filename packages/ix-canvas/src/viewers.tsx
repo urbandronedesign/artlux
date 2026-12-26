@@ -9,7 +9,7 @@ import { GRIPS, inside, moved, resized, spotOf } from './desk.ts';
 import type { Grip, Rect, Spot, Thing } from './desk.ts';
 import { useLive, write } from './live.ts';
 import { LooksContext, LookView } from './look.tsx';
-import { CAMERA, keepView, lookOf, matrixOf, movedBy, nearer, ORBIT, orbitFrom, ratioNow, sizeText, spotIn, START_VIEW, TAP, turnedBy } from './looks.ts';
+import { CAMERA, keepView, lookOf, matrixOf, movedBy, nearer, ORBIT, orbitFrom, placeIn, ratioNow, sizeText, spotIn, START_VIEW, TAP, turnedBy } from './looks.ts';
 import type { Orbit } from './looks.ts';
 import { useRun } from './machine.tsx';
 import { graphAt, nodeName, own } from './model.ts';
@@ -41,6 +41,8 @@ function Stage({ v: kept, project, set: keep, onRatio, onSize, numbers }: { v: V
   const [hand, setHand] = useState<Partial<Viewer> | null>(null), v = hand ? { ...kept, ...hand } : kept, later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), mine = useRef(hand); mine.current = hand;
   const set = (c: Partial<Viewer>) => { mine.current = { ...mine.current, ...c }; setHand(mine.current); clearTimeout(later.current); later.current = setTimeout(rest, 250); }, rest = () => { clearTimeout(later.current); const c = mine.current; mine.current = null; setHand(null); if (c) keep(c); };
   useEffect(() => () => clearTimeout(later.current), []);
+  /** The fingers that lie on it. Closed, it lets them go: nobody else would. */
+  const lost = useRef(new Set<() => void>()); useEffect(() => () => { for (const f of [...lost.current]) f(); }, []);
   const api = useApi(), side = useContext(LooksContext), root = useRef<HTMLDivElement>(null), info = useRef<HTMLElement>(null), run = useRun(v.trail), node = own(graphAt(project, v.path)?.nodes, v.node), deep = node?.use === RENDERER_3D, look = node && lookOf(node), [ratio, setRatio] = useState(look?.ratio ?? 16 / 9), key = useRef<string | null>(null);
   const now = useRef(v); now.current = v;
   const tell = () => { const k = key.current, { orbit: o, helpers } = now.current; if (k && deep) side?.view(k, o || helpers ? { ...(o && { camera: { matrix: matrixOf(o), angle: o.angle, orbit: o } }), helpers: !!helpers } : null); };
@@ -63,9 +65,22 @@ function Stage({ v: kept, project, set: keep, onRatio, onSize, numbers }: { v: V
     const r = run(), at = spotIn(root.current!.querySelector('canvas')!.getBoundingClientRect(), e.clientX, e.clientY);
     if (at && r !== undefined && look && !(deep && (now.current.orbit || now.current.helpers))) side?.tap?.({ run: r, node: v.node, pin: look.pin }, at);
   };
+  /** A finger on what can be touched in a flat picture: it pulls that, and not the picture. Several at once, so each has listeners of its own instead of `gesture`. */
+  const holds = (e: React.PointerEvent): boolean => {
+    const r = run(), c = root.current!.querySelector('canvas')!, at = !deep && look && r !== undefined ? spotIn(c.getBoundingClientRect(), e.clientX, e.clientY) : null, h = at && side?.hold?.({ run: r!, node: v.node, pin: look!.pin }, at, e.pointerId);
+    if (!h) return false;
+    const to = (ev: PointerEvent) => placeIn(c.getBoundingClientRect(), ev.clientX, ev.clientY), mine = (f: (ev: PointerEvent) => void) => (ev: PointerEvent) => { if (ev.pointerId === e.pointerId) f(ev); };
+    const end = (at: { x: number; y: number } | null) => { for (const [k, f] of list) removeEventListener(k, f as EventListener); lost.current.delete(give); h.up(at); }, give = () => end(null);
+    // The button is up already: it was let go over another window.
+    const list = [['pointermove', mine(ev => { if (ev.buttons) h.move(to(ev)); else give(); })], ['pointerup', mine(ev => end(to(ev)))], ['pointercancel', mine(give)], ['blur', give]] as const;
+    for (const [k, f] of list) addEventListener(k, f as EventListener); lost.current.add(give);
+    return true;
+  };
   const down = (e: React.PointerEvent) => {
     if (e.button > 2) return;
     root.current!.closest<HTMLElement>('.viewer')?.focus({ preventScroll: true }); e.preventDefault();
+    // With Shift, or the middle or right button, the picture moves all the same.
+    if (!e.button && !e.shiftKey && holds(e)) return;
     let far = 0;
     const o = deep ? orbit() : null, f = flat(), h = high(), moves = e.button > 0 || e.shiftKey, before = { orbit: now.current.orbit, flat: now.current.flat };
     gesture(e, { move: (_, dx, dy) => { far = Math.max(far, Math.hypot(dx, dy)); if (far >= TAP.far) set(o ? { orbit: moves ? movedBy(o, dx, dy, h) : turnedBy(o, dx, dy, h) } : { flat: { ...f, x: f.x + dx / h, y: f.y + dy / h } }); }, up: ev => { rest(); if (far < TAP.far && !moves && ev.timeStamp - e.timeStamp < TAP.ms) tap(ev); }, cancel: () => set(before) });

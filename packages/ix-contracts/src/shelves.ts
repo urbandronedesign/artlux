@@ -9,29 +9,31 @@ const a = (...names: string[]) => names.map(n => `artlux/${n}@1`);
 function drawn(category: string): Shelf['groups'] { const l: Shelf['groups'] = []; for (const [use, d] of Object.entries(DRAW)) if (d.category === category) { const g = l.find(x => x.name === d.group); if (g) g.uses.push(use); else l.push({ name: d.group, uses: [use] }); } return l; }
 export const SHELVES: Shelf[] = [
   { name: 'Blocks', about: 'What stands in the Experience, each with a patch inside', groups: [{ uses: ['new block'] }] },
-  { name: 'Logic', about: 'What happens, and when', groups: [{ uses: ['automata', ...a('threshold', 'switch', 'framedelay')] }, { name: 'Several projects', uses: a('show') }] },
-  { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'lfo', 'damper', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
-  { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number') }] },
-  { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'film-info', 'image-file', 'ndi-receiver', 'spout-receiver', 'transform-video', 'fill', 'value-to-colour', 'from-hsl') }] },
+  { name: 'Logic', about: 'What happens, and when', groups: [{ uses: ['automata'] }, { name: 'Decide', uses: a('choose', 'switch', 'threshold', 'equal', 'and', 'or', 'not', 'changed') }, { name: 'Keep and count', uses: a('sample-hold', 'counter', 'mono-flop', 'framedelay') }, { name: 'Several projects', uses: a('show') }] },
+  { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'lfo', 'damper', 'wanderer', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
+  { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'lerp', 'round', 'random', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine') }, { name: 'Words', uses: a('format-number', 'format-text') }] },
+  { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'film-info', 'image-file', 'video-in', 'ndi-receiver', 'spout-receiver', 'transform-video', 'fill', 'value-to-colour', 'from-hsl') }] },
+  { name: 'Sound', about: 'What one hears, and what the piece hears', groups: [{ uses: a('audio-player', 'audio-in') }] },
   { name: '3D', about: 'Things, light and cameras, and the picture of them', groups: [...drawn('3D'), { name: 'Place', uses: a('transform-3d') }, { name: 'Your own', uses: a('three', 'scene-file', 'layer') }] },
-  { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split') }] },
+  { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split', 'distance') }] },
   { name: 'Shaders', about: 'Pictures computed for each pixel', groups: drawn('Shader') },
-  { name: 'Lists', about: 'Many at once: a list on a pin makes copies', groups: [{ uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons', 'get-slice') }] },
-  { name: 'Controls', about: 'How people act on the piece', groups: [{ name: 'Pucks', uses: ['new puck', ...a('puck')] }, { name: 'Touch', uses: a('touches') }, { name: 'Anyone', uses: a('idle') }] },
+  { name: 'Lists', about: 'Many at once: a list on a pin makes copies', groups: [{ uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons') }, { name: 'Change and take', uses: a('randomizer', 'get-slice', 'random-item') }] },
+  { name: 'Controls', about: 'How people act on the piece', groups: [{ name: 'Pucks', uses: ['new puck', ...a('puck')] }, { name: 'Touch', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone') }, { name: 'Anyone', uses: a('idle') }] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },
     { name: 'Set a value', uses: a('dial', 'arc-slider', 'step-ring', 'xy-pad') },
     { name: 'Show', uses: a('label', 'card', 'picture', 'arc-label', 'gauge', 'countdown', 'badges') },
     { name: 'Page', uses: a('puck-page', 'group') }] },
   { name: 'Outputs', about: 'Where it is seen', groups: [{ uses: a('table', 'screen', 'led-strip', 'preview') }] },
-  { name: 'Channels', about: 'Values with a name, for everybody', groups: [{ uses: ['new channel'] }] },
-  { name: 'Help', about: 'Words on the canvas', groups: [{ uses: a('note') }] },
+  { name: 'Channels', about: 'Values with a name, for everybody', groups: [{ uses: ['new channel', ...a('channel')] }] },
+  { name: 'Help', about: 'Words on the canvas', groups: [{ uses: a('note', 'io-box') }] },
 ];
 
 /** A small piece that shows one idea and runs alone. It opens beside the work of the author and is never saved by itself. */
 export interface HelpPatch {
   /** The node it is about; absent for a lesson. */ use?: string;
   title: string;
+  /** Of a patch that is no node: by these words it is found in the node browser and in Learn, with a comma between them. */ words?: string;
   /** What to do and what is then seen, in one or two short sentences. */ tryThis: string;
   /** What stands beside the canvas. */ show: 'table' | 'outputs' | 'mapping' | 'puck';
   /** Its files are in `packages/ix-help/assets` and are named `assets/<name>`, as in any project. */ project: Project;

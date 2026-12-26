@@ -15,6 +15,7 @@ import { PuckContext, TablePage } from './puck.tsx';
 import type { LookName } from './puck.tsx';
 import { NOT_LIVE, readerOf, removed, senders, whyNot } from './room.ts';
 import { SignMark } from './sign.tsx';
+import { SoundButton } from './sound.tsx';
 import { Reads } from './strip.tsx';
 
 /** The bar of the simulated table. */
@@ -141,7 +142,7 @@ export const Outputs = memo(function Outputs({ project, signs, area }: { project
   // New, or chosen somewhere else, such as in a list of problems: it must be there to see, before the others and not behind a large one.
   useEffect(() => { if (sel === null) return; if (small.some(t => t.id === sel)) does.small(sel, false); if (desk.big !== undefined && desk.big !== sel) does.big(desk.big); does.raise(sel); }, [sel]);
   const open = list.filter(t => rects.has(t.id)).map(t => t.id).sort();
-  return <div className="outs"><div className="does"><Act onClick={() => add(api, 'screen', side)}>+ Screen</Act><Act onClick={() => add(api, 'strip', side)}>+ Strip</Act><Bt title="Side by side, as large as possible" onClick={() => api.view.set({ desk: { ...api.view.get().desk, [area]: { ...DESK, lines: desk.lines } } })}>Arrange</Bt><span className="tray" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{small.map(t => { const { name } = project.room.outputs[t.id]!; return <button key={t.id} className="bt" data-small={t.id} title={`Open ${name} again`} onClick={() => does.small(t.id, false)}>{name}</button>; })}</span>{side && !side.still ? <Send project={project} side={side} /> : <span className="mute">Preview</span>}</div>
+  return <div className="outs"><div className="does"><Act onClick={() => add(api, 'screen', side)}>+ Screen</Act><Act onClick={() => add(api, 'strip', side)}>+ Strip</Act><Bt title="Side by side, as large as possible" onClick={() => api.view.set({ desk: { ...api.view.get().desk, [area]: { ...DESK, lines: desk.lines } } })}>Arrange</Bt><span className="tray" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{small.map(t => { const { name } = project.room.outputs[t.id]!; return <button key={t.id} className="bt" data-small={t.id} title={`Open ${name} again`} onClick={() => does.small(t.id, false)}>{name}</button>; })}</span>{side?.sound && !side.still && <SoundButton side={side.sound} />}{side && !side.still ? <Send project={project} side={side} /> : <span className="mute">Preview</span>}</div>
     <div ref={box} className={`desk ${area === 'dock' ? 'in-dock' : ''}`}>{!list.length && <p className="none">Add a screen or a strip</p>}
       {open.map(id => <Win key={id} id={id} o={project.room.outputs[id]!} project={project} signs={signs} rect={rects.get(id)!} z={order.indexOf(id) + 1} hidden={hidden.has(id)} line={desk.lines.includes(id) && !!readerOf(project, id)} big={desk.big === id} proposed={!!signs.proposed?.of(`o ${id}`)} bare={area === 'dock'} does={does} />)}</div></div>;
 });

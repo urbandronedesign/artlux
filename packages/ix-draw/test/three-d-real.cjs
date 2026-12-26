@@ -1,5 +1,5 @@
 // The core and 3D on the real graphics card, in a window that nobody sees: `node packages/ix-draw/test/three-d-real.cjs [colours|touch|table|core|same|lost|speed|leak…]`. It ends with 1 when something is not as it has to be.
-const assert = require('node:assert/strict'), all = ['colours', 'touch', 'table', 'core', 'heavy', 'same', 'lost', 'rings', 'broken', 'pictures', 'memory', 'through', 'ladder', 'twoSizes', 'masked', 'thin', 'tables', 'forms', 'saved', 'clock', 'speed', 'leak'], want = process.argv.slice(2);
+const assert = require('node:assert/strict'), all = ['colours', 'touch', 'parts', 'table', 'core', 'heavy', 'same', 'lost', 'rings', 'broken', 'pictures', 'memory', 'through', 'ladder', 'twoSizes', 'masked', 'thin', 'tables', 'forms', 'saved', 'clock', 'speed', 'leak'], want = process.argv.slice(2);
 const near = (a, b, what, by = 1) => { assert.equal(a.length, b.length); a.forEach((v, i) => v.forEach((x, k) => assert.ok(Math.abs(x - b[i][k]) <= by, `${what}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`))); };
 const T = [255, 128, 64, 255], NO = [0, 0, 0, 0], BLACK = [0, 0, 0, 255];
 const CHECK = {
@@ -13,6 +13,16 @@ const CHECK = {
     const hit = k => `true: Which ${k}, Down true, Down false, Tapped`;
     assert.equal(r.out[0], 'true: Down true, Down false, Tapped'.replace('Down true', 'Which 0, Down true')); assert.equal(r.out[1], hit(2)); assert.equal(r.out[2], hit(3)); assert.equal(r.out[3], hit(5)); assert.equal(r.out[4], 'false: '); assert.equal(r.out[5], 'true: Which 0, Down true, Down false');
     assert.equal(r.out[6], hit(4)); assert.equal(r.out[7], hit(2)); assert.equal(r.out[8], hit(0)); assert.equal(r.out[9], 'false: '); assert.equal(r.still, true);
+  },
+  parts(r) {
+    const one = l => { assert.equal(l.length, 1, JSON.stringify(l)); return l[0].split(' '); }, hit = (l, part, which) => { const w = one(l); assert.equal(w.at(-1), '1'); assert.equal(w.slice(0, -6).join(' '), part); assert.equal(+w.at(-6), which); }, none = l => hit(l, '', -1), warm = c => c[0] > c[2] + 40, grey = c => Math.abs(c[0] - c[2]) < 4;
+    assert.deepEqual(r.names, ['Tower', 'Stove', 'Big Wheel', 'Roof', 'Tür 1.a']); ['Tower', 'Roof', 'Big Wheel', 'Big Wheel', 'Tür 1.a'].forEach((p, i) => hit(r.taps[i], p, 0)); none(r.taps[5]); none(r.taps[6]);
+    assert.deepEqual(r.pull, [], 'a pull selects nothing'); hit(r.shake, 'Tower', 0); assert.deepEqual(r.twice, [], 'the second tap of a double tap'); hit(r.third, 'Tower', 0); assert.deepEqual(r.off, []); assert.deepEqual(r.quiet, []);
+    const [before, tower, wheel] = r.chosen; assert.ok(grey(before) && warm(tower) && grey(wheel) && wheel[0] < before[0] * 0.6, JSON.stringify(r.chosen)); assert.ok(warm(r.wheel[0]) && warm(r.wheel[1]) && r.wheel[2][0] < 70, JSON.stringify(r.wheel)); assert.deepEqual(r.after[0], before); assert.match(r.wrong[0], /no part "House"\. It has: Tower, Stove/);
+    assert.match(one(r.place).join(' '), /^Tower -1 100 0 0 374/); assert.match(one(r.placeWheel).join(' '), /^Big Wheel -1 -275 0 0 /);
+    assert.deepEqual(r.sides, { roof: Array(5).fill('Roof'), tower: Array(3).fill('Tower'), stove: ['Tower', 'Stove', 'Stove'] }, 'what is behind is not hit');
+    for (const l of [r.copies, r.afterSplit]) { hit(l[0], 'Tower', 0); hit(l[1], 'Tower', 1); } assert.ok(grey(r.second[1]) && warm(r.second[2]), 'only this copy'); assert.ok(r.both.every(warm)); assert.match(r.placeSecond[0], /^Tower 1 297/);
+    hit(r.sheet[0], 'Tower', 0); hit(r.sheet[1], 'Big Wheel', 0); assert.deepEqual(r.sheet.slice(2), [[], []], 'pulled; beside that picture'); hit(r.group[0], 'Tower', 1); hit(r.group[1], 'Tower', 3); none(r.group[2]); assert.match(r.placeGroup[0], /^Tower 3 285/); assert.deepEqual(r.bare[0], [1, 2, 3, 4, 5, 6].map(k => `Part ${k}`)); hit(r.bare[1], 'Part 1', 0); assert.deepEqual(r.memory[1], r.memory[0]);
   },
   table(r) { assert.equal(r.stable, true); assert.equal(r.lights, 0); assert.equal(r.words.length, 2); assert.match(r.words.join(), /light is not used.*fog is not used/); assert.deepEqual(r.hit, [true, true, false]); assert.deepEqual(r.events, ['Tapped']); assert.ok(r.outs.includes('Which 1')); assert.equal(r.hidden, 1); assert.equal(r.empty <= 1, true); },
   core(r) {

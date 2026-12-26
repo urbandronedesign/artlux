@@ -1,11 +1,11 @@
 // Loops of values (build.md §5), by the same rule as the evaluation: an Automata needs what it plays, FrameDelay needs nothing.
-import { givesSize } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, givesSize } from '@artlux/ix-contracts';
 import type { PinsOf, Project } from '@artlux/ix-contracts';
 import { allStates, get, graphAt, sorted } from './core.ts';
 import { pinsOfNode } from './pins.ts';
 
-/** They need nothing of this image: a FrameDelay for numbers, a Feedback for pictures. Every loop goes through one of them. */
-const BREAKS = new Set(['artlux/framedelay@1', 'artlux/feedback-fx@1']);
+/** They need nothing of this image: a FrameDelay for numbers, a Feedback for pictures, and a Channel, which gives what the image before left in it. Every loop goes through one of them. */
+const BREAKS = new Set(['artlux/framedelay@1', 'artlux/feedback-fx@1', CHANNEL_NODE]);
 /** What to put into such a loop. */
 export const breaker = (project: Project, path: string, ids: string[], pins: PinsOf): string => graphAt(project, path)!.wires.some(w => ids.includes(w.from[0]) && ids.includes(w.to[0]) && pinsOfNode(project, path, w.to[0], pins)?.in.find(p => p.name === w.to[1])?.kind === 'picture') ? 'a Feedback (it shows the picture before)' : 'a FrameDelay';
 /** Strongly connected groups with a loop, each sorted. */

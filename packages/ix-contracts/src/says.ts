@@ -36,6 +36,7 @@ const SHARED: Record<string, string> = {
     Picture: The picture that is changed.
     Picture 2: The second picture.
     Time: The time that moves it. Wire a Stopwatch here. Without a wire it stands still.
+    At: Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down.
     Size: As the screen: as large as the screen it goes to. Own: Width and Height count.
     Width: How many pixels it is wide, when Size is Own.
     Height: How many pixels it is high, when Size is Own.
@@ -104,6 +105,7 @@ const SAYS: Record<string, string> = {
   lfo: `
     Speed: How many waves in one second. 0 stands still.
     Shift: Begins later in the wave: 0.5 is half a wave. A list gives a wave for each copy.
+    Shape: The form of Wave. Sine is soft, Triangle even, Square jumps between 0 and 1, Sawtooth goes up and falls back.
     > Wave: Goes softly up and down between 0 and 1.
     > Phase: Goes evenly from 0 to 1, then begins again. For things that turn.`,
   damper: `
@@ -188,19 +190,23 @@ const SAYS: Record<string, string> = {
     > Left: The picture, or nothing.
     > Right: The picture, or nothing.`,
   framedelay: `
-    Input: The number to keep for one image.
-    > Output: The number from the image before.`,
+    Input: The value to keep for one image.
+    Kind: What kind of value it is.
+    > Output: The value from the image before.`,
   timeline: `
     Start: Begins from the start. Without a wire it begins with its block.
     Film 1: The first film, from a VideoFile.
     Film 2: The second film. It comes after the first.
     Ends After: Its length, from a wire. 0: the setting Length counts.
     Length: How long it is, when Ends After is 0.
+    Volume: How loud its films are: 0 is silent, 1 is as loud as the files.
     Loop: On: it begins again at the end.
+    Sound: On: one hears its films. Off: they are silent.
     Tracks: What lies on its tracks. Double-click the node to change it.
     > Picture: The picture now, for a screen, a strip or a shader.
     > Position: How far it has played.
-    > Finished: Fires at the end. With Loop it never fires.`,
+    > Finished: Fires at the end. With Loop it never fires.
+    > Level: How loud its films are at this moment, 0 to 1. Wire it to a light or to the size of a thing.`,
   animator: `
     Play: Begins again from 0. Without a wire it begins with its block.
     Seconds: How long the whole way takes.
@@ -274,11 +280,6 @@ const SAYS: Record<string, string> = {
     > Turns: How far it was turned since it was put down. 0.5 is half a turn, below 0 is to the left.
     > Placed: Fires when the puck is put down.
     > Lifted: Fires when the puck is taken away.`,
-  touches: `
-    > Count: How many fingers are on the table.
-    > At: The finger that is there for the longest time. It stays when the finger is gone.
-    > Points: The places of all fingers, as a list.
-    > Tapped: Fires after a short touch, and carries its place.`,
   idle: `
     Seconds: How long nobody must touch the table or move a puck.
     > Active: On while somebody uses the table.
@@ -298,6 +299,12 @@ const SAYS: Record<string, string> = {
     Turned By: The puck: turning it changes the value too, one whole turn from Min to Max. A finger: only a finger on the dial does.
     Look: Ring stands around the puck. Slider is a line with a Place of its own.
     Size: How wide the ring is, or how long the slider is. 0 is the usual size.
+    Text: The words beside the number. No wire: the name of the node. An empty text from a wire: no words.
+    Show Text: Off: only the number, without words.
+    Lowest: The number that one reads at the beginning. Lowest and Highest both 0: the value of the channel.
+    Highest: The number that one reads at the end. The channel keeps its own value.
+    Unit: What stands behind the number, such as % or m. Empty: that of the channel, if the number is its value.
+    Decimals: How many digits stand after the point. Automatic: more of them when the way is short.
     > Value: The value in the channel.`,
   label: `
     Size: How high the letters are.
@@ -380,15 +387,21 @@ const SAYS: Record<string, string> = {
   preview: `
     Picture: The picture to look at.
     > Picture: The same picture, for the next node.`,
-  'linear-spread': `${ROW}
+  'linear-spread': `
+    Centre: The number in the middle of the list.
+    Width: What they share. Each one stands in the middle of its part: 10 on a width of 1000 go from -450 to 450.
+    Count: How many numbers the list has.
+    > Values: The list. On a node that draws it makes that many copies.
+    Ends: Between: half a gap stays free at both ends. On the edge: the first and the last one stand at the ends.
     Phase: Pushes all numbers along. 1 brings them back to where they were.`,
   'random-spread': `${ROW}
     Seed: Another number gives other places. The same number always gives the same.`,
   'grid-spread': `
     Columns: How many stand beside each other.
     Rows: How many stand below each other.
-    Width: From the first column to the last one.
-    Height: From the first row to the last one.
+    Width: What the columns share. Half a gap stays free on the left and on the right.
+    Height: What the rows share. Half a gap stays free above and below.
+    Ends: On the edge: the outer columns and rows stand at the ends of Width and Height, with no free half gap.
     > Points: All places, for the input At of a shape.
     > X: The places from left to right, for a Transform.
     > Y: The places from top to bottom, for a Transform.`,
@@ -468,10 +481,87 @@ const SAYS: Record<string, string> = {
     Animation: The name of its movement. Empty: the first one.`,
   'axis-and-grid': 'Size: How wide the grid is.',
   'group-3d': 'Entities: The things that belong together. Several wires are taken.',
+  scatter: `
+    Entities: The shape, model or Group that gets the points. To see it too, wire it to the Renderer as well.
+    Count: How many points there are, up to 100,000. More are added at the end; the others stay where they are.
+    Seed: Another number gives other places. The same number always gives the same ones.
+    Distance: How far the points keep from each other, at least. 0: they lie as they fall. If no more fit, there are fewer.
+    Slope: Only where the surface is not steeper than this. 180 is everywhere, 90 the upper half, 20 only what is nearly flat.
+    Density: A picture on the surface, as a material lays it there. Bright parts get points, black ones none.
+    Size: How large each point is: what stands on it gets this size. A list gives each point its own.
+    Colour: Colours what CopyToPoints puts there. A list gives each point its own.
+    Index: The number of the point that X, Y and Z tell of. 0 is the first.
+    > Points: The points, for CopyToPoints, or for Transform of any 3D thing.
+    > Found: How many points there really are. 0 while a model is still loading.
+    > X: Where the point Index is, from left to right.
+    > Y: How high the point Index is.
+    > Z: Where the point Index is, from back to front.`,
+  'copy-to-points': `
+    Transform: Moves all copies together. A list repeats all of them.
+    Entities: What is copied: a shape, a model or a Group. With several wires each point gets one of them.
+    Points: Where the copies stand: points of a Scatter, a list of Transforms, or Points of GridSpread. Nothing wired: one copy.
+    Size: How large each copy is. 2 is double. A list gives each point its own.
+    Random Size: How different their sizes are. 0: all the same. 0.5: from half to one and a half.
+    Turn: Turns each copy around the direction it stands in.
+    Random Turn: How differently they are turned. 0: not at all, 1: in all directions.
+    Offset: Moves each copy away from the surface. Below 0 it sinks in.
+    Upright: On: they stand up like trees on a hill. Off: they stand off the surface like the needles of a hedgehog.
+    On Foot: On: a single shape stands on the surface. Off: its middle is there. A model or a Group always stands as it was made.
+    Choose: Which of several things a point gets: by chance, or one after the other.
+    Seed: Another number gives other sizes, turns and choices.`,
+  'move-points': `
+    Points: The points that move: of a Scatter, a list of Transforms, or Points of GridSpread.
+    Move: Wind and Lean Away lean each copy from its foot. The others move it: Push Away moves it away from Places.
+    Amount: How strong it is. For Wind and Lean Away in degrees, for the others how far they go.
+    Speed: How quick it is. At 1 a wave passes in four seconds. A change makes no jump.
+    Scale: How large the waves are. Small: neighbours move differently. Large: they move together.
+    Direction: Where the wind or the wave goes. 0 is to the right, 90 to the back. Noise does not use it.
+    Time: The seconds of the movement. Wire a Stopwatch here. Lean Away and Push Away do not need it.
+    Places: For Lean Away and Push Away: Places of TouchPlaces, or on the table Points of Touches and At of a Puck.
+    Reach: How far around a place the copies are pushed.
+    Strength: How strong the places are. Below 0 they attract. A list gives each place its own.
+    Return: How long the copies need to come back when the finger has left.
+    Enabled: Off: the points are where they were laid.
+    > Points: The moved points, for CopyToPoints or for another MovePoints.`,
+  'touch-places': `
+    Entities: The thing that is touched, such as a hill. What stands on it does not belong here.
+    Fingers: Off: only the Points below count.
+    Points: More places on the glass, such as At of a Puck. They hit what one sees under them.
+    Units: What Points are: millimetres on the table, or units of a picture from its middle.
+    Enabled: Off: there are no places. The thing is still seen.
+    > Entity: The same thing, for the Scene of a Renderer.
+    > Places: Each place on the thing, standing on its surface. For MovePoints, or for the Transform of a shape.
+    > Count: How many places there are.
+    > X: Where the first place is, from left to right. It stays when the finger is gone.
+    > Y: How high the first place is.
+    > Z: Where the first place is, from back to front.`,
   'touch-3d': `${TOUCHED}
+    > At: Where the finger is: on the table in mm, as Touches says it; in a picture in units, from its middle.
     Entities: The things that a finger can touch.
     Enabled: Off: a finger does nothing. The things are still seen.
     > Entity: The same things, for the Scene of a Renderer.`,
+  'model-parts': `
+    Entities: The model: a ModelFile. Its parts are the objects with a name in the file, as Blender shows them.
+    Select: The name of a part. A new name selects it, as a finger does; empty selects nothing. The last word counts.
+    Clear: Selects nothing any more.
+    Words: What to say about the parts, a line for each: its name, a colon, and the words. Roof: It turns to the wind.
+    Colour: The light of the selected part.
+    Glow: How much the selected part shines.
+    Others: How bright all the other parts are while one is selected. 1 changes nothing.
+    Material: Another surface for the selected part, instead of the light.
+    Enabled: Off: a finger selects nothing. What is selected stays.
+    > Entity: The same model, for the Scene of a Renderer.
+    > Part: The name of the selected part. Empty: none.
+    > Text: What Words says about the selected part.
+    > Selected: Fires when another part is selected, and X, Y, Z and Size are its own by then.
+    > Cleared: Fires when nothing is selected any more, also after a tap beside the model.
+    > X: The middle of the selected part in the scene.
+    > Y: The same, Y.
+    > Z: The same, Z.
+    > Size: How large the selected part is, all around.
+    > Which: Which copy of the model it is, from 0. -1: all of them, because a wire has chosen.
+    > Parts: The names of all parts.
+    > Answer: Only for the program: what the picture has said last.`,
   'colour-material': 'Colour: The colour of the surface. No lamp changes it.',
   'pbr-material': `
     Colour: The colour of the surface.
@@ -589,6 +679,7 @@ const SAYS: Record<string, string> = {
     Mask: The shape that cuts them.
     Invert: On: they are seen only outside of the shape.`,
   'touch-2d': `${TOUCHED}
+    > At: Where the finger is, also beside the drawing: in units, from the middle. It stays there when the finger is lifted.
     Layers: The drawings that a finger can touch.
     Enabled: Off: a finger does nothing. The drawings are still seen.
     > Layer: The same drawings, for the Layers of a Renderer.`,
@@ -657,11 +748,14 @@ const SAYS: Record<string, string> = {
     Brightness: Adds light. 0 changes nothing, below 0 is darker.
     Contrast: 1 changes nothing, 0 is grey, more is harder.
     Saturation: 1 changes nothing, 0 is black and white, more is colourful.
-    Hue: Turns all colours round. 0 and 1 change nothing.`,
+    Hue: Turns all colours round. 0 and 1 change nothing.
+    Temperature: Above 0 is warmer, like evening light. Below 0 is colder.
+    Vibrance: Adds colour where there is little. What is colourful already stays nearly as it is.`,
   'map-colour-fx': `
     Dark: What dark parts become.
     Bright: What bright parts become.
-    Amount: How much is changed. 0 changes nothing.`,
+    Amount: How much is changed. 0 changes nothing.
+    Palette: A picture with the new colours in a row: left for dark parts, right for bright ones. It takes the place of Dark and Bright.`,
   'threshold-fx': `
     Level: How bright a part must be to become white. All else becomes black.
     Soft: How soft the border between them is.`,
@@ -683,7 +777,8 @@ const SAYS: Record<string, string> = {
   'key-fx': `
     Colour: The colour that goes away.
     Range: How much a colour may differ from it and still go away.
-    Soft: How soft the border of the cut is.`,
+    Soft: How soft the border of the cut is.
+    By: Colour takes away one colour, Bright all bright parts, Dark all dark parts.`,
   'transform-fx': `
     X: Which place of the picture is in the middle, from left to right. 0 is its own middle.
     Y: Which place of the picture is in the middle, from top to bottom. 0 is its own middle.
@@ -704,6 +799,134 @@ const SAYS: Record<string, string> = {
   'mask-fx': `
     Mask: Where it is bright, Picture is seen. Where it is black, one sees through.
     Invert: On: Picture is seen where Mask is black.`,
+  'halo-fx': `
+    Radius: From its middle to the ring.
+    Thickness: How thick the ring is.
+    Soft: How far the light goes. 0 is a hard edge.
+    Colour: The colour of the light.`,
+  'tunnel-fx': `
+    Shape: The form of the tunnel.
+    Count: How many squares there are around it. Always an even number.
+    Twist: How much the tunnel turns like a screw. 0 is straight.
+    Colour A: The colour of one half of the squares, and of what is far away.
+    Colour B: The colour of the others.
+    Picture: A picture for the walls. It takes the place of the squares.`,
+  'levels-fx': `
+    Black: What is as dark as this becomes black.
+    White: What is as bright as this becomes white.
+    Middle: 1 changes nothing. More makes the grey parts brighter, less makes them darker.
+    Darkest: How bright black is at the end.
+    Brightest: How bright white is at the end.`,
+  'invert-fx': 'Amount: 1 is the negative, 0 changes nothing.',
+  'posterize-fx': `
+    Steps: How many steps are left from dark to bright.
+    Kind: Each colour makes steps of red, green and blue. Brightness keeps the hue.`,
+  'directional-blur-fx': `
+    Length: How far it is smeared. 1000 units are the height of the picture, 0 changes nothing.
+    Angle: Where it goes: 0 is to the right, 90 is down.`,
+  'radial-blur-fx': `
+    Strength: How soft it is. The middle stays sharp. 0 changes nothing.
+    Kind: Zoom goes away from the middle, Turn goes around it.`,
+  'sharpen-fx': `
+    Strength: How much clearer it gets. 0 changes nothing.
+    Radius: How large the parts are that get clearer.`,
+  'emboss-fx': `
+    Strength: How deep it is pressed.
+    Width: How wide the edges are.
+    Angle: Where the light goes: 0 is to the right, 45 to the right and down.
+    Amount: 1 shows only the relief, 0 only the picture.`,
+  'dilate-fx': 'Size: How far bright parts grow. Below 0 dark parts grow. 0 changes nothing.',
+  'drop-shadow-fx': `
+    Shadow At: Where the shadow falls: X to the right, Y down.
+    Blur: How soft the shadow is. 0 is sharp.
+    Opacity: How strong the shadow is. 0 is none.
+    Colour: The colour of the shadow. A bright one is a light behind the picture.`,
+  'hexagonize-fx': `
+    Count: How many hexagons there are from top to bottom.
+    Gap: How wide the space between them is. 0 is none.
+    Colour: The colour of the space between them.`,
+  'led-panel-fx': `
+    Count: How many lamps there are from top to bottom.
+    Size: How large a lamp is. At 1 they touch.
+    Shape: Round lamps or square ones.
+    Colour: The colour of the wall between the lamps.`,
+  'halftone-fx': `
+    Count: How many dots there are in the height of the picture.
+    Kind: Colours prints with four inks. Two colours takes Dark and Bright.
+    Angle: How the rows of dots are turned.
+    Dark: The colour of the dots, when Kind is Two colours.
+    Bright: The colour of the paper, when Kind is Two colours.`,
+  'dither-fx': `
+    Count: How many squares there are from top to bottom.
+    Steps: How many steps there are from dark to bright. 2 is only on and off.
+    Kind: Colours keeps the colours. Two colours takes Dark and Bright.
+    Dark: What dark parts become, when Kind is Two colours.
+    Bright: What bright parts become, when Kind is Two colours.`,
+  'ascii-fx': `
+    Count: How many lines of letters there are.
+    Colours: On: each letter has the colour of the picture. Off: all have the colour of Ink.
+    Ink: The colour of the letters, when Colours is off.
+    Behind: The colour behind the letters.`,
+  'crt-fx': `
+    Lines: How many lines the television has.
+    Strength: How dark it is between the lines. 0 is no lines.
+    Dots: How much one sees the red, green and blue dots.
+    Bend: How round the glass is. 0 is flat.`,
+  'grain-fx': `
+    Amount: How strong the grain is. 0 changes nothing.
+    Size: How large a grain is.
+    Coloured: 0 is grey grain, 1 is grain in all colours.`,
+  'vignette-fx': `
+    Amount: How strong it is. 0 changes nothing.
+    From: Where it begins: 0 is the middle, 1 is the corner.
+    Colour: The colour of the corners.`,
+  'glitch-fx': `
+    Strength: How much is broken. 0 changes nothing.
+    Count: How many strips the picture can break into.`,
+  'oil-paint-fx': 'Size: How large the strokes are. 0 changes nothing.',
+  'tiles-fx': `
+    Columns: How many stand beside each other.
+    Rows: How many stand over each other.
+    Shift: Pushes every second row to the side. 0.5 is like bricks.
+    Mirror: On: every second one is mirrored, so that they fit together.
+    Gap: How much space is between them. One sees through there.`,
+  'mirror-fx': `
+    Angle: Where the mirrored half is: 0 is to the right, 90 is down.
+    Both Ways: On: the other direction is mirrored too, so that one quarter fills all.`,
+  'twirl-fx': `
+    Turn: How far the middle is turned. 1 is once round, below 0 is the other way.
+    Radius: How far from the middle it goes.`,
+  'ripple-fx': `
+    Phase: Lets the rings run outwards. 1 is one ring further. Wire the Phase of an LFO here.
+    Height: How much the picture is bent. 0 changes nothing.
+    Length: From one ring to the next.`,
+  'bulge-fx': `
+    Amount: Above 0 it is larger, below 0 smaller. 0 changes nothing.
+    Radius: How far from the middle it goes.`,
+  'lens-fx': `
+    Amount: Above 0 it is bent outwards like a ball, below 0 inwards. 0 changes nothing.
+    Fill: On: the picture fills the whole area. Off: all of it is seen, and its bent border too.`,
+  'polar-fx': `
+    Kind: Bend makes a disc: the lower edge becomes its middle. Unroll does the opposite.
+    Turn: Turns the disc. 1 is once round.
+    Radius: How large the disc is, from its middle to its edge.`,
+  'wipe-fx': `
+    Fader: 0 shows Picture, 1 shows Picture 2.
+    Kind: The form of the change.
+    Angle: Where it goes: 0 is to the right, 90 is down. For Clock: where it begins.
+    Soft: How soft the border between them is.
+    Count: How many blinds there are, when Kind is Blinds.`,
+  'frame-difference-fx': `
+    From: How much a place must change to be seen.
+    Memory: How long it remembers the picture before. A long one also finds who stands still for a while.
+    Show: White on black, good for a Mask, or the parts of the picture that move.`,
+  'reaction-diffusion-fx': `
+    Kind: Which pattern grows.
+    Scale: How fine the pattern is. A change begins it again.
+    Speed: How fast it grows. 0 stops it.
+    Colour A: The colour of the ground.
+    Colour B: The colour of what grows.
+    Picture: It grows only where this picture is bright. Nothing wired: everywhere.`,
 };
 
 type Told = { in: Map<string, string>; out: Map<string, string> };

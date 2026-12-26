@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "id": "still-picture",
+  "name": "Whole picture",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1024, 464]
+      },
+      "behind": {
+        "name": "Behind",
+        "use": "artlux/draw-picture@1",
+        "at": [776, 216],
+        "in": {
+          "Opacity": {
+            "value": 0.5
+          }
+        }
+      },
+      "blur": {
+        "use": "artlux/blur-fx@1",
+        "at": [504, 1032],
+        "in": {
+          "Strength": {
+            "value": 1
+          }
+        }
+      },
+      "clouds": {
+        "use": "block:clouds",
+        "at": [504, 888]
+      },
+      "far": {
+        "name": "Large",
+        "use": "artlux/multiply@1",
+        "at": [248, 616],
+        "in": {
+          "B": {
+            "value": 3.2
+          }
+        }
+      },
+      "high": {
+        "name": "Height",
+        "use": "artlux/multiply@1",
+        "at": [504, 1152],
+        "in": {
+          "B": {
+            "value": 1000
+          }
+        }
+      },
+      "in": {
+        "at": [0, 824],
+        "use": "in"
+      },
+      "none": {
+        "name": "Not there",
+        "use": "artlux/map-range@1",
+        "at": [504, 672],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "All of a wide picture is seen on every screen: a place in it must not lie outside. Where room is left, it sees itself, large and soft.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1264, 544]
+      },
+      "scale": {
+        "name": "Scale",
+        "use": "artlux/map-range@1",
+        "at": [248, 400],
+        "in": {
+          "In Max": {
+            "value": 1778
+          },
+          "In Min": {
+            "value": 563
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0.3165
+          }
+        }
+      },
+      "sharp": {
+        "name": "Picture",
+        "use": "artlux/draw-picture@1",
+        "at": [776, 408]
+      },
+      "sky": {
+        "name": "Clouds",
+        "use": "artlux/draw-picture@1",
+        "at": [776, 0]
+      },
+      "there": {
+        "name": "Is it there?",
+        "use": "artlux/cons@1",
+        "at": [248, 280]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["behind", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["blur", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["clouds", "Picture"], "to": ["sky", "Picture"] },
+      { "from": ["far", "Result"], "to": ["behind", "Height"] },
+      { "from": ["far", "Result"], "to": ["sky", "Height"] },
+      { "from": ["high", "Result"], "to": ["sharp", "Height"] },
+      { "from": ["in", "Colour"], "to": ["clouds", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["clouds", "Ground"] },
+      { "from": ["in", "Picture"], "to": ["blur", "Picture"] },
+      { "from": ["in", "Picture"], "to": ["sharp", "Picture"] },
+      { "from": ["in", "Picture"], "to": ["there", "Input"] },
+      { "from": ["in", "Wide"], "to": ["far", "A"] },
+      { "from": ["in", "Wide"], "to": ["scale", "Input"] },
+      { "from": ["none", "Output"], "to": ["sky", "Enabled"] },
+      { "from": ["scale", "Output"], "to": ["high", "A"] },
+      { "from": ["scale", "Output"], "to": ["out", "Scale"] },
+      { "from": ["sharp", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["sky", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["there", "Count"], "to": ["none", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "Any picture. While there is none, there are clouds." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "It fills the whole sheet." },
+    { "name": "Scale", "kind": "number", "about": "How large the picture is. What lies on it must move with it." }
+  ]
+}

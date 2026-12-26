@@ -128,6 +128,19 @@ So the machine makes about 9 wishes a minute at this load. If each person sends 
 
 **The machine is close to full at 5 already**: twice the users gave 5 % more text. The forecast of 1 500 to 2 500 tokens a second above is wrong for our requests. It makes about 12 wishes a minute, so 10 to 20 people who pause between wishes, with about half a minute for each. 20 or more who never pause is not measured.
 
+**The same day: 20 users with pauses, 3 minutes.** Each began at a random moment of the first minute, took random tasks and waited 20 to 90 s (52 s on average) after each answer.
+
+| | |
+|---|---|
+| Requests | 403, no error of the server; a short queue now and then (3 at most) |
+| At the same time | 8 on average, 13 at most |
+| First word | 0.2 s, 1 s for the slowest twentieth |
+| One wish | about 25 to 30 s in the middle, one in four longer than half a minute; 114 s the longest that ended |
+| Wishes | 41 begun, 33 ended well, 1 reached a limit, 1 got no answer in the time the chat allows, 6 still ran when the test stopped |
+| All answers together | 732 tokens a second, graphics card 89 % |
+
+**20 people who pause is about what this machine can do.** The first minute is still filling up, so a whole lesson can be somewhat slower than these numbers.
+
 ## 8. Sketches and pictures in the chat (C3)
 
 - A person shows a picture: pasted, dropped, or with **+**. The chip says what it is for: *The model sees it*, *Goes into the piece*, or both. The window makes a JPEG of 1600 pixels at most; the original and its path stay in the main process (`renderer/shown.ts`, `main/given.ts`).

@@ -24,7 +24,14 @@ export class Player {
     return r.id;
   }
   press(node: Id, pin = 'Pressed', part = 'puck:menu'): this { this.hands.push({ t: this.t, kind: 'press', run: this.run(part), node, pin }); return this; }
-  tap(part: string, which = 0): this { const run = this.run(part); this.hands.push({ t: this.t, kind: 'gave', run, node: 'touch', values: { Which: which } }, { t: this.t, kind: 'press', run, node: 'touch', pin: 'Tapped' }); return this; }
+  /** `of`: the node this copy of the part stands for. */
+  tap(part: string, which = 0, of?: Id): this { const run = this.run(part, of); this.hands.push({ t: this.t, kind: 'gave', run, node: 'touch', values: { Which: which } }, { t: this.t, kind: 'press', run, node: 'touch', pin: 'Tapped' }); return this; }
+  /** What the page that draws says of a finger on the Touchable of this part: `x` in units, from the middle. Null: it was lost. */
+  finger(part: string, kind: 'down' | 'move' | 'up' | 'lost', x = 0, tapped = false): this {
+    const run = this.run(part), at: Record<string, Value> = kind === 'lost' ? {} : { At: { x, y: 0 } };
+    this.hands.push({ t: this.t, kind: 'gave', run, node: 'touch', values: { ...(kind === 'down' && { Which: 0, Down: true }), ...at, ...((kind === 'up' || kind === 'lost') && { Down: false }) } }); if (tapped) this.hands.push({ t: this.t, kind: 'press', run, node: 'touch', pin: 'Tapped' });
+    return this;
+  }
   of(node: Id, run = 0): Record<string, Value> { const v = this.now.out.values[`${run}/${node}`]; if (!v) throw new Error(`${node} is not there`); return v; }
   /** The name of the state an Automata on the first page is in. */
   get state(): Value { return this.of('logic').State!; }

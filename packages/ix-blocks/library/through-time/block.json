@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "through-time",
+  "name": "Through time",
+  "by": "ArtLux",
+  "main": {
+    "id": "through-time",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "How a number changed over the years. One moves a point along a curve, and the year and the number follow.",
+    "needs": ["touch"],
+    "shelf": "Explore",
+    "tags": ["timeline", "years", "history", "chart", "graph", "numbers", "data", "curve"]
+  },
+  "version": 1
+}

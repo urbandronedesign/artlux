@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "id": "word-in-corner",
+  "name": "Word in a corner",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [984, 144],
+        "in": {
+          "Y": {
+            "value": -425
+          }
+        }
+      },
+      "edge": {
+        "name": "From the edge",
+        "use": "artlux/subtract@1",
+        "at": [488, 0],
+        "in": {
+          "B": {
+            "value": 130
+          }
+        }
+      },
+      "half": {
+        "name": "Half",
+        "use": "artlux/multiply@1",
+        "at": [248, 0],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 224],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [248, 288],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.9058823529411765,
+              "g": 0.9450980392156862,
+              "r": 0.9647058823529412
+            }
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1472, 248]
+      },
+      "shade": {
+        "use": "artlux/soft@1",
+        "at": [984, 264],
+        "in": {
+          "Shadow": {
+            "value": 16
+          },
+          "Shadow At": {
+            "value": {
+              "x": 0,
+              "y": 2
+            }
+          }
+        }
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [1232, 32],
+        "in": {
+          "Break": {
+            "value": 230
+          },
+          "Size": {
+            "value": 28
+          }
+        }
+      },
+      "x": {
+        "name": "Left or right",
+        "use": "artlux/multiply@1",
+        "at": [736, 40]
+      }
+    },
+    "wires": [
+      { "from": ["at", "Point"], "to": ["text", "At"] },
+      { "from": ["edge", "Result"], "to": ["x", "A"] },
+      { "from": ["half", "Result"], "to": ["edge", "A"] },
+      { "from": ["in", "Show"], "to": ["ink", "Opacity"] },
+      { "from": ["in", "Side"], "to": ["x", "B"] },
+      { "from": ["in", "Text"], "to": ["text", "Text"] },
+      { "from": ["in", "Wide"], "to": ["half", "A"] },
+      { "from": ["ink", "Paint"], "to": ["shade", "Paint"] },
+      { "from": ["shade", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["text", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["x", "Result"], "to": ["at", "X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Text", "kind": "text", "value": "Before", "about": "One or two words." },
+    { "name": "Side", "kind": "number", "value": -1, "about": "-1: at the left side. 1: at the right side.", "max": 1, "min": -1 },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there. 1: there.", "max": 1, "min": 0 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

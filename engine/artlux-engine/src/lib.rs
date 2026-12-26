@@ -127,6 +127,8 @@ pub mod tc;
 pub mod ltc;
 // VP4 §5.4: the tracking delay measured — tracker angular speed × camera-feed image motion, cross-correlated.
 pub mod autodelay;
+/// The fingers on the windows of the outputs, for ArtLux Interactive.
+pub mod touch;
 
 /// BUILT ONCE PER DEVICE, AND KEPT — plans/engine-optimisation-and-deferred-3d.md O1-1. A pipeline (with its sampler,
 /// its layout…) is a shader COMPILE on DX12 (naga → HLSL → the DX compiler), and several were made on the hot path:

@@ -1,6 +1,6 @@
 // Layers: what a node of the 2D sheet gives to the next one. They only say what stands where; sheet.ts draws it.
-import type { Value } from '@artlux/ix-contracts';
-import type { Ctx, Texture } from '../api.ts';
+import type { Point, Value } from '@artlux/ix-contracts';
+import type { Ctx, Finger, Texture } from '../api.ts';
 import { apply, grows, inverse, slice, stand, times, type Box, type Mat } from './flat.ts';
 import type { Ink } from './paint.ts';
 
@@ -33,7 +33,8 @@ export interface Visitor {
   leaf(l: Leaf, m: Mat, n: number): void; picture(l: Sprite, m: Mat, n: number): void;
   group(opacity: number, mix: string, inner: () => void): void; mask(inner: () => void, mask: () => void, invert: boolean): void;
 }
-export interface Found { which: number; touch: Touch }
+export interface Holds { down(finger: number, which: number, at?: Point): void; move(finger: number, at?: Point): void; up(finger: number, tapped: boolean, at?: Point): void }
+export interface Found { which: number; touch: Holds; /** Where the finger came down, and whether it has pulled since. */ from?: Point; far?: boolean }
 const below = (all: Flat[]): number => all.reduce((n, l) => n + l.size(), 0);
 /** The topmost of several that answers, with the number of things before it. */
 function top<T>(all: Flat[], ask: (l: Flat, before: number) => T | null): T | null { let before = below(all); for (let k = all.length - 1; k >= 0; k--) { const l = all[k]!, r = ask(l, before -= l.size()); if (r !== null) return r; } return null; }
@@ -77,12 +78,23 @@ export class Leaf extends Flat {
     return false;
   }
 }
+/** The finger that comes down now. */
+let coming: number | null = null;
+export function comes<T>(finger: number, find: () => T): T { const was = coming; coming = finger; try { return find(); } finally { coming = was; } }
 export class Sprite extends Flat {
   count = 0; place: Mat | Mat[] = [1, 0, 0, 1, 0, 0]; height: number | number[] = 0; opacity: number | number[] = 1; look: Texture | null = null;
+  /** Asks what can be touched in the picture itself, in its own units. */ tap: ((at: Point, kind: Finger, finger: number) => boolean) | null = null;
   size(): number { return this.count; }
   walk(v: Visitor, m: Mat, n: number): void { if (this.count) v.picture(this, m, n); }
   shows(x: number, y: number, m: Mat): boolean { return this.under(x, y, m, i => slice(this.opacity, i) > 0) >= 0; }
   hit(x: number, y: number, m: Mat): number { return this.under(x, y, m, () => true); }
+  /** Only while a finger comes down: what is in the picture is asked by touching it. Later that finger is told where it goes, as the picture lay when it came. */
+  override find(x: number, y: number, m: Mat): Found | null {
+    const finger = coming, i = finger === null || !this.tap ? -1 : this.under(x, y, m, k => slice(this.opacity, k) > 0), tap = this.tap; if (finger === null || i < 0 || !tap) return null;
+    const back = inverse(times(m, stand(this.place, i)))!, big = 1000 / (slice(this.height, i) || 1), at = (p: Point): Point => { const [a, c] = apply(back, p.x, p.y); return { x: a * big, y: c * big }; };
+    if (!tap(at({ x, y }), 'down', finger)) return null;
+    let last: Point = { x, y }; return { which: i, touch: { down() {}, move: (f, p) => { if (p) { last = p; tap(at(p), 'move', f); } }, up: (f, _, p) => { tap(at(p ?? last), p ? 'up' : 'cancel', f); } } };
+  }
   private under(x: number, y: number, m: Mat, may: (i: number) => boolean): number {
     const t = this.look; if (!t) return -1;
     for (let i = this.count - 1; i >= 0; i--) { const back = inverse(times(m, stand(this.place, i))), h = slice(this.height, i) / 2; if (!back) continue; const [a, c] = apply(back, x, y); if (Math.abs(c) <= h && Math.abs(a) <= h * t.width / t.height && may(i)) return i; }
@@ -127,8 +139,12 @@ export class Touch extends Flat {
   override find(x: number, y: number, m: Mat, n: number): Found | null {
     return top<Found>(this.layers, (l, before) => { const f = l.find(x, y, m, n); if (f) return f; const h = this.on ? l.hit(x, y, m, n) : -1; return h < 0 ? null : { which: n * this.size() + before + h, touch: this }; });
   }
-  down(finger: number, which: number): void { this.fingers.set(finger, which); this.say?.out('Down', true); this.say?.out('Which', which); }
-  up(finger: number, tapped: boolean): void { if (!this.fingers.delete(finger)) return; if (tapped) this.say?.emit('Tapped'); if (!this.fingers.size) this.say?.out('Down', false); }
+  /** The finger that At follows: the last one that came down, as Which says that one's. When it goes nobody takes over: At would jump to another finger, and with it whatever is dragged. */
+  private first: number | null = null;
+  down(finger: number, which: number, at?: Point): void { this.fingers.set(finger, which); this.first = finger; this.say?.out('Down', true); this.say?.out('Which', which); this.move(finger, at); }
+  move(finger: number, at?: Point): void { if (at && finger === this.first) this.say?.out('At', { x: at.x, y: at.y }); }
+  /** `at`: only when it was lifted there; the place of a lost finger is no place. */
+  up(finger: number, tapped: boolean, at?: Point): void { if (!this.fingers.delete(finger)) return; this.move(finger, at); if (finger === this.first) this.first = null; if (tapped) this.say?.emit('Tapped'); if (!this.fingers.size) this.say?.out('Down', false); }
   /** It lets go of all fingers; nothing was tapped. */
   drop(): void { for (const f of [...this.fingers.keys()]) this.up(f, false); }
 }

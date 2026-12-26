@@ -296,7 +296,7 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
       [{ do: 'addNode', graph: 'root', id: 'n1', node: { use: 'artlux/lfoo@1' } }, /lfoo/],
       [{ do: 'connect', graph: 'root', from: ['dunes', 'Movie'], to: ['day', 'Film 1'] }, /Movie/],
       [{ do: 'removeChannel', id: 'hour' }, /hour/i],
-      [{ do: 'removeChannel', id: 'nothing' }, /nothing/],
+      [{ do: 'renameNode', graph: 'root', id: 'nothing', name: 'N' }, /nothing/],
       [{ do: 'removePart', as: 'block', id: 'stones' }, /stones/i],
       [{ do: 'removeState', machine: m, id: 'rest' }, /rest/i],
       [{ do: 'explode' }, /explode/],
@@ -314,7 +314,7 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
     assert.deepEqual(disk(dir), before);
     assert.equal(await c.ok('look'), look);
     // ... and what to do: what there is instead (mcp.md §4).
-    for (const [edit, there] of [[bad[1]![0], 'artlux/lfo@1'], [bad[2]![0], 'Film'], [bad[4]![0], 'speed'], [bad[11]![0], 'dunes'], [bad[0]![0], 'quiz']] as [Obj, string][]) assert.ok((await c.no('edit', { rev, why: 'x', edits: [edit] })).includes(there), `${JSON.stringify(edit)} should offer ${there}`);
+    for (const [edit, there] of [[bad[1]![0], 'artlux/lfo@1'], [bad[2]![0], 'Film'], [bad[4]![0], 'dunes'], [bad[11]![0], 'dunes'], [bad[0]![0], 'quiz']] as [Obj, string][]) assert.ok((await c.no('edit', { rev, why: 'x', edits: [edit] })).includes(there), `${JSON.stringify(edit)} should offer ${there}`);
     await c.no('undo', {}, /nothing|no change/i);
     for (const args of [{}, { rev, why: 'x' }, { rev, edits: good }, { why: 'x', edits: good }, { rev, why: 'x', edits: [] }, { rev, why: 'x', edits: Array(201).fill(good[0]) }, { rev, why: 'x', edits: [{}] }, { rev, why: 'x', edits: good, label: 'x' }, { rev: 1, why: 'x', edits: good }, 'edit', null]) await c.no('edit', args);
     assert.deepEqual(disk(dir), before);

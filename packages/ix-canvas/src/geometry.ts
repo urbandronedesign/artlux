@@ -1,5 +1,5 @@
 // Sizes and places. Everything is computed, never measured on the page, so a wire is right in the same image as its node. Pure.
-import { AS_SCREEN, libraryPins } from '@artlux/ix-contracts';
+import { AS_SCREEN, IO_BOX, libraryPins, writtenIn } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Graph, GraphNode, Id, Machine, PinRef, PinSpec, PinsOf, Project, State } from '@artlux/ix-contracts';
 import { hasCode, lookHeight, lookOf } from './looks.ts';
 import { graphs, nodeName, pinsOfNode } from '@artlux/ix-project';
@@ -77,7 +77,9 @@ export function noteBox(text: string, width: number): { w: number; h: number } {
 // ── nodes ───────────────────────────────────────────────────────────
 /** Not shown on the node: a file is already the value of its output, and which screen it is, its name says. The inspector has them. Neither is how a thing on a puck page looks and where it stands: the page itself shows that. Nor the line a strip reads on a picture. */
 const LOOKS = ['Place', 'Size', 'Shape', 'Colour', 'Look', 'Faces', 'Min', 'Max', 'In', 'Layout', 'Distance', 'Angle', 'Span', 'Gap'], onPuck = (l: PinSpec[] | undefined) => !!l?.some(s => s.name === 'On Page' || s.name === 'Faces');
-const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || (LOOKS.includes(s.name) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
+/** Seldom used, and as it was made: the Inspector has it. As the pins under the dots. */
+const seldomSet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => !!s.optional && (s.kind === 'choice' || s.kind === 'switch') && !onPuck(all) && node.set?.[s.name] === undefined;
+const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || seldomSet(s, node, all) || (LOOKS.includes(s.name) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
 /** The screen says them. */
 export const unused = (s: PinSpec, node: GraphNode): boolean => node.set?.Size === AS_SCREEN && (s.name === 'Width' || s.name === 'Height');
 export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf = libraryPins, lib?: Library): NodeBox {
@@ -87,11 +89,13 @@ export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf
   const reached = (pin: PinSpec) => from.has(pinKey(id, pin.name)), ins = spec.in.filter(pin => !pin.optional || reached(pin));
   ins.forEach((pin, i) => put('in', pin, i, reached(pin)));
   let n = ins.length;
+  // Of an IOBox: the value alone. What arrives counts more than what the hand wrote.
+  const boxed = (s: PinSpec) => node.use === IO_BOX && (s.name !== writtenIn(node.set ?? {}).name || ins.some(reached) || 'channel' in (node.in?.Input ?? {}));
   // A block that a state plays gives its outputs through the Automata only: showing them here would invite a wire that is refused.
   const outs = spec.out.filter(o => used.has(o.name) || (!played.length && !o.optional));
   if (auto) { outs.forEach((pin, i) => put('out', pin, i, used.has(pin.name))); n = 0; }
   else {
-    for (const s of spec.set ?? []) if (!quiet(s, node, spec.set)) put('set', s, n++);
+    for (const s of spec.set ?? []) if (!quiet(s, node, spec.set) && !boxed(s)) put('set', s, n++);
     for (const o of outs) put('out', o, n++, used.has(o.name));
   }
   // The edge of a part has a free place: a wire dropped there makes a new input or output.

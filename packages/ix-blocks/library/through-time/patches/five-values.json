@@ -1,0 +1,106 @@
+{
+  "format": 1,
+  "id": "five-values",
+  "name": "Five values",
+  "graph": {
+    "nodes": {
+      "a": {
+        "name": "The one before",
+        "use": "artlux/get-slice@1",
+        "at": [752, 616]
+      },
+      "all": {
+        "name": "All five",
+        "use": "artlux/cons@1",
+        "at": [264, 24]
+      },
+      "b": {
+        "name": "The one after",
+        "use": "artlux/get-slice@1",
+        "at": [752, 784]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "next": {
+        "name": "One further",
+        "use": "artlux/add@1",
+        "at": [504, 760],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Get Slice takes the whole part of a number: at 1.7 it gives the second value, and one further the third. What is left, 0.7, says how far one is between them.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "name": "Now",
+        "use": "artlux/map-range@1",
+        "at": [1000, 864]
+      },
+      "out": {
+        "use": "out",
+        "at": [1240, 840]
+      },
+      "rest": {
+        "name": "Between",
+        "use": "artlux/modulo@1",
+        "at": [504, 1184],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "steps": {
+        "name": "Steps",
+        "use": "artlux/multiply@1",
+        "at": [264, 600],
+        "in": {
+          "B": {
+            "value": 4
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["a", "Value"], "to": ["now", "Out Min"] },
+      { "from": ["all", "List"], "to": ["a", "List"] },
+      { "from": ["all", "List"], "to": ["b", "List"] },
+      { "from": ["all", "List"], "to": ["out", "List"] },
+      { "from": ["b", "Value"], "to": ["now", "Out Max"] },
+      { "from": ["in", "At"], "to": ["steps", "A"] },
+      { "from": ["in", "Value 1"], "to": ["all", "Input"] },
+      { "from": ["in", "Value 2"], "to": ["all", "Input"] },
+      { "from": ["in", "Value 3"], "to": ["all", "Input"] },
+      { "from": ["in", "Value 4"], "to": ["all", "Input"] },
+      { "from": ["in", "Value 5"], "to": ["all", "Input"] },
+      { "from": ["next", "Result"], "to": ["b", "Index"] },
+      { "from": ["now", "Output"], "to": ["out", "Now"] },
+      { "from": ["rest", "Result"], "to": ["now", "Input"] },
+      { "from": ["steps", "Result"], "to": ["a", "Index"] },
+      { "from": ["steps", "Result"], "to": ["next", "A"] },
+      { "from": ["steps", "Result"], "to": ["rest", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Value 1", "kind": "number", "value": 12, "about": "The number in the first year.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Value 2", "kind": "number", "value": 30, "about": "The number after 1 of 4 equal steps.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Value 3", "kind": "number", "value": 24, "about": "The number after 2 of 4 equal steps.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Value 4", "kind": "number", "value": 55, "about": "The number after 3 of 4 equal steps.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Value 5", "kind": "number", "value": 88, "about": "The number in the last year.", "max": 1000000000, "min": -1000000000 },
+    { "name": "At", "kind": "number", "value": 0.5, "about": "Where one is: 0 is the first year, 1 the last one.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "List", "kind": "number", "about": "All five." },
+    { "name": "Now", "kind": "number", "about": "The number where one is, also between two of them." }
+  ]
+}

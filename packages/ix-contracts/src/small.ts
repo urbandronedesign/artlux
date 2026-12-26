@@ -1,0 +1,132 @@
+// The small nodes that join the others: decide, keep and count, chance, words, zones. Pins, texts and search words in one place; the code is in ix-graph (small.ts, chance.ts, zone.ts).
+// The sentence of a pin stands beside it here, not in says.ts: many of these pins change with a setting.
+import type { Channel } from './document.ts';
+import type { LibraryPins } from './library.ts';
+import type { Pins, PinSpec } from './nodes.ts';
+import type { PinKind, Value, ValueKind } from './values.ts';
+
+type More = Partial<PinSpec>;
+const EMPTY: Partial<Record<PinKind, Value>> = { number: 0, switch: false, text: '', colour: { r: 0, g: 0, b: 0 }, point: { x: 0, y: 0 }, list: [] };
+const pin = (name: string, kind: PinKind, about: string, more: More = {}): PinSpec => (kind === 'event' ? { name, kind, about, ...more } : { name, kind, value: EMPTY[kind] ?? null, about, ...more });
+const n = (name: string, value: number, about: string, more: More = {}) => pin(name, 'number', about, { value, ...more }), hears = (name: string, about: string, more: More = {}) => pin(name, 'event', about, more), choice = (name: string, choices: string[], about: string, more: More = {}) => pin(name, 'choice', about, { value: choices[0]!, choices, ...more });
+const many: More = { also: ['list'] }, seldom = { optional: true } as const, pos = { min: 0 };
+
+/** The words of the setting Kind, and what each one is on a wire. */
+const KINDS = { Number: 'number', Text: 'text', Switch: 'switch', Colour: 'colour', Point: 'point', List: 'list', Picture: 'picture', Film: 'content', Transform: 'transform', Layer: 'layer', Entity: 'entity' } as const satisfies Record<string, ValueKind>;
+export const kindOf = (set: Record<string, Value>, first: ValueKind): ValueKind => (Object.hasOwn(KINDS, String(set.Kind)) ? KINDS[set.Kind as keyof typeof KINDS] : first);
+/** The same pin for another kind of value. */
+const as = (p: PinSpec, kind: ValueKind): PinSpec => { const { also: _, min: _a, max: _b, unit: _c, ...rest } = p; return { ...rest, kind, value: EMPTY[kind] ?? null }; };
+export const swap = (l: PinSpec[], names: string[], kind: ValueKind, more: More = {}): PinSpec[] => l.map(p => (names.includes(p.name) ? { ...as(p, kind), ...more } : p));
+
+export const CHANNEL_NODE = 'artlux/channel@1', IO_BOX = 'artlux/io-box@1', SWITCH = 'artlux/choose@1', ROUTE = 'artlux/switch@1';
+const GIVES = ['Number', 'Text', 'Switch', 'Colour', 'Point'], WHAT = 'What kind of value it is.';
+const input = (i: number): PinSpec => pin(`Input ${i}`, 'picture', i === 1 ? 'It is given on when Which is 0.' : `It is given on when Which is ${i - 1}.`, i > 4 ? seldom : {});
+
+const row = (name: string, category: string, tags: string, about: string, ins: PinSpec[], out: PinSpec[], set?: PinSpec[]): LibraryPins => ({ name, category, tags: tags.split(', '), about, in: ins, out, ...(set && { set }) });
+const io = (kind: string, name: string, k: ValueKind, about: string, more: More = {}) => [kind, pin(name, k, about, more)] as const;
+/** What the hand writes, by kind. */
+const WRITTEN = Object.fromEntries([
+  io('Number', 'Value', 'number', 'The number. Pull it with the mouse, or write it.'), io('Text', 'Text', 'text', 'The words.', { lines: true }), io('Switch', 'On', 'switch', 'On or off.'),
+  io('Colour', 'Colour', 'colour', 'The colour.', { value: { r: 1, g: 1, b: 1 } }), io('Point', 'Point', 'point', 'The place.'), io('List', 'List', 'text', 'Numbers with a comma between them, such as 1, 2, 3. Words go too.', { value: '1, 2, 3' }),
+]) as Record<string, PinSpec>;
+/** The setting that holds the value of an IOBox. */
+export const writtenIn = (set: Record<string, Value>): PinSpec => { const p = WRITTEN[String(set.Kind)] ?? WRITTEN.Number!, lo = set.Min, hi = set.Max; return p.kind === 'number' && typeof lo === 'number' && typeof hi === 'number' && hi > lo ? { ...p, min: lo, max: hi } : p; };
+
+export const SMALL: Record<string, LibraryPins> = {
+  // Logic: decide
+  [SWITCH]: row('Switch', 'Logic', 'select, choose, multiplexer, one of several, pick picture, alternative, choice, input selector', 'Chooses one of several inputs and gives it on: which film, which picture, which colour. Which says the number of it, and 0 is the first. Kind says what they are.',
+    [n('Which', 0, 'The number of the input: 0 is the first. After the last one it begins again.'), ...[1, 2, 3, 4, 5, 6, 7, 8].map(input)], [pin('Output', 'picture', 'What arrives on the chosen input.')],
+    [choice('Kind', ['Picture', 'Film', 'Number', 'Text', 'Switch', 'Colour', 'Point', 'List', 'Transform', 'Layer', 'Entity'], 'What it chooses from. Film is the file, for a Timeline.')]),
+  'artlux/equal@1': row('=', 'Math', '=, equals, equal, same, is, ==, same as, identical, isequal, compare text', 'Are two values the same? It compares two numbers or two texts. For "not the same", put a NOT behind it. For greater or less, take Threshold.',
+    [n('A', 0, 'The first value.', { also: ['text', 'list'] }), n('B', 0, 'The second value. In a text, large and small letters count.', { also: ['text', 'list'] }), n('Margin', 0, 'How far apart two numbers may be and still count as the same.', { ...pos, ...seldom })],
+    [pin('Result', 'switch', 'On while they are the same.', many)], [choice('Kind', ['Number', 'Text'], 'What you write into A and B. A wire may bring both.')]),
+  'artlux/and@1': row('AND', 'Logic', 'both, all of them, every, together, gate, &&, logic, boolean', 'On when everything that arrives is on. Wire as many as you like into Input: both pucks are there, and it is evening.',
+    [pin('Input', 'switch', 'Several wires, or a list. A number counts as on from 0.5.', { many: true })], [pin('Output', 'switch', 'On when all are on. With nothing wired it is off.')]),
+  'artlux/or@1': row('OR', 'Logic', 'any, one of them, at least one, either, ||, logic, boolean', 'On when at least one thing that arrives is on. Wire as many as you like into Input.',
+    [pin('Input', 'switch', 'Several wires, or a list. A number counts as on from 0.5.', { many: true })], [pin('Output', 'switch', 'On when one or more are on. With nothing wired it is off.')]),
+  'artlux/not@1': row('NOT', 'Logic', 'invert switch, opposite, other way round, negate switch, flip, !, logic, boolean, unless', 'Turns on into off, and off into on.',
+    [pin('Input', 'switch', 'On or off. A number counts as on from 0.5.', many)], [pin('Output', 'switch', 'The opposite.', many)]),
+  'artlux/changed@1': row('Changed', 'Logic', 'change, detect change, onchange, difference, when it changes, new value, togedge, edge', 'Fires when a value is another one than before: another text, another colour, another item of a menu. The first value is no change.',
+    [pin('Input', 'list', 'The value to watch, of any kind. A whole list counts as one value.', { also: ['number', 'text', 'switch', 'colour', 'point'] }), n('Margin', 0, 'How much a number must change before it counts. It looks back to the last time that it fired.', { ...pos, ...seldom })],
+    [hears('Changed', 'Fires when the value has changed.')]),
+  // Logic: keep and count
+  'artlux/sample-hold@1': row('S+H', 'Logic', 'sample and hold, sample, hold, keep, keep value, freeze, remember value, store, latch', 'Keeps the value of one moment. When Sample fires, it takes what arrives on Input, and holds it until the next time.',
+    [n('Input', 0, 'The value to keep.'), hears('Sample', 'Takes the value of now.')], [n('Output', 0, 'The value that was kept. Before the first event it is the value of the beginning.')], [choice('Kind', ['Number', 'Text', 'Switch', 'Colour', 'Point', 'List'], WHAT)]),
+  'artlux/counter@1': row('Counter', 'Logic', 'count, count up, count down, plus one, score, points, number of, how often, next, togglelogic, flipflop, trigger, incrementor', 'Counts events: each tap adds one. With Max 1 and Mode Wrap it goes on and off in turn. It forgets when its block ends. A score that must stay belongs in a channel.',
+    [hears('Up', 'Counts one step up.'), hears('Down', 'Counts one step down.'), hears('Reset', 'Goes back to Min.'), n('Min', 0, 'The lowest number, and the one where it begins.'), n('Max', 10, 'The highest number.'), n('Step', 1, 'How much is added each time.', { ...pos, ...seldom })],
+    [n('Value', 0, 'The number now.'), pin('At Max', 'switch', 'On while the number is the highest one.'), hears('Changed', 'Fires when the number has changed.')],
+    [choice('Mode', ['Clamp', 'Wrap', 'Mirror', 'Endless'], 'After Max: Clamp stays there, Wrap begins again at Min, Mirror goes back, Endless goes on.')]),
+  'artlux/mono-flop@1': row('MonoFlop', 'Logic', 'delay, wait, pulse, hold for a time, on for a time, timer, later, after seconds, triggerdelay, flash, off after, countdown', 'On for some seconds after an event, then off again. Its Ended is also the event that comes later: a delay.',
+    [hears('Start', 'Switches it on.'), n('Seconds', 1, 'How long it stays on.', { ...pos, unit: 's' }), hears('Reset', 'Switches it off at once. Ended does not fire then.', seldom)],
+    [pin('On', 'switch', 'On until the time is over.'), n('Time Left', 0, 'How long it still stays on.', { unit: 's' }), hears('Ended', 'Fires when the time is over.')],
+    [choice('Again', ['Begin again', 'Ignore'], 'What a Start does while it is on. Begin again: the whole time from now. Ignore: nothing.', seldom)]),
+  // Values
+  'artlux/lerp@1': row('Lerp', 'Math', 'mix, blend, interpolate, between, in between, crossfade values, fade, dim, linear interpolation, mix colours, colour mix', 'Mixes two values: at Amount 0 you get A, at 1 you get B, and between them a mix. For numbers, colours and places.',
+    [n('A', 0, 'The value at Amount 0.', many), n('B', 1, 'The value at Amount 1.', many), n('Amount', 0.5, 'How much of B is in it, from 0 to 1.', many)], [n('Result', 0.5, 'The mix.', many)], [choice('Kind', ['Number', 'Colour', 'Point'], 'What is mixed.')]),
+  'artlux/round@1': row('Round', 'Math', 'snap, floor, ceil, ceiling, quantize, whole number, integer, nearest number, steps, grid, notches, int', 'Goes to the nearest step. With Step 1 it makes whole numbers, with Step 30 a puck that turns snaps to 12 places.',
+    [n('Input', 0, 'The number to round.', many), n('Step', 1, 'How far it is from one step to the next. 0 changes nothing.', { ...pos, ...many })], [n('Output', 0, 'The rounded number.', many)], [choice('Mode', ['Nearest', 'Down', 'Up'], 'To which step it goes. Down makes -1 of -0.5.')]),
+  'artlux/random@1': row('Random', 'Math', 'chance, dice, roll, roll dice, surprise, lottery, any number, unpredictable, randomnumber, triggerrandomnumber', 'A new number by chance each time Roll fires. Between two rolls it stays. Each time the piece starts, the numbers are others.',
+    [hears('Roll', 'Takes a new number. Until the first time there is one already.'), n('From', 0, 'The lowest number that can come.'), n('To', 1, 'The highest number that can come.'), n('Count', 1, 'How many numbers. Above 1 they come as a list.', { ...pos, ...seldom })],
+    [n('Value', 0, 'The number, or a list when Count is above 1.', many), hears('Rolled', 'Fires when there is a new number.')],
+    [pin('Whole', 'switch', 'On: only whole numbers, and From and To can both come. 1 to 6 is a dice.'), pin('Allow Duplicates', 'switch', 'Off: with Whole, the same number never comes twice in a row.', { value: true, ...seldom })]),
+  // Lists
+  'artlux/random-item@1': row('RandomItem', 'List', 'random item, pick random, raffle, draw one, chance, dice, choose by chance, random question, one of many, not twice, shuffle bag', 'Takes one thing out of a list by chance, another one each time Roll fires. Wire Index to a Switch to choose a film. It forgets what has been when its block ends.',
+    [pin('List', 'list', 'The things to choose from.'), hears('Roll', 'Takes another one. Until the first time there is one already.'), hears('Reset', 'Forgets which ones have been. The one of now stays, and counts as the first.', seldom)],
+    [n('Value', 0, 'The thing that was taken.'), n('Index', -1, 'Its number in the list: 0 is the first. -1: the list is empty.'), n('Left', 0, 'With Each once: how many have not come yet.', seldom), hears('All Seen', 'With Each once: fires when the last one of a round has come.')],
+    [choice('Kind', GIVES, 'What is in the list.'), choice('Order', ['Never twice in a row', 'Each once', 'Free'], 'Each once: all of them come before one comes again. Free: anything, also the same again.')]),
+  'artlux/randomizer@1': row('Randomizer', 'List', 'randomize, shuffle, scramble, mix list, random order, mixed, cards, memory game, array shuffle', 'Puts a list in another order by chance. The same things, mixed like cards. The order changes only when Shuffle fires, or when the list gets longer or shorter.',
+    [pin('List', 'list', 'The list to mix.'), hears('Shuffle', 'Mixes it again.'), n('Seed', 0, 'With Fixed on: another number gives another order.', seldom)],
+    [pin('List', 'list', 'The mixed list.'), pin('Index', 'list', 'Where each one was before. With GetSlice it puts a second list in the same order.')],
+    [pin('Fixed', 'switch', 'Off: another order at each start. On: always the same one, from Seed.')]),
+  // Time
+  'artlux/wanderer@1': row('Wanderer', 'Animation', 'wander, random walk, randomwalk, noise, simplexnoise, perlin, drift, float, fireflies, flicker, candle, breathe, soft chance, moves about', 'A value that goes about softly by chance and never repeats: a light that breathes, a firefly. It never leaves Width. For many, set Count.',
+    [n('Speed', 0.3, 'How fast it moves. 0 holds it.', { ...pos, unit: 'per second' }), n('Centre', 0, 'The middle of where it goes.'), n('Width', 100, 'How far it goes in all, from the lowest place to the highest.'), n('Count', 1, 'How many. Above 1 they come as a list, and each goes its own way.', { ...pos, ...seldom }), hears('Reset', 'Another way from now on.', seldom), n('Seed', 0, 'With Fixed on: another number gives another way.', seldom)],
+    [n('Value', 0, 'The value now, or a list when Count is above 1.', many), pin('Points', 'list', 'The same for places: X and Y each go their own way. Wire it to At of a shape.')],
+    [pin('Fixed', 'switch', 'Off: another way at each start. On: always the same one, from Seed.')]),
+  // Places
+  'artlux/distance@1': row('Distance', '2D', 'how far, length between, angle, angle between, direction, near, close, proximity, towards, vector length', 'How far apart two places are, and in which direction the second one lies. The closer the two pucks, the brighter the light.',
+    [pin('From', 'point', 'The first place.', many), pin('To', 'point', 'The second place.', many)],
+    [n('Distance', 0, 'How far it is, in the same measure as the places: mm on the table.', many), n('Angle', 0, 'Where To lies, seen from From. 0 is up, 90 is to the right.', { unit: 'degrees', ...many })]),
+  // Words
+  'artlux/format-text@1': row('FormatText', 'Math', 'concat, join text, text join, string, stringbuilder, template, sentence, put together, words and numbers, replace, compose text, stringconcat', 'Puts words and numbers into one text, such as "3 of 7 found". Write {A} and {B} in Text where the values shall stand.',
+    [pin('Text', 'text', 'The sentence. {A} becomes what arrives on A, and so on.', { value: '{A} {B}', ...many }), ...['A', 'B', 'C', 'D'].map((x, i) => pin(x, 'text', `What stands in the place of {${x}}. A number is written with 3 digits after the point at most.`, { also: ['number', 'list'], ...(i > 1 && seldom) }))],
+    [pin('Result', 'text', 'The finished text.', many)]),
+  // Controls
+  'artlux/hit-zone@1': row('HitZone', 'Controls', 'zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop', 'Tells when a puck or a finger is inside a place on the table. Many places at once: a list on Zone At, and Zone says which one it is.',
+    [pin('Points', 'point', 'Who is looked for: At of a Puck, or Points of Touches.', { unit: 'mm', ...many }), pin('Here', 'switch', 'Off: it does not count. Wire Here of the Puck, or a puck that was taken away still counts.', { value: true, ...many }), pin('Zone At', 'point', 'The middle of the zone. A list makes many zones.', { unit: 'mm', ...many }),
+      n('Width', 200, 'How wide the zone is. For a circle, all across.', { ...pos, unit: 'mm', ...many }), n('Margin', 10, 'How far out it must go before it counts as gone. It stops flicker at the edge.', { ...pos, unit: 'mm', ...seldom })],
+    [pin('Inside', 'switch', 'On while something is in the zone. A list with many zones.', many), n('Zone', -1, 'The number of the first zone with something in it: 0 is the first. -1: none.'), n('Count', 0, 'How many are in the zone. A list with many zones.', many), hears('Goes In', 'Fires when something comes into an empty zone.'), hears('Goes Out', 'Fires when a zone gets empty.')],
+    [choice('Shape', ['Circle', 'Rectangle'], 'The form of the zone.')]),
+  // To look at, and to try
+  [IO_BOX]: row('IOBox', 'Help', 'value, number box, slider, print, console, debug, watch, inspect, show value, text box, constant, parameter, input box, log', 'A value on the canvas. Write it or pull it, and it goes on by its wire. With a wire on Input it shows what arrives: so you see what a node gives.',
+    [n('Input', 0, 'What to look at. Nothing wired: the value that you write counts.')], [n('Output', 0, 'The same value.')],
+    [choice('Kind', ['Number', 'Text', 'Switch', 'Colour', 'Point', 'List'], WHAT), ...Object.values(WRITTEN), n('Min', 0, 'The lowest number that the hand can choose. Min and Max the same: no limit.'), n('Max', 0, 'The highest number that the hand can choose. A wire may bring more.')]),
+  [CHANNEL_NODE]: row('Channel', 'System', 'write channel, set channel, store value, shared value, send, receive, publicchannel, global, variable, memory, remember, s and r, setvariable', 'A channel on the canvas. It gives its value, and it can also write a computed value into it: then everything that follows the channel hears of it, the Automata too.',
+    [n('Value', 0, 'What is written into the channel. Without a wire here, the node only reads.', { value: null }), hears('Write', 'Writes the value now. With a wire here it is only written at that moment. Without: whenever it changes.', seldom)],
+    [n('Value', 0, 'What the channel holds.'), hears('Changed', 'Fires when the channel gets another value, whoever wrote it.')],
+    [pin('Channel', 'text', 'Which channel. New ones are made on the page Channels.')]),
+};
+const same = (use: string, names: string[], first: ValueKind) => (set: Record<string, Value>): Pins => { const d = SMALL[use]!, kind = kindOf(set, first); return kind === first ? d : { ...d, in: swap(d.in, names, kind), out: swap(d.out, names, kind) }; };
+const HEIGHT = n('Height', 200, 'How high the zone is.', { ...pos, unit: 'mm', ...many });
+/** The pins that a setting changes. */
+export const SMALL_PINS: Record<string, (set: Record<string, Value>) => Pins> = {
+  [SWITCH]: same(SWITCH, [1, 2, 3, 4, 5, 6, 7, 8].map(i => `Input ${i}`).concat('Output'), 'picture'),
+  'artlux/sample-hold@1': same('artlux/sample-hold@1', ['Input', 'Output'], 'number'),
+  'artlux/random-item@1': same('artlux/random-item@1', ['Value'], 'number'),
+  'artlux/equal@1': set => { const d = SMALL['artlux/equal@1']!; return set.Kind === 'Text' ? { ...d, in: swap(d.in, ['A', 'B'], 'text', { also: ['number', 'list'] }) } : d; },
+  'artlux/lerp@1': set => {
+    const d = SMALL['artlux/lerp@1']!, kind = kindOf(set, 'number'); if (kind === 'number') return d;
+    return { ...d, in: swap(d.in, ['A', 'B'], kind, many).map(p => (p.name === 'B' && kind === 'colour' ? { ...p, value: { r: 1, g: 1, b: 1 } } : p)), out: swap(d.out, ['Result'], kind, many) };
+  },
+  'artlux/hit-zone@1': set => { const d = SMALL['artlux/hit-zone@1']!; return set.Shape === 'Rectangle' ? { ...d, in: d.in.flatMap(p => (p.name === 'Width' ? [p, HEIGHT] : [p])) } : d; },
+  [IO_BOX]: set => { const d = SMALL[IO_BOX]!, kind = kindOf(set, 'number'), mine = writtenIn(set); return { ...d, in: swap(d.in, ['Input'], kind), out: swap(d.out, ['Output'], kind), set: [d.set![0]!, mine, ...(kind === 'number' ? d.set!.slice(-2) : [])] }; },
+};
+/** The node Channel: its pins are of the kind that the channel holds, and only the project knows that. */
+export function channelPins(channels: Record<string, Channel>, set: Record<string, Value> | undefined): Pins {
+  const d = SMALL[CHANNEL_NODE]!, id = set?.Channel, c = typeof id === 'string' && Object.hasOwn(channels, id) ? channels[id] : undefined;
+  if (!c || c.kind === 'number') return d;
+  // A word of a short list is a text on a wire.
+  const kind = c.kind === 'choice' ? 'text' : c.kind;
+  // Null: nothing arrives, or what arrives cannot be used. Then nothing is written.
+  return { ...d, in: swap(d.in, ['Value'], kind, { value: null }), out: swap(d.out, ['Value'], kind) };
+}

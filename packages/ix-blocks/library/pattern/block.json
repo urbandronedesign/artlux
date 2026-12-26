@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "pattern",
+  "name": "Living pattern",
+  "by": "ArtLux",
+  "main": {
+    "id": "pattern",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A picture that moves by itself and never repeats soon: clouds, cells, water, colours or stripes.",
+    "shelf": "Mood",
+    "tags": ["shader", "background", "ambient", "screensaver", "calm", "kaleidoscope", "texture"]
+  },
+  "version": 1
+}

@@ -1,7 +1,7 @@
 // How a block is written down: what stands in its graph, column by column, and the wires. The places come from here, so all of them look alike:
 // left to right, no wire behind a node. (The help of ix-help is drawn by the same rule.)
 import { FORMAT, libraryPins, partPins, writeTracks } from '@artlux/ix-contracts';
-import type { Arrow, BlockCard, Colour, Graph, GraphNode, Id, Machine, Part, Pin, Pins, Sheet, Track, Value } from '@artlux/ix-contracts';
+import type { Arrow, BlockCard, Channel, Colour, Graph, GraphNode, Id, Machine, Part, Pin, Pins, Sheet, Track, Value } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -44,7 +44,7 @@ function size(node: Bare, wired: ReadonlySet<string>, used: ReadonlySet<string>,
   const row = (i: number) => HEAD + ROW * (Math.max(0, i) + 0.5);
   if (node.machine) { const s = Object.values(node.machine.states), y = s.map(x => x.at[1]); return { w: Math.max(320, Math.max(...s.map(x => x.at[0] + Math.max(96, x.name.length * 8.2 + 88))) + 120), h: Math.max(...y) - Math.min(...y) + 200, pin: () => row(0) }; }
   const part = partOf(node.use), pins: Pins = node.use === 'in' ? { in: [], out: edge.in } : node.use === 'out' ? { in: edge.out, out: [] } : part ? { in: partPins(node.use, 'in', part.inputs), out: partPins(node.use, 'out', part.outputs) } : libraryPins(node.use, node.set ?? {}) ?? { in: [], out: [] };
-  const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Tracks').length;
+  const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Tracks' && /* Seldom used and never changed: no row, but for what stands on a page. */ !(s.optional && ['choice', 'switch'].includes(s.kind) && node.set?.[s.name] === undefined && !pins.set!.some(x => x.name === 'On Page'))).length;
   return { w: NODE, h: HEAD + (OPEN.has(node.use) ? PICTURE : 0) + ROW * (ins.length + outs.length + set + (part || node.use === 'in' || node.use === 'out' ? 1 : 0)), pin: (side, name) => row(side === 'in' ? ins.indexOf(name) : ins.length + set + outs.indexOf(name)) };
 }
 export interface Drawing { /** From left to right; in each column from top to bottom. */ columns: Record<Id, Bare>[]; wires: string; notes?: string[] }
@@ -119,10 +119,10 @@ export const uses = (p: Part, values: Record<string, Value> = {}, name?: string)
 
 /** What is not version 1 any more. */
 const VERSIONS: Record<Id, number> = { attract: 2, film: 2, slides: 2, object: 2, quiz: 2, 'text-that-fades': 2 };
-/** A block of the library, with all the patches it stands on. */
+/** A block of the library, with all the patches it stands on. `channels`: by the ids that its patches name. Each copy in a project gets its own. */
 export interface Built { card: BlockCard; blocks: Record<Id, Part>; pucks: Record<Id, Part> }
-export function block(main: Part, sheet: Sheet, example: Record<string, Value> = {}, as: 'block' | 'puck' = 'block'): Built {
-  const found: Built = { card: { format: FORMAT, id: main.id, name: main.name, version: VERSIONS[main.id] ?? 1, sheet, by: 'ArtLux', main: { as, id: main.id }, ...(Object.keys(example).length && { example }) }, blocks: {}, pucks: {} };
+export function block(main: Part, sheet: Sheet, example: Record<string, Value> = {}, as: 'block' | 'puck' = 'block', channels?: Record<Id, Channel>): Built {
+  const found: Built = { card: { format: FORMAT, id: main.id, name: main.name, version: VERSIONS[main.id] ?? 1, sheet, by: 'ArtLux', main: { as, id: main.id }, ...(channels && { channels }), ...(Object.keys(example).length && { example }) }, blocks: {}, pucks: {} };
   const take = (use: string) => {
     const p = partOf(use), into = use.startsWith('puck:') ? found.pucks : found.blocks;
     if (!p) throw new Error(`${main.id}: there is no ${use}`);

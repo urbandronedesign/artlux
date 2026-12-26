@@ -24,9 +24,11 @@ function Large({ item, side }: { item: ContentItem; side: ContentSide }) {
   const own = url !== null && !bad && !hap && drawn(item.kind), small = usePicture(own ? null : item, place);
   useEffect(() => { setBad(false); setPlace(null); }, [item.file, item.size, item.modified]);
   if (own && item.kind === 'film') return <video key={`${item.file} ${item.modified}`} className="f-large" src={url} controls loop playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" onError={() => setBad(true)} />;
+  if (item.kind === 'sound' && url !== null) return <><span className="f-large"><Sign of="sound" /></span><audio key={`${item.file} ${item.modified}`} className="f-play" src={url} controls preload="none" controlsList="nodownload noremoteplayback" /></>;
   if (own) return <img className="f-large f-checks" src={url} alt="" onError={() => setBad(true)} />;
   return <><span className="f-large">{small ? <img src={small} alt="" /> : <Sign of={item.kind} />}</span>
-    {item.kind === 'film' && !!item.ms && small && <label className="f-wind"><input type="range" min={0} max={0.999} step={0.001} value={place ?? 0} aria-label="Look through the film" onChange={e => setPlace(Number(e.target.value))} /><span>{clock((place ?? 0) * item.ms)}</span></label>}</>;
+    {item.kind === 'film' && !!item.ms && small && <label className="f-wind"><input type="range" min={0} max={0.999} step={0.001} value={place ?? 0} aria-label="Look through the film" onChange={e => setPlace(Number(e.target.value))} /><span>{clock((place ?? 0) * item.ms)}</span></label>}
+    {/* The browser cannot show it, and still lets one listen. Only when one asks: it reads the whole film for that. */ item.kind === 'film' && item.sound && !item.sound.wrong && side.listen && <audio key={`${item.file} ${item.modified}`} className="f-play" src={side.listen(item.file) ?? undefined} controls preload="none" aria-label="Listen to the film" controlsList="nodownload noremoteplayback" />}</>;
 }
 export function Details({ side, project, chosen, usesOf, acts, onGo }: { side: ContentSide; project: Project; chosen: readonly Entry[]; usesOf: (file: string) => readonly Use[]; acts: readonly Act[]; onGo: (graph: GraphPath, node: Id) => void }) {
   const one = chosen.length === 1 ? chosen[0]! : null, file = one?.is === 'file' ? one.item.file : one?.is === 'gone' ? one.file : null, uses = file ? usesOf(file) : [], [all, setAll] = useState(false);
@@ -36,7 +38,7 @@ export function Details({ side, project, chosen, usesOf, acts, onGo }: { side: C
   return <aside className="f-details" aria-label="Details">
     {one?.is === 'file' ? <Large item={one.item} side={side} /> : sign && <span className="f-large"><Sign of={sign} /></span>}
     <h3>{!one ? `${chosen.length} chosen` : one.is === 'live' ? one.live.source : base(one.is === 'folder' ? one.folder : file!)}</h3>
-    {one?.is === 'file' && <><p className="f-facts">{about(one.item).map(t => <span key={t}>{t}</span>)}</p>{dir(one.item.file) !== 'assets' && <p className="f-mute">in {dir(one.item.file).slice('assets/'.length)}</p>}{one.item.wrong && <p className="f-warn">{one.item.wrong}</p>}</>}
+    {one?.is === 'file' && <><p className="f-facts">{about(one.item).map(t => <span key={t}>{t}</span>)}</p>{dir(one.item.file) !== 'assets' && <p className="f-mute">in {dir(one.item.file).slice('assets/'.length)}</p>}{one.item.wrong && <p className="f-warn">{one.item.wrong}</p>}{one.item.sound?.wrong && <p className="f-warn">{one.item.sound.wrong}</p>}</>}
     {one?.is === 'gone' && <p className="f-warn">This file is not in the project any more. What uses it shows nothing.</p>}
     {one?.is === 'folder' && <p className="f-mute">{one.count} {one.count === 1 ? 'file' : 'files'}</p>}
     {one?.is === 'live' && <p className="f-mute">Live now, over {one.live.from === 'ndi' ? 'the network (NDI)' : 'this PC (Spout)'}</p>}

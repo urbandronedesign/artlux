@@ -147,6 +147,27 @@ const DO = {
     ['Click Points. Set Size to 60, and set Shape to Square.', async s => { await s.click('Points'); assert.match(await s.set('Size', 60), /^60/); await s.choose('Shape', 'Square'); }],
     ['Pull a wire from Output of High to Size of Points. The dots that are low are large now.', async s => { const n = await wires(s); await s.drag(await s.pin('High', 'Output', 'out'), await s.pin('Points', 'Size', 'in')); await s.until('the wire', async () => await wires(s) === n + 1); assert.equal(await s.count(H('.insp .problem')), 0); }],
   ],
+  points: [
+    ['Click Scatter and set Count to 400. More trees come, and the old ones stay where they are.', async s => { await s.click('Scatter'); assert.match(await s.set('Count', 400), /^400/); }],
+    ['Set Distance to 60. Now nothing stands too near to another thing.', async s => { assert.match(await s.set('Distance', 60), /^60/); }],
+    ['Click CopyToPoints and set Random Size to 0.6. There are small ones and large ones.', async s => { await s.click('CopyToPoints'); assert.match(await s.set('Random Size', 0.6), /^0\.6/); }],
+    ['Click Scatter and set Slope to 60. Only the top of the planet has trees.', async s => { await s.click('Scatter'); assert.match(await s.set('Slope', 60), /^60/); }],
+    ['Click the Planet and set Radius to 350. Its points go with it.', async s => { await s.click('Planet'); assert.match(await s.set('Radius', 350), /^350/); assert.equal(await s.count(H('.insp .problem')), 0); }],
+  ],
+  swarm: [
+    ['Click MovePoints and set Amount to 250. They fly farther away from their places.', async s => { await s.click('MovePoints'); assert.match(await s.set('Amount', 250), /^250/); }],
+    ['Set Scale to 1500. Now those beside each other fly together, like birds.', async s => { assert.match(await s.set('Scale', 1500), /^1\D?500/); }],
+    ['Set Speed to 3. They are quicker, and none of them jumps.', async s => { assert.match(await s.set('Speed', 3), /^3/); }],
+    ['Set Move to Swirl. Each one goes around its own place.', async s => { await s.choose('Move', 'Swirl'); }],
+    ['Click Scatter and set Count to 20000. It still runs well, because the graphics card moves them.', async s => { await s.click('Scatter'); assert.match(await s.set('Count', 20000), /^20\D?000/); assert.equal(await s.count(H('.insp .problem')), 0); }],
+  ],
+  meadow: [
+    ['Click MovePoints and set Return to 4. The way of your finger stays longer.', async s => { await s.click('MovePoints'); assert.match(await s.set('Return', 4), /^4/); }],
+    ['Set Reach to 250. The finger makes more room.', async s => { assert.match(await s.set('Reach', 250), /^250/); }],
+    ['Choose Push Away in Move, and set Amount to 100. Now the blades go to the side.', async s => { await s.choose('Move', 'Push Away'); assert.match(await s.set('Amount', 100), /^100/); }],
+    ['Set Strength to -1. The blades come to the finger, as to a magnet.', async s => { assert.match(await s.set('Strength', -1), /^[-−]1/); }],
+    ['Pull a wire from Angle of the Puck to Reach of Puck Push. Turn the puck: the ring grows.', async s => { const n = await wires(s); const at = H(`.n[data-n="${await s.id('Puck Push')}"]`); await s.drag(await s.pin('Puck', 'Angle', 'out'), `${at} > .h`, async () => { await s.rest(); await s.move(`${at} [data-side="in"][data-pin="Reach"] .s`); }); await s.until('the wire', async () => await wires(s) === n + 1); assert.equal(await s.count(H('.insp .problem')), 0); }],
+  ],
   sheet: [
     ['Click the Text and write another word.', async s => { await s.click('Text'); await s.type(H('.insp [aria-label="Text"]'), 'MOON'); await s.click('Text'); await s.until('MOON', async () => /MOON/.test(await s.shows('Text', 'Text'))); }],
     ['Click GradientPaint and choose another To. The lower side of the sun has this colour.', async s => { await s.click('GradientPaint'); await s.colour('To', '#00ff00'); await s.until('green', async () => near(await s.shows('GradientPaint', 'To'), '#00ff00')); }],
@@ -199,6 +220,9 @@ async function knob(s, to) {
   await m.up(); await s.wait(120);
 }
 
+/** The table, and a finger that taps it where no puck lies. */
+const glass = s => s.page.evaluate(() => { const r = document.querySelector('.helpbox .glass').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+const tap = async s => { const [x, y, w, h] = await glass(s); await s.page.mouse.click(x + w * 0.2, y + h * 0.25, { delay: 60 }); await s.wait(250); };
 /** `tryThis` of a help, where it asks for more than to look or to use the puck. */
 const TRY = {
   'own:drawing': async s => { await s.click('Flower'); await s.choose('Shape', 'Line'); await s.until('Line', async () => /Line/.test(await s.shows('Flower', 'Shape') ?? '')); await s.enter('Flower'); await write(s, 'LEAVES = 14', 'LEAVES = 5'); await used(s); },
@@ -206,6 +230,35 @@ const TRY = {
   'own:many': async s => { await s.click('Shifts'); assert.match(await s.set('Width', -4), /4/); },
   'own:block': async s => { await s.enter('Gold'); await s.click('Star'); assert.match(await s.set('Inside', 0.9), /^0\.9/); await back(s); },
   block: async s => { await s.enter('Slow'); await s.click('ValueToColour'); await s.colour('Colour 1', '#00ff00'); await back(s); for (const n of ['Left', 'Right']) await s.until(`green on ${n}`, async () => far(await s.shows(n, 'Colour') ?? '#000000', '#00ff00') < 60, 8000); },
+  // ── how to make what no node does alone ──
+  'how:chart': async s => { await s.click('Data'); await s.type(H('.insp [aria-label="List"]'), '9, 1, 9, 1'); await s.click('Data'); await s.until('four bars', async () => /4 items|9, 1, 9/.test(await s.shows('Data', 'Output'))); },
+  'how:snow': async s => { await s.click('Across'); assert.match(await s.set('Count', 400), /^400/); },
+  'how:slides': async s => { await s.enter('Timeline'); const c = await clipAt(s, 'arrow'); await s.drag([c.x + c.w / 2, c.y], [c.x + c.w, c.y]); await s.until('the arrow later', async () => (await clipAt(s, 'arrow')).x > c.x + 10); },
+  'how:score': async s => { const said = () => s.shows('FormatText', 'Result'), sky = () => s.shows('Renderer', 'Background'), was = await sky(); for (let i = 1; i <= 5; i++) { await tap(s); await s.until(`${i} of 5`, async () => await said() === `${i} of 5`, 1500); } await s.until('warm', async () => await sky() !== was, 1500); await s.until('from the start', async () => await said() === '0 of 5' && await sky() === was, 6500); },
+  'how:chance': async s => { const seen = new Set(); for (let i = 0; i < 12; i++) { await tap(s); await s.wait(350); seen.add(await s.shows('Fill', 'Colour')); } assert.equal(seen.size, 2, [...seen].join()); },
+  'how:colour': async s => { const now = () => s.shows('FromHSL', 'Colour'), seen = new Set([await now()]), c = await s.page.evaluate(() => { const r = document.querySelector('.helpbox .ixp .puck.last').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), k = await knobAt(s), R = Math.hypot(k[0] - c[0], k[1] - c[1]), w = Math.atan2(k[1] - c[1], k[0] - c[0]), m = s.page.mouse; await m.move(...k); await m.down(); for (let i = 1; i < 40; i++) { await m.move(c[0] + R * Math.cos(w - i * 0.05), c[1] + R * Math.sin(w - i * 0.05)); await s.wait(25); seen.add(await now()); } await m.up(); assert.ok(seen.size > 10, [...seen].join()); await s.until('the lamps too', async () => near(await s.shows('Lamps', 'Colour'), await now())); },
+  'how:land': async s => { await s.click('Land'); assert.match(await s.set('Height', 600), /^600/); },
+  'artlux/scatter@1': async s => { await s.click('Scatter'); assert.match(await s.set('Count', 1000), /^1\D?000/); },
+  'artlux/move-points@1': async s => { await s.click('MovePoints'); assert.match(await s.set('Amount', 70), /^70/); },
+  // Nothing is drawn in the demo, so no hill is hit there: packages/ix-draw/test/crowd-real.cjs looks at that.
+  'artlux/touch-places@1': async s => { await s.click('TouchPlaces'); await s.a.click(H('.insp details > summary')); await s.toggle('Enabled'); await s.until('it is off', () => s.has(H('.insp [role=switch][aria-label="Enabled"][aria-checked="false"]'))); },
+  'artlux/copy-to-points@1': async s => { await s.click('CopyToPoints'); await s.toggle('Upright'); await s.until('it is on', () => s.has(H('.insp [role=switch][aria-label="Upright"][aria-checked="true"]'))); },
+  // ── the small nodes ──
+  'artlux/random@1': async s => { const seen = new Set(); for (let i = 0; i < 5; i++) { await tap(s); seen.add(await s.shows('FromHSL', 'Colour')); } assert.ok(seen.size >= 4, [...seen].join()); },
+  'artlux/random-item@1': async s => { const l = []; for (let i = 0; i < 9; i++) { await tap(s); l.push(await s.shows('RandomItem', 'Value')); } assert.equal(new Set(l.slice(4, 9)).size, 5, `all five before one comes again: ${l}`); },
+  'artlux/randomizer@1': async s => { const now = () => s.page.evaluate(() => document.querySelector('.helpbox .n[data-n="cards"] .r.o[data-pin="Index"]').textContent), node = await s.id('Randomizer'); assert.ok(node); await tap(s); assert.match(await now(), /5 items/); },
+  'artlux/and@1': async s => { for (let i = 0; i < 2; i++) await tap(s); assert.equal(await s.shows('AND', 'Output'), 'off'); await tap(s); await s.until('on', async () => await s.shows('AND', 'Output') === 'on'); },
+  'artlux/counter@1': async s => { for (let i = 0; i < 5; i++) await tap(s); assert.equal(await s.shows('Counter', 'Value'), '4'); await s.click('Counter'); await s.choose('Mode', 'Wrap'); await tap(s); await s.until('from the start', async () => await s.shows('Counter', 'Value') === '0'); },
+  'artlux/mono-flop@1': async s => { await tap(s); assert.equal(await s.shows('MonoFlop', 'On'), 'on'); await s.until('off', async () => await s.shows('MonoFlop', 'On') === 'off', 3000); await s.click('MonoFlop'); assert.match(await s.set('Seconds', 0.5), /^0\.5/); },
+  'artlux/sample-hold@1': async s => { const was = await s.shows('S+H', 'Output'); await s.wait(700); await tap(s); const is = await s.shows('S+H', 'Output'); assert.notEqual(is, was); await s.wait(500); assert.equal(await s.shows('S+H', 'Output'), is); },
+  'artlux/format-text@1': async s => { await tap(s); assert.equal(await s.shows('FormatText', 'Result'), '1 of 7 found'); await s.click('FormatText'); await s.type(H('.insp [aria-label="Text"]'), '{A} stones'); await s.until('other words', async () => await s.shows('FormatText', 'Result') === '1 stones'); },
+  'artlux/hit-zone@1': async s => { const [x, y, w, h] = await glass(s), m = s.page.mouse; await m.move(x + w * 400 / 1660, y + h / 2); await m.down(); await s.until('inside', async () => await s.shows('HitZone', 'Inside') === 'on'); await m.move(x + w * 0.75, y + h * 0.8, { steps: 6 }); await s.until('outside', async () => await s.shows('HitZone', 'Inside') === 'off'); await m.up(); },
+  'artlux/choose@1': async s => { const seen = await s.during('Wall', 'Picture', 9000), l = seen.filter((x, i) => x !== seen[i - 1]); assert.ok(l.length >= 3, `another film at each turn: ${l}`); },
+  'artlux/lerp@1': async s => { await s.click('Lerp'); await s.colour('B', '#00ff00'); await s.until('green', async () => far(await s.shows('Lerp', 'Result'), '#00ff00') < 60, 6000); },
+  'artlux/round@1': async s => { await s.click('Round'); await s.set('Step', 90); assert.ok((await s.during('Round', 'Output', 1500)).every(v => Number(v) % 90 === 0)); },
+  'artlux/wanderer@1': async s => { await s.click('Wanderer'); await s.set('Count', 60); await s.until('many', async () => /^60/.test(await s.shows('Wanderer', 'Points'))); },
+  'artlux/io-box@1': async s => { const f = H('.n[data-n="speed"] .io .num'), p = await s.at(f); await s.drag(p, [p[0] + 60, p[1]]); await s.until('faster', async () => Number(await s.shows('Speed', 'Output')) > 0.3); assert.match(await s.shows('Look', 'Input'), /^[01]/); },
+  'artlux/channel@1': async s => { await s.a.click(await s.wire('LFO', 'Channel')); await s.page.keyboard.press('Delete'); await s.wait(300); const v = await s.shows('Near', 'Colour'); assert.notEqual(v, '–'); await s.wait(500); assert.equal(await s.shows('Near', 'Colour'), v); assert.equal(await s.shows('Far', 'Colour'), v); },
   'artlux/threshold@1': async s => { await s.click('Threshold'); assert.match(await s.set('Limit', 0.8), /^0\.8/); },
   'artlux/timeline@1': async s => { await s.enter('Timeline'); const c = await clipAt(s, 'hills'); await s.drag([c.x + c.w / 2, c.y], [c.x + c.w / 2 - c.w, c.y]); await s.until('the image earlier', async () => (await clipAt(s, 'hills')).x < c.x - c.w / 2); await s.a.click(await ruler(s, 2)); await s.until('the image on the wall', async () => /hills/.test(await s.shows('Wall', 'Picture')), 600); },
   // Nobody sends in the demo: the film below is seen, and a name that is not there leaves it so.
@@ -240,7 +293,15 @@ const TRY = {
       await one(`${id}: the steps are those that are done here`, async () => assert.deepEqual(DO[id].map(x => x[0]), said));
       for (const [i, [text, f]] of DO[id].entries()) await one(`${id} ${i + 1}: ${text}`, () => f(s));
     }
-    for (const [use, f] of Object.entries(TRY)) { if (only.length && !only.includes(use)) continue; await one(`help of ${use}`, async () => { await show(use, `[data-help="${use}"]`); await f(s); }); }
+    for (const [use, f] of Object.entries(TRY)) { if (only.length && !only.includes(use)) continue; await one(`help of ${use}`, async () => { await show(use, `[data-help="${use}"]`); await f(s); if (shots) await a.shot(path.join(shots, `${use.replace(/\W+/g, '-')}.png`)); }); }
+    // Snow is no node, but whoever looks for it finds how it is made: in the node browser, and in Learn.
+    if (!only.length || only.includes('search')) await one('search', async () => {
+      await fresh(); await a.key('Tab'); if (!await a.has('.add')) { const [x, y] = await a.page.evaluate(() => { const c = document.querySelector('.cv'), r = c.getBoundingClientRect(); for (let y = r.bottom - 40; y > r.top; y -= 20) for (let x = r.left + 30; x < r.right; x += 20) if (document.elementFromPoint(x, y) === c) return [x, y]; return [r.x + 20, r.y + 20]; }); await a.page.mouse.click(x, y, { clickCount: 2 }); }
+      await s.until('the node browser', () => a.has('.add input')); await a.page.keyboard.type('snow'); await s.until('Snow', () => a.has('.add [data-how="how:snow"]')); if (shots) await a.shot(path.join(shots, 'search-snow.png'));
+      await a.click('.add [data-how="how:snow"]'); await s.until('its help', async () => /Help: Snow/.test(await a.text('.help-head b'))); assert.equal(await a.has('.add'), false); if (shots) { await a.wait(800); await a.shot(path.join(shots, 'help-snow.png')); }
+      await a.button('All help', '.helpbox'); await a.click('.help-head input'); await a.page.keyboard.type('chart'); await s.until('only what fits', async () => await a.count('[data-help]') < 5 && await a.has('[data-help="how:chart"]')); if (shots) await a.shot(path.join(shots, 'learn-chart.png'));
+      await a.key('Escape'); assert.ok(await a.count('[data-help]') > 100, 'all again'); await a.key('Escape'); assert.equal(await a.has('.helpbox'), false);
+    });
   } finally { await b.stop(); }
   console.log(`${done} done, ${bad.length} not`); process.exitCode = bad.length ? 1 : 0;
 })().catch(e => { console.error(e); process.exit(1); });

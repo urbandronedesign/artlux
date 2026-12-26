@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "pattern-clouds",
+  "name": "Clouds that move",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [952, 376]
+      },
+      "pick": {
+        "use": "block:if-chosen",
+        "at": [720, 304],
+        "in": {
+          "This": {
+            "value": 1
+          }
+        }
+      },
+      "scale": {
+        "name": "Scale",
+        "use": "artlux/multiply@1",
+        "at": [232, 0],
+        "in": {
+          "B": {
+            "value": 1.8
+          }
+        }
+      },
+      "shader": {
+        "use": "artlux/noise-fx@1",
+        "at": [480, 72],
+        "in": {
+          "Detail": {
+            "value": 4
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Chosen"], "to": ["pick", "Chosen"] },
+      { "from": ["in", "Colour"], "to": ["shader", "Colour B"] },
+      { "from": ["in", "Colour 2"], "to": ["shader", "Colour A"] },
+      { "from": ["in", "Fine"], "to": ["scale", "A"] },
+      { "from": ["in", "Time"], "to": ["shader", "Time"] },
+      { "from": ["pick", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["scale", "Result"], "to": ["shader", "Scale"] },
+      { "from": ["shader", "Picture"], "to": ["pick", "Picture"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Time", "kind": "number", "value": 0, "about": "The time that moves it.", "max": 100000, "min": -100000 },
+    { "name": "Fine", "kind": "number", "value": 1, "about": "How fine it is: 2 is twice as fine.", "max": 100, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The bright colour. The light on water is always white."
+    },
+    {
+      "name": "Colour 2",
+      "kind": "colour",
+      "value": {
+        "b": 0.30980392156862746,
+        "g": 0.19607843137254902,
+        "r": 0.0784313725490196
+      },
+      "about": "The deep colour."
+    },
+    { "name": "Chosen", "kind": "number", "value": 1, "about": "The number that is chosen.", "max": 20, "min": 1 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

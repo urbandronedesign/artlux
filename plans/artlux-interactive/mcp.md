@@ -88,6 +88,25 @@ What is above is the contract. A small model loses count of so many brackets, so
 
 - Without `graph` it is `root`. A recipe by its name gives all its nodes and wires, with free ids.
 - **What can only mean one thing is taken:** a name instead of an id, `"hour above 18"` as a condition. What could mean two things is refused, with both.
+- **More of that since 2026-12-26** (`mend.ts`, `settle.ts`; each with a test of a neighbour that is still refused, `test/settle.test.ts`). What was done instead is said in the answer:
+
+| Written | Taken as |
+|---|---|
+| a wire to a word, before the arrow that has this word in the same call | the arrow first |
+| remove or disconnect what is not there | nothing to do; a near name is still refused, and so is a call that does nothing else |
+| the same node, state, arrow or part once more, just like it is | nothing to do; with another content it is refused, with the edit that changes the old one |
+| a state or an arrow on the wrong level of an Automata | the one level that has it |
+| a wire end without its pin | the only pin that fits |
+| `{"node": …}` or `"assets/hills.jpg"` as the value of an input | a wire; for a file with the node that opens it |
+| one field of an output that is there | the others stay |
+| a new output without id, address or universe; a new LEDStrip or Screen without its output | what the app would give it, a free universe; the only output that has no node yet |
+| a new strip on the channels of another one | a free universe: it goes nowhere until the author sets its address |
+| `"Sea quiz"` as the name of a building block | the one block whose name is a word in it |
+| the same building block with the same content once more, without an id | nothing to do; with other content it is a second one |
+| edits that name what was only tried with `see` or `simulate` | with what was tried before them |
+
+- **A piece is built from nodes** (decided 2026-12-26). The finished blocks of the library come only when the person asks for one, or when it is in the piece already: `look` and the examples do not name them, and in `find` they stand behind the nodes that fit, unless the words are "building block …".
+- **A building block is filled in one edit:** `{"do": "addBlock", "name": …, "in": {its texts, values, films, pictures}}`. The answer says what is not filled yet. `find` tells their inputs with kind and value. All of it is read from `ix-blocks`: no name stands in the tools.
 
 ### When it goes wrong
 

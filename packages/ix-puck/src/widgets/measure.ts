@@ -11,11 +11,11 @@ import { at, clamp, farthest, near0, nearest, outside } from './round.ts';
 import type { Cell } from './round.ts';
 
 /** A value as the visitor reads it. */
-export function shownValue(v: number, t: Pick<Sized, 'min' | 'max' | 'unit'>): string {
+export function shownValue(v: number, t: Pick<Sized, 'min' | 'max' | 'unit' | 'digits'>): string {
   // Hours of a day are read as on a clock. In steps of five minutes: under a turning finger the last digit must not flicker.
-  if (t.unit === 'h' && t.min! >= 0 && t.max! <= 24 && t.max! - t.min! >= 6) { const m = Math.round(v * 12) * 5; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }
-  const range = t.max! - t.min!, s = v.toFixed(range >= 50 ? 0 : range >= 5 ? 1 : 2), whole = Number.isInteger(t.min) && Number.isInteger(t.max) && Math.abs(v - Math.round(v)) < 0.005 && range >= 2;
-  return `${Number(s) === 0 ? '0' : whole ? Math.round(v) : s}${t.unit ? (t.unit === 'degrees' ? '°' : ` ${t.unit}`) : ''}`;
+  if (t.unit === 'h' && t.digits === undefined && t.min! >= 0 && t.max! <= 24 && t.max! - t.min! >= 6) { const m = Math.round(v * 12) * 5; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }
+  const range = t.max! - t.min!, s = v.toFixed(t.digits ?? (range >= 50 ? 0 : range >= 5 ? 1 : 2)), whole = t.digits === undefined && Number.isInteger(t.min) && Number.isInteger(t.max) && Math.abs(v - Math.round(v)) < 0.005 && range >= 2;
+  return `${Number(s) === 0 ? (t.digits === undefined ? '0' : (0).toFixed(t.digits)) : whole ? Math.round(v) : s}${t.unit ? (t.unit === 'degrees' ? '°' : ` ${t.unit}`) : ''}`;
 }
 const num = (v: Value | undefined, or: number) => (typeof v === 'number' ? v : or);
 const common = (m: Measuring): Common => { const c = m.input('Colour'); return { tint: isColour(c) ? c : null, off: m.input('Enabled') === false }; };

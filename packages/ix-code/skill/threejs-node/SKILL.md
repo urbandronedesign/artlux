@@ -85,7 +85,7 @@ wheel.rotation.z = way;                            // and nowhere else inputs.Sp
 **A soft change** of a number: say that the node *Damper* goes before the input. Of a list or a text: keep what was shown, what is wanted, and the `t` of the change in `layer`, and compute between them. Soon all follows from the inputs again.
 
 4. **Chance:** `random()` from `layer`, called in `layer` and kept in an array. Never `Math.random()`, never chance in `update`.
-5. **No imports.** `THREE` is given (release 184, the core only). Not here: `OrbitControls`, `GLTFLoader`, `EffectComposer`, `FontLoader`, `BufferGeometryUtils`, `lil-gui`, `gsap`.
+5. **No imports, no TypeScript.** `THREE` is given (release 184, the core only). Not here: any loader (files: see below), `OrbitControls`, `GLTFLoader`, `EffectComposer`, `FontLoader`, `BufferGeometryUtils`, `lil-gui`, `gsap`.
 6. **No page, no network, no renderer:** no `document`, `window`, `fetch`, `<canvas>` of your own. A canvas to draw on is `stage.paper()`.
 7. **Make nothing in `update`:** no new mesh, geometry, material or texture. Make it once in `layer`, then move, hide, colour it.
 8. **Names must be the same** in the pins and in the code: `inputs.Size`, or `inputs['Line Width']` when there is a space.
@@ -101,7 +101,7 @@ A pin is a plug of the node. Give 2 to 5 inputs that change something one can **
 | `switch` | `true` | `true` or `false` |
 | `text` | `"Hello"` | a text |
 | `choice` | `"Soft"`, with `"choices": ["Soft", "Hard"]` | one of these texts |
-| `colour` | `{ "r": 1, "g": 0.5, "b": 0 }`, each 0 to 1 | the same. Use it as `color.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace)` |
+| `colour` | `{ "r": 1, "g": 0.5, "b": 0 }`, each 0 to 1 | the same, never a text and never a `THREE.Color`. Use it as `color.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace)`; on a sheet as `` ctx.fillStyle = `rgb(${c.r * 255} ${c.g * 255} ${c.b * 255})` `` |
 | `point` | `{ "x": 0, "y": 0 }` | the same |
 | `list` | `[3, 5, 2]` | a list; it can be empty |
 | `picture` | none (inputs only) | a `THREE.Texture`, or `null` while nothing is wired |
@@ -205,6 +205,20 @@ export default function make({ THREE, table }) {
 }
 ```
 
+**To pull a thing**, give `finger` beside `update`. It runs for each finger that came down on a thing with `userData.touch = true`, until that finger is gone:
+
+```js
+// in layer: const place = { x: table.width / 2, z: table.height / 2 }; let holds = null;
+finger(finger, emit) {                                  // { kind, id, x, y, hit }
+  if (finger.kind === 'down' && holds === null) holds = finger.id;
+  if (finger.id !== holds) return;
+  place.x = finger.x; place.z = finger.y;               // millimetres; y is z
+  if (finger.kind === 'up' || finger.kind === 'cancel') holds = null;   // the other kinds: 'down', 'move'
+},
+```
+
+`finger.hit` is what is under the finger now (`hit.object`), or `null`. `update` then puts the thing at `place`.
+
 ## Many things
 
 More than about 100 of the same: one `THREE.InstancedMesh`, not many meshes. Up to 5000 may move, turn and change colour in each image; of more, most must stand still.
@@ -255,6 +269,8 @@ Repair the cause, also elsewhere, and give the whole code again.
 | `It sends "X", which is not one of its events` | the event is missing in the pins |
 | `X is not defined` | it was not asked for: see "Each word is given in one place only" |
 | `… is still being loaded` | `await` is missing, in `make` |
+| `There is no THREE.X` | an old name, a mistake in it, or an addon |
+| `Its update() takes … ms` | too much is computed or drawn in each image |
 | nothing is seen, no error | the camera stands inside; the thing hangs in no group; the size is 0; `paper.changed()` is missing |
 | it stops after 5 seconds | an endless loop |
 

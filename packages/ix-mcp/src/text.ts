@@ -99,6 +99,8 @@ export function only(word: string, known: Named[]): string | undefined {
   const first = /^([\w-]+)[:\s].*"/.exec(word)?.[1];
   return !hits.size && first !== undefined && known.some(k => k.id === first && k.name !== undefined && word.includes(`"${k.name}"`)) ? first : undefined;
 }
+/** Nearly the name of one that is there: a letter or two apart, but not only in a number, for "sheet" and "sheet2" are two things. */
+export const slip = (word: string, known: string[]): boolean => { const w = bare(word), no = (s: string) => s.replace(/\d+/g, ''); return known.some(k => { const b = bare(k); return b === w || no(b) !== no(w) && w.length > 2 && distance(w.slice(0, 48), b.slice(0, 48)) <= (w.length < 8 ? 1 : 2); }); };
 export function among(what: string, word: string, known: Named[]): string {
   if (!known.length) return `There is no ${what} yet.`;
   const near = nearest(word, known), twins = known.filter(k => k.name !== undefined && bare(k.name) === bare(word)), say = (k: Named) => (k.name !== undefined && k.name !== k.id ? `${id(k.id)} ${quote(k.name, 40)}` : pin(k.id));

@@ -25,12 +25,14 @@ import { rebased } from './merge.ts';
 import { freshId, freshName, graphAt, keyText, kindName, nodeName, own, PAGES, placeOf, removal, resolve, ROOT, samePath, signs as signsOf, trailTo, unplayed, up } from './model.ts';
 import type { Docked, Here, Library, Mark, Page, Place, Signs } from './model.ts';
 import { FeedsContext, FilesContext } from './files.tsx';
+import { DevicesContext } from './sound.tsx';
+import type { DevicesSide } from './sound.tsx';
 import type { FeedsSide, FilesSide } from './files.tsx';
 import { HelpPage } from './help.tsx';
 import type { HelpAt, HelpSide, Kept } from './help.tsx';
 import { HelpContext } from './helper.tsx';
 import type { Helper } from './helper.tsx';
-import { helpKey } from './helps.ts';
+import { findHow, helpKey } from './helps.ts';
 import { GraphPane, LogicPage, MachinePane } from './pane.tsx';
 import type { PaneHandle } from './pane.tsx';
 import { mappedBy, openMapping, usePlacesBack, useTroubles } from './outputs.tsx';
@@ -92,6 +94,8 @@ export interface CanvasProps {
   files?: FilesSide;
   /** NDI and Spout of this PC. Absent: the name of a sender is written by hand. */
   feeds?: FeedsSide;
+  /** Cameras and microphones of this PC. Absent: the name of one is written by hand. */
+  devices?: DevicesSide;
   /** Everything the piece can show: the page *Content*. Absent: there is no such page. The same object as long as the project is. */
   content?: ContentSide;
   /** The show of several projects: its player, its folder and its remote (`src/show.ts`). Absent: there is no tab *Show*. A new object when something in it changes, and only then. */
@@ -213,7 +217,7 @@ export function Canvas(props: CanvasProps) {
   }, [pins, library, live, view, now]);
   // The help: over the work, which is not painted meanwhile. It plays on.
   const above = useContext(HelpContext), [helpAt, setHelpAt] = useState<HelpAt | null>(null), [done, setDone] = useState<readonly string[]>(props.help?.done ?? []), kept = useRef(new Map<string, Kept>()).current, patches = props.help?.patches, covered = helpAt !== null;
-  const helper = useMemo<Helper | null>(() => (patches ? { has: use => !!own(patches, helpKey(use)), open: use => { now.set({ adding: null }); setHelpAt(was => { const from = was?.is === 'lesson' ? was.id : was?.from; return { ...(use !== null && own(patches, helpKey(use)) ? { is: 'node' as const, use: helpKey(use) } : { is: 'list' as const }), ...(from !== undefined && { from }) }; }); } } : above), [patches, above, now]);
+  const helper = useMemo<Helper | null>(() => (patches ? { has: use => !!own(patches, helpKey(use)), find: text => findHow(patches, text), open: use => { now.set({ adding: null }); setHelpAt(was => { const from = was?.is === 'lesson' ? was.id : was?.from; return { ...(use !== null && own(patches, helpKey(use)) ? { is: 'node' as const, use: helpKey(use) } : { is: 'list' as const }), ...(from !== undefined && { from }) }; }); } } : above), [patches, above, now]);
   useEffect(() => (covered ? undefined : api.painter.start()), [api, covered]);
   usePlacesBack(project, props.outputs); useTroubles(project, props.outputs, api.say);
   // The first time too: where a copy comes from must be known next time.
@@ -221,7 +225,7 @@ export function Canvas(props: CanvasProps) {
   const shown = useMemo(() => { const r = trial && withRoom(project, rebased(trial.from, trial.edits, project), pins, library); return r?.ok ? r.project : project; }, [project, trial, pins, library]);
   useEffect(() => { if (trial) latest.current.onTry?.(shown); }, [trial, shown]);
   const marks = props.marks, signs = useMemo<Signs>(() => ({ ...signsOf(project, problems), ...(marks?.length && { proposed: { ...signsOf(project, marks.filter(m => !m.gone).map(m => ({ ...m, level: 'warning' as const, text: 'Proposed' }))), cut: (path: string) => marks.flatMap(m => (m.gone && m.wire && (m.part ?? 'root') === path ? [m.wire] : [])) } }) }), [project, problems, marks]);
-  return <HelpContext value={helper}><Api value={api}><Look value={!!props.readOnly}><OutputsContext value={props.outputs}><FilesContext value={props.files}><FeedsContext value={props.feeds}><ContentContext value={props.content}><ShowContext value={props.show}><LooksContext value={props.looks}><CoderContext value={props.coder}><TroublesContext value={problems}><PuckContext value={props.puck}><BlocksContext value={props.blocks}><Shell project={shown} problems={problems} signs={signs} view={view} handles={handles} history={props.readOnly ? undefined : history} bar={props.bar} side={props.side} inside={props.inside} covered={covered} /></BlocksContext></PuckContext></TroublesContext></CoderContext></LooksContext></ShowContext></ContentContext></FeedsContext></FilesContext></OutputsContext></Look></Api>
+  return <HelpContext value={helper}><Api value={api}><Look value={!!props.readOnly}><OutputsContext value={props.outputs}><FilesContext value={props.files}><FeedsContext value={props.feeds}><DevicesContext value={props.devices}><ContentContext value={props.content}><ShowContext value={props.show}><LooksContext value={props.looks}><CoderContext value={props.coder}><TroublesContext value={problems}><PuckContext value={props.puck}><BlocksContext value={props.blocks}><Shell project={shown} problems={problems} signs={signs} view={view} handles={handles} history={props.readOnly ? undefined : history} bar={props.bar} side={props.side} inside={props.inside} covered={covered} /></BlocksContext></PuckContext></TroublesContext></CoderContext></LooksContext></ShowContext></ContentContext></DevicesContext></FeedsContext></FilesContext></OutputsContext></Look></Api>
     {props.help && helpAt && <HelpPage coder={props.coder} side={props.help} kept={kept} at={helpAt} go={setHelpAt} done={done} onDone={l => { setDone(l); latest.current.help?.onDone?.(l); }} />}</HelpContext>;
 }
 

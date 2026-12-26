@@ -1,5 +1,6 @@
 // What a picture value is made of, and where a finger on it lies on its parts. Values come from a graph that anybody may have written: a broken part is left out.
 import type { Colour, Picture, Point, Transform, Value } from '@artlux/ix-contracts';
+import { BENT } from './bends.ts';
 import { num } from './copies.ts';
 
 export interface Size { w: number; h: number }
@@ -59,6 +60,7 @@ export const THROUGH: Record<string, (i: Input, at: Point, wide: number, other: 
     if (!f && (u < 0 || u > 1 || v < 0 || v > 1)) return [];
     return [{ pin: 'Picture', at: { x: ((f ? f(u) : u) - 0.5) * 1000 * wide, y: (0.5 - (f ? f(v) : v)) * 1000 } }];
   },
+  ...BENT,
   'artlux/kaleidoscope-fx@1': (i, at, wide) => {
     const s = Math.PI / Math.min(64, Math.max(1, Math.floor(num(i.Slices, 0, 6) + 0.5))), zoom = Math.max(0.01, num(i.Zoom, 0, 1)), far = Math.hypot(at.x, at.y) / zoom / 1000, r = Math.atan2(at.x, -at.y) - repeat(num(i.Turn, 0, 0)) * Math.PI * 2 + s, a = Math.abs(r - Math.floor(r / (2 * s)) * 2 * s - s);
     return [{ pin: 'Picture', at: { x: (mirror(far * Math.sin(a) / wide + 0.5) - 0.5) * 1000 * wide, y: (0.5 - mirror(far * Math.cos(a) + 0.5)) * 1000 } }];

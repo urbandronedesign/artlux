@@ -15,12 +15,19 @@ const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('
 const lib = fileURLToPath(new URL('../library/', import.meta.url)), frames = join(folder, 'frames'); mkdirSync(frames, { recursive: true });
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(lib, 'film/examples/waves.mp4'), '-vf', 'fps=2', join(frames, '%02d.png')]);
 const b64 = (f: string) => readFileSync(f).toString('base64');
-const files: Record<string, string> = { 'assets/hills.jpg': b64(join(lib, 'slides/examples/hills.jpg')), 'assets/sea.png': b64(join(lib, 'slides/examples/sea.png')), 'assets/moon.png': b64(join(lib, 'slides/examples/moon.png')), ...Object.fromEntries(readdirSync(frames).map((f, i) => [`film/${i}`, b64(join(frames, f))])) };
+const files: Record<string, string> = { 'assets/hills.jpg': b64(join(lib, 'slides/examples/hills.jpg')), 'assets/sea.png': b64(join(lib, 'slides/examples/sea.png')), 'assets/moon.png': b64(join(lib, 'slides/examples/moon.png')), /* Nothing but snow. */ 'assets/snow.png': 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFUlEQVR4nGP49eMDSYhhVMOPwaABAKtUnzDwZjrsAAAAAElFTkSuQmCC', 'assets/before.jpg': b64(join(lib, 'compare/examples/before.jpg')), ...Object.fromEntries(readdirSync(frames).map((f, i) => [`film/${i}`, b64(join(frames, f))])) };
 
 const image = (p: Project, ...list: [file: string, to: string][]): Project => list.reduce((p, [f, to], i) => change(p, [{ do: 'addNode', graph: 'root', id: `file${i}`, node: { ...n(f.endsWith('mp4') ? 'video-file' : 'image-file', {}, { set: { File: `assets/${f}` } }), at: [-300, i * 150] } }, connect(`file${i}.${f.endsWith('mp4') ? 'Film' : 'Picture'}`, to)]), p);
-interface Shot { title: string; project: Project; play: (p: Player, shoot: (name: string) => Promise<void>) => Promise<void>; puck?: boolean }
+/** A finger on the picture: where, in units from its middle, and what must hear it: the part, and its Which. */
+type Touch = [x: number, y: number, hears: string];
+interface Shot { title: string; project: Project; play: (p: Player, shoot: (name: string, touches?: Touch[]) => Promise<void>) => Promise<void>; puck?: boolean }
 const at = (...times: number[]): Shot['play'] => async (p, shoot) => { for (const t of times) { p.go(t * 1000 - p.t); await shoot(`${t} s`); } };
 const answer: Shot['play'] = async (p, shoot) => { p.go(2500); await shoot('asks'); p.tap('block:four-answers', 0).go(1500); await shoot('wrong answer'); p.tap('block:first-answer'.replace('first-answer', 'four-answers'), 1).go(9000); await shoot('fade to question 2'); };
+/** A finger comes down beside the line, pulls it, and lets it go. */
+const pulls = async (p: Player, shoot: Parameters<Shot['play']>[1], width: number) => {
+  const A = 'block:touch-across', x = (part: number) => (part - 0.5) * width; p.finger(A, 'down', x(0.6)).go(60); await shoot('pulled 1, the finger comes down');
+  for (let k = 60; k < 90; k++) p.finger(A, 'move', x(k / 100)).go(20); await shoot('pulled 2, under way'); for (let k = 90; k > 15; k--) p.finger(A, 'move', x(k / 100)).go(20); p.finger(A, 'up', x(0.15)).go(1000); await shoot('pulled 3, let go at the left'); p.finger(A, 'down', x(0.75)).finger(A, 'up', x(0.75), true).go(1500); await shoot('a tap at the right');
+};
 const quizEnd: Shot['play'] = async (p, shoot) => { for (const k of [1, 0, 2]) { p.go(1500).tap('block:four-answers', k).go(1200); if (k === 2) await shoot('right answer'); p.go(9500); } p.go(3000); await shoot('result'); };
 const shots: Shot[] = [false, true].flatMap((tall): Shot[] => { const T = tall ? ' tall' : '', a = (id: string, v: Record<string, Value> = {}) => alone(id, v, tall); return [
   { title: `Attract${T}`, project: a('attract'), play: at(0.7, 3) },
@@ -32,6 +39,19 @@ const shots: Shot[] = [false, true].flatMap((tall): Shot[] => { const T = tall ?
   { title: `Object, a model${T}`, project: change(a('object', { Name: 'La tour', Tilt: 6 }), [{ do: 'addNode', graph: 'root', id: 'model', node: { ...n('box', { 'Size X': 180, 'Size Y': 400, 'Size Z': 180, Round: 24 }), at: [-300, 0] } }, connect('model.Entity', 'it.Model')]), play: at(3) },
   { title: `Quiz${T}`, project: a('quiz'), play: answer },
   { title: `Quiz end${T}`, project: a('quiz'), play: quizEnd },
+  { title: `Title${T}`, project: a('title'), play: at(0.9, 3, 5.3) },
+  { title: `Title, picture${T}`, project: image(a('title', { Title: 'Ce que la mer raconte à ceux qui écoutent', Words: 'Première partie' }), ['hills.jpg', 'it.Picture']), play: at(3) },
+  { title: `Story${T}`, project: image(a('story'), ['hills.jpg', 'it.Picture 1'], ['sea.png', 'it.Picture 3'], ['moon.png', 'it.Picture 4']), play: async (p, shoot) => { p.go(2500); await shoot('page 1', [[-100, 0, 'nobody'], [100, 0, 'next']]); for (const k of [2, 3, 4]) { p.tap('block:arrow-button', 0, 'next').go(k === 3 ? 450 : 2500); await shoot(k === 3 ? 'it turns' : `page ${k}`, k === 3 ? [] : [[-100, 0, 'back'], [100, 300, 'next']]); p.go(1500); } } },
+  { title: `Find${T}`, project: image(a('find', { 'Name 1': 'La lune', 'Name 2': 'La colline verte' }), ['hills.jpg', 'it.Picture']), play: async (p, shoot) => { p.go(3000); await shoot('seeks', tall ? [[109, -78, 'thing1'], [-177, -19, 'thing2'], [0, 300, 'nobody']] : [[344, -247, 'thing1'], [-520, -20, 'thing2'], [0, -100, 'nobody']]); for (const k of [1, 2]) p.tap('block:thing-to-find', 0, `thing${k}`).go(800); await shoot('two found'); for (const k of [3, 4, 5]) p.tap('block:thing-to-find', 0, `thing${k}`).go(800); p.go(1500); await shoot('all found'); } },
+  { title: `Find, on snow${T}`, project: image(a('find', { 'Name 1': 'Ice', 'Name 2': 'The very old wooden bridge over the river', 'Name 3': 'Schneehase', 'Name 4': 'A bear' }), ['snow.png', 'it.Picture']), play: async (p, shoot) => { p.go(1000); for (const k of [1, 2, 3, 4]) p.tap('block:thing-to-find', 0, `thing${k}`).go(700); await shoot('the names'); } },
+  { title: `Find, nothing${T}`, project: a('find'), play: at(4) },
+  { title: `Long title${T}`, project: image(a('story', { Title: 'What the first people here saw from the hill' }), ['hills.jpg', 'it.Picture 1']), play: async (p, shoot) => { p.go(2500); await shoot('page 1'); } },
+  { title: `Compare${T}`, project: image(a('compare', { Title: 'La baie, hier et aujourd’hui', Left: 'Hier', Right: 'Aujourd’hui' }), ['before.jpg', 'it.Before'], ['hills.jpg', 'it.After']), play: async (p, shoot) => { p.go(2500); await shoot('at the start', tall ? [[-275, 0, 'hand'], [275, 0, 'hand']] : [[-880, 0, 'hand'], [-880, 480, 'hand'], [880, -300, 'hand']]); await pulls(p, shoot, tall ? 562.5 : 1777.8); } },
+  { title: `Compare, nothing${T}`, project: a('compare'), play: at(3) },
+  ...['clouds', 'cells', 'water', 'flow', 'stripes'].map((what, i): Shot => ({ title: `Pattern ${what}${T}`, project: a('pattern', { Pattern: i + 1 }), play: at(4) })),
+  { title: `Pattern mirrored${T}`, project: a('pattern', { Pattern: 2, Mirror: 6 }), play: at(4) },
+  { title: `Through time${T}`, project: image(a('through-time', { Title: 'La forêt autour du village', 'First year': 1850, 'Last year': 2020, 'Value 1': 82, 'Value 2': 61, 'Value 3': 35, 'Value 4': 28, 'Value 5': 44, Words: 'Exemple' }), ['hills.jpg', 'it.Picture']), play: async (p, shoot) => { p.go(2500); await shoot('in the middle', [[tall ? -222 : -705, 100, 'hand'], [tall ? 222 : 705, 300, 'hand']]); await pulls(p, shoot, 0.8 * (tall ? 562.5 : 1777.8)); } },
+  { title: `Through time, nothing${T}`, project: a('through-time'), play: at(3) },
   { title: `Visit${T}`, project: visit(tall), puck: true, play: async (p, shoot) => { p.go(3000).tap('block:attract').go(450); await shoot('Attract to Film'); p.go(7950); await shoot('Film to Quiz'); } },
 ]; });
 /** Other colours, a light ground, long words. */
@@ -48,18 +68,20 @@ try {
   }, files);
   for (const s of shots.filter(s => !words.length || words.some(x => s.title.toLowerCase().includes(x.toLowerCase())))) {
     const p = new Player(s.project, { puck: s.puck ?? false }); let told = nothingDrawn();
-    await s.play(p, async name => {
+    await s.play(p, async (name, touches = []) => {
       const { out } = p.now, from = s.project.root.wires.find(x => x.to[0] === 'wall')!.from, wall = out.values[`0/${from[0]}`]?.[from[1]] as Picture | null, title = `${s.title} · ${name}`;
       if (!wall) { bad++; console.log(`${title}: no picture`); return; }
       const d = drawn(out.values, { values: [wall as unknown as Value], keys: [] }, told, out.visit.now); told = d.state;
       // What the engine does with a mix or a stack is done here by a filter that changes nothing.
       const end: Drawn = { run: 9999, node: 'end', use: 'artlux/colour-fx@1', in: { Picture: wall as unknown as Value, Brightness: 0, Contrast: 1, Saturation: 1, Hue: 0 }, set: {}, since: 0 };
-      const r = await w.run(async (list: Drawn[], gone: string[], t: number) => {
+      const r = await w.run(async (list: Drawn[], gone: string[], t: number, at: { x: number; y: number }[]) => {
         const { ix } = window as any, D = ix.drawer, k = '9999/end'; D.tell(list, gone); let m = D.pictures([k], { t, dt: 1000 / 60, seed: 1 });
         for (let i = 0; i < 300 && D.waiting().length; i++) { await ix.wait(10); m = D.pictures([k], { t, dt: 0, seed: 1 }); }
-        const said = D.said().problems.map((p: { key: string; text: string }) => `${p.key}: ${p.text}`), q = m.get(k); if (!q) return { said, url: null };
-        const { width, height, data } = ix.pixels(q), c = document.createElement('canvas'); c.width = width; c.height = height; c.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0); return { said, url: c.toDataURL('image/png'), size: `${width}x${height}` };
-      }, [...d.changed, end], d.gone, p.t) as { said: string[]; url: string | null; size?: string };
+        const said = D.said().problems.map((p: { key: string; text: string }) => `${p.key}: ${p.text}`), q = m.get(k); if (!q) return { said, url: null, heard: [] };
+        const heard = at.map(p => { D.said(); D.tap(k, p, 'down', 1); D.tap(k, p, 'up', 1); const s = D.said(); return { taps: s.events.map((e: { key: string; pin: string }) => `${e.key} ${e.pin}`), which: s.outs.filter((o: { pin: string }) => o.pin === 'Which').map((o: { value: unknown }) => o.value) }; });
+        const { width, height, data } = ix.pixels(q), c = document.createElement('canvas'); c.width = width; c.height = height; c.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0); return { said, heard, url: c.toDataURL('image/png'), size: `${width}x${height}` };
+      }, [...d.changed, end], d.gone, p.t, touches.map(([x, y]) => ({ x, y }))) as { said: string[]; heard: { taps: string[]; which: unknown[] }[]; url: string | null; size?: string };
+      touches.forEach(([x, y, hears], i) => { const h = r.heard[i]!, got = [...h.taps.map(t => out.visit.runs[Number(t.split('/')[0])]?.node ?? t), ...h.which].join(' ') || 'nobody', ok = got === hears || (hears !== 'nobody' && got.startsWith(`${hears} `)); if (!ok) bad++; console.log(`${title}: a finger at ${x}, ${y}: ${got}${ok ? '' : `, not ${hears}`}`); });
       for (const x of [...r.said, ...p.said]) { bad++; console.log(`${title}: ${x}`); }
       if (r.url) { w.save(join(folder, `${title.replace(/[^\w ,]+/g, '').replace(/ +/g, '-')}.png`), r.url); cells.push({ title, url: r.url }); } else { bad++; console.log(`${title}: nothing drawn`); }
     });

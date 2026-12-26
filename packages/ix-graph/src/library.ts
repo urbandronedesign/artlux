@@ -8,6 +8,10 @@ import { own } from './convert.ts';
 import { GIVEN, held, LAYER, ownPins } from './given.ts';
 import type { Held } from './given.ts';
 import { each, LIST_CODE } from './lists.ts';
+import { SMALL_CODE, SMALL_STEADY } from './small.ts';
+import { TOUCHES_CODE } from './touches.ts';
+import { PARTS_CODE } from './parts.ts';
+import { AV_CODE } from './av.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
 import type { Colour, Ms, NodeCtx, NodeDef, NodeOut, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
 
@@ -22,6 +26,9 @@ const between = (a: number, b: number, u: number): number => u < 0.5 ? a + (b - 
 
 /** The one node whose output is known before its input: the evaluation treats it apart. */
 export const DELAY = 'artlux/framedelay@1';
+const NOTHING = { Text: '', Switch: false, Colour: { r: 0, g: 0, b: 0 }, Point: { x: 0, y: 0 }, List: [] } satisfies Record<string, Value>;
+/** One wave, from 0 to 1. Each begins where Sine does, in the middle and on its way up, but for the Sawtooth, which is Phase. */
+const SHAPES: Record<string, (u: number) => number> = { Triangle: u => (u < 0.25 ? 0.5 + 2 * u : u < 0.75 ? 1.5 - 2 * u : 2 * u - 1.5), Square: u => (u < 0.5 ? 1 : 0), Sawtooth: u => u }, sine = (u: number): number => 0.5 + 0.5 * Math.sin(2 * Math.PI * u);
 
 /** Angles that are whole quarters give exact numbers: a thing turned by 90 must stand straight, and 0.1 % off shows on a long edge. */
 const QUARTERS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
@@ -51,7 +58,6 @@ const sameValue = (a: Value, b: Value): boolean => a === b || typeof a === 'obje
 
 /** How long the node *Show* says what it would do. */
 const SAID_MS = 5000;
-const TAP_MM = 10, TAP_MS = 500;   // as on a 3D scene (scene-host.md §6)
 /** Less than this is a foot that trembles, not a hand. From the last place that counted: who moves slowly gets there too. */
 const STILL_MM = 3, STILL_DEGREES = 3;
 
@@ -67,8 +73,8 @@ const CODE: Record<string, Code<any>> = {
     create: () => null,
     update: (ctx, i, m) => {
       const speed = num(i.Speed), phase = ((m?.phase ?? 0) + ((m?.speed ?? speed) + speed) / 2 * ctx.dt / 1000) % 1;
-      const by = { Shift: i.Shift ?? 0 };
-      return { out: { Wave: each(by, r => 0.5 + 0.5 * Math.sin(2 * Math.PI * (phase + num(r.Shift)))), Phase: each(by, r => turn(phase + num(r.Shift), 1)) }, memory: { phase, speed } };
+      const by = { Shift: i.Shift ?? 0 }, shape = SHAPES[String(ctx.set.Shape)];
+      return { out: { Wave: each(by, r => (shape ? shape(turn(phase + num(r.Shift), 1)) : sine(phase + num(r.Shift)))), Phase: each(by, r => turn(phase + num(r.Shift), 1)) }, memory: { phase, speed } };
     },
   }),
 
@@ -220,6 +226,8 @@ const CODE: Record<string, Code<any>> = {
     update: (ctx, _, m) => { const p = ownPins(ctx.set), g = held(ctx, p.out, m, p.wrong !== null); return { ...g, out: { ...g.out, ...threeOut(ctx) }, ...(p.wrong && { problem: p.wrong }) }; },
   }),
   ...Object.fromEntries(Object.keys(DRAW).map(use => [use, drawCode(use)])),
+  ...PARTS_CODE,
+  ...AV_CODE,
   ...LIST_CODE,
   'artlux/preview@1': code({ update: (_, i) => ({ out: { Picture: i.Picture ?? null } }) }),
 
@@ -233,20 +241,6 @@ const CODE: Record<string, Code<any>> = {
       if (which !== ctx.puck && (was && !here || moved)) fire.push({ pin: 'Lifted' });
       if (!was && here || moved && which !== ctx.puck) fire.push({ pin: 'Placed' });
       return { out: { Here: here, At: now.at, Angle: now.angle, Turns: now.turns }, memory: now, fire };
-    },
-  }),
-
-  // Oldest finger first. `from`: where and when it came down; null for one that was down before this node lived, or before a restart: it
-  // pressed something else. `up`: it came and went between two images, and is there for this one only. Who vanishes without an `up` is no tap.
-  'artlux/touches@1': code<{ fingers: { id: number; at: Point; from: (Point & { t: Ms }) | null; up?: true }[]; at: Point } | null>({
-    create: () => null,
-    update: (ctx, _, m) => {
-      const now = new Map(ctx.touches.map(p => [p.id, place(p)])), old = m?.fingers ?? [], stays = old.filter(f => !f.up && now.has(f.id)), known = new Set(stays.map(f => f.id));
-      const up = (id: number) => ctx.ups.includes(id) ? { up: true as const } : {};
-      const fingers = [...stays.map(f => ({ ...f, at: now.get(f.id)! })), ...[...now].filter(([id]) => !known.has(id)).map(([id, at]) => ({ id, at, from: m && !ctx.resumed ? { ...at, t: ctx.t } : null, ...up(id) }))];
-      const fire: Fire = old.filter(f => !known.has(f.id) && (f.up || ctx.ups.includes(f.id)) && f.from && ctx.t - f.from.t <= TAP_MS && away(f.from, f.at) <= TAP_MM).map(f => ({ pin: 'Tapped', data: f.at }));
-      const at = fingers[0]?.at ?? m?.at ?? { x: 0, y: 0 };
-      return { out: { Count: fingers.length, At: at, Points: fingers.map(f => f.at) }, memory: { fingers, at }, fire };
     },
   }),
 
@@ -273,7 +267,7 @@ const CODE: Record<string, Code<any>> = {
     },
   }),
 
-  [DELAY]: code<number>({ create: () => 0, update: (_, i, m) => ({ out: { Output: m }, memory: num(i.Input) }) }),
+  [DELAY]: code<Value>({ create: ctx => NOTHING[ctx.set.Kind as keyof typeof NOTHING] ?? 0, update: (_, i, m) => ({ out: { Output: m }, memory: i.Input! }) }),
 
   // `live`: an edit of Length, Loop or the tracks changes what plays, it does not start it again.
   'artlux/timeline@1': code({ live: true, create: createTimeline, update: updateTimeline }),
@@ -289,6 +283,8 @@ const CODE: Record<string, Code<any>> = {
   'artlux/group@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/puck-page@1': code({ live: true, update: (ctx, i) => { const name = i.Page as string; return { out: { 'Puck UI': { kind: 'page', run: ctx.run, page: name && (ctx.pageNamed(name) ?? (ctx.set.Otherwise as string || name)) } } }; } }),
   ...WIDGET_CODE,
+  ...SMALL_CODE,
+  ...TOUCHES_CODE,
   'artlux/switch@1': code({ update: (_, i) => { const p = i.In ?? null, right = num(i.Which) >= 0.5; return { out: { Left: right ? null : p, Right: right ? p : null } }; } }),
   'artlux/transform-video@1': code({ update: (_, i) => { const picture = i.Picture as Picture | null ?? null, transform = i.Transform as Transform | null ?? null; return { out: { Picture: picture && transform ? { kind: 'placed', picture, transform } : picture } }; } }),
   'artlux/note@1': code({ live: true, update: () => ({ out: {} }) }),
@@ -305,5 +301,5 @@ export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map
 }));
 
 /** The code of these looks at nothing but inputs, settings and what it remembers, which stays as it is as long as the inputs do: with the same ones, the frame before is right again. */
-export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE),
+export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY,
   ...['video-file', 'image-file', 'fill', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number', 'point-join', 'point-split', 'from-hsl', 'map-range', 'value-to-colour', 'hour-to-value', 'transform-2d', 'transform-3d', 'transform-video', 'switch', 'preview', 'scene-file'].map(n => `artlux/${n}@1`)].map(use => registry[use]!));

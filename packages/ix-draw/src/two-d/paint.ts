@@ -52,9 +52,9 @@ export const paints: Maker<any>[] = [
   maker('fill-paint', (_, i) => ({ ...plain, colour: colours(i.Colour, WHITE), opacity: share(i.Opacity) })),
   maker('stroke', (_, i) => ({ ...plain, kind: 'stroke', colour: colours(i.Colour, WHITE), opacity: share(i.Opacity), width: numbers(i.Width, 6, 0), dash: number(i.Dash, 0, 0), phase: number(i['Dash Phase'], 0) % 1, flat: i.Ends === 'Flat' })),
   maker('gradient-paint', (_, i) => ({ ...plain, colour: colours(i.From, WHITE), opacity: share(i.Opacity), gradient: { how: i.Kind === 'Radial' || i.Kind === 'Around' ? i.Kind : 'Linear', to: colours(i.To, BLACK), angle: number(i.Angle, 0) } })),
-  maker('soft', (ctx, i) => {
+  { ...maker('soft', (ctx, i) => {
     const { stamp: _, ...ink } = ctx.get<Ink>(i.Paint) ?? plain, a = ink.soft, at = isPoint(i['Shadow At']) ? i['Shadow At'] : { x: 10, y: 10 }, s = { blur: number(i.Blur, 0, 0, 500), glow: number(i.Glow, 0, 0, 500), shadow: number(i.Shadow, 0, 0, 500), at };
     // One Soft after another: both count, the shadow of the last one that has one.
     return { ...ink, soft: a ? { blur: Math.hypot(a.blur, s.blur), glow: Math.max(a.glow, s.glow), ...(s.shadow > 0 ? { shadow: s.shadow, at } : { shadow: a.shadow, at: a.at }) } : s };
-  }),
+  }), copies: true },
 ];

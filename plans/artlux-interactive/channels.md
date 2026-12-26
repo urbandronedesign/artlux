@@ -1,6 +1,6 @@
 # Channels: values that everything can share
 
-> **Status:** 2026-12-24. **Asked for by the owner:** *"we also need a similar way of vvvv public channels"*. The details are proposed. Nothing is built.
+> **Status:** 2026-12-24. **Asked for by the owner:** *"we also need a similar way of vvvv public channels"*. Channels, their browser and, since 2026-12-26, the node *Channel* are built. The rules that the node really follows are in [part 9](#9-the-node-channel-as-built).
 > Part of [ArtLux Interactive](../artlux-interactive.md). Wins over [tools-and-templates.md §3.3 and §3.5](tools-and-templates.md) where they differ.
 
 ## 1. In short
@@ -102,3 +102,24 @@ A block that needs `light/warmth` must still work alone and elsewhere:
 | Channels replace variables? | **Yes** |
 | Everybody may change a channel? | **Yes**, with a lock for the logic |
 | OSC and MIDI in the first version? | **No**, but the format leaves room |
+
+## 9. The node Channel, as built
+
+Built 2026-12-26. "A node may write into a channel" was decided by the owner the same day. Every line has a test in `ix-play/test/channel.test.ts` or `ix-project/test/channel-node.test.ts`.
+
+| Case | What happens |
+|---|---|
+| nothing on *Value* | it only reads |
+| a wire on *Value*, none on *Write* | it writes when the value that arrives changes |
+| a wire on *Write* too | it writes only at that moment |
+| **a loop**: channel, some nodes, the same channel | it reads the value of the image before. One step per image, no hang |
+| **a hand or the *Automata* wrote** | that value stays until the node has a new one |
+| **the *Automata* writes in the same image** | the *Automata* has the last word |
+| **two nodes write in the same image** | the last one wins, in a fixed order. The other one says so on the node, and both names are in the message |
+| two nodes of one patch that always write | the check says it before the start |
+| **a new visit** | the channel goes back to its first value, then the node writes again |
+| a value outside the limits | it is brought to the limit, and the node says so |
+| a locked channel, a channel of each puck, the wrong kind, no name | nothing is written, and the node says why |
+| **the channel gets another name** | nothing to do: the node holds its id |
+
+**Who writes it** is in the channel page: each use says *reads it* or *writes what arrives*.

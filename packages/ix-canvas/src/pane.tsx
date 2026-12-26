@@ -1,6 +1,6 @@
 // One view on one place: a graph with its wires, or the states of an Automata alone. All gestures of the canvas are here.
 import { memo, useEffect, useMemo, useRef, useContext } from 'react';
-import { TIMELINE } from '@artlux/ix-contracts';
+import { freshSet, TIMELINE } from '@artlux/ix-contracts';
 import type { Edit, Graph, Id, MachinePath, PinKind, PinRef, Project } from '@artlux/ix-contracts';
 import type { Thing } from '@artlux/ix-content/uses';
 import { dropThings } from './drops.ts';
@@ -195,7 +195,7 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
     const row = b.rows.find(r => r.side === 'in' && r.pin.kind === 'picture' && !r.pin.many && (pin === undefined || r.pin.name === pin));
     if (!row) return null;
     const h = HEAD + 7 * ROW, id = freshId(g.nodes, 'timeline'), at = freePlace([...lay.values()], (a.x + a.w + b.x - NODE_W) / 2, a.y, NODE_W, h);
-    return { edits: [{ do: 'addNode', graph: path, id, node: { use: TIMELINE, at } }, { do: 'connect', graph: path, from, to: [id, 'Film 1'] }, { do: 'connect', graph: path, from: [id, 'Picture'], to: [to, row.pin.name] }], before: 'A film needs a Timeline before a screen: let go, and it is put between', after: 'A film needs a Timeline before a screen: one was put between' };
+    return { edits: [{ do: 'addNode', graph: path, id, node: { use: TIMELINE, at, set: freshSet(TIMELINE)! } }, { do: 'connect', graph: path, from, to: [id, 'Film 1'] }, { do: 'connect', graph: path, from: [id, 'Picture'], to: [to, row.pin.name] }], before: 'A film needs a Timeline before a screen: let go, and it is put between', after: 'A film needs a Timeline before a screen: one was put between' };
   };
   const doFeed = (f: Feed | { reason: string }, first: Edit[] = []) => { const ok = api.send('reason' in f ? f : [...first, ...f.edits]); if (ok && 'after' in f && f.after) api.say(f.after); return ok; };
   /** What a dragged node would do where it is now: a block on an Automata is played, by the state under it or by a new one; a film on a block or a screen goes into it, unless it is there already. Too small to aim at: it only moves. */

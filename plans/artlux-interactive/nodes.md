@@ -17,6 +17,7 @@ Tested, not yet tried by students. Each node works with nothing connected. Place
 | **Table** | |
 | `Puck` | Where a puck is, how it is turned, and when it is placed or lifted. |
 | `Touches` | How many fingers, where, and when one taps. |
+| `HitZone` | A zone of the table: is a finger or a puck in it, and when it comes and goes. |
 | `Idle` | Fires once when nobody has used the table for some seconds. What lies still does not count. |
 | **Puck UI** | |
 | `Button` | Fires when it is tapped. *Lit, Show* |
@@ -27,6 +28,9 @@ Tested, not yet tried by students. Each node works with nothing connected. Place
 | **Math** | |
 | `Map (Range)` | Turns one range into another: a puck from 0 to 360 becomes a light from 0 to 1. Outside: stop, go on, loop, or back and forth. |
 | `+` `-` `*` `/` | Two numbers. Divided by 0, the last good result stays. |
+| `Lerp`, `Round`, `Distance` | Between two numbers; whole numbers or steps; how far two points are apart. |
+| `FormatText` | A sentence with values in it. |
+| `IOBox` | Shows a value of any kind, or holds one that you write. |
 | **Animation** | |
 | `LFO` | A slow wave from 0 to 1, for ever. *Phase* goes round evenly, for things that travel at a speed that changes. |
 | `Damper` | Follows a value softly instead of jumping. |
@@ -37,8 +41,19 @@ Tested, not yet tried by students. Each node works with nothing connected. Place
 | **Logic and control** | |
 | `Automata` | States and arrows: all the logic of a piece. See [states.md](states.md). |
 | `Threshold` | Fires when a value goes above or below a limit. *Margin*, against flicker |
-| `Switch` | Sends a picture to the left or to the right. |
-| `FrameDelay` | The value of the image before. The only way to make a loop. |
+| `Switch` | Lets one of several inputs through, of any kind. |
+| `Route` | Sends a picture to the left or to the right. Its name was *Switch* until 2026-12-26. |
+| `=` `AND` `OR` `NOT` | Compare two things; put yes and no together. |
+| `Changed` | Fires when a value is another one than before. |
+| `S+H` | Keeps a value until the next *Sample*. |
+| `MonoFlop` | On for some seconds after an event, then off. |
+| `Counter` | Counts events. |
+| `Channel` | Reads a channel, and may write a value into it. See [channels.md](channels.md#9-the-node-channel-as-built). |
+| `FrameDelay` | The value of the image before. The way to make a loop. |
+| **Chance** | |
+| `Random`, `RandomItem` | A new number, or one item of a list, at each event. |
+| `Randomizer` | A list in another order. |
+| `Wanderer` | A value that wanders softly. |
 | **Colour, films, pictures** | |
 | `ValueToColour` | Picks a colour from a small palette, from a value 0 to 1. |
 | `Fill` | One plain colour, as a picture for a screen. |

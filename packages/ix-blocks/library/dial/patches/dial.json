@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "id": "dial",
+  "name": "Dial",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 112],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The ring keeps how far it is, from 0 to 100. It shows the number between Lowest and Highest, and Map gives the same one to Value. So both can come from a wire.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Its channel has one value for each puck. When the puck is lifted, the ring goes back to the middle.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [736, 240]
+      },
+      "page": {
+        "use": "artlux/puck-page@1",
+        "at": [496, 216],
+        "in": {
+          "Page": {
+            "value": "Page"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          }
+        }
+      },
+      "ring": {
+        "name": "Now",
+        "use": "artlux/dial@1",
+        "at": [248, 200],
+        "set": {
+          "Channel": "value",
+          "On Page": "Page",
+          "Turned By": "The puck"
+        }
+      },
+      "value": {
+        "name": "Value",
+        "use": "artlux/map-range@1",
+        "at": [496, 0],
+        "in": {
+          "In Max": {
+            "value": 100
+          },
+          "Out Max": {
+            "value": 100
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Highest"], "to": ["ring", "Highest"] },
+      { "from": ["in", "Highest"], "to": ["value", "Out Max"] },
+      { "from": ["in", "Lowest"], "to": ["ring", "Lowest"] },
+      { "from": ["in", "Lowest"], "to": ["value", "Out Min"] },
+      { "from": ["in", "Name"], "to": ["ring", "Text"] },
+      { "from": ["in", "Unit"], "to": ["ring", "Unit"] },
+      { "from": ["page", "Puck UI"], "to": ["out", "Puck UI"] },
+      { "from": ["ring", "Value"], "to": ["value", "Input"] },
+      { "from": ["value", "Output"], "to": ["out", "Value"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Name",
+      "kind": "text",
+      "value": "How much",
+      "about": "What it changes. It stands at the ring, over the number. Empty: only the number."
+    },
+    { "name": "Lowest", "kind": "number", "value": 0, "about": "What Value is at the beginning of the ring.", "max": 100000, "min": -100000 },
+    { "name": "Highest", "kind": "number", "value": 100, "about": "What Value is at its end.", "max": 100000, "min": -100000 },
+    { "name": "Unit", "kind": "text", "value": "", "about": "What stands behind the number, such as % or km." }
+  ],
+  "outputs": [
+    { "name": "Value", "kind": "number", "about": "The number now, one for each puck that is there. Nothing while there is none." },
+    { "name": "Puck UI", "kind": "picture", "about": "For the Table." }
+  ]
+}

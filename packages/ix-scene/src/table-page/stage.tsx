@@ -85,6 +85,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
       if (!on) return false;
       const thing = on.closest<HTMLElement>('[data-node]')!, run = Number(on.closest<HTMLElement>('[data-run]')?.dataset.run);
       on.dispatchEvent(e);
+      hands.push({ kind: 'taken', finger: f.id });
       say({ kind: 'finger', id: f.id, at: f.at, to: { on: 'page', run, node: thing.dataset.node! } });
       return true;
     },
@@ -109,7 +110,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     next = null; drawnAt = performance.now(); drawing = true;
     let out: SceneOut | null = null, wrong: string | null = null;
     try {
-      const taps: Finger[] = [], scene = fingers.sort(i.touches, i.pucks, (f, o) => { if (o === 'scene') taps.push(f); else if (o === 'band') say({ kind: 'finger', id: f.id, at: f.at, to: { on: 'band' } }); });
+      const taps: Finger[] = [], scene = fingers.sort(i.touches, i.pucks, (f, o) => { if (o === 'scene') taps.push(f); else if (o === 'band') { hands.push({ kind: 'taken', finger: f.id }); say({ kind: 'finger', id: f.id, at: f.at, to: { on: 'band' } }); } });
       for (const r of Object.values(i.visit.runs)) parts.set(r.id, r.part);
       feed.push({ visit: i.visit, values: i.values, pucks: i.pucks });
       if (host) {

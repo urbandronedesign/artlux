@@ -33,6 +33,8 @@ export function full(given: unknown): unknown {
   e.graph ??= 'root';
   if (e.do === 'addNode') {
     if (!isObj(e.node) && typeof e.use === 'string') { e.node = Object.fromEntries(NODE.filter(k => k in e).map(k => [k, e[k]])); for (const k of NODE) delete e[k]; }
+    // Only an Automata has states.
+    if (e.node === undefined && e.use === undefined && isObj(e.machine) && isObj(e.machine.states)) e.node = { use: 'automata' };
     // Some fields in the node and some beside it.
     if (isObj(e.node)) { const beside = NODE.filter(k => k in e && !(k in e.node)); if (beside.length) { e.node = { ...e.node, ...Object.fromEntries(beside.map(k => [k, e[k]])) }; for (const k of beside) delete e[k]; } }
     if (isObj(e.node) && isObj(e.machine) && e.node.machine === undefined) { e.node = { ...e.node, machine: e.machine }; delete e.machine; }

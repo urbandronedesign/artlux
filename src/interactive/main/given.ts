@@ -15,6 +15,7 @@ import type { Found } from './content.ts';
 import { factsOf, modelOf } from './facts.ts';
 import type { Facts } from './facts.ts';
 import { why } from './files.ts';
+import { soundOf } from './sound-facts.ts';
 import { fontOf } from './fonts.ts';
 
 /** For more than that there is the page Content. */
@@ -79,12 +80,12 @@ export function createGiven(o: { /** The folder of the project of this session; 
         const is = await lstat(p.path).catch(e => { if (['ENOENT', 'ENOTDIR'].includes(code(e) ?? '')) return null; throw e; });
         if (!is) throw new Said(`"${name}" is not there. Is the path right?`);
         const l = await found([p.path], 'assets', () => {}), m = of(session), given: Given[] = [];
-        if (!l.all.length) throw new Said(`"${name}" cannot be used: only films, images, 3D models, 3D scenes and fonts, or a folder with some of them.`);
+        if (!l.all.length) throw new Said(`"${name}" cannot be used: only films, images, sounds, 3D models, 3D scenes and fonts, or a folder with some of them.`);
         if (l.all.length + m.size > MOST) throw new Said(`These are ${l.all.length} files, and ${MOST} at most can be given here. Bring them on the page Content.`);
         for (const f of l.all) {
           const s = await stat(f.from), stamp = `${s.size}/${s.mtimeMs}`, had = [...m.values()].find(k => k.from === f.from && k.now === null);
           if (had?.stamp === stamp) { given.push(had.is); continue; }
-          const scene = f.kind === 'scene', size = scene ? (await partsOf(dirname(f.from))).reduce((n, x) => n + x.size, 0) : s.size, facts: Facts & { wrong?: string } = scene ? { inside: '3D scene' } : f.kind === 'model' ? await modelOf(f.from) : f.kind === 'font' ? await fontOf(f.from) : await factsOf(f.from);
+          const scene = f.kind === 'scene', size = scene ? (await partsOf(dirname(f.from))).reduce((n, x) => n + x.size, 0) : s.size, facts: Facts & { wrong?: string } = scene ? { inside: '3D scene' } : f.kind === 'model' ? await modelOf(f.from) : f.kind === 'font' ? await fontOf(f.from) : f.kind === 'sound' ? await soundOf(f.from) : await factsOf(f.from);
           if (f.kind === 'film' || f.kind === 'image') { const x = probe(f.from); if (typeof x === 'string') facts.wrong = `It ${x}.`; else if ((x.kind === 'image') !== (f.kind === 'image')) facts.wrong = `It is ${x.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${f.kind === 'image' ? 'an image' : 'a film'}.`; }
           // Written over since it was given: the same name, as nothing of it was copied yet.
           const file = had?.is.file ?? await free(session, m, f), inside = hidden(told(facts), f.from), wrong = facts.wrong && hidden(facts.wrong, f.from), is: Given = { /* Another content: the window has a small copy of the old one. */ id: `g${++ids}`, file, name: basename(scene ? dirname(f.from) : f.from), kind: f.kind, size, ...(inside && { inside }), ...(wrong && { wrong }) };

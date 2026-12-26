@@ -18,6 +18,7 @@ import { chance, endings, FAULTS, Health, KEPT_BYTES, layerSeed, LeakWatch, plan
 import { byRun, layerKey, shares, weigh } from './mix.ts';
 import { own, putBack, remember, strays, trespass, wasPutBack } from './shared-page.ts';
 import { Timers } from './table-page/timers.ts';
+import { askedColour, askedThree, plainly, shortly, Slow } from './plainly.ts';
 import { heightOf, placeOf, puckIn, readTransform, toLayer, viewFrom, type Place } from './place.ts';
 import { Fingers, type Touched } from './touch.ts';
 
@@ -125,7 +126,7 @@ export interface Live extends LayerIn {
   /** It cannot be drawn. Tried again after so many images. */ broken: { text: string; wait: number } | null; looked: boolean;
   /** What its code has set, and what of it the app knows (as text). */ outs: Map<string, Value>; told: Map<string, string>; /** Its code runs as a trial: nobody hears it. */ spare: boolean;
   /** When its own code ran and made something. */ spans: Span[]; /** Looked at again when there are so many. */ check: number;
-  /** Set by its own code. */ timers: Timers;
+  /** Set by its own code. */ timers: Timers; slow: Slow;
 }
 /** `live` null: a thing of the patch. */
 interface Target { live: Live | null; hit: Hit }
@@ -340,7 +341,8 @@ export class SceneHost {
     if (typeof module.default !== 'function') throw new Error(`${what} must begin with: export default function make({ THREE, assets, table, stage }) { … }`);
     this.others();
     const note = new Set<string>(), timers = got.timers = this.timers(file, note, [], x => { if (!wrong.includes(x)) wrong.push(x); });
-    const make = module.default, begun = this.during(file, () => timers.in(() => make({ THREE, assets, table: this.tableFor(this.table), stage: this.stageFor(text) }))), changed = new Set(putBack(true));
+    this.gap = '';
+    const make = module.default, three = this.strict ? askedThree(THREE, (x, gone) => { if (gone) this.gap = x; if (!wrong.includes(x)) wrong.push(x); }) : THREE, begun = this.during(file, () => timers.in(() => make({ THREE: three, assets, table: this.tableFor(this.table), stage: this.stageFor(text) }))), changed = new Set(putBack(true));
     wrong.push(...trespass().map(x => `It ${x}`));
     const made = got.made = await begun;
     for (const x of putBack(true)) changed.add(x);
@@ -357,7 +359,7 @@ export class SceneHost {
   }
   /** The words of an error, and where. A mistake of writing has no trace: the page is asked to read the file once more, because only that gives the line. */
   private async said(e: unknown, file: string, assets?: Assets): Promise<string> {
-    const text = e instanceof Error ? e.message : String(e);
+    const text = this.words(e);
     let at = whereIn((e as Error | null)?.stack, file);
     if (!at && e instanceof SyntaxError && assets) at = await this.line(assets).catch(() => '');
     return at ? `${text} (${at})` : text;
@@ -398,12 +400,13 @@ export class SceneHost {
     let layer: SceneLayer;
     try { layer = this.noting(from.file, said, spans, () => timers.in(() => from.assets.lending(films, () => from.made.layer({ seed, random: chance(seed) }))), true); } catch (e) { stop(); throw e; }
     const wrong = typeof (layer as unknown as { then?: unknown } | undefined)?.then === 'function' ? 'layer() cannot be async: a block must not wait. Load everything in make().'
+      : (layer?.group as unknown as { mesh?: THREE.Object3D } | undefined)?.mesh?.isObject3D ? 'The group is a sheet of stage.paper(), and what stands in the scene is its mesh. Write: group: paper.mesh.'
       : !(layer?.group as THREE.Object3D | undefined)?.isObject3D ? 'layer() must give back { group }, a THREE.Group with its things.'
       : layer.group.id <= from.mark.object ? 'layer() gives back a group that was made in make(). Each block needs its own: make the group in layer(), or copy it with assets.copy(group).'
       : [...this.owners.values()].some(x => x.group === layer.group) ? 'layer() gives back a group that another layer already has. Each block needs its own: make a new THREE.Group in layer(), each time.'
       : this.shared(layer.group, from);
     if (wrong) { stop(); throw new Error(wrong); }
-    const frame = new THREE.Group(), live: Live = { ...l, from, layer, group: layer.group, fader: new Fader(), health: new Health(), films, open: false, born: performance.now(), seed, dt0: null, frame, place: null, weight: 0, background: false, fault: null, said, dead: false, broken: null, looked: false, spans, check: FIRST_CHECK, outs: new Map(), told: new Map(), spare: l.run < 0, timers };
+    const frame = new THREE.Group(), live: Live = { ...l, from, layer, group: layer.group, fader: new Fader(), health: new Health(), films, open: false, born: performance.now(), seed, dt0: null, frame, place: null, weight: 0, background: false, fault: null, said, dead: false, broken: null, looked: false, spans, check: FIRST_CHECK, outs: new Map(), told: new Map(), spare: l.run < 0, timers, slow: new Slow() };
     frame.matrixAutoUpdate = false;
     frame.add(layer.group);
     const s = layer.group as THREE.Scene;
@@ -432,7 +435,7 @@ export class SceneHost {
   private others(): void { const t = performance.now(), all = t - this.looked > 1000; if (all) this.looked = t; const changed = putBack(all); if (changed.length) this.loose.add(`Some code ${wasPutBack(changed)}`); for (const x of strays()) this.loose.add(`Some code ${x}`); }
   /** Runs code of the author, and remembers when, if it made something: so we know later whose things are on the card. */
   private noting<T>(file: string, said: Set<string>, spans: Span[], f: () => T, all = false): T {
-    this.others();
+    this.others(); this.gap = '';
     const a = mark();
     try { return this.during(file, f); }
     finally { const b = mark(), changed = putBack(all); if (changed.length) said.add(`It ${wasPutBack(changed)}`); for (const x of trespass()) said.add(`It ${x}`); if (b.geometry > a.geometry + 1 || b.texture > a.texture + 1 || b.material > a.material + 1) spans.push([a, b]); }
@@ -495,7 +498,7 @@ export class SceneHost {
       const spec = l.from.about.outputs.find(o => o.name === name);
       if (!spec) { l.said.add(`It sets "${name}", which is not one of its outputs.${lacks('', l.from.about.outputs.map(o => o.name))(String(name)).replace(/^ has no "[^"]*"\./, '').replace(/ It has: \.$/, ' It has none.')}`); return; }
       const v = outOf(value, spec);
-      if (v === undefined) { l.said.add(`It sets the output "${name}" to something that is not a ${spec.kind}${spec.kind === 'choice' ? ` of ${spec.choices!.join(', ')}` : ''}${typeof value === 'number' ? ` (${value})` : ''}.`); return; }
+      if (v === undefined) { l.said.add(`It sets the output "${name}" to something that is not a ${spec.kind}${spec.kind === 'choice' ? ` of ${spec.choices!.join(', ')}` : ''}${spec.kind === 'choice' && typeof value === 'string' && value.length < 30 ? ` ("${value}")` : `: ${shortly(value)}`}.`); return; }
       l.outs.set(name, v);
     };
   }
@@ -530,7 +533,10 @@ export class SceneHost {
   private guard(l: Live, what: string, f: () => void): void {
     try { this.run(l, f); } catch (e) { l.said.add(`${what}: ${this.brief(e, l.file)}`); }
   }
-  protected brief(e: unknown, file: string): string { const at = whereIn((e as Error | null)?.stack, file); return `${e instanceof Error ? e.message : String(e)}${at ? ` (${at})` : ''}`; }
+  /** What the author looked for last in THREE, and is not there. */
+  private gap = '';
+  private words(e: unknown): string { const { gap } = this; this.gap = ''; return plainly(e instanceof Error ? e.message : String(e), gap); }
+  protected brief(e: unknown, file: string): string { const at = whereIn((e as Error | null)?.stack, file); return `${this.words(e)}${at ? ` (${at})` : ''}`; }
   protected update(l: Live, i: { t: Ms; pucks: PuckPose[]; table: TableSize }, inputs: Record<string, Value>): number {
     if (!l.health.tries) { l.health.skipped(); return 0; }
     const began = performance.now();
@@ -541,10 +547,13 @@ export class SceneHost {
       l.health.good(); l.fault = null;
     } catch (e) { l.health.bad(); l.fault = `update: ${this.brief(e, l.file)}`; }
     l.dt0 = i.t;
-    return performance.now() - began;
+    const took = performance.now() - began, slow = this.strict && !l.spare ? l.slow.took(took) : null;
+    if (slow) l.said.add(slow);
+    return took;
   }
 
   private watched(l: Live, now: LayerUpdate): LayerUpdate {
+    for (const i of l.from.about.inputs) if (i.kind === 'colour') askedColour(now.inputs[i.name], i.name, x => l.said.add(x));
     const names = l.from.about.inputs.map(i => i.name), own = l.from.text !== null, place = 'Its place is in "at": at.x and at.y.';
     return strict({ ...now,
       inputs: strict(now.inputs, k => k === 'Transform' ? 'inputs.Transform is not given: the app moves the whole layer by itself.' : `inputs.${k} is not ${own ? 'one of its inputs' : 'in scene.json'}.${names.length ? lacks('', names)(k).replace(/^ has no "[^"]*"\./, '') : ' It has no inputs.'}`),
@@ -587,7 +596,7 @@ export class SceneHost {
     // It counts its taps itself.
     if (!live) { if (a.kind === 'tap') return;
       const now = a.kind === 'up' ? this.find(a.at) : a.on, on = now && !now.live ? now.hit : null;
-      this.guests?.touch(on?.object ?? this.guests.root, on?.instance, a.kind, a.id); return;
+      this.guests?.touch(on?.object ?? this.guests.root, on?.instance, a.kind, a.id, toScene(a.at, this.view, this.table)); return;
     }
     const emit = this.emitter(live), up = heightOf(this.table, this.camera.fov), ground = toScene(a.at, this.view, this.table), at = toLayer(ground, live.place, this.view, up) ?? ground;
     const near = (h: Hit): Hit => {
@@ -607,7 +616,7 @@ export class SceneHost {
     try { return this.make_(i); } finally { this.drawing = false; this.runs = ''; }
   }
   private make_(i: SceneIn): SceneOut {
-    const problems: SceneProblem[] = [], touched: SceneOut['touched'] = [], began = performance.now(), bg = weigh(i.background), fg = weigh(i.scene);
+    const problems: SceneProblem[] = [], touched: SceneOut['touched'] = [], began = performance.now(), under = this.guests?.isFlat(i.background) ? i.background : null, bg = weigh(under ? null : i.background), fg = weigh(i.scene);
     if (i.table.width !== this.table.width || i.table.height !== this.table.height) {
       this.table = { ...i.table }; this.view = whole(i.table); this.lens();
       if (this.slots.size) void this.again(); // `make` was told the size.
@@ -619,6 +628,7 @@ export class SceneHost {
     for (const s of [...bg.seen, ...fg.seen]) { const k = layerKey(s.run, s.node); weights.set(k, Math.min(1, (weights.get(k) ?? 0) + s.weight)); }
     this.pictures.begin();
     const hung = this.guests?.enter({ t: i.t, dt: Math.max(0, i.t - this.recent.t), seed: i.seed }, i.things ?? [], i.layers) ?? new Set<string>();
+    this.guests?.background(under, { t: i.t, dt: Math.max(0, i.t - this.recent.t), seed: i.seed });
     this.nobody();
     // It does not fade: a thing is there or not.
     for (const k of hung) weights.set(k, 1);
@@ -648,7 +658,10 @@ export class SceneHost {
     for (const l of list) { const k = layerKey(l.run, l.node); l.weight = weights.get(k) ?? 0; l.background = back.has(k); l.inputs = given.get(k)!.inputs; }
 
     // Fingers first, on the picture the visitor has seen. Then the values and the places, then where the camera goes.
-    for (const e of i.touches) if (e.kind === 'finger') for (const a of this.fingers.event(e, i.t, at => this.find(at))) { if (a.kind === 'down' && a.on.live) touched.push({ id: a.id, run: a.on.live.run, node: a.on.live.node }); this.hand(a); }
+    const scened = new Set<number>();
+    for (const e of i.touches) if (e.kind === 'finger') for (const a of this.fingers.event(e, i.t, at => { const on = this.find(at); if (on) scened.add(e.id); return on; })) { if (a.kind === 'down' && a.on.live) touched.push({ id: a.id, run: a.on.live.run, node: a.on.live.node }); this.hand(a); }
+    // What nothing in the scene wanted goes to the picture under it, which also keeps its fingers.
+    for (const e of i.touches) if (e.kind === 'finger' && (e.phase !== 'down' || !scened.has(e.id))) this.guests?.tap(e.at.x / this.table.width, e.at.y / this.table.height, e.phase, e.id);
     for (const l of list) {
       const e = readTransform(l.inputs.Transform);
       if (e === null) problems.push({ level: 'warning', ...tidy(l.file, 'its "Transform" is not a transform: it stays where it is.'), node: l.node, run: l.run, file: l.file });
@@ -734,6 +747,7 @@ export class SceneHost {
         if (!wrong && o.id <= l.from.mark.object) wrong = inMake(o);
         const home = this.homes.get(o);
         if (home !== l) { if (home && !home.dead) wrong ??= `${nameOf(o)} also hangs in another layer of this scene, and can stand in one block only. Make it in layer(), each time, or copy it: assets.copy(…).`; else this.homes.set(o, l); }
+        if (this.strict && !l.spare && !Number.isFinite(o.position.x + o.position.y + o.position.z + o.quaternion.x + o.quaternion.w + o.scale.x + o.scale.y + o.scale.z)) l.said.add(`${nameOf(o)} stands at a place, a turn or a size that is not a number, so nobody sees it. Look at what is computed there: often a word is written wrong, or something is divided by 0.`);
         if (!drawn(o)) return;
         const bad = cannotDraw(o);
         if (bad) { wrong ??= bad; return; }
@@ -779,8 +793,10 @@ export class SceneHost {
       if (ext && this.timer.q && gl.getQueryParameter(this.timer.q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) this.timer.ms = gl.getQueryParameter(this.timer.q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(this.timer.q); this.timer.q = null; }
       const q = measured && ext && !this.timer.q ? gl.createQuery() : null;
       if (q) gl.beginQuery(ext!.TIME_ELAPSED_EXT, q);
+      const c = this.renderer.domElement, auto = this.renderer.autoClear;
+      if (this.guests?.paint(c.width, c.height, this.table.height)) { this.renderer.autoClear = false; this.renderer.clearDepth(); }
       try { this.renderer.render(this.scene, this.camera); }
-      finally { if (q) { gl.endQuery(ext!.TIME_ELAPSED_EXT); this.timer.q = q; } }
+      finally { this.renderer.autoClear = auto; if (q) { gl.endQuery(ext!.TIME_ELAPSED_EXT); this.timer.q = q; } }
     } finally { for (const u of undo.reverse()) u(); }
   }
   private arrange(list: Live[], undo: (() => void)[]): void {

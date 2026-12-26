@@ -26,7 +26,7 @@ export interface LinkOptions {
   /** The newest picture of a live source, for a scene with one on an input. */
   live?: LiveLook;
   /** Each report of the glass, once, in order, unfiltered. `t`: on YOUR clock (`now`), never later than now. */
-  touch?: (r: { t: Ms; points: (Point & { id: number; mouse?: true })[] }) => void;
+  touch?: (r: { t: Ms; sees?: number; points: (Point & { id: number; mouse?: true })[] }) => void;
   /** Of the 3D scenes. Each time it changes. */
   problems?: (p: SceneProblem[]) => void;
   /** After each image: `ready`, `view`, `measure` … */
@@ -135,7 +135,7 @@ export function createTableLink(o: LinkOptions) {
     else if (m.kind === 'live') feeder.want(m.want);
     else if (m.kind === 'got') feeder.got(m);
     else if (m.kind === 'finger') o.finger?.(m);
-    else if (m.kind === 'touch') { const t = now(); if (!Array.isArray(m.points) || m.points.length > MANY || !Number.isFinite(m.at) || !m.points.every(p => [p?.id, p?.x, p?.y].every(Number.isFinite))) return; if (m.points.length) touched = t; ahead = Math.min(ahead, t - m.at); o.touch?.({ t: Math.min(t, m.at + ahead), points: m.points }); }
+    else if (m.kind === 'touch') { const t = now(); if (!Array.isArray(m.points) || m.points.length > MANY || !Number.isFinite(m.at) || !m.points.every(p => [p?.id, p?.x, p?.y].every(Number.isFinite))) return; if (m.points.length) touched = t; ahead = Math.min(ahead, t - m.at); o.touch?.({ t: Math.min(t, m.at + ahead), points: m.points, ...(Number.isInteger(m.sees) && m.sees! > 0 && m.sees! <= 256 && { sees: m.sees! }) }); }
     else if (m.kind === 'drawn') { if (!(m.n > drawn && m.n <= n)) return; drawn = m.n; ran = null; if (m.ready && !ready) { slow = 0; well = now(); } ready = m.ready === true; ending = readEnding(m.ending); waiting = readNames(m.waiting); if (m.problems) { problems = readProblems(m.problems); say(); } o.drawn?.(m); flush(); }
     else refuse(`"${String((m as { kind: unknown }).kind).slice(0, 30)}"`);
   };

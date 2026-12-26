@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "words-in-a-language",
+  "name": "Words in a language",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All words",
+        "use": "artlux/cons@1",
+        "at": [488, 216]
+      },
+      "first": {
+        "name": "First puck",
+        "use": "artlux/get-slice@1",
+        "at": [232, 48]
+      },
+      "from0": {
+        "name": "From 0",
+        "use": "artlux/map-range@1",
+        "at": [488, 0],
+        "in": {
+          "In Max": {
+            "value": 4
+          },
+          "In Min": {
+            "value": 1
+          },
+          "Out Max": {
+            "value": 3
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "in": {
+        "at": [0, 144],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A puck UI gives a list: one number for each puck. The first one counts here.",
+          "Width": 300
+        }
+      },
+      "one": {
+        "name": "This one",
+        "use": "artlux/get-slice@1",
+        "at": [728, 120],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [960, 192]
+      }
+    },
+    "wires": [
+      { "from": ["all", "List"], "to": ["one", "List"] },
+      { "from": ["first", "Value"], "to": ["from0", "Input"] },
+      { "from": ["from0", "Output"], "to": ["one", "Index"] },
+      { "from": ["in", "Number"], "to": ["first", "List"] },
+      { "from": ["in", "Words 1"], "to": ["all", "Input"] },
+      { "from": ["in", "Words 2"], "to": ["all", "Input"] },
+      { "from": ["in", "Words 3"], "to": ["all", "Input"] },
+      { "from": ["in", "Words 4"], "to": ["all", "Input"] },
+      { "from": ["one", "Value"], "to": ["out", "Words"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which language: from the block Language.", "max": 4, "min": 1 },
+    { "name": "Words 1", "kind": "text", "value": "Words 1", "about": "The words in language 1." },
+    { "name": "Words 2", "kind": "text", "value": "Words 2", "about": "The words in language 2." },
+    { "name": "Words 3", "kind": "text", "value": "Words 3", "about": "The words in language 3." },
+    { "name": "Words 4", "kind": "text", "value": "Words 4", "about": "The words in language 4." }
+  ],
+  "outputs": [
+    { "name": "Words", "kind": "text", "about": "The words in this language." }
+  ]
+}

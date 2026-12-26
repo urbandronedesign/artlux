@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "id": "pattern",
+  "name": "Living pattern",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "block:five-patterns",
+        "at": [504, 328]
+      },
+      "clock": {
+        "use": "block:slow-clock",
+        "at": [248, 0]
+      },
+      "first": {
+        "name": "Pattern",
+        "use": "artlux/renderer-2d@1",
+        "at": [736, 304],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "in": {
+        "at": [0, 424],
+        "use": "in"
+      },
+      "mirror": {
+        "use": "block:mirror",
+        "at": [976, 544]
+      },
+      "out": {
+        "use": "out",
+        "at": [1448, 248]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1208, 344],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [248, 120]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["first", "Layers"] },
+      { "from": ["clock", "Time"], "to": ["all", "Time"] },
+      { "from": ["first", "Picture"], "to": ["mirror", "Picture"] },
+      { "from": ["in", "Colour"], "to": ["all", "Colour"] },
+      { "from": ["in", "Colour 2"], "to": ["all", "Colour 2"] },
+      { "from": ["in", "Mirror"], "to": ["mirror", "Slices"] },
+      { "from": ["in", "Pattern"], "to": ["all", "Chosen"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "By itself"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["in", "Size"], "to": ["all", "Size"] },
+      { "from": ["in", "Speed"], "to": ["clock", "Speed"] },
+      { "from": ["mirror", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["wait", "finished"], "to": ["wait", "Again"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Pattern",
+      "kind": "number",
+      "value": 1,
+      "about": "1: clouds. 2: cells. 3: light on water. 4: colours that flow. 5: soft stripes.",
+      "max": 5,
+      "min": 1
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The bright colour. The light on water is always white."
+    },
+    {
+      "name": "Colour 2",
+      "kind": "colour",
+      "value": {
+        "b": 0.30980392156862746,
+        "g": 0.19607843137254902,
+        "r": 0.0784313725490196
+      },
+      "about": "The deep colour."
+    },
+    { "name": "Speed", "kind": "number", "value": 0.5, "about": "How fast it moves. 0: it stands still.", "max": 10, "min": 0 },
+    { "name": "Size", "kind": "number", "value": 1, "about": "How large it is: 2 is twice as large.", "max": 10, "min": 0.1 },
+    {
+      "name": "Mirror",
+      "kind": "number",
+      "value": 0,
+      "about": "So many slices are mirrored round the middle. 0: none. 6 is a flower.",
+      "max": 64,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 0,
+      "about": "It is finished after so long. 0: it stays.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

@@ -48,7 +48,7 @@ export const PUCK_HELP: HelpPatch[] = [
     nodes: { cards: n('carousel', 0, 0, 'Places', { Items: 'Hill\nSea\nMoon', Channel: 'place', ...PHOTOS }), says: n('arc-label', 264, 0, 'Says', { Side: 'Bottom', Size: 14 }) }, wires: 'cards.Chosen > says.Text', channels: { place: ch('place', 'text', 'Hill') } }),
   // ── set a value ──
   patch({ word: 'dial', title: 'Dial: a value around the puck', tryThis: 'Pull the knob around the puck with one finger. The gauge shows the same value.',
-    notes: ['A Dial writes a Channel. Min and Max of the channel are the two ends of the ring.', 'Set Turned By to The puck, and turning the puck changes the value too. Lifted for longer than a second, it goes on from where it was.'],
+    notes: ['A Dial writes a Channel. Min and Max of the channel are the two ends of the ring.', 'Set Turned By to The puck, and turning the puck changes the value too. Lifted for longer than a second, it goes on from where it was.', 'Lowest, Highest and Unit let one read another number than the channel has, such as a year. Show Text off leaves only the number.'],
     nodes: { dial: n('dial', 0, 0, 'Water', { Channel: 'water' }), tank: n('gauge', 264, 0, 'Tank', round) }, wires: 'dial.Value > tank.Value', channels: { water: part('water', 0.3) } }),
   patch({ word: 'arc-slider', title: 'ArcSlider: a value on a part of the ring', tryThis: 'Pull the knob with one finger. The lamp goes from blue to orange.',
     notes: ['Middle says where the arc stands: 90 is at the right of the puck. Span is how long it is.', 'ValueToColour makes a colour of any value from 0 to 1. Here it is the Colour of the gauge.'],

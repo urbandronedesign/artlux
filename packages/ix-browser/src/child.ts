@@ -85,6 +85,8 @@ export function createBrowserChild(host: Host): Child {
     else if (m.kind === 'painted') host.painted?.({ image: m.image, width: m.w, height: m.h, release: () => { if (!ended) page.post({ kind: 'free', image: m.image }); } });
     else if (m.kind === 'needs') page.port(m.port);
     else if (m.kind === 'first') host.windows.first(m.name);
+    // By the id of its projector, as all the app hears.
+    else if (m.kind === 'fingers') { const id = [...names].find(([, n]) => n.name === m.name)?.[0]; if (id !== undefined) say({ type: 'fingers', id, points: m.points, ups: m.ups }); }
   };
   let lastLeds: Record<string, Uint8Array> | null = null;
   const urlOf = (path: string) => { let k = files.get(path); if (k === undefined) files.set(path, k = ++asks); return `${FILES}${k}`; };

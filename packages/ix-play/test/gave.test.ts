@@ -17,6 +17,10 @@ test('it is in the patch one image later, holds, and a restart goes on with the 
   give(s, { H: 9 }); s.frame(); s.restore(); s.frame(); assert.equal(of(s), 9, 'also what was on its way at the save');
   s.hands.push({ t: s.t, kind: 'newVisit' }); s.wait(50); assert.equal(of(s), 1); assert.equal(said(s), '');
 });
+test('places in a 3D scene: a list of transforms comes through, a broken one does not', () => {
+  const s = new Stage(project()), m = Array.from({ length: 16 }, (_, i) => +(i % 5 === 0)), L = [{ kind: 'transform', m }, { kind: 'transform', m: m.map((v, i) => i === 12 ? -40 : v) }]; give(s, { L }); s.wait(40); assert.deepEqual(of(s, 'L'), L as unknown as Value); assert.equal(said(s), '');
+  for (const x of [{ kind: 'transform' }, { kind: 'transform', m: m.slice(1) }, { kind: 'transform', m: [...m.slice(1), NaN] }, { kind: 'transform', m, file: 'x' }, { kind: 'transform', m: 'x' }]) { const s = new Stage(project()); give(s, { L: [x] }); s.wait(40); assert.deepEqual(of(s, 'L'), []); assert.match(said(s), /"L" something that is not a list/); }
+});
 test('a new visit cuts: what was given before it is gone, what came after it counts', () => {
   const s = new Stage(project()); s.wait(50); s.hands.push({ t: s.t + 1, kind: 'gave', run: 0, node: 'js', values: { H: 5 } }, { t: s.t + 2, kind: 'newVisit' }); s.wait(50); assert.equal(of(s), 1);
   s.hands.push({ t: s.t + 1, kind: 'newVisit' }, { t: s.t + 2, kind: 'gave', run: 0, node: 'js', values: { H: 5 } }); s.wait(50); assert.equal(of(s), 5);

@@ -32,7 +32,7 @@ function start(m: Extract<ToPage, { kind: 'start' }>): void {
   const mine = stage = openStage(m, room, files, send, () => { if (stage === mine) { before?.close(); before = null; } });
   over.hidden = m.points !== 'glass'; stand(over);
   // One glass for the life of the page: what lies on it stays there when the app begins again, and Windows says only once that it came down.
-  if (m.points === 'glass') { glass ??= openGlass(over, () => size, (at, points) => send({ kind: 'touch', session, at, points })); glass.again(); }
+  if (m.points === 'glass') { glass ??= openGlass(over, () => size, (at, points) => send({ kind: 'touch', session, at, points, ...(navigator.maxTouchPoints > 0 && { sees: navigator.maxTouchPoints }) })); glass.again(); }
 }
 function hear(m: ToPage): void {
   if (m.kind === 'start') start(m);

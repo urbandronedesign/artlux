@@ -1,0 +1,123 @@
+{
+  "format": 1,
+  "id": "name-below",
+  "name": "Name below",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1216, 280]
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [720, 48]
+      },
+      "dark": {
+        "name": "Dark ground",
+        "use": "artlux/stroke@1",
+        "at": [472, 0],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.07058823529411765,
+              "g": 0.054901960784313725,
+              "r": 0.047058823529411764
+            }
+          },
+          "Width": {
+            "value": 46
+          }
+        }
+      },
+      "ground": {
+        "name": "Soft edge",
+        "use": "artlux/soft@1",
+        "at": [720, 192],
+        "in": {
+          "Blur": {
+            "value": 7
+          }
+        }
+      },
+      "in": {
+        "at": [0, 280],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [720, 376],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.9058823529411765,
+              "g": 0.9450980392156862,
+              "r": 0.9647058823529412
+            }
+          }
+        }
+      },
+      "low": {
+        "name": "Below",
+        "use": "artlux/add@1",
+        "at": [240, 184],
+        "in": {
+          "B": {
+            "value": 56
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The first paint is a very wide dark line around the letters. The lines of all letters grow together: a dark ground that is as long as the words, and one can read them on any picture.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The Group fades both paints as one.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1456, 352]
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [968, 72],
+        "in": {
+          "Break": {
+            "value": 240
+          },
+          "Size": {
+            "value": 24
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["at", "Point"], "to": ["text", "At"] },
+      { "from": ["dark", "Paint"], "to": ["ground", "Paint"] },
+      { "from": ["ground", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["in", "Name"], "to": ["text", "Text"] },
+      { "from": ["in", "Show"], "to": ["all", "Opacity"] },
+      { "from": ["in", "Size"], "to": ["low", "A"] },
+      { "from": ["ink", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["low", "Result"], "to": ["at", "Y"] },
+      { "from": ["text", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Name", "kind": "text", "value": "", "about": "The words." },
+    { "name": "Size", "kind": "number", "value": 60, "about": "How far down the thing goes.", "max": 1000, "min": 0 },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there. 1: there.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The name, to be drawn." }
+  ]
+}

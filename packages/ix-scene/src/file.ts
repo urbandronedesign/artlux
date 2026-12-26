@@ -90,11 +90,11 @@ export function valuesFor(about: SceneAbout, given: Record<string, Value>): { in
   for (const spec of about.inputs) {
     const v = Object.hasOwn(given, spec.name) ? given[spec.name] : undefined;
     let use: Value = spec.value!;
-    if (v !== undefined && v !== null) { if (fits(v, spec)) use = v; else wrong.push(`The scene expects a ${spec.kind} for "${spec.name}": it keeps its own value.`); }
+    if (v !== undefined && v !== null) { if (fits(v, spec)) use = v; else wrong.push(`It expects a ${spec.kind} for "${spec.name}": it keeps its own value.`); }
     if (typeof use === 'number') use = Math.min(spec.max ?? Infinity, Math.max(spec.min ?? -Infinity, use));
     inputs[spec.name] = typeof use === 'object' ? structuredClone(use) : use; // What a scene file does to it must not reach the others.
   }
-  for (const k of Object.keys(given)) if (!TAKEN.inputs.includes(k) && !Object.hasOwn(inputs, k)) wrong.push(`The scene has no input "${k}": its value is not sent.`);
+  for (const k of Object.keys(given)) if (!TAKEN.inputs.includes(k) && !Object.hasOwn(inputs, k)) wrong.push(`It has no input "${k}": its value is not sent.`);
   return { inputs, wrong };
 }
 

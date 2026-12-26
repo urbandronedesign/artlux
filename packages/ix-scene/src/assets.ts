@@ -42,7 +42,7 @@ export class Assets {
     const names = await this.names;
     if (names && !names.has(p)) {
       const all = [...names], near = all.find(n => n.toLowerCase() === p.toLowerCase()) ?? all.find(n => n.split('/').at(-1) === p.split('/').at(-1));
-      throw new Error(`There is no file "${p}" in ${this.where}. ${near ? `Did you mean "${near}"?` : `It has: ${all.slice(0, 12).join(', ')}${all.length > 12 ? ', …' : ''}.`}`);
+      throw new Error(`There is no file "${p}" in ${this.where}. ${near ? `Did you mean "${near}"?` : all.length ? `It has: ${all.slice(0, 12).join(', ')}${all.length > 12 ? ', …' : ''}.` : 'It has no files yet.'}`);
     }
     this.used.add(`${this.folder}/${p}`);
     return p;

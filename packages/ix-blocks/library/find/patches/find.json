@@ -1,0 +1,219 @@
+{
+  "format": 1,
+  "id": "find",
+  "name": "Find them all",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 328],
+        "use": "in"
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [616, 800],
+        "machine": {
+          "first": "seek",
+          "arrows": [
+            { "id": "a1", "from": "seek", "to": "end", "when": { "block": "finished" } },
+            { "id": "a2", "from": "seek", "to": "end", "when": { "word": "Next" } },
+            { "id": "a3", "from": "seek", "to": "end", "when": { "word": "Left" } },
+            { "id": "a4", "from": "end", "to": "seek", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [200, 0],
+              "end": true
+            },
+            "seek": {
+              "name": "Seek",
+              "at": [0, 0],
+              "play": "search"
+            }
+          }
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [368, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "When all are found, or when nobody is there any more, the Logic leaves the search and begins a new one. So nothing is left of the last visitor.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1128, 776]
+      },
+      "search": {
+        "use": "block:search",
+        "at": [368, 216]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Colour"], "to": ["search", "Colour"] },
+      { "from": ["in", "Goodbye"], "to": ["search", "Goodbye"] },
+      { "from": ["in", "Ground"], "to": ["search", "Ground"] },
+      { "from": ["in", "Hint"], "to": ["search", "Hint"] },
+      { "from": ["in", "How many"], "to": ["search", "How many"] },
+      { "from": ["in", "Name 1"], "to": ["search", "Name 1"] },
+      { "from": ["in", "Name 2"], "to": ["search", "Name 2"] },
+      { "from": ["in", "Name 3"], "to": ["search", "Name 3"] },
+      { "from": ["in", "Name 4"], "to": ["search", "Name 4"] },
+      { "from": ["in", "Name 5"], "to": ["search", "Name 5"] },
+      { "from": ["in", "Name 6"], "to": ["search", "Name 6"] },
+      { "from": ["in", "Next"], "to": ["logic", "Next"] },
+      { "from": ["in", "Picture"], "to": ["search", "Picture"] },
+      { "from": ["in", "Place 1"], "to": ["search", "Place 1"] },
+      { "from": ["in", "Place 2"], "to": ["search", "Place 2"] },
+      { "from": ["in", "Place 3"], "to": ["search", "Place 3"] },
+      { "from": ["in", "Place 4"], "to": ["search", "Place 4"] },
+      { "from": ["in", "Place 5"], "to": ["search", "Place 5"] },
+      { "from": ["in", "Place 6"], "to": ["search", "Place 6"] },
+      { "from": ["in", "Size"], "to": ["search", "Size"] },
+      { "from": ["in", "Title"], "to": ["search", "Title"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Seconds"] },
+      { "from": ["logic", "Tapped"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Tapped"], "to": ["out", "Found"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "The picture in which one seeks. Without one there are clouds." },
+    { "name": "Title", "kind": "text", "value": "Find them all", "about": "What one should do." },
+    { "name": "How many", "kind": "number", "value": 5, "about": "So many things are hidden.", "max": 6, "min": 1 },
+    { "name": "Goodbye", "kind": "text", "value": "You found them all", "about": "Shown when all are found." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Place 1",
+      "kind": "point",
+      "value": {
+        "x": 344,
+        "y": -247
+      },
+      "about": "Where thing 1 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge.",
+      "more": true
+    },
+    { "name": "Name 1", "kind": "text", "value": "", "about": "What thing 1 is. Shown when it is found.", "more": true },
+    {
+      "name": "Place 2",
+      "kind": "point",
+      "value": {
+        "x": -560,
+        "y": -60
+      },
+      "about": "Where thing 2 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge.",
+      "more": true
+    },
+    { "name": "Name 2", "kind": "text", "value": "", "about": "What thing 2 is. Shown when it is found.", "more": true },
+    {
+      "name": "Place 3",
+      "kind": "point",
+      "value": {
+        "x": 90,
+        "y": 130
+      },
+      "about": "Where thing 3 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge.",
+      "more": true
+    },
+    { "name": "Name 3", "kind": "text", "value": "", "about": "What thing 3 is. Shown when it is found.", "more": true },
+    {
+      "name": "Place 4",
+      "kind": "point",
+      "value": {
+        "x": -330,
+        "y": -330
+      },
+      "about": "Where thing 4 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge.",
+      "more": true
+    },
+    { "name": "Name 4", "kind": "text", "value": "", "about": "What thing 4 is. Shown when it is found.", "more": true },
+    {
+      "name": "Place 5",
+      "kind": "point",
+      "value": {
+        "x": 610,
+        "y": 90
+      },
+      "about": "Where thing 5 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge.",
+      "more": true
+    },
+    { "name": "Name 5", "kind": "text", "value": "", "about": "What thing 5 is. Shown when it is found.", "more": true },
+    {
+      "name": "Place 6",
+      "kind": "point",
+      "value": {
+        "x": -170,
+        "y": 170
+      },
+      "about": "Where thing 6 is. 0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge.",
+      "more": true
+    },
+    { "name": "Name 6", "kind": "text", "value": "", "about": "What thing 6 is. Shown when it is found.", "more": true },
+    {
+      "name": "Hint",
+      "kind": "number",
+      "value": 0.5,
+      "about": "How bright a small light blinks where a thing is. 0: there is none, and it is hard.",
+      "max": 1,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 60,
+      "about": "How large each thing is, for a finger too. The picture is 1000 high.",
+      "max": 400,
+      "min": 10,
+      "more": true
+    },
+    { "name": "Next", "kind": "event", "about": "It is over at once.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Found", "kind": "event", "about": "One was found: for a sound or a light." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

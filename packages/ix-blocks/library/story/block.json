@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "story",
+  "name": "Story",
+  "by": "ArtLux",
+  "example": {
+    "Picture 1": "hills.jpg",
+    "Picture 3": "sea.png",
+    "Picture 4": "moon.png"
+  },
+  "main": {
+    "id": "story",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Up to four pages with a picture and words. One turns them with a finger, or with Next and Back.",
+    "needs": ["picture", "touch"],
+    "shelf": "Tell",
+    "tags": ["pages", "book", "read", "text", "tale", "chapter", "turn"]
+  },
+  "version": 1
+}

@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "id": "two-words",
+  "name": "Two words",
+  "graph": {
+    "nodes": {
+      "a": {
+        "name": "Left one",
+        "use": "artlux/map-range@1",
+        "at": [240, 312],
+        "in": {
+          "In Max": {
+            "value": 0.25
+          },
+          "In Min": {
+            "value": 0.1
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [744, 264]
+      },
+      "b": {
+        "name": "Right one",
+        "use": "artlux/map-range@1",
+        "at": [240, 528],
+        "in": {
+          "In Max": {
+            "value": 0.9
+          },
+          "In Min": {
+            "value": 0.75
+          },
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 168],
+        "use": "in"
+      },
+      "left": {
+        "name": "Left",
+        "use": "block:word-in-corner",
+        "at": [504, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A word goes when the line comes too near.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [976, 336]
+      },
+      "right": {
+        "name": "Right",
+        "use": "block:word-in-corner",
+        "at": [504, 192],
+        "in": {
+          "Side": {
+            "value": 1
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["a", "Output"], "to": ["left", "Show"] },
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["b", "Output"], "to": ["right", "Show"] },
+      { "from": ["in", "Left"], "to": ["left", "Text"] },
+      { "from": ["in", "Line"], "to": ["a", "Input"] },
+      { "from": ["in", "Line"], "to": ["b", "Input"] },
+      { "from": ["in", "Right"], "to": ["right", "Text"] },
+      { "from": ["in", "Wide"], "to": ["left", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["right", "Wide"] },
+      { "from": ["left", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["right", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Left", "kind": "text", "value": "Before", "about": "At the left side." },
+    { "name": "Right", "kind": "text", "value": "After", "about": "At the right side." },
+    { "name": "Line", "kind": "number", "value": 0.5, "about": "Where the line is.", "max": 1, "min": 0 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Both, to be drawn." }
+  ]
+}

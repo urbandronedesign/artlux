@@ -112,6 +112,7 @@ function hear(m: ToStudio): void {
   else if (m.kind === 'taken') away = false;
   else if (m.kind === 'view') studio?.drawer.view(m.key, m.view);
   else if (m.kind === 'tap') studio?.tap(m.key, m.at, m.tap, m.finger);
+  else if (m.kind === 'press') studio?.press(m.finger, m.tap, m.ways);
   else if (m.kind === 'changed') studio?.changed(m.files);
   else if (m.kind === 'aside') studio?.let(new Map(m.aside));
   else if (m.kind === 'tell') studio?.tell();

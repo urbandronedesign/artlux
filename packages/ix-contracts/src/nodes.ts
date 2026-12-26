@@ -1,8 +1,9 @@
 // A node of the library, and the evaluation of a graph for one frame.
 import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
 import type { PinKind } from './values.ts';
+import type { AvFacts } from './av.ts';
 import type { Project } from './document.ts';
-import type { TouchFrame, PuckPose } from './table.ts';
+import type { ScreenFinger, TouchFrame, PuckPose } from './table.ts';
 import type { Input, Order, Visit } from './visit.ts';
 
 export interface PinSpec {
@@ -70,6 +71,8 @@ export interface NodeCtx {
   gave?: Record<string, Value>;
   /** Does a wire arrive on this input? A node that waits for an event nobody can send would never do anything. */
   wired: (pin: string) => boolean;
+  /** What feeds this input: a wire, a channel that it follows, or a value that somebody wrote. Undefined: its start value. */
+  given: (pin: string) => 'wire' | 'channel' | 'value' | undefined;
   /** The puck this run is around, if any. */
   puck?: PuckId;
   /** The page this puck showed in the last frame. Undefined: none, or no puck. For what turns with the puck: only what one sees may react. */
@@ -78,11 +81,17 @@ export interface NodeCtx {
   pageNamed: (name: string) => string | undefined;
   /** Read only. To write, return `write`. */
   channel: (id: Id, puck?: PuckId) => Value;
-  /** Those the author gave this channel. */
-  limits: (id: Id) => { min?: number; max?: number };
+  /** Those the author gave this channel. `locked`: only the logic may write it. `puck`: each puck has its own value. */
+  limits: (id: Id) => { min?: number; max?: number; locked?: true; puck?: true };
   pucks: PuckPose[];
   /** Fingers only, never the feet of a puck. */
-  touches: TouchFrame['points'];
+  touches: (TouchFrame['points'][number] & { /** Told late, for it could have been a foot: it came down then. */ since?: Ms })[];
+  /** Fingers on the screens, in units of the picture there. Their numbers are none of `touches`, and `ups` tells of them too. */
+  screens?: readonly ScreenFinger[];
+  /** Fingers that a button, a page of a puck or the hand on a puck has: they do nothing else. */
+  taken?: readonly number[];
+  /** The glass of the table, in mm. */
+  table?: { width: number; height: number };
   /** What the table said since the last frame, which `pucks` and `touches` alone cannot tell; see `FrameIn`. */
   ups: number[];
   placed: PuckId[];
@@ -91,6 +100,7 @@ export interface NodeCtx {
   clock?: WallClock;
   films?: Films;
   show?: ShowFacts;
+  av?: AvFacts;
   /** From a seed: same visit, same numbers. */
   random: () => number;
 }
@@ -113,7 +123,7 @@ export interface ShowFacts {
 /** What the project asks of its show. Only the player decides. */
 export type ShowWish = { do: 'next' } | { do: 'back' } | { do: 'go'; /** As in `ShowFacts.names`. */ to: string };
 export interface FrameIn {
-  t: Ms; orders: Order[]; pucks: PuckPose[]; touches: TouchFrame['points'];
+  t: Ms; orders: Order[]; pucks: PuckPose[]; touches: NodeCtx['touches']; screens?: ScreenFinger[]; taken?: number[];
   /** Ids of the fingers that a hand lifted since the last frame. One that is gone from `touches` and not here was taken back: it was the foot of a puck, or the app stopped. */
   ups?: number[];
   /** Pucks put down since the last frame. One that was here already was lifted and put down between two frames. */
@@ -124,6 +134,8 @@ export interface FrameIn {
   clock?: WallClock;
   /** Given by the caller as well, for *FilmInfo*. */
   films?: Films;
+  /** Given by the caller as well: sounds, cameras and microphones. */
+  av?: AvFacts;
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
   show?: ShowFacts;
 }

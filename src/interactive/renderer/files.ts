@@ -20,7 +20,7 @@ export const urlOf = (session: number) => (f: string): string | null => { if (!f
 export const whyOf = (session: number) => async (f: string): Promise<string> => { const r = await window.ix.asset('look', session, f); return r.ok ? r.is : r.reason; };
 
 /** What the pages of the pucks can show too, although no screen plays it. */
-const MORE: Record<FileKind, readonly string[]> = { film: [], image: ['svg', 'gif', 'avif'], model: [], scene: [], font: [] };
+const MORE: Record<FileKind, readonly string[]> = { film: [], image: ['svg', 'gif', 'avif'], model: [], scene: [], font: [], sound: [] };
 /** A scene is a folder, and what lies in it belongs to it: its textures are no images to choose. */
 export function fitting<T extends { file: string }>(all: readonly T[], kind: FileKind): T[] {
   const scenes = all.filter(f => /^assets\/.+\/scene\.json$/.test(f.file)).map(f => f.file.slice(0, -'scene.json'.length));
@@ -31,7 +31,7 @@ export function fitting<T extends { file: string }>(all: readonly T[], kind: Fil
 /** To choose from. `own`: of the open project, which may get new ones; the help has only its own. */
 export function filesSide(session: number, own?: { onChange: (f: (files: string[]) => void) => () => void }): FilesSide & { thumbs: Thumbs; stop(): void } {
   const thumbs = createThumbs(urlOf(session), whyOf(session)), off = own?.onChange(thumbs.changed);
-  const side = { thumbs, about: thumbs.about, thumb: thumbs.thumb, stop() { off?.(); thumbs.stop(); }, url: urlOf(session), list: async kind => { const r = await window.ix.asset('files', session, ''); if (!r.ok) throw new Error(r.reason); return fitting(r.is, kind); } } satisfies FilesSide & { thumbs: Thumbs; stop(): void };
+  const side = { thumbs, about: async f => { const film = ENDS.film.includes(f.split('.').at(-1)!.toLowerCase()), [is, sound] = await Promise.all([thumbs.about(f), film ? window.ix.filmSound(session, f).catch(() => undefined) : undefined]); return { ...is, ...(sound !== undefined && { sound: sound && { ...(sound.inside && { inside: sound.inside }), ...(sound.wrong && { wrong: sound.wrong }) } }) }; }, thumb: thumbs.thumb, stop() { off?.(); thumbs.stop(); }, url: urlOf(session), list: async kind => { const r = await window.ix.asset('files', session, ''); if (!r.ok) throw new Error(r.reason); return fitting(r.is, kind); } } satisfies FilesSide & { thumbs: Thumbs; stop(): void };
   return own ? { ...side, onChange: own.onChange, bring: (kind, o) => copied(o, () => window.ix.bring(session, kind)), drop: (file, o) => copied(o, () => window.ix.dropIn(session, file)) } : side;
 }
 /** While it runs, main tells how far the copy is; one runs at a time. */

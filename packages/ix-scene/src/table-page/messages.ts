@@ -97,7 +97,7 @@ export type FromPage =
    * comes. Nothing is filtered, smoothed or left out here, so the app can record it and compare detectors later. `at`: when the table
    * said it, on the clock of the page (`performance.now()`), so a tap between two images keeps its real length.
    */
-  | { kind: 'touch'; session: number; at: number; points: (Point & { id: number; /** Of a mouse at the desk. */ mouse?: true })[] }
+  | { kind: 'touch'; session: number; /** How many points the glass can see at once, if it says so. */ sees?: number; at: number; points: (Point & { id: number; /** Of a mouse at the desk. */ mouse?: true })[] }
   /** The live sources that stand on inputs of the scenes now. */
   | { kind: 'live'; session: number; want: LiveName[] }
   | ({ kind: 'got'; session: number } & LiveName)

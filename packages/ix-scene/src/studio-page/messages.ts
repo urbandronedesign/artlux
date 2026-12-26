@@ -44,6 +44,8 @@ export type ToStudio =
   | { kind: 'taken' }
   | { kind: 'view'; key: Key; view: View | null }
   | { kind: 'tap'; key: Key; at: Point; tap: Finger; finger: number }
+  /** One that lies over several of them on a screen: the first that takes it keeps it. */
+  | { kind: 'press'; finger: number; tap: Finger; ways: { key: Key; at: Point }[] }
   | { kind: 'changed'; files: string[] }
   | { kind: 'tell' }
   | LiveSaid | Answered;

@@ -12,7 +12,7 @@ const CHECK = {
   same(r) { for (const [k, v] of Object.entries(r)) assert.ok(v.mean < 5 && v.far < 0.5, `${k}: ${JSON.stringify(v)}`); },
   others(r) {
     assert.equal(r.words, 0); assert.deepEqual(r.fontFile, { differs: true, said: [] }); assert.ok(r.fontMissing.length === 1, String(r.fontMissing)); assert.deepEqual(r.kept, [[255, 0, 0], [255, 0, 255]]); assert.deepEqual(r.keptAfterView, [255, 0, 255]);
-    assert.deepEqual(r.touch, { hits: [true, false, true], outs: ['Down true', 'Which 1', 'Down false'], events: ['Tapped'] }); assert.deepEqual(r.gone, ['Down false']); for (const v of Object.values(r.looks)) assert.ok(parseInt(v) > 1000, JSON.stringify(r.looks)); assert.deepEqual(r.problems, []); assert.deepEqual([r.size, r.turns, r.flood, r.back], [[4096, 4096], 1, 1, true]);
+    assert.deepEqual(r.touch, { hits: [true, false, true], outs: ['Down true', 'Which 1', 'At {"x":200,"y":0}', 'At {"x":210,"y":0}', 'Down false'], events: ['Tapped'] }); assert.deepEqual(r.gone, ['Down false']); for (const v of Object.values(r.looks)) assert.ok(parseInt(v) > 1000, JSON.stringify(r.looks)); assert.deepEqual(r.problems, []); assert.deepEqual([r.size, r.turns, r.flood, r.back], [[4096, 4096], 1, 1, true]);
   },
   leak(r) { assert.ok(r.after.textures <= r.before.textures && r.after.geometries <= r.before.geometries, JSON.stringify(r)); assert.ok(r.heap[1] - r.heap[0] < 5, `${r.heap} MB`); },
   speed(r) { for (const k of ['circles', 'lines', 'group of 10,000', 'dots 2,000']) assert.ok(r[k].all < 16, `${k}: ${JSON.stringify(r[k])}`); },

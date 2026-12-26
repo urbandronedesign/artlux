@@ -17,6 +17,12 @@ interface Fading extends Change { run: RunId | null; t: Ms; from: Values | null;
  * left may be old, and its fade long. At the very same time it is a move: a hand that comes late counts from the last frame.
  */
 export type Shown = (Fading | { run: RunId | null }) & { heard: Ms };
+/** How far a fade is, for whoever fades something else with the picture. `is`: 0 to 1, how much of the shown block is there. `left`: ms until it is over. Null: this is no Automata that remembers something. */
+export function fadeNow(m: unknown, t: Ms): { run: RunId | null; is: number; left: Ms } | null {
+  if (typeof m !== 'object' || m === null || !('heard' in m) || !('run' in m)) return null;
+  const s = m as Shown, on = 'since' in s && s.from !== null && t < s.since + s.fade;
+  return { run: s.run, is: on ? Math.max(0, (t - s.since) / s.fade) : 1, left: on ? s.since + s.fade - t : 0 };
+}
 interface Weighed { p: Picture | null; w: number }
 /** For a list: one for each of its values. */
 type Gone = Weighed | null | Gone[];

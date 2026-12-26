@@ -60,7 +60,7 @@ test('forgiven: values', () => {
   assert.deepEqual(v('circle', 'At', [10, -20]), { x: 10, y: -20 }); assert.deepEqual(v('circle', 'At', [[0, 1], { x: 2, y: 3 }]), [{ x: 0, y: 1 }, { x: 2, y: 3 }]); assert.deepEqual(v('polygon', 'Points', [[0, 0], [5, 5]]), [{ x: 0, y: 0 }, { x: 5, y: 5 }]);
   assert.equal(v('box', 'SizeX', '150'), 150); assert.deepEqual(v('box', 'size x', { value: [1, 2] }), [1, 2]); assert.equal(v('plane', 'Facing', 'front'), 'Front'); assert.equal(v('polygon', 'Closed', 'no'), false); assert.equal(v('text-3d', 'Text', 2027), '2027'); assert.equal(v('text-2d', 'Text', 'one\ntwo'), 'one\ntwo');
   // Settings and inputs may stand in one place, or beside `use`.
-  assert.deepEqual(n('text-2d', { in: { Text: 'Hi', bold: true } }), { use: 'artlux/text-2d@1', at: [0, 0], set: { Bold: true }, in: { Text: { value: 'Hi' } } }); assert.deepEqual(n('timeline', { Length: 5000, set: { Loop: true } }).set, { Loop: true, Length: 5000 }); assert.deepEqual(n('box', { set: { 'Size X': 5 } }).in, { 'Size X': { value: 5 } });
+  assert.deepEqual(n('text-2d', { in: { Text: 'Hi', bold: true } }), { use: 'artlux/text-2d@1', at: [0, 0], set: { Bold: true }, in: { Text: { value: 'Hi' } } }); assert.deepEqual(n('timeline', { Length: 5000, set: { Loop: true } }).set, { Sound: true, Loop: true, Length: 5000 }); assert.deepEqual(n('box', { set: { 'Size X': 5 } }).in, { 'Size X': { value: 5 } });
   // Pins as JSON, not as a text with JSON in it, and those that stand in the code.
   const pins = { inputs: [{ name: 'Size', kind: 'number', value: 2 }], outputs: [], events: [] }, code = `/* pins\n${JSON.stringify(pins)}\n*/\nexport default 1`;
   for (const set of [{ Pins: pins }, { Pins: JSON.stringify(pins) }, { Code: code }]) assert.deepEqual(lines(clean({ nodes: { l: { use: 'lfo' }, t: { use: 'three', in: { ...set } } }, wires: ['l.Wave -> t.Size'] })), ['l.Wave -> t.Size'], JSON.stringify(set));
@@ -117,6 +117,8 @@ function graph(p: Project, path: string, ids?: string[]): unknown {
 }
 function round(p: Project, path: string): void {
   const text = writeSceneText(p, path), g = graphAt(p, path)!, was = graph(p, path);
+  // A silent Timeline of an old project says so in the text, for a new one has sound.
+  for (const n of Object.values((was as { nodes: Record<string, GraphNode> }).nodes)) if (n.use === 'artlux/timeline@1' && n.set?.Sound === undefined) n.set = { ...n.set, Sound: false };
   if (!Object.keys((was as { nodes: object }).nodes).length) return;
   // Into the same project with this page empty: blocks, channels and outputs are those it had.
   const rest = Object.fromEntries(Object.entries(g.nodes).filter(([, n]) => n.use === 'in' || n.use === 'out')), bare: Project = JSON.parse(JSON.stringify(p)); graphAt(bare, path)!.nodes = rest as Record<string, GraphNode>; graphAt(bare, path)!.wires = [];

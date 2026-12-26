@@ -2,26 +2,30 @@
 // when there is one copy: then a second copy needs no other shader, and nobody waits. Nodes with the same form and the same material share one mesh:
 // a thousand boxes cost the processor as much as one.
 import * as THREE from 'three';
-import type { Point } from '@artlux/ix-contracts';
+import { MAX_COPIES, type Point } from '@artlux/ix-contracts';
 import type { Finger, Surface } from '../api.ts';
-import { isObject, light, stamp, times, type Entity, type Eye, type Fill, type Lamp, type Lamps, type Mist, type Part3, type Shape, type Sky } from './entity.ts';
-import type { Fingers } from './fingers.ts';
+import { FROM, MOST_ASKED, told, type Card, type Job, type OnCard } from './card.ts';
+import { boxOf } from './crowd.ts';
+import { byDepth, thingOf, touch } from './crowd-touch.ts';
+import { isObject, light, stamp, times, type Copies, type Entity, type Eye, type Fill, type Lamp, type Lamps, type Mist, type Part3, type Shape, type Sky } from './entity.ts';
+import type { Hears, Hits } from './fingers.ts';
+import { Ground, type Met } from './places.ts';
 
 /** Which Touchables a thing belongs to, where its numbers begin in each, and by how much they grow with each copy of the groups around it. */
-interface Hold { fingers: Fingers; from: number; steps: { count: number; each: number }[] }
+interface Hold { fingers: Hears; from: number; steps: { count: number; each: number; /** Not their place counts but their number: the points of a CopyToPoints. */ ids?: Uint32Array }[]; /** It learns the number of the point alone, not which part of the thing there. */ point?: true }
 /** The copies of one part of one node. */
-interface Member { part: Part3; stamp: number; turn: number; n: number; /** Its matrices, also of the groups around it. */ m: Float32Array; box: THREE.Box3; holds: Hold[]; from: number; fresh: boolean; /** Whose mesh it shares. */ with?: { g: THREE.BufferGeometry; s: THREE.Material; kind: number; name: string } }
+interface Member { part: Part3; stamp: number; turn: number; n: number; /** Its matrices, also of the groups around it. */ m: Float32Array; box: THREE.Box3; holds: Hold[]; from: number; fresh: boolean; /** Of each place of the things around it: the number of its point, and its colour. */ nums: Uint32Array | null; tint: Float32Array | null; /** How many copies the node has by itself. */ each: number; /** The card places it: then `m` is empty. */ job: Job | null; /** Whose mesh it shares. */ with?: { g: THREE.BufferGeometry; s: THREE.Material; kind: number; name: string } }
 interface Hung {
   mesh: THREE.InstancedMesh; room: number; turn: number; /** One node has it for itself: lists on its material, clear, with bones… */ alone: boolean;
   members: Member[]; was: Member[]; /** For clear things: what is on the card is sorted. */ order: Uint32Array | null;
   shell: THREE.BufferGeometry | null; sorted: number; sphere: THREE.Sphere;
   /** As the material was when it was hung. */ each: Surface['each'];
+  /** The matrices, when the card writes them. */ card: OnCard | null; /** What its shape, material and colours were made of: with a hundred thousand copies they are not made again because something moves. */ dressed: unknown[]; laid: unknown[]; /** It waits for who looks. */ due: boolean; /** From where its order was made. */ seen?: string;
 }
 /** The matrices of a group, times those of the groups around it. */
-interface Carried { m: Float32Array; count: number; stamp: number }
+interface Carried { m: Float32Array; count: number; stamp: number; nums?: Uint32Array | null; tint?: Float32Array | null; /** For the card: then `m` is empty. */ job?: Job | null; /** What `nums` and `tint` were made of. */ of2?: unknown[] }
 interface Joint extends Carried { of: number; turn: number }
 interface Lit { light: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight; turn: number }
-export interface Hits { holds: { fingers: Fingers; which: number }[] }
 
 const MOST_SHADOWS = 4, V = new THREE.Vector3(), W = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
 let names = 0; const ids = new WeakMap<object, number>(), idOf = (o: object): number => { let i = ids.get(o); if (!i) ids.set(o, i = ++names); return i; };
@@ -30,7 +34,7 @@ let names = 0; const ids = new WeakMap<object, number>(), idOf = (o: object): nu
 function size(e: Entity, deep = 0): number {
   if (deep > 40) return 0;
   if (isObject(e)) return 1;
-  if (e.is === 'shape') return e.copies;
+  if (e.is === 'shape' || e.is === 'copies') return e.is === 'shape' ? e.copies : e.size;
   return e.is === 'group' || e.is === 'touch' ? below(e.kids, deep) * (e.is === 'group' && e.m ? e.count : 1) : 0;
 }
 const below = (kids: Entity[], deep = 0): number => kids.reduce((n, k) => n + size(k, deep + 1), 0);
@@ -46,6 +50,8 @@ export class Stage {
   /** What is wrong, and with which entity. */ said: { text: string; of: Entity }[] = [];
   private say(of: Entity, text: string): void { if (!this.said.some(s => s.text === text && (s.of === of || !this.table))) this.said.push({ text, of }); }
   copies = 0;
+  /** Those of its things that also want to know of a tap beside them. */ readonly hears = new Set<Hears>();
+  /** Those that want to know which place of them is under a finger, and what is around each. */ readonly grounds = new Map<Ground, Carried | null>();
   /** The author looks: what is only a hint is seen too. */ hints = false;
   private readonly hung = new Map<string, Hung>(); private readonly members = new Map<string, Member>(); private readonly joints = new Map<string, Joint>(); private readonly lights = new Map<string, Lit>();
   private readonly guests = new Map<THREE.Object3D, number>(); private readonly guestHolds = new Map<THREE.Object3D, Hold[]>();
@@ -53,7 +59,8 @@ export class Stage {
   private turn = 0;
   private readonly table: boolean;
   private seen = '';
-  constructor(table = false) { this.table = table; this.root.matrixAutoUpdate = false; this.scene.add(this.root); this.hemi.visible = false; if (!table) this.scene.add(this.hemi); }
+  /** Places the copies of large crowds. */ private readonly card: Card | null;
+  constructor(table = false, card: Card | null = null) { this.table = table; this.card = card; this.root.matrixAutoUpdate = false; this.scene.add(this.root); this.hemi.visible = false; if (!table) this.scene.add(this.hemi); }
 
   /** What stands in it now. */
   hang(all: Entity[]): void {
@@ -61,7 +68,7 @@ export class Stage {
     // Only who looks has moved, or a material has another colour.
     if (!this.other && this.last.length === this.at) return;
     this.last.length = this.at;
-    this.turn++; this.said = []; this.lamps.length = 0; this.soft = this.sky = this.mist = null; this.lit = false; this.copies = 0;
+    this.turn++; this.said = []; this.lamps.length = 0; this.soft = this.sky = this.mist = null; this.lit = false; this.copies = 0; this.hears.clear(); this.grounds.clear();
     all.forEach((e, k) => this.walk(e, `${k}`, null, [], 0));
     for (const [k, h] of this.hung) if (h.turn !== this.turn) { this.drop(h); this.hung.delete(k); } else this.fill(k, h);
     for (const [k, m] of this.members) if (m.turn !== this.turn) this.members.delete(k);
@@ -83,6 +90,7 @@ export class Stage {
     this.note(e.stamp);
     if (e.is === 'shape') for (const { surface: s } of e.parts) { this.note(s.each); this.note(s.clear); this.note(s.none); this.note(s.material); this.note(s.material.transparent); }
     else if ((e.is === 'group' || e.is === 'touch') && deep < 40) for (const k of e.kids) this.compare(k, deep + 1);
+    else if (e.is === 'copies' && deep < 40) for (const s of e.sets) for (const k of s.kids) this.compare(k, deep + 1);
     this.note(null);
   }
   private walk(e: Entity, path: string, over: Carried | null, holds: Hold[], deep: number): void {
@@ -95,20 +103,24 @@ export class Stage {
         let c = over;
         if (e.m) {
           let j = this.joints.get(own); const of = over?.stamp ?? 0, count = e.count * (over?.count ?? 1);
-          if (!j || j.of !== of || j.stamp < e.stamp) {
+          if (over?.job) {
+            if (!j || j.of !== of || j.stamp < e.stamp) { const a = over.job.inner, m = new Float32Array(a.count * e.count * 16), of2 = [over.nums, over.tint, count]; for (let x = 0; x < a.count; x++) for (let b = 0; b < e.count; b++) times(m, (x * e.count + b) * 16, a.m, x * 16, e.m, b * 16); this.joints.set(own, j = { m: EMPTY, count, stamp: stamp(), of, turn: 0, job: { ...over.job, inner: { m, count: a.count * e.count } }, of2, ...(j && alike(j.of2, of2) ? { nums: j.nums ?? null, tint: j.tint ?? null } : along(over, e.count, null, null)) }); }
+          } else if (!j || j.of !== of || j.stamp < e.stamp || j.job) {
             let m = e.m;
             if (over) { m = new Float32Array(count * 16); for (let a = 0; a < over.count; a++) for (let b = 0; b < e.count; b++) times(m, (a * e.count + b) * 16, over.m, a * 16, e.m, b * 16); }
-            this.joints.set(own, j = { m, count, stamp: stamp(), of, turn: 0 });
+            this.joints.set(own, j = { m, count, stamp: stamp(), of, turn: 0, ...along(over, e.count, null, null) });
           }
           j.turn = this.turn; c = j;
         }
         if (c && !c.count) return;
-        return this.kids(e.kids, own, c, e.m && holds.length ? holds.map(h => ({ ...h, steps: [...h.steps, { count: e.count, each: below(e.kids) }] })) : holds, deep);
+        return this.kids(e.kids, own, c, e.m && holds.length ? holds.map(h => ({ ...h, steps: [...h.steps, { count: e.count, each: h.point ? 0 : below(e.kids) }] })) : holds, deep);
       }
+      case 'copies': return e.sets.forEach((s, k) => this.points(e, s, `${own}/${k}`, over, holds, deep));
       case 'touch': {
         const on = e.on;
         if (!on) return this.kids(e.kids, own, over, holds, deep);
-        return this.kids(e.kids, own, over, [...holds, { fingers: on, from: 0, steps: over ? [{ count: over.count, each: below(e.kids) }] : [] }], deep);
+        if (on.beside) this.hears.add(on); if (on instanceof Ground && !this.grounds.has(on)) this.grounds.set(on, over);
+        return this.kids(e.kids, own, over, [...holds, { fingers: on, from: 0, steps: over ? [{ count: over.count, each: below(e.kids), ...(over.nums && { ids: over.nums }) }] : [] }], deep);
       }
       case 'lamps': this.lamp(e, own, over); return;
       case 'fill': this.around('soft', e); return;
@@ -116,10 +128,42 @@ export class Stage {
       case 'mist': this.around('mist', e); return;
     }
   }
+  /** Things at points: as the copies of a group, but each knows the number of its point. */
+  private points(e: Copies, s: Copies['sets'][number], own: string, over: Carried | null, holds: Hold[], deep: number): void {
+    let j = this.joints.get(own); const of = over?.stamp ?? 0, count = s.count * (over?.count ?? 1);
+    if (!count) return;
+    const no = this.refuses(s, over);
+    if (no === null) {
+      const of2 = [s.ids, s.tint, count, e.size];
+      if (!j || j.of !== of || j.stamp < e.stamp || !j.job) this.joints.set(own, j = { m: EMPTY, count, stamp: stamp(), of, turn: 0, job: { crowd: s.crowd!, outer: over && { m: over.m, count: over.count }, inner: SELF, look: null, order: null }, of2, ...(j && alike(j.of2, of2) ? { nums: j.nums ?? null, tint: j.tint ?? null } : along(over, s.count, s.ids, s.tint, e.size)) });
+    } else if (!j || j.of !== of || j.stamp < e.stamp || j.job) {
+      if (no && s.count > MAX_COPIES) this.say(e, `The processor has to place these ${s.count} copies, and that is slow: ${no}`);
+      let m = s.m;
+      if (over) { m = new Float32Array(count * 16); for (let a = 0; a < over.count; a++) for (let b = 0; b < s.count; b++) times(m, (a * s.count + b) * 16, over.m, a * 16, s.m, b * 16); }
+      this.joints.set(own, j = { m, count, stamp: stamp(), of, turn: 0, ...along(over, s.count, s.ids, s.tint, e.size) });
+    }
+    j.turn = this.turn;
+    this.kids(s.kids, own, j, holds.map(h => ({ ...h, point: true as const, steps: [...h.steps, { count: s.count, each: h.point ? 0 : 1, ids: s.ids }] })), deep);
+  }
+  /** The one place that decides who places the copies: null is the graphics card. Else why not: said when there are so many that one feels it. */
+  private refuses(s: Copies['sets'][number], over: Carried | null): string | null {
+    if (!s.crowd || s.count < FROM) return '';
+    if (over && (over.job || over.nums || over.tint)) return 'they are copies on copies.';
+    const around = over?.count ?? 1, look = (k: Entity, many: number, deep: number): string | null => {
+      if (deep > 40) return null;
+      if (isObject(k) || k.is === 'lamps') return 'a light or a scene of your own code is copied.'; if (k.is === 'copies') return 'they are copies on copies.';
+      if (k.is === 'group' || k.is === 'touch') { const n = many * (k.is === 'group' && k.m ? k.count : 1); for (const x of k.kids) { const no = look(x, n, deep + 1); if (no !== null) return no; } return null; }
+      if (k.is !== 'shape') return null;
+      for (const p of k.parts) { const n = many * p.count; if (n > MOST_ASKED) return `one copy is made of ${n} things.`; if (n > 1 && (p.surface.material.transparent || written(p.surface.material))) return 'one copy is made of several things that are clear or have a code of their own.'; }
+      return null;
+    };
+    for (const k of s.kids) { const no = look(k, around, 0); if (no !== null) return no; }
+    return this.card?.can ? null : 'this graphics card cannot do it.';
+  }
   /** Numbers go on from one wire to the next. With copies of a group: all things of its first copy, then of its second. */
   private kids(kids: Entity[], path: string, over: Carried | null, holds: Hold[], deep: number): void {
     let n = 0;
-    kids.forEach((k, i) => { this.walk(k, `${path}/${i}`, over, holds.length ? holds.map(h => ({ ...h, from: h.from + n })) : holds, deep + 1); if (holds.length) n += size(k); });
+    kids.forEach((k, i) => { this.walk(k, `${path}/${i}`, over, holds.length ? holds.map(h => h.point ? h : { ...h, from: h.from + n }) : holds, deep + 1); if (holds.length) n += size(k); });
   }
   private around(what: 'soft' | 'sky' | 'mist', e: Fill | Sky | Mist): void {
     if (this.table) { this.say(e, what === 'mist' ? 'On the table fog is not used: all blocks stand in one scene.' : 'On the table a light is not used: the background of the table brings it.'); return; }
@@ -146,41 +190,49 @@ export class Stage {
       const n = p.count * many, key = `${path}:${i}`;
       if (!n || p.surface.none) return;
       let x = this.members.get(key);
-      if (!x) this.members.set(key, x = { part: p, stamp: -1, turn: 0, n, m: p.m, box: new THREE.Box3(), holds, from: 0, fresh: true });
-      x.turn = this.turn; x.holds = holds;
+      if (!x) this.members.set(key, x = { part: p, stamp: -1, turn: 0, n, m: p.m, box: new THREE.Box3(), holds, from: 0, fresh: true, nums: null, tint: null, each: 1, job: null });
+      x.turn = this.turn; x.holds = holds; x.nums = over?.nums ?? null; x.tint = over?.tint ?? null; x.each = e.copies;
       if (x.stamp !== now) {
         x.stamp = now; x.part = p; x.n = n; x.fresh = true;
-        if (over) { if (x.m.length !== n * 16 || x.m === p.m) x.m = new Float32Array(n * 16); for (let a = 0; a < over.count; a++) for (let b = 0; b < p.count; b++) times(x.m, (a * p.count + b) * 16, over.m, a * 16, p.m, b * 16); } else x.m = p.m;
-        around(x);
+        const job = x.job = over?.job ? { ...over.job, inner: over.job.inner === SELF ? { m: p.m, count: p.count } : { m: product(over.job.inner, p), count: over.job.inner.count * p.count } } : null;
+        if (job) x.m = EMPTY; else if (over) { if (x.m.length !== n * 16 || x.m === p.m) x.m = new Float32Array(n * 16); for (let a = 0; a < over.count; a++) for (let b = 0; b < p.count; b++) times(x.m, (a * p.count + b) * 16, over.m, a * 16, p.m, b * 16); } else x.m = p.m;
+        if (job) shell(x, job); else around(x);
       }
-      const s = p.surface, shadow = e.shadow && !s.clear, alone = !!(s.each || s.depth || written(s.material) || p.skin || p.forms || p.faces || s.material.transparent), kind = +shadow + 2 * +!!p.hint + 4 * +(holds.length > 0);
+      const s = p.surface, shadow = e.shadow && !s.clear, alone = !!(x.job || s.each || x.tint || s.depth || written(s.material) || p.skin || p.forms || p.faces || s.material.transparent), kind = +shadow + 2 * +!!p.hint + 4 * +(holds.length > 0);
       // A text for each of a thousand nodes and each image costs more than all the rest.
       if (!x.with || x.with.g !== p.geometry || x.with.s !== s.material || x.with.kind !== kind) x.with = { g: p.geometry, s: s.material, kind, name: `${idOf(p.geometry)} ${idOf(s.material)} ${kind}` };
       const at = alone ? key : x.with.name;
       let h = this.hung.get(at);
-      if (h && h.alone !== alone) { this.drop(h); h = undefined; }
-      if (!h) { this.hung.set(at, h = this.make(p, n, alone)); }
+      if (h && (h.alone !== alone || !!h.card !== !!x.job)) { this.drop(h); h = undefined; }
+      if (!h) { this.hung.set(at, h = this.make(p, n, alone, !!x.job)); }
       if (h.turn !== this.turn) { h.turn = this.turn; h.was = h.members; h.members = []; }
       h.members.push(x); h.mesh.castShadow = shadow; h.mesh.visible = !p.hint || this.hints; h.mesh.userData.touch = holds.length > 0;
     });
   }
-  private make(p: Part3, n: number, alone: boolean): Hung {
-    const room = n === 1 ? 1 : Math.ceil(n * 1.25), mesh = new THREE.InstancedMesh(p.geometry, p.surface.material, room);
-    mesh.matrixAutoUpdate = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.boundingSphere = new THREE.Sphere(); mesh.receiveShadow = true;
-    const h: Hung = { mesh, room, turn: 0, alone, members: [], was: [], order: null, shell: null, sorted: -1, sphere: mesh.boundingSphere, each: undefined };
+  private make(p: Part3, n: number, alone: boolean, card = false): Hung {
+    const room = n === 1 ? 1 : Math.ceil(n * 1.25), mesh = new THREE.InstancedMesh(p.geometry, p.surface.material, card ? 0 : room);
+    mesh.matrixAutoUpdate = false; if (card) mesh.instanceMatrix = this.card!.room(room); else mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.boundingSphere = new THREE.Sphere(); mesh.receiveShadow = true;
+    const h: Hung = { mesh, room, turn: 0, alone, members: [], was: [], order: null, shell: null, sorted: -1, sphere: mesh.boundingSphere, each: undefined, card: card ? mesh.instanceMatrix as OnCard : null, dressed: [], laid: [], due: false };
+    // Nobody can read these matrices here: what three.js would find out from them is told.
+    if (card) { mesh.raycast = (ray, out) => { const job = h.members[0]?.job; if (job && ray.ray.intersectsSphere(BALL.copy(h.sphere).applyMatrix4(mesh.matrixWorld))) touch(mesh, job, ray, out); }; mesh.computeBoundingSphere = () => { mesh.boundingSphere = h.sphere; }; mesh.computeBoundingBox = () => { mesh.boundingBox = h.sphere.getBoundingBox(mesh.boundingBox ?? new THREE.Box3()); }; }
     mesh.userData.hung = h; this.root.add(mesh);
-    if (!alone) this.dress(h, p);
+    if (!alone) this.dress(h, p, false);
     return h;
   }
   /** Its members are known: what is new of them goes to the card. */
   private fill(key: string, h: Hung): void {
     let n = 0, moved = h.members.length !== h.was.length; const l = h.members;
     for (let i = 0; i < l.length; i++) { const x = l[i]!; if (h.was[i] !== x || x.from !== n) { moved = true; } x.from = n; n += x.n; }
-    if (n > h.room) { this.drop(h); const g = this.make(l[0]!.part, n, h.alone); Object.assign(g, { turn: h.turn, members: l }); this.hung.set(key, g); g.mesh.castShadow = h.mesh.castShadow; g.mesh.visible = h.mesh.visible; g.mesh.userData.touch = h.mesh.userData.touch; h = g; moved = true; }
+    if (n > h.room) { this.drop(h); const g = this.make(l[0]!.part, n, h.alone, !!h.card); Object.assign(g, { turn: h.turn, members: l }); this.hung.set(key, g); g.mesh.castShadow = h.mesh.castShadow; g.mesh.visible = h.mesh.visible; g.mesh.userData.touch = h.mesh.userData.touch; h = g; moved = true; }
     const p = l[0]!.part, other = h.alone && (l[0]!.fresh || h.each !== p.surface.each || h.mesh.material !== p.surface.material);
     if (!moved && !other && !l.some(x => x.fresh)) return;
     h.mesh.count = n;
-    if (h.alone) { if (other || moved) { h.each = p.surface.each; this.dress(h, p); } h.sorted = -1; h.order = null; this.lay(h, n); }
+    if (h.card) {
+      const x = l[0]!, t = p.surface, now = [p.geometry, t.material, t.depth, t.distance, t.each, !!x.tint, p.skin, p.forms];
+      if (!alike(h.dressed, now)) { h.dressed = now; h.laid = []; h.each = t.each; this.dress(h, p, !!x.tint); }
+      if (h.order?.length !== n || !t.material.transparent) h.order = null;
+      h.sorted = -1; h.due = !this.table && (!!p.faces || t.material.transparent); if (!h.due) this.lay(h, n);
+    } else if (h.alone) { if (other || moved) { h.each = p.surface.each; this.dress(h, p, !!l[0]!.tint); } h.sorted = -1; h.order = null; this.lay(h, n); }
     else {
       const to = h.mesh.instanceMatrix; to.clearUpdateRanges();
       for (const x of l) if (moved || x.fresh) { (to.array as Float32Array).set(x.m, x.from * 16); if (!moved) to.addUpdateRange(x.from * 16, x.n * 16); }
@@ -189,9 +241,9 @@ export class Stage {
     B.makeEmpty(); for (const x of l) { B.union(x.box); x.fresh = false; }
     B.getBoundingSphere(h.sphere);
   }
-  private drop(h: Hung): void { h.mesh.removeFromParent(); this.undress(h); h.mesh.dispose(); }
+  private drop(h: Hung): void { h.mesh.removeFromParent(); this.undress(h); h.mesh.dispose(); if (h.card) this.card!.drop(h.card); }
   /** The shape and its material; and a shell with the lists of the material, because three.js keeps those with the shape, which others use too. */
-  private dress(h: Hung, p: Part3): void {
+  private dress(h: Hung, p: Part3, tinted: boolean): void {
     const m = h.mesh, s = p.surface, each = s.each, more = each && (each.opacity || each.metalness || each.roughness || each.glow);
     this.undress(h);
     m.material = s.material; m.customDepthMaterial = s.depth as THREE.Material; m.customDistanceMaterial = s.distance as THREE.Material;
@@ -204,7 +256,7 @@ export class Stage {
       g.setAttribute('ixEach', new THREE.InstancedBufferAttribute(new Float32Array(h.room * 4), 4)); g.setAttribute('ixGlow', new THREE.InstancedBufferAttribute(new Float32Array(h.room * 3), 3));
     }
     m.geometry = h.shell ?? p.geometry;
-    if (each?.colour) { m.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(h.room * 3), 3); } else if (m.instanceColor) m.instanceColor = null;
+    if (each?.colour || tinted) { m.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(h.room * 3), 3); } else if (m.instanceColor) m.instanceColor = null;
     const x = m as unknown as Record<string, unknown>;
     if (p.skin) Object.assign(x, { isSkinnedMesh: true, skeleton: p.skin.skeleton, bindMatrix: p.skin.bindMatrix, bindMatrixInverse: ONE, bindMode: 'detached' }); else if (x.isSkinnedMesh) for (const k of ['isSkinnedMesh', 'skeleton', 'bindMatrix', 'bindMatrixInverse', 'bindMode']) delete x[k];
     if (p.forms) { m.morphTargetInfluences = p.forms.morphTargetInfluences!; m.morphTargetDictionary = p.forms.morphTargetDictionary!; } else if (m.morphTargetInfluences) { delete (m as Partial<typeof m>).morphTargetInfluences; }
@@ -219,16 +271,17 @@ export class Stage {
   }
   /** Writes the copies of a mesh that is alone for the card, in their order. */
   private lay(h: Hung, n: number): void {
-    const { part, m } = h.members[0]!, out = h.mesh.instanceMatrix, o = h.order, to = out.array as Float32Array;
-    if (o) for (let i = 0; i < n; i++) { const a = o[i]! * 16; for (let k = 0; k < 16; k++) to[i * 16 + k] = m[a + k]!; } else to.set(m);
-    out.clearUpdateRanges(); out.addUpdateRange(0, n * 16); out.needsUpdate = true;
+    const { part, m, nums, tint, each: own1, job } = h.members[0]!;
+    if (job) { job.order = h.order; this.card!.write(job, h.card!); const now = [nums, tint, part.surface.each, part.ids, h.order, h.order && h.seen]; if (alike(h.laid, now)) return; h.laid = now; }
+    const out = h.mesh.instanceMatrix, o = h.order, to = out.array as Float32Array;
+    if (!job) { if (o) for (let i = 0; i < n; i++) { const a = o[i]! * 16; for (let k = 0; k < 16; k++) to[i * 16 + k] = m[a + k]!; } else to.set(m); out.clearUpdateRanges(); out.addUpdateRange(0, n * 16); out.needsUpdate = true; }
     const each = part.surface.each, c = h.mesh.instanceColor, x = h.shell?.attributes.ixEach, g = h.shell?.attributes.ixGlow;
-    if (!each || !c && !x) return;
-    const linear = each.colour?.map(v => light(v, new THREE.Color())), pick = (l: number[] | undefined, k: number) => l ? l[k % l.length]! : 1;
+    if (!each && !tint || !c && !x) return;
+    const linear = each?.colour?.map(v => light(v, new THREE.Color())), pick = (l: number[] | undefined, k: number) => l ? l[k % l.length]! : 1;
     for (let i = 0; i < n; i++) {
-      const at = o ? o[i]! : i, own = at % part.count, k = part.ids ? part.ids[own]! : own;
-      if (c && linear) { const v = linear[k % linear.length]!; c.setXYZ(i, v.r, v.g, v.b); }
-      if (x && g) { x.setXYZW(i, pick(each.opacity, k), pick(each.metalness, k), pick(each.roughness, k), 1); const v = each.glow?.[k % each.glow.length]; g.setXYZ(i, v?.r ?? 1, v?.g ?? 1, v?.b ?? 1); }
+      const at = job ? told(job, i) : o ? o[i]! : i, own = at % part.count, p = (at - own) / part.count, k = (part.ids ? part.ids[own]! : own) + (nums ? nums[p]! * own1 : 0);
+      if (c) { const v = linear?.[k % linear.length], q = p * 3; c.setXYZ(i, (v?.r ?? 1) * (tint?.[q] ?? 1), (v?.g ?? 1) * (tint?.[q + 1] ?? 1), (v?.b ?? 1) * (tint?.[q + 2] ?? 1)); }
+      if (each && x && g) { x.setXYZW(i, pick(each.opacity, k), pick(each.metalness, k), pick(each.roughness, k), 1); const v = each.glow?.[k % each.glow.length]; g.setXYZ(i, v?.r ?? 1, v?.g ?? 1, v?.b ?? 1); }
     }
     if (c) c.needsUpdate = true; if (x && g) x.needsUpdate = g.needsUpdate = true;
   }
@@ -275,6 +328,7 @@ export class Stage {
     Q.setFromRotationMatrix(camera.matrixWorld);
     for (const h of this.hung.values()) {
       if (!h.alone) continue;
+      if (h.card) { this.seek(h, way, moved); continue; }
       const x = h.members[0]!, n = h.mesh.count, faces = x.part.faces && !this.table, sort = n > 1 && x.part.surface.material.transparent;
       if (!faces && !sort || !moved && h.sorted === x.stamp) continue;
       h.sorted = x.stamp;
@@ -291,6 +345,15 @@ export class Stage {
     }
   }
 
+  /** The same for a crowd on the card: it gets the way to who looks, and the order. Sorted by where the points were laid: what the movement adds is not seen in it. */
+  private seek(h: Hung, way: THREE.Vector3, moved: boolean): void {
+    const x = h.members[0]!, job = x.job!, n = h.mesh.count, sort = n > 1 && x.part.surface.material.transparent && !this.table;
+    if (!h.due && !(moved && (sort || x.part.faces))) return;
+    h.due = false; if (x.part.faces && !this.table) job.look = new Float32Array(new THREE.Matrix3().setFromMatrix4(M.makeRotationFromQuaternion(Q)).elements);
+    if (sort) { const to = job.outer ? M.fromArray(job.outer.m) : M.identity(); if (job.crowd.over) to.multiply(N.fromArray(job.crowd.over)); const e = to.elements, a = [0, 4, 8].map(c => e[c]! * way.x + e[c + 1]! * way.y + e[c + 2]! * way.z), key = `${idOf(job.crowd.seats)} ${a.join()}`; if (key !== h.seen || h.order?.length !== n) { h.order = byDepth(job.crowd.seats.a, n, a[0]!, a[1]!, a[2]!, h.order); h.seen = key; } }
+    this.lay(h, n);
+  }
+
   // ── Fingers ──
   /** What is under this place of the picture (−1 to 1). Null: nothing that can be touched. */
   under(at: THREE.Vector2, camera: THREE.Camera): Hits | null {
@@ -299,11 +362,24 @@ export class Stage {
     for (const hit of ray.intersectObjects(this.root.children, true)) { const h = hit.object.userData.hung as Hung | undefined; if (h && !h.mesh.visible) continue; return this.hit(hit.object, hit.instanceId); }
     return null;
   }
+  /** Where this line meets the thing of *TouchPlaces*, whatever stands before it. Only its own meshes are asked: a hundred thousand blades cost nothing here. */
+  meet(g: Ground, ray: THREE.Raycaster): Met | null {
+    const own = (l: Hold[]): boolean => l.some(x => x.fingers === g), all: THREE.Object3D[] = []; for (const h of this.hung.values()) if (h.mesh.visible && h.members.some(m => own(m.holds))) all.push(h.mesh); for (const [o, l] of this.guestHolds) if (own(l)) all.push(o);
+    if (!all.length) return null; this.root.updateWorldMatrix(true, true);
+    for (const hit of ray.intersectObjects(all, true)) {
+      const x = this.hit(hit.object, hit.instanceId)?.holds.find(x => x.fingers === g); if (!x) continue;
+      // Of several copies of the thing each counts for itself.
+      const over = this.grounds.get(g), each = Math.max(1, below(g.e.kids)), n = Math.floor(x.which / each), k = over?.nums ? over.nums.indexOf(n) : n, back = new THREE.Matrix4().copy(this.root.matrixWorld); if (over?.m.length) back.multiply(new THREE.Matrix4().fromArray(over.m, Math.min(over.count - 1, Math.max(0, k)) * 16)); back.invert();
+      const mesh = hit.object as THREE.InstancedMesh, turned = hit.object.matrixWorld.clone(), out = hit.face?.normal.clone() ?? new THREE.Vector3(0, 1, 0); if (hit.instanceId !== undefined && !(mesh.userData.hung as Hung | undefined)?.card) turned.multiply(new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
+      out.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(turned)); if (out.dot(ray.ray.direction) > 0) out.negate(); out.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(back)); return { at: hit.point.clone().applyMatrix4(back), out };
+    }
+    return null;
+  }
   hit(o: THREE.Object3D, instance: number | undefined): Hits | null {
     const h = o.userData.hung as Hung | undefined;
     if (h) {
-      const i = instance === undefined ? 0 : h.order ? h.order[instance] ?? 0 : instance, w = h.members.find(x => i < x.from + x.n) ?? h.members[0]!, at = i - w.from, own = at % w.part.count, copy = w.part.ids ? w.part.ids[own]! : own;
-      return w.holds.length ? { holds: w.holds.map(x => { let which = x.from + copy, k = Math.floor(at / w.part.count); for (let i = x.steps.length - 1; i >= 0; i--) { const s = x.steps[i]!; which += k % s.count * s.each; k = Math.floor(k / s.count); } return { fingers: x.fingers, which }; }) } : null;
+      const i = instance === undefined ? 0 : h.members[0]?.job ? told(h.members[0].job, instance) : h.order ? h.order[instance] ?? 0 : instance, w = h.members.find(x => i < x.from + x.n) ?? h.members[0]!, at = i - w.from, own = at % w.part.count, copy = w.part.ids ? w.part.ids[own]! : own;
+      return w.holds.length ? { holds: w.holds.map(x => { let which = x.from + (x.point ? 0 : copy), k = Math.floor(at / w.part.count); for (let i = x.steps.length - 1; i >= 0; i--) { const s = x.steps[i]!, n = k % s.count; which += (s.ids ? s.ids[n]! : n) * s.each; k = Math.floor(k / s.count); } return { fingers: x.fingers, which, ...(w.part.names && { part: w.part.names }) }; }) } : null;
     }
     for (let x: THREE.Object3D | null = o; x; x = x.parent) { const l = this.guestHolds.get(x); if (l) return l.length ? { holds: l.map(y => ({ fingers: y.fingers, which: y.from })) } : null; }
     return null;
@@ -327,9 +403,26 @@ export class Stage {
     this.hung.clear(); this.members.clear(); this.last.length = 0; this.lights.clear(); this.joints.clear(); this.guests.clear(); this.guestHolds.clear(); this.lamps.length = 0; this.scene.clear();
   }
 }
+/** What the things around a copy tell it: with points in points the numbers go on, and the colours lie over each other. */
+function along(over: Carried | null, count: number, ids: Uint32Array | null, tint: Float32Array | null, most = 1): { nums: Uint32Array | null; tint: Float32Array | null } {
+  const many = over?.count ?? 1; if (many === 1 && !over?.nums && !over?.tint) return { nums: ids, tint };
+  const nums = ids || over?.nums ? new Uint32Array(many * count) : null, all = tint || over?.tint ? new Float32Array(many * count * 3) : null;
+  for (let a = 0, i = 0; a < many; a++) for (let b = 0; b < count; b++, i++) {
+    if (nums) nums[i] = ids ? (over?.nums?.[a] ?? 0) * most + ids[b]! : over!.nums![a]!;
+    if (all) for (let k = 0; k < 3; k++) all[i * 3 + k] = (over?.tint?.[a * 3 + k] ?? 1) * (tint?.[b * 3 + k] ?? 1);
+  }
+  return { nums, tint: all };
+}
 /** Code of an author counts the copies by their place in the mesh: nothing of another node may stand before them. */
 const written = (m: THREE.Material): boolean => (m as THREE.ShaderMaterial).isShaderMaterial || Object.hasOwn(m, 'onBeforeCompile') && !m.userData.repeat;
-const ONE = new THREE.Matrix4(), B = new THREE.Box3();
+const ONE = new THREE.Matrix4(), B = new THREE.Box3(), N = new THREE.Matrix4(), BALL = new THREE.Sphere(), EMPTY = new Float32Array(0), SELF = { m: new Float32Array(ONE.elements), count: 1 };
+const alike = (a: readonly unknown[] | undefined, b: readonly unknown[]): boolean => a?.length === b.length && b.every((x, k) => x === a[k]);
+const product = (a: { m: Float32Array; count: number }, p: Part3): Float32Array => { const m = new Float32Array(a.count * p.count * 16); for (let x = 0; x < a.count; x++) for (let b = 0; b < p.count; b++) times(m, (x * p.count + b) * 16, a.m, x * 16, p.m, b * 16); return m; };
+/** Around a crowd that the card places: not counted, but never too small. */
+function shell(x: Member, job: Job): void {
+  boxOf(job.crowd, thingOf(job.inner, x.part.geometry.boundingSphere!), x.box); const o = job.outer; if (!o) return;
+  const one = x.box.clone(), b = new THREE.Box3(); x.box.makeEmpty(); for (let k = 0; k < o.count; k++) x.box.union(b.copy(one).applyMatrix4(N.fromArray(o.m, k * 16)));
+}
 /** Around all copies: for what is seen, for the order of clear things, for shadows and for fingers. By hand, because three.js would go through all shapes. */
 function around(x: Member): void {
   const s = x.part.geometry.boundingSphere!, c = s.center, m = x.m, flat = c.lengthSq() < 1e-12;

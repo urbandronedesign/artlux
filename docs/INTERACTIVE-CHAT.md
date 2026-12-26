@@ -50,6 +50,10 @@ Good first wishes:
 You can begin with an empty project. One wish at a time works best, but a large one is allowed too: it is built part by
 part, and that can take some minutes. Say what a visitor sees or does. You do not need the names of the nodes.
 
+The chat builds what you ask for from nodes, so that every part of it can be changed. If you want one of the finished
+**Building blocks**, name it: *Put in the building block Slides with hills.jpg and sea.jpg, and the words "Two places"*.
+Then it puts that block in, with your texts, films and pictures.
+
 **Stop** ends the answer at once.
 
 ## Give it a film, a picture or a 3D model

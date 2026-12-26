@@ -51,8 +51,8 @@ test('a view is kept as one camera, one step; kept again, the same camera moves'
   assert.equal(keepView(p, 'root', 'gone', O), null);
 });
 test('a thing that waits is offered what shows it, then what holds it', () => {
-  assert.deepEqual(findNodes(autumn(), 'root', LIBRARY, '', () => true, 'entity').slice(0, 3).map(f => f.key), ['artlux/renderer-3d@1', 'artlux/group-3d@1', 'artlux/touch-3d@1']);
-  const s = shelves(autumn(), 'root', LIBRARY, [], () => true, 'entity')[0]!; assert.equal(s.name, BEST); assert.equal(s.groups[0]!.items.length, 3); assert.notEqual(shelves(autumn(), 'root', LIBRARY, [], () => true, 'number')[0]!.name, BEST);
+  assert.deepEqual(findNodes(autumn(), 'root', LIBRARY, '', () => true, 'entity').slice(0, 5).map(f => f.key), ['artlux/renderer-3d@1', 'artlux/group-3d@1', 'artlux/touch-3d@1', 'artlux/copy-to-points@1', 'artlux/scatter@1']);
+  const s = shelves(autumn(), 'root', LIBRARY, [], () => true, 'entity')[0]!; assert.equal(s.name, BEST); assert.equal(s.groups[0]!.items.length, 5); assert.notEqual(shelves(autumn(), 'root', LIBRARY, [], () => true, 'number')[0]!.name, BEST);
   assert.equal(findNodes(autumn(), 'root', LIBRARY, '', () => true, 'layer')[0]!.key, 'artlux/renderer-2d@1');
 });
 test('where a tap is in the picture, moved, zoomed and between bars', () => {

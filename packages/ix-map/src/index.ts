@@ -7,4 +7,5 @@ export * from './pieces.ts';
 export * from './cut.ts';
 export * from './forms.ts';
 export * from './custom.ts';
+export * from './touch.ts';
 export { SpreadDialog } from './spread.tsx';

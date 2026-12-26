@@ -19,12 +19,19 @@ function film(p: Project, times: number[], o: { v?: Parameters<typeof play>[1]; 
 test('each of them gives what its pins say, with nothing wired and without a fault', () => {
   for (const [use, d] of Object.entries(DRAW)) {
     const r = play(project({ a: { use, at: [0, 0] } }), visit(), [1, 2]), v = r.last.values['0/a']!; assert.deepEqual(r.problems, [], use); assert.equal(r.last.values['0/a'], r.frames[0]!.values['0/a'], `${use}: nothing is new, so it is the same object`);
-    for (const p of d.out) { if (p.kind === 'event') continue; const x = v[p.name] as { kind?: string; of?: string } | null; if (p.kind === 'picture') assert.ok(x === null || x!.kind === 'scene', use); else if (['number', 'switch'].includes(p.kind)) assert.equal(x, p.value); else assert.deepEqual(x, ref(p.kind, 'a')); }
+    for (const p of d.out) { if (p.kind === 'event') continue; const x = v[p.name] as { kind?: string; of?: string } | null; if (p.kind === 'picture') assert.ok(x === null || x!.kind === 'scene', use); else if (['number', 'switch', 'point', 'text', 'list', 'transform'].includes(p.kind)) assert.deepEqual(x, p.value); else assert.deepEqual(x, ref(p.kind, 'a')); }
   }
 });
 test('the size of a picture: its own, else that of the first picture that arrives, else 1920 x 1080', () => {
   const v = values(project({ r: set('renderer-2d', { Width: 640.4, Height: 360 }), b: n('blur-fx'), f: n('glow-fx', { in: { Picture: { value: { kind: 'image', file: 'assets/a.png' } } } }), none: n('blur-fx'), mix: n('blend-fx'), off: n('renderer-3d', { in: { Enabled: { value: false } } }), sh: n('shader'), sh2: set('shader', { Width: 10, Code: 'x' }) }, 'r.Picture > b.Picture; b.Picture > mix.Picture 2; f.Picture > mix.Picture'));
   assert.deepEqual([v['0/r'], v['0/b'], v['0/f'], v['0/none'], v['0/mix'], v['0/off'], v['0/sh'], v['0/sh2']].map(x => x!.Picture), [scene('r', 640, 360), scene('b', 640, 360), scene('f'), null, scene('mix'), null, null, scene('sh2', 16, 1080)]);
+});
+test('points on a surface: a name on the wire, which only the page can follow; how many there are comes back a frame later', () => {
+  const p = project({ ball: n('sphere'), s: given('scatter', { Count: 40 }), c: n('copy-to-points'), more: n('box'), r: n('renderer-3d'), half: n('multiply', { in: { B: { value: 0.5 } } }) }, 'ball.Entity > s.Entities; s.Points > c.Points; s.Points > more.Transform; ball.Entity > c.Entities; c.Entity > r.Scene; more.Entity > r.Scene; s.Found > half.A');
+  const f = film(p, [1, 2, 3], { keys: ['0/r'], orders: t => t === 2 ? [gave({ Found: 40 }, 's')] : [] }), last = f.at(-1)!;
+  assert.deepEqual(f[0]!.f.values['0/s']!.Points, ref('points', 's')); assert.deepEqual([f[0]!.f.values['0/half']!.Result, last.f.values['0/half']!.Result], [0, 20]);
+  const of = (k: string) => last.all.get(k)!.in; assert.deepEqual(of('0/c').Points, ref('points', 's')); assert.deepEqual(of('0/more').Transform, ref('points', 's')); assert.deepEqual([...last.all.keys()].sort(), ['0/ball', '0/c', '0/more', '0/r', '0/s'], 'the page is told of all that lies behind a name');
+  const flat = values(project({ g: given('grid-spread', { Columns: 2, Rows: 1 }), c: n('copy-to-points') }, 'g.Points > c.Points')); assert.equal(flat['0/c']!.Entity !== null, true);
 });
 test('ThreeJS: a picture in 3D and 2D, things on the table, nothing without code', () => {
   const v = (s: Record<string, Value>) => values(project({ a: set('three', s) }))['0/a']!;

@@ -57,7 +57,7 @@ function Now({ now, side, ask }: { now: ShowNow; side: ShowSide; ask: (a: ShowAs
       <span className="show-bar" role="progressbar" aria-label="How far it is" aria-valuemin={0} aria-valuemax={100} {...(part !== null && { 'aria-valuenow': Math.round(part * 100) })}><i style={{ width: `${(part ?? 0) * 100}%` }} /></span>
       <span className="show-left">{says.text}{says.then && <>, then <b>{says.then}</b></>}{says.warn && <em> · {says.warn}</em>}{now.dark && <em> · Blackout is on</em>}</span>
       {comes && <span className="kd">{comes}</span>}</div>
-    <div className="buttons"><Bt on={now.dark} title="All screens and lamps are black. The show goes on" onClick={() => ask({ do: 'dark', on: !now.dark })}>Blackout</Bt><Bt onClick={() => ask({ do: 'back' })}>Back</Bt><Bt on={now.paused} title="It stays with this project until you go on" onClick={() => ask({ do: 'pause', on: !now.paused })}>{now.paused ? 'Go on' : 'Pause'}</Bt><button className="bt show-main" onClick={() => ask({ do: 'next' })}>Next</button></div>
+    <div className="buttons"><Bt on={now.dark} title="All screens and lamps are black, and all sound is silent. The show goes on" onClick={() => ask({ do: 'dark', on: !now.dark })}>Blackout</Bt><Bt onClick={() => ask({ do: 'back' })}>Back</Bt><Bt on={now.paused} title="It stays with this project until you go on" onClick={() => ask({ do: 'pause', on: !now.paused })}>{now.paused ? 'Go on' : 'Pause'}</Bt><button className="bt show-main" onClick={() => ask({ do: 'next' })}>Next</button></div>
   </div>;
 }
 

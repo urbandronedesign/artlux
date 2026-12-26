@@ -58,6 +58,13 @@ interface Lot { image: ImageBitmap; users: number }
 /** The text of one shader of the project. `good`: the last one that ran well. */
 interface Text { now: string; since: number; good: string; /** Somebody changed it, and it has not proven itself yet. What came with the project is no suspect. */ fresh: boolean }
 
+const TOUCH = new Set(['artlux/touch-2d@1', 'artlux/touch-3d@1', 'artlux/model-parts@1', 'artlux/touch-places@1']);
+/** Can a finger touch something in this picture: a *Touchable* that is on lies somewhere under it. */
+export function canTouch(all: ReadonlyMap<Key, Drawn>, from: Key): boolean {
+  const been = new Set<Key>(), look = (v: unknown, deep: number): boolean => typeof v === 'object' && v !== null && deep < 12 && (('node' in v && 'run' in v && go(`${v.run}/${v.node}`)) || Object.values(v).some(x => look(x, deep + 1)));
+  const go = (k: Key): boolean => { const d = been.has(k) ? undefined : all.get(k); been.add(k); return !!d && (TOUCH.has(d.use) && d.in.Enabled !== false || look(d.in, 0)); };
+  return go(from);
+}
 export type StudioLink = ReturnType<typeof createStudioLink>;
 export function createStudioLink(o: StudioOptions) {
   const now = o.now ?? (() => performance.now()), suspects = createSuspects(now), rare = createRare(now, 'The page that draws'), feeder = createFeeder(o.live, (m, give) => post(m, give));
@@ -294,6 +301,9 @@ export function createStudioLink(o: StudioOptions) {
     view(run: RunId, node: Id, view: View | null) { const key = `${run}/${node}`; if (view) views.set(key, view); else views.delete(key); if (open) post({ kind: 'view', key, view }); },
     /** The mouse of the author as a finger on a picture. `at`: from its middle, y down, 1000 is its height. */
     tap(run: RunId, node: Id, at: Point, tap: Finger, finger = 0) { if (open) post({ kind: 'tap', key: `${run}/${node}`, at, tap, finger }); },
+    /** A finger over several pictures, the one in front first. */
+    press(finger: number, tap: Finger, ways: { run: RunId; node: Id; at: Point }[]) { if (open) post({ kind: 'press', finger, tap, ways: ways.map(w => ({ key: `${w.run}/${w.node}`, at: w.at })) }); },
+    touchable: (run: RunId, node: Id): boolean => canTouch(state.all, `${run}/${node}`),
     changed(files: string[]) { if (open) post({ kind: 'changed', files }); },
     /** This page counts only from now on: it says all outputs once more. */
     tell() { if (open) post({ kind: 'tell' }); },

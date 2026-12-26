@@ -9,6 +9,7 @@ import type { Brought, FileKind } from '../preload/bridge.ts';
 import { modelOf } from './facts.ts';
 import { why } from './files.ts';
 import { fontOf, FONTS } from './fonts.ts';
+import { soundOf, SOUNDS } from './sound-facts.ts';
 
 const PIECE = 1 << 20, OFTEN_MS = 100, OLD_MS = 600_000;
 /** A scene.json that lies in *Downloads* would take all of it along. */
@@ -46,7 +47,7 @@ export async function bringIn({ root, from, kind, to, as, signal, progress, free
     if (own) return { ok: true, file: `assets/${own.split(sep).join('/')}` };
     if (scene && within(thing, assets) !== null) throw new Said('This scene.json lies in the folder that holds the whole project. Put it into a folder of its own, with what belongs to it.');
     if (to !== undefined && (!/^assets(\/|$)/.test(to) || /[\\:\0]|(^|\/)\.{0,2}(\/|$)/.test(to))) throw new Said(`"${to}" is not in the assets of this project.`);
-    const below = to ?? (scene ? 'assets/scenes' : kind === 'font' ? FONTS : 'assets'), home = await folder(root, ...below.split('/'));
+    const below = to ?? (scene ? 'assets/scenes' : kind === 'font' ? FONTS : kind === 'sound' ? SOUNDS : 'assets'), home = await folder(root, ...below.split('/'));
     const parts = scene ? await partsOf(thing) : [await part(thing, '')], total = parts.reduce((n, p) => n + p.size, 0);
 
     const tell = teller(total, progress);
@@ -121,9 +122,10 @@ export async function fits(path: string, kind: FileKind | 'calibration'): Promis
   // What is in it was read when it was chosen.
   if (kind === 'calibration') { if (extname(file).toLowerCase() !== '.mpcdi') throw new Said(`"${file}" is not a calibration file: its name ends with .mpcdi.`); return; }
   // The pages know the type by the end of the name.
-  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', model: 'a 3D model', font: 'a font' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
+  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', model: 'a 3D model', font: 'a font', sound: 'a sound' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
   if (kind === 'model') { const { wrong } = await modelOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   if (kind === 'font') { const { wrong } = await fontOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
+  if (kind === 'sound') { const { wrong } = await soundOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   const is = probe(path);
   if (typeof is === 'string') throw new Said(`"${file}" ${is}.`);
   if ((is.kind === 'image') !== (kind === 'image')) throw new Said(`"${file}" is ${is.kind === 'image' ? 'an image, not a film' : 'a film, not an image'}.`);

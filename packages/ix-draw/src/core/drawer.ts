@@ -1,7 +1,7 @@
 // Keeps the nodes, and brings each up to date when somebody asks for it: first what it reads, then itself, then its picture. So the order
 // comes from the wires, everything is done once for an image, and what nobody asks for costs nothing.
 import * as THREE from 'three';
-import { DRAW, isRef, SHADER, SHADER_MATERIAL, THREE_CODE, type Drawn, type Id, type Picture, type Point, type RunId, type Value } from '@artlux/ix-contracts';
+import { DRAW, UNITS_PER_MM, isRef, SHADER, SHADER_MATERIAL, THREE_CODE, type Drawn, type Id, type Picture, type Point, type RunId, type Value } from '@artlux/ix-contracts';
 import { VIEW, type Ctx, type Drawer, type DrawerIn, type Finger, type Key, type Maker, type Now, type Part, type Texture, type View } from '../api.ts';
 import { num } from './copies.ts';
 import { Files, type As } from './files.ts';
@@ -23,7 +23,7 @@ interface Entry {
   made: boolean; state: unknown; /** What others get. */ given: unknown; off: boolean;
   dirty: boolean; busy: boolean; /** Of which image it is. */ image: number;
   /** When it, or something it reads, changed last. And when its two pictures were drawn. */ touched: number; drawn: number; drawnView: number; drawnImage: number;
-  picture: Texture | null; view: Texture | null; mips: boolean; /** A shader is not ready. */ waits: boolean; /** A file is not there. */ pending: boolean;
+  picture: Texture | null; view: Texture | null; mips: boolean; /** A shader is not ready. */ waits: boolean; /** A file is not there. */ pending: boolean; /** All is ready, and something still moves. */ goes: boolean;
   reads: Read[]; drawReads: Read[]; files: Set<string>; owned: { dispose(): void }[]; copies: number;
   said: Said[]; saidDraw: Said[]; drawing: boolean; /** It reads its own picture. */ self: boolean; other: THREE.WebGLRenderTarget | null; asked: number; outs: Map<string, string>;
   /** When it was told something new itself, or a file of it was; and when the author's view moved. */ told: number; looked: number; /** The page does not want it drawn now. */ aside: boolean;
@@ -47,6 +47,7 @@ const hasSize = (use: string): boolean => Object.hasOwn(DRAW, use) && !!DRAW[use
 const pinsOf = new Map<string, string[]>();
 const MASK = 'artlux/mask-fx@1';
 const picturePins = (use: string): string[] => { let l = pinsOf.get(use); if (!l) pinsOf.set(use, l = Object.hasOwn(DRAW, use) ? DRAW[use]!.in.filter(p => p.kind === 'picture').map(p => p.name) : []); return l; };
+const shows = (m: Maker<any>): string[] => m.pictures ?? picturePins(m.use);
 
 /** Their authors name the pins: a uniform may be called as a setting is. */
 const OWN = new Set([SHADER, SHADER_MATERIAL, THREE_CODE]);
@@ -70,6 +71,7 @@ class Core implements Drawer {
   private readonly mixes = new Map<string, Shown>();
   private readonly looks = new Map<string, Shown>();
   /** `clock`: goes up with everything that changes, so two changes can be compared. */
+  hand = UNITS_PER_MM;
   private image = 0; private news = true; private clock = 1;
   private now: Now = { t: 0, dt: 0, seed: 0 };
   private outs: { key: Key; pin: string; value: Value }[] = []; private events: { key: Key; pin: string; data?: Value }[] = [];
@@ -123,7 +125,7 @@ class Core implements Drawer {
     }
   }
   private entry(key: Key, d: Drawn): Entry {
-    const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1 };
+    const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1 };
     const core = this, say = (text: string, line?: number) => { const l = e.drawing ? e.saidDraw : e.said; if (!l.some(s => s.text === text && s.line === line)) l.push({ text, ...(line !== undefined && { line }) }); };
     e.ctx = {
       three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get now() { return core.now; },
@@ -144,7 +146,8 @@ class Core implements Drawer {
       },
       own: t => { e.owned.push(t); return t; },
       fresh: () => { for (const t of e.owned.splice(0)) core.bury(t); },
-      wait: () => { if (e.drawing) e.waits = true; else e.pending = true; }, copies: n => { e.copies = n; }, problem: say,
+      get hand() { return core.hand; }, tap: (p, at, kind, finger) => core.into(e, p, at, kind, finger),
+      wait: () => { if (e.drawing) e.waits = true; else e.pending = true; }, goOn: () => { e.goes = true; }, copies: n => { e.copies = n; }, problem: say,
       out: (pin, value) => { const j = JSON.stringify(value); if (e.outs.get(pin) !== j) { e.outs.set(pin, j); core.outs.push({ key, pin, value }); } },
       emit: (pin, data) => { core.events.push({ key, pin, ...(data !== undefined && { data }) }); },
     };
@@ -154,7 +157,7 @@ class Core implements Drawer {
     if (e.made) try { e.maker!.free?.(e.state); } catch { /* It is thrown away. */ }
     for (const t of e.owned.splice(0)) this.bury(t);
     for (const t of [e.picture, e.view]) this.targets.give(targetOf(t)); this.targets.give(e.other);
-    Object.assign(e, { made: false, state: undefined, given: null, picture: null, view: null, other: null, dirty: true, image: -1, drawn: 0, drawnView: 0, drawnImage: -1, reads: [], drawReads: [], waits: false, pending: false, copies: 0, self: false, aside: false, guards: { out: guard(), view: guard() }, sized: -1 });
+    Object.assign(e, { made: false, state: undefined, given: null, picture: null, view: null, other: null, dirty: true, image: -1, drawn: 0, drawnView: 0, drawnImage: -1, reads: [], drawReads: [], waits: false, pending: false, goes: false, copies: 0, self: false, aside: false, guards: { out: guard(), view: guard() }, sized: -1 });
     e.files.clear(); this.news = true;
   }
 
@@ -183,8 +186,8 @@ class Core implements Drawer {
     }
     e.off = false; e.busy = true;
     try {
-      let stale = e.dirty || !e.made || e.pending || (typeof m.moves === 'function' ? m.moves(e.input, e.set) : m.moves === true);
-      if (!stale) for (const r of e.reads) { const n = this.again(r); if (n.given !== r.given) { stale = true; break; } if (n.touched > e.touched) e.touched = n.touched; }
+      let stale = e.dirty || !e.made || e.pending || e.goes || (typeof m.moves === 'function' ? m.moves(e.input, e.set) : m.moves === true);
+      if (!stale) for (const r of e.reads) { const n = this.again(r); if (n.given !== r.given || m.copies && n.touched > e.touched) { stale = true; break; } if (n.touched > e.touched) e.touched = n.touched; }
       if (stale) this.update(e, m);
       // What it reads only while it draws: then the picture is old, but nothing else.
       for (const r of e.drawReads) { const n = this.again(r); if (n.given !== r.given) { e.touched = ++this.clock; break; } if (n.touched > e.touched) e.touched = n.touched; }
@@ -192,7 +195,7 @@ class Core implements Drawer {
     } finally { e.busy = false; }
   }
   private update(e: Entry, m: Maker): void {
-    e.said = []; e.reads = []; e.files.clear(); e.pending = false; e.dirty = false; e.self = false;
+    e.said = []; e.reads = []; e.files.clear(); e.pending = e.goes = false; e.dirty = false; e.self = false;
     const no = this.o.aside?.(e.key, e.input);
     if (no) { e.ctx.problem(no); e.dirty = true; return; }
     if (!e.made) {
@@ -243,7 +246,7 @@ class Core implements Drawer {
     interface Seen { e: Entry; to: Entry[]; i: number; at: number; low: number; own: boolean; open: boolean }
     const seen = new Map<Entry, Seen>(), open: Seen[] = [], walk: Seen[] = [];
     const enter = (e: Entry): Seen => {
-      const own = this.ownSize(e), to = own ? [] : picturePins(e.maker!.use).flatMap(p => { const v = e.input[p]; return isPicture(v) ? leavesOf(v).map(x => this.drawnBy(x)).filter(d => !!d) : []; });
+      const own = this.ownSize(e), to = own ? [] : shows(e.maker!).flatMap(p => { const v = e.input[p]; return isPicture(v) ? leavesOf(v).map(x => this.drawnBy(x)).filter(d => !!d) : []; });
       const x: Seen = { e, to, i: 0, at: seen.size, low: seen.size, own: !!own, open: true };
       e.size = own; e.sized = this.image; seen.set(e, x); open.push(x); walk.push(x); return x;
     };
@@ -254,7 +257,7 @@ class Core implements Drawer {
       walk.pop(); const by = walk.at(-1); if (by) by.low = Math.min(by.low, x.low);
       if (x.low !== x.at) continue;
       const ring = open.splice(open.lastIndexOf(x)); for (const y of ring) y.open = false; if (x.own) continue;
-      const come = (y: Seen) => picturePins(y.e.maker!.use).map(p => this.sizeOf(y.e.input[p])).filter(s => !!s);
+      const come = (y: Seen) => shows(y.e.maker!).map(p => this.sizeOf(y.e.input[p])).filter(s => !!s);
       const size = ring.length > 1 || x.to.includes(x.e) ? ring.flatMap(come).reduce<Size | null>(larger, null) : come(x)[0] ?? null;
       for (const y of ring) y.e.size = size;
     }
@@ -293,16 +296,16 @@ class Core implements Drawer {
     if (e.waits) { if (was) return back(); this.pass.clear(into); } else if (waited) { this.news = true; e.guards.out.measured = e.guards.view.measured = false; /* A driver ends its work on a new shader in its first drawing: that time says nothing about the next one. */ }
     if (mips) this.mip(into);
     this.mark(e, view);
-    if (targetOf(was) !== into) {
-      if (was && targetOf(was) !== e.other) this.targets.give(targetOf(was));
+    // Who holds a picture asks once if it is whole: when that changes, it is another picture.
+    const opaque = m.use === 'artlux/renderer-3d@1' && !e.off && e.made && !(typeof e.input.Opacity === 'number' && e.input.Opacity < 1);
+    if (targetOf(was) !== into || !was!.opaque === opaque) {
+      if (was && targetOf(was) !== into && targetOf(was) !== e.other) this.targets.give(targetOf(was));
       if (e.other && (e.other.width !== w || e.other.height !== h)) { this.targets.give(e.other); e.other = null; }
-      const t = { texture: into.texture, width: w, height: h, target: into, get version() { return e.touched; } } as Texture;
+      const t = { texture: into.texture, width: w, height: h, target: into, ...(opaque && { opaque }), get version() { return e.touched; } } as Texture;
       this.owner.set(t, e);
       if (view) e.view = t; else e.picture = t;
     }
-    const t = (view ? e.view : e.picture)!;
-    if (m.use === 'artlux/renderer-3d@1' && !e.off && e.made && !(typeof e.input.Opacity === 'number' && e.input.Opacity < 1)) t.opaque = true; else delete t.opaque;
-    return t;
+    return view ? e.view : e.picture;
   }
   private mark(e: Entry, view: View | null): void { if (view) e.drawnView = Math.max(++this.clock, e.touched); else { e.touched = e.drawn = ++this.clock; e.drawnImage = this.image; } }
   private mip(t: THREE.WebGLRenderTarget): void {
@@ -564,6 +567,20 @@ class Core implements Drawer {
     // Beside that picture there is no place on it: it only learns that the finger is gone.
     return !now && kind === 'move' || ask(was.to, was.at, now ? kind : 'cancel');
   }
+  /** Which picture a finger holds in a picture that a node shows. */
+  private readonly inner = new Map<string, Key>(); private nested = 0;
+  /** A finger on a picture that a node shows somewhere (*DrawPicture*). A ring of pictures ends by itself. */
+  private into(e: Entry, p: Value | undefined, at: Point, kind: Finger, finger: number): boolean {
+    if (this.nested > 8) return false;
+    const id = `${e.key} ${finger}`, was = this.inner.get(id), go = (key: Key, at: Point, kind: Finger): boolean => { this.nested++; try { return this.tap(key, at, kind, finger); } finally { this.nested--; } };
+    const frame = isPicture(p) && p.kind !== 'scene' && mixed(p) ? this.sizeOf(p) : null;
+    const all = !isPicture(p) ? [] : p.kind === 'scene' ? [{ key: `${p.run}/${p.node}`, at }] : frame ? under(p, at, frame, x => this.sizeOf(x)).flatMap(x => (x.picture.kind === 'scene' ? [{ key: `${x.picture.run}/${x.picture.node}`, at: x.at }] : [])) : [];
+    if (kind === 'down') { if (was) go(was, at, 'cancel'); this.inner.delete(id); return all.some(x => { if (!go(x.key, x.at, 'down')) return false; this.inner.set(id, x.key); return true; }); }
+    if (was === undefined) return false;
+    if (kind !== 'move') this.inner.delete(id);
+    const now = all.find(x => x.key === was);
+    return !now && kind === 'move' || go(was, now?.at ?? at, now ? kind : 'cancel');
+  }
   /** The pictures under a finger, through filters and mixes, and where on them: `ask` gets the one that is asked first first, until one takes it.
    *  Each node once at each place, no ring twice, and a bounded number of steps: the ways through the wires can double with every node. */
   private reach(root: Key, at: Point, ask: (to: Key, at: Point, way: Step[]) => boolean): boolean {
@@ -591,7 +608,7 @@ class Core implements Drawer {
   }
   private next(e: Entry, at: Point): Through[] {
     const m = e.maker!; if (!m.draw) return [];
-    const pins = picturePins(m.use), f = THROUGH[m.use]; if (!f) { const pin = pins.find(p => isPicture(e.input[p])); return pin ? [{ pin, at }] : []; }
+    const pins = shows(m), f = THROUGH[m.use]; if (!f) { const pin = pins.find(p => isPicture(e.input[p])); return pin ? [{ pin, at }] : []; }
     const { w, h } = this.size(e), other = pins[1] ? this.sizeOf(e.input[pins[1]]) : null; return f(e.input, at, w / h, other ? other.w / other.h : w / h);
   }
   /** The nodes under a place on a pin. */
@@ -613,7 +630,7 @@ class Core implements Drawer {
     }
     return !((e.input.Invert === true ? 1 - k : k) > VISIBLE);
   }
-  touch(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number): boolean { return this.parts.some(p => p.touch?.(object, instance, kind, finger, this.now) ?? false); }
+  touch(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number, at?: Point): boolean { return this.parts.some(p => p.touch?.(object, instance, kind, finger, this.now, at) ?? false); }
 
   changed(files: readonly string[]): void { this.news = true; for (const id of this.files.changed(files)) this.saved(id); }
   private saved(id: string): void { for (const e of this.all.values()) if (e.files.has(id)) { e.dirty = true; e.told = ++this.clock; } }

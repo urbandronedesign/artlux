@@ -1,0 +1,124 @@
+{
+  "format": 1,
+  "id": "line-with-knob",
+  "name": "Line with a knob",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [776, 384]
+      },
+      "dark": {
+        "use": "artlux/stroke@1",
+        "at": [248, 392],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.0392156862745098,
+              "g": 0.06274509803921569,
+              "r": 0.0784313725490196
+            }
+          },
+          "Width": {
+            "value": 5
+          }
+        }
+      },
+      "fill": {
+        "use": "artlux/fill-paint@1",
+        "at": [248, 240]
+      },
+      "in": {
+        "at": [0, 520],
+        "use": "in"
+      },
+      "left": {
+        "name": "To the left",
+        "use": "artlux/path@1",
+        "at": [504, 384],
+        "in": {
+          "SVG Path": {
+            "value": "M-9 -11 L-20 0 L-9 11"
+          }
+        }
+      },
+      "line": {
+        "name": "Line",
+        "use": "artlux/rectangle@1",
+        "at": [504, 0],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": -153
+            }
+          },
+          "Height": {
+            "value": 696
+          },
+          "Width": {
+            "value": 5
+          }
+        }
+      },
+      "move": {
+        "use": "artlux/transform-2d@1",
+        "at": [504, 720]
+      },
+      "out": {
+        "use": "out",
+        "at": [1024, 456]
+      },
+      "plate": {
+        "name": "Knob",
+        "use": "artlux/circle@1",
+        "at": [504, 216],
+        "in": {
+          "Radius": {
+            "value": 36
+          }
+        }
+      },
+      "right": {
+        "name": "To the right",
+        "use": "artlux/path@1",
+        "at": [504, 552],
+        "in": {
+          "SVG Path": {
+            "value": "M9 -11 L20 0 L9 11"
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["dark", "Paint"], "to": ["left", "Paint"] },
+      { "from": ["dark", "Paint"], "to": ["right", "Paint"] },
+      { "from": ["fill", "Paint"], "to": ["line", "Paint"] },
+      { "from": ["fill", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["in", "Colour"], "to": ["fill", "Colour"] },
+      { "from": ["in", "X"], "to": ["move", "Translate X"] },
+      { "from": ["left", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["line", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["move", "Transform"], "to": ["all", "Transform"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["right", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "X", "kind": "number", "value": 0, "about": "Where it is, from the middle.", "max": 3000, "min": -3000 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

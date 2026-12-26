@@ -1,4 +1,5 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
+import { checkChannelNodes } from './channels.ts';
 import { DRAW, FIT, hasItems, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, readTracks, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
@@ -178,7 +179,7 @@ function checkTracks(ctx: Ctx, g: GraphRef, id: string, q: string, where: Where)
 
 /** Also read by `lacking`, which says it shorter. */
 export const UNREACHED = 'can never be reached';
-const FILTERS = new Set(['Filters', 'Mixers']), TAKES_ONE = new Set(['artlux/quad@1', 'artlux/draw-picture@1']);
+const TAKES_ONE = new Set(['artlux/quad@1', 'artlux/draw-picture@1']);
 function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: string) {
   const node = g.graph.nodes[id]!, where = { part: g.path, node: id }, q = `"${title}"`;
   const [kind, partId] = splitUse(node.use), lib = get(LIBRARY, node.use);
@@ -227,7 +228,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     if (typeof code !== 'string' || !code.trim()) ctx.say('warning', `${q} has no code yet, so it shows nothing: double-click it to write some`, where);
     else if (code.length > MAX_CODE) ctx.say('error', `${q}: its code has ${code.length} letters, ${MAX_CODE} at most. Put long data into a file of the project`, where);
   }
-  const draws = get(DRAW, node.use), films = draws && (FILTERS.has(draws.group) || TAKES_ONE.has(node.use)) ? draws.in.filter(p => p.kind === 'picture' && p.name.startsWith('Picture')).map(p => p.name) : [];
+  const draws = get(DRAW, node.use), films = draws && (draws.category === 'Shader' && draws.in[0]?.kind === 'picture' || TAKES_ONE.has(node.use)) ? draws.in.filter(p => p.kind === 'picture' && p.name.startsWith('Picture')).map(p => p.name) : [];
   // A mixer with one of its two pictures shows that one.
   if (films.length && !films.some(p => isFull(g, id, p)) && isShown(g, id)) ctx.say('warning', `${q}: nothing arrives at ${films.map(p => `"${p}"`).join(' or ')}, so it shows nothing`, where);
   if (node.use === TIMELINE) checkTracks(ctx, g, id, q, where);
@@ -356,6 +357,8 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
       if (hidden.length && !of('artlux/puck-page@1').length) say('warning', `Nobody will see ${hidden.map(id => `"${title(id)}"`).join(', ')}: a PuckPage is missing`, { part: g.path, node: hidden[0]! });
     }
     checkWires(ctx, g, pinsFor, title);
+    // A block that stands nowhere yet may still be meant for a puck UI.
+    checkChannelNodes(project, g.path, g.graph, ctx.around.has(g.path) || g.kind === 'block' && !ctx.used.has(g.path), title, say);
   }
   const ring = loops([...refs.keys()].sort(), path => (refs.get(path) ?? []).filter(u => refs.has(u)));
   // A part that contains itself is deeper than anything: its own error says it.

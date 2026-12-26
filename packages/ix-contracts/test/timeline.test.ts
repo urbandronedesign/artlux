@@ -12,7 +12,7 @@ const fault = (f: (t: Tracks) => void) => { const t = full(); f(t); return readT
 test('tracks are read as they were written, and an empty setting is the simple node', () => {
   assert.deepEqual(readTracks(writeTracks(full())), { tracks: full(), wrong: null });
   assert.deepEqual(readTracks(''), { tracks: null, wrong: null });
-  assert.deepEqual(libraryPins(TIMELINE, {})!.in.map(p => p.name), ['Start', 'Film 1', 'Film 2', 'Ends After']);
+  assert.deepEqual(libraryPins(TIMELINE, {})!.in.map(p => p.name), ['Start', 'Film 1', 'Film 2', 'Ends After', 'Volume']);
 });
 test('each fault is said, and none of the tracks is used', () => {
   assert.match(fault(t => { t.inputs.push('Sea'); })!, /twice/);
@@ -23,13 +23,14 @@ test('each fault is said, and none of the tracks is used', () => {
   assert.match(fault(t => { t.tracks[2]!.name = 'Finished'; })!, /every Timeline/);
   assert.match(fault(t => { t.tracks[1]!.id = 'a'; })!, /id of the track/);
   assert.match(fault(t => { (t.tracks[2] as { keys: { ease?: string }[] }).keys[0]!.ease = 'wobble'; })!, /ease/);
+  assert.match(fault(t => { (t.tracks[0] as { clips: { volume?: number }[] }).clips[0]!.volume = 2; })!, /sound of a clip/);
   assert.match(readTracks('{').wrong!, /JSON/);
 });
 test('the pins come from the tracks: contents take a file or a picture, other tracks are outputs', () => {
   const p = libraryPins(TIMELINE, { Tracks: writeTracks(full()) })!;
-  assert.deepEqual(p.in.map(x => x.name), ['Start', 'Sea', 'Camera', 'Ends After']);
+  assert.deepEqual(p.in.map(x => x.name), ['Start', 'Sea', 'Camera', 'Ends After', 'Volume']);
   const { about, ...sea } = p.in[1]!; assert.ok(about); assert.deepEqual(sea, { name: 'Sea', kind: 'content', also: ['picture'], value: null });
-  assert.deepEqual(p.out.map(x => `${x.name}:${x.kind}`), ['Picture:picture', 'Position:number', 'Finished:event', 'Light:number', 'Sky:colour', 'Boat:event']);
+  assert.deepEqual(p.out.map(x => `${x.name}:${x.kind}`), ['Picture:picture', 'Position:number', 'Finished:event', 'Level:number', 'Light:number', 'Sky:colour', 'Boat:event']);
 });
 test('the simple node as tracks: as many clips as films, the same times as before', () => {
   assert.deepEqual(simpleTracks(9000, () => true).tracks[0], { id: 'pictures', name: 'Pictures', kind: 'pictures', clips: [{ id: 'clip1', in: 'Film 1', start: 0, length: 4500 }, { id: 'clip2', in: 'Film 2', start: 4500, length: 4500 }] });

@@ -1,0 +1,119 @@
+{
+  "format": 1,
+  "id": "year-and-value",
+  "name": "Year and value",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [992, 336]
+      },
+      "in": {
+        "at": [0, 208],
+        "use": "in"
+      },
+      "large": {
+        "name": "Year",
+        "use": "block:text-that-fades",
+        "at": [752, 216],
+        "in": {
+          "Place": {
+            "value": -330
+          },
+          "Size": {
+            "value": 120
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1224, 408]
+      },
+      "small": {
+        "name": "Number",
+        "use": "block:text-that-fades",
+        "at": [752, 456],
+        "in": {
+          "After": {
+            "value": 0.5
+          },
+          "Place": {
+            "value": -205
+          },
+          "Size": {
+            "value": 46
+          }
+        }
+      },
+      "text": {
+        "name": "Year as words",
+        "use": "artlux/format-number@1",
+        "at": [496, 96]
+      },
+      "value": {
+        "name": "Number as words",
+        "use": "artlux/format-number@1",
+        "at": [264, 216]
+      },
+      "year": {
+        "name": "Year",
+        "use": "artlux/map-range@1",
+        "at": [264, 0],
+        "in": {
+          "Out Max": {
+            "value": 2000
+          },
+          "Out Min": {
+            "value": 1900
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["in", "At"], "to": ["year", "Input"] },
+      { "from": ["in", "Colour"], "to": ["small", "Colour"] },
+      { "from": ["in", "Decimals"], "to": ["value", "Decimals"] },
+      { "from": ["in", "First year"], "to": ["year", "Out Min"] },
+      { "from": ["in", "Last year"], "to": ["year", "Out Max"] },
+      { "from": ["in", "Now"], "to": ["value", "Value"] },
+      { "from": ["in", "Unit"], "to": ["value", "After"] },
+      { "from": ["in", "Wide"], "to": ["large", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["small", "Wide"] },
+      { "from": ["large", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["small", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["text", "Text"], "to": ["large", "Text"] },
+      { "from": ["value", "Text"], "to": ["small", "Text"] },
+      { "from": ["year", "Output"], "to": ["text", "Value"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "number", "value": 0.5, "about": "Where one is: 0 is the first year, 1 the last one.", "max": 1, "min": 0 },
+    { "name": "First year", "kind": "number", "value": 1900, "about": "The year at the left end.", "max": 100000, "min": -100000 },
+    { "name": "Last year", "kind": "number", "value": 2000, "about": "The year at the right end.", "max": 100000, "min": -100000 },
+    { "name": "Now", "kind": "number", "value": 50, "about": "The number where one is.", "max": 1000000000, "min": -1000000000 },
+    { "name": "Decimals", "kind": "number", "value": 0, "about": "So many digits stand after the point.", "max": 6, "min": 0 },
+    { "name": "Unit", "kind": "text", "value": " %", "about": "Written behind the number." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

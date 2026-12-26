@@ -1,7 +1,7 @@
 // How the first elements look, and what a finger does to them. SVG in mm, with the middle of the thing at 0, 0; for a ring that is the middle of the puck.
 import type { ComponentType } from 'react';
 import type { Colour, Id, Point, Value } from '@artlux/ix-contracts';
-import { ringName, sliderName, VALUE_LETTERS } from './measure.ts';
+import { dialText, dialWidth, ringName, sliderName, VALUE_LETTERS } from './measure.ts';
 import type { Way } from './measure.ts';
 import { polar, RING_GAP, RING_HALF } from './arrange.ts';
 import type { Thing } from './element.ts';
@@ -9,7 +9,6 @@ import type { Grip } from './grips.ts';
 import { LINE, textWidth } from './text.ts';
 import { PLATE } from './widgets/items.ts';
 import { WIDGET_FACES } from './widgets/faces.tsx';
-import { shownValue } from './widgets/measure.ts';
 
 /** The inputs and the outputs of its node, in the last image. */
 export type Values = Readonly<Record<string, Value>>;
@@ -53,7 +52,8 @@ const arc = (r: number, a: number, b: number) => { const p = polar(r, a), q = po
 /** Clockwise from one end of the opening to the other. Near an edge the layout gives a shorter way. */
 const wayOf = (t: Thing): Way => { const gap = t.gap ?? 180; return t.arc && t.more ? t.more as Way : { words: gap, from: gap + RING_GAP / 2, to: gap + 360 - RING_GAP / 2 }; };
 const angleAt = (w: Way, u: number) => w.from + u * (w.to - w.from);
-export const valueText = shownValue;
+/** The number stands alone: it may be larger, and is in the middle. */
+const ALONE = 13;
 const share = (v: number, t: Thing) => Math.min(1, Math.max(0, (v - t.min!) / (t.max! - t.min!)));
 const KNOB = 6.5, SLIDE_Y = 5;
 /** The way of the knob of a slider, in mm. */
@@ -63,7 +63,7 @@ const slideLength = (t: Thing) => t.w - KNOB * 2;
 function paintDial(e: Element, t: Thing, values: Values): void {
   const v = values.Value;
   if (typeof v !== 'number') return;
-  const u = share(v, t), text = e.querySelector('.val'), s = valueText(v, t), put = (css: string, name: string, x: string) => { const n = e.querySelector(css); if (n && n.getAttribute(name) !== x) n.setAttribute(name, x); };
+  const u = share(v, t), text = e.querySelector('.val'), s = dialText(v, t), put = (css: string, name: string, x: string) => { const n = e.querySelector(css); if (n && n.getAttribute(name) !== x) n.setAttribute(name, x); };
   if (text && text.textContent !== s) text.textContent = s;
   if (t.look === 'Ring') { const r = t.w / 2, way = wayOf(t), a = angleAt(way, u), p = polar(r, a); put('.fill', 'd', arc(r, way.from, a)); put('.knob', 'transform', `translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})`); }
   else { const x = (u - 0.5) * slideLength(t); put('.fill', 'x2', x.toFixed(3)); put('.knob', 'transform', `translate(${x.toFixed(3)} ${SLIDE_Y})`); }
@@ -93,12 +93,12 @@ function Dial({ t, colour, values }: DrawProps) {
   const now = values?.Value, v = typeof now === 'number' ? now : t.min!, u = share(v, t), k = css(colour);
   if (t.look === 'Slider') {
     const a = -slideLength(t) / 2, b = -a, at = a + u * (b - a), name = sliderName(t.text, t.w, t);
-    return <><rect className="hit" x={x} y={y} width={t.w} height={t.h} /><Under x={0} y={y + 6.4} w={t.w} h={12.8} /><text className="words name" x={x + PLATE.x} y={y + 9.6} fontSize={name.size} fill="#fff">{name.lines[0]}</text><text className="words val" x={-x - PLATE.x} y={y + 9.6} fontSize={VALUE_LETTERS} fill="#fff" textAnchor="end">{valueText(v, t)}</text>
+    return <><rect className="hit" x={x} y={y} width={t.w} height={t.h} />{t.bare ? <Under x={-x - PLATE.x - dialWidth(t, VALUE_LETTERS) / 2} y={y + 6.4} w={dialWidth(t, VALUE_LETTERS) + 2 * PLATE.x} h={12.8} /> : <Under x={0} y={y + 6.4} w={t.w} h={12.8} />}{!t.bare && <text className="words name" x={x + PLATE.x} y={y + 9.6} fontSize={name.size} fill="#fff">{name.lines[0]}</text>}<text className="words val" x={-x - PLATE.x} y={y + 9.6} fontSize={VALUE_LETTERS} fill="#fff" textAnchor="end">{dialText(v, t)}</text>
       <line className="under" x1={a} x2={b} y1={SLIDE_Y} y2={SLIDE_Y} /><line className="track" x1={a} x2={b} y1={SLIDE_Y} y2={SLIDE_Y} stroke={k} /><line className="fill" x1={a} x2={at} y1={SLIDE_Y} y2={SLIDE_Y} stroke={k} /><g className="knob" transform={`translate(${at} ${SLIDE_Y})`}><circle r={KNOB} fill={k} /></g></>;
   }
   const r = t.w / 2, way = wayOf(t), a = angleAt(way, u), p = polar(r, a), whole = arc(r, way.from, way.to), at = polar(r, way.words), name = ringName(t.text, r, way.words);
   return <>{t.arc ? <path className="hit ring" d={arc(r, t.arc.mid - t.arc.span / 2, t.arc.mid + t.arc.span / 2)} strokeWidth={RING_HALF * 2} /> : <circle className="hit ring" r={r} strokeWidth={RING_HALF * 2} />}<path className="under" d={whole} /><path className="track" d={whole} stroke={k} /><path className="fill" d={arc(r, way.from, a)} stroke={k} /><g className="knob" transform={`translate(${p.x} ${p.y})`}><circle r={KNOB} fill={k} /></g>
-    <Under x={at.x} y={at.y + 0.4} w={2 * PLATE.x + Math.max(textWidth(name.lines[0]!, name.size), textWidth(valueText(t.min!, t), VALUE_LETTERS), textWidth(valueText(t.max!, t), VALUE_LETTERS))} h={24} /><text className="words name" textAnchor="middle" x={at.x} y={at.y - 0.4} fontSize={name.size} fill="#fff">{name.lines[0]}</text><text className="words val" textAnchor="middle" x={at.x} y={at.y + 8.8} fontSize={VALUE_LETTERS} fill="#fff">{valueText(v, t)}</text></>;
+    {t.bare ? <><Under x={at.x} y={at.y} w={2 * PLATE.x + dialWidth(t, ALONE)} h={ALONE + 5} /><text className="words val" textAnchor="middle" x={at.x} y={at.y + 0.355 * ALONE} fontSize={ALONE} fill="#fff">{dialText(v, t)}</text></> : <><Under x={at.x} y={at.y + 0.4} w={2 * PLATE.x + Math.max(textWidth(name.lines[0]!, name.size), dialWidth(t, VALUE_LETTERS))} h={24} /><text className="words name" textAnchor="middle" x={at.x} y={at.y - 0.4} fontSize={name.size} fill="#fff">{name.lines[0]}</text><text className="words val" textAnchor="middle" x={at.x} y={at.y + 8.8} fontSize={VALUE_LETTERS} fill="#fff">{dialText(v, t)}</text></>}</>;
 }
 
 

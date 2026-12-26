@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./names": "./src/three-d/names.ts",
     "./code": "./src/shaders/page.ts"
   },
   "dependencies": {

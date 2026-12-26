@@ -106,6 +106,107 @@ The view in the window is the author's: it changes nothing on the screens.
 | 6 | a help patch for each, four lessons | every step walked |
 | 7 | templates: *3D scene*, *2D poster*, *Shader chain* | one click, moves at once |
 
+### The texture effects
+
+Built 2026-12-26, after the idea of vvvv's *VL.TextureFX*: 31 more, so the shelf Shaders has 55, in the groups Sources, Colour, Blur, Edges, Look, Shape, Mix and In time. The GLSL is our own, from known mathematics. Where a published method is followed, a comment names it.
+
+- **One look at every size.** Lengths are units (1000 = the height) and counts are "in the height". Tested at 640 and at 3840 wide. Letters, dots and dust smaller than a pixel cannot look the same there: they become their mean colour, and never a moving pattern.
+- **A setting before a new node.** Warm and cold, and vibrance, are in *ColourAdjust*. A palette is a picture on *MapColour*. Bright and dark are in *Key*. Shrinking is *Dilate* below 0. Lines of a television are in *CRT*. Voronoi is *Cells*.
+- **Time stays a pin.** *Grain* and *Glitch* stand still until a Stopwatch is wired, like all others.
+- **What remembers** (*FrameDifference*, *ReactionDiffusion*) counts in seconds and not in images, begins again with its block, and is kept apart for each copy.
+- **What it costs.** Most need one drawing and 1 to 18 reads. *DirectionalBlur* and *RadialBlur* need 1 to 4 drawings of 8 reads, *Dilate* 4 to 12 of 5. A bend reads more only where the picture gets smaller. **Heavy:** *OilPaint* (73 reads for each pixel) and *ReactionDiffusion* (about 10 steps for an image on a small sheet, 30 at most). Not measured on a real card yet: `shaders.cjs cost` does that for the older ones.
+- **Left out.** *Fluid*: more than 20 drawings for each image, and it needs forces as an input, which wants a design of its own. *Displace* and *Feedback* with moving *Noise* come near. *Optical flow*: a camera needs it, not a look.
+
+### Points on a surface
+
+Built 2026-12-26. The owner: "scatter points on a primitive or a mesh and then use a copy to point node in order to attach another primitive or mesh to the points, something we use a lot in Houdini". *Scatter* and *CopyToPoints*, `three-d/points.ts`; the counting is `three-d/scatter.ts`, without a graphics card and tested alone.
+
+**The decision: a kind of its own, `points`, which is a name like `entity`.** Only the page can follow it.
+
+| Other way | Why not |
+|---|---|
+| The graph computes the points and gives a list of Transforms | It is pure and has no files: it knows no triangle of a model. 10,000 Transforms would travel from the graph to the page each time that something moves. |
+| Shapes in the graph, models in the page | Two ways to do one thing, with two results. |
+| One node that does both | One could not lay two things on the same points, look at the points, or use those of a grid. |
+
+What follows from it:
+
+- **Wires.** `points` goes into *CopyToPoints* and into `Transform` of every node of the shelf 3D: there it is a list of transforms (place, turning, size; no colour, and lists go by order). *CopyToPoints* also takes lists of transforms and flat places (`{x, y}` lies on the ground: x, 0, y). It does not go into *Transform (SRT)*, nor into 2D: these are computed in the graph.
+- **Logic** gets `Found`, and `X`, `Y`, `Z` of the point `Index`, one frame late, as all that comes back from the page. Until a model is loaded: 0 points and no fault.
+- **On the wire** one sees the thing with a pin at each point.
+- **ForEach** ([regions.md](regions.md)) runs in the graph, so it cannot go over `points`. It can go over the numbers 0 to Count - 1. Its lists of colours, sizes and turns then meet the points by their number.
+- **ThreeJS** does not take points: own pins have only the kinds that a scene has. Not needed yet.
+- **Files:** two rows in the contract and a word for a kind. Old projects are not touched.
+
+**A point has a number for life.** Candidate *k* depends only on the seed and the surface. *Distance* throws candidates away that are too near to an earlier one; *Slope* and *Density* hide points afterwards. So more *Count* adds at the end, and nothing changes its size, colour or thing when another point goes. Therefore *Distance* is throwing darts and not relaxing: Houdini moves points until they are even, and then all of them change with one more.
+
+**The direction.** y of a point is the normal of its corners, smooth where the surface is smooth. The turning around it is the shortest way from up, made once on the surface at rest and carried along: so nothing flips while a thing turns.
+
+**When it counts again:** when the form, the seed or the shares of area change; with a *Distance* also when parts move against each other. When all moves as one, points are only carried. A model with bones or forms is counted once at rest, and each point stays on its triangle. A *Curve* that changes is counted again for each image.
+
+**Limits:** 100,000 points (lists stay at 10,000); six tries for each point, at least 300,000, and the end after 3,000 misses one after the other; 300,000 things in one *CopyToPoints*. What is cut is said.
+
+### The graphics card places the copies
+
+Built 2026-12-26. The owner: "can we have all the instances run on the gpu?" Measured first, then built. The time was in the page: it computed a matrix for each copy and hung it into the scene. Drawing and sending were small.
+
+**How.** `three-d/crowd.ts` tells a crowd in a few numbers: the places as they were laid (sent once), and size, turn, chance, ground and movement as settings. `three-d/card.ts` lets the card turn them into matrices, once for each image in which something changed. It writes them where three.js reads the matrices of an instanced mesh.
+
+| Other way | Why not |
+|---|---|
+| The sum inside the vertex shader of each material | Every material, shadow and effect needs its own patch, and an own shader has none. The sum is done again for each lamp. three.js already uses 15 of the 16 inputs that a card must have. |
+| Compute shaders, WebGPU | Not in WebGL2, and it must run on macOS and Linux too. |
+
+So nothing after it knows the difference: every material, glass, wireframe, bones, models of many meshes, shadows and effects. The means is transform feedback, a part of WebGL2.
+
+**One place decides**, `refuses` in `stage.ts`. The processor still does it for:
+
+- fewer than 1,000 copies: there it gains nothing;
+- lists wired to *Transform*, copies on copies, points that several wires bring together with other ones;
+- a transparent copy, or one with an own shader, that consists of several things: they must be sorted among each other;
+- one copy made of more than 64 things, a copied lamp, a copied scene of one's own code;
+- a card that cannot. It is tried one time with a few places. If the numbers are not those of the processor, it is not used.
+
+Over 10,000 copies on the processor, the node says so and says why.
+
+**Movement is a node of its own, *MovePoints*,** between *Scatter* and *CopyToPoints*. *CopyToPoints* has 12 inputs already; who looks for "wind" finds the node; it also moves points that go into `Transform` of a Box; and two of them add up (four at most). *Wind* leans each copy as a whole from its foot, a blade does not bend. *Wave* goes along the direction in which a point stands. *Noise* drifts. *Swirl* goes around its own place. Each copy is a little different, by its number for life.
+
+- **It stands still until *Time* is wired**, as our other nodes with a *Time*. The page has no clock of its own, so a film and a rehearsal show the same.
+- **No jump.** When *Speed* changes, the wave goes on from where it is. *Amount*, *Scale* and *Direction* act at once.
+- **Bounds** grow by the farthest that a movement can go. So nothing vanishes at the edge of the picture.
+
+**A finger.** Only when it comes down, the processor looks for the copies near its ray, and computes these with the same sums. An image without a touch pays nothing.
+
+**What is lost.** Transparent copies are sorted by where they were laid, not by where a movement took them. Points that several wires bring together keep a movement only as a place: *Upright* then takes the lean of the wind away.
+
+*Measured 2026-12-26 on a fast desktop card, in a hidden window, 1920 x 1080 with a shadow. The PC had other work, so the spread is large. Milliseconds, the middle of three runs (smallest to largest). A tree has 3 meshes; 100,000 of them are 13.6 million triangles for each image.*
+
+| What moves | Copies | Page: processor | Page: card | Whole image: processor | Whole image: card |
+|---|---|---|---|---|---|
+| the ground | 1,000 boxes | 1.3 (1.3-1.5) | 1.1 (1.0-1.4) | 3.7 (3.4-3.7) | 3.5 (3.2-4.0) |
+| the ground | 10,000 boxes | 1.8 (1.2-4.5) | 0.6 (0.2-1.2) | 3.3 (2.4-7.7) | 1.7 (1.0-3.2) |
+| the ground | 10,000 trees | 4.8 (2.5-5.2) | 0.5 (0.4-0.6) | 8.4 (3.9-9.1) | 1.6 (1.5-2.7) |
+| the ground | 100,000 boxes | 20 (18-26) | 0.9 (0.9-1.3) | 27 (24-35) | 3.4 (3.3-5.0) |
+| the ground | 100,000 trees | 44 (44-50) | 1.3 (1.3-1.4) | 64 (60-69) | 7.4 (7.1-8.0) |
+| each copy | 100,000 boxes | 32 (31-36) | 1.2 (1.0-1.3) | 39 (39-48) | 4.7 (4.5-4.8) |
+| each copy | 100,000 trees | 55 (52-56) | 1.2 (1.1-1.4) | 73 (68-74) | 7.7 (7.2-7.9) |
+
+At 3840 x 2160 it is the same picture: 100,000 trees that move, 5.8 (4.7-8.7) against 59 (38-81). A list of 100,000 sizes that changes costs the page 3 to 4 ms, because it has to be sent. A finger on 100,000 boxes: 2.8 ms, at most 5.9; on 100,000 trees 6.5, at most 14. A slower card is not measured. There the triangles will be too many before the places are.
+
+`test/crowd-real.cjs` compares both ways, number by number and picture by picture. `test/crowd-speed.cjs` measures.
+
+**Fingers and pucks push the copies away:** two more kinds in *MovePoints*. *Lean Away* leans each copy from its foot, for grass. *Push Away* moves it along the surface, for a swarm. `Places` takes many wires: flat points are mm on the table, transforms and points are places in 3D. Below 0 *Strength* attracts, and nothing flies past the place. 16 places for each node, 32 in a row of them.
+
+- **From the glass to the place: *TouchPlaces*.** A ray goes through the camera of the picture and meets only what is wired to it. So grass is looked through. It looks again when the camera or the ground moves under a finger that rests. On the table it looks straight down, so high things are a little beside the finger. The place goes through the patch and comes about two images later.
+- **The way back has no memory for each copy.** Each place draws a trail of 5 knots behind it (`spots.ts`), and the copies compute from the trail where they are. So the card reads nothing back, and the processor gets the same numbers. A finger that lands or leaves is faded. Places with a number go by it. Others go by the nearest place of the image before, never by their order in the list.
+- **The other way**, a memory for each copy in a second buffer on the card, would let copies swing or stay pushed. It needs that memory also for the processor and for a finger that touches a copy, and a start again after each jump. It is not built.
+- **Known limits.** *Push Away* on a strongly curved ground leaves the ground a little. A lifted puck keeps its last *At*: *Here* into *Strength* lets go.
+- `goOn()` in the API asks for the next image while something moves back. It is not `wait()`: the picture is ready.
+
+*Measured 2026-12-26 on the same card, 100,000 boxes that all move, 1920 x 1080, without a shadow, two runs. Milliseconds for the whole image: Noise 1.3-1.4, 1 place 1.6-1.7, 12 places 1.4-1.5. The difference is smaller than the spread. The page itself 0.2-0.3. With the processor 12 places cost 34.*
+
+**Not there, compared to Houdini:** own attributes, relaxing, points in a volume or by a painted attribute, one count for each part, *Pack and Instance* as a choice (it is always instanced).
+
 ## 7. Shaders made of nodes: *ShaderGraph* (a proposal, not built)
 
 **In one line:** a node that one enters like a block. Inside are nodes for one pixel. The whole becomes the same GLSL text that one would write in *Shader*, and from there on nothing is new.

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "dial",
+  "name": "Dial",
+  "by": "ArtLux",
+  "channels": {
+    "value": {
+      "name": "dial/value",
+      "kind": "number",
+      "max": 100,
+      "min": 0,
+      "of": "puck",
+      "start": 50,
+      "write": "all"
+    }
+  },
+  "example": {
+    "Name": "How much"
+  },
+  "main": {
+    "id": "dial",
+    "as": "puck"
+  },
+  "sheet": {
+    "about": "A ring around the puck that changes a number. One turns the puck, or pulls the ring with a finger.",
+    "needs": ["puck", "table"],
+    "shelf": "Controls",
+    "tags": ["puck", "knob", "slider", "number", "volume", "turn", "control"]
+  },
+  "version": 1
+}

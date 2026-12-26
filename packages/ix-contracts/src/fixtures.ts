@@ -17,7 +17,7 @@ const water: Part = { format: 1, id: 'water', name: 'Water', inputs: [], outputs
 
 const stones: Part = { format: 1, id: 'stones', name: 'Stones',
   inputs: [{ name: 'Film 1', kind: 'content' }, { name: 'Film 2', kind: 'content' }, { name: 'Time Of Day', kind: 'number' }], outputs: OUT,
-  graph: { nodes: { in: n('in', 0, 0), tl: n('artlux/timeline@1', 216, 0, { set: { Length: 10000 } }), light: n('artlux/hour-to-value@1', 216, 224), out: n('out', 648, 24) },
+  graph: { nodes: { in: n('in', 0, 0), tl: n('artlux/timeline@1', 216, 0, { set: { Length: 10000 } }), light: n('artlux/hour-to-value@1', 216, 296), out: n('out', 648, 24) },
     wires: w('in.start > tl.Start; in.Film 1 > tl.Film 1; in.Film 2 > tl.Film 2; in.Time Of Day > light.Hour; light.Value > out.Strip; tl.Picture > out.Wall; tl.Finished > out.finished') } };
 
 const right: Machine = { first: 'p1', states: { p1: st('Page 1', 0, 0), p2: st('Page 2', 208, 0), end: st('End', 416, 0, { end: true }) },

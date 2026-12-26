@@ -3,6 +3,7 @@ export type { FileKind, Opened, Upgrades } from './files.ts';
 export { applyEdits } from './apply.ts';
 export { checkProject } from './check.ts';
 export { pinsOfNode } from './pins.ts';
+export { writesChannel } from './channels.ts';
 // Mappings that are kept by name.
 export { keepMapping, mappingFreeId, mappingNow, mappingWith, mappingWould, pairScreens, putMapping, takeMapping } from './saved.ts';
 export type { MappingNow, MappingRow, MappingWould } from './saved.ts';

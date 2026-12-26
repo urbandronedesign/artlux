@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "id": "reading-place",
+  "name": "Where one reads",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [1016, 232]
+      },
+      "end": {
+        "name": "Break",
+        "use": "artlux/map-range@1",
+        "at": [760, 904],
+        "in": {
+          "Out Max": {
+            "value": 540
+          },
+          "Out Min": {
+            "value": 420
+          }
+        }
+      },
+      "h": {
+        "name": "Height",
+        "use": "artlux/map-range@1",
+        "at": [760, 688],
+        "in": {
+          "Out Max": {
+            "value": 720
+          },
+          "Out Min": {
+            "value": 370
+          }
+        }
+      },
+      "half": {
+        "name": "Half",
+        "use": "artlux/multiply@1",
+        "at": [248, 0],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "high": {
+        "name": "Upper edge",
+        "use": "artlux/multiply@1",
+        "at": [1016, 472],
+        "in": {
+          "B": {
+            "value": -0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "left": {
+        "name": "Left edge",
+        "use": "artlux/multiply@1",
+        "at": [1016, 352],
+        "in": {
+          "B": {
+            "value": -0.42
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "At the right side on a wide screen, below the picture on a narrow one.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1520, 384]
+      },
+      "right": {
+        "name": "From the side",
+        "use": "artlux/subtract@1",
+        "at": [488, 32],
+        "in": {
+          "B": {
+            "value": 430
+          }
+        }
+      },
+      "top": {
+        "name": "Below the edge",
+        "use": "artlux/add@1",
+        "at": [1256, 216],
+        "in": {
+          "B": {
+            "value": 62
+          }
+        }
+      },
+      "two": {
+        "name": "Is it wide?",
+        "use": "artlux/threshold@1",
+        "at": [248, 312],
+        "in": {
+          "Limit": {
+            "value": 1000
+          }
+        }
+      },
+      "w": {
+        "name": "Width",
+        "use": "artlux/map-range@1",
+        "at": [760, 472],
+        "in": {
+          "Out Max": {
+            "value": 640
+          },
+          "Out Min": {
+            "value": 500
+          }
+        }
+      },
+      "x": {
+        "name": "Left and right",
+        "use": "artlux/map-range@1",
+        "at": [760, 40],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "y": {
+        "name": "Height",
+        "use": "artlux/map-range@1",
+        "at": [760, 256],
+        "in": {
+          "Out Max": {
+            "value": -20
+          },
+          "Out Min": {
+            "value": 205
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "Point"], "to": ["out", "At"] },
+      { "from": ["end", "Output"], "to": ["out", "Break"] },
+      { "from": ["h", "Output"], "to": ["high", "A"] },
+      { "from": ["h", "Output"], "to": ["out", "Height"] },
+      { "from": ["half", "Result"], "to": ["right", "A"] },
+      { "from": ["high", "Result"], "to": ["top", "A"] },
+      { "from": ["in", "Wide"], "to": ["half", "A"] },
+      { "from": ["in", "Wide"], "to": ["two", "Value"] },
+      { "from": ["left", "Result"], "to": ["out", "Left"] },
+      { "from": ["right", "Result"], "to": ["x", "Out Max"] },
+      { "from": ["top", "Result"], "to": ["out", "Top"] },
+      { "from": ["two", "Above"], "to": ["end", "Input"] },
+      { "from": ["two", "Above"], "to": ["h", "Input"] },
+      { "from": ["two", "Above"], "to": ["w", "Input"] },
+      { "from": ["two", "Above"], "to": ["x", "Input"] },
+      { "from": ["two", "Above"], "to": ["y", "Input"] },
+      { "from": ["w", "Output"], "to": ["left", "A"] },
+      { "from": ["w", "Output"], "to": ["out", "Width"] },
+      { "from": ["x", "Output"], "to": ["at", "X"] },
+      { "from": ["y", "Output"], "to": ["at", "Y"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "The middle of the card." },
+    { "name": "Width", "kind": "number", "about": "Of the card." },
+    { "name": "Height", "kind": "number", "about": "Of the card." },
+    { "name": "Break", "kind": "number", "about": "Where a line must end." },
+    { "name": "Left", "kind": "number", "about": "Where a line begins, from the middle of the card." },
+    { "name": "Top", "kind": "number", "about": "Where the title stands, from the middle of the card." }
+  ]
+}

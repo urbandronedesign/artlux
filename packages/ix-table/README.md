@@ -11,4 +11,14 @@ Touch points in, pucks and fingers out: `stepTable(settings, state, frame)`. No 
 - **Beside a puck of which only one foot is on the glass** (over the edge of the table), a finger exactly as far from that foot as another foot would be is taken for that foot, and is not told.
 - **Two pucks that change places side by side** can be read wrongly when two feet of one and a foot of the other make exactly a puck: within 50 ms (6 of 1,600 runs with the pairs most alike), and also with longer gaps (11 of 7,200 runs over 11 pairs). It stays so until both are lifted; lifting one is not always enough.
 
+The rule for three fingers against a puck, with its numbers, is in [scene-contract.md §6](../../plans/artlux-interactive/scene-contract.md). How often a hand is taken for a puck, before and after it (2,000 made-up hands of three fingers for each number, at 60 and at 120 Hz):
+
+| Pucks in the project | Tap | Rest | Pull, before | Pull, now |
+|---|---|---|---|---|
+| 1 and 2 | 0.05, 0 % | 0.05 % | 0.30, 0.40 % | 0 % |
+| 1 and 10 | | | 0.20, 0.05 % | 0 % |
+| 4 and 7 (the most like a hand) | 0.10 % | 0.65, 0.70 % | 1.15, 1.45 % | 0.50, 0.65 % |
+
+The latest finger was told after up to 862 ms, and now after 283 ms. A single tap waits no longer than before.
+
 The ten printed pucks, and several of the rules here, come from Puck-table-POC (MIT, see `LICENSE-puck-table-poc.txt` and `src/printed.ts`).

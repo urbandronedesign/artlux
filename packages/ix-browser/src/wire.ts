@@ -59,6 +59,8 @@ export type FromPage =
   | { kind: 'sceneFree'; n: number; why: string }
   /** The hidden page has given image `image`. */
   | { kind: 'painted'; image: number; w: number; h: number }
+  /** All fingers on this window, places from 0 to 1 of it. `ups`: those that were lifted; who is gone without a word was taken back. */
+  | { kind: 'fingers'; name: string; points: [id: number, x: number, y: number][]; ups: number[] }
   /** The first picture is in this window: it may be shown. */
   | { kind: 'first'; name: string }
   | { kind: 'shot'; ask: number; w: number; h: number; rgba: Uint8Array | null };

@@ -20,6 +20,7 @@ export interface Texture { texture: THREE.Texture; width: number; height: number
 
 export interface Ctx {
   three: typeof THREE; renderer: THREE.WebGLRenderer;
+  /** So many units of a picture are one millimetre of the hand that touches it. */ readonly hand: number;
   key: Key; run: RunId; node: Id; now: Now; /** When the run of this node started. */ since: number;
   /** Its settings alone. `input` of a Maker has both together, for a node whose pins are all ours; where the author names the pins (Shader, ShaderMaterial, ThreeJS) `input` has only theirs, and Width, Height, Code are read here. */
   set: Record<string, Value>;
@@ -29,6 +30,8 @@ export interface Ctx {
   all<T>(refs: Value | undefined): T[];
   /** The picture on a pin, as it is at `now`. It is drawn before whoever reads it. In a ring of pictures (a Feedback) one gets that of the image before. */
   picture(p: Value | undefined, o?: { /** It is seen small or at an angle (3D): with mipmaps. */ mips?: true }): Texture | null;
+  /** A finger on a picture that this node shows, in units from the middle of that picture. True at `down`: something in it can be touched. It keeps what it came down on. */
+  tap?(p: Value | undefined, at: Point, kind: Finger, finger: number): boolean;
   /** The same picture for a Canvas 2D: `g.drawImage(i.image, i.x, i.y, i.width, i.height, …)`. Use it at once: the next call may paint over it. */
   image(p: Value | undefined): { image: CanvasImageSource; x: number; y: number; width: number; height: number } | null;
   /** Draws a rectangle over the whole target with this material (uv 0 to 1, v up; `position` is already in clip space). No depth, no blending unless the material asks. */
@@ -47,6 +50,8 @@ export interface Ctx {
   fresh(): void;
   /** Not ready yet (a shader that the driver still makes): the last picture stays, and `draw` is asked again. Say it instead of drawing. In `update`: that runs again for the next image. */
   wait(): void;
+  /** In `update`: something still moves by itself, so that runs again for the next image. Unlike `wait`, the picture is ready as it is. */
+  goOn(): void;
   /** How many copies it draws, for the numbers in the window. */
   copies(n: number): void;
   /** In `draw`: the author's own view that is drawn now, instead of the camera of the patch. */
@@ -74,7 +79,7 @@ export interface Surface {
 }
 /** What a part gives to the core. `look`: how a thing of this kind is shown alone, for the pointer on a wire. */
 export interface Part { makers: Maker<any>[]; look?: Partial<Record<string, (ctx: Ctx, thing: unknown, into: THREE.WebGLRenderTarget, now: Now) => void>>;
-  /** For the table: these entities as Object3D's of its scene. `say`: what is wrong with one of them, or with one that lies in them. */ hang?(things: unknown[], key: string, now: Now, say: (thing: unknown, text: string) => void): THREE.Object3D[]; touch?(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number, now: Now): boolean;
+  /** For the table: these entities as Object3D's of its scene. `say`: what is wrong with one of them, or with one that lies in them. */ hang?(things: unknown[], key: string, now: Now, say: (thing: unknown, text: string) => void): THREE.Object3D[]; touch?(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number, now: Now, at?: Point): boolean;
   /** After each image, also when nothing of this part was drawn: what is kept beside the nodes and was not used may go. */ end?(): void;
   /** Also when the graphics card was lost: what is kept beside the nodes. The part is used again afterwards. */ dispose?(): void }
 
@@ -83,6 +88,8 @@ export interface Maker<S = unknown> {
   use: string;
   make(ctx: Ctx, input: Record<string, Value>): S;
   update(ctx: Ctx, state: S, input: Record<string, Value>): void;
+  /** Its pins with pictures, for a node that is not in DRAW: a finger goes on to them, and it takes their size. */
+  pictures?: string[];
   /** `Enabled` off: by itself nothing is given, and a picture is empty. With this the node looks at `Enabled` itself. */
   offToo?: true;
   /** A finger on its picture, in units from its middle, y down. True: something was touched. Without this it goes on to the pictures on its pins, as the filter moves them (core/picture.ts); a touch on a glow is a touch on what glows. */
@@ -91,6 +98,8 @@ export interface Maker<S = unknown> {
   gives(state: S): unknown;
   /** For a node with a picture: draws it into this target, which has the size of the node (or of its input, for a filter without a size). */
   draw?(ctx: Ctx, state: S, input: Record<string, Value>, into: THREE.WebGLRenderTarget): void;
+  /** It keeps a copy of what a wire gave it (*Soft*). Most things are changed in their place, and who only holds them sees it when they draw. A copy does not: so it is updated each time that one of them changed, not only when it gets another one. */
+  copies?: true;
   moves?: true | ((input: Record<string, Value>, set: Record<string, Value>) => boolean);
   free?(state: S): void;
 }
@@ -103,6 +112,7 @@ export type Slice = <T extends Value>(v: T | T[] | undefined, i: number, or: T) 
 
 /** The whole of it, as the studio page and the page of the table use it. */
 export interface Drawer {
+  /** So many units of a picture are one millimetre of the hand on it: a tap that moved further than a hand shakes is a pull. */ hand: number;
   /** Only what is new or changed, and the keys that are gone. */
   tell(changed: Drawn[], gone: Key[]): void;
   /** Draws these pictures and all they need, each once. The author's own view (see `view`) is a second picture: ask for `<key>#view`. A key that is not known (yet) is left out. */
@@ -115,8 +125,8 @@ export interface Drawer {
   view(key: Key, view: View | null): void;
   /** `at`: in units, from the middle of the picture, y down. In the author's own view: `<key>#view`. */
   tap(key: Key, at: Point, kind: Finger, finger: number): boolean;
-  /** On the table: a finger on one of the things that `entities` gave (those with `userData.touch`). */
-  touch(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number): boolean;
+  /** On the table: a finger on one of the things that `entities` gave (those with `userData.touch`). `at`: in mm, from the left upper corner of the table, as things are placed there. */
+  touch(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number, at?: Point): boolean;
   /** Copies a picture onto the canvas of the renderer, y from the top, its alpha as it is, over nothing. The rest of the canvas is not touched. */
   show(picture: Texture | THREE.Texture, x: number, y: number, width: number, height: number): void;
   /** These files were saved again. */

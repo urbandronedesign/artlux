@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import type { Picture, Project, Value, Visit } from '@artlux/ix-contracts';
 import { evaluateFrame, registry, startFrame } from '@artlux/ix-graph';
 import { signOf, tidy } from '../src/code.ts';
 import { budget, outOf, plain } from '../src/file.ts';
+import { askedColour, askedThree, plainly, shortly, Slow } from '../src/plainly.ts';
 import { createRare, createSuspects, goodGave, goodPress } from '../src/link-parts.ts';
 import { weigh } from '../src/mix.ts';
-import { createStudioLink } from '../src/studio-page/link.ts';
+import { canTouch, createStudioLink } from '../src/studio-page/link.ts';
 import { pack } from '../src/studio-page/pack.ts';
 import { refsIn, wantedByTable } from '../src/table-page/read.ts';
 import { readTried } from '../src/try-page/say.ts';
@@ -57,7 +59,14 @@ test('several pictures in the scene of the table are added; what it needs drawn'
   const ref = { kind: 'ref', of: 'entity', run: 0, node: 'g' } as unknown as Value;
   const p = project({ t: { use: 'artlux/table@1' }, a: { use: 'artlux/three@1', set: { Pins: pins } }, b: { use: 'artlux/three@1', set: { Pins: pins } } }, [{ from: ['a', 'Taps'], to: ['x', 'In'] }]);
   const w = wantedByTable(p, visit, { '0/t': { '3D Scene': [ref], Background: null } } as never);
-  assert.deepEqual(w, { values: [[ref]], keys: ['0/a'] }); assert.equal(refsIn([ref, null] as never).length, refsIn(ref).length);
+  assert.deepEqual(w, { values: [[ref]], keys: ['0/a'] }); assert.deepEqual(wantedByTable(p, visit, { '0/t': { '3D Scene': null, Background: s(3) } } as never).values, [s(3)], 'a flat picture is drawn for it too'); assert.equal(refsIn([ref, null] as never).length, refsIn(ref).length);
+});
+
+test('can a finger touch something in a picture: through filters and groups, not when it is off, and no ring goes round for ever', () => {
+  const d = (node: string, use: string, i: Record<string, unknown> = {}) => [`0/${node}`, { run: 0, node, use: `artlux/${use}@1`, in: i, set: {}, since: 0 }] as const, at = (node: string, kind = 'ref') => ({ kind, of: 'layer', run: 0, node }), all = (...l: ReturnType<typeof d>[]) => new Map(l) as never;
+  const under = [d('blur', 'blur-fx', { Picture: { kind: 'mix', amount: 0.5, a: null, b: at('r', 'scene') } }), d('r', 'renderer-2d', { Layers: [at('c'), at('g')] }), d('c', 'circle'), d('g', 'group-2d', { Layers: [at('t')] })];
+  assert.equal(canTouch(all(...under, d('t', 'touch-2d')), '0/blur'), true); assert.equal(canTouch(all(...under, d('t', 'touch-2d', { Enabled: false })), '0/blur'), false); assert.equal(canTouch(all(...under), '0/blur'), false); assert.equal(canTouch(all(), '0/x'), false);
+  assert.equal(canTouch(all(d('f', 'feedback-fx', { Picture: at('b', 'scene') }), d('b', 'blend-fx', { Picture: at('f', 'scene'), 'Picture 2': at('f', 'scene') })), '0/f'), false);
 });
 
 test('a stop of the graphics card: the shader changed last goes back to its last good text; a page that was still silent blames nobody', async () => {
@@ -231,4 +240,29 @@ test('a page that lives 32 s before each stop: the search ends, one calm message
     assert.equal(b.said.some(p => /stopped 3 times/.test(p.text)), false);
     for (let k = 0; k < 10 * 60_000; k += 400) { b.go(400); x.mock.timers.tick(400); } assert.deepEqual(rare(), []);
   } finally { b.end(); }
+});
+
+test('the words of JavaScript say what to do here, and keep the words one can look up', () => {
+  const p = (t: string, gap?: string) => plainly(t, gap);
+  assert.equal(p('stage is not defined'), 'stage is not defined. Ask for it: make({ …, stage }).'); assert.equal(p('foo is not defined'), 'foo is not defined');
+  assert.match(p('document is not defined'), /leave it out/); assert.match(p("Class constructor Mesh cannot be invoked without 'new'"), /new THREE\.Mesh/);
+  assert.match(p("Cannot assign to read only property 'position' of object '#<Mesh>'"), /position\.set\(x, y, z\)/); assert.match(p('Unexpected reserved word'), /async function make/); assert.match(p('Missing initializer in const declaration'), /TypeScript/);
+  assert.match(p('g.addAttribute is not a function'), /setAttribute/); assert.match(p("Cannot set properties of undefined (setting 'x')"), /before "\.x" is not there/);
+  assert.equal(p('THREE.Foo is not a constructor', 'There is no THREE.Foo.'), 'THREE.Foo is not a constructor. There is no THREE.Foo.'); assert.equal(p('bad', 'There is no THREE.Foo.'), 'bad', 'only when it can be the reason');
+});
+test('what THREE has not is said and not refused', () => {
+  const said: string[] = [], T = askedThree(THREE, x => said.push(x)) as unknown as Record<string, any>, last = (k: string) => { said.length = 0; const v = T[k]; assert.equal(v, (THREE as unknown as Record<string, unknown>)[k]); return said.join(); };
+  assert.equal(last('Mesh'), ''); assert.ok(new T.Group() instanceof THREE.Group);
+  assert.match(last('MeshStandartMaterial'), /Did you mean THREE\.MeshStandardMaterial\?/); assert.match(last('BoxBufferGeometry'), /THREE\.BoxGeometry now/); assert.match(last('OrbitControls'), /addon/); assert.match(last('GLTFLoader'), /assets\.gltf/);
+  assert.match(last('Math'), /MathUtils/); assert.match(last('sRGBEncoding'), /colorSpace/); assert.match(last('TextureLoader'), /assets\.texture/); assert.equal(last('MathUtils'), '');
+});
+test('a colour that is given whole is said, and still travels', () => {
+  const said: string[] = [], c = askedColour({ r: 1, g: 0.5, b: 0 }, 'Main Colour', x => said.push(x));
+  assert.deepEqual(structuredClone(c), { r: 1, g: 0.5, b: 0 }); assert.equal(JSON.stringify(c), '{"r":1,"g":0.5,"b":0}'); assert.equal(new THREE.Color().copy(c as unknown as THREE.Color).g, 0.5); assert.deepEqual(said, []);
+  new THREE.Color().set(c as unknown as THREE.Color); assert.match(said[0]!, /inputs\['Main Colour'\].*setRGB/); void `${c}`; assert.match(said[1]!, /rgb\(\$\{c\.r \* 255\}/);
+});
+test('what was given to an output, and an update that takes too long, in words', () => {
+  assert.deepEqual([undefined, null, NaN, '3', [1], new THREE.Mesh(), () => 1].map(shortly), ['undefined', 'null', 'NaN', 'the text "3"', 'a list', 'a Mesh', 'a function']);
+  const s = new Slow(); let n = 0; for (let i = 0; i < 11; i++) if (s.took(50)) n++; s.took(3); assert.equal(n, 0, 'one quick image, and it counts from the beginning');
+  for (let i = 0; i < 100; i++) if (s.took(50)) n++; assert.equal(n, 1);
 });

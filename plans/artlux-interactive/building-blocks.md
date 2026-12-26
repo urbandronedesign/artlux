@@ -54,7 +54,13 @@ Neutral: no subject inside. Each has an example text and picture, so that nothin
 
 **Small patches**, for the inside: *Soft follow*, *Wait then go*, *Ring of things*, *Text that fades*, *Look around* (camera). They are what subpatches are for, and they teach by being opened.
 
-- Start with **six**: *Attract, Film, Slides, Object, Quiz, Menu*. They are enough for a whole piece. The others follow when students have used these.
+- Start with **six**: *Attract, Film, Slides, Object, Quiz, Menu*. They are enough for a whole piece. ~~The others follow when students have used these.~~
+- **Built since 2026-12-26, before the trial with students (B5):** the other nine, *Title, Story, Before and after, Through time, Find them all, Living pattern, Light mood, Dial, Language*, and the small patch *Words in a language*. What they cannot do yet, because a node or a setting is missing:
+
+  | Block | Missing |
+  |---|---|
+  | Before and after, Through time, Find them all | *Touchable [2D]* follows the finger (*At*, since 2026-12-26), but only pictures inside the app send one. The table does not show a flat picture, and a screen sends no touch back: on the real outputs nobody can touch these yet. The puck works. |
+  | Light mood | Nothing dims or mixes a colour that comes on a wire. So the colour is a *Hue*, not the *Colour* of the other blocks. Nothing makes colours of a picture. So *follow the picture* is a wire to the *LEDStrip*, not a part of the block. |
 - **A block is made only of our nodes.** What cannot be built that way shows a node that is missing. No secret code.
 - **At most five inputs on the node.** The rest stands in *Details*, under *More*.
 
@@ -123,7 +129,7 @@ library/quiz/
 | **B3b** | the cost of a block in *Details* | a block with a pretend cost shows it; measuring costs less than 0.1 ms an image |
 | **B4** | the first six blocks and the small patches | each runs alone, together, and is reset when not active |
 | **B5** | **one or two real students try it, without help** | where they stop is written down, and changed before more is made |
-| **B6** | the other blocks, help patches, *Team* folder, skill for blocks | |
+| **B6** | the other blocks (built, 2026-12-26), help patches, *Team* folder, skill for blocks | |
 
 It waits for the renderers and *Preview* of [draw.md](draw.md), now in work: *Try* and most blocks need them. B1 and B2 do not.
 

@@ -86,3 +86,24 @@ test('a visit that is left comes back to Attract by itself, from every state', (
   // Half a quiz, and the next one finds a new one.
   left('Quiz', r => { r.go(1500).press('answers', '2').go(12_000); assert.equal(r.of('logic', r.run('block:quiz')).State, 'Question 2'); });
 });
+// ── Dial and Language ───────────────────────────────────────────────
+const seats = (p: Project) => p.root.wires.filter(w => w.to[1] === 'Puck UI').map(w => w.from[0]).sort(), shows = (p: Project, puck: 1 | 2) => { const v = new Player(p, { puck: true }).go(500).now.out.visit; return v.runs[v.pucks[puck]?.run ?? -1]?.node; };
+test('a Dial and a Language stand on the table by themselves, before and after the others', () => {
+  for (const id of ['dial', 'language']) for (const order of orders([id, 'attract', 'object'])) { const p = built(order); assert.deepEqual(seats(p), [id], order.join()); assert.deepEqual(errors(p), []); assert.equal(shows(p, 1), id); assert.ok(!lacking(p).some(l => l.node === id), order.join()); }
+  // The puck turns the ring, so it does not turn the thing as well.
+  for (const order of orders(['dial', 'object'])) assert.ok(!built(order).root.nodes.puck, order.join()); assert.ok(built(['language', 'object']).root.nodes.puck);
+});
+test('a Dial beside a Menu is for the second puck; the Menu stays as it is', () => {
+  const was = built(['attract', 'film', 'menu']), p = put(was, 'dial'); assert.deepEqual(seats(p), ['dial', 'menu']); assert.equal(p.root.nodes.dial!.puck, 2); assert.deepEqual(p.root.nodes.menu, was.root.nodes.menu); assert.equal(shows(p, 1), 'menu');
+  for (const w of was.root.wires) assert.ok(p.root.wires.some(x => JSON.stringify(x) === JSON.stringify(w))); assert.deepEqual(errors(p), []);
+});
+test('a third one takes no puck from the two that stand there, and says so', () => {
+  for (const order of orders(['menu', 'dial', 'language'])) {
+    const was = built(['attract', ...order.slice(0, 2)]), p = put(was, order[2]!); assert.equal(shows(p, 1), shows(was, 1), order.join()); assert.deepEqual(errors(p), []);
+    assert.deepEqual(lacking(p).filter(l => /no puck is free/.test(l.text)).map(l => l.node), [order[2]], order.join());
+  }
+});
+test('a wire that goes elsewhere stays, and what was cut stays cut; the list of things to do says it', () => {
+  const p = built(['dial']), cut = change(p, [{ do: 'disconnect', graph: 'root', from: ['dial', 'Puck UI'], to: ['table', 'Puck UI'] }]); assert.ok(lacking(cut).some(l => l.node === 'dial' && /not wired to the table/.test(l.text)));
+  const next = put(put(cut, 'film'), 'language'); assert.deepEqual(seats(next), ['language']);
+});

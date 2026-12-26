@@ -23,8 +23,13 @@ export interface Clip {
   again?: true;
   /** With `again`: how long the whole film is, written by the editor, which knows the file. It plays from `from` to here, then again. Absent: it plays once, and the check says so. */
   span?: Ms;
+  /** Also of its sound. */
   fadeIn?: Ms;
   fadeOut?: Ms;
+  /** Of the sound of the film, beside *Volume*: 0 to 1. Absent: 1. */
+  volume?: number;
+  /** One does not hear this clip. Absent: one does, when the setting *Sound* is on. */
+  silent?: true;
 }
 interface Named { id: Id; /** Unique in the node: for a value, a colour or events it is also the name of the output. */ name: string; /** Only for the editor: it cannot be changed by the mouse. */ locked?: true }
 export type Track =
@@ -70,6 +75,7 @@ export function readTracks(text: unknown): { tracks: Tracks | null; wrong: strin
       for (const c of list as Record<string, unknown>[]) {
         if (typeof c.in !== 'string' || !ins.has(c.in) || IN.includes(c.in)) return bad(`a clip on "${name}" names no input of this node`);
         if (!num(c.start) || c.start < 0 || !num(c.length) || c.length <= 0 || !span(c.from) || !span(c.span) || !span(c.fadeIn) || !span(c.fadeOut)) return bad(`the times of a clip on "${name}" are not good`);
+        if (c.volume !== undefined && !(num(c.volume) && c.volume >= 0 && c.volume <= 1) || c.silent !== undefined && typeof c.silent !== 'boolean') return bad(`the sound of a clip on "${name}" is not good: volume goes from 0 to 1, silent is true or absent`);
         if ((c.fadeIn as number ?? 0) + (c.fadeOut as number ?? 0) > c.length + 0.001) return bad(`the fades of a clip on "${name}" are longer than the clip`);
       }
       const row = [...list as unknown as Clip[]].sort((a, b) => a.start - b.start);
@@ -97,5 +103,7 @@ export function timelinePins(base: Pins, set: Record<string, Value>): Pins {
   const { tracks: t } = readTracks(set.Tracks);
   if (!t) return base;
   const out = t.tracks.flatMap((k): PinSpec[] => k.kind === 'pictures' ? [] : [k.kind === 'events' ? { name: k.name, kind: 'event', about: SAYS_MOMENT } : k.kind === 'colour' ? { name: k.name, kind: 'colour', value: k.keys[0]?.v ?? { r: 0, g: 0, b: 0 }, about: SAYS_TRACK } : { name: k.name, kind: 'number', value: k.keys[0]?.v ?? k.min, min: k.min, max: k.max, ...(k.unit && { unit: k.unit }), about: SAYS_TRACK }]);
-  return { ...base, in: [base.in[0]!, ...t.inputs.map((name): PinSpec => ({ name, kind: 'content', also: ['picture'], value: null, about: SAYS_FILM })), base.in.at(-1)!], out: [...base.out, ...out] };
+  // *Volume* and *Level* came later than the tracks: a project that has a film or a track with such a name keeps its own.
+  const free = (l: PinSpec[], taken: readonly string[]) => l.filter(p => !taken.includes(p.name));
+  return { ...base, in: [base.in[0]!, ...t.inputs.map((name): PinSpec => ({ name, kind: 'content', also: ['picture'], value: null, about: SAYS_FILM })), ...free(base.in.slice(3), t.inputs)], out: [...free(base.out, out.map(p => p.name)), ...out] };
 }

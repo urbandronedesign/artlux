@@ -1,0 +1,162 @@
+{
+  "format": 1,
+  "id": "value-one-moves",
+  "name": "Value that one moves",
+  "graph": {
+    "nodes": {
+      "by": {
+        "name": "By hand",
+        "use": "artlux/multiply@1",
+        "at": [1184, 416]
+      },
+      "ends": {
+        "name": "Stops at the ends",
+        "use": "artlux/map-range@1",
+        "at": [1656, 592],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "first": {
+        "name": "Start first",
+        "use": "artlux/map-range@1",
+        "at": [1904, 352]
+      },
+      "hand": {
+        "name": "Is it a hand?",
+        "use": "artlux/map-range@1",
+        "at": [944, 464],
+        "in": {
+          "In Max": {
+            "value": 0.0801
+          },
+          "In Min": {
+            "value": 0.08
+          },
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "last": {
+        "name": "Value before",
+        "use": "artlux/framedelay@1",
+        "at": [240, 920]
+      },
+      "later": {
+        "name": "Not the first image",
+        "use": "artlux/framedelay@1",
+        "at": [240, 816],
+        "in": {
+          "Input": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Only the change of Turn is added. So a finger can move it, and the puck goes on from there. At an end it stops, and turning back moves it at once.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "A change larger than 0.08 in one image is no hand: the puck was lifted or put down.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2624, 512]
+      },
+      "size": {
+        "use": "artlux/absolute@1",
+        "at": [712, 440]
+      },
+      "soft": {
+        "use": "artlux/damper@1",
+        "at": [2384, 464],
+        "in": {
+          "Time": {
+            "value": 0.12
+          }
+        }
+      },
+      "step": {
+        "name": "Change",
+        "use": "artlux/subtract@1",
+        "at": [480, 8]
+      },
+      "sum": {
+        "name": "Together",
+        "use": "artlux/add@1",
+        "at": [1424, 544]
+      },
+      "value": {
+        "name": "Finger first",
+        "use": "artlux/map-range@1",
+        "at": [2152, 848]
+      },
+      "was": {
+        "name": "Turn before",
+        "use": "artlux/framedelay@1",
+        "at": [240, 128]
+      }
+    },
+    "wires": [
+      { "from": ["by", "Result"], "to": ["sum", "B"] },
+      { "from": ["ends", "Output"], "to": ["first", "Out Max"] },
+      { "from": ["first", "Output"], "to": ["value", "Out Min"] },
+      { "from": ["hand", "Output"], "to": ["by", "B"] },
+      { "from": ["in", "Held"], "to": ["value", "Input"] },
+      { "from": ["in", "Start"], "to": ["first", "Out Min"] },
+      { "from": ["in", "Turn"], "to": ["step", "A"] },
+      { "from": ["in", "Turn"], "to": ["was", "Input"] },
+      { "from": ["in", "Value"], "to": ["value", "Out Max"] },
+      { "from": ["last", "Output"], "to": ["sum", "A"] },
+      { "from": ["later", "Output"], "to": ["first", "Input"] },
+      { "from": ["size", "Output"], "to": ["hand", "Input"] },
+      { "from": ["soft", "Output"], "to": ["out", "Value"] },
+      { "from": ["step", "Result"], "to": ["by", "A"] },
+      { "from": ["step", "Result"], "to": ["size", "Input"] },
+      { "from": ["sum", "Result"], "to": ["ends", "Input"] },
+      { "from": ["value", "Output"], "to": ["last", "Input"] },
+      { "from": ["value", "Output"], "to": ["out", "Exact"] },
+      { "from": ["value", "Output"], "to": ["soft", "Input"] },
+      { "from": ["was", "Output"], "to": ["step", "B"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Turn",
+      "kind": "number",
+      "value": 0,
+      "about": "What a puck turns: 1 is once round, and that is the whole way.",
+      "max": 1000,
+      "min": -1000
+    },
+    { "name": "Value", "kind": "number", "value": 0, "about": "Where a finger puts it.", "max": 1, "min": 0 },
+    { "name": "Held", "kind": "number", "value": 0, "about": "1: the finger counts.", "max": 1, "min": 0 },
+    { "name": "Start", "kind": "number", "value": 0.5, "about": "Where it begins.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Value", "kind": "number", "about": "From 0 to 1, and soft." },
+    { "name": "Exact", "kind": "number", "about": "The same, but at once." }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "language",
+  "name": "Language",
+  "by": "ArtLux",
+  "main": {
+    "id": "language",
+    "as": "puck"
+  },
+  "sheet": {
+    "about": "Buttons around the puck, one for each language.",
+    "needs": ["puck", "table"],
+    "shelf": "Controls",
+    "tags": ["puck", "translate", "words", "flag", "choose", "english", "french"]
+  },
+  "version": 1
+}

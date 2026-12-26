@@ -1,0 +1,147 @@
+{
+  "format": 1,
+  "id": "story-page",
+  "name": "Page",
+  "graph": {
+    "nodes": {
+      "back": {
+        "name": "Back",
+        "use": "block:arrow-button",
+        "at": [568, 704],
+        "in": {
+          "Side": {
+            "value": -1
+          }
+        }
+      },
+      "behind": {
+        "use": "block:backdrop",
+        "at": [568, 176],
+        "in": {
+          "Shade": {
+            "value": 0.1
+          }
+        }
+      },
+      "card": {
+        "use": "block:reading-card",
+        "at": [568, 464]
+      },
+      "dots": {
+        "use": "block:dots-that-count",
+        "at": [568, 1136],
+        "in": {
+          "Place": {
+            "value": 442
+          }
+        }
+      },
+      "first": {
+        "name": "Is there one before?",
+        "use": "artlux/threshold@1",
+        "at": [232, 144],
+        "in": {
+          "Limit": {
+            "value": 1.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 440],
+        "use": "in"
+      },
+      "next": {
+        "name": "Next",
+        "use": "block:arrow-button",
+        "at": [568, 920]
+      },
+      "out": {
+        "use": "out",
+        "at": [1088, 352]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [840, 0],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "skip": {
+        "use": "block:not-used",
+        "at": [840, 336]
+      }
+    },
+    "wires": [
+      { "from": ["back", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["back", "Tapped"], "to": ["out", "Back"] },
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["card", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["dots", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["first", "Above"], "to": ["back", "Show"] },
+      { "from": ["in", "Colour"], "to": ["back", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["card", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["dots", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["next", "Colour"] },
+      { "from": ["in", "Count"], "to": ["dots", "Count"] },
+      { "from": ["in", "Count"], "to": ["skip", "Count"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["card", "Ground"] },
+      { "from": ["in", "Number"], "to": ["dots", "Now"] },
+      { "from": ["in", "Number"], "to": ["first", "Value"] },
+      { "from": ["in", "Number"], "to": ["skip", "Number"] },
+      { "from": ["in", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["in", "Size"], "to": ["card", "Size"] },
+      { "from": ["in", "Title"], "to": ["card", "Title"] },
+      { "from": ["in", "Words"], "to": ["card", "Text"] },
+      { "from": ["next", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["next", "Tapped"], "to": ["out", "Next"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["back", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["card", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["next", "Wide"] },
+      { "from": ["skip", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "The picture of this page." },
+    { "name": "Title", "kind": "text", "value": "", "about": "Small, above the words." },
+    { "name": "Words", "kind": "text", "value": "Some words to read", "about": "What one reads on this page." },
+    { "name": "Size", "kind": "number", "value": 27, "about": "How high a capital is.", "max": 200, "min": 4 },
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which page this is.", "max": 20, "min": 1 },
+    { "name": "Count", "kind": "number", "value": 4, "about": "How many pages there are.", "max": 20, "min": 1 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Next", "kind": "event", "about": "Somebody touched the right half." },
+    { "name": "Back", "kind": "event", "about": "Somebody touched the left half." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

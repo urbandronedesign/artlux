@@ -9,6 +9,8 @@ import type { Ctx, Maker, Surface, Texture } from '../api.ts';
 import { count, cut, num, slice } from '../core/copies.ts';
 import { light, placed, sized, stamp, times, type Part3, type Shape } from './entity.ts';
 import { box, GRAINS, MOST_FORMS, Shapes, THIN, torus, type Grain } from './geometry.ts';
+import { restOf } from './rest.ts';
+import { namesIn } from './names.ts';
 import { define, put, ready, usual } from './surface.ts';
 
 type Input = Record<string, Value>;
@@ -20,7 +22,7 @@ interface State { shape: Shape }
 const NONE: Form = { key: '', make: () => new THREE.BufferGeometry(), size: [0, 0, 0] };
 const least = (v: Value | undefined, i: number, or: number) => Math.max(0, num(v, i, or)), detail = (v: Value | undefined, or: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(num(v, 0, or))));
 
-interface Model { of: GLTF | null; root: THREE.Object3D | null; mixer: THREE.AnimationMixer | null; plays: string | null; whole: number; flipped: Map<THREE.BufferGeometry, THREE.BufferGeometry>; own: Map<THREE.Material, Surface> }
+interface Model { of: GLTF | null; root: THREE.Object3D | null; mixer: THREE.AnimationMixer | null; plays: string | null; whole: number; flipped: Map<THREE.BufferGeometry, THREE.BufferGeometry>; own: Map<THREE.Material, Surface>; names: Map<object, readonly string[]> }
 /** What a node made of its file: the bones are its own, and three.js keeps their places in a texture. */
 const letGo = (s: Model): void => {
   s.mixer?.stopAllAction(); for (const g of s.flipped.values()) g.dispose(); s.flipped.clear(); s.own.clear();
@@ -53,7 +55,7 @@ export class Things {
       return { geometry: this.shapes.take(f.key, f.make), surface, m, count: which.length, ...(by.size > 1 && { ids: Uint32Array.from(which) }) };
     });
     for (const p of old) this.shapes.give(p.geometry);
-    s.shape.copies = n; s.shape.shadow = i.Shadow !== false; s.shape.stamp = stamp(); ctx.copies(n);
+    s.shape.copies = n; s.shape.shadow = i.Shadow !== false; s.shape.middle = true; s.shape.stamp = stamp(); ctx.copies(n);
   }
   private shape(use: string, pins: string[], form: (i: Input) => Forms, both = false): Maker<State> {
     return { use: `artlux/${use}@1`, make: this.start, gives: s => s.shape, free: this.leave, update: (ctx, s, i) => this.fill(ctx, s, i, pins, this.surface(ctx, i, both), form(i)) };
@@ -172,14 +174,14 @@ export class Things {
   private model(): Maker<State & Model> {
     return {
       use: 'artlux/model-file@1', gives: s => s.shape,
-      make: () => ({ ...this.start(), of: null, root: null, mixer: null, plays: null, whole: 1, flipped: new Map(), own: new Map() }),
+      make: () => ({ ...this.start(), of: null, root: null, mixer: null, plays: null, whole: 1, flipped: new Map(), own: new Map(), names: new Map() }),
       free: s => { letGo(s); s.shape.parts = []; },
       update: (ctx, s, i) => {
         const g = ctx.file<GLTF>(i.File, 'gltf');
         s.shape.stamp = stamp(); s.shape.shadow = i.Shadow !== false;
         if (!g) { s.shape.parts = []; letGo(s); return; }
         if (s.of !== g) {
-          letGo(s); s.of = g; s.root = copySkeleton(g.scene); s.mixer = g.animations.length ? new THREE.AnimationMixer(s.root) : null;
+          letGo(s); s.of = g; s.root = copySkeleton(g.scene); restOf(s.root, g.scene); s.names = namesIn<object>(s.root); s.mixer = g.animations.length ? new THREE.AnimationMixer(s.root) : null;
           s.root.updateMatrixWorld(true);
           const size = new THREE.Box3().setFromObject(s.root).getSize(new THREE.Vector3()); s.whole = Math.max(size.x, size.y, size.z) || 1;
         }
@@ -200,10 +202,10 @@ export class Things {
           // Pictures of a model hang the other way up than ours.
           if (over && geometry.attributes.uv) { let f = s.flipped.get(geometry); if (!f) { f = geometry.clone(); const uv = f.attributes.uv!; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - uv.getY(k)); s.flipped.set(geometry, f); } geometry = f; }
           if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-          const forms = mesh.morphTargetInfluences?.length ? { forms: mesh } : {};
+          const forms = mesh.morphTargetInfluences?.length ? { forms: mesh } : {}, names = s.names.get(mesh) ?? [];
           for (const mat of [mesh.material].flat()) {
             let own = s.own.get(mat); if (!own) { if ((mat as THREE.MeshBasicMaterial).isMeshBasicMaterial) define(mat, 'IX_FLAT', true); s.own.set(mat, own = { material: mat, clear: mat.transparent && mat.opacity < 0.4 || ((mat as THREE.MeshPhysicalMaterial).transmission ?? 0) > 0 }); }
-            parts.push({ geometry, surface: over ?? own, m, count: n, ...(skinned && { skin: mesh }), ...forms });
+            parts.push({ geometry, surface: over ?? own, m, count: n, ...(skinned && { skin: mesh }), ...forms, ...((skinned || forms.forms) && { rest: mesh.userData.rest as THREE.Mesh }), ...(geometry === mesh.geometry && { down: true as const }), names });
             break; // glTF gives one material for each piece.
           }
         });

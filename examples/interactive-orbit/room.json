@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "outputs": {
+    "table": {
+      "name": "Table",
+      "kind": "table",
+      "heightMm": 934,
+      "widthMm": 1660
+    }
+  }
+}

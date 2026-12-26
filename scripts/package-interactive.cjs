@@ -66,11 +66,13 @@ const config = {
     ...(DIR ? [] : [{ from: 'build/vcredist/vc_redist.x64.exe', to: 'vc_redist.x64.exe' }, { from: 'build/ndi/NDI-Runtime.exe', to: 'NDI-Runtime.exe' }])] },
   // For the whole PC, as Show: the two runtimes need an administrator anyway.
   nsis: { perMachine: true, include: 'build/installer-interactive.nsh' },
-  // The signature is that of Show: ad-hoc, no hardened runtime, so no entitlements either. No camera and no microphone: no page of the app gets one (main/index.ts).
+  // The signature is that of Show: ad-hoc, no hardened runtime, so no entitlements either. With a hardened one, the camera and the microphone would need theirs.
   mac: { icon, target: base.mac.target, category: 'public.app-category.graphics-design', identity: base.mac.identity, hardenedRuntime: base.mac.hardenedRuntime,
     // electron-builder takes the licences of Electron and Chromium out of a Mac app; on the other systems they lie beside the program.
     extraResources: [...LAMPS_AND_HAP, ...['ndi.node', 'libndi.dylib'].map(f => feed('ndi/macos', f)), { from: 'node_modules/electron/dist/LICENSE', to: 'LICENSE.electron.txt' }, { from: 'node_modules/electron/dist/LICENSES.chromium.html', to: 'LICENSES.chromium.html' }],
-    extendInfo: { NSLocalNetworkUsageDescription: 'ArtLux Interactive sends light to the lamps in your network, and finds NDI pictures there.', NSBonjourServices: base.mac.extendInfo.NSBonjourServices } },
+    extendInfo: { NSLocalNetworkUsageDescription: 'ArtLux Interactive sends light to the lamps in your network, and finds NDI pictures there.', 
+      // Without these two texts macOS closes the app at the moment it asks. It shows them when a project uses such a node for the first time.
+      NSCameraUsageDescription: 'A project of yours shows the picture of a camera. Nothing is recorded or sent.', NSMicrophoneUsageDescription: 'A project of yours listens how loud it is. Nothing is recorded or sent.', NSBonjourServices: base.mac.extendInfo.NSBonjourServices } },
   linux: { icon, target: base.linux.target, category: base.linux.category, extraResources: LAMPS_AND_HAP },
   directories: { ...base.directories, output: RELEASE },
 };

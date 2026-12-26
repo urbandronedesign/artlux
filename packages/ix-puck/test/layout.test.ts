@@ -1,9 +1,10 @@
 // The page around a puck, without a page: nothing on nothing, nothing under the hand, nothing off the table.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEASURES, ringName, sliderName } from '../src/measure.ts';
+import { dialText, MEASURES, ringName, sliderName } from '../src/measure.ts';
 import { arrange, BAND_MM, doubts, facesOn, nearestSide, pageAngle, polar, PUCK_MM, reach, touches, turned } from '../src/layout.ts';
 import type { Thing, Where } from '../src/layout.ts';
+import type { Value } from '@artlux/ix-contracts';
 import { textWidth, wrap } from '../src/text.ts';
 import { buttons, NAMES, room, things, withNodes } from './help.ts';
 
@@ -94,4 +95,13 @@ test('names a standing visitor can read: 12 mm letters, smaller only when long; 
 });
 test('a plate makes a label larger by its edge, and only when it is asked for', () => {
   const one = (set: Record<string, unknown>) => MEASURES['artlux/label@1']!.measure({ text: 'Hello', set: (n: string) => set[n], large: 14 } as never), a = one({}), b = one({ Plate: true }); assert.ok(b.w > a.w && b.h > a.h); assert.equal(b.letters, a.letters); assert.deepEqual([one({ Plate: false }).w, one({ Plate: false }).h], [a.w, a.h]);
+});
+test('a dial reads its channel, or a number of its own from Lowest to Highest', () => {
+  const d = (in_: Record<string, Value> = {}, set: Record<string, Value> = {}) => things(withNodes({ h: { use: 'dial', name: 'Hour', in: Object.fromEntries(Object.entries(in_).map(([k, value]) => [k, { value }])), set: { Channel: 'hour', ...set } } }))[0]!, says = (t: Thing, ...at: number[]) => at.map(v => dialText(v, t));
+  const plain = d(); assert.deepEqual(says(plain, 0, 14.4, 24), ['0:00', '14:25', '24:00']); assert.deepEqual([plain.text, plain.bare, plain.min, plain.max, plain.unit], ['Hour', undefined, 0, 24, 'h']);
+  // Only what is written changes; how the finger turns it does not.
+  const own = d({ Lowest: 1800, Highest: 2000, Unit: 'AD' }); assert.deepEqual(says(own, 0, 12, 24), ['1800 AD', '1900 AD', '2000 AD']); assert.deepEqual([own.min, own.max, own.w], [0, 24, plain.w]);
+  assert.deepEqual(says(d({ Lowest: 10, Highest: -10, Unit: 'degrees' }), 0, 12, 24, 30), ['10°', '0°', '-10°', '-10°'], 'backwards too, and never past its end');
+  assert.deepEqual(says(d({ Highest: 40 }, { Decimals: '2' }), 0, 6.001, 24), ['0.00', '10.00', '40.00'], 'the unit of the channel is not that of another number'); assert.equal(says(d({ Lowest: 5, Highest: 5 }), 12)[0], '5.00'); assert.equal(says(d({}, { Decimals: '0' }), 14.4)[0], '14 h', 'no clock when somebody asks for decimals'); assert.equal(says(d({ Highest: 1, Unit: 'x' }, { Decimals: '0' }), 9)[0], '0 x');
+  assert.equal(d({ Text: 'Year' }).text, 'Year'); assert.equal(d({ 'Show Text': false }).bare, true); assert.equal(d({ Text: 'A name that is much too long for the line of a slider', 'Show Text': false }, { Look: 'Slider' }).cut, false);
 });

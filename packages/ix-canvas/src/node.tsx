@@ -1,10 +1,10 @@
 // One node. It is drawn again only when its own box changed; its live texts are written past React.
 import { memo, useEffect, useRef, useState } from 'react';
-import { TIMELINE } from '@artlux/ix-contracts';
+import { IO_BOX, TIMELINE } from '@artlux/ix-contracts';
 import type { Id, PinSpec, Project, Value } from '@artlux/ix-contracts';
 import { gesture, useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
-import { Num } from './fields.tsx';
+import { Num, ValueField } from './fields.tsx';
 import { clamp, NOTE_LEAST, NOTE_MOST, noteText } from './geometry.ts';
 import type { NodeBox, Row } from './geometry.ts';
 import type { At, On } from './gesture.ts';
@@ -31,6 +31,13 @@ export function writeValue(e: HTMLElement, v: Value | undefined): void {
   write(e, textOf(v));
   const c = v && typeof v === 'object' && 'r' in v ? colourText(v) : '';
   if ((e.dataset.c ?? '') !== c) { e.dataset.c = c; e.style.setProperty('--c', c || 'transparent'); e.classList.toggle('swatch', c !== ''); }
+}
+/** Of an IOBox, which is there to be read: the words and the list itself, as much as there is room for, and the rest when one points at it. */
+function writeWhole(e: HTMLElement, v: Value | undefined): void {
+  if (typeof v !== 'string' && !Array.isArray(v)) { e.removeAttribute('title'); return writeValue(e, v); }
+  const text = typeof v === 'string' ? v || '–' : v.length ? `${v.length}: ${v.slice(0, 50).map(textOf).join(', ')}${v.length > 50 ? ', …' : ''}` : 'an empty list';
+  if (e.dataset.c) writeValue(e, null);
+  write(e, text); if (e.title !== text) e.title = text;
 }
 export function press(api: CanvasApi, run: number | undefined, node: Id, pin: string): void {
   if (run === undefined) api.say('This part does not play now, so nothing would hear it');
@@ -75,7 +82,7 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
       const row = box.rows[Number(e.dataset.v)];
       if (!row) return;
       if (row.pin.kind === 'event') write(e, row.side === 'out' && f ? ago(((t?: number) => (t === undefined ? undefined : f.visit.now - t))(api.painter.fired.get(`${r}/${id}.${row.pin.name}`))) : '');
-      else writeValue(e, row.side === 'out' ? outputNow(f, r, id, row.pin.name) : inputNow(api.project, f, path, r, id, row.pin));
+      else (node.use === IO_BOX ? writeWhole : writeValue)(e, row.side === 'out' ? outputNow(f, r, id, row.pin.name) : inputNow(api.project, f, path, r, id, row.pin));
     });
     if (node.use === 'artlux/switch@1') {
       const which = inputNow(api.project, f, path, r, id, { name: 'Which', kind: 'number', value: 0 }), to = typeof which === 'number' && which >= 0.5 ? 'Right' : 'Left';
@@ -97,14 +104,16 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
     if (side === 'set' && pin.name === 'Tracks' && node.use === TIMELINE) { const l = lineAt(api.project, path, id, api.pins); return <div key={i} className="r set line-row" {...data}>{l?.wrong ? <span className="mute">cannot be read</span> : l && <MiniLine line={l} path={path} trail={trail} node={id} />}</div>; }
     if (side === 'set') {
       const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined;
+      // An IOBox is there to be changed where it stands: a field for each kind, and no name.
+      if (node.use === IO_BOX) return <div key={i} className="r set io" {...data}><ValueField kind={pin.kind} {...limits} label={name} value={v} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} /></div>;
       return <div key={i} className="r set" {...data}><span className="k" title={pin.about}>{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />
         : channel ? <em title={channel.name}>{channel.name}</em> : <span className="v">{textOf(v)}</span>}</div>;
     }
     if (side === 'in') {
-      const set = own(node.in, pin.name), follows = !row.wired && set && 'channel' in set ? own(api.project.channels, set.channel) : undefined, constant = !row.wired && !follows && pin.kind === 'number';
+      const set = own(node.in, pin.name), follows = !row.wired && set && 'channel' in set ? own(api.project.channels, set.channel) : undefined, /* Null: nothing is written there, and that is not 0. */ constant = !row.wired && !follows && pin.kind === 'number' && (pin.value !== null && node.use !== IO_BOX || set !== undefined);
       return <div key={i} className="r i" {...data}>{dot}<span className="k" title={pin.about}>{name}</span>
         {follows ? <em title={`Channel: ${follows.name}`} onPointerEnter={() => api.now.set({ channel: 'channel' in set! ? set.channel : null })} onPointerLeave={() => api.now.set({ channel: null })}>{live}</em>
-          : constant ? <Num {...limits} label={name} value={set && 'value' in set && typeof set.value === 'number' ? set.value : typeof pin.value === 'number' ? pin.value : 0} onChange={(x, merge) => send(pin, x, merge)} /> : live}</div>;
+          : constant ? <Num {...limits} label={name} value={set && 'value' in set && typeof set.value === 'number' ? set.value : typeof pin.value === 'number' ? pin.value : 0} onChange={(x, merge) => send(pin, x, merge)} /> : /* What the hand writes counts, and it stands below. */ node.use === IO_BOX && !row.wired && set === undefined ? null : live}</div>;
     }
     const canPress = pin.kind === 'event' && (node.use === 'artlux/button@1' || box.family === 'puck'), pick = node.use === 'artlux/switch@1';
     const choose = () => {

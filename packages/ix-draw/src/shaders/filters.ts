@@ -1,6 +1,6 @@
 // What changes a picture, and what joins two. The simple ones are one function; Blur, Glow and Feedback need pictures in between.
 import type * as THREE from 'three';
-import type { Maker } from '../api.ts';
+import type { Ctx, Maker, Texture } from '../api.ts';
 import { full } from './fx.ts';
 import type { Fx } from './fx.ts';
 import { empty, HEAD, material, MIDDLE, nothing, num, read, ready, run } from './pass.ts';
@@ -15,10 +15,18 @@ vec4 pixel(vec2 uv) {
   vec4 c = at(Picture, uv);
   if (fract(Hue) != 0.0) { vec3 l = ixToLab(c.rgb); float a = fract(Hue) * 6.28318531, s = sin(a), k = cos(a); c.rgb = ixFromLab(vec3(l.x, k * l.y - s * l.z, s * l.y + k * l.z)); }
   c.rgb = mix(vec3(ixGrey(c.rgb)), c.rgb, Saturation);
+  if (Vibrance != 0.0) { float much = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); c.rgb = mix(vec3(ixGrey(c.rgb)), c.rgb, 1.0 + Vibrance * (1.0 - clamp(much, 0.0, 1.0))); }
+  // The colour of the lamp changes, not how bright it is.
+  if (Temperature != 0.0) { vec3 l = ixLight(c.rgb), w = l * exp2(Temperature * vec3(0.8, 0.0, -1.2)); c.rgb = ixShow(w * ixGrey(l) / max(ixGrey(w), 1e-5)); }
   c.rgb = max((c.rgb - 0.5) * Contrast + 0.5 + Brightness, 0.0);
   return c;
 }` },
-  { use: 'map-colour-fx', glsl: 'vec4 pixel(vec2 uv) { vec4 c = at(Picture, uv); return vec4(mix(c.rgb, mix(Dark, Bright, clamp(ixGrey(c.rgb), 0.0, 1.0)), Amount), c.a); }' },
+  { use: 'map-colour-fx', glsl: `
+vec4 pixel(vec2 uv) {
+  vec4 c = at(Picture, uv); float g = clamp(ixGrey(c.rgb), 0.0, 1.0); vec3 to = mix(Dark, Bright, g);
+  if (Palette_size.x > 0.0) to = ixSeen(textureLod(Palette, vec2((g * (Palette_size.x - 1.0) + 0.5) / Palette_size.x, 0.5), 0.0)).rgb;
+  return vec4(mix(c.rgb, to, Amount), c.a);
+}` },
   { use: 'threshold-fx', glsl: `
 vec4 pixel(vec2 uv) {
   vec4 c = at(Picture, uv); float g = ixGrey(c.rgb), w = max(Soft * 0.5, 0.75 * fwidth(g) + 1e-4);
@@ -59,13 +67,13 @@ vec4 pixel(vec2 uv) {
 // Only the colour counts, not how bright it is: a green wall has shadows. A grey colour has none, there the brightness counts.
 vec2 tone(vec3 c) { return vec2(dot(c, vec3(-0.1146, -0.3854, 0.5)), dot(c, vec3(0.5, -0.4542, -0.0458))) / (0.35 + 0.65 * max(max(c.r, c.g), max(c.b, 1e-3))); }
 vec4 pixel(vec2 uv) {
-  vec4 c = at(Picture, uv); vec2 k = tone(Colour), t = tone(c.rgb); float strong = smoothstep(0.03, 0.15, length(k));
+  vec4 c = at(Picture, uv); float g = ixGrey(c.rgb); vec4 plain = vec4(c.rgb, c.a * smoothstep(Range, Range + max(Soft, 0.002), By == 1 ? 1.0 - g : g)); vec2 k = tone(Colour), t = tone(c.rgb); float strong = smoothstep(0.03, 0.15, length(k));
   // The same green with less of it, in a shadow, is still near.
   vec2 way = k / max(length(k), 1e-4); float along = dot(t, way), across = abs(t.x * way.y - t.y * way.x);
   float far = mix(abs(ixGrey(c.rgb) - ixGrey(Colour)) + length(t - k), length(vec2(across, (length(k) - along) * 0.7)) * 1.2, strong), keep = smoothstep(Range, Range + max(Soft, 0.002), far);
   // What is left of the colour on the borders of things is taken out: no green hair.
   if (strong > 0.0) { float much = max(along - 0.35 * across, 0.0); c.rgb = mix(c.rgb, max(c.rgb - much * strong * (Colour - ixGrey(Colour)) * 0.9, 0.0), 1.0 - 0.6 * keep); }
-  return vec4(c.rgb, c.a * keep);
+  return By == 0 ? vec4(c.rgb, c.a * keep) : plain;
 }` },
   { use: 'transform-fx', glsl: `
 vec4 tile(vec2 q) {
@@ -103,14 +111,14 @@ vec4 pixel(vec2 uv) {
 ];
 
 // ── Several drawings ──
-const u = (...names: string[]) => Object.fromEntries(names.map(n => [n, { value: null as unknown }]));
-const set = (m: THREE.RawShaderMaterial, v: Record<string, unknown>) => { for (const k in v) m.uniforms[k]!.value = v[k]; return m; };
-const half = (n: number) => Math.max(1, Math.round(n / 2)), HALF = { half: true };
+export const u = (...names: string[]) => Object.fromEntries(names.map(n => [n, { value: null as unknown }]));
+export const set = (m: THREE.RawShaderMaterial, v: Record<string, unknown>) => { for (const k in v) m.uniforms[k]!.value = v[k]; return m; };
+export const half = (n: number) => Math.max(1, Math.round(n / 2)), HALF = { half: true };
 /** To light, and back: a bright lamp in a blur stays bright, as behind frosted glass. */
-const LIGHT = 'vec4 toLight(vec4 c) { return vec4(ixLight(c.rgb / max(c.a, 1e-4)) * c.a, c.a); } vec4 toScreen(vec4 c) { return vec4(ixShow(c.rgb / max(c.a, 1e-4)) * c.a, c.a); }\n';
-const DOWN = `${HEAD}${LIGHT}uniform sampler2D From; uniform bool First; vec4 get(vec2 p) { vec4 c = texture(From, p); return First ? toLight(c) : c; } void main() { vec2 d = 0.75 / vec2(textureSize(From, 0)); ixOut = 0.25 * (get(uv - d) + get(uv + d) + get(uv + vec2(d.x, -d.y)) + get(uv + vec2(-d.x, d.y))); }`;
+export const LIGHT = 'vec4 toLight(vec4 c) { return vec4(ixLight(c.rgb / max(c.a, 1e-4)) * c.a, c.a); } vec4 toScreen(vec4 c) { return vec4(ixShow(c.rgb / max(c.a, 1e-4)) * c.a, c.a); }\n';
+export const DOWN = `${HEAD}${LIGHT}uniform sampler2D From; uniform bool First; vec4 get(vec2 p) { vec4 c = texture(From, p); return First ? toLight(c) : c; } void main() { vec2 d = 0.75 / vec2(textureSize(From, 0)); ixOut = 0.25 * (get(uv - d) + get(uv + d) + get(uv + vec2(d.x, -d.y)) + get(uv + vec2(-d.x, d.y))); }`;
 /** Up again with a soft curve through the pixels: a straight one would show the blocks. */
-const SPLINE = `vec4 spline(sampler2D t, vec2 p) { vec2 n = vec2(textureSize(t, 0)); p = p * n - 0.5; vec2 f = fract(p), c = floor(p) + 0.5, g = 1.0 - f, a = g * g * g / 6.0, b = (4.0 - 3.0 * f * f * (2.0 - f)) / 6.0, e = f * f * f / 6.0, d = 1.0 - a - b - e, x = a + b, y = d + e; vec2 l = (c - 1.0 + b / x) / n, r = (c + 1.0 + e / y) / n;
+export const SPLINE = `vec4 spline(sampler2D t, vec2 p) { vec2 n = vec2(textureSize(t, 0)); p = p * n - 0.5; vec2 f = fract(p), c = floor(p) + 0.5, g = 1.0 - f, a = g * g * g / 6.0, b = (4.0 - 3.0 * f * f * (2.0 - f)) / 6.0, e = f * f * f / 6.0, d = 1.0 - a - b - e, x = a + b, y = d + e; vec2 l = (c - 1.0 + b / x) / n, r = (c + 1.0 + e / y) / n;
   return (texture(t, l) * x.x + texture(t, vec2(r.x, l.y)) * y.x) * x.y + (texture(t, vec2(l.x, r.y)) * x.x + texture(t, r) * y.x) * y.y; }
 `;
 const LINE = `${HEAD}${LIGHT}uniform sampler2D From; uniform bool First; uniform vec2 Way; uniform float Off[6]; uniform float Much[6]; vec4 get(vec2 p) { vec4 c = texture(From, p); return First ? toLight(c) : c; } void main() { vec4 c = get(uv) * Much[0]; for (int i = 1; i < 6; i++) c += (get(uv + Way * Off[i]) + get(uv - Way * Off[i])) * Much[i]; ixOut = c; }`;
@@ -129,23 +137,25 @@ export function plan(sigma: number): { halves: number; rest: number } {
 /** The width of the bell curve at Strength 1, as a share of the height. */
 const FAR = 0.15;
 
-interface Blur { down: THREE.RawShaderMaterial; line: THREE.RawShaderMaterial; up: THREE.RawShaderMaterial }
+export interface Blur { down: THREE.RawShaderMaterial; line: THREE.RawShaderMaterial; up: THREE.RawShaderMaterial }
+export const blurs = (ctx: Ctx): Blur => ({ down: ctx.own(material(ctx, DOWN, u('From', 'First'), 'half')), line: ctx.own(material(ctx, LINE, u('From', 'First', 'Way', 'Off', 'Much'), 'bell')), up: ctx.own(material(ctx, `${HEAD}${LIGHT}${SPLINE}uniform sampler2D From; uniform bool Same; void main() { ixGive(toScreen(Same ? texture(From, uv) : spline(From, uv))); }`, u('From', 'Same'), 'up')) });
+/** Soft, with a bell curve of this width in pixels. */
+export function soften(ctx: Ctx, s: Blur, p: Texture, sigma: number, into: THREE.WebGLRenderTarget): void {
+  const { halves, rest } = plan(sigma); let from = p.texture, w = p.width, h = p.height;
+  for (let i = 0; i < halves; i++) { w = half(w); h = half(h); const t = ctx.step(w, h, HALF); run(ctx, set(s.down, { From: from, First: i === 0 }), t); from = t.texture; }
+  const { Off, Much } = bell(rest), a = ctx.step(w, h, HALF), b = ctx.step(w, h, HALF);
+  run(ctx, set(s.line, { From: from, First: halves === 0, Way: [1 / w, 0], Off, Much }), a);
+  run(ctx, set(s.line, { From: a.texture, First: false, Way: [0, 1 / h], Off, Much }), b);
+  run(ctx, set(s.up, { From: b.texture, Same: halves === 0 }), into);
+}
 const blur: Maker<Blur> = {
-  use: full('blur-fx'),
-  make: ctx => ({ down: ctx.own(material(ctx, DOWN, u('From', 'First'), 'half')), line: ctx.own(material(ctx, LINE, u('From', 'First', 'Way', 'Off', 'Much'), 'bell')), up: ctx.own(material(ctx, `${HEAD}${LIGHT}${SPLINE}uniform sampler2D From; uniform bool Same; void main() { ixGive(toScreen(Same ? texture(From, uv) : spline(From, uv))); }`, u('From', 'Same'), 'up')) }),
-  update() {}, gives: () => null,
+  use: full('blur-fx'), make: blurs, update() {}, gives: () => null,
   draw(ctx, s, input, into) {
     const p = read(ctx, input.Picture), ok = ready(ctx, s.down, s.line, s.up);
     if (!p) return empty(ctx, into);
-    const strength = num(input.Strength, { value: 0.2, min: 0, max: 1 }), { halves, rest } = plan(strength * strength * FAR * p.height);
+    const strength = num(input.Strength, { value: 0.2, min: 0, max: 1 });
     if (strength === 0) return ctx.copy(p.texture, into);
-    if (!ok) return;
-    let from = p.texture, w = p.width, h = p.height;
-    for (let i = 0; i < halves; i++) { w = half(w); h = half(h); const t = ctx.step(w, h, HALF); run(ctx, set(s.down, { From: from, First: i === 0 }), t); from = t.texture; }
-    const { Off, Much } = bell(rest), a = ctx.step(w, h, HALF), b = ctx.step(w, h, HALF);
-    run(ctx, set(s.line, { From: from, First: halves === 0, Way: [1 / w, 0], Off, Much }), a);
-    run(ctx, set(s.line, { From: a.texture, First: false, Way: [0, 1 / h], Off, Much }), b);
-    run(ctx, set(s.up, { From: b.texture, Same: halves === 0 }), into);
+    if (ok) soften(ctx, s, p, strength * strength * FAR * p.height, into);
   },
 };
 

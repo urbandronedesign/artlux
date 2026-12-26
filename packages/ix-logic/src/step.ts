@@ -8,9 +8,9 @@ import { choose, route } from './events.ts';
 import { baseline, enter, leave, refit, reread, startGraph, startPuck, stopRuns } from './life.ts';
 import { indexOf } from './model.ts';
 
-export const startVisit: StartVisit = (project, t) => {
+export const startVisit: StartVisit = (project, t, chance) => {
   const now = Number.isFinite(t) ? t : 0;
-  const d = draft(indexOf(project), { format: FORMAT, now, visit: 0, nextRun: 1, runs: {}, machines: {}, channels: {}, pucks: {} });
+  const d = draft(indexOf(project), { format: FORMAT, now, visit: 0, nextRun: 1, runs: {}, machines: {}, channels: {}, pucks: {}, ...(Number.isFinite(chance) && { chance: chance! }) });
   begin(d);
   rounds(d);
   return done(d);
@@ -55,7 +55,7 @@ function whole(v: Visit): boolean {
 function repair(project: Parameters<Step>[0], old: Visit | null, input: Input): StepResult {
   const now = [input.t, old?.now].filter(x => Number.isFinite(x)) as number[], used = Object.keys(old?.runs ?? {}).map(Number).filter(Number.isFinite), pucks: Visit['pucks'] = {};
   for (const p of [1, 2] as const) if (old?.pucks?.[p]) pucks[p] = { here: !!old.pucks[p].here, run: null, channels: old.pucks[p].channels ?? {} };
-  const d = draft(indexOf(project), { format: FORMAT, now: Math.max(...now, 0), visit: Number.isFinite(old?.visit) ? old!.visit : 0, nextRun: used.reduce((a, x) => Math.max(a, x + 1), Number.isFinite(old?.nextRun) ? Math.max(1, old!.nextRun) : 1), runs: {}, machines: {}, channels: old?.channels ?? {}, pucks });
+  const d = draft(indexOf(project), { format: FORMAT, now: Math.max(...now, 0), visit: Number.isFinite(old?.visit) ? old!.visit : 0, nextRun: used.reduce((a, x) => Math.max(a, x + 1), Number.isFinite(old?.nextRun) ? Math.max(1, old!.nextRun) : 1), runs: {}, machines: {}, channels: old?.channels ?? {}, pucks, ...(Number.isFinite(old?.chance) && { chance: old!.chance! }) });
   say(d, 'refused', 'the visit is damaged and cannot go on: a new one starts');
   begin(d); rounds(d);
   if (input.kind !== 'time' && input.kind !== 'newVisit') { receive(d, input); rounds(d); }

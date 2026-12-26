@@ -12,8 +12,8 @@ export const PATCH_SHELF = 'Patches';
 export type BlockShelf = (typeof BLOCK_SHELVES)[number] | typeof PATCH_SHELF;
 
 /** What must be there for the block to make sense. Told before it is taken. */
-export type Need = 'film' | 'picture' | 'model' | 'puck' | 'table' | 'light' | 'touch';
-export const NEEDS: readonly Need[] = ['film', 'picture', 'model', 'puck', 'table', 'light', 'touch'];
+export type Need = 'film' | 'picture' | 'model' | 'puck' | 'table' | 'light' | 'touch' | 'sound' | 'camera' | 'microphone';
+export const NEEDS: readonly Need[] = ['film', 'picture', 'model', 'puck', 'table', 'light', 'touch', 'sound', 'camera', 'microphone'];
 
 /** What a part says about itself. All of it may be absent: a patch somebody made this morning has none. */
 export interface Sheet {

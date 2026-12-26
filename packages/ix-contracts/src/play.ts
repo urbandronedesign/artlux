@@ -2,14 +2,17 @@
 import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
 import type { LogLine, Visit } from './visit.ts';
 import type { FrameResult, Problem, Snapshot, Films, ShowFacts, ShowWish, WallClock } from './nodes.ts';
-import type { PuckPose, TableEvent, TouchFrame } from './table.ts';
+import type { PuckPose, ScreenFinger, TableEvent, TouchFrame } from './table.ts';
 import type { RoomFrame } from './room.ts';
+import type { AvFacts } from './av.ts';
 
 /** What hands did on the pages around the pucks and on the 3D scene, already resolved by the app: which button, which channel. */
 export type Hand =
   | { t: Ms; kind: 'press'; run: number; node: Id; pin: string; data?: Value }
   /** A visitor: refused on a channel locked for the logic. */
   | { t: Ms; kind: 'turn'; channel: Id; value: Value; puck?: PuckId }
+  /** A finger came down on a button, on the page of a puck, or where the hand on a puck rests: no gesture may use it. */
+  | { t: Ms; kind: 'taken'; finger: number }
   | { t: Ms; kind: 'newVisit' }
   /** `go` and `set` are the AUTHOR on the canvas, trying a state or a value: also on a channel locked for the logic. */
   /** The author in the editor of a *Timeline*: puts its head at `at`, and it stands or plays from there. It fires no mark and no Finished on the way. A visitor never does this. */
@@ -19,7 +22,7 @@ export type Hand =
   | { t: Ms; kind: 'go'; machine: string; state: Id }
   | { t: Ms; kind: 'set'; channel: Id; value: Value; puck?: PuckId };
 
-export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films; /** Of the show that plays this project, for *Show*. Absent, as while one edits: the node only says what it would do. */ show?: ShowFacts }
+export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** Fingers on the screens now, and those that a hand has lifted there since the last image. Who is gone without a word was taken back. */ screens?: { points: ScreenFinger[]; ups: number[] }; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films; /** Of the show that plays this project, for *Show*. Absent, as while one edits: the node only says what it would do. */ show?: ShowFacts; /** What is known of sounds, cameras and microphones. A visit that is played again gets none of its cameras and microphones back: nothing of them is kept. */ av?: AvFacts }
 export interface PlayOut {
   /** The values of every node this frame, as computed; the canvas shows them, the scene host and the pages read them. */
   values: FrameResult['values'];

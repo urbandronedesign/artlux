@@ -16,7 +16,7 @@ export function place(p: Project, id: Id, as: Id, at: [number, number]): Project
   return change(p, t.edits.slice(0, t.edits.findIndex(e => e.do === 'addNode') + 1).map(e => (e.do === 'addNode' ? { ...e, id: as } : e)));
 }
 export const alone = (id: Id, values: Record<string, Value> = {}, tall = false): Project => {
-  const b = blockOf(id), main = (b.patches.blocks[b.card.main.id] ?? b.patches.pucks[b.card.main.id])!, p = give(place(empty(tall), id, 'it', [0, 0]), 'it', values), q = main.outputs.some(o => o.name === 'Wall') ? change(p, [connect('it.Wall', 'wall.Picture')]) : id === 'menu' ? change(p, [connect('it.Puck UI', 'table.Puck UI')]) : p;
+  const b = blockOf(id), main = (b.patches.blocks[b.card.main.id] ?? b.patches.pucks[b.card.main.id])!, p = give(place(empty(tall), id, 'it', [0, 0]), 'it', values), q = main.outputs.some(o => o.name === 'Wall') ? change(p, [connect('it.Wall', 'wall.Picture')]) : main.outputs.some(o => o.name === 'Puck UI') ? change(p, [connect('it.Puck UI', 'table.Puck UI')]) : p;
   return q;
 };
 type To = Parameters<typeof machine>[1][number];

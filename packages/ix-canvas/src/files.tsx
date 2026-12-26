@@ -1,11 +1,12 @@
 // A file of the piece is chosen from a list, never typed. The files themselves belong to the host: here is only their name, as it stands in the pin.
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { isFontPin } from '@artlux/ix-contracts';
+import type { FilmSoundInfo } from '@artlux/ix-contracts';
 import { useApi } from './api.ts';
 import { Look, Txt } from './fields.tsx';
 import { ContentContext, hasContent, received, showContent } from './library-page.tsx';
 
-export type FileKind = 'film' | 'image' | 'model' | 'scene' | 'font';
+export type FileKind = 'film' | 'image' | 'model' | 'scene' | 'font' | 'sound';
 export interface FilesSide {
   /** The files of the open project that fit, by the name that is written in the pin: `assets/x.mp4`. Rejects with an Error in words. */
   list(kind: FileKind): Promise<{ file: string; size?: number }[]>;
@@ -22,7 +23,7 @@ export interface FilesSide {
   /** A file that was dropped from the computer: copied as `bring` does; its kind comes from its name. */
   drop?(file: File, o: { signal: AbortSignal; progress(done: number, total: number): void }): Promise<{ ok: true; file: string; kind: FileKind } | { ok: false; reason: string }>;
 }
-export interface Info { ms: number; width: number; height: number }
+export interface Info { ms: number; width: number; height: number; /** As on the page *Content*. */ sound?: FilmSoundInfo | null }
 /** Live pictures of other programs and machines. */
 export interface FeedsSide {
   /** Who sends now. `why`: this PC cannot, in words. Asked again about every 3 s while the list is open. */
@@ -33,12 +34,12 @@ export interface FeedsSide {
 export const FeedsContext = createContext<FeedsSide | undefined>(undefined);
 export const FilesContext = createContext<FilesSide | undefined>(undefined);
 export const KINDS: FileKind[] = ['film', 'image', 'model', 'scene'];
-const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', model: '3D model', scene: '3D scene', font: 'font' };
+const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound' };
 export const plainName = (file: string) => file.split(/[\\/]/).pop() || file;
 /** What a pin plays. An input of a block may be anything, but no model: that never travels as a file, only *Model* reads it. */
-export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : isFontPin(use, pin) ? ['font'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
+export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
 /** Everything there is. */
-export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
+export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const, 'sound' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
 
 interface Item { kind: FileKind; file: string; size?: number }
 export function useList(side: FilesSide | undefined, kinds: FileKind[]): { items: Item[] | null; wrong: string } {

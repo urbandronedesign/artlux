@@ -36,6 +36,7 @@ So `room.ts`, `process.ts` and `translate.ts` stay as they are: which film is re
 | **Feeds** | The process of today ([feeds.worker.ts](../../src/interactive/main/feeds.worker.ts)) with a larger size than for previews. NDI on macOS. Spout says "only on Windows". Syphon later. |
 | **Lamps** | `native/output-engine` in the main process. Colours set by hand go straight there and need no page. For a strip that reads a picture, the core draws the small composite of `strip.ts`, reads the lights back without waiting (one frame later), and main lays them over the colour by the same rule. |
 | **Window places** | macOS: points, and `setSimpleFullScreen` (no animation). Linux: through X11 (the app starts itself again for it), because Wayland lets no program place a window or choose its monitor. |
+| **Fingers** | Each window hears its own (`page/glass.ts`) and says them in a line of the engine's words, `fingers`: number, place 0 to 1, or lifted. See [controls.md](controls.md). |
 | **Card** | A software renderer is refused, in words, as by the native engine. `ARTLUX_IX_SOFTWARE=1` allows it, for tests and CI. |
 
 ## When something dies

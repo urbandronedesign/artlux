@@ -1,0 +1,136 @@
+{
+  "format": 1,
+  "id": "curve-so-far",
+  "name": "Curve so far",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All of it",
+        "use": "artlux/polygon@1",
+        "at": [768, 40],
+        "in": {
+          "Closed": {
+            "value": false
+          }
+        }
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [504, 0]
+      },
+      "both": {
+        "use": "artlux/group-2d@1",
+        "at": [1264, 272]
+      },
+      "bright": {
+        "name": "Bright",
+        "use": "artlux/stroke@1",
+        "at": [256, 448],
+        "in": {
+          "Width": {
+            "value": 9
+          }
+        }
+      },
+      "cut": {
+        "use": "artlux/mask-2d@1",
+        "at": [1016, 352]
+      },
+      "far": {
+        "name": "Middle of the shape",
+        "use": "artlux/subtract@1",
+        "at": [256, 0],
+        "in": {
+          "B": {
+            "value": 4000
+          }
+        }
+      },
+      "in": {
+        "at": [0, 256],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The same curve twice: pale, and bright with a mask that ends where one is.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1512, 344]
+      },
+      "pale": {
+        "name": "Pale",
+        "use": "artlux/stroke@1",
+        "at": [256, 304],
+        "in": {
+          "Opacity": {
+            "value": 0.35
+          },
+          "Width": {
+            "value": 5
+          }
+        }
+      },
+      "shape": {
+        "name": "Left of the point",
+        "use": "artlux/rectangle@1",
+        "at": [768, 424],
+        "in": {
+          "Height": {
+            "value": 1200
+          },
+          "Width": {
+            "value": 8000
+          }
+        }
+      },
+      "some": {
+        "name": "So far",
+        "use": "artlux/polygon@1",
+        "at": [768, 232],
+        "in": {
+          "Closed": {
+            "value": false
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["at", "Point"], "to": ["shape", "At"] },
+      { "from": ["both", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["bright", "Paint"], "to": ["some", "Paint"] },
+      { "from": ["cut", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["far", "Result"], "to": ["at", "X"] },
+      { "from": ["in", "Colour"], "to": ["bright", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["pale", "Colour"] },
+      { "from": ["in", "Points"], "to": ["all", "Points"] },
+      { "from": ["in", "Points"], "to": ["some", "Points"] },
+      { "from": ["in", "X"], "to": ["far", "A"] },
+      { "from": ["pale", "Paint"], "to": ["all", "Paint"] },
+      { "from": ["shape", "Layer"], "to": ["cut", "Mask"] },
+      { "from": ["some", "Layer"], "to": ["cut", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Points", "kind": "point", "about": "The points of the curve: a list." },
+    { "name": "X", "kind": "number", "value": 0, "about": "So far it is bright.", "max": 3000, "min": -3000 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

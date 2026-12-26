@@ -13,6 +13,9 @@ import { factsOf, modelOf } from './facts.ts';
 import type { Facts } from './facts.ts';
 import { why } from './files.ts';
 import { fontOf, FONTS } from './fonts.ts';
+import { soundOf, SOUNDS } from './sound-facts.ts';
+import { soundIn } from './film-sound.ts';
+import type { FilmSoundInfo } from '@artlux/ix-contracts';
 
 /** What this system calls it. */
 const BIN = process.platform === 'win32' ? 'recycle bin' : process.platform === 'darwin' ? 'Trash' : 'trash';
@@ -22,7 +25,7 @@ export type Trash = (path: string) => Promise<void>;
 const PAGES = ['svg', 'gif', 'avif'], MOST = 20_000, DEEPEST = 24, /** A small project is there at once, whole. */ SOON_MS = 200;
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const says = (e: unknown, what: string): { ok: false; reason: string } => ({ ok: false, reason: e instanceof Stopped ? '' : e instanceof Said ? e.message : `${what}: ${why(e)}.` });
-const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : null; };
+const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : null; };
 const below = (base: string, p: string) => { const w = within(base, p); return w ? `assets/${w.split(sep).join('/')}` : 'assets'; };
 
 // ── names ───────────────────────────────────────────────────────────
@@ -58,7 +61,8 @@ async function ownPath(root: string, file: unknown): Promise<{ base: string; pat
 }
 
 // ── the list ────────────────────────────────────────────────────────
-const known = new Map<string, { stamp: string; facts: Facts & { wrong?: string } }>();
+type Known = Facts & { wrong?: string; sound?: FilmSoundInfo | null };
+const known = new Map<string, { stamp: string; facts: Known }>();
 const waiting = new Map<string, { stamp: string; kind: ContentKind }>(), wants = new Set<() => void>();
 let reading: Promise<void> | null = null;
 const stampOf = (s: { size: number; modified: number }) => `${s.size}/${s.modified}`;
@@ -70,8 +74,8 @@ const readFacts = async () => {
     const next = waiting.entries().next().value;
     if (!next) break;
     const [path, { stamp, kind }] = next, page = PAGES.includes(extname(path).slice(1).toLowerCase());
-    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'font' ? await fontOf(path) : await factsOf(path), is = page || kind === 'model' || kind === 'font' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
-    known.set(path, { stamp, facts: { ...facts, ...(wrong && { wrong }) } });
+    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : await factsOf(path), is = page || kind === 'model' || kind === 'font' || kind === 'sound' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
+    known.set(path, { stamp, facts: { ...facts, ...(wrong && { wrong }), ...(kind === 'film' && !wrong && { sound: await soundIn(path) }) } });
     if (waiting.get(path)?.stamp === stamp) waiting.delete(path);
     // `probe` does not let go of the thread.
     await new Promise(r => setImmediate(r));
@@ -231,7 +235,7 @@ export async function found(paths: readonly string[], folder: string, go: () => 
     if (name.toLowerCase() === 'scene.json') { all.push({ from: p, kind: 'scene', to }); return; }
     const kind = s?.isFile() ? kindOf(name) : null;
     // `bringIn` takes only what a screen or a node can show.
-    if (kind && !PAGES.includes(extname(name).slice(1).toLowerCase())) all.push({ from: p, kind, to: kind === 'font' && to === 'assets' ? FONTS : to }); else no.push(name);
+    if (kind && !PAGES.includes(extname(name).slice(1).toLowerCase())) all.push({ from: p, kind, to: to !== 'assets' ? to : kind === 'font' ? FONTS : kind === 'sound' ? SOUNDS : to }); else no.push(name);
   };
   for (const p of paths) await look(p, folder, 0);
   return { all, no };
@@ -257,9 +261,9 @@ export async function bringAll({ root, folder, paths, as, signal, progress, free
       done += sizes[i]!;
     }
     progress(total, total, '');
-    if (no.length) bad.push(`${no.slice(0, 3).map(n => `"${n}"`).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''} cannot be used: only films (${ENDS.film.map(e => `.${e}`).join(', ')}), images (${ENDS.image.map(e => `.${e}`).join(', ')}), 3D models (${ENDS.model.map(e => `.${e}`).join(', ')}), fonts (${ENDS.font.map(e => `.${e}`).join(', ')}) and 3D scenes.`);
+    if (no.length) bad.push(`${no.slice(0, 3).map(n => `"${n}"`).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''} cannot be used: only films (${ENDS.film.map(e => `.${e}`).join(', ')}), images (${ENDS.image.map(e => `.${e}`).join(', ')}), 3D models (${ENDS.model.map(e => `.${e}`).join(', ')}), fonts (${ENDS.font.map(e => `.${e}`).join(', ')}), sounds (${ENDS.sound.map(e => `.${e}`).join(', ')}) and 3D scenes.`);
     const said = bad.length > 3 ? [...bad.slice(0, 3), `And ${bad.length - 3} more.`].join(' ') : bad.join(' ');
-    return files.length ? { ok: true, files, ...(said && { said }) } : { ok: false, reason: said || 'There is no film, image, 3D model, 3D scene or font in it.' };
+    return files.length ? { ok: true, files, ...(said && { said }) } : { ok: false, reason: said || 'There is no film, image, sound, 3D model, 3D scene or font in it.' };
   } catch (e) { return says(e, 'This cannot be brought'); }
 }
 /** The files that stand on their own, always in the same order. What lies in a scene belongs to it and goes with it, so nothing else may use it. */

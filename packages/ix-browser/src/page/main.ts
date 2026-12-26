@@ -4,6 +4,7 @@ import { HELLO, PORT } from '../wire.ts';
 import type { Doc, FromPage, PortFor, Projector, Reads, Tick, ToPage } from '../wire.ts';
 import { AT_REST, Painter, placeOf, plain, tooLarge } from './gl.ts';
 import type { BakedMap, Layer, Tex } from './gl.ts';
+import { hearFingers } from './glass.ts';
 import { byteOf, cellOf, ledsOf } from './leds.ts';
 import { isOpen, open } from './sources.ts';
 import type { Line, Source } from './sources.ts';
@@ -98,16 +99,16 @@ function bakedOf(b: NonNullable<Projector['baked']>): BakedMap | null {
   return m.map;
 }
 
-interface Out { id: string; name: string; w: number; h: number; win: Window | null; ctx: ImageBitmapRenderingContext | null; el: HTMLCanvasElement | null; is: string; first: boolean }
+interface Out { id: string; name: string; w: number; h: number; win: Window | null; ctx: ImageBitmapRenderingContext | null; el: HTMLCanvasElement | null; is: string; first: boolean; /** Its fingers are not heard any more. */ deaf: (() => void) | null }
 const outs = new Map<string, Out>(); let hidden = false;
 function windows(list: { id: string; name: string; w: number; h: number }[]): void {
-  for (const [name, o] of outs) if (!list.some(x => x.name === name)) { if (o.win && !o.win.closed) o.win.close(); outs.delete(name); }
+  for (const [name, o] of outs) if (!list.some(x => x.name === name)) { o.deaf?.(); if (o.win && !o.win.closed) o.win.close(); outs.delete(name); }
   for (const x of list) {
     let o = outs.get(x.name);
     if (!o) {
-      outs.set(x.name, o = { ...x, win: open_(x.name), ctx: null, el: null, is: '', first: false });
+      outs.set(x.name, o = { ...x, win: open_(x.name), ctx: null, el: null, is: '', first: false, deaf: null });
       const d = o.win?.document;
-      if (d) { d.body.style.cssText = 'margin:0;background:#000;overflow:hidden;cursor:none'; o.el = d.createElement('canvas'); o.el.style.display = 'block'; d.body.append(o.el); o.ctx = o.el.getContext('bitmaprenderer', { alpha: false }); }
+      if (d) { o.deaf = hearFingers(o.win!, x.name, tell); d.body.style.cssText = 'margin:0;background:#000;overflow:hidden;cursor:none'; o.el = d.createElement('canvas'); o.el.style.display = 'block'; d.body.append(o.el); o.ctx = o.el.getContext('bitmaprenderer', { alpha: false }); }
     }
     Object.assign(o, { id: x.id, w: x.w, h: x.h, is: '' });
   }

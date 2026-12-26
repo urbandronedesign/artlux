@@ -1,0 +1,172 @@
+{
+  "format": 1,
+  "id": "arrow-button",
+  "name": "Arrow to touch",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1488, 256]
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [984, 352]
+      },
+      "back": {
+        "name": "Middle of the half",
+        "use": "artlux/subtract@1",
+        "at": [736, 600],
+        "in": {
+          "A": {
+            "value": 75
+          }
+        }
+      },
+      "edge": {
+        "name": "From the edge",
+        "use": "artlux/subtract@1",
+        "at": [488, 480],
+        "in": {
+          "B": {
+            "value": 75
+          }
+        }
+      },
+      "half": {
+        "name": "Half",
+        "use": "artlux/multiply@1",
+        "at": [240, 384],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 160],
+        "use": "in"
+      },
+      "move": {
+        "use": "artlux/transform-2d@1",
+        "at": [984, 0],
+        "in": {
+          "Translate Y": {
+            "value": 442
+          }
+        }
+      },
+      "none": {
+        "name": "Not seen",
+        "use": "artlux/fill-paint@1",
+        "at": [984, 472],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A finger need not find the arrow: a sheet that nobody sees covers the whole half of the picture.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Side is also the Scale: -1 turns everything to the other side.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1976, 568]
+      },
+      "quarter": {
+        "name": "Quarter",
+        "use": "artlux/multiply@1",
+        "at": [488, 600],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "sign": {
+        "use": "block:arrow-sign",
+        "at": [1232, 592]
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [1728, 496]
+      },
+      "x": {
+        "name": "Left or right",
+        "use": "artlux/multiply@1",
+        "at": [736, 136]
+      },
+      "zone": {
+        "name": "Half of the picture",
+        "use": "artlux/rectangle@1",
+        "at": [1232, 376],
+        "in": {
+          "Height": {
+            "value": 2400
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["at", "Point"], "to": ["zone", "At"] },
+      { "from": ["back", "Result"], "to": ["at", "X"] },
+      { "from": ["edge", "Result"], "to": ["x", "A"] },
+      { "from": ["half", "Result"], "to": ["edge", "A"] },
+      { "from": ["half", "Result"], "to": ["quarter", "A"] },
+      { "from": ["half", "Result"], "to": ["zone", "Width"] },
+      { "from": ["in", "Colour"], "to": ["sign", "Colour"] },
+      { "from": ["in", "Show"], "to": ["all", "Enabled"] },
+      { "from": ["in", "Side"], "to": ["move", "Scale X"] },
+      { "from": ["in", "Side"], "to": ["x", "B"] },
+      { "from": ["in", "Wide"], "to": ["half", "A"] },
+      { "from": ["move", "Transform"], "to": ["all", "Transform"] },
+      { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
+      { "from": ["quarter", "Result"], "to": ["back", "B"] },
+      { "from": ["sign", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["touch", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["x", "Result"], "to": ["move", "Translate X"] },
+      { "from": ["zone", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Side", "kind": "number", "value": 1, "about": "1: at the right side. -1: at the left side.", "max": 1, "min": -1 },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: it is not there." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The arrow, to be drawn." },
+    { "name": "Tapped", "kind": "event", "about": "Somebody touched this half of the picture." }
+  ]
+}

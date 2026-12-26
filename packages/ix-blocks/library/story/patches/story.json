@@ -1,0 +1,259 @@
+{
+  "format": 1,
+  "id": "story",
+  "name": "Story",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [704, 240],
+        "machine": {
+          "first": "s1",
+          "arrows": [
+            { "id": "a1", "from": "s1", "to": "s2", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a2", "from": "s1", "to": "s2", "when": { "word": "Next" }, "fade": 900 },
+            { "id": "a3", "from": "s2", "to": "s3", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a4", "from": "s2", "to": "s3", "when": { "word": "Next" }, "fade": 900 },
+            { "id": "a5", "from": "s3", "to": "s4", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a6", "from": "s3", "to": "s4", "when": { "word": "Next" }, "fade": 900 },
+            { "id": "a7", "from": "s4", "to": "end", "when": { "block": "finished" } },
+            { "id": "a8", "from": "s4", "to": "end", "when": { "word": "Next" } },
+            { "id": "a9", "from": "s2", "to": "s1", "when": { "word": "Back" }, "fade": 900 },
+            { "id": "a10", "from": "s3", "to": "s2", "when": { "word": "Back" }, "fade": 900 },
+            { "id": "a11", "from": "s4", "to": "s3", "when": { "word": "Back" }, "fade": 900 },
+            { "id": "a12", "from": "s1", "to": "end", "when": { "word": "Left" } },
+            { "id": "a13", "from": "s2", "to": "end", "when": { "word": "Left" } },
+            { "id": "a14", "from": "s3", "to": "end", "when": { "word": "Left" } },
+            { "id": "a15", "from": "s4", "to": "end", "when": { "word": "Left" } },
+            { "id": "a16", "from": "end", "to": "s1", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [800, 0],
+              "end": true
+            },
+            "s1": {
+              "name": "Page 1",
+              "at": [0, 0],
+              "play": "page1"
+            },
+            "s2": {
+              "name": "Page 2",
+              "at": [200, 0],
+              "play": "page2"
+            },
+            "s3": {
+              "name": "Page 3",
+              "at": [400, 0],
+              "play": "page3"
+            },
+            "s4": {
+              "name": "Page 4",
+              "at": [600, 0],
+              "play": "page4"
+            }
+          }
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [440, 72]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Each state plays one page. A finger on the right half of the picture says Next, on the left half Back: the words go out of the Logic and into it again.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "After the last page it says finished, and begins again.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1808, 240]
+      },
+      "page1": {
+        "name": "Page 1",
+        "use": "block:story-page",
+        "at": [440, 312],
+        "in": {
+          "Number": {
+            "value": 1
+          }
+        }
+      },
+      "page2": {
+        "name": "Page 2",
+        "use": "block:story-page",
+        "at": [440, 672],
+        "in": {
+          "Number": {
+            "value": 2
+          }
+        }
+      },
+      "page3": {
+        "name": "Page 3",
+        "use": "block:story-page",
+        "at": [440, 1032],
+        "in": {
+          "Number": {
+            "value": 3
+          }
+        }
+      },
+      "page4": {
+        "name": "Page 4",
+        "use": "block:story-page",
+        "at": [440, 1392],
+        "in": {
+          "Number": {
+            "value": 4
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Back"], "to": ["logic", "Back"] },
+      { "from": ["in", "Back"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Colour"], "to": ["page1", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["page2", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["page3", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["page4", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["page1", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["page2", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["page3", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["page4", "Ground"] },
+      { "from": ["in", "How many"], "to": ["page1", "Count"] },
+      { "from": ["in", "How many"], "to": ["page2", "Count"] },
+      { "from": ["in", "How many"], "to": ["page3", "Count"] },
+      { "from": ["in", "How many"], "to": ["page4", "Count"] },
+      { "from": ["in", "Next"], "to": ["logic", "Next"] },
+      { "from": ["in", "Next"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Picture 1"], "to": ["page1", "Picture"] },
+      { "from": ["in", "Picture 2"], "to": ["page2", "Picture"] },
+      { "from": ["in", "Picture 3"], "to": ["page3", "Picture"] },
+      { "from": ["in", "Picture 4"], "to": ["page4", "Picture"] },
+      { "from": ["in", "Size"], "to": ["page1", "Size"] },
+      { "from": ["in", "Size"], "to": ["page2", "Size"] },
+      { "from": ["in", "Size"], "to": ["page3", "Size"] },
+      { "from": ["in", "Size"], "to": ["page4", "Size"] },
+      { "from": ["in", "Title"], "to": ["page1", "Title"] },
+      { "from": ["in", "Title"], "to": ["page2", "Title"] },
+      { "from": ["in", "Title"], "to": ["page3", "Title"] },
+      { "from": ["in", "Title"], "to": ["page4", "Title"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Seconds"] },
+      { "from": ["in", "Words 1"], "to": ["page1", "Words"] },
+      { "from": ["in", "Words 2"], "to": ["page2", "Words"] },
+      { "from": ["in", "Words 3"], "to": ["page3", "Words"] },
+      { "from": ["in", "Words 4"], "to": ["page4", "Words"] },
+      { "from": ["logic", "Back"], "to": ["logic", "Back"] },
+      { "from": ["logic", "Back"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Next"], "to": ["logic", "Next"] },
+      { "from": ["logic", "Next"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Title", "kind": "text", "value": "The way of a drop", "about": "Small, above the words of each page." },
+    { "name": "Picture 1", "kind": "picture", "about": "The picture of page 1: from an ImageFile." },
+    { "name": "Picture 2", "kind": "picture", "about": "The picture of page 2: from an ImageFile." },
+    { "name": "Picture 3", "kind": "picture", "about": "The picture of page 3: from an ImageFile." },
+    { "name": "Picture 4", "kind": "picture", "about": "The picture of page 4: from an ImageFile." },
+    {
+      "name": "Words 1",
+      "kind": "text",
+      "value": "A drop of rain fell on a hill.",
+      "about": "What one reads on page 1. Up to forty words can be read well.",
+      "more": true
+    },
+    {
+      "name": "Words 2",
+      "kind": "text",
+      "value": "It ran into a stream, and the stream ran into a river.",
+      "about": "What one reads on page 2. Up to forty words can be read well.",
+      "more": true
+    },
+    {
+      "name": "Words 3",
+      "kind": "text",
+      "value": "The river was slow and wide. It carried the drop to the sea.",
+      "about": "What one reads on page 3. Up to forty words can be read well.",
+      "more": true
+    },
+    {
+      "name": "Words 4",
+      "kind": "text",
+      "value": "At night the drop rose into a cloud. One day it will rain again.",
+      "about": "What one reads on page 4. Up to forty words can be read well.",
+      "more": true
+    },
+    { "name": "How many", "kind": "number", "value": 4, "about": "So many pages it has.", "max": 4, "min": 1, "more": true },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 27,
+      "about": "How high a capital is. The picture is 1000 high.",
+      "max": 200,
+      "min": 4,
+      "more": true
+    },
+    { "name": "Next", "kind": "event", "about": "To the next page.", "more": true },
+    { "name": "Back", "kind": "event", "about": "To the page before.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

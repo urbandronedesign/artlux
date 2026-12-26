@@ -1,7 +1,6 @@
 // What a node is, in words one can read: for the part *Read* of its help (ix-canvas) and for docs/INTERACTIVE-NODES.md (scripts/gen-interactive-docs.cjs).
 // Both come from here, so the page and the app can never say two things. Nothing is written by hand that the pins know.
-import { freshSet } from './draw.ts';
-import { LIBRARY, libraryPins, PINS_BY_SETTINGS } from './library.ts';
+import { freshSet, LIBRARY, libraryPins, PINS_BY_SETTINGS } from './library.ts';
 import type { PinSpec } from './nodes.ts';
 import type { Colour, PinKind, Point, Value } from './values.ts';
 
@@ -10,7 +9,7 @@ export const KIND_SAYS: Record<PinKind, string> = {
   number: 'A number, as 0.5', switch: 'On or off', text: 'Words', choice: 'One word of a short list', colour: 'Red, green and blue',
   point: 'A place: X and Y together', list: 'Many values, one after the other', content: 'The name of a file of the project: a film, an image, a 3D scene',
   picture: 'What a screen can show: a film, an image, a drawing', transform: 'Where a thing is, how it is turned, and how large it is', event: 'A moment: something happens now. Some also say where or what',
-  entity: 'A thing or a light in a 3D scene', material: 'What the surface of a 3D thing looks like', camera: 'From where one looks at a 3D scene',
+  entity: 'A thing or a light in a 3D scene', points: 'Places on a surface, each with its direction', material: 'What the surface of a 3D thing looks like', camera: 'From where one looks at a 3D scene',
   effects: 'What is done to the finished 3D picture', layer: 'A shape or words on a 2D sheet', paint: 'How a 2D shape is filled, or its line drawn',
 };
 

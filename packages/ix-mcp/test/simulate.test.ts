@@ -9,7 +9,7 @@ const has = (t: string, ...list: string[]) => { for (const s of list) assert.ok(
 
 test('a visit: states with their time, the room when asked, and what each arrow waits for', async () => {
   const t = await run([{ place: 1 }, { press: 'puck:menu/start' }, { wait: 6 }, { look: true, values: ['block:stones/tl'] }, { until: 'root/logic/quiz', within: 10 }, { press: 'block:quiz/square' }, { wait: 3 }]);
-  has(t, '0.23 enter Logic: Day', 'wall (screen): film "assets/sea.mp4"', 'block:stones/tl: Picture = ', '10.23 enter Logic: Quiz', 'set game/score = 1', '## at the end', 'root/logic is in quiz "Quiz"', 'a5 -> rest: block finished [not finished yet]', 'block:quiz/au/ok is in p2 "Page 2"', 'r2 -> end: after 2 s [0.9', 'block:quiz runs, to touch on the table: block:quiz/circle, block:quiz/square', 'channels that changed: score = 1');
+  has(t, '0.23 enter Logic: Day', 'wall (screen): film "assets/sea.mp4"', 'block:stones/tl: Level = 0, Picture = ', '10.23 enter Logic: Quiz', 'set game/score = 1', '## at the end', 'root/logic is in quiz "Quiz"', 'a5 -> rest: block finished [not finished yet]', 'block:quiz/au/ok is in p2 "Page 2"', 'r2 -> end: after 2 s [0.9', 'block:quiz runs, to touch on the table: block:quiz/circle, block:quiz/square', 'channels that changed: score = 1');
 });
 test('what a visitor cannot do is not done, and says why', async () => {
   has(await run([{ press: 'puck:menu/start' }]), 'NOT POSSIBLE: puck:menu is not running. No puck is on the table');

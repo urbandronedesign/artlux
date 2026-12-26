@@ -1,0 +1,183 @@
+{
+  "format": 1,
+  "id": "touch-across",
+  "name": "Touch across",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-split@1",
+        "at": [976, 408]
+      },
+      "both": {
+        "name": "Finger or tap",
+        "use": "artlux/add@1",
+        "at": [1744, 144]
+      },
+      "held": {
+        "name": "Held",
+        "use": "artlux/map-range@1",
+        "at": [1984, 192],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "in": {
+        "at": [0, 128],
+        "use": "in"
+      },
+      "left": {
+        "name": "Left end",
+        "use": "artlux/multiply@1",
+        "at": [248, 128],
+        "in": {
+          "B": {
+            "value": -0.5
+          }
+        }
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [1224, 392],
+        "machine": {
+          "first": "rest",
+          "arrows": [
+            { "id": "a1", "from": "rest", "to": "held", "when": { "word": "Tapped" } },
+            { "id": "a2", "from": "held", "to": "rest", "when": { "after": 120 } }
+          ],
+          "states": {
+            "held": {
+              "name": "Held",
+              "at": [200, 0],
+              "play": "yes"
+            },
+            "rest": {
+              "name": "Rest",
+              "at": [0, 0]
+            }
+          }
+        }
+      },
+      "none": {
+        "name": "Not seen",
+        "use": "artlux/fill-paint@1",
+        "at": [248, 368],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "At says where the finger is, in the units of the drawing, also when it leaves the sheet. The Map makes 0 to 1 of it, and stops at both ends.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "A tap can be shorter than one image. So the Logic holds it for a moment.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2232, 384]
+      },
+      "right": {
+        "name": "Right end",
+        "use": "artlux/multiply@1",
+        "at": [248, 248],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "room": {
+        "name": "And a little more",
+        "use": "artlux/add@1",
+        "at": [248, 8],
+        "in": {
+          "B": {
+            "value": 80
+          }
+        }
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [736, 0]
+      },
+      "value": {
+        "name": "From 0 to 1",
+        "use": "artlux/map-range@1",
+        "at": [1224, 176],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "yes": {
+        "use": "block:one",
+        "at": [976, 528]
+      },
+      "zone": {
+        "name": "Sheet",
+        "use": "artlux/rectangle@1",
+        "at": [496, 8],
+        "in": {
+          "Height": {
+            "value": 2400
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "X"], "to": ["value", "Input"] },
+      { "from": ["both", "Result"], "to": ["held", "Input"] },
+      { "from": ["held", "Output"], "to": ["out", "Held"] },
+      { "from": ["in", "Width"], "to": ["left", "A"] },
+      { "from": ["in", "Width"], "to": ["right", "A"] },
+      { "from": ["in", "Width"], "to": ["room", "A"] },
+      { "from": ["left", "Result"], "to": ["value", "In Min"] },
+      { "from": ["logic", "One"], "to": ["both", "B"] },
+      { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
+      { "from": ["right", "Result"], "to": ["value", "In Max"] },
+      { "from": ["room", "Result"], "to": ["zone", "Width"] },
+      { "from": ["touch", "At"], "to": ["at", "Point"] },
+      { "from": ["touch", "Down"], "to": ["both", "A"] },
+      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["touch", "Tapped"], "to": ["logic", "Tapped"] },
+      { "from": ["value", "Output"], "to": ["out", "Value"] },
+      { "from": ["zone", "Layer"], "to": ["touch", "Layers"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Width",
+      "kind": "number",
+      "value": 1778,
+      "about": "How far the finger can pull: from the left end to the right one.",
+      "max": 6000,
+      "min": 10
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "A sheet that nobody sees, over the whole height." },
+    { "name": "Value", "kind": "number", "about": "Where the finger is: 0 at the left end, 1 at the right end." },
+    { "name": "Held", "kind": "number", "about": "1 while a finger is there, and a moment after a tap." }
+  ]
+}

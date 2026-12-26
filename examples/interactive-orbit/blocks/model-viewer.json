@@ -1,0 +1,277 @@
+{
+  "format": 1,
+  "id": "model-viewer",
+  "name": "Model Viewer",
+  "from": {
+    "block": "model-viewer",
+    "library": "artlux",
+    "parts": {
+      "fit": "fit",
+      "fit-model": "fit-model",
+      "model-floor": "model-floor",
+      "rings": "rings",
+      "text-that-fades": "text-that-fades",
+      "title-and-words": "title-and-words"
+    },
+    "print": "24lexodt1ux0ko2axy74ax",
+    "version": 1
+  },
+  "graph": {
+    "nodes": {
+      "camera": {
+        "use": "artlux/orbit-camera@1",
+        "at": [1080, 1152]
+      },
+      "fit": {
+        "use": "block:fit-model",
+        "at": [248, 576]
+      },
+      "in": {
+        "at": [0, 192],
+        "use": "in"
+      },
+      "label": {
+        "use": "block:title-and-words",
+        "at": [1864, 536]
+      },
+      "look": {
+        "use": "artlux/effects@1",
+        "at": [1080, 1584],
+        "in": {
+          "Vignette": {
+            "value": 0.35
+          }
+        }
+      },
+      "none": {
+        "name": "Nothing selected",
+        "use": "artlux/equal@1",
+        "at": [1352, 1048],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "One finger goes around the model. Two fingers zoom. Three fingers move it. A double tap goes back to the first view.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "A tap on a part selects it: ModelParts gives it light, and says where it is. TouchOrbit turns to it.",
+          "Width": 300
+        }
+      },
+      "note3": {
+        "use": "artlux/note@1",
+        "at": [648, -120],
+        "set": {
+          "Text": "Fit a model makes it 1000 large, whatever it was. So the limits of TouchOrbit are right for every model.",
+          "Width": 300
+        }
+      },
+      "orbit": {
+        "use": "artlux/touch-orbit@1",
+        "at": [808, 744],
+        "in": {
+          "Max Distance": {
+            "value": 3500
+          },
+          "Min Distance": {
+            "value": 700
+          },
+          "Target Y": {
+            "value": 420
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2376, 808]
+      },
+      "parts": {
+        "use": "artlux/model-parts@1",
+        "at": [512, 0],
+        "in": {
+          "Others": {
+            "value": 0.35
+          }
+        }
+      },
+      "picture": {
+        "use": "artlux/draw-picture@1",
+        "at": [1600, 368],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [2112, 488],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "some": {
+        "name": "Selected",
+        "use": "artlux/not@1",
+        "at": [1600, 1120]
+      },
+      "space": {
+        "name": "Space",
+        "use": "artlux/renderer-3d@1",
+        "at": [1352, 712],
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "stage": {
+        "use": "block:model-floor",
+        "at": [1080, 1464]
+      },
+      "touches": {
+        "use": "artlux/touches@1",
+        "at": [248, 744]
+      }
+    },
+    "wires": [
+      { "from": ["camera", "Camera"], "to": ["space", "Camera"] },
+      { "from": ["fit", "Entity"], "to": ["parts", "Entities"] },
+      { "from": ["in", "Colour"], "to": ["fit", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["label", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["parts", "Colour"] },
+      { "from": ["in", "Distance"], "to": ["orbit", "Distance"] },
+      { "from": ["in", "Ground"], "to": ["label", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["space", "Background"] },
+      { "from": ["in", "Ground"], "to": ["stage", "Ground"] },
+      { "from": ["in", "Model"], "to": ["fit", "Model"] },
+      { "from": ["in", "Pitch"], "to": ["orbit", "Pitch"] },
+      { "from": ["in", "Select"], "to": ["parts", "Select"] },
+      { "from": ["in", "Size"], "to": ["fit", "Size"] },
+      { "from": ["in", "Speed"], "to": ["orbit", "Speed"] },
+      { "from": ["in", "Words"], "to": ["parts", "Words"] },
+      { "from": ["in", "Yaw"], "to": ["orbit", "Yaw"] },
+      { "from": ["label", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["look", "Effects"], "to": ["space", "Effects"] },
+      { "from": ["none", "Result"], "to": ["some", "Input"] },
+      { "from": ["orbit", "Distance"], "to": ["camera", "Distance"] },
+      { "from": ["orbit", "Pitch"], "to": ["camera", "Pitch"] },
+      { "from": ["orbit", "Target X"], "to": ["camera", "Target X"] },
+      { "from": ["orbit", "Target Y"], "to": ["camera", "Target Y"] },
+      { "from": ["orbit", "Target Z"], "to": ["camera", "Target Z"] },
+      { "from": ["orbit", "Yaw"], "to": ["camera", "Yaw"] },
+      { "from": ["parts", "Cleared"], "to": ["out", "Cleared"] },
+      { "from": ["parts", "Entity"], "to": ["space", "Scene"] },
+      { "from": ["parts", "Part"], "to": ["label", "Title"] },
+      { "from": ["parts", "Part"], "to": ["none", "A"] },
+      { "from": ["parts", "Part"], "to": ["out", "Part"] },
+      { "from": ["parts", "Selected"], "to": ["orbit", "Focus"] },
+      { "from": ["parts", "Selected"], "to": ["out", "Selected"] },
+      { "from": ["parts", "Size"], "to": ["orbit", "Focus Size"] },
+      { "from": ["parts", "Text"], "to": ["label", "Words"] },
+      { "from": ["parts", "Text"], "to": ["out", "Text"] },
+      { "from": ["parts", "X"], "to": ["orbit", "Focus X"] },
+      { "from": ["parts", "Y"], "to": ["orbit", "Focus Y"] },
+      { "from": ["parts", "Z"], "to": ["orbit", "Focus Z"] },
+      { "from": ["picture", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Picture"] },
+      { "from": ["sheet", "Width"], "to": ["label", "Wide"] },
+      { "from": ["some", "Output"], "to": ["label", "Show"] },
+      { "from": ["space", "Picture"], "to": ["picture", "Picture"] },
+      { "from": ["stage", "Entity"], "to": ["space", "Scene"] },
+      { "from": ["touches", "Double Tapped"], "to": ["orbit", "Reset"] },
+      { "from": ["touches", "Double Tapped"], "to": ["parts", "Clear"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Model",
+      "kind": "entity",
+      "about": "Your model: from a ModelFile. Its parts are the objects with a name. Without one, rings stand there."
+    },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 1000,
+      "about": "How large your model is: the same number as Size on its ModelFile.",
+      "max": 100000,
+      "min": 1
+    },
+    { "name": "Words", "kind": "text", "value": "", "about": "A line for each part: its name, a colon, and what to say about it." },
+    {
+      "name": "Yaw",
+      "kind": "number",
+      "value": 0.08,
+      "about": "The first view: from which side, in turns round the model.",
+      "max": 1,
+      "min": -1,
+      "more": true
+    },
+    {
+      "name": "Pitch",
+      "kind": "number",
+      "value": 0.05,
+      "about": "The first view: from how high, in turns.",
+      "max": 0.24,
+      "min": 0.01,
+      "more": true
+    },
+    {
+      "name": "Distance",
+      "kind": "number",
+      "value": 1900,
+      "about": "The first view: from how far away. The model is 1000 large.",
+      "max": 4000,
+      "min": 500
+    },
+    { "name": "Speed", "kind": "number", "value": 1, "about": "How far the view goes when a finger pulls.", "max": 5, "min": 0.1 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    },
+    { "name": "Select", "kind": "text", "value": "", "about": "Selects a part without a finger, by its name.", "more": true }
+  ],
+  "outputs": [
+    { "name": "Picture", "kind": "picture", "about": "For the Background of the Table." },
+    { "name": "Part", "kind": "text", "about": "The part that somebody has selected. Empty: none." },
+    { "name": "Text", "kind": "text", "about": "What Words says about it." },
+    { "name": "Selected", "kind": "event", "about": "Somebody has selected a part." },
+    { "name": "Cleared", "kind": "event", "about": "Nothing is selected any more." }
+  ],
+  "sheet": {
+    "about": "A model on the table. Fingers go around it, zoom, and select its parts.",
+    "needs": ["model"],
+    "shelf": "Explore",
+    "tags": ["3d", "model", "glb", "orbit", "touch", "zoom", "pinch", "part", "select", "museum"]
+  }
+}

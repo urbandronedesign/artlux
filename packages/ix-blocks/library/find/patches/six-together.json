@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "id": "six-together",
+  "name": "Six together",
+  "graph": {
+    "nodes": {
+      "a": {
+        "use": "artlux/add@1",
+        "at": [264, 0]
+      },
+      "b": {
+        "use": "artlux/add@1",
+        "at": [264, 120]
+      },
+      "c": {
+        "use": "artlux/add@1",
+        "at": [264, 240]
+      },
+      "d": {
+        "use": "artlux/add@1",
+        "at": [504, 48]
+      },
+      "e": {
+        "use": "artlux/add@1",
+        "at": [744, 96]
+      },
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [976, 144]
+      }
+    },
+    "wires": [
+      { "from": ["a", "Result"], "to": ["d", "A"] },
+      { "from": ["b", "Result"], "to": ["d", "B"] },
+      { "from": ["c", "Result"], "to": ["e", "B"] },
+      { "from": ["d", "Result"], "to": ["e", "A"] },
+      { "from": ["e", "Result"], "to": ["out", "Sum"] },
+      { "from": ["in", "Number 1"], "to": ["a", "A"] },
+      { "from": ["in", "Number 2"], "to": ["a", "B"] },
+      { "from": ["in", "Number 3"], "to": ["b", "A"] },
+      { "from": ["in", "Number 4"], "to": ["b", "B"] },
+      { "from": ["in", "Number 5"], "to": ["c", "A"] },
+      { "from": ["in", "Number 6"], "to": ["c", "B"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Number 1", "kind": "number", "value": 0, "about": "Number 1.", "max": 100000, "min": -100000 },
+    { "name": "Number 2", "kind": "number", "value": 0, "about": "Number 2.", "max": 100000, "min": -100000 },
+    { "name": "Number 3", "kind": "number", "value": 0, "about": "Number 3.", "max": 100000, "min": -100000 },
+    { "name": "Number 4", "kind": "number", "value": 0, "about": "Number 4.", "max": 100000, "min": -100000 },
+    { "name": "Number 5", "kind": "number", "value": 0, "about": "Number 5.", "max": 100000, "min": -100000 },
+    { "name": "Number 6", "kind": "number", "value": 0, "about": "Number 6.", "max": 100000, "min": -100000 }
+  ],
+  "outputs": [
+    { "name": "Sum", "kind": "number", "about": "All of them together." }
+  ]
+}

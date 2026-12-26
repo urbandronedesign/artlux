@@ -123,3 +123,9 @@ test('a line without end is dropped, and the next one is heard', () => {
   out(JSON.stringify({ type: 'owns', owns: true, why: 'x'.repeat(2 << 20) }) + '\n'); assert.equal(s.events.length, n);
   out('{"type":"owns","owns":true}\n'); assert.equal(s.events.length, n + 1);
 });
+
+test('the fingers on a screen: told as they are, and what is no number is left out', () => {
+  const s = up();
+  s.now().say({ type: 'fingers', id: 'wall', points: [[1, 0.25, 0.5], [2, 'x', 0], 7, [3, null, 1]], ups: [4, 'a'] }); s.now().say({ type: 'fingers', id: 5, points: [] }); s.now().say({ type: 'fingers', id: 'wall', points: Array.from({ length: 500 }, (_, i) => [i, 0, 0]) });
+  const heard = s.events.filter(e => e.kind === 'fingers'); assert.equal(heard.length, 2); assert.deepEqual(heard[0], { kind: 'fingers', screen: 'wall', points: [{ id: 1, x: 0.25, y: 0.5 }], ups: [4], text: 'Fingers on a screen.' }); assert.equal(heard[1]!.points.length, 64);
+});

@@ -1,6 +1,6 @@
 // Building blocks (plans/artlux-interactive/building-blocks.md): taken from a library, compared with it, brought up to date, and kept in one.
 // Nothing here writes: each function gives ordinary edits, so all of it is checked and undone like any other.
-import { FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
+import { AUDIO_IN, FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, THREE_CODE, VIDEO_IN, wiresInto } from '@artlux/ix-contracts';
 import type { BlockCard, Channel, Edit, Graph, GraphNode, GraphPath, Id, LibraryBlock, Machine, MachinePath, Need, Origin, Part, PinRef, Pins, PinsOf, Project, Sheet, State, Value } from '@artlux/ix-contracts';
 import { channelFits, clean, cmp, get, graphAt, graphs, isDeviceName, isObj, jsonBad, machines, nodeName, playedNodes, same, sorted, splitUse, takes, tooNested } from './core.ts';
 import { applyEdits } from './apply.ts';
@@ -166,7 +166,14 @@ export function takeBlock(project: Project, block: LibraryBlock, library: string
     if (block.card.main.as === 'puck' && ('state' in to || path !== 'root')) return { reason: `"${block.card.name}" is a puck UI: it stands on the first page of the project, beside the logic` };
     const made = copied(project, block, library, 'state' in to ? [0, 0] : to.at), one = made.clip.nodes.a!, [, part] = splitUse(one.use), node = freshId(Object.keys(graph.nodes), part), edits = [...made.edits];
     let state: Id | undefined;
-    if (!('state' in to)) edits.push({ do: 'addNode', graph: path, id: node, node: one });
+    if (!('state' in to)) {
+      // Two pucks, two puck UIs. The one for every puck serves only one of them when the other has its own: it keeps that one, and the third waits.
+      const uis = Object.entries(graph.nodes).filter(([, n]) => splitUse(n.use)[0] === 'puck'), every = uis.filter(([, n]) => n.puck === undefined), { puck, ...plain } = one;
+      if (block.card.main.as === 'puck' && puck !== undefined && every.length === 1 && uis.some(([, n]) => n.puck !== undefined)) {
+        const third: Edit[] = [{ do: 'addNode', graph: path, id: node, node: plain }, { do: 'setPuck', graph: path, id: every[0]![0], puck }];
+        edits.push(...(applyEdits(project, [...edits, ...third], pins).ok ? third : [{ do: 'addNode', graph: path, id: node, node: one } as Edit]));
+      } else edits.push({ do: 'addNode', graph: path, id: node, node: one });
+    }
     else {
       const logic = get(graph.nodes, to.state.node);
       let machine = logic?.machine;
@@ -285,16 +292,16 @@ function exchange(project: Project, users: { graph: GraphPath; node: Id }[], use
 }
 
 // ── what stays in the project ───────────────────────────────────────
-/** The name of a live sender holds the name of a machine. */
-const LIVE = new Set(['artlux/ndi-receiver@1', 'artlux/spout-receiver@1']);
-/** A film, a picture, a font of the project or a sender chosen inside a patch. The library never gets it, and an update never takes it. */
-interface Own { node: Id; at: 'set' | 'in' | 'sets'; key: string; value: Value; /** For what a state writes: the states down to it, and which line. */ chain?: Id[]; line?: number; sender?: true }
+/** What one PC has and another has not: the name of a live sender, which holds the name of a machine, and of a camera or a microphone. By node: the setting, and the word for it. */
+const LIVE: Record<string, [string, NonNullable<Own['live']>]> = { 'artlux/ndi-receiver@1': ['Source', 'sender'], 'artlux/spout-receiver@1': ['Source', 'sender'], [VIDEO_IN]: ['Camera', 'camera'], [AUDIO_IN]: ['Microphone', 'microphone'] };
+/** A film, a picture, a sound, a font of the project, a sender or a device chosen inside a patch. The library never gets it, and an update never takes it. */
+interface Own { node: Id; at: 'set' | 'in' | 'sets'; key: string; value: Value; /** For what a state writes: the states down to it, and which line. */ chain?: Id[]; line?: number; live?: 'sender' | 'camera' | 'microphone' }
 const isFile = (kind: string | undefined) => kind === 'content' || kind === 'picture';
 function ownIn(p: Project, path: string, part: Part, pins: PinsOf): Own[] {
   return sorted(part.graph.nodes).flatMap((node): Own[] => {
     const n = part.graph.nodes[node]!, spec = pinsOfNode(p, path, node, pins), kind = (side: 'in' | 'set', k: string) => spec?.[side]?.find(s => s.name === k)?.kind;
     return [
-      ...Object.entries(n.set ?? {}).flatMap(([key, value]): Own[] => (LIVE.has(n.use) && key === 'Source' ? [{ node, at: 'set', key, value, sender: true }] : kind('set', key) === 'content' || (isFontPin(n.use, key) && typeof value === 'string' && value.startsWith('assets/')) ? [{ node, at: 'set', key, value }] : [])),
+      ...Object.entries(n.set ?? {}).flatMap(([key, value]): Own[] => (get(LIVE, n.use)?.[0] === key ? [{ node, at: 'set', key, value, live: LIVE[n.use]![1] }] : kind('set', key) === 'content' || (isFontPin(n.use, key) && typeof value === 'string' && value.startsWith('assets/')) ? [{ node, at: 'set', key, value }] : [])),
       ...Object.entries(n.in ?? {}).flatMap(([key, v]): Own[] => ('channel' in v || !isFile(kind('in', key)) ? [] : [{ node, at: 'in', key, value: v.value }])),
       ...(n.machine ? machines(n.machine) : []).flatMap(({ machine, chain }) => sorted(machine.states).flatMap(id => (machine.states[id]!.sets ?? []).flatMap((s, line): Own[] => ('to' in s && s.to !== null && isFile(get(p.channels, s.channel)?.kind) ? [{ node, at: 'sets', key: s.channel, value: s.to, chain: [...chain, id], line }] : [])))),
     ];
@@ -326,7 +333,7 @@ function withOwn(project: Project, it: { part: Part; use: string }, block: Libra
       const x = s?.sets?.[o.line!]; return !!x && 'to' in x && x.to === null && channelOf.get(x.channel) === o.key;
     };
     if (free()) patches[key][id] = putOwn(to!, o, o.value);
-    else lost.push({ text: `${o.sender ? `The sender "${String(o.value)}"` : `The file "${fileName(o.value)}"`} in "${nodeName(project, old, o.node)}"`, graph: use, node: o.node });
+    else lost.push({ text: `${o.live ? `The ${o.live} "${String(o.value)}"` : `The file "${fileName(o.value)}"`} in "${nodeName(project, old, o.node)}"`, graph: use, node: o.node });
   }
   return { block: { ...block, patches }, lost };
 }
@@ -434,7 +441,7 @@ export function keepBlock(project: Project, partId: string, fields: KeepFields =
     const name = fields.name ?? it.part.name, more = needs(project, [{ use: it.use, at: [0, 0] }]), missing: string[] = [], lines: string[] = [], left = new Set<string>(), quote = (l: string[]) => l.map(x => `"${x}"`).join(', ');
     const leave = (v: Value | undefined) => { const file = v === undefined ? '' : fileName(v); if (file) left.add(file); };
     const emptied = (path: string, part: Part): Part => ownIn(project, path, part, pins).reduce((x, o) => {
-      if (!o.sender) leave(o.value); else if (o.value) lines.push(`"${nodeName(project, part.graph.nodes[o.node]!, o.node)}" receives the sender "${String(o.value)}": that name stays here`);
+      if (!o.live) leave(o.value); else if (o.value) lines.push(`"${nodeName(project, part.graph.nodes[o.node]!, o.node)}" ${o.live === 'sender' ? 'receives' : 'uses'} the ${o.live} "${String(o.value)}": that name stays here`);
       return putOwn(x, o, undefined);
     }, part);
     const patches: Parts = { blocks: Object.fromEntries(Object.entries(more.blocks).map(([id, p]) => [id, emptied(`block:${id}`, p)])), pucks: Object.fromEntries(Object.entries(more.pucks).map(([id, p]) => [id, emptied(`puck:${id}`, p)])) };
@@ -477,7 +484,7 @@ export function keepBlock(project: Project, partId: string, fields: KeepFields =
 
 // ── what still lacks ────────────────────────────────────────────────
 export interface Lack { text: string; graph: GraphPath; node: Id; pin?: string; state?: Id }
-const A: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck UI', table: 'a table', light: 'a light', touch: 'a table to touch' };
+const A: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck UI', table: 'a table', light: 'a light', touch: 'a table to touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone' };
 const THERE: Partial<Record<Need, (use: string) => boolean>> = { puck: u => u.startsWith('puck:'), table: u => u === 'artlux/table@1', touch: u => u === 'artlux/table@1', light: u => u === 'artlux/led-strip@1' };
 /** The things to do of the first page, short, each with the place to go to. In the order of the canvas: from top to bottom. */
 export function lacking(project: Project, pins: PinsOf = libraryPins): Lack[] {
@@ -492,7 +499,7 @@ export function lacking(project: Project, pins: PinsOf = libraryPins): Lack[] {
   for (const id of ids) {
     const n = g.nodes[id]!, it = /^(block|puck):/.test(n.use) ? find(project, n.use) : undefined;
     if (!it) continue;
-    const wants = it.part.sheet?.needs ?? [], files = wants.filter(w => w === 'film' || w === 'picture' || w === 'model');
+    const wants = it.part.sheet?.needs ?? [], files = wants.filter(w => w === 'film' || w === 'picture' || w === 'model' || w === 'sound');
     const empty = it.part.inputs.filter(i => !i.more && (i.kind === 'content' || (i.kind === 'picture' && files.length > 0))).filter(i => { const v = get(n.in, i.name); return !g.wires.some(w => w.to[0] === id && w.to[1] === i.name) && !(v && ('channel' in v || !!v.value)); });
     if (empty.length) out.push({ text: files.length === 1 && empty.length === 1 ? `${title(id)} needs ${A[files[0]!]}` : `${title(id)} needs something for ${empty.map(i => `"${i.name}"`).join(', ')}`, graph: 'root', node: id, pin: empty[0]!.name });
     for (const w of wants) { const there = THERE[w]; if (there && !(w === 'touch' && wants.includes('table')) && !Object.values(g.nodes).some(x => there(x.use))) out.push({ text: `${title(id)} needs ${A[w]}`, graph: 'root', node: id }); }

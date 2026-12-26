@@ -79,9 +79,9 @@ export async function addContents(api: CanvasApi, here: LineHere, wanted: readon
 }
 /** Contents that were let go on it, all as one step. */
 export async function dropContents(api: CanvasApi, here: LineHere, things: readonly Thing[], at: Ms, track: Id | undefined): Promise<void> {
-  const wanted = things.flatMap((t): Wanted[] => (!('file' in t) ? [{ use: t.from === 'ndi' ? NDI : SPOUT, source: t.source }] : t.kind === 'scene' || t.kind === 'model' || t.kind === 'font' ? [] : [{ use: t.kind === 'film' ? FILM_FILE : IMAGE_FILE, file: t.file }]));
+  const wanted = things.flatMap((t): Wanted[] => (!('file' in t) ? [{ use: t.from === 'ndi' ? NDI : SPOUT, source: t.source }] : t.kind === 'scene' || t.kind === 'model' || t.kind === 'font' || t.kind === 'sound' ? [] : [{ use: t.kind === 'film' ? FILM_FILE : IMAGE_FILE, file: t.file }]));
   if (wanted.length) await addContents(api, here, wanted, at, { track });
-  if (wanted.length < things.length) api.say(things.some(t => 'file' in t && t.kind === 'font') ? 'A font cannot lie on a Timeline: a Text [2D] writes with it' : things.some(t => 'file' in t && t.kind === 'model') ? 'A 3D model cannot lie on a Timeline: a Renderer [3D] draws it' : 'A 3D scene cannot lie on a Timeline: a Table or a Screen shows it');
+  if (wanted.length < things.length) api.say(things.some(t => 'file' in t && t.kind === 'sound') ? 'A sound cannot lie on a Timeline: an AudioPlayer plays it, and an event track can start it' : things.some(t => 'file' in t && t.kind === 'font') ? 'A font cannot lie on a Timeline: a Text [2D] writes with it' : things.some(t => 'file' in t && t.kind === 'model') ? 'A 3D model cannot lie on a Timeline: a Renderer [3D] draws it' : 'A 3D scene cannot lie on a Timeline: a Table or a Screen shows it');
 }
 
 // ── the menu ────────────────────────────────────────────────────────

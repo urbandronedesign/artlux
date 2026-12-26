@@ -24,6 +24,15 @@ const WRONG = {
   'This code never came to an end': make(add, 'while (t > 0) {}'),
   'A puck has no "x"': make(add, 'for (const p of pucks) mesh.position.x = p.x;', { space: 'Table' }),
   'Only the background lights the table': make(`${add} group.add(new THREE.PointLight());`, '', { space: 'Table' }),
+  'There is no THREE.': make(add, 'mesh.position.x = THREE.Math.degToRad(t);'),
+  'finds no file here': make(`mesh.material.map = new THREE.TextureLoader().load('wood.jpg'); ${add}`),
+  'three.js does not take it whole': make(add, 'mesh.material.color.set(inputs.Colour);', { pins: { inputs: [{ name: 'Colour', kind: 'colour', value: { r: 1, g: 0, b: 0 } }] } }),
+  'It cannot be exchanged, only changed': make(add, 'mesh.position = new THREE.Vector3(1, 0, 0);'),
+  'Is it "await"?': make(add, '', { has: ', assets', before: "const wood = await assets.texture('wood.jpg');" }),
+  'only JavaScript runs here': make(add, 'const speed: number = 2; mesh.position.x = speed;'),
+  'that is not a number, so nobody sees it': make(add, 'mesh.position.x = mesh.position.w * 2;'),
+  'Its update() takes': make(add, 'for (const e = performance.now() + 40; performance.now() < e;);', { pins }),
+  'The group is a sheet of stage.paper()': make('', '', { code: 'export default function make({ stage }) { return { layer() { const paper = stage.paper(); return { group: paper, update() {} }; } }; }' }),
 };
 const glsl = code => ({ use: 'shader', code });
 const WRONG_GLSL = {

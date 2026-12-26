@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "compare",
+  "name": "Before and after",
+  "by": "ArtLux",
+  "example": {
+    "After": "after.jpg",
+    "Before": "before.jpg"
+  },
+  "main": {
+    "id": "compare",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Two pictures of the same place, and a line between them that one moves.",
+    "needs": ["picture", "touch"],
+    "shelf": "Explore",
+    "tags": ["then and now", "old and new", "slider", "wipe", "difference", "photo"]
+  },
+  "version": 1
+}

@@ -10,7 +10,7 @@ export function loose(p: Project): Map<string, string> {
   const l = new Map<string, string>();
   for (const k of Object.keys(p.channels)) {
     const u = uses(p, k);
-    if (u.reads.length && !u.writes.length) l.set(`channel ${k}`, `Nothing changes the channel ${quote(p.channels[k]!.name, 60)} (${id(k)}), which ${some(u.reads.map(r => line(r, 100)), 3)} reads: it keeps its first value for ever. Only two things write a channel: a widget of a puck, by its setting Channel, and a state when it is entered, by "sets": [{"channel": ${JSON.stringify(k)}, "add": 1}] or "to". No wire and no output of a node can: let its event move an Automata, and the state writes.`);
+    if (u.reads.length && !u.writes.length) l.set(`channel ${k}`, `Nothing changes the channel ${quote(p.channels[k]!.name, 60)} (${id(k)}), which ${some(u.reads.map(r => line(r, 100)), 3)} reads: it keeps its first value for ever. Three things write a channel: a widget of a puck, by its setting Channel. A state when it is entered, by "sets": [{"channel": ${JSON.stringify(k)}, "add": 1}] or "to". And the node artlux/channel@1 with the setting Channel ${JSON.stringify(k)}: it writes what is wired into its Value, such as the number of a Counter.`);
     if (u.writes.length && !u.reads.length) l.set(`unread ${k}`, `Nothing reads the channel ${quote(p.channels[k]!.name, 60)} (${id(k)}), so changing it does nothing yet: setInput with {"channel": ${JSON.stringify(k)}} on what it must change, or an arrow with "if".`);
   }
   // The person says "the screen Hall" and looks for that word in their room: the first screen that is free has another name.
@@ -35,8 +35,11 @@ export function loose(p: Project): Map<string, string> {
   }
   return l;
 }
-/** Which drawing covers which: it follows from places on the canvas, which nobody who writes edits sees. Only where the edit has changed it. */
+/** Which drawing covers which: it follows from places on the canvas, which nobody who writes edits sees. Only where the edit has changed it, and not in what came finished from a library. */
 export function covers(was: Project, p: Project): string[] {
-  const order = (q: Project) => new Map(graphs(q).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => n.use === 'artlux/renderer-2d@1' || n.use === 'artlux/group-2d@1').map(([i, n]) => { const l = wiresInto(graph, [i, 'Layers'], k => pinsOfNode(q, path, k, libraryPins)?.out.map(x => x.name) ?? []).map(f => id(f[0])); return [`${path}/${i}`, l.length > 1 ? `Layers of ${quote(nodeName(q, n, i), 60)}, from the one behind to the one in front: ${some(l, 12)}. For another order, moveNode: the higher on the canvas, the further behind.` : ''] as const; })));
+  // A finished block, and the small ones that came inside of it.
+  const all = graphs(p), ready = new Set(all.filter(g => g.kind !== 'root' && (g.kind === 'block' ? p.blocks : p.pucks)[g.id]?.from).map(g => g.path));
+  for (const path of ready) for (const n of Object.values(all.find(g => g.path === path)?.graph.nodes ?? {})) if (/^(block|puck):/.test(n.use)) ready.add(n.use);
+  const order = (q: Project) => new Map(graphs(q).filter(g => !ready.has(g.path)).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => n.use === 'artlux/renderer-2d@1' || n.use === 'artlux/group-2d@1').map(([i, n]) => { const l = wiresInto(graph, [i, 'Layers'], k => pinsOfNode(q, path, k, libraryPins)?.out.map(x => x.name) ?? []).map(f => id(f[0])); return [`${path}/${i}`, l.length > 1 ? `Layers of ${quote(nodeName(q, n, i), 60)}, from the one behind to the one in front: ${some(l, 12)}. For another order, moveNode: the higher on the canvas, the further behind.` : ''] as const; })));
   const a = order(was); return [...order(p)].filter(([k, t]) => t && a.get(k) !== t).map(([, t]) => t);
 }

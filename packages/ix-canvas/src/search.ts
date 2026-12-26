@@ -1,5 +1,5 @@
 // What can be added here, found by name, by kind, or by a plain word: "smooth" finds Damper. Pure.
-import { SHELVES } from '@artlux/ix-contracts';
+import { answer, exact, moreWords, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
 import type { PinKind, Project } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { about, bracket, category, kindName, namesFile, splitUse } from './model.ts';
@@ -11,21 +11,6 @@ export type What = Thing | { make: 'channel' };
 export interface Found { key: string; what: What; name: string; /** The word behind the name, where two have the same name. */ bracket: string; category: string; shelf: string; about: string; /** It exists but cannot stand here: why. */ not?: string }
 /** The end of a wire that waits for a node: only what can take it is offered. */
 export interface Waiting { side: 'in' | 'out'; kind: PinKind }
-
-export const simple = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-/** 0: no. Higher is better: the name itself before a tag, a tag before the sentence. */
-export function score(word: string, name: string, cat: string, tags: string[], text: string, use: string): number {
-  const n = simple(name);
-  if (n === word) return 100;
-  if (n.startsWith(word)) return 80;
-  // What is written * is still called multiply: before a filter that can also do that.
-  if (use === `artlux/${word}@1`) return 75;
-  if (tags.some(t => simple(t) === word)) return 70;
-  if (n.includes(word)) return 60;
-  if (tags.some(t => simple(t).split(' ').some(x => x.startsWith(word)))) return 50;
-  if (simple(cat).split(' ').some(x => x.startsWith(word))) return 40;
-  return simple(text).split(/[^\p{L}\p{N}]+/u).some(x => x.startsWith(word)) ? 20 : 0;
-}
 
 type Entry = Found & { tags: string[] };
 const SHELF = new Map(SHELVES.flatMap(s => s.groups.flatMap(g => g.uses.map(u => [u, s.name] as const))));
@@ -45,14 +30,14 @@ export function innerOf(p: Project, path: string): Set<string> {
 function everything(p: Project, path: string, lib: Library): Entry[] {
   const root = path === 'root', puck = splitUse(path)[0] === 'puck', list: Entry[] = [];
   const named = (use: string, tags: string[], more: Partial<Found> = {}) => list.push({ key: use, what: { use }, name: kindName(use, lib), bracket: bracket(use, lib), category: category(use, lib), about: about(use, lib), tags, shelf: SHELF.get(use) ?? MORE, ...more });
-  named('automata', ['states', 'state machine', 'logic', 'when', 'if']);
+  named('automata', ['states', 'state machine', 'logic', 'when', 'if', ...moreWords('automata')]);
   const blocks = puck ? { not: 'it stands in the project or in a block' } : {}, pucks = root ? {} : { not: 'it stands in the project' };
   list.push({ key: 'new block', what: { make: 'block' }, name: 'New block', bracket: '', category: 'Blocks', shelf: 'Blocks', about: 'An empty block. Double-click it, and put nodes in its patch.', tags: ['block', 'patch', 'group', 'scene'], ...blocks });
   const inner = innerOf(p, path);
   if (!puck) for (const id of Object.keys(p.blocks).sort()) if (`block:${id}` !== path && !inner.has(id)) named(`block:${id}`, ['block', 'again', 'copy'], { name: p.blocks[id]!.name, shelf: 'Blocks', about: 'This block once more, with other content.' });
   list.push({ key: 'new puck', what: { make: 'puck' }, name: 'New puck UI', bracket: '', category: 'Controls', shelf: 'Controls', about: 'What is drawn around a puck.', tags: ['puck', 'object', 'menu', 'page'], ...pucks });
   if (root) for (const id of Object.keys(p.pucks).sort()) named(`puck:${id}`, ['puck', 'object'], { name: p.pucks[id]!.name, shelf: 'Controls' });
-  list.push({ key: 'new channel', what: { make: 'channel' }, name: 'New channel', bracket: '', category: 'Channels', shelf: 'Channels', about: 'A value with a name, that anything can read. It opens in the list of channels.', tags: ['channel', 'variable', 'value', 'send', 'receive'] });
+  list.push({ key: 'new channel', what: { make: 'channel' }, name: 'New channel', bracket: '', category: 'Channels', shelf: 'Channels', about: 'A value with a name, that anything can read. It opens in the list of channels.', tags: ['channel', 'variable', 'value', 'send', 'receive', ...moreWords('new channel')] });
   for (const use of Object.keys(lib).sort()) {
     // A block gets its files from outside, so it can be used again with others.
     const l = lib[use]!, not = l.place === 'root' && !root ? 'it stands in the project' : l.place === 'puck' && !puck ? 'it stands in a puck UI' : !root && !l.place && namesFile(use, lib) ? 'content stays outside: give the block an input' : undefined;
@@ -76,20 +61,26 @@ export function shelves(p: Project, path: string, lib: Library, recent: readonly
 }
 export const LAST = 'Last used', BEST = 'Fits best';
 /** What a wire that waits mostly goes to: a thing in 3D is to be seen, moved with others, or touched. */
-const FIRST: Partial<Record<PinKind, string[]>> = { content: ['timeline'], entity: ['renderer-3d', 'group-3d', 'touch-3d'], layer: ['renderer-2d', 'group-2d', 'touch-2d'], camera: ['renderer-3d'], effects: ['renderer-3d'], paint: ['rectangle', 'circle', 'text-2d'], material: ['box', 'sphere', 'plane'] };
+const FIRST: Partial<Record<PinKind, string[]>> = { content: ['timeline'], entity: ['renderer-3d', 'group-3d', 'touch-3d', 'copy-to-points', 'scatter'], points: ['copy-to-points', 'move-points', 'box', 'sphere'], layer: ['renderer-2d', 'group-2d', 'touch-2d'], camera: ['renderer-3d'], effects: ['renderer-3d'], paint: ['rectangle', 'circle', 'text-2d'], material: ['box', 'sphere', 'plane'] };
 const firstOf = (kind: PinKind | undefined): string[] => (kind && FIRST[kind] || []).map(n => `artlux/${n}@1`);
 /** Its shelf is open then. */
 export const leads = (kind: PinKind | undefined): boolean => !!kind && kind in FIRST;
 
+/** What to say when `findNodes` finds nothing. */
+export const nothing = (text: string): string => answer(text) ?? 'Nothing by that name. Try a plain word: slow, light, touch.';
+
 /** `kind`: what the waiting wire carries. A film is mostly for a Timeline. */
 export function findNodes(p: Project, path: string, lib: Library, text: string, accepts?: (what: What) => boolean, kind?: PinKind): Found[] {
-  const first = firstOf(kind), list = everything(p, path, lib).filter(f => !accepts || f.key !== 'new channel'), words = simple(text).split(/\s+/).filter(Boolean);
+  const first = firstOf(kind), list = everything(p, path, lib).filter(f => !accepts || f.key !== 'new channel'), words = wordsOf(text);
+  const seen = (f: Entry) => ({ key: f.key, name: f.name, where: `${f.shelf} ${f.category}`, tags: f.tags, about: f.about });
+  const least = words.length && answer(text) !== null ? WHOLE : 1;
   return list.filter(f => !accepts || (!f.not && accepts(f.what)))
     // What cannot stand here is only shown to someone who asks for it by name: otherwise they would think it does not exist.
     .filter(f => !f.not || words.length)
     // A new one before those that are there. A film before what plays films.
-    .map((f, i) => ({ f, i, more: 'make' in f.what ? 31 : first.includes(f.key) ? 1 - first.indexOf(f.key) / 10 : f.key === 'artlux/video-file@1' ? 12 : 0, s: words.length ? words.map(w => score(w, f.name, `${f.shelf} ${f.category}`, f.tags, f.about, f.key)) : [1] }))
-    .filter(x => x.s.every(Boolean) && (!x.f.not || x.s.some(s => s >= 50)))
+    .map((f, i) => ({ f, i, more: 'make' in f.what ? 31 : first.includes(f.key) ? 1 - first.indexOf(f.key) / 10 : f.key === 'artlux/video-file@1' ? 12 : 0, s: !words.length ? [1] : words.map(w => Math.max(scoreWord(w, seen(f)), exact(text, seen(f)))) }))
+    // For what nobody has built there is an answer (`nothing`), and not the node whose text happens to begin like it.
+    .filter(x => x.s.every(s => s >= least) && (!x.f.not || x.s.some(s => s >= 50)))
     .sort((a, b) => Number(!!a.f.not) - Number(!!b.f.not) || (words.length ? b.s.reduce((x, y) => x + y, b.more) - a.s.reduce((x, y) => x + y, a.more) : (b.more <= 1 ? b.more : 0) - (a.more <= 1 ? a.more : 0)) || a.i - b.i)
     .map(({ f: { tags: _t, ...f } }) => f);
 }

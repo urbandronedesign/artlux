@@ -77,13 +77,15 @@ export function canWire(from: PinKind, to: PinKind): boolean {
 export const takes = (pin: PinSpec, from: PinKind): boolean => canWire(from, pin.kind) || !!pin.also?.includes(from) || (!!pin.many && from === 'list');
 export const holds = (pin: PinSpec, v: unknown): boolean => fits(v, pin.kind) || ((!!pin.many || !!pin.also?.includes('list')) && Array.isArray(v) && v.every(x => fits(x, pin.kind)));
 /** In a sentence: "an entity". */
-export const aKind = (k: PinKind): string => k === 'effects' ? k : /^[aeiou]/.test(k) ? `an ${k}` : `a ${k}`;
+export const aKind = (k: PinKind): string => k === 'effects' || k === 'points' ? k : /^[aeiou]/.test(k) ? `an ${k}` : `a ${k}`;
 /** What to do when the two do not fit, where a plain answer exists; or nothing. */
 export function wayOut(from: PinKind, into: PinSpec): string {
   if (from === 'content' && into.kind === 'picture') return '. A film needs a Timeline between them: it plays it';
   if (into.kind === 'picture' && (from === 'entity' || from === 'layer')) return `. A Renderer between them makes a picture of it`;
   if (from === 'picture' && into.kind === 'entity') return '. A Quad between them puts a picture into a 3D scene';
   if (from === 'picture' && into.kind === 'layer') return '. DrawPicture between them puts a picture on a 2D sheet';
+  if (from === 'points' && into.kind === 'entity') return '. CopyToPoints between them puts a thing on each point';
+  if (from === 'entity' && into.kind === 'points') return '. A Scatter between them lays points on the thing';
   if (from === 'colour' && into.kind === 'paint') return '. A Fill between them paints with a colour';
   if (from === 'colour' && into.kind === 'material') return '. A ColourMaterial between them makes a material of it';
   // GetSlice knows values, no things: those are held together.

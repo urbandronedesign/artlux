@@ -29,7 +29,7 @@ export interface ContentPageProps {
   view?: Partial<ContentView>; onView?(v: ContentView): void;
 }
 const ALL = 'assets', FOLDER = 'application/artlux-ix-folder', LIVE_MS = 3000, PAD = 8, GAP = 8, ROW = 30, TEXT = { small: 40, middle: 42, large: 42 }, WIDE = { small: 84, middle: 116, large: 200 };
-const LOOKS: Look[] = ['small', 'middle', 'large', 'list'], ONLY: [Only, string][] = [['all', 'All'], ['film', 'Films'], ['image', 'Images'], ['scene', '3D'], ['font', 'Fonts'], ['live', 'Live']], SORTS: [Sort, string][] = [['name', 'Name'], ['new', 'Newest'], ['size', 'Largest'], ['unused', 'Not used first']];
+const LOOKS: Look[] = ['small', 'middle', 'large', 'list'], ONLY: [Only, string][] = [['all', 'All'], ['film', 'Films'], ['image', 'Images'], ['sound', 'Sounds'], ['scene', '3D'], ['font', 'Fonts'], ['live', 'Live']], SORTS: [Sort, string][] = [['name', 'Name'], ['new', 'Newest'], ['size', 'Largest'], ['unused', 'Not used first']];
 const LOOK_NAMES: Record<Look, string> = { small: 'Small', middle: 'Medium', large: 'Large', list: 'List' }, PLAIN = { shiftKey: false, ctrlKey: false, metaKey: false };
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare, NONE: readonly Use[] = [], EMPTY = { items: [] as ContentItem[], folders: [] as string[] };
 const isIn = (file: string, folder: string) => folder === ALL || file.startsWith(`${folder}/`);

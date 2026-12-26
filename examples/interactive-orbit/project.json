@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "name": "Orbit",
+  "root": {
+    "nodes": {
+      "mill": {
+        "name": "Mill",
+        "use": "artlux/model-file@1",
+        "at": [480, 40],
+        "set": {
+          "File": "assets/mill.glb"
+        }
+      },
+      "model-viewer": {
+        "use": "block:model-viewer",
+        "at": [720, 40],
+        "in": {
+          "Words": {
+            "value": "Roof: It keeps the rain out. It has eight sides, as the tower.\nWheel: The wind turns it. It goes round once in four seconds.\nTower: It is wide below and narrow above, so that the wind cannot throw it over.\nDoor: The miller goes in here, with the corn."
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -190],
+        "set": {
+          "Text": "One finger goes around the mill. Two fingers zoom. Three fingers move it. Tap a part of it. Tap twice, and you see it as in the beginning.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [340, -190],
+        "set": {
+          "Text": "Your own model: click Mill and choose your file. Size is how large its longest side is. The parts are the objects that have a name in Blender.",
+          "Width": 300
+        }
+      },
+      "note3": {
+        "use": "artlux/note@1",
+        "at": [680, -190],
+        "set": {
+          "Text": "Words says something about each part, one line for each: the name, a colon, and the words. Double-click the block to see how it is made.",
+          "Width": 300
+        }
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/io-box@1",
+        "at": [240, 200],
+        "set": {
+          "Kind": "Number",
+          "Max": 5000,
+          "Min": 100,
+          "Value": 1000
+        }
+      },
+      "table": {
+        "name": "Table",
+        "use": "artlux/table@1",
+        "at": [1010, 60],
+        "set": {
+          "Output": "table"
+        }
+      },
+      "time": {
+        "name": "Seconds",
+        "use": "artlux/map-range@1",
+        "at": [240, 0],
+        "in": {
+          "Out Max": {
+            "value": 4
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "wave": {
+        "name": "Wind",
+        "use": "artlux/lfo@1",
+        "at": [0, 0],
+        "in": {
+          "Speed": {
+            "value": 0.25
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["mill", "Entity"], "to": ["model-viewer", "Model"] },
+      { "from": ["model-viewer", "Picture"], "to": ["table", "Background"] },
+      { "from": ["size", "Output"], "to": ["mill", "Size"] },
+      { "from": ["size", "Output"], "to": ["model-viewer", "Size"] },
+      { "from": ["time", "Output"], "to": ["mill", "Time"] },
+      { "from": ["wave", "Phase"], "to": ["time", "Input"] }
+    ]
+  }
+}

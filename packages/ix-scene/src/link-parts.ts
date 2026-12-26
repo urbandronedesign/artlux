@@ -30,7 +30,7 @@ export function createFeeder(look: LiveLook | undefined, post: (m: LiveSaid, giv
   const all = new Map<string, LiveName & { busy: boolean; n: number; why: string | null | undefined }>(), key = (x: LiveName) => `${x.from}/${x.source}`;
   return {
     want(list: unknown) {
-      const next = (Array.isArray(list) ? list as LiveName[] : []).filter(x => (x?.from === 'ndi' || x?.from === 'spout') && typeof x.source === 'string').slice(0, 16), keys = new Set(next.map(key));
+      const next = (Array.isArray(list) ? list as LiveName[] : []).filter(x => (x?.from === 'ndi' || x?.from === 'spout' || x?.from === 'camera') && typeof x.source === 'string').slice(0, 16), keys = new Set(next.map(key));
       for (const k of all.keys()) if (!keys.has(k)) all.delete(k);
       for (const x of next) if (!all.has(key(x))) all.set(key(x), { from: x.from, source: x.source, busy: false, n: NaN, why: undefined });
     },

@@ -2,7 +2,7 @@
 // taken; what could be two things is refused as before. Only an edit that was refused comes here, so a right one is never touched.
 import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
-import { graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
+import { applyEdits, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { machineAt } from './place.ts';
 import { channelNames, graphNames, graphOf, nodeNames, outputNames, stateNames } from './say.ts';
 import { only } from './text.ts';
@@ -12,12 +12,14 @@ type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const pins = (l: PinSpec[] | undefined): Named[] => (l ?? []).map(x => ({ id: x.name, name: `${x.name} ${x.kind}` })); // As find writes it: "Background colour = …".
 
+const only1 = <T>(l: T[]): T | undefined => (l.length === 1 ? l[0] : undefined);
+export const idFrom = (s: string): string | undefined => s.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || undefined;
 /** What each of the common edits can say. The last thing that is tried: another name for a field has been understood before. */
 const FIELDS: Record<string, string[]> = { addPart: ['as', 'part'], addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], renameNode: ['graph', 'id', 'name'], setInput: ['graph', 'id', 'name', 'input'], setSetting: ['graph', 'id', 'name', 'value'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
-  addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'], addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], removeArrow: ['machine', 'id'] };
+  addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'], addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], removeArrow: ['machine', 'id'], removePart: ['as', 'id'] };
 const STRAY = new Set([...Object.values(FIELDS).flat(), 'play', 'as', 'to', 'from', 'settings']);
-/** `p`: the piece with the edits before this one. `left`: gets the fields that were left out. The same object when nothing can be put right. */
-export function mend(p: Project, given: unknown, left: string[] = []): unknown {
+/** `p`: the piece with the edits before this one. `left`: gets the fields that were left out, `said` what was understood in another way than it stands there. The same object when nothing can be put right. */
+export function mend(p: Project, given: unknown, left: string[] = [], said: string[] = []): unknown {
   if (!isObj(given)) return given;
   const e = structuredClone(given) as Obj;
   const fix = (o: unknown, k: string, known: Named[]) => { if (isObj(o) && typeof o[k] === 'string') o[k] = only(o[k], known) ?? o[k]; };
@@ -25,7 +27,7 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
     // "hour above 18 and score is 3"
     const l = typeof c === 'string' ? c.split(/\s+and\s+/i).map(x => /^\s*(.+?)\s*(is not|not|is|above|below|==?|!=|>(?!=)|<(?!=))\s*(.+?)\s*$/i.exec(x)) : [null];
     return l.every(x => x) ? { all: l.map(x => ({ channel: x![1], op: ({ 'is not': 'not', '=': 'is', '==': 'is', '!=': 'not', '>': 'above', '<': 'below' } as Record<string, string>)[x![2]!.toLowerCase()] ?? x![2]!.toLowerCase(), value: /^-?\d+(\.\d+)?$/.test(x![3]!) ? Number(x![3]) : /^(true|false)$/.test(x![3]!) ? x![3] === 'true' : x![3]!.replace(/^(["'])(.*)\1$/, '$2') })) } : c;
-  }, cond = (c: unknown) => { if (isObj(c)) for (const l of [c.all, c.any].flat()) { fix(l, 'channel', channels); if (isObj(l)) test(l); } };
+  }, cond = (c: unknown) => { if (isObj(c)) for (const k of ['all', 'any']) if (Array.isArray(c[k])) c[k] = c[k].map(other); if (isObj(c)) for (const l of [c.all, c.any].flat()) { fix(l, 'channel', channels); if (isObj(l)) test(l); } };
   /** One comparison: signs for words, and 1 or 0 for a switch. */
   const test = (l: Obj) => {
     const kind = typeof l.channel === 'string' && Object.hasOwn(p.channels, l.channel) ? p.channels[l.channel]!.kind : undefined, op = String(l.op ?? 'is').trim().toLowerCase();
@@ -36,6 +38,14 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
     // What is always or never true of 0 and 1 stays as it is, and is refused.
     if (kind === 'switch' && typeof l.value === 'number') { const v = l.value; if (l.op === 'above' ? v >= 0 && v < 1 : l.op === 'below' && v > 0 && v <= 1) { l.value = l.op === 'above'; l.op = 'is'; } else if (l.op !== 'above' && l.op !== 'below') l.value = v !== 0; }
     if (kind === 'switch' && (l.value === 'true' || l.value === 'false')) l.value = l.value === 'true';
+    // "Above true" of a switch can only mean: it is on.
+    if (kind === 'switch' && typeof l.value === 'boolean' && (l.op === 'above' && l.value || l.op === 'below' && !l.value)) l.op = 'is';
+  };
+  /** {"not": one comparison} is that comparison the other way round. */
+  const other = (x: unknown): unknown => {
+    const inner = isObj(x) && Object.keys(x).join() === 'not' && isObj(x.not) ? x.not : null, one = inner && (Array.isArray(inner.all) && inner.all.length === 1 ? inner.all[0] : Array.isArray(inner.any) && inner.any.length === 1 ? inner.any[0] : 'channel' in inner ? inner : null); if (!isObj(one) || !('channel' in one)) return x;
+    const l = { ...one }; fix(l, 'channel', channels); test(l);
+    return l.op === 'is' || l.op === 'not' ? { ...l, op: l.op === 'is' ? 'not' : 'is' } : typeof l.value === 'number' && (l.op === 'above' || l.op === 'below') ? { ...l, op: l.op === 'above' ? 'below' : 'above', value: l.value + (l.op === 'above' ? 0.001 : -0.001) } : x;
   };
   /** What is meant to be a condition: one comparison alone, or a list of them. */
   const asCond = (c: unknown): unknown => (typeof c === 'string' ? condition(c) : Array.isArray(c) ? { all: c } : isObj(c) && 'channel' in c ? { all: [c] } : c);
@@ -49,6 +59,8 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
     // Only "if": as soon as that is true.
     if (whole && (arrow.when === undefined || arrow.when === null || isObj(arrow.when) && !Object.keys(arrow.when).length) && isObj(arrow.if)) { arrow.when = { value: arrow.if }; delete arrow.if; }
     cond(arrow.if); if (isObj(arrow.when)) cond(arrow.when.value);
+    // An arrow on a value has one condition: what stands beside it belongs to it.
+    if (isObj(arrow.when) && isObj(arrow.when.value) && Array.isArray(arrow.when.value.all) && isObj(arrow.if) && Array.isArray(arrow.if.all)) { const had = new Set(arrow.when.value.all.map((x: unknown) => JSON.stringify(x))); arrow.when = { ...arrow.when, value: { all: [...arrow.when.value.all, ...arrow.if.all.filter((x: unknown) => !had.has(JSON.stringify(x)))] } }; delete arrow.if; said.push(`An arrow on a value has one condition: what stood in "if" of ${JSON.stringify(arrow.id ?? 'the arrow').slice(0, 60)} is in "when" now.`); }
   };
   /** `{"value": …}` around a value that stands alone. */
   /** Half a colour, or one as the web writes it. */
@@ -70,7 +82,7 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
     // Its arrows too: in a new Automata they were the most frequent reason for a refusal.
     const names = Object.entries(x.states).map(([id, s]) => ({ id, name: isObj(s) && typeof s.name === 'string' ? s.name : id }));
     if (x.arrows === undefined) x.arrows = []; if (typeof x.first !== 'string' && names.length) x.first = names[0]!.id; fix(x, 'first', names);
-    if (Array.isArray(x.arrows)) for (const a of x.arrows) if (isObj(a)) { fix(a, 'from', names); fix(a, 'to', names); arrowRight(a, true); a.id ??= fresh(x.arrows); }
+    if (Array.isArray(x.arrows)) for (const a of x.arrows) if (isObj(a)) { fix(a, 'from', names); fix(a, 'to', names); if (a.if === null) delete a.if; arrowRight(a, true); a.id ??= fresh(x.arrows); }
   };
   const fresh = (l: unknown[]) => { const had = new Set(l.map(a => (isObj(a) ? a.id : undefined))); let n = 1; while (had.has(`a${n}`)) n++; return `a${n}`; };
   const node = (n: unknown) => {
@@ -101,7 +113,7 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
   }
   // {"do": "setFirst", "id": "logic", "value": "rest"}: the Automata where the state is wanted, and the state somewhere else.
   if (/^((add|change|remove|move)(State|Arrow)|setFirst)$/.test(String(e.do)) && e.machine === undefined) {
-    const all = Object.entries(graphAt(p, String(e.graph ?? 'root'))?.nodes ?? {}).filter(([, n]) => n.machine).map(([k]) => k), at = typeof e.node === 'string' ? e.node : e.do === 'setFirst' && all.includes(String(e.id)) ? String(e.id) : all.length === 1 ? all[0] : undefined;
+    const all = Object.entries(graphAt(p, String(e.graph ?? 'root'))?.nodes ?? {}).filter(([, n]) => n.machine).map(([k]) => k), at = typeof e.node === 'string' ? e.node : e.do === 'setFirst' && all.includes(String(e.id)) ? String(e.id) : all.length === 1 ? all[0] : isObj(e.arrow) ? only1(all.filter(k => ['from', 'to'].every(x => Object.hasOwn(graphAt(p, String(e.graph ?? 'root'))!.nodes[k]!.machine!.states, String(e.arrow[x]))))) : undefined;
     if (at !== undefined) { if (e.id === at) delete e.id; e.machine = { graph: e.graph ?? 'root', node: at }; delete e.graph; delete e.node; }
   }
   if (e.do === 'setFirst' && e.id === undefined) { const s = [e.state, e.value, e.first, e.to].find(x => typeof x === 'string'); if (s !== undefined) { e.id = s; delete e.state; } }
@@ -129,8 +141,13 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
       if (typeof l[1] === 'string') l[1] = only(l[1], pins(have)) ?? l[1]; else if (l.length === 1 && have?.length === 1) l[1] = have[0]!.name;
       e[k] = l;
     }
+    // One end without its pin: the one that takes what comes, if there is only one such. Two numbers of a node are two things.
+    if (e.do === 'connect' && Array.isArray(e.from) && Array.isArray(e.to) && e.from.length + e.to.length === 3) {
+      const [a, b] = [e.from, e.to] as [string[], string[]], goes = (from: string[], to: string[]) => applyEdits(p, [{ do: 'connect', graph: path, from: from as [string, string], to: to as [string, string] }], libraryPins).ok;
+      if (b.length === 1) { const l = (of(b[0])?.in ?? []).filter(i => goes(a, [b[0]!, i.name])); if (l.length === 1) e.to = [b[0], l[0]!.name]; } else { const l = (of(a[0])?.out ?? []).filter(o => goes([a[0]!, o.name], b)); if (l.length === 1) e.from = [a[0], l[0]!.name]; }
+    }
     // From a channel: the input reads it, no wire is needed.
-    if (e.do === 'connect' && Array.isArray(e.from) && Array.isArray(e.to) && e.to.length === 2 && !Object.hasOwn(g.nodes, String(e.from[0]))) { const c = only(String(given.from).includes('/') || !Array.isArray(given.from) ? String(given.from) : String(e.from[0]), channels) ?? only(String(e.from[0]), channels); if (c !== undefined) { e.do = 'setInput'; e.id = e.to[0]; e.name = e.to[1]; e.input = { channel: c }; delete e.from; delete e.to; } }
+    if (e.do === 'connect' && Array.isArray(e.from) && Array.isArray(e.to) && e.to.length === 2 && !Object.hasOwn(g.nodes, String(e.from[0]))) { const said = String(Array.isArray(given.from) && given.from.length > 1 && !String(given.from).includes('/') ? given.from[0] : given.from).replace(/^channels?[:/]/, ''), c = only(said, channels) ?? only(said.replace(/\.(Value|Output)$/i, ''), channels) ?? only(String(e.from[0]), channels); if (c !== undefined) { e.do = 'setInput'; e.id = e.to[0]; e.name = e.to[1]; e.input = { channel: c }; delete e.from; delete e.to; } }
     if (e.do === 'setInput' || e.do === 'setSetting') {
       const have = of(e.id), v = e.do === 'setInput' ? e.input : e.value;
       const asIn = typeof e.name === 'string' ? only(e.name, pins(have?.in)) : undefined, asSet = typeof e.name === 'string' ? only(e.name, pins(have?.set)) : undefined;
@@ -143,7 +160,7 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
   // The id beside the arrow instead of in it, and what changes beside `change` instead of in it.
   if (e.do === 'addArrow' && isObj(e.arrow) && e.arrow.id === undefined && e.id !== undefined) { e.arrow.id = e.id; delete e.id; }
   if (e.do === 'changeArrow' || e.do === 'changeState') for (const k of e.do === 'changeArrow' ? ['from', 'to', 'when', 'if'] : ['name', 'play', 'sets', 'end', 'inside']) if (k in e && (e.change === undefined || isObj(e.change) && !(k in e.change))) { e.change = { ...e.change, [k]: e[k] }; delete e[k]; }
-  if (m && e.do === 'addState' && isObj(e.state)) { const { id, ...s } = e.state; e.state = s; if (e.id === undefined) e.id = id ?? (typeof s.name === 'string' ? s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || undefined : undefined); }
+  if (m && e.do === 'addState' && isObj(e.state)) { const { id, ...s } = e.state; e.state = s; if (e.id === undefined) e.id = id ?? (typeof s.name === 'string' ? idFrom(s.name) : undefined); }
   // The states inside of a state, written beside its name.
   for (const s of [e, e.change, e.state]) if (/^(addState|changeState)$/.test(e.do) && isObj(s) && isObj(s.states) && s.inside === undefined) { const { first, states, arrows } = s; const machine = { first: first ?? Object.keys(states as object)[0], states, arrows: arrows ?? [] }; for (const k of ['first', 'states', 'arrows']) delete s[k]; if (s !== e) s.inside = machine; else { const k = e.do === 'addState' ? 'state' : 'change'; e[k] = { ...(isObj(e[k]) ? e[k] : {}), inside: machine }; } }
   if (m && /^(setFirst|removeState|changeState)$/.test(e.do) && e.id === undefined) { const s = isObj(e.state) ? e.state.id : e.state; if (typeof s === 'string') { e.id = s; if (!isObj(e.state)) delete e.state; else { delete e.state.id; if (e.do !== 'changeState') delete e.state; } } }
@@ -166,12 +183,18 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
         // "Add" one that is there, between the same two states: it is a change of that one.
         if (old && old.from === arrow.from && old.to === arrow.to) { const { id, from: _f, to: _t, ...change } = arrow; e.do = 'changeArrow'; e.id = id; e.change = change; delete e.arrow; delete e.before; }
       }
+      // "block:quiz" for the node that is this block, if there is one such.
+      if (isObj(state) && typeof state.play === 'string' && state.play.startsWith('block:')) state.play = only1(Object.keys(g.nodes).filter(k => g.nodes[k]!.use === state.play)) ?? state.play;
       if (isObj(state)) { fix(state, 'play', nodeNames(p, g).filter(n => g.nodes[n.id]!.use.startsWith('block:'))); sets(state); }
     }
   }
   if ((e.as === 'block' || e.as === 'puck') && e.do !== 'addPart') { const l = p[`${e.as as 'block' | 'puck'}s`]; fix(e, 'id', Object.keys(l).map(id => ({ id, name: l[id]!.name }))); }
   // Lists of pins, as `look` shows them: what is there keeps its kind, or a wire inside would hang on something else.
   if (e.do === 'setPins') { const part = p[`${e.as as 'block' | 'puck'}s`]?.[e.id]; if (part) for (const k of ['inputs', 'outputs'] as const) if (Array.isArray(e[k])) e[k] = e[k].map((x: unknown) => { const had = isObj(x) ? part[k]?.find(y => y.name === x.name) : undefined; return had && (x as Obj).kind === 'list' ? { ...x as Obj, kind: had.kind } : x; }); }
+  // Only states write it: said with the name of their Automata. And a value of all is one for the table.
+  if (e.do === 'setChannel' && isObj(e.channel)) { if (typeof e.channel.write === 'string' && graphs(p).some(x => x.graph.nodes[e.channel.write]?.machine)) e.channel.write = 'logic'; if (e.channel.of === 'all') e.channel.of = 'table'; }
+  // An output that is there keeps what is not said again; a new one gets its id from its name.
+  if (e.do === 'setOutput' && isObj(e.output)) { if (e.id === undefined && typeof e.output.name === 'string') e.id = only(e.output.name, outputNames(p)) ?? idFrom(e.output.name); else fix(e, 'id', outputNames(p)); const old = typeof e.id === 'string' && Object.hasOwn(p.room.outputs, e.id) ? p.room.outputs[e.id] : undefined; if (old && (e.output.kind === undefined || e.output.kind === old.kind)) e.output = { ...old, ...e.output }; }
   if (e.do === 'removeChannel') fix(e, 'id', channels);
   if (e.do === 'removeOutput') fix(e, 'id', outputNames(p));
   // A field of ANOTHER edit says nothing here: it is left out, and the answer tells it. A word that no edit has is a slip of the pen, and refused: what was meant is not known.

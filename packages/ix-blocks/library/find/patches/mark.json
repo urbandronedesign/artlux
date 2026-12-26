@@ -1,0 +1,175 @@
+{
+  "format": 1,
+  "id": "mark",
+  "name": "Mark",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1720, 480]
+      },
+      "blink": {
+        "name": "Blink",
+        "use": "artlux/map-range@1",
+        "at": [464, 56],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "breath": {
+        "name": "Breath",
+        "use": "artlux/lfo@1",
+        "at": [224, 32],
+        "in": {
+          "Speed": {
+            "value": 0.4
+          }
+        }
+      },
+      "glow": {
+        "use": "artlux/soft@1",
+        "at": [1192, 0],
+        "in": {
+          "Glow": {
+            "value": 24
+          }
+        }
+      },
+      "hide": {
+        "name": "Gone when found",
+        "use": "artlux/map-range@1",
+        "at": [704, 216],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 648],
+        "use": "in"
+      },
+      "line": {
+        "use": "artlux/stroke@1",
+        "at": [1192, 704],
+        "in": {
+          "Width": {
+            "value": 6
+          }
+        }
+      },
+      "move": {
+        "use": "artlux/transform-2d@1",
+        "at": [1464, 784]
+      },
+      "name": {
+        "use": "block:name-below",
+        "at": [1464, 608]
+      },
+      "none": {
+        "name": "None",
+        "use": "artlux/fill-paint@1",
+        "at": [1192, 392],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Before: a small light that comes and goes. After: a ring, and the name.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "None is a paint nobody sees. With it, a finger finds the whole circle.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1952, 576]
+      },
+      "ring": {
+        "name": "Ring",
+        "use": "artlux/circle@1",
+        "at": [1464, 408]
+      },
+      "small": {
+        "name": "Light",
+        "use": "artlux/circle@1",
+        "at": [1464, 24],
+        "in": {
+          "Radius": {
+            "value": 9
+          }
+        }
+      },
+      "spark": {
+        "name": "Spark",
+        "use": "artlux/fill-paint@1",
+        "at": [944, 376]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["blink", "Output"], "to": ["hide", "Out Min"] },
+      { "from": ["breath", "Wave"], "to": ["blink", "Input"] },
+      { "from": ["glow", "Paint"], "to": ["small", "Paint"] },
+      { "from": ["hide", "Output"], "to": ["spark", "Opacity"] },
+      { "from": ["in", "At"], "to": ["move", "At"] },
+      { "from": ["in", "Colour"], "to": ["line", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["spark", "Colour"] },
+      { "from": ["in", "Found"], "to": ["hide", "Input"] },
+      { "from": ["in", "Found"], "to": ["line", "Opacity"] },
+      { "from": ["in", "Found"], "to": ["name", "Show"] },
+      { "from": ["in", "Hint"], "to": ["blink", "Out Max"] },
+      { "from": ["in", "Name"], "to": ["name", "Name"] },
+      { "from": ["in", "Show"], "to": ["all", "Enabled"] },
+      { "from": ["in", "Size"], "to": ["name", "Size"] },
+      { "from": ["in", "Size"], "to": ["ring", "Radius"] },
+      { "from": ["line", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["move", "Transform"], "to": ["all", "Transform"] },
+      { "from": ["name", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["none", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["ring", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["small", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["spark", "Paint"], "to": ["glow", "Paint"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "value": { "x": 0, "y": 0 }, "about": "Where it is." },
+    { "name": "Found", "kind": "number", "value": 0, "about": "1: somebody has found it.", "max": 1, "min": 0 },
+    { "name": "Name", "kind": "text", "value": "", "about": "Shown when it is found." },
+    { "name": "Hint", "kind": "number", "value": 0.5, "about": "How bright a small light blinks there. 0: there is none.", "max": 1, "min": 0 },
+    { "name": "Size", "kind": "number", "value": 60, "about": "How large it is, for a finger too.", "max": 400, "min": 10 },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: it is not there." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The mark, to be drawn." }
+  ]
+}

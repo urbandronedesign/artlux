@@ -1,5 +1,5 @@
 // Which help there is, in which order, and what one sees first of it. Pure.
-import { SHELVES } from '@artlux/ix-contracts';
+import { LIBRARY, scoreWord, SHELVES, wordsOf } from '@artlux/ix-contracts';
 import type { HelpPatch, Lesson } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { bounds, clamp, nodeBox } from './geometry.ts';
@@ -29,6 +29,17 @@ export function moreRow(patches: Patches, key: string): { says: string; keys: st
   const node = isMore(key) ? about(patches, key) : key === 'block' && !moreOn(patches, key).length && own(patches, `${OWN}block`) ? THREE : key, l = node === undefined ? [] : moreOn(patches, node);
   return l.length ? { says: node === THREE ? 'Your own node' : `More on ${helpName(node!)}`, keys: [...(own(patches, node!) ? [node!] : []), ...l] } : null;
 }
+/** How well a help fits what somebody writes: each word must be in its name or among its search words, or begin one. 0: not at all. */
+const fits = (text: string, name: string, tags: readonly string[], where = ''): number => { const l = wordsOf(text).map(w => scoreWord(w, { key: '', name, where, tags, about: '' })); return l.length && l.every(s => s >= (where ? 40 : 50)) ? l.reduce((a, b) => a + b, 0) : 0; };
+const wordsIn = (patch: HelpPatch | undefined): string[] => patch?.words?.split(', ') ?? [];
+/** For the node browser: snow is no node, but a patch shows how it is made. The patch of a node is found with its node, so only those that are more than that. */
+export function findHow(patches: Patches, text: string): { key: string; name: string; title: string }[] {
+  if (text.trim().length < 3) return [];
+  return Object.entries(patches).filter(([k]) => isMore(k)).map(([key, p]) => ({ key, name: helpName(key, p.title), title: p.title, s: fits(text, helpName(key, p.title), wordsIn(p)) })).filter(x => x.s).sort((a, b) => b.s - a.s).slice(0, 3).map(({ s: _, ...x }) => x);
+}
+/** For Learn: what stays in the list while somebody writes. A shelf by its name brings all that stands on it. */
+export const helpFits = (key: string, patch: HelpPatch | undefined, shelf: string, text: string): boolean => !wordsOf(text).length || fits(text, helpName(key, patch?.title), [...(own(LIBRARY, key)?.tags ?? []), ...wordsIn(patch)], `${shelf} ${patch?.title ?? ''}`) > 0;
+export const lessonFits = (l: Lesson, text: string): boolean => !wordsOf(text).length || fits(text, l.title, [], `${l.title} ${l.tryThis}`) > 0;
 /** Two halves in a small place: beside each other or one over the other, whatever leaves the patch larger. `box`: all of the patch. */
 export function arrange(box: { w: number; h: number }, w: number, h: number, /** The least that what stands beside it can be used at. */ least: { w: number; h: number } = { w: 360, h: 230 }): { stack: boolean; split: number } {
   const { w: wide, h: high } = least, HEAD = 28, M = 28, z = (w: number, h: number) => Math.min(1, (w - M) / box.w, (h - HEAD - M) / box.h), beside = z(w - wide, h), under = z(w, h - high);

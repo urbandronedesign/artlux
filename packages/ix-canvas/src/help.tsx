@@ -13,13 +13,14 @@ import { Canvas } from './canvas.tsx';
 import { Bt } from './fields.tsx';
 import { filesThere } from './files.tsx';
 import type { FeedsSide, FilesSide } from './files.tsx';
-import { arrange, helpName, helpShelves, helpView, markOf, moreRow } from './helps.ts';
+import { arrange, helpFits, helpName, helpShelves, helpView, lessonFits, markOf, moreRow } from './helps.ts';
 import { FamilyMark } from './icons.tsx';
 import type { Live } from './live.ts';
 import { bracket, own } from './model.ts';
 import type { PuckSide } from './puck.tsx';
 import type { OutputsSide } from './room.ts';
 import { saysOf } from './search.ts';
+import type { DevicesSide } from './sound.tsx';
 
 type Untimed<T> = T extends unknown ? Omit<T, 't'> : never;
 /** A small piece that plays for the help, made by the host as it makes the real one, with nothing sent to the room. */
@@ -35,7 +36,7 @@ export interface HelpSide {
   patches: Readonly<Record<string, HelpPatch>>;
   lessons: readonly Lesson[];
   play(project: Project): HelpRun;
-  /** Live pictures, as in the piece. */ feeds?: FeedsSide;
+  /** Live pictures, as in the piece. */ feeds?: FeedsSide; /** Cameras and microphones, too. */ devices?: DevicesSide;
   /** The page Content of the help's own files, which nobody can change. */ content?: ContentSide;
   /** The files of the help, to choose from. Without `bring`. */ files?: FilesSide;
   /** The steps with a tick, `<lesson> <n>`: kept by the host on this PC, for all projects. */
@@ -78,7 +79,7 @@ function Piece({ patch, side, coder, kept, as, steps, close, again }: { patch: H
   const checked = useMemo(() => checkProject(h.now, libraryPins, there ? f => there.has(f) : undefined), [h.now, there]), problems = useMemo(() => [...checked, ...running.filter(r => !checked.some(c => c.text === r.text))], [checked, running]), outputs = useMemo(() => quietRoom(run?.outputs), [run]);
   const puck = useMemo<PuckSide | undefined>(() => run?.puck && { ...run.puck, calm: Object.keys(patch.project.pucks).length ? 'follow' : 'whole' }, [run]);
   if (!run || !puck) return null;
-  return <Canvas project={h.now} live={run.live} puck={puck} {...(outputs && { outputs })} {...(run.looks && { looks: run.looks })} {...(coder && { coder })} {...(side.files && { files: side.files })} {...(side.feeds && { feeds: side.feeds })} {...(side.content && { content: side.content })} problems={problems} view={first.view} onView={v => { now.current.view = v; keep(); }} onHand={x => run.hand(x)} onTry={p => run.change(p ?? now.current.h.now)}
+  return <Canvas project={h.now} live={run.live} puck={puck} {...(outputs && { outputs })} {...(run.looks && { looks: run.looks })} {...(coder && { coder })} {...(side.files && { files: side.files })} {...(side.feeds && { feeds: side.feeds })} {...(side.devices && { devices: side.devices })} {...(side.content && { content: side.content })} problems={problems} view={first.view} onView={v => { now.current.view = v; keep(); }} onHand={x => run.hand(x)} onTry={p => run.change(p ?? now.current.h.now)}
     history={{ canUndo: h.past.length > 0, canRedo: h.future.length > 0, undo: () => put(undo(now.current.h)), redo: () => put(redo(now.current.h)) }}
     onEdit={(edits, merge) => { const r = applyEdits(now.current.h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(now.current.h, r.project, merge)); }}
     inside={{ says: patch.tryThis, close, again, steps, share: first.share, depth: first.depth }} />;
@@ -99,7 +100,7 @@ function Read({ of }: { of: string }) {
 }
 
 export function HelpPage({ side, coder, kept, at, done, onDone, go: goTo }: { side: HelpSide; coder: CoderSide | undefined; kept: Map<string, Kept>; at: HelpAt; done: readonly string[]; onDone: (done: string[]) => void; go: (at: HelpAt | null) => void }) {
-  const root = useRef<HTMLDivElement>(null), [turn, setTurn] = useState(0), [reads, setReads] = useState(false), shelves = useMemo(() => helpShelves(side.patches), [side.patches]), all = shelves.flatMap(s => s.keys);
+  const root = useRef<HTMLDivElement>(null), [turn, setTurn] = useState(0), [reads, setReads] = useState(false), [seek, setSeek] = useState(''), shelves = useMemo(() => helpShelves(side.patches), [side.patches]), all = shelves.flatMap(s => s.keys);
   const lesson = at.is === 'lesson' ? side.lessons.find(l => l.id === at.id) : undefined, patch = at.is === 'node' ? own(side.patches, at.use) : lesson, close = () => goTo(null), from = at.is === 'lesson' ? at.id : at.from, back = at.is === 'lesson' ? undefined : side.lessons.find(l => l.id === from), named = (k: string) => helpName(k, own(side.patches, k)?.title), row = at.is === 'node' ? moreRow(side.patches, at.use) : null, as = at.is === 'node' ? `node ${at.use}` : at.is === 'lesson' ? `lesson ${at.id}` : '';
   /** A patch of `own:` is about a node too. */ const about = at.is === 'node' ? patch?.use ?? at.use : undefined;
   const go = (to: HelpAt) => goTo(to.is !== 'lesson' && from !== undefined ? { ...to, from } : to);
@@ -115,10 +116,10 @@ export function HelpPage({ side, coder, kept, at, done, onDone, go: goTo }: { si
   const step = (by: number, sign: string, word: string) => { const x = near(by); return <button className="bt" disabled={!x} title={x ? `${word}: ${x.name}` : undefined} aria-label={word} onClick={() => x && go(x.to)}>{sign}</button>; };
   const count = (l: Lesson) => l.steps.filter((_, i) => done.includes(`${l.id} ${i}`)).length;
   return <div ref={root} className="ixc helpbox" tabIndex={-1} role="dialog" aria-modal aria-label={patch ? `Help: ${patch.title}` : 'Learn'} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const inner = root.current?.querySelector('.ixc.inside'); if (inner && !inner.contains(e.target as Node)) inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); else close(); } if (e.key === 'F1') { e.preventDefault(); go({ is: 'list' }); } }}>
-    <div className="help-frame"><header className="help-head">{patch ? <><b>{lesson ? `Lesson ${n + 1}: ${plain(lesson.title)}` : `Help: ${at.is === 'node' ? named(at.use) : ''}`}</b>{step(-1, '‹', 'Before')}{step(1, '›', 'Next')}{about !== undefined && <button className={`bt ${reads ? 'on' : ''}`} aria-expanded={reads} aria-controls="help-read" title="What it does, its inputs and its outputs" onClick={() => setReads(!reads)}>Read</button>}<Bt onClick={() => go({ is: 'list' })}>All help</Bt></> : <b>Learn</b>}{back && <Bt on title={plain(back.title)} onClick={() => go({ is: 'lesson', id: back.id })}>Back to lesson {side.lessons.indexOf(back) + 1}</Bt>}<span className="sp" /><button className="x" title="Close (Esc)" aria-label="Close" onClick={close}>✕</button></header>
+    <div className="help-frame"><header className="help-head">{patch ? <><b>{lesson ? `Lesson ${n + 1}: ${plain(lesson.title)}` : `Help: ${at.is === 'node' ? named(at.use) : ''}`}</b>{step(-1, '‹', 'Before')}{step(1, '›', 'Next')}{about !== undefined && <button className={`bt ${reads ? 'on' : ''}`} aria-expanded={reads} aria-controls="help-read" title="What it does, its inputs and its outputs" onClick={() => setReads(!reads)}>Read</button>}<Bt onClick={() => go({ is: 'list' })}>All help</Bt></> : <><b>Learn</b><input value={seek} aria-label="Search in Learn" placeholder="Search: snow, smooth, puck…" spellCheck={false} onChange={e => setSeek(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Escape' && seek) { e.preventDefault(); e.stopPropagation(); setSeek(''); } }} /></>}{back && <Bt on title={plain(back.title)} onClick={() => go({ is: 'lesson', id: back.id })}>Back to lesson {side.lessons.indexOf(back) + 1}</Bt>}<span className="sp" /><button className="x" title="Close (Esc)" aria-label="Close" onClick={close}>✕</button></header>
       {row && <nav className="help-own" aria-label={row.says}><span>{row.says}:</span>{row.keys.map(k => <button key={k} className="bt" aria-current={at.is === 'node' && at.use === k ? 'page' : undefined} title={own(side.patches, k)?.title} onClick={() => go({ is: 'node', use: k })}>{named(k)}</button>)}</nav>}
       {patch ? <div className="help-body">{reads && about !== undefined && <Read key={about} of={about} />}<Guard key={`${as} ${turn}`}><Piece patch={patch} side={side} coder={coder} kept={kept} as={as} close={close} again={() => { kept.delete(as); setTurn(turn + 1); }}
           steps={lesson && <Steps lesson={lesson} next={side.lessons[n + 1]} done={done} onTick={(k, on) => onDone(on ? [...done, k] : done.filter(x => x !== k))} onNext={() => { const x = near(1); if (x) go(x.to); }} />} /></Guard></div>
-        : <div className="help-list"><section className="lessons"><h4>Lessons</h4>{side.lessons.map((l, i) => <button key={l.id} data-lesson={l.id} onClick={() => go({ is: 'lesson', id: l.id })}><i>{i + 1}</i><b>{plain(l.title)}</b><span className="kd">{count(l) === l.steps.length ? '✓' : count(l) ? `${count(l)} of ${l.steps.length}` : ''}</span><small>{l.tryThis}</small></button>)}</section>
-          <section className="by-shelf">{shelves.map(s => <div key={s.name}><h4>{s.name}</h4>{s.keys.map(k => <button key={k} data-help={k} title={own(LIBRARY, k)?.about ?? own(side.patches, k)?.title} onClick={() => go({ is: 'node', use: k })}><FamilyMark of={markOf(k, own(side.patches, k)?.use)} />{named(k)}{bracket(k) && <span className="kd">[{bracket(k)}]</span>}</button>)}</div>)}</section></div>}</div></div>;
+        : <div className="help-list"><section className="lessons">{(!seek || side.lessons.some(l => lessonFits(l, seek))) && <h4>Lessons</h4>}{side.lessons.map((l, i) => lessonFits(l, seek) && <button key={l.id} data-lesson={l.id} onClick={() => go({ is: 'lesson', id: l.id })}><i>{i + 1}</i><b>{plain(l.title)}</b><span className="kd">{count(l) === l.steps.length ? '✓' : count(l) ? `${count(l)} of ${l.steps.length}` : ''}</span><small>{l.tryThis}</small></button>)}</section>
+          <section className="by-shelf">{shelves.map(s => ({ ...s, keys: s.keys.filter(k => helpFits(k, own(side.patches, k), s.name, seek)) })).filter(s => s.keys.length).map(s => <div key={s.name}><h4>{s.name}</h4>{s.keys.map(k => <button key={k} data-help={k} title={own(LIBRARY, k)?.about ?? own(side.patches, k)?.title} onClick={() => go({ is: 'node', use: k })}><FamilyMark of={markOf(k, own(side.patches, k)?.use)} />{named(k)}{bracket(k) && <span className="kd">[{bracket(k)}]</span>}</button>)}</div>)}</section></div>}</div></div>;
 }

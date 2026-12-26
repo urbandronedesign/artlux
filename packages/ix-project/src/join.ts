@@ -1,4 +1,4 @@
-// A puck UI that shows a page for each state of the Logic, such as *Menu*, finds its place by itself: the state goes into it, and its words go to who waits for them.
+// A puck UI finds its place by itself: its page goes to the Table. One that shows a page for each state of the Logic, such as *Menu*, also gets the state, and its words go to who waits for them.
 // It only adds: what is wired, chosen or named stays, and what does not fit is said by `lacking`.
 import { FIT, NEW_FADE, pageNamed } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Graph, GraphNode, Id, Machine, Part, PinsOf, Project, State, When } from '@artlux/ix-contracts';
@@ -24,6 +24,15 @@ export function menuOf(p: Project, id: Id): Menu | null {
   return { id, part, says, choices, page, ...(home !== undefined && { home }) };
 }
 export const menus = (p: Project): Menu[] => sorted(p.root.nodes).flatMap(id => menuOf(p, id) ?? []);
+const partOf = (p: Project, id: Id): Part | undefined => { const [kind, part] = splitUse(get(p.root.nodes, id)?.use ?? ''); return kind === 'puck' ? get(p.pucks, part) : undefined; };
+const pucksIn = (p: Project): Id[] => sorted(p.root.nodes).filter(id => splitUse(p.root.nodes[id]!.use)[0] === 'puck');
+/** Its outputs that are a page for the Table: the one of that name, or else what its PuckPage goes to. */
+function pagesOut(part: Part): string[] {
+  const { nodes, wires } = part.graph, pictures = part.outputs.filter(o => o.kind === 'picture').map(o => o.name);
+  return pictures.includes(UI) ? [UI] : pictures.filter(o => wires.some(w => w.to[1] === o && nodes[w.to[0]]?.use === 'out' && w.from[1] === UI && nodes[w.from[0]]?.use === 'artlux/puck-page@1'));
+}
+/** To turn the puck means something on its page already. */
+const turnsItself = (part: Part | undefined): boolean => !!part && Object.values(part.graph.nodes).some(n => (n.use === 'artlux/dial@1' && n.set?.['Turned By'] === 'The puck') || n.use === 'artlux/step-ring@1' || n.use === 'artlux/carousel@1');
 const wired = (g: Graph, to: Id, pin: string) => g.wires.some(w => w.to[0] === to && w.to[1] === pin), linked = (g: Graph, from: [Id, string], to: [Id, string]) => g.wires.some(w => w.from[0] === from[0] && w.from[1] === from[1] && w.to[0] === to[0] && w.to[1] === to[1]);
 /** Nobody has said yet what stands on this input. */
 export const isFree = (g: Graph, id: Id, pin: string): boolean => !wired(g, id, pin) && !get(g.nodes[id]!.in, pin);
@@ -43,11 +52,12 @@ export function joining(project: Project, put: { menu: Id } | { logic: Id; state
   let p = project;
   const go = (...more: Edit[]): boolean => { const r = applyEdits(p, more, pins); if (r.ok) { p = r.project; edits.push(...more); } return r.ok; };
   const list = 'menu' in put ? [menuOf(p, put.menu)] : menus(p);
+  if ('menu' in put) seat(put.menu);
   for (const menu of list) {
     if (!menu) continue;
     // One that stood there before there was a Logic is as good as new.
     const wish = 'logic' in put ? put.logic : undefined, first = isFree(p.root, menu.id, PAGE), logic = logicOf(p, menu, wish);
-    seat(menu);
+    seat(menu.id);
     if (logic === undefined || (wish !== undefined && logic !== wish)) continue;
     if (first) go({ do: 'connect', graph: 'root', from: [logic, 'State'], to: [menu.id, PAGE] });
     follow(menu, logic, 'menu' in put || first ? null : put.state);
@@ -57,9 +67,9 @@ export function joining(project: Project, put: { menu: Id } | { logic: Id; state
 
   /** Who takes the puck in the hand expects that it turns the thing. From a Puck node, never out of the puck UI: that one waits for the Logic, which would be a loop. */
   function turn() {
-    const uis = sorted(p.root.nodes).filter(id => splitUse(p.root.nodes[id]!.use)[0] === 'puck');
+    const all = pucksIn(p), uis = all.filter(id => !turnsItself(partOf(p, id)));
     // With a second puck UI nothing is new: what was cut by hand stays cut.
-    if (!uis.length || ('menu' in put && uis.length > 1)) return;
+    if (!uis.length || ('menu' in put && all.length > 1)) return;
     const played = 'menu' in put ? [...playedNodes(p.root)].sort(cmp) : [get(p.root.nodes[put.logic]!.machine!.states, put.state)?.play ?? []].flat(), which = uis.some(id => p.root.nodes[id]!.puck !== 2) ? '1' : '2';
     for (const id of played) {
       if (!isFree(p.root, id, FIT.turns) || !pinsOfNode(p, 'root', id, pins)?.in.some(i => i.name === FIT.turns && i.kind === 'number')) continue;
@@ -70,10 +80,9 @@ export function joining(project: Project, put: { menu: Id } | { logic: Id; state
     }
   }
   /** Its page, on the table. */
-  function seat({ id, part }: Menu) {
-    if (!part.outputs.some(o => o.name === UI && o.kind === 'picture') || p.root.wires.some(w => w.from[0] === id && w.from[1] === UI)) return;
-    const table = sorted(p.root.nodes).find(n => p.root.nodes[n]!.use === TABLE);
-    if (table !== undefined) go({ do: 'connect', graph: 'root', from: [id, UI], to: [table, UI] });
+  function seat(id: Id) {
+    const part = partOf(p, id), table = sorted(p.root.nodes).find(n => p.root.nodes[n]!.use === TABLE);
+    if (part && table !== undefined) for (const out of pagesOut(part)) if (!p.root.wires.some(w => w.from[0] === id && w.from[1] === out)) go({ do: 'connect', graph: 'root', from: [id, out], to: [table, UI] });
   }
   /** `only`: this state is new. Null: the menu is, so all of them. */
   function follow(menu: Menu, logic: Id, only: Id | null) {
@@ -120,14 +129,18 @@ export function joining(project: Project, put: { menu: Id } | { logic: Id; state
   }
 }
 
-/** What a menu could not find, in a few words. */
+/** What a puck UI could not find, in a few words. Of one made by hand only the check speaks. */
 export function unjoined(p: Project): { node: Id; text: string; pin?: string }[] {
-  const g = p.root, all = menus(p), pucks = sorted(g.nodes).filter(id => splitUse(g.nodes[id]!.use)[0] === 'puck'), of = (n?: number) => pucks.filter(id => g.nodes[id]!.puck === n), one = of(1), two = of(2), seated = new Set([one[0], two[0], ...(one.length && two.length ? [] : of().slice(0, 1))]), out: { node: Id; text: string; pin?: string }[] = [];
-  for (const m of all) {
-    if (!seated.has(m.id)) { out.push({ node: m.id, text: 'no puck is free for it' }); continue; }
+  const g = p.root, pucks = pucksIn(p), of = (n?: number) => pucks.filter(id => g.nodes[id]!.puck === n), one = of(1), two = of(2), seated = new Set([one[0], two[0], ...(one.length && two.length ? [] : of().slice(0, 1))]), out: { node: Id; text: string; pin?: string }[] = [];
+  for (const id of pucks) {
+    const m = menuOf(p, id), part = partOf(p, id);
+    if (!m && !part?.from) continue;
+    if (!seated.has(id)) { out.push({ node: id, text: 'no puck is free for it' }); continue; }
+    const far = () => { if (sorted(g.nodes).some(n => g.nodes[n]!.use === TABLE) && pagesOut(part!).some(o => !g.wires.some(w => w.from[0] === id && w.from[1] === o))) out.push({ node: id, text: 'it is not wired to the table' }); };
+    if (!m) { far(); continue; }
     if (isFree(g, m.id, PAGE)) { out.push({ node: m.id, text: 'no Logic tells it the state', pin: PAGE }); continue; }
     const logic = logicOf(p, m), here = logic === undefined ? [] : Object.values(g.nodes[logic]!.machine!.states).flatMap(s => m.page(s.name) ?? []);
-    if (sorted(g.nodes).some(n => g.nodes[n]!.use === TABLE) && m.part.outputs.some(o => o.name === UI) && !g.wires.some(w => w.from[0] === m.id && w.from[1] === UI)) out.push({ node: m.id, text: 'it is not wired to the table' });
+    far();
     const lost = [...m.says].filter(([o, on]) => !m.choices.includes(o) && on.some(x => here.includes(x)) && !g.wires.some(w => w.from[0] === m.id && w.from[1] === o)).map(([o]) => `"${o}"`);
     if (lost.length) out.push({ node: m.id, text: `nothing waits for ${lost.join(', ')}` });
   }

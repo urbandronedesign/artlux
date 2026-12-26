@@ -30,6 +30,13 @@ export function createLooks(running: Running, pictures: Pictures): LooksSide & {
     if (p?.kind === 'scene') { const l = running.studio.look(p.run, p.node, s.width, true); if (!l.image) return; if (l.n !== x.n) { x.n = l.n; x.count++; } }
     fresh(); pictures.draw(c, layers, false, true);
   };
+  /** The picture under a finger, and how to say a place on it in units. A Preview only hands its picture on: whose it is stands in the value. With others over it, or in another place, nobody knows what is under the finger. */
+  const whose = (of: LookOf) => {
+    const { layers } = flatten(own(own(running.out.values, `${of.run}/${of.node}`), of.pin) ?? null), one = layers.length === 1 ? layers[0]! : null, p = one?.picture;
+    if (p?.kind !== 'scene' || one!.transform) return null;
+    const l = running.studio.look(p.run, p.node), width = p.width ?? l.width, height = p.height ?? l.height;
+    return width > 0 && height > 0 ? { run: p.run, node: p.node, at: ({ x, y }: { x: number; y: number }) => ({ x: ((x - 0.5) * 1000 * width) / height, y: (y - 0.5) * 1000 }) } : null;
+  };
   let second = performance.now();
   const rates = new Map<string, number>();
   const stop = running.subscribe(() => {
@@ -44,12 +51,11 @@ export function createLooks(running: Running, pictures: Pictures): LooksSide & {
   });
   return {
     look(of, canvas, size) { const x: One = { n: -1, count: 0, of, canvas, size, next: 0, c: null }; all.add(x); return { size(s) { x.size = s; x.next = 0; }, close() { all.delete(x); } }; },
-    tap(of, { x, y }) {
-      // A Preview only hands its picture on: whose it is stands in the value. With others over it, or in another place, nobody knows what is under the finger.
-      const { layers } = flatten(own(own(running.out.values, `${of.run}/${of.node}`), of.pin) ?? null), one = layers.length === 1 ? layers[0]! : null, p = one?.picture;
-      if (p?.kind !== 'scene' || one!.transform) return;
-      const l = running.studio.look(p.run, p.node), width = p.width ?? l.width, height = p.height ?? l.height;
-      if (width > 0 && height > 0) running.studio.tap(p.run, p.node, { x: ((x - 0.5) * 1000 * width) / height, y: (y - 0.5) * 1000 });
+    tap(of, at) { const p = whose(of); if (p) running.studio.tap(p.run, p.node, p.at(at)); },
+    hold(of, at, finger) {
+      // It keeps the picture that it came down on, also when another one comes meanwhile.
+      const p = whose(of), h = p && running.studio.hold(p.run, p.node, p.at(at), finger);
+      return h ? { move: to => h.move(p!.at(to)), up: to => h.up(to && p!.at(to)) } : null;
     },
     view: (key, v) => running.studio.view(key, v),
     // How long the graphics page needs is known for all of them together.

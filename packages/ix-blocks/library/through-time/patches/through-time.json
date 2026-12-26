@@ -1,0 +1,269 @@
+{
+  "format": 1,
+  "id": "through-time",
+  "name": "Through time",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [1384, 296],
+        "in": {
+          "Shade": {
+            "value": 0.6
+          }
+        }
+      },
+      "course": {
+        "use": "block:five-values",
+        "at": [992, 1048]
+      },
+      "curve": {
+        "use": "block:years-curve",
+        "at": [1384, 512]
+      },
+      "ends": {
+        "use": "block:first-and-last",
+        "at": [1384, 1384]
+      },
+      "hand": {
+        "use": "block:touch-across",
+        "at": [464, 0]
+      },
+      "in": {
+        "at": [0, 1248],
+        "use": "in"
+      },
+      "nobody": {
+        "use": "block:nobody-turns",
+        "at": [728, 600]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Five values with the same time between them. Where the point is, the number is worked out between two of them.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1888, 784]
+      },
+      "said": {
+        "use": "block:year-and-value",
+        "at": [1384, 1552]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1648, 856],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "title": {
+        "use": "block:title-and-words",
+        "at": [1384, 1840]
+      },
+      "value": {
+        "use": "block:value-one-moves",
+        "at": [728, 160]
+      },
+      "width": {
+        "name": "Width of the curve",
+        "use": "artlux/multiply@1",
+        "at": [232, 784],
+        "in": {
+          "B": {
+            "value": 0.8
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["course", "List"], "to": ["curve", "Values"] },
+      { "from": ["course", "Now"], "to": ["curve", "Now"] },
+      { "from": ["course", "Now"], "to": ["said", "Now"] },
+      { "from": ["curve", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["ends", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["hand", "Held"], "to": ["value", "Held"] },
+      { "from": ["hand", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["hand", "Value"], "to": ["value", "Value"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["curve", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["said", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["title", "Colour"] },
+      { "from": ["in", "Decimals"], "to": ["said", "Decimals"] },
+      { "from": ["in", "First year"], "to": ["ends", "First year"] },
+      { "from": ["in", "First year"], "to": ["said", "First year"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["title", "Ground"] },
+      { "from": ["in", "Highest"], "to": ["curve", "Highest"] },
+      { "from": ["in", "Last year"], "to": ["ends", "Last year"] },
+      { "from": ["in", "Last year"], "to": ["said", "Last year"] },
+      { "from": ["in", "Lowest"], "to": ["curve", "Lowest"] },
+      { "from": ["in", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["in", "Start"], "to": ["value", "Start"] },
+      { "from": ["in", "Title"], "to": ["title", "Title"] },
+      { "from": ["in", "Turn"], "to": ["value", "Turn"] },
+      { "from": ["in", "Unit"], "to": ["said", "Unit"] },
+      { "from": ["in", "Value 1"], "to": ["course", "Value 1"] },
+      { "from": ["in", "Value 2"], "to": ["course", "Value 2"] },
+      { "from": ["in", "Value 3"], "to": ["course", "Value 3"] },
+      { "from": ["in", "Value 4"], "to": ["course", "Value 4"] },
+      { "from": ["in", "Value 5"], "to": ["course", "Value 5"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Wait"] },
+      { "from": ["in", "Words"], "to": ["title", "Words"] },
+      { "from": ["nobody", "finished"], "to": ["out", "finished"] },
+      { "from": ["said", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["said", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["title", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["width", "A"] },
+      { "from": ["title", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["value", "Exact"], "to": ["nobody", "Turn"] },
+      { "from": ["value", "Value"], "to": ["course", "At"] },
+      { "from": ["value", "Value"], "to": ["curve", "At"] },
+      { "from": ["value", "Value"], "to": ["said", "At"] },
+      { "from": ["width", "Result"], "to": ["curve", "Width"] },
+      { "from": ["width", "Result"], "to": ["ends", "Width"] },
+      { "from": ["width", "Result"], "to": ["hand", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Title", "kind": "text", "value": "Through the years", "about": "What the number is." },
+    {
+      "name": "Turn",
+      "kind": "number",
+      "value": 0,
+      "about": "Moves the point: 1 is the whole way. Wire the Turns of a Puck here.",
+      "max": 1000,
+      "min": -1000
+    },
+    { "name": "First year", "kind": "number", "value": 1900, "about": "The year at the left end.", "max": 100000, "min": -100000 },
+    { "name": "Last year", "kind": "number", "value": 2000, "about": "The year at the right end.", "max": 100000, "min": -100000 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Value 1",
+      "kind": "number",
+      "value": 12,
+      "about": "The number in the first year.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    {
+      "name": "Value 2",
+      "kind": "number",
+      "value": 30,
+      "about": "The number after 1 of 4 equal steps.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    {
+      "name": "Value 3",
+      "kind": "number",
+      "value": 24,
+      "about": "The number after 2 of 4 equal steps.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    {
+      "name": "Value 4",
+      "kind": "number",
+      "value": 55,
+      "about": "The number after 3 of 4 equal steps.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    {
+      "name": "Value 5",
+      "kind": "number",
+      "value": 88,
+      "about": "The number in the last year.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    {
+      "name": "Lowest",
+      "kind": "number",
+      "value": 0,
+      "about": "The number at the foot of the curve.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    {
+      "name": "Highest",
+      "kind": "number",
+      "value": 100,
+      "about": "The number at its top.",
+      "max": 1000000000,
+      "min": -1000000000,
+      "more": true
+    },
+    { "name": "Unit", "kind": "text", "value": " %", "about": "Written behind the number.", "more": true },
+    { "name": "Decimals", "kind": "number", "value": 0, "about": "So many digits stand after the point.", "max": 6, "min": 0, "more": true },
+    {
+      "name": "Words",
+      "kind": "text",
+      "value": "An example. Write your own numbers",
+      "about": "One line about it, or where the numbers come from.",
+      "more": true
+    },
+    { "name": "Picture", "kind": "picture", "about": "What lies behind. Without one there are clouds.", "more": true },
+    {
+      "name": "Start",
+      "kind": "number",
+      "value": 0.5,
+      "about": "Where the point begins: 0 is the first year, 1 the last one.",
+      "max": 1,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

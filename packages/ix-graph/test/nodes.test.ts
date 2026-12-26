@@ -69,6 +69,10 @@ test('Button: an empty Text that comes over a wire hides it; without a wire it h
   assert.deepEqual([shown(wire, 'Film'), shown(wire, ''), shown('', ''), shown('in.Gone > b.Text', '')], [['Film', true], ['', false], ['', true], ['', true]]);
   assert.deepEqual(shown(wire, 'Film', { Show: { value: false } }), ['Film', false], 'Show off still counts');
 });
+test('Dial: an empty Text that comes over a wire leaves only the number; without a wire it has the name of the node', () => {
+  const shown = (w: string, Text: string, more = {}) => { const v = play(project({ u: n('puck:m', { in: { Text: { value: Text } } }) }, '', { pucks: { m: part('m', [pin('Text', 'text')], [], { d: n('dial', { in: more }) }, w) } }), visit([run(1, 'puck:m', 'u', { puck: 1 })], { pucks: { 1: { here: true, run: 1, channels: {} } } }), [1, 2]).last.values['1/d']!; return [v.Show, v['Show Text']]; };
+  assert.deepEqual([shown('in.Text > d.Text', 'Year'), shown('in.Text > d.Text', ''), shown('', ''), shown('in.Text > d.Text', 'Year', { 'Show Text': { value: false } })], [[true, true], [true, false], [true, true], [true, false]]);
+});
 test('PuckPage finds its page: the exact name, else without the number at its end, else the page Otherwise', () => {
   const on = (page: string) => n('button', { set: { 'On Page': page } }), nodes = { a: on('Film'), b: on('Quiz'), c: on('Film 3'), every: on(''), own: n('automata', { machine: { first: 'x', states: { x: { name: 'Film 4', at: [0, 0] } }, arrows: [] } }) };
   const shown = (Page: string, Otherwise = '') => (play(project({ puck: n('puck:m') }, '', { pucks: { m: part('m', [], [], { ...nodes, pg: n('puck-page', { in: { Page: { value: Page } }, set: { Otherwise } }) }) } }), visit([run(1, 'puck:m', 'puck', { puck: 1 })], { pucks: { 1: { here: true, run: 1, channels: {} } } }), [1]).last.values['1/pg']!['Puck UI'] as { page: string }).page;
@@ -344,8 +348,8 @@ test('Touches: how many, where, and a tap', () => {
   const ups: Record<number, number> = { 300: 1, 400: 9, 700: 2, 1301: 3, 1900: 4 }, r = play(one('touches'), visit(), Object.keys(at).map(Number), { touches: t => at[t]!, said: t => ({ ups: ups[t] ? [ups[t]] : [] }) });
   assert.deepEqual(r.of('0/a', 'Count'), [1, 2, 2, 1, 0, 1, 1, 0, 1, 0, 1, 0]); assert.deepEqual(r.of('0/a', 'Points')[2], [{ x: 1, y: 0 }, { x: 54, y: 0 }], 'the oldest first');
   assert.deepEqual(r.of('0/a', 'At').map(p => (p as { x: number }).x), [1, 1, 1, 1, 1, 70, 85, 85, 5, 5, 6, 6]);
-  assert.deepEqual(r.frames.flatMap(x => x.inputs), [{ t: 300, kind: 'fired', run: 0, node: 'a', pin: 'Tapped', data: { x: 54, y: 0 } }, { t: 1900, kind: 'fired', run: 0, node: 'a', pin: 'Tapped', data: { x: 6, y: 0 } }], 'not the one that was there before, not one that slid, not a long one');
-  const taps = (list: [ReturnType<typeof f>[], number[]?, boolean?][]) => play(one('touches'), visit(), list.map((_, i) => 100 * i + 100), { touches: t => list[t / 100 - 1]![0], said: t => ({ ups: list[t / 100 - 1]![1] ?? [], resumed: !!list[t / 100 - 1]![2] }) }).fired.length;
+  assert.deepEqual(r.frames.flatMap(x => x.inputs).filter(x => 'pin' in x && x.pin === 'Tapped'), [{ t: 300, kind: 'fired', run: 0, node: 'a', pin: 'Tapped', data: { x: 54, y: 0 } }, { t: 1900, kind: 'fired', run: 0, node: 'a', pin: 'Tapped', data: { x: 6, y: 0 } }], 'not the one that was there before, not one that slid, not a long one');
+  const taps = (list: [ReturnType<typeof f>[], number[]?, boolean?][]) => play(one('touches'), visit(), list.map((_, i) => 100 * i + 100), { touches: t => list[t / 100 - 1]![0], said: t => ({ ups: list[t / 100 - 1]![1] ?? [], resumed: !!list[t / 100 - 1]![2] }) }).fired.filter(f => f.pin === 'Tapped').length;
   assert.deepEqual([taps([[[]], [[f(1, 50)]], [[], [1]]]), taps([[[]], [[f(1, 50)]], [[]]]), taps([[[]], [[f(1, 50)], [1]], [[]]]), taps([[[]], [[f(1, 50)]], [[], [2]]])], [1, 0, 1, 0], 'only who was lifted: not one that was taken back; also when it came and went in one image');
   assert.equal(taps([[[]], [[f(1, 50)], [1]], [[f(1, 90)]], [[], [1]]]), 2, 'the next one may have the same number');
   assert.deepEqual([59.9, 60, 60.1, 63].map(x => taps([[[]], [[f(1, 50)]], [[f(1, x)]], [[], [1]]])), [1, 1, 0, 0], '10 mm');
@@ -370,7 +374,7 @@ test('restart in the middle: the same values, no event twice, none for what was 
   const p = project({ i: n('idle', { set: { Seconds: 0.7 } }), k: n('puck'), t: n('touches'), h: n('threshold', { in: { Value: { channel: 'c' }, Limit: { value: 0.5 } } }), m: n('animator', { set: { Seconds: 0.9 } }), s: n('transition', { set: { Kind: 'Number' }, in: { Input: { channel: 'c' } } }) }, '', { channels: { c: chan() } });
   const o = { pucks: (t: number) => t > 300 && t < 1500 ? [pose(1, t / 10)] : [], touches: (t: number) => t > 600 && t < 800 ? [{ id: 1, x: 1, y: 1 }] : [], said: (t: number) => ({ ups: t >= 800 && t < 816 ? [1] : [] }) }, v = (t: number) => c(t < 400 ? 0 : 1);
   const a = play(p, v, rate(60, 4000), o), b = play(p, v, rate(60, 4000), { ...o, save: true }); assert.deepEqual(a.frames, b.frames);
-  assert.deepEqual(a.fired.map(f => f.pin).sort(), ['Finished', 'Goes Above', 'Goes Idle', 'Lifted', 'Placed', 'Tapped']);
+  assert.deepEqual(a.fired.map(f => f.pin).sort(), ['Down', 'Finished', 'Goes Above', 'Goes Idle', 'Lifted', 'Placed', 'Tapped', 'Up']);
 });
 
 test('frame rate: 30, 60, 144 images per second and random cuts give the same values and the same events', () => {

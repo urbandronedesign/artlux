@@ -41,6 +41,7 @@ Each input and each output has a kind. The kind says what travels on the wire.
 | transform | Where a thing is, how it is turned, and how large it is |
 | event | A moment: something happens now. Some also say where or what |
 | entity | A thing or a light in a 3D scene |
+| points | Places on a surface, each with its direction |
 | material | What the surface of a 3D thing looks like |
 | camera | From where one looks at a 3D scene |
 | effects | What is done to the finished 3D picture |
@@ -68,6 +69,8 @@ Where the table of an input names a second kind, that kind goes there too. All o
 | picture | entity | A Quad between them puts a picture into a 3D scene |
 | picture | layer | DrawPicture between them puts a picture on a 2D sheet |
 | entity, layer | picture | A Renderer between them makes a picture of it |
+| entity | points | A Scatter between them lays points on the thing |
+| points | entity | CopyToPoints between them puts a thing on each point |
 
 A list may make 10,000 copies at most. What comes after is not drawn, and the node says so.
 
@@ -81,7 +84,7 @@ A list may make 10,000 copies at most. What comes after is not drawn, and the no
 | **thin dashes** | **an event**: nothing travels all the time, only a moment now and then |
 | thick | a picture |
 | double | a list |
-| dots | a material or a paint |
+| dots | a material, a paint, or points on a surface |
 | long dashes | a camera or effects |
 | red, short dashes | the output where it begins is not there any more |
 
@@ -99,9 +102,52 @@ A **list** is many values on one wire. It makes many things without many nodes.
 - **Where the table says only "number"**, the input takes one value. *GetSlice* picks one of a list.
 - *LinearSpread*, *RandomSpread*, *GridSpread* and *CircularSpread* make lists. *Cons* makes one list of several wires.
 
+## Things on a surface
+
+Trees on a hill, lamps on a model, needles on a ball: two nodes of the shelf 3D do it. Who knows Houdini knows them.
+
+1. Wire the hill into *Entities* of **Scatter**. It can be a shape, a *Text*, a *ModelFile* or a *Group*. Scatter lays
+   points on it.
+2. Wire *Points* of Scatter into *Points* of **CopyToPoints**, and the tree into its *Entities*. A tree stands on each
+   point.
+3. Wire CopyToPoints into *Scene* of the Renderer. **Wire the hill there too**, or you see the trees and no hill.
+
+- **They stand off the surface.** On a hill trees grow up: switch *Upright* on. *Slope* of Scatter keeps them away from
+  the steep sides.
+- **Not into each other:** *Distance* of Scatter. When no more fit, there are fewer than *Count*. *Found* says how many.
+- **Only in some places:** wire a picture into *Density*. Points come where it is bright.
+- **All different:** *Random Size* and *Random Turn* of CopyToPoints. Wire several things to *Entities*, and each point
+  gets one of them.
+- **The same again tomorrow.** The same *Seed* gives the same points. When *Count* grows, new ones come and the old ones
+  stay. When the hill moves or a model dances, the points go with it.
+- **Let them move:** put **MovePoints** between Scatter and CopyToPoints, and wire a *Stopwatch* to its *Time*. *Wind*
+  leans grass from its foot, *Wave* goes through all of them, *Noise* makes a swarm, *Swirl* turns each around its place.
+  Without a wire on *Time* they stand still. Two after each other add up, four at most.
+- **Fingers and pucks push them away:** choose *Lean Away* in *Move* for grass, it leans from its foot. Choose *Push
+  Away* for a swarm, each copy goes to the side. Wire the places into *Places*. *Reach* is how far one pushes, *Return*
+  is how long they take to come back. *Strength* below 0 pulls them to the finger. These two need no *Time*.
+  - **On the table** all is in mm. Wire *Points* of *Touches* into *Places*. A puck gets a MovePoints of its own: wire
+    its *At* into *Places* and its *Here* into *Strength*. Without *Here* a lifted puck goes on pushing at its last place.
+    *Angle* of the puck into *Reach* makes the ring grow when one turns it.
+  - **In the picture of a Renderer** put a **TouchPlaces** after the ground: wire only the ground into its *Entities*,
+    its *Entity* into *Scene*, and its *Places* into MovePoints. It finds the place on the ground that one sees under
+    the finger, for every camera, and looks through the grass.
+  - 16 places for each MovePoints, 32 for all that stand after each other. The node says so when there are more.
+- **Very many:** a Scatter gives up to 100,000 points. From 1,000 copies on the graphics card places them, and that costs
+  the PC almost nothing. Lists stay at 10,000. The node says so when the processor has to place more than that.
+- **Copies you can see through** are drawn from back to front as they were laid. When they move far, one can look wrong in
+  front of another.
+- **Touch one of them:** put a *Touchable* after CopyToPoints. *Which* is the number of the point.
+- **Without Scatter:** *GridSpread*, *CircularSpread* or a list of Transforms also go into *Points*.
+- **Without CopyToPoints:** *Points* also go into *Transform* of a Box or any other 3D thing. Then its middle is on the
+  point, and it does not stand on its foot.
+
+A model gives its points when it is loaded. Until then there are none, and *Found* is 0. A model that is not made well
+can have walls inside: points lie there too, and you do not see them.
+
 <!-- generated:interactive-nodes — DO NOT EDIT BY HAND. Regenerate with: npm run docs:gen -->
 
-**The shelves:** [Blocks](#blocks) · [Logic](#logic) · [Time](#time) · [Values](#values) · [Pictures](#pictures) · [3D](#3d) · [2D](#2d) · [Shaders](#shaders) · [Lists](#lists) · [Controls](#controls) · [Interface](#interface) · [Outputs](#outputs) · [Channels](#channels) · [Help](#help)
+**The shelves:** [Blocks](#blocks) · [Logic](#logic) · [Time](#time) · [Values](#values) · [Pictures](#pictures) · [Sound](#sound) · [3D](#3d) · [2D](#2d) · [Shaders](#shaders) · [Lists](#lists) · [Controls](#controls) · [Interface](#interface) · [Outputs](#outputs) · [Channels](#channels) · [Help](#help)
 
 ## Blocks
 
@@ -121,7 +167,9 @@ An empty block. Double-click it, and put nodes in its patch.
 
 What happens, and when.
 
-- **undefined:** Automata, Threshold, Switch, FrameDelay
+- Automata
+- **Decide:** Switch, Route, Threshold, =, AND, OR, NOT, Changed
+- **Keep and count:** S+H, Counter, MonoFlop, FrameDelay
 - **Several projects:** Show
 
 ### Automata
@@ -129,6 +177,59 @@ What happens, and when.
 All the logic: states and arrows. One state is active.
 
 **Try this (F1):** Tap the table with one finger. The strip gets warm. After 3 seconds it is cold again.
+
+| More help patches | Try this |
+| --- | --- |
+| **Score: five taps, and it is won** | Tap the table with one finger, five times. It counts, and then it is warm for 4 seconds. |
+| **A story by chance: sun or moon** | Tap the table with one finger, a few times. It gets the colour of the sun or of the moon, and nobody knows which one comes. |
+
+### Switch
+
+Chooses one of several inputs and gives it on: which film, which picture, which colour. Which says the number of it, and 0 is the first. Kind says what they are.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Which** | number | 0 | The number of the input: 0 is the first. After the last one it begins again. |
+| **Input 1** | picture | nothing | It is given on when Which is 0. |
+| **Input 2** | picture | nothing | It is given on when Which is 1. |
+| **Input 3** | picture | nothing | It is given on when Which is 2. |
+| **Input 4** | picture | nothing | It is given on when Which is 3. |
+| **Input 5** (More) | picture | nothing | It is given on when Which is 4. |
+| **Input 6** (More) | picture | nothing | It is given on when Which is 5. |
+| **Input 7** (More) | picture | nothing | It is given on when Which is 6. |
+| **Input 8** (More) | picture | nothing | It is given on when Which is 7. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Picture | Picture, Film, Number, Text, Switch, Colour, Point, List, Transform, Layer, Entity | What it chooses from. Film is the file, for a Timeline. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | picture | What arrives on the chosen input. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Every 4 seconds another film comes, never the same twice in a row. Remove the wire on Which: now it is always the first one.
+
+Also found by: select, choose, multiplexer, one of several, pick picture, alternative, choice, input selector.
+
+### Route
+
+Sends one picture to one of two places. The other one gets nothing. To choose one of several inputs, take Switch.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **In** | picture | nothing |  | The picture to send on. |
+| **Which** | number | 0 | 0 to 1 | Below 0.5 it goes to Left, from 0.5 on to Right. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Left** | picture | The picture, or nothing. |
+| **Right** | picture | The picture, or nothing. |
+
+**Try this (F1):** The picture changes its screen every two seconds. Remove the wire on Which, and write 1 there: it stays on Right.
+
+Also found by: router, switch, send to one of two, which screen, choose a screen, screen, left or right, demultiplexer.
 
 ### Threshold [Logic]
 
@@ -148,41 +249,192 @@ Tells when a value goes above a limit. A value that trembles near the limit does
 
 **Try this (F1):** Look at both strips. Then set Limit to 0.8: the strip Above is on for a shorter time.
 
-Also found by: limit, greater, above, below, compare, crossing.
+Also found by: limit, greater, above, below, compare, crossing, >, \<, greater than, less than, larger, smaller, higher than, compare number.
 
-### Switch
+### =
 
-Sends a picture to one of two places. The other one gets nothing.
+Are two values the same? It compares two numbers or two texts. For "not the same", put a NOT behind it. For greater or less, take Threshold.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **In** | picture | nothing |  | The picture to send on. |
-| **Which** | number | 0 | 0 to 1 | Below 0.5 it goes to Left, from 0.5 on to Right. |
+| **A** | number or text, or a list | 0 |  | The first value. |
+| **B** | number or text, or a list | 0 |  | The second value. In a text, large and small letters count. |
+| **Margin** (More) | number | 0 | 0 or more | How far apart two numbers may be and still count as the same. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Number | Number, Text | What you write into A and B. A wire may bring both. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
-| **Left** | picture | The picture, or nothing. |
-| **Right** | picture | The picture, or nothing. |
+| **Result** | switch, or a list | On while they are the same. |
 
-**Try this (F1):** The picture changes its screen every two seconds. Remove the wire on Which, and write 1 there: it stays on Right.
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
-Also found by: route, choose, screen.
+**Try this (F1):** Turn the puck to the right, by a quarter of a turn. There the strip gets warm.
 
-### FrameDelay
+Also found by: =, equals, equal, same, is, ==, same as, identical, isequal, compare text.
 
-Gives the number of the image before. A wire that goes back in a circle needs this node.
+### AND
+
+On when everything that arrives is on. Wire as many as you like into Input: both pucks are there, and it is evening.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
-| **Input** | number | 0 | The number to keep for one image. |
+| **Input** | switch, or a list; several wires | off | Several wires, or a list. A number counts as on from 0.5. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
-| **Output** | number | The number from the image before. |
+| **Output** | switch | On when all are on. With nothing wired it is off. |
+
+**Try this (F1):** Tap the table with one finger, three times. The strip gets warm, because the puck is there too.
+
+Also found by: both, all of them, every, together, gate, &&, logic, boolean.
+
+### OR
+
+On when at least one thing that arrives is on. Wire as many as you like into Input.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Input** | switch, or a list; several wires | off | Several wires, or a list. A number counts as on from 0.5. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | switch | On when one or more are on. With nothing wired it is off. |
+
+**Try this (F1):** Compare the three strips. Then set Speed of Slow wave to 1: Any is dark for a shorter time.
+
+Also found by: any, one of them, at least one, either, \|\|, logic, boolean.
+
+### NOT
+
+Turns on into off, and off into on.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Input** | switch, or a list | off | On or off. A number counts as on from 0.5. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | switch, or a list | The opposite. |
+
+**Try this (F1):** Watch the two strips: always one of them is on. Then set Limit to 0.8: Day gets shorter, Night gets longer.
+
+Also found by: invert switch, opposite, other way round, negate switch, flip, !, logic, boolean, unless.
+
+### Changed
+
+Fires when a value is another one than before: another text, another colour, another item of a menu. The first value is no change.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Input** | list, number, text, switch, colour or point | nothing |  | The value to watch, of any kind. A whole list counts as one value. |
+| **Margin** (More) | number | 0 | 0 or more | How much a number must change before it counts. It looks back to the last time that it fired. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Changed** | event | Fires when the value has changed. |
+
+**Try this (F1):** Each time the strip Steps changes, the strip Flash gets warm for a moment. Set Step to 0.5: it flashes less often.
+
+Also found by: change, detect change, onchange, difference, when it changes, new value, togedge, edge.
+
+### S+H
+
+Keeps the value of one moment. When Sample fires, it takes what arrives on Input, and holds it until the next time.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Input** | number | 0 | The value to keep. |
+| **Sample** | event |  | Takes the value of now. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Number | Number, Text, Switch, Colour, Point, List | What kind of value it is. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | number | The value that was kept. Before the first event it is the value of the beginning. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Tap the table with one finger. The strip Kept takes the light that Moving has now, and holds it.
+
+Also found by: sample and hold, sample, hold, keep, keep value, freeze, remember value, store, latch.
+
+### Counter
+
+Counts events: each tap adds one. With Max 1 and Mode Wrap it goes on and off in turn. It forgets when its block ends. A score that must stay belongs in a channel.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Up** | event |  |  | Counts one step up. |
+| **Down** | event |  |  | Counts one step down. |
+| **Reset** | event |  |  | Goes back to Min. |
+| **Min** | number | 0 |  | The lowest number, and the one where it begins. |
+| **Max** | number | 10 |  | The highest number. |
+| **Step** (More) | number | 1 | 0 or more | How much is added each time. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Mode** | choice | Clamp | Clamp, Wrap, Mirror, Endless | After Max: Clamp stays there, Wrap begins again at Min, Mirror goes back, Endless goes on. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number | The number now. |
+| **At Max** | switch | On while the number is the highest one. |
+| **Changed** | event | Fires when the number has changed. |
+
+**Try this (F1):** Tap the table with one finger, a few times. Each tap makes the strip warmer. Then set Mode to Wrap and go on.
+
+Also found by: count, count up, count down, plus one, score, points, number of, how often, next, togglelogic, flipflop, trigger, incrementor, clicks, count clicks.
+
+### MonoFlop
+
+On for some seconds after an event, then off again. Its Ended is also the event that comes later: a delay.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Start** | event |  |  | Switches it on. |
+| **Seconds** | number | 1 s | 0 s or more | How long it stays on. |
+| **Reset** (More) | event |  |  | Switches it off at once. Ended does not fire then. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Again** (More) | choice | Begin again | Begin again, Ignore | What a Start does while it is on. Begin again: the whole time from now. Ignore: nothing. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **On** | switch | On until the time is over. |
+| **Time Left** | number, in seconds | How long it still stays on. |
+| **Ended** | event | Fires when the time is over. |
+
+**Try this (F1):** Tap the table with one finger. The strip is on for 2 seconds. Then set Seconds to 0.5.
+
+Also found by: delay, wait, pulse, hold for a time, on for a time, timer, later, after seconds, triggerdelay, flash, off after, countdown.
+
+### FrameDelay
+
+Gives the value of the image before. A wire that goes back in a circle needs this node.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Input** | number | 0 | The value to keep for one image. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** (More) | choice | Number | Number, Text, Switch, Colour, Point, List | What kind of value it is. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | number | The value from the image before. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** The number grows and grows. Change B of the + to 0.02: it grows faster.
 
-Also found by: loop, feedback, previous.
+Also found by: loop, feedback, previous, frame before, last value.
 
 ### Show
 
@@ -213,7 +465,7 @@ What moves by itself.
 
 ### Timeline
 
-Plays films, images and live pictures, one after the other or over each other. Double-click the node to open it. Its tracks can also give numbers, colours and events. At the end, the last picture stays.
+Plays films, images and live pictures, one after the other or over each other. Films play with their sound. Double-click the node to open it. Its tracks can also give numbers, colours and events. At the end, the last picture stays.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -221,23 +473,30 @@ Plays films, images and live pictures, one after the other or over each other. D
 | **Film 1** | content | nothing |  | The first film, from a VideoFile. |
 | **Film 2** | content | nothing |  | The second film. It comes after the first. |
 | **Ends After** (More) | number | 0 s | 0 s or more | Its length, from a wire. 0: the setting Length counts. |
+| **Volume** (More) | number | 1 | 0 to 1 | How loud its films are: 0 is silent, 1 is as loud as the files. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Length** | number | 10 s | 0.001 s or more | How long it is, when Ends After is 0. |
 | **Loop** | switch | off |  | On: it begins again at the end. |
+| **Sound** | switch | on |  | On: one hears its films. Off: they are silent. |
 
-| Output | Gives | Meaning |
-| --- | --- | --- |
-| **Picture** | picture | The picture now, for a screen, a strip or a shader. |
-| **Position** | number, in seconds | How far it has played. |
-| **Finished** | event | Fires at the end. With Loop it never fires. |
+| Output | Gives | Limits | Meaning |
+| --- | --- | --- | --- |
+| **Picture** | picture |  | The picture now, for a screen, a strip or a shader. |
+| **Position** | number, in seconds |  | How far it has played. |
+| **Finished** | event |  | Fires at the end. With Loop it never fires. |
+| **Level** (More) | number | 0 to 1 | How loud its films are at this moment, 0 to 1. Wire it to a light or to the size of a thing. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Double-click the Timeline: its tracks open below. Pull the image along its track: it comes at another time.
 
-Also found by: sequence, film, duration, loop, repeat, tracks, clips, keyframes, edit.
+| More help patches | Try this |
+| --- | --- |
+| **Slideshow: pictures one after the other** | Watch three pictures come and go. Then double-click the Timeline, and pull the arrow along its track. |
+
+Also found by: sequence, film, duration, loop, repeat, tracks, clips, keyframes, edit, sound, soundtrack, audio, volume, mute, music, pause, restart, video player, play films, sequencer, cue.
 
 ### Animator
 
@@ -259,7 +518,7 @@ Goes once from 0 to 1 when Play arrives. Use it to move or to fade something. It
 
 **Try this (F1):** Tap the table with one finger. The strip gets warm and cold again. Tap in the middle of it: it begins again.
 
-Also found by: animate, movement, ramp, fade in, repeat.
+Also found by: animate, movement, ramp, fade in, repeat, ease, easing, tween, delay, restart.
 
 ### LFO
 
@@ -270,6 +529,10 @@ A soft wave between 0 and 1, for all that swings or breathes. Its second output,
 | **Speed** | number | 1 per second | 0 per second or more | How many waves in one second. 0 stands still. |
 | **Shift** (More) | number, or a list | 0 turns |  | Begins later in the wave: 0.5 is half a wave. A list gives a wave for each copy. |
 
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Shape** (More) | choice | Sine | Sine, Triangle, Square, Sawtooth | The form of Wave. Sine is soft, Triangle even, Square jumps between 0 and 1, Sawtooth goes up and falls back. |
+
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Wave** | number, or a list | Goes softly up and down between 0 and 1. |
@@ -277,7 +540,7 @@ A soft wave between 0 and 1, for all that swings or breathes. Its second output,
 
 **Try this (F1):** Compare the two strips. Then change Speed: 1 is once each second, 0.1 is once in ten seconds.
 
-Also found by: sine, wave, slow movement, phase, speed, travel, go round.
+Also found by: sine, wave, slow movement, phase, speed, travel, go round, oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave.
 
 ### Damper
 
@@ -294,11 +557,37 @@ Makes a sudden change soft: the output follows the input slowly. For a number th
 
 **Try this (F1):** Compare the two strips. Then set Time to 3: the strip Soft is slower.
 
-Also found by: smooth, slow down, filter.
+Also found by: smooth, slow down, filter, ease, smooth value, soft, inertia, lag, lowpass, slow.
+
+### Wanderer
+
+A value that goes about softly by chance and never repeats: a light that breathes, a firefly. It never leaves Width. For many, set Count.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Speed** | number | 0.3 per second | 0 per second or more | How fast it moves. 0 holds it. |
+| **Centre** | number | 0 |  | The middle of where it goes. |
+| **Width** | number | 100 |  | How far it goes in all, from the lowest place to the highest. |
+| **Count** (More) | number | 1 | 0 or more | How many. Above 1 they come as a list, and each goes its own way. |
+| **Reset** (More) | event |  |  | Another way from now on. |
+| **Seed** (More) | number | 0 |  | With Fixed on: another number gives another way. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Fixed** | switch | off | Off: another way at each start. On: always the same one, from Seed. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number, or a list | The value now, or a list when Count is above 1. |
+| **Points** | list | The same for places: X and Y each go their own way. Wire it to At of a shape. |
+
+**Try this (F1):** Watch the dots go about. Then set Speed to 2: they get nervous. Set Count to 60: now there are many.
+
+Also found by: wander, random walk, randomwalk, noise, simplexnoise, perlin, drift, float, fireflies, flicker, candle, breathe, soft chance, moves about.
 
 ### Transition
 
-Makes the change from one text, picture or value to another soft. It gives the old one, the new one, and how far the change is. For a number that moves all the time, use Damper.
+Makes the change from one text, colour or value to another soft. It gives the old one, the new one, and how far the change is. For a number that moves all the time, use Damper. For two pictures, use Blend or Dissolve.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -319,7 +608,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Watch the three strips when the colour changes. Then set Seconds to 0.5.
 
-Also found by: soft change, changed, crossfade, old and new, text change.
+Also found by: soft change, changed, crossfade, old and new, text change, interpolate, tween, crossfade text.
 
 ### Stopwatch
 
@@ -336,7 +625,7 @@ Counts the seconds since its block began. It moves everything that has a Time: N
 
 **Try this (F1):** Watch the seconds. Then set Speed to 5: the water runs, but it does not jump.
 
-Also found by: time, seconds, clock, timer, elapsed, count up, runs.
+Also found by: time, seconds, clock, timer, elapsed, count up, runs, pause, restart, reset, count time.
 
 ### LocalTime
 
@@ -352,7 +641,7 @@ The clock of this PC. Its numbers go on softly, so the hands of a clock can foll
 
 **Try this (F1):** Look at the time in the middle. The ring shows the seconds, and is full once in a minute.
 
-Also found by: clock, hour, now, today, date, watch, day.
+Also found by: clock, hour, now, today, date, watch, day, day of week, weekday, time of day, wall clock, calendar.
 
 ### HourToValue
 
@@ -373,6 +662,9 @@ Also found by: day, light, sun.
 ## Values
 
 Numbers into other numbers.
+
+- Map (Range), Lerp, Round, Random, \*, +, -, /, Modulo, Power, Absolute, Sine, Cosine
+- **Words:** FormatNumber, FormatText
 
 ### Map (Range)
 
@@ -396,7 +688,77 @@ Changes one range of numbers into another. A puck that turns from 0 to 360 becom
 
 **Try this (F1):** Turn the puck, and read the two numbers of the Map. Then set In Max to 90: a quarter of a turn is enough.
 
-Also found by: map range, range, remap, scale, convert.
+Also found by: map range, range, remap, scale, convert, maprange, mapclamp, clamp, normalize, limit, map, percent, min, max.
+
+### Lerp
+
+Mixes two values: at Amount 0 you get A, at 1 you get B, and between them a mix. For numbers, colours and places.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **A** | number, or a list | 0 | The value at Amount 0. |
+| **B** | number, or a list | 1 | The value at Amount 1. |
+| **Amount** | number, or a list | 0.5 | How much of B is in it, from 0 to 1. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Number | Number, Colour, Point | What is mixed. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Result** | number, or a list | The mix. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Watch the strip Mix go from A to B and back. Then click Lerp and choose another colour for B.
+
+Also found by: mix, blend, interpolate, between, in between, crossfade values, fade, dim, linear interpolation, mix colours, colour mix.
+
+### Round
+
+Goes to the nearest step. With Step 1 it makes whole numbers, with Step 30 a puck that turns snaps to 12 places.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Input** | number, or a list | 0 |  | The number to round. |
+| **Step** | number, or a list | 1 | 0 or more | How far it is from one step to the next. 0 changes nothing. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Mode** | choice | Nearest | Nearest, Down, Up | To which step it goes. Down makes -1 of -0.5. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | number, or a list | The rounded number. |
+
+**Try this (F1):** Compare the two hands of the clock. Then set Step to 90: the short hand has only four places.
+
+Also found by: snap, floor, ceil, ceiling, quantize, whole number, integer, nearest number, steps, grid, notches, int.
+
+### Random
+
+A new number by chance each time Roll fires. Between two rolls it stays. Each time the piece starts, the numbers are others.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Roll** | event |  |  | Takes a new number. Until the first time there is one already. |
+| **From** | number | 0 |  | The lowest number that can come. |
+| **To** | number | 1 |  | The highest number that can come. |
+| **Count** (More) | number | 1 | 0 or more | How many numbers. Above 1 they come as a list. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Whole** | switch | off | On: only whole numbers, and From and To can both come. 1 to 6 is a dice. |
+| **Allow Duplicates** (More) | switch | on | Off: with Whole, the same number never comes twice in a row. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number, or a list | The number, or a list when Count is above 1. |
+| **Rolled** | event | Fires when there is a new number. |
+
+**Try this (F1):** Tap the table with one finger, again and again. Each tap gives another colour, and nobody knows which one.
+
+Also found by: chance, dice, roll, roll dice, surprise, lottery, any number, unpredictable, randomnumber, triggerrandomnumber.
 
 ### \*
 
@@ -413,7 +775,7 @@ A times B.
 
 **Try this (F1):** Look at the strip Result: it blinks fast, and only when Slow is bright. Set Speed of SlowWave to 0.5.
 
-Also found by: multiply, scale.
+Also found by: multiply, scale, times, product, x, negate, amount.
 
 ### +
 
@@ -430,7 +792,7 @@ A plus B.
 
 **Try this (F1):** Compare the two strips: After never goes out. Then set B to 0.6.
 
-Also found by: add, plus, sum.
+Also found by: add, plus, sum, offset.
 
 ### -
 
@@ -447,7 +809,7 @@ A minus B.
 
 **Try this (F1):** Compare the two strips: when one is bright, the other one is dark. Then set A to 0.5.
 
-Also found by: subtract, minus, difference.
+Also found by: subtract, minus, difference, negate, minus one.
 
 ### /
 
@@ -481,7 +843,7 @@ What is left of A after whole steps of B. It counts up to B, then begins again a
 
 **Try this (F1):** Watch the ring: every third dot is large. Then set B of Modulo to 6: now it is every sixth one.
 
-Also found by: mod, rest, remainder, wrap, repeat, %.
+Also found by: mod, rest, remainder, wrap, repeat, %, fract, frac, fractional, every second, loop round.
 
 ### Power
 
@@ -498,7 +860,7 @@ A to the power of B. With numbers from 0 to 1 it makes a straight movement into 
 
 **Try this (F1):** Watch the bars bend up and down. Then remove the wire on B, and write 1 there: a straight stair.
 
-Also found by: pow, exponent, square, root, curve, gamma.
+Also found by: pow, exponent, square, root, curve, gamma, sqrt, square root, ^.
 
 ### Absolute
 
@@ -566,7 +928,27 @@ Writes a number as a text. A list gives a text for each number.
 
 **Try this (F1):** Watch the number go up. Then set Decimals to 1, and write another word in After.
 
-Also found by: text, number to text, digits, decimals, score, counter, string, write.
+Also found by: text, number to text, digits, decimals, score, counter, string, write, tostring, number text, points shown.
+
+### FormatText
+
+Puts words and numbers into one text, such as "3 of 7 found". Write {A} and {B} in Text where the values shall stand.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Text** | text, or a list | {A} {B} | The sentence. {A} becomes what arrives on A, and so on. |
+| **A** | text or number, or a list | empty | What stands in the place of {A}. A number is written with 3 digits after the point at most. |
+| **B** | text or number, or a list | empty | What stands in the place of {B}. A number is written with 3 digits after the point at most. |
+| **C** (More) | text or number, or a list | empty | What stands in the place of {C}. A number is written with 3 digits after the point at most. |
+| **D** (More) | text or number, or a list | empty | What stands in the place of {D}. A number is written with 3 digits after the point at most. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Result** | text, or a list | The finished text. |
+
+**Try this (F1):** Tap the table with one finger. The number in the sentence goes up. Then click FormatText and write other words.
+
+Also found by: concat, join text, text join, string, stringbuilder, template, sentence, put together, words and numbers, replace, compose text, stringconcat.
 
 ## Pictures
 
@@ -584,9 +966,9 @@ A film of the project. Wire it to a Timeline: that plays it.
 | --- | --- | --- |
 | **Film** | content | The film, for a Timeline. |
 
-**Try this (F1):** Click VideoFile. Choose embers.mp4 in the list of File. The wall shows the other film.
+**Try this (F1):** Tap the table with one finger: now one hears the film, a bell at each second. Tap again: it is silent.
 
-Also found by: film, movie, content.
+Also found by: film, movie, content, videoplayer, player, play film, mp4, file.
 
 ### FilmInfo
 
@@ -602,7 +984,7 @@ How long a film is. Wire it to Ends After of a Timeline, and the Timeline ends w
 
 **Try this (F1):** Look at Length: this film has 8 seconds. Then take away the wire to Ends After: now the film is cut after 3 seconds.
 
-Also found by: film, length, duration, seconds, how long, video info.
+Also found by: film, length, duration, seconds, how long, video info, film length.
 
 ### ImageFile
 
@@ -618,7 +1000,32 @@ An image of the project. Wire it to a screen, a strip, a Timeline or a shader.
 
 **Try this (F1):** Click ImageFile. Choose arrow.png in the list of File. The other picture breathes in the same way.
 
-Also found by: picture, photo, still, jpg, png.
+Also found by: picture, photo, still, jpg, png, filetexture, show image, texture, image, file.
+
+### VideoIn
+
+The picture of a camera on this PC. Nothing is recorded or sent. The camera is open only while this node runs, and several nodes share one.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Enabled** (More) | switch | on | Off: no picture, and the camera is closed. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Camera** | text | empty |  | The name of the camera. Empty: the first one of this PC. |
+| **Width** | number | 1280 px | 16 to 4096 px | How wide the picture is, in pixels. The camera is asked for this size. |
+| **Height** | number | 720 px | 16 to 4096 px | How high the picture is, in pixels. |
+| **Mirror** | switch | on |  | Turns left and right round, as in a mirror. People expect it when they see themselves. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The picture now. It has the size of Width and Height; what is too much at the sides is cut. |
+| **Size** | point, in pixels | What the camera really gives: X is its width, Y its height. |
+| **Running** | switch | On while pictures arrive. |
+
+**Try this (F1):** Tap the table with one finger: the camera opens. Tap again: it is closed, and its light goes off.
+
+Also found by: webcam, camera, camera picture, videoin, capture, usb camera, live, mirror, selfie, video input, directshow, webcamtexture, feed, photo booth, see myself.
 
 ### NDIReceiver
 
@@ -667,7 +1074,7 @@ Moves, turns and sizes a picture on its screen. Wire a Transform (SRT) to it. Be
 
 **Try this (F1):** Compare the two screens. Then set Rotation of Transform (SRT) to 90: the picture lies on its side.
 
-Also found by: move, rotate, scale, turn, size, position, place, smaller, screen, srt.
+Also found by: move, rotate, scale, turn, size, position, place, smaller, screen, srt, zoom picture, scale picture.
 
 ### Fill [Colour]
 
@@ -683,7 +1090,7 @@ A picture of one plain colour, for a screen.
 
 **Try this (F1):** Watch the wall change its colour. Then click ValueToColour and choose another Colour 1.
 
-Also found by: plain colour, background, black, paint.
+Also found by: plain colour, background, black, paint, solid.
 
 ### ValueToColour
 
@@ -709,7 +1116,7 @@ Changes a number into a colour of a small palette. Between two colours it mixes 
 
 **Try this (F1):** Compare the two strips. Then set Colours to 3, and choose a Colour 3.
 
-Also found by: palette, gradient, rainbow, light.
+Also found by: palette, gradient, rainbow, light, colorramp, color ramp, number to colour.
 
 ### FromHSL
 
@@ -727,7 +1134,75 @@ Makes a colour from three numbers. Good for a colour that a puck or a wave chang
 
 **Try this (F1):** Watch the ring get dark and pale. Then set Saturation to 0: only greys are left.
 
-Also found by: hue, saturation, lightness, hsv, rainbow, make, join.
+| More help patches | Try this |
+| --- | --- |
+| **Colour picker: a colour with one finger** | Pull the knob around the puck. The lamps and the wall go through all colours. |
+
+Also found by: hue, saturation, lightness, hsv, rainbow, make, join, color picker, colour wheel, colour from numbers, colour.
+
+## Sound
+
+What one hears, and what the piece hears.
+
+### AudioPlayer
+
+Plays a sound file of the project through the speakers. A Button can start it; with nothing wired to Play it begins with its block, and it ends softly with it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Play** | event |  |  | Starts the sound. Nothing wired: it begins with its block. |
+| **Stop** | event |  |  | Ends it, softly. Finished does not fire then. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent, 1 is as loud as the file. |
+| **Speed** (More) | number | 1 | 0.25 to 4 | Faster is also higher, slower is also deeper. 1 is as recorded. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Start** (More) | number | 0 s | 0 s or more | Begins so far inside the file. A loop comes back to this place. |
+| **Fade In** (More) | number | 0 s | 0 to 60 s | How long it takes to become as loud as Volume. |
+| **Fade Out** (More) | number | 0.2 s | 0 to 60 s | How long it takes to fall silent after Stop, and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and Play does nothing. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **File** | content | nothing |  | A sound of the project: wav, mp3, ogg, m4a or flac. |
+| **Loop** | switch | off |  | Begins again at its end, without a gap. |
+| **Again** | choice | From the beginning | From the beginning, Over it | What Play does while it plays already: From the beginning, or Over it, so that one hears both. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Playing** | switch | On while one hears it. |
+| **Position** | number, in seconds | Where it is in the file. |
+| **Duration** | number, in seconds | How long the file is. |
+| **Finished** | event | Fires when it has played to its end. With Loop it never fires. |
+| **Level** | number | How loud it is at this moment, 0 to 1. Wire it to a light or to the size of a thing. |
+
+**Try this (F1):** Tap the table with one finger. A bell sounds, and the strip shines as loud as the bell is. Then set Speed to 0.5.
+
+Also found by: sound, audio, music, sample, sampler, play sound, noise, wav, mp3, ogg, m4a, flac, playback, filestream, audiofile, wavetable, voice, speech, effect, ambience, loudness, volume, level, meter, play music, jingle, soundtrack, playsound, audio file.
+
+### AudioIn
+
+Listens to a microphone, and says how loud it is. It plays nothing, and nothing is recorded or sent. The microphone is open only while this node runs.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Gain** | number | 1 | 0 to 20 | Makes a quiet microphone stronger. |
+| **Smooth** | number | 0.15 s | 0 to 5 s | How slowly the numbers fall. They always rise quickly. |
+| **Enabled** (More) | switch | on |  | Off: the microphone is closed. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Microphone** | text | empty | The name of the microphone. Empty: the first one of this PC. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Level** | number | How loud it is, 0 to 1. |
+| **Bass** | number | How loud the deep tones are: a drum, a bass. |
+| **Middle** | number | How loud the middle tones are: a voice. |
+| **Treble** | number | How loud the high tones are: a hiss, a cymbal. |
+| **Running** | switch | On while the microphone is heard. |
+
+**Try this (F1):** Tap the table with one finger: the microphone listens. Clap your hands, then hum. Tap again: it is closed.
+
+Also found by: microphone, mic, listen, hear, voice, clap, sound input, line in, audio input, level, loudness, volume, meter, fft, fft4bands, spectrum, bands, bass, treble, beat, beat detector, audio analyzer, audioanalyzer, reactive, audioin, audio analysis, sound reactive, vu meter.
 
 ## 3D
 
@@ -735,7 +1210,8 @@ Things, light and cameras, and the picture of them.
 
 - **Renderer:** Renderer
 - **Shapes:** Box, Sphere, Plane, Cylinder, Torus, Capsule, Quad, Text, Curve, ModelFile, AxisAndGrid
-- **Group:** Group, Touchable
+- **Group:** Group, Touchable, ModelParts
+- **Points:** Scatter, CopyToPoints, MovePoints, TouchPlaces
 - **Material:** ColourMaterial, PBRMaterial, GlassMaterial, ShaderMaterial
 - **Light:** DirectionalLight, PointLight, SpotLight, AmbientLight, SkyboxLight, Fog
 - **Camera:** Camera, OrbitCamera
@@ -770,7 +1246,7 @@ Makes a picture of a 3D scene. The node shows it, and a double-click opens it la
 
 **Try this (F1):** Double-click the picture on the Renderer: a window opens. Pull it with the mouse, and turn the wheel.
 
-Also found by: render, scene, window, preview, texture, view, camera, rootscene.
+Also found by: render, scene, window, preview, texture, view, camera, rootscene, scenewindow.
 
 ### Box
 
@@ -778,7 +1254,7 @@ A box, in a 3D scene.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Size X** | number, or a list | 200 | 0 or more | How wide it is. |
 | **Size Y** | number, or a list | 200 | 0 or more | How high it is. |
 | **Size Z** | number, or a list | 200 | 0 or more | How deep it is. |
@@ -801,7 +1277,7 @@ A ball, in a 3D scene.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Radius** | number, or a list | 100 | 0 or more | From its middle to its surface. |
 | **Detail** (More) | number | 48 | 3 to 128 | How many parts the round surface has. More is smoother, and slower. |
 | **Material** | material | nothing |  | What its surface looks like. Nothing wired: plain grey. |
@@ -822,7 +1298,7 @@ A flat rectangle: a ground or a wall.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Width** | number, or a list | 400 | 0 or more | How wide it is. |
 | **Height** | number, or a list | 400 | 0 or more | How deep it is as a ground, how high it is as a wall. |
 | **Facing** | choice | Up | Up, Front | Up is a ground. Front is a wall. |
@@ -845,7 +1321,7 @@ A cylinder or a cone.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Radius** | number, or a list | 100 | 0 or more | How wide it is at the bottom, from the middle. |
 | **Top** | number, or a list | 100 | 0 or more | How wide it is at the top, from the middle. 0 is a cone. |
 | **Height** | number, or a list | 200 | 0 or more | How high it is. |
@@ -868,7 +1344,7 @@ A ring with a round tube, like a tyre.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Radius** | number, or a list | 100 | 0 or more | From its middle to the middle of the tube. |
 | **Thickness** | number, or a list | 50 | 0 or more | How thick the tube is. |
 | **Part** (More) | number, or a list | 1 | 0 to 1 | How much of the ring is there. 1 is all of it. |
@@ -891,7 +1367,7 @@ A cylinder with round ends.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Radius** | number, or a list | 60 | 0 or more | How thick it is, from the middle. |
 | **Length** | number, or a list | 160 | 0 or more | How long it is between its round ends. |
 | **Material** | material | nothing |  | What its surface looks like. Nothing wired: plain grey. |
@@ -912,7 +1388,7 @@ A film or an image that stands in the 3D scene.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Picture** | picture | nothing |  | The film or image on it. Nothing wired: nobody sees it but you. |
 | **Size** | number, or a list | 400 | 0 or more | How high it is. Its width follows the picture. |
 | **Facing** | choice | Front | Front, Up, Camera | Front stands, Up lies on the ground, Camera always turns to who looks. |
@@ -934,7 +1410,7 @@ Words in the 3D scene, flat or thick.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Text** | text, or a list | Text |  | The words. A list gives a text for each copy. |
 | **Size** | number, or a list | 100 | 0 or more | How high a capital letter is. |
 | **Depth** | number, or a list | 0 | 0 or more | How thick the letters are. 0 is flat. |
@@ -949,7 +1425,7 @@ Words in the 3D scene, flat or thick.
 
 **Try this (F1):** Click Text and write your own name. Then set Depth to 0: the letters are flat like paper.
 
-Also found by: words, letters, title, font, type.
+Also found by: words, letters, title, font, type, text size, font size.
 
 ### Curve
 
@@ -957,7 +1433,7 @@ A smooth line through places, as a tube. Until lists arrive, you see a wave, and
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **X** | number, or a list | 0 |  | A list: the places from left to right. |
 | **Y** | number, or a list | 0 |  | A list: the heights. |
 | **Z** | number, or a list | 0 |  | A list: the places from back to front. |
@@ -973,7 +1449,7 @@ A smooth line through places, as a tube. Until lists arrive, you see a wave, and
 
 **Try this (F1):** Watch the line swing. Then set Thickness to 60, or set Count of Places to 12.
 
-Also found by: line, path, tube, spline, wire.
+Also found by: line, path, tube, spline, wire, bezier.
 
 ### ModelFile
 
@@ -981,7 +1457,7 @@ A 3D model of the project, a glb file. When the model has a movement, Time plays
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Size** | number, or a list | 0 | 0 or more | How large its longest side is. 0 leaves it as it was made. |
 | **Time** | number | 0 s | 0 s or more | Where its movement is. Wire a Stopwatch here. |
 | **Material** (More) | material | nothing |  | Another surface for the whole model. Nothing wired: its own. |
@@ -1007,7 +1483,7 @@ Lines that show where things are: X red, Y green, Z blue. A square is 100 units.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Size** | number | 1000 | 0 or more | How wide the grid is. |
 | **Enabled** (More) | switch | on |  | Off: it is not there. |
 
@@ -1025,7 +1501,7 @@ Puts things together, so that one Transform moves them all.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
-| **Transform** | transform, or a list | nothing | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+| **Transform** | transform or points, or a list | nothing | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
 | **Entities** | entity, or a list; several wires | nothing | The things that belong together. Several wires are taken. |
 | **Enabled** (More) | switch | on | Off: it is not there. |
 
@@ -1052,10 +1528,155 @@ Makes things of a 3D scene that a finger can touch, on the table or on a touch s
 | **Down** | switch | On as long as a finger is on it. |
 | **Which** | number | Which one was touched last, when there are many: 0 is the first. |
 | **Tapped** | event | Fires when one is tapped. |
+| **At** (More) | point | Where the finger is: on the table in mm, as Touches says it; in a picture in units, from its middle. |
 
 **Try this (F1):** Tap the box on the table: it gets warm, and cold again.
 
-Also found by: tap, press, pick, mouse, finger, click, interaction.
+Also found by: tap, press, pick, mouse, finger, click, interaction, hittest, hit, test, raycast, multitouch, touch, hover, drag, button.
+
+### ModelParts
+
+The parts of a model by their names: a finger selects one with a tap, or a wire says which. It lights up, and you learn its name and where it is.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Entities** | entity, or a list; several wires | nothing |  | The model: a ModelFile. Its parts are the objects with a name in the file, as Blender shows them. |
+| **Select** | text | empty |  | The name of a part. A new name selects it, as a finger does; empty selects nothing. The last word counts. |
+| **Clear** | event |  |  | Selects nothing any more. |
+| **Words** | text | empty |  | What to say about the parts, a line for each: its name, a colon, and the words. Roof: It turns to the wind. |
+| **Colour** | colour | #ff991a |  | The light of the selected part. |
+| **Glow** | number | 0.35 | 0 or more | How much the selected part shines. |
+| **Others** | number | 1 | 0 to 1 | How bright all the other parts are while one is selected. 1 changes nothing. |
+| **Material** (More) | material | nothing |  | Another surface for the selected part, instead of the light. |
+| **Enabled** (More) | switch | on |  | Off: a finger selects nothing. What is selected stays. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The same model, for the Scene of a Renderer. |
+| **Part** | text | The name of the selected part. Empty: none. |
+| **Text** | text | What Words says about the selected part. |
+| **Selected** | event | Fires when another part is selected, and X, Y, Z and Size are its own by then. |
+| **Cleared** | event | Fires when nothing is selected any more, also after a tap beside the model. |
+| **X** | number | The middle of the selected part in the scene. |
+| **Y** | number | The same, Y. |
+| **Z** | number | The same, Z. |
+| **Size** | number | How large the selected part is, all around. |
+| **Which** (More) | number | Which copy of the model it is, from 0. -1: all of them, because a wire has chosen. |
+| **Parts** (More) | text, or a list | The names of all parts. |
+| **Answer** (More) | list | Only for the program: what the picture has said last. |
+
+**Try this (F1):** Tap the wheel, the roof or the door in the large picture. It gets light, and its words come.
+
+Also found by: part, piece, select, pick, tap, touch, highlight, name, mesh, object, glb, model, explode, submodel, component.
+
+### Scatter
+
+Lays points on the surface of a shape or a model, evenly or where a picture is bright. CopyToPoints puts a thing on each.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Entities** | entity, or a list; several wires | nothing |  | The shape, model or Group that gets the points. To see it too, wire it to the Renderer as well. |
+| **Count** | number | 100 | 0 to 100000 | How many points there are, up to 100,000. More are added at the end; the others stay where they are. |
+| **Seed** | number | 0 |  | Another number gives other places. The same number always gives the same ones. |
+| **Distance** | number | 0 | 0 or more | How far the points keep from each other, at least. 0: they lie as they fall. If no more fit, there are fewer. |
+| **Slope** | number | 180° | 0 to 180° | Only where the surface is not steeper than this. 180 is everywhere, 90 the upper half, 20 only what is nearly flat. |
+| **Density** (More) | picture | nothing |  | A picture on the surface, as a material lays it there. Bright parts get points, black ones none. |
+| **Size** (More) | number, or a list | 1 | 0 or more | How large each point is: what stands on it gets this size. A list gives each point its own. |
+| **Colour** (More) | colour, or a list | white |  | Colours what CopyToPoints puts there. A list gives each point its own. |
+| **Index** (More) | number | 0 |  | The number of the point that X, Y and Z tell of. 0 is the first. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Points** | points | The points, for CopyToPoints, or for Transform of any 3D thing. |
+| **Found** | number | How many points there really are. 0 while a model is still loading. |
+| **X** (More) | number | Where the point Index is, from left to right. |
+| **Y** (More) | number | How high the point Index is. |
+| **Z** (More) | number | Where the point Index is, from back to front. |
+
+**Try this (F1):** Watch the lamps on the mill: they turn with its wheel. Then click Scatter and set Count to 1000.
+
+Also found by: points, surface, distribute, faces, sample, random, spread, mesh, from, volume, pointcloud, attribute, houdini, geometry.
+
+### CopyToPoints
+
+Puts a copy of a thing on each point, standing on the surface: trees on a hill, stones on a ball.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform or points, or a list | nothing |  | Moves all copies together. A list repeats all of them. |
+| **Entities** | entity, or a list; several wires | nothing |  | What is copied: a shape, a model or a Group. With several wires each point gets one of them. |
+| **Points** | points, transform or point, or a list | nothing |  | Where the copies stand: points of a Scatter, a list of Transforms, or Points of GridSpread. Nothing wired: one copy. |
+| **Size** | number, or a list | 1 | 0 or more | How large each copy is. 2 is double. A list gives each point its own. |
+| **Random Size** | number | 0 | 0 to 1 | How different their sizes are. 0: all the same. 0.5: from half to one and a half. |
+| **Turn** | number, or a list | 0° |  | Turns each copy around the direction it stands in. |
+| **Random Turn** | number | 0 | 0 to 1 | How differently they are turned. 0: not at all, 1: in all directions. |
+| **Offset** (More) | number, or a list | 0 |  | Moves each copy away from the surface. Below 0 it sinks in. |
+| **Upright** | switch | off |  | On: they stand up like trees on a hill. Off: they stand off the surface like the needles of a hedgehog. |
+| **On Foot** (More) | switch | on |  | On: a single shape stands on the surface. Off: its middle is there. A model or a Group always stands as it was made. |
+| **Choose** (More) | choice | By chance | By chance, In turn | Which of several things a point gets: by chance, or one after the other. |
+| **Seed** (More) | number | 0 |  | Another number gives other sizes, turns and choices. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The thing, for the Scene of a Renderer or for a Group. |
+
+**Try this (F1):** Watch the spikes grow. Then click CopyToPoints and switch Upright on: all of them point up.
+
+Also found by: instance, on, points, instancer, instancing, gpu, graphics, card, many, copies, copy, stamp, clone, duplicate, attach, trees, grass, houdini.
+
+### MovePoints
+
+Moves points: wind, a wave, a swarm, or away from a finger. It goes between Scatter and CopyToPoints.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Points** | points, transform or point, or a list | nothing |  | The points that move: of a Scatter, a list of Transforms, or Points of GridSpread. |
+| **Move** | choice | Wind | Wind, Wave, Noise, Swirl, Lean Away, Push Away | Wind and Lean Away lean each copy from its foot. The others move it: Push Away moves it away from Places. |
+| **Amount** | number | 20 |  | How strong it is. For Wind and Lean Away in degrees, for the others how far they go. |
+| **Speed** | number | 1 |  | How quick it is. At 1 a wave passes in four seconds. A change makes no jump. |
+| **Scale** | number | 400 | 1 or more | How large the waves are. Small: neighbours move differently. Large: they move together. |
+| **Direction** (More) | number | 0° |  | Where the wind or the wave goes. 0 is to the right, 90 to the back. Noise does not use it. |
+| **Time** | number | 0 s |  | The seconds of the movement. Wire a Stopwatch here. Lean Away and Push Away do not need it. |
+| **Places** (More) | transform, point or points, or a list; several wires | nothing |  | For Lean Away and Push Away: Places of TouchPlaces, or on the table Points of Touches and At of a Puck. |
+| **Reach** (More) | number | 200 | 1 or more | How far around a place the copies are pushed. |
+| **Strength** (More) | number, or a list | 1 |  | How strong the places are. Below 0 they attract. A list gives each place its own. |
+| **Return** (More) | number | 1 s | 0 to 60 s | How long the copies need to come back when the finger has left. |
+| **Enabled** (More) | switch | on |  | Off: the points are where they were laid. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Points** | points | The moved points, for CopyToPoints or for another MovePoints. |
+
+**Try this (F1):** Watch the wind go over the grass. Then click MovePoints and set Amount to 70: a storm.
+
+Also found by: wind, sway, wave, noise, swirl, swarm, drift, flutter, breeze, grass, meadow, gpu, instancing, animate, motion, jitter, turbulence, points, push, away, repel, attract, magnet, force, part, finger, puck, field.
+
+### TouchPlaces
+
+Tells where on a thing of a 3D scene the fingers are, also behind grass. MovePoints pushes the copies away from there.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Entities** | entity, or a list; several wires | nothing |  | The thing that is touched, such as a hill. What stands on it does not belong here. |
+| **Fingers** (More) | switch | on |  | Off: only the Points below count. |
+| **Points** (More) | point, or a list; several wires | nothing |  | More places on the glass, such as At of a Puck. They hit what one sees under them. |
+| **Units** (More) | choice | Millimetres | Millimetres, Picture | What Points are: millimetres on the table, or units of a picture from its middle. |
+| **Enabled** (More) | switch | on |  | Off: there are no places. The thing is still seen. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The same thing, for the Scene of a Renderer. |
+| **Places** | transform, or a list | Each place on the thing, standing on its surface. For MovePoints, or for the Transform of a shape. |
+| **Count** | number | How many places there are. |
+| **X** (More) | number | Where the first place is, from left to right. It stays when the finger is gone. |
+| **Y** (More) | number | How high the first place is. |
+| **Z** (More) | number | Where the first place is, from back to front. |
+
+**Try this (F1):** Pull slowly over the grass in the large picture beside the nodes. It parts under your finger, and stands up again behind it.
+
+Also found by: finger, puck, surface, hit, raycast, pick, project, ground, touch, mouse, world.
 
 ### ColourMaterial
 
@@ -1132,6 +1753,10 @@ Your own surface, written in GLSL. Its uniforms become inputs. Double-click the 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Double-click the ShaderMaterial to see its code. Then remove the wire on Height, and write 200 there.
+
+| More help patches | Try this |
+| --- | --- |
+| **Landscape: fly over mountains** | Watch the mountains go by. Then click Land and set Height to 600: they are steep. |
 
 Also found by: glsl, code, displacement, surface, custom.
 
@@ -1293,7 +1918,7 @@ From where one looks at the scene, and to which place.
 
 **Try this (F1):** Watch the camera pass by. Then set Angle to 90: you see much more, and the near things get large.
 
-Also found by: look, view, perspective, orthographic.
+Also found by: look, view, perspective, orthographic, lookat, look at.
 
 ### OrbitCamera
 
@@ -1315,7 +1940,7 @@ A camera that goes around a target. An LFO on Yaw turns it slowly.
 
 **Try this (F1):** Watch the word turn: it is the camera that goes. Then set Pitch to 0.2: you look from above.
 
-Also found by: turn, around, view, rotate.
+Also found by: turn, around, view, rotate, orbitcontrols, lookat, look at.
 
 ### Effects
 
@@ -1365,7 +1990,7 @@ Says where a thing stands in 3D, how large it is and how it is turned. Wire it t
 
 **Try this (F1):** The kite turns and leans to its side. Then set Scale Y to 3: it gets higher.
 
-Also found by: transform, srt, move, rotate, scale, place, size, position, turn, tilt.
+Also found by: transform, srt, move, rotate, scale, place, size, position, turn, tilt, transformsrt, translate.
 
 ### ThreeJS
 
@@ -1437,7 +2062,7 @@ Shapes and words on a flat sheet.
 - **Shapes:** Rectangle, Circle, Arc, Line, Polygon, Star, Points, Path, Text, DrawPicture
 - **Group:** Group, Mask, Touchable
 - **Paint:** Fill, Stroke, GradientPaint, Soft
-- **Place:** Transform (SRT), Point (Join), Point (Split)
+- **Place:** Transform (SRT), Point (Join), Point (Split), Distance
 
 ### Renderer [2D]
 
@@ -1486,6 +2111,10 @@ A rectangle, with sharp or round corners.
 | **Layer** | layer | The drawing, for the Layers of a Renderer or a Group. |
 
 **Try this (F1):** Watch the bar grow. Then set Round to 60: its ends are round.
+
+| More help patches | Try this |
+| --- | --- |
+| **Chart: bars out of a list** | Watch the bars rise. Then click Data and write other numbers in List, with a comma between them. |
 
 Also found by: square, box, shape.
 
@@ -1614,7 +2243,7 @@ A dot at each point of a list. Lists on Size and on the paint give each dot its 
 
 **Try this (F1):** Watch the wave run through the dots. Then set Shape to Square.
 
-Also found by: dots, particles, plot.
+Also found by: dots, particles, plot, pointcloud, many dots.
 
 ### Path
 
@@ -1634,7 +2263,7 @@ A shape from a drawing program, as an SVG path. With Part it draws itself.
 
 **Try this (F1):** Watch the line grow. Then set Speed of the LFO to 0.1: it is drawn slowly.
 
-Also found by: svg, curve, shape, draw, logo.
+Also found by: svg, curve, shape, draw, logo, bezier.
 
 ### Text [2D]
 
@@ -1663,7 +2292,7 @@ Words on the sheet, in one line or in several.
 
 **Try this (F1):** Click Text and write something else. Then set Break to 700: it goes on in a new line.
 
-Also found by: words, letters, title, font, type, write.
+Also found by: words, letters, title, font, type, write, text size, font size, big words.
 
 ### DrawPicture
 
@@ -1740,10 +2369,11 @@ Makes drawings that a finger can touch.
 | **Down** | switch | On as long as a finger is on it. |
 | **Which** | number | Which one was touched last, when there are many: 0 is the first. |
 | **Tapped** | event | Fires when one is tapped. |
+| **At** (More) | point | Where the finger is, also beside the drawing: in units, from the middle. It stays there when the finger is lifted. |
 
 **Try this (F1):** Tap the card in the large picture beside the nodes. It gets warm, and cold again.
 
-Also found by: tap, press, pick, mouse, finger, click, interaction.
+Also found by: tap, press, pick, mouse, finger, click, interaction, hittest, hit, test, raycast, multitouch, touch, hover, drag, button.
 
 ### Fill [2D]
 
@@ -1760,7 +2390,7 @@ Fills a shape with one colour.
 
 **Try this (F1):** Watch the colour change. Then set Opacity to 0.4: the circle shines through.
 
-Also found by: colour, paint, inside.
+Also found by: colour, paint, inside, opacity, transparent.
 
 ### Stroke
 
@@ -1843,7 +2473,7 @@ Says where a thing is, how large it is and how it is turned. Wire it to the Tran
 
 **Try this (F1):** Move the puck and turn it. The kite goes with it. Then set Translate Y to 250: it flies on the other side.
 
-Also found by: transform, srt, move, rotate, scale, place, size, position, turn, table.
+Also found by: transform, srt, move, rotate, scale, place, size, position, turn, table, transformsrt, translate.
 
 ### Point (Join)
 
@@ -1860,7 +2490,7 @@ Makes a point from X and Y. Two lists give a list of points.
 
 **Try this (F1):** Watch the dot: one wave moves it sideways, the other one up and down. Then set Speed of Down to 0.2.
 
-Also found by: vector, xy, pack, place, position, make.
+Also found by: vector, xy, pack, place, position, make, vector2, vec2, join xy.
 
 ### Point (Split)
 
@@ -1877,16 +2507,39 @@ The X and the Y of a point, or of each point of a list.
 
 **Try this (F1):** Watch the balls and their shadows. The shadows take X from the balls, but not Y.
 
-Also found by: vector, xy, unpack, place, position.
+Also found by: vector, xy, unpack, place, position, vector2, vec2, split xy.
+
+### Distance
+
+How far apart two places are, and in which direction the second one lies. The closer the two pucks, the brighter the light.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **From** | point, or a list | 0, 0 | The first place. |
+| **To** | point, or a list | 0, 0 | The second place. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Distance** | number, or a list | How far it is, in the same measure as the places: mm on the table. |
+| **Angle** | number, or a list, in degrees | Where To lies, seen from From. 0 is up, 90 is to the right. |
+
+**Try this (F1):** Watch the dot: near the middle it is large. Then click Distance and move From: now it is large at another place.
+
+Also found by: how far, length between, angle, angle between, direction, near, close, proximity, towards, vector length.
 
 ## Shaders
 
 Pictures computed for each pixel.
 
 - **Yours:** Shader
-- **Sources:** Noise, Cells, Gradient, Checkerboard, Stripes, Plasma, Water
-- **Filters:** Blur, Glow, ColourAdjust, MapColour, Threshold, Edge, Pixelate, Kaleidoscope, Displace, ShiftRGB, Key, Crop, Feedback
-- **Mixers:** Blend, Dissolve, Mask
+- **Sources:** Noise, Cells, Gradient, Checkerboard, Stripes, Plasma, Water, Halo, Tunnel
+- **Colour:** ColourAdjust, Levels, MapColour, Invert, Threshold, Posterize, Key
+- **Blur:** Blur, DirectionalBlur, RadialBlur, Glow
+- **Edges:** Edge, Sharpen, Emboss, Dilate, DropShadow
+- **Look:** Pixelate, Hexagonize, LEDPanel, Halftone, Dither, ASCII, CRT, Grain, Vignette, Glitch, ShiftRGB, OilPaint
+- **Shape:** Crop, Tiles, Mirror, Kaleidoscope, Twirl, Ripple, Bulge, Lens, PolarCoordinates, Displace
+- **Mix:** Blend, Mask, Dissolve, Wipe
+- **In time:** Feedback, FrameDifference, ReactionDiffusion
 
 ### Shader
 
@@ -1934,7 +2587,7 @@ Soft clouds in two colours. A Stopwatch on Time moves them.
 
 **Try this (F1):** Watch the clouds. Then set Scale to 12: they are smaller.
 
-Also found by: clouds, perlin, simplex, fractal, smoke, source.
+Also found by: clouds, perlin, simplex, fractal, smoke, source, fog of noise.
 
 ### Cells
 
@@ -2089,41 +2742,59 @@ Light on moving water. A Stopwatch on Time moves it.
 
 Also found by: sea, caustics, ripple, waves, source.
 
-### Blur
+### Halo
 
-Makes a picture soft, as if it was out of focus.
+A ring of light, with nothing behind it. With a Radius of 0 it is one soft lamp.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Picture** | picture | nothing |  | The picture that is changed. |
-| **Strength** | number | 0.2 | 0 to 1 | How soft it is. 0 changes nothing. |
+| **At** | point | 0, 0 |  | Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down. |
+| **Radius** | number | 250 | 0 or more | From its middle to the ring. |
+| **Thickness** | number | 20 | 0 or more | How thick the ring is. |
+| **Soft** | number | 150 | 0 or more | How far the light goes. 0 is a hard edge. |
+| **Colour** | colour | #ffcc73 |  | The colour of the light. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Size** | choice | As the screen | As the screen, Own | As the screen: as large as the screen it goes to. Own: Width and Height count. |
+| **Width** | number | 1920 px | 16 to 4096 px | How many pixels it is wide, when Size is Own. |
+| **Height** | number | 1080 px | 16 to 4096 px | How many pixels it is high, when Size is Own. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Compare the two pictures. Then remove the wire on Strength, and write 1 there.
+**Try this (F1):** Watch the ring breathe. Then set Thickness to 0 and Soft to 400: only light is left.
 
-Also found by: soft, gaussian, filter.
+Also found by: ring, glow, light, lamp, aura, circle, source.
 
-### Glow
+### Tunnel
 
-Lets the bright parts of a picture shine.
+One flies through a tunnel of squares, or of a picture. A Stopwatch on Time starts the flight.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Picture** | picture | nothing |  | The picture that is changed. |
-| **Strength** | number | 0.3 | 0 to 1 | How far the light shines. |
-| **From** | number | 0.6 | 0 to 1 | How bright a part must be to shine. |
-| **Amount** | number | 1 | 0 to 1 | How much light is added. 0 changes nothing. |
+| **Time** | number | 0 s |  | The time that moves it. Wire a Stopwatch here. Without a wire it stands still. |
+| **Shape** | choice | Round | Round, Square | The form of the tunnel. |
+| **Count** | number | 12 | 2 to 200 | How many squares there are around it. Always an even number. |
+| **Twist** | number | 0 | -2 to 2 | How much the tunnel turns like a screw. 0 is straight. |
+| **Colour A** | colour | #05081a |  | The colour of one half of the squares, and of what is far away. |
+| **Colour B** | colour | #4dbfff |  | The colour of the others. |
+| **Picture** (More) | picture | nothing |  | A picture for the walls. It takes the place of the squares. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Size** | choice | As the screen | As the screen, Own | As the screen: as large as the screen it goes to. Own: Width and Height count. |
+| **Width** | number | 1920 px | 16 to 4096 px | How many pixels it is wide, when Size is Own. |
+| **Height** | number | 1080 px | 16 to 4096 px | How many pixels it is high, when Size is Own. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Watch the light around the star. Then set From to 1: hardly anything is bright enough.
+**Try this (F1):** Watch the walls come. Then set Shape to Square: it is a corridor.
 
-Also found by: bloom, light, filter.
+Also found by: tunnels, fly, corridor, hole, depth, demo, source.
 
 ### ColourAdjust
 
@@ -2136,6 +2807,8 @@ Changes how bright, how hard and how colourful a picture is.
 | **Contrast** | number | 1 | 0 to 3 | 1 changes nothing, 0 is grey, more is harder. |
 | **Saturation** | number | 1 | 0 to 3 | 1 changes nothing, 0 is black and white, more is colourful. |
 | **Hue** | number | 0 turns |  | Turns all colours round. 0 and 1 change nothing. |
+| **Temperature** (More) | number | 0 | -1 to 1 | Above 0 is warmer, like evening light. Below 0 is colder. |
+| **Vibrance** (More) | number | 0 | -1 to 1 | Adds colour where there is little. What is colourful already stays nearly as it is. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2143,7 +2816,28 @@ Changes how bright, how hard and how colourful a picture is.
 
 **Try this (F1):** Watch the colours go round. Then set Saturation to 0: the film is black and white.
 
-Also found by: brightness, contrast, saturation, hue, levels, grade, filter.
+Also found by: brightness, contrast, saturation, hue, grade, temperature, warm, cold, vibrance, hsl, color, filter.
+
+### Levels
+
+Says which brightness becomes black and which becomes white. So a pale picture gets strong.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Black** | number | 0 | 0 to 1 | What is as dark as this becomes black. |
+| **White** | number | 1 | 0 to 1 | What is as bright as this becomes white. |
+| **Middle** | number | 1 | 0.1 to 5 | 1 changes nothing. More makes the grey parts brighter, less makes them darker. |
+| **Darkest** (More) | number | 0 | 0 to 1 | How bright black is at the end. |
+| **Brightest** (More) | number | 1 | 0 to 1 | How bright white is at the end. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch After get stronger. Then set Black to 0.5: the dark half is gone.
+
+Also found by: black, white, gamma, contrast, exposure, grade, curves, filter.
 
 ### MapColour
 
@@ -2155,6 +2849,7 @@ Gives a picture two new colours: one for its dark parts, one for its bright part
 | **Dark** | colour | black |  | What dark parts become. |
 | **Bright** | colour | white |  | What bright parts become. |
 | **Amount** | number | 1 | 0 to 1 | How much is changed. 0 changes nothing. |
+| **Palette** (More) | picture | nothing |  | A picture with the new colours in a row: left for dark parts, right for bright ones. It takes the place of Dark and Bright. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2162,7 +2857,24 @@ Gives a picture two new colours: one for its dark parts, one for its bright part
 
 **Try this (F1):** Watch the image change. Then click MapColour and choose another colour for Bright.
 
-Also found by: duotone, tint, palette, grayscale, filter.
+Also found by: duotone, tint, palette, gradient, map, lut, colorize, grayscale, filter.
+
+### Invert
+
+Turns a picture into its negative: dark becomes bright, and each colour its opposite.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Amount** | number | 1 | 0 to 1 | 1 is the negative, 0 changes nothing. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the picture turn into its negative. Then remove the wire on Amount, and write 1 there.
+
+Also found by: negative, opposite, reverse, filter.
 
 ### Threshold [Shader]
 
@@ -2182,6 +2894,117 @@ Makes a picture black and white, without grey.
 
 Also found by: black, white, cut, filter.
 
+### Posterize
+
+Leaves only a few steps of each colour, as on a printed poster.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Steps** | number | 4 | 2 to 32 | How many steps are left from dark to bright. |
+| **Kind** | choice | Each colour | Each colour, Brightness | Each colour makes steps of red, green and blue. Brightness keeps the hue. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the soft colours become flat ones. Then set Kind to Brightness.
+
+Also found by: steps, quantize, reduce, poster, cartoon, flat, colours, filter.
+
+### Key
+
+Removes one colour from a picture, like a green wall behind a person. One sees through there. Dark and bright green both go.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Colour** | colour | #00ff00 |  | The colour that goes away. |
+| **Range** | number | 0.3 | 0 to 1 | How much a colour may differ from it and still go away. |
+| **Soft** | number | 0.1 | 0 to 1 | How soft the border of the cut is. |
+| **By** (More) | choice | Colour | Colour, Bright, Dark | Colour takes away one colour, Bright all bright parts, Dark all dark parts. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Look at Before: the star is on green. Then set Range to 0: the green is back.
+
+Also found by: green, screen, chroma, luma, keying, transparent, cut, filter.
+
+### Blur
+
+Makes a picture soft, as if it was out of focus.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Strength** | number | 0.2 | 0 to 1 | How soft it is. 0 changes nothing. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Compare the two pictures. Then remove the wire on Strength, and write 1 there.
+
+Also found by: soft, gaussian, filter.
+
+### DirectionalBlur
+
+Makes a picture soft in one direction, as if it moved fast.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Length** | number | 100 | 0 to 1000 | How far it is smeared. 1000 units are the height of the picture, 0 changes nothing. |
+| **Angle** | number | 0° |  | Where it goes: 0 is to the right, 90 is down. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the word race and stop. Then set Angle to 90: it falls.
+
+Also found by: motion, speed, movement, linear, soft, streak, filter.
+
+### RadialBlur
+
+Makes a picture soft away from a place, or around it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Strength** | number | 0.2 | 0 to 1 | How soft it is. The middle stays sharp. 0 changes nothing. |
+| **Kind** | choice | Zoom | Zoom, Turn | Zoom goes away from the middle, Turn goes around it. |
+| **At** | point | 0, 0 |  | Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the picture rush at you. Then set Kind to Turn: it spins.
+
+Also found by: zoom, spin, rays, speed, soft, filter.
+
+### Glow
+
+Lets the bright parts of a picture shine.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Strength** | number | 0.3 | 0 to 1 | How far the light shines. |
+| **From** | number | 0.6 | 0 to 1 | How bright a part must be to shine. |
+| **Amount** | number | 1 | 0 to 1 | How much light is added. 0 changes nothing. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the light around the star. Then set From to 1: hardly anything is bright enough.
+
+Also found by: bloom, light, filter, shine.
+
 ### Edge
 
 Draws the edges in a picture as lines.
@@ -2200,6 +3023,81 @@ Draws the edges in a picture as lines.
 
 Also found by: outline, contour, filter.
 
+### Sharpen
+
+Makes the fine parts of a soft picture clearer.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Strength** | number | 2 | 0 to 5 | How much clearer it gets. 0 changes nothing. |
+| **Radius** | number | 6 | 0.5 to 20 | How large the parts are that get clearer. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Compare the two pictures. Then set Radius to 15: large shapes get stronger too.
+
+Also found by: unsharp, mask, crisp, clear, detail, filter.
+
+### Emboss
+
+Shows a picture as if it was pressed into grey paper, with light from one side.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Strength** | number | 2 | 0 to 5 | How deep it is pressed. |
+| **Width** | number | 5 | 0.5 to 50 | How wide the edges are. |
+| **Angle** | number | 45° |  | Where the light goes: 0 is to the right, 45 to the right and down. |
+| **Amount** | number | 1 | 0 to 1 | 1 shows only the relief, 0 only the picture. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the light go around the number. Then set Width to 20: it stands out more.
+
+Also found by: relief, bump, stone, coin, filter.
+
+### Dilate
+
+Lets the bright parts of a picture grow. With a Size below 0 they shrink.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Size** | number | 12 | -50 to 50 | How far bright parts grow. Below 0 dark parts grow. 0 changes nothing. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the word get fat and thin. Then remove the wire on Size, and write -5 there.
+
+Also found by: erode, grow, shrink, thick, thin, morphology, outline, filter.
+
+### DropShadow
+
+Lays a soft shadow behind a picture that has transparent parts, like words or a cut-out person.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Shadow At** | point | 15, 15 |  | Where the shadow falls: X to the right, Y down. |
+| **Blur** | number | 15 | 0 to 200 | How soft the shadow is. 0 is sharp. |
+| **Opacity** | number | 0.6 | 0 to 1 | How strong the shadow is. 0 is none. |
+| **Colour** | colour | black |  | The colour of the shadow. A bright one is a light behind the picture. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the word rise and sink. Then set Opacity to 1: its shadow is black.
+
+Also found by: shade, depth, behind, cutout, filter.
+
 ### Pixelate
 
 Makes a picture of large pixels.
@@ -2217,43 +3115,184 @@ Makes a picture of large pixels.
 
 Also found by: mosaic, blocks, filter.
 
-### Kaleidoscope
+### Hexagonize
 
-Mirrors a slice of the picture around the middle, again and again.
+Makes a picture of large hexagons, like a honeycomb.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Picture** | picture | nothing |  | The picture that is changed. |
-| **Slices** | number | 6 | 1 to 64 | How many slices are mirrored around the middle. |
-| **Turn** | number | 0 turns |  | Turns the slices. 1 is once round. |
-| **Zoom** | number | 1 | 0.01 or more | 2 is twice as large, 0.5 half as large. |
+| **Count** | number | 30 | 1 to 400 | How many hexagons there are from top to bottom. |
+| **Gap** | number | 0 | 0 to 1 | How wide the space between them is. 0 is none. |
+| **Colour** | colour | black |  | The colour of the space between them. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Watch the pattern turn. Then set Slices to 16.
+**Try this (F1):** Watch the film run through the cells. Then set Gap to 0.3: lines appear between them.
 
-Also found by: mirror, symmetry, filter.
+Also found by: hexagon, honeycomb, mosaic, cells, filter.
 
-### Displace
+### LEDPanel
 
-Bends a picture with another one: where Map is bright, the pixels are pushed.
+Shows a picture as a wall of round lamps, seen from near.
 
-| Input | Takes | Starts at | Meaning |
-| --- | --- | --- | --- |
-| **Picture** | picture | nothing | The picture that is changed. |
-| **Map** | picture | nothing | Where this picture is bright, the pixels are pushed. Black leaves them. |
-| **X** | number | 100 | How far they are pushed to the right. 1000 units are the height of the picture. |
-| **Y** | number | 100 | How far they are pushed down. 1000 units are the height of the picture. |
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Count** | number | 48 | 1 to 400 | How many lamps there are from top to bottom. |
+| **Size** | number | 0.8 | 0 to 1 | How large a lamp is. At 1 they touch. |
+| **Shape** | choice | Round | Round, Square | Round lamps or square ones. |
+| **Colour** | colour | #080808 |  | The colour of the wall between the lamps. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Watch the arrow under water. Then set X to 400: it is pushed much more.
+**Try this (F1):** Watch the number on the lamps. Then set Shape to Square.
 
-Also found by: distort, bend, warp, heat, filter.
+Also found by: led, wall, dots, matrix, pixels, screen, display, filter.
+
+### Halftone
+
+Prints a picture with dots, as in a newspaper: dark parts have large dots.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Count** | number | 80 | 2 to 600 | How many dots there are in the height of the picture. |
+| **Kind** | choice | Colours | Colours, Two colours | Colours prints with four inks. Two colours takes Dark and Bright. |
+| **Angle** | number | 45° |  | How the rows of dots are turned. |
+| **Dark** | colour | black |  | The colour of the dots, when Kind is Two colours. |
+| **Bright** | colour | white |  | The colour of the paper, when Kind is Two colours. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the dots turn. Then choose Two colours as its Kind: it is a newspaper.
+
+Also found by: print, newspaper, dots, comic, raster, cmyk, screen, filter.
+
+### Dither
+
+Mixes a few colours in a fine pattern of squares, as old computers did.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Count** | number | 216 | 4 to 2160 | How many squares there are from top to bottom. |
+| **Steps** | number | 2 | 2 to 16 | How many steps there are from dark to bright. 2 is only on and off. |
+| **Kind** | choice | Colours | Colours, Two colours | Colours keeps the colours. Two colours takes Dark and Bright. |
+| **Dark** | colour | black |  | What dark parts become, when Kind is Two colours. |
+| **Bright** | colour | white |  | What bright parts become, when Kind is Two colours. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the film in two colours. Then set Kind to Colours.
+
+Also found by: bayer, retro, old, computer, 8bit, pixel, pattern, filter.
+
+### ASCII
+
+Writes a picture with letters and signs, as on an old terminal.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Count** | number | 45 | 4 to 200 | How many lines of letters there are. |
+| **Colours** | switch | on |  | On: each letter has the colour of the picture. Off: all have the colour of Ink. |
+| **Ink** | colour | #33ff66 |  | The colour of the letters, when Colours is off. |
+| **Behind** | colour | black |  | The colour behind the letters. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the letters change. Then switch Colours off: all of them have the colour Ink.
+
+Also found by: text, letters, characters, terminal, matrix, code, filter.
+
+### CRT
+
+Shows a picture as on an old television: lines, small colour dots and bent glass.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Lines** | number | 200 | 10 to 1080 | How many lines the television has. |
+| **Strength** | number | 0.6 | 0 to 1 | How dark it is between the lines. 0 is no lines. |
+| **Dots** | number | 0.35 | 0 to 1 | How much one sees the red, green and blue dots. |
+| **Bend** | number | 0.2 | 0 to 1 | How round the glass is. 0 is flat. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the glass bend. Then set Lines to 60: they are thick.
+
+Also found by: scanline, scanlines, tv, television, monitor, tube, old, retro, vhs, filter.
+
+### Grain
+
+Lays fine grain over a picture, as on film. A Stopwatch on Time lets it dance.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Time** | number | 0 s |  | The time that moves it. Wire a Stopwatch here. Without a wire it stands still. |
+| **Amount** | number | 0.6 | 0 to 1 | How strong the grain is. 0 changes nothing. |
+| **Size** | number | 4 | 0.5 to 50 | How large a grain is. |
+| **Coloured** | number | 0 | 0 to 1 | 0 is grey grain, 1 is grain in all colours. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Look at the sky: it is alive. Then set Size to 12: the grain is large.
+
+Also found by: film, noise, dust, analog, filter.
+
+### Vignette
+
+Makes the corners of a picture darker, so one looks to the middle.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Amount** | number | 0.8 | 0 to 1 | How strong it is. 0 changes nothing. |
+| **From** | number | 0.4 | 0 to 1 | Where it begins: 0 is the middle, 1 is the corner. |
+| **Colour** | colour | black |  | The colour of the corners. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the corners get dark. Then set From to 0: only the middle stays bright.
+
+Also found by: dark, corners, edge, frame, lens, lomo, filter.
+
+### Glitch
+
+Breaks a picture like a bad signal. A Stopwatch on Time makes new faults all the time.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Time** | number | 0 s |  | The time that moves it. Wire a Stopwatch here. Without a wire it stands still. |
+| **Strength** | number | 0.5 | 0 to 1 | How much is broken. 0 changes nothing. |
+| **Count** | number | 24 | 2 to 200 | How many strips the picture can break into. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the film break. Then remove the wire on Strength, and write 1 there.
+
+Also found by: broken, error, signal, disturb, datamosh, digital, filter.
 
 ### ShiftRGB
 
@@ -2273,24 +3312,22 @@ Pulls the red and the blue of a picture apart, like a broken screen.
 
 Also found by: chromatic, aberration, glitch, filter.
 
-### Key
+### OilPaint
 
-Removes one colour from a picture, like a green wall behind a person. One sees through there. Dark and bright green both go.
+Makes flat strokes of colour, as in an oil painting. Borders stay sharp. A very smooth picture hardly changes: put a Grain before it.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Picture** | picture | nothing |  | The picture that is changed. |
-| **Colour** | colour | #00ff00 |  | The colour that goes away. |
-| **Range** | number | 0.3 | 0 to 1 | How much a colour may differ from it and still go away. |
-| **Soft** | number | 0.1 | 0 to 1 | How soft the border of the cut is. |
+| **Size** | number | 24 | 0 to 30 | How large the strokes are. 0 changes nothing. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Look at Before: the star is on green. Then set Range to 0: the green is back.
+**Try this (F1):** Watch the strokes get large. Then remove the wire on Size, and write 30 there.
 
-Also found by: green, screen, chroma, transparent, cut, filter.
+Also found by: kuwahara, painting, brush, watercolour, paint, art, filter.
 
 ### Crop
 
@@ -2313,24 +3350,178 @@ Shows a part of a picture larger, turned, or many times.
 
 Also found by: zoom, tile, repeat, move, cut, filter.
 
-### Feedback
+### Tiles
 
-Keeps a trail of the images before, and can let it grow or turn.
+Shows the picture many times, in columns and rows, also like bricks.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Picture** | picture | nothing |  | The picture that is changed. |
-| **Stay** | number | 0.95 | 0 to 1 | How much of the image before stays. 0 is no trail, 1 stays for ever. |
-| **Zoom** | number | 1.01 | 0.5 to 2 | How much the trail grows in each image. 1 stays as large, below 1 shrinks. |
-| **Turn** | number | 0° |  | How much the trail turns in each image. |
+| **Columns** | number | 3 | 1 to 100 | How many stand beside each other. |
+| **Rows** | number | 3 | 1 to 100 | How many stand over each other. |
+| **Shift** | number | 0 | 0 to 1 | Pushes every second row to the side. 0.5 is like bricks. |
+| **Mirror** | switch | off |  | On: every second one is mirrored, so that they fit together. |
+| **Gap** | number | 0 | 0 to 500 | How much space is between them. One sees through there. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Watch the tail of the dot. Then set Stay to 0.99: the tail is very long.
+**Try this (F1):** Watch the rows slide. Then switch Mirror on: the tiles fit together.
 
-Also found by: trail, echo, delay, loop, filter.
+Also found by: repeat, grid, many, copies, bricks, wallpaper, filter.
+
+### Mirror
+
+Shows one half of a picture again on the other side, as in a mirror.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Picture** | picture | nothing | The picture that is changed. |
+| **Angle** | number | 0° | Where the mirrored half is: 0 is to the right, 90 is down. |
+| **At** | point | 0, 0 | Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down. |
+| **Both Ways** | switch | off | On: the other direction is mirrored too, so that one quarter fills all. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the mirror turn. Then switch Both Ways on: one quarter is there four times.
+
+Also found by: reflect, symmetry, flip, half, filter.
+
+### Kaleidoscope
+
+Mirrors a slice of the picture around the middle, again and again.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Slices** | number | 6 | 1 to 64 | How many slices are mirrored around the middle. |
+| **Turn** | number | 0 turns |  | Turns the slices. 1 is once round. |
+| **Zoom** | number | 1 | 0.01 or more | 2 is twice as large, 0.5 half as large. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the pattern turn. Then set Slices to 16.
+
+Also found by: mirror, symmetry, filter.
+
+### Twirl
+
+Turns the middle of a picture more than its border, like water that runs off.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Turn** | number | 0.25 turns |  | How far the middle is turned. 1 is once round, below 0 is the other way. |
+| **Radius** | number | 500 | 1 or more | How far from the middle it goes. |
+| **At** | point | 0, 0 |  | Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the squares wind up. Then set Radius to 900: the whole picture turns.
+
+Also found by: swirl, vortex, spiral, whirl, distort, filter.
+
+### Ripple
+
+Bends a picture in rings, as when a drop falls into water. An LFO on Phase lets them run.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Phase** | number | 0 turns |  | Lets the rings run outwards. 1 is one ring further. Wire the Phase of an LFO here. |
+| **Height** | number | 15 | 0 to 200 | How much the picture is bent. 0 changes nothing. |
+| **Length** | number | 120 | 5 or more | From one ring to the next. |
+| **At** | point | 0, 0 |  | Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the rings run. Then set Height to 60: the waves are high.
+
+Also found by: waves, rings, water, drop, distort, filter.
+
+### Bulge
+
+Makes one place of a picture larger, as under a magnifying glass. Below 0 it is pulled together.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Amount** | number | 0.5 | -1 to 1 | Above 0 it is larger, below 0 smaller. 0 changes nothing. |
+| **Radius** | number | 400 | 1 or more | How far from the middle it goes. |
+| **At** | point | 0, 0 |  | Where its middle is. 0, 0 is the middle of the picture; 1000 units are its height, Y goes down. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the glass make the squares larger. Then set Amount to -1.
+
+Also found by: magnify, pinch, lens, zoom, ball, distort, filter.
+
+### Lens
+
+Bends a picture like a lens. Below 0 it straightens the bent lines of a wide camera.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Amount** | number | 0.4 | -1 to 1 | Above 0 it is bent outwards like a ball, below 0 inwards. 0 changes nothing. |
+| **Fill** | switch | on |  | On: the picture fills the whole area. Off: all of it is seen, and its bent border too. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the lines bend out and in. Then switch Fill off: you see the border of the picture.
+
+Also found by: undistort, barrel, pincushion, fisheye, wide, angle, straighten, camera, filter.
+
+### PolarCoordinates
+
+Bends a picture into a disc, or unrolls a disc into a strip.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Kind** | choice | Bend | Bend, Unroll | Bend makes a disc: the lower edge becomes its middle. Unroll does the opposite. |
+| **Turn** | number | 0 turns |  | Turns the disc. 1 is once round. |
+| **Radius** | number | 500 | 1 or more | How large the disc is, from its middle to its edge. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the picture as a round thing. Then set Kind to Unroll.
+
+Also found by: polar, cartesian, circle, ring, planet, round, unroll, filter.
+
+### Displace
+
+Bends a picture with another one: where Map is bright, the pixels are pushed.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Picture** | picture | nothing | The picture that is changed. |
+| **Map** | picture | nothing | Where this picture is bright, the pixels are pushed. Black leaves them. |
+| **X** | number | 100 | How far they are pushed to the right. 1000 units are the height of the picture. |
+| **Y** | number | 100 | How far they are pushed down. 1000 units are the height of the picture. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the arrow under water. Then set X to 400: it is pushed much more.
+
+Also found by: distort, bend, warp, heat, filter.
 
 ### Blend
 
@@ -2350,6 +3541,24 @@ Lays a second picture over the first one.
 **Try this (F1):** Watch the arrow come and go. Then set Mode to Difference: it is quite another picture.
 
 Also found by: mix, add, multiply, screen, layer, mixer.
+
+### Mask [Shader]
+
+Shows a picture only where another one is bright.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Picture** | picture | nothing | The picture that is changed. |
+| **Mask** | picture | nothing | Where it is bright, Picture is seen. Where it is black, one sees through. |
+| **Invert** | switch | off | On: Picture is seen where Mask is black. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the hole go over the image. Then switch Invert on: the hole hides what it showed.
+
+Also found by: alpha, matte, cut, mixer.
 
 ### Dissolve
 
@@ -2371,27 +3580,99 @@ Changes from one picture to another in spots. An Animator on Fader does it once.
 
 Also found by: transition, noise, crossfade, wipe, mixer.
 
-### Mask [Shader]
+### Wipe
 
-Shows a picture only where another one is bright.
+Changes from one picture to another along a line, a circle, blinds or a clock. An Animator on Fader does it once.
 
-| Input | Takes | Starts at | Meaning |
-| --- | --- | --- | --- |
-| **Picture** | picture | nothing | The picture that is changed. |
-| **Mask** | picture | nothing | Where it is bright, Picture is seen. Where it is black, one sees through. |
-| **Invert** | switch | off | On: Picture is seen where Mask is black. |
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Picture 2** | picture | nothing |  | The second picture. |
+| **Fader** | number | 0.5 | 0 to 1 | 0 shows Picture, 1 shows Picture 2. |
+| **Kind** | choice | Line | Line, Circle, Blinds, Clock | The form of the change. |
+| **Angle** | number | 0° |  | Where it goes: 0 is to the right, 90 is down. For Clock: where it begins. |
+| **Soft** | number | 0.02 | 0 to 1 | How soft the border between them is. |
+| **Count** | number | 8 | 1 to 200 | How many blinds there are, when Kind is Blinds. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
 
-**Try this (F1):** Watch the hole go over the image. Then switch Invert on: the hole hides what it showed.
+**Try this (F1):** Watch one film push the other away. Then set Kind to Clock.
 
-Also found by: alpha, matte, cut, mixer.
+Also found by: transition, slide, circle, iris, blinds, clock, change, mixer.
+
+### Feedback
+
+Keeps a trail of the images before, and can let it grow or turn.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **Stay** | number | 0.95 | 0 to 1 | How much of the image before stays. 0 is no trail, 1 stays for ever. |
+| **Zoom** | number | 1.01 | 0.5 to 2 | How much the trail grows in each image. 1 stays as large, below 1 shrinks. |
+| **Turn** | number | 0° |  | How much the trail turns in each image. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch the tail of the dot. Then set Stay to 0.99: the tail is very long.
+
+Also found by: trail, echo, delay, loop, filter.
+
+### FrameDifference
+
+Shows only what moves in a film or before a camera.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Picture** | picture | nothing |  | The picture that is changed. |
+| **From** | number | 0.1 | 0 to 1 | How much a place must change to be seen. |
+| **Memory** | number | 0.3 s | 0 to 60 s | How long it remembers the picture before. A long one also finds who stands still for a while. |
+| **Show** | choice | White | White, Picture | White on black, good for a Mask, or the parts of the picture that move. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** The large dot stands, and is not seen. Then set Memory to 2: the way of the other one stays longer.
+
+Also found by: motion, movement, detect, camera, background, subtraction, change, filter.
+
+### ReactionDiffusion
+
+A pattern that grows by itself, like coral or the skin of a fish. With a Picture it grows only where that is bright.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Coral | Coral, Worms, Spots, Maze | Which pattern grows. |
+| **Scale** | number | 24 | 4 to 60 | How fine the pattern is. A change begins it again. |
+| **Speed** | number | 1 | 0 to 4 | How fast it grows. 0 stops it. |
+| **Colour A** | colour | black |  | The colour of the ground. |
+| **Colour B** | colour | white |  | The colour of what grows. |
+| **Picture** | picture | nothing |  | It grows only where this picture is bright. Nothing wired: everywhere. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Size** | choice | As the screen | As the screen, Own | As the screen: as large as the screen it goes to. Own: Width and Height count. |
+| **Width** | number | 1920 px | 16 to 4096 px | How many pixels it is wide, when Size is Own. |
+| **Height** | number | 1080 px | 16 to 4096 px | How many pixels it is high, when Size is Own. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The finished picture, for a screen, a strip or the next shader. |
+
+**Try this (F1):** Watch it grow for some seconds. Then set Kind to Spots: it begins again.
+
+Also found by: turing, coral, growth, organic, gray, scott, pattern, source.
 
 ## Lists
 
 Many at once: a list on a pin makes copies.
+
+- LinearSpread, RandomSpread, GridSpread, CircularSpread, Cons
+- **Change and take:** Randomizer, GetSlice, RandomItem
 
 ### LinearSpread
 
@@ -2400,9 +3681,13 @@ A list of numbers with the same distance between them. Use it to put copies in a
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Centre** | number | 0 |  | The number in the middle of the list. |
-| **Width** | number | 1000 |  | From the lowest place to the highest one. |
+| **Width** | number | 1000 |  | What they share. Each one stands in the middle of its part: 10 on a width of 1000 go from -450 to 450. |
 | **Phase** | number | 0 turns |  | Pushes all numbers along. 1 brings them back to where they were. |
 | **Count** | number | 10 | 0 or more | How many numbers the list has. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Ends** (More) | choice | Between | Between, On the edge | Between: half a gap stays free at both ends. On the edge: the first and the last one stand at the ends. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2410,11 +3695,11 @@ A list of numbers with the same distance between them. Use it to put copies in a
 
 **Try this (F1):** Watch the row travel. Then set Count to 40: one number makes 40 dots.
 
-Also found by: many, copies, row, line, repeat, count.
+Also found by: many, copies, row, line, repeat, count, instancing, clone, spread, stairs, series, range, centre.
 
 ### RandomSpread
 
-A list of numbers by chance. Use it to throw copies about.
+A list of numbers by chance, to throw copies about. For places take two of them, one for X and one for Y, with two different numbers in Seed.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2429,7 +3714,11 @@ A list of numbers by chance. Use it to throw copies about.
 
 **Try this (F1):** Watch the stars twinkle. Then click Across and set Seed to 7: it is another sky.
 
-Also found by: many, copies, chance, scatter, noise, count.
+| More help patches | Try this |
+| --- | --- |
+| **Snow: many dots that fall** | Watch the snow fall. Then click Across and set Count to 400: it snows harder. |
+
+Also found by: many, copies, chance, noise, count, instancing, clone, random list, randomspread2d, random points, seed.
 
 ### GridSpread
 
@@ -2439,8 +3728,12 @@ A list of places in rows and columns, around 0, 0.
 | --- | --- | --- | --- | --- |
 | **Columns** | number | 5 | 0 or more | How many stand beside each other. |
 | **Rows** | number | 5 | 0 or more | How many stand below each other. |
-| **Width** | number | 1000 |  | From the first column to the last one. |
-| **Height** | number | 800 |  | From the first row to the last one. |
+| **Width** | number | 1000 |  | What the columns share. Half a gap stays free on the left and on the right. |
+| **Height** | number | 800 |  | What the rows share. Half a gap stays free above and below. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Ends** (More) | choice | Between | Between, On the edge | On the edge: the outer columns and rows stand at the ends of Width and Height, with no free half gap. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2450,7 +3743,7 @@ A list of places in rows and columns, around 0, 0.
 
 **Try this (F1):** Watch the grid open and close. Then set Columns to 12.
 
-Also found by: many, copies, rows, columns, matrix, points.
+Also found by: many, copies, rows, columns, matrix, points, instancing, clone, table of, centre.
 
 ### CircularSpread
 
@@ -2472,7 +3765,7 @@ A list of places on a circle, clockwise from the top.
 
 **Try this (F1):** Watch the ring turn. Then set Count to 24, or Part to 0.5: only half a circle.
 
-Also found by: many, copies, ring, round, around, points.
+Also found by: many, copies, ring, round, around, points, polar, circlespread, clock face, instancing, clone, spiral.
 
 ### Cons
 
@@ -2489,7 +3782,30 @@ Makes one list of all that arrives, in the order of the wires.
 
 **Try this (F1):** Watch the three bars: each has its own wave. Then set Speed of Fast to 2.
 
-Also found by: join, collect, merge, together, array.
+Also found by: join, collect, merge, together, array, list, make list, append, add to list.
+
+### Randomizer
+
+Puts a list in another order by chance. The same things, mixed like cards. The order changes only when Shuffle fires, or when the list gets longer or shorter.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **List** | list | nothing | The list to mix. |
+| **Shuffle** | event |  | Mixes it again. |
+| **Seed** (More) | number | 0 | With Fixed on: another number gives another order. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Fixed** | switch | off | Off: another order at each start. On: always the same one, from Seed. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **List** | list | The mixed list. |
+| **Index** | list | Where each one was before. With GetSlice it puts a second list in the same order. |
+
+**Try this (F1):** Tap the table with one finger. The letters change their places, like cards that are mixed.
+
+Also found by: randomize, shuffle, scramble, mix list, random order, mixed, cards, memory game, array shuffle.
 
 ### GetSlice
 
@@ -2513,14 +3829,42 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Watch the large dot jump from place to place. Then remove the wire on Index, and write 3 there.
 
-Also found by: pick, index, one, item, array.
+Also found by: pick, index, one, item, array, getspread, element, nth, take one.
+
+### RandomItem
+
+Takes one thing out of a list by chance, another one each time Roll fires. Wire Index to a Switch to choose a film. It forgets what has been when its block ends.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **List** | list | nothing | The things to choose from. |
+| **Roll** | event |  | Takes another one. Until the first time there is one already. |
+| **Reset** (More) | event |  | Forgets which ones have been. The one of now stays, and counts as the first. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Number | Number, Text, Switch, Colour, Point | What is in the list. |
+| **Order** | choice | Never twice in a row | Never twice in a row, Each once, Free | Each once: all of them come before one comes again. Free: anything, also the same again. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number | The thing that was taken. |
+| **Index** | number | Its number in the list: 0 is the first. -1: the list is empty. |
+| **Left** (More) | number | With Each once: how many have not come yet. |
+| **All Seen** | event | With Each once: fires when the last one of a round has come. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Tap the table with one finger. Each tap draws another word, and all five come before one comes again.
+
+Also found by: random item, pick random, raffle, draw one, chance, dice, choose by chance, random question, one of many, not twice, shuffle bag.
 
 ## Controls
 
 How people act on the piece.
 
 - **Pucks:** New puck UI, Puck
-- **Touch:** Touches
+- **Touch:** Touches, TouchGesture, TouchOrbit, HitZone
 - **Anyone:** Idle
 
 ### New puck UI
@@ -2548,22 +3892,155 @@ Tells where a puck is and how it is turned. Placed does not fire for a puck that
 
 **Try this (F1):** Turn the puck: the colour goes with it. Lift it and put it down again: the strip Placed flashes.
 
-Also found by: object, place, angle, turn, follow.
+Also found by: object, place, angle, turn, follow, marker, fiducial, tangible, two pucks.
 
 ### Touches
 
-All fingers on the table, also those on a button. A tap is a touch shorter than half a second that moves less than 10 mm.
+All fingers on the table or on a touch screen, also those on a button. A tap is a touch shorter than half a second that moves less than 10 mm.
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | Table |  | Which glass it listens to: Table, All, or one screen of the room, by its id. |
+| **Hold Seconds** | number | 0.6 s | 0.5 s or more | How long a finger rests until Held fires. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
-| **Count** | number | How many fingers are on the table. |
+| **Count** | number | How many fingers are there. |
 | **At** | point, in mm | The finger that is there for the longest time. It stays when the finger is gone. |
-| **Points** | point, or a list, in mm | The places of all fingers, as a list. |
+| **Points** | point, or a list, in mm | The places of all fingers. On the table in mm from its top left corner, on a screen in units from the middle. |
 | **Tapped** | event | Fires after a short touch, and carries its place. |
+| **Down** (More) | event | Fires when a finger comes down, and carries its place. Two fingers at once: twice. |
+| **Up** (More) | event | Fires when a finger lifts, and carries its place. |
+| **Double Tapped** (More) | event | Fires at the second of two quick taps on one spot. |
+| **Held** (More) | event | Fires once when a finger has rested for Hold Seconds, and carries its place. It gives no tap then. |
+| **Swiped** (More) | event | Fires when a finger lifts after a quick pull, and carries the direction: Left, Right, Up or Down. |
+| **Direction** (More) | text | The direction of the last swipe. |
+| **Id** (More) | number, or a list | A number for each finger, in the order of Points. It stays while the finger is down. Last come those that have just left. |
+| **State** (More) | text, or a list | What each finger does: Down, Moving, Still, Up or Cancelled. Cancelled: it was the foot of a puck, or the glass lost it. |
+| **Start** (More) | point, or a list | Where each finger came down. |
+| **Move** (More) | point, or a list | How far each finger has gone since the last image. |
+| **Speed** (More) | number, or a list | How fast each finger is, in mm or units per second. |
+| **Duration** (More) | number, or a list, in seconds | How long each finger is down. |
 
 **Try this (F1):** Put a finger on the table and pull it: the kite follows. Tap shortly: it shines.
 
-Also found by: finger, tap, hand, how many.
+Also found by: finger, tap, hand, how many, touch, multitouch, multi touch, touch screen, tuio, pointer, mouse, cursor, double tap, long press, hold, swipe, flick, touch id.
+
+### TouchGesture
+
+Moves, turns and scales something with the fingers. How many do what is a setting.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Reset** | event |  |  | Goes back to the start. |
+| **Zoom Min** | number | 0.25 | 0.01 or more | The smallest size. |
+| **Zoom Max** | number | 4 | 0.01 or more | The largest size. |
+| **Enabled** (More) | switch | on |  | Off: fingers do nothing here. What was reached stays. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | Table |  | Which glass it listens to: Table, All, or one screen of the room, by its id. |
+| **Drag With** | choice | 1 | Off, 1, 2, 3, 4, 5 | How many fingers pull Drag. |
+| **Zoom With** | choice | 2 | Off, 1, 2, 3, 4, 5 | How many fingers zoom. |
+| **Rotate With** | choice | 2 | Off, 1, 2, 3, 4, 5 | How many fingers turn it. |
+| **Pan With** | choice | 3 | Off, 1, 2, 3, 4, 5 | How many fingers move it. |
+| **Units** | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: from the top left, for the 3D Scene of the Table. |
+| **Reach** | number | 500 mm | 50 mm or more | Fingers farther apart than this do not belong together, such as those of two people on opposite sides. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Transform** | transform | All of it together, for the Transform of something flat. |
+| **Drag** | point | How far one finger has pulled. It adds up over several pulls. |
+| **Pan** | point | How far it was moved with several fingers. |
+| **Zoom** | number | How large: 2 is twice as large. Twice as far apart is twice as large. |
+| **Rotate** | number, in degrees | How far it is turned, clockwise. |
+| **Transform 3D** (More) | transform | The same for a thing in a 3D Renderer that stands facing you. |
+| **Active** (More) | switch | On while fingers move it. |
+| **Fingers** (More) | number | How many fingers the gesture has begun with. 0: there is none. |
+
+**Try this (F1):** Pull the picture on the table with one finger. Then put down two fingers and pull them apart: it grows.
+
+Also found by: gesture, pinch, zoom, rotate, pan, drag, two fingers, multitouch, touch, swipe, move picture, scale, pull, spread.
+
+### TouchOrbit
+
+Lets the fingers look around a model: one goes around it, two zoom, three move it. Wire its outputs to the pins of an OrbitCamera that have the same names.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Reset** | event |  |  | Goes softly back to the first view. |
+| **Yaw** | number | 0 turns |  | The first view: from which side. |
+| **Pitch** | number | 0.06 turns | -0.25 to 0.25 turns | The first view: from how high. |
+| **Distance** | number | 1200 | 1 or more | The first view: how far away. |
+| **Target X** (More) | number | 0 |  | The first view: what one looks at. |
+| **Target Y** (More) | number | 0 |  | The same, Y. |
+| **Target Z** (More) | number | 0 |  | The same, Z. |
+| **Focus** (More) | event |  |  | Goes softly to the place in Focus X, Y and Z, and looks at it from outside. |
+| **Focus X** (More) | number | 0 |  | The place to go to, such as a part of a model. |
+| **Focus Y** (More) | number | 0 |  | The same, Y. |
+| **Focus Z** (More) | number | 0 |  | The same, Z. |
+| **Focus Size** (More) | number | 0 | 0 or more | How large the thing there is: it then fills about half of the picture. 0: as far away as now. |
+| **Min Distance** | number | 300 | 1 or more | Nearer than this nobody gets. |
+| **Max Distance** | number | 4000 | 1 or more | Farther away than this nobody gets. |
+| **Min Pitch** (More) | number | 0.01 turns | -0.25 to 0.25 turns | Lower than this nobody gets: 0 is level with the target. |
+| **Max Pitch** (More) | number | 0.24 turns | -0.25 to 0.25 turns | Higher than this nobody gets: 0.25 is straight from above. |
+| **Pan Limit** (More) | number | 500 | 0 or more | How far the target can be moved away from the first one. |
+| **Speed** | number | 1 | 0 or more | How far it turns: with 1, a pull over the whole height is half a turn. |
+| **Smooth** (More) | number | 0.12 s | 0 s or more | How long it runs on after the fingers. |
+| **Angle** (More) | number | 45° | 1 to 160° | The Angle of the OrbitCamera. Only when you have changed it there. |
+| **Enabled** (More) | switch | on |  | Off: fingers do nothing here. What was reached stays. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | Table |  | Which glass it listens to: Table, All, or one screen of the room, by its id. |
+| **Orbit With** | choice | 1 | Off, 1, 2, 3, 4, 5 | How many fingers go around it. |
+| **Zoom With** | choice | 2 | Off, 1, 2, 3, 4, 5 | How many fingers zoom. |
+| **Pan With** | choice | 3 | Off, 1, 2, 3, 4, 5 | How many fingers move it. |
+| **Reach** | number | 500 mm | 50 mm or more | Fingers farther apart than this do not belong together, such as those of two people on opposite sides. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Yaw** | number, in turns | For Yaw of the OrbitCamera. |
+| **Pitch** | number, in turns | For Pitch of the OrbitCamera. |
+| **Distance** | number | For Distance of the OrbitCamera. |
+| **Target X** | number | For Target X of the OrbitCamera. |
+| **Target Y** | number | For Target Y of the OrbitCamera. |
+| **Target Z** | number | For Target Z of the OrbitCamera. |
+| **Active** (More) | switch | On while fingers move it. |
+
+**Try this (F1):** Pull with one finger: you go around the mill. Two fingers zoom, and three fingers move it.
+
+Also found by: orbit, camera, orbit controls, turntable, look around, touch, pinch, zoom, pan, viewer, gesture, multitouch, inspect model.
+
+### HitZone
+
+Tells when a puck or a finger is inside a place on the table. Many places at once: a list on Zone At, and Zone says which one it is.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Points** | point, or a list | 0, 0 mm |  | Who is looked for: At of a Puck, or Points of Touches. |
+| **Here** | switch, or a list | on |  | Off: it does not count. Wire Here of the Puck, or a puck that was taken away still counts. |
+| **Zone At** | point, or a list | 0, 0 mm |  | The middle of the zone. A list makes many zones. |
+| **Width** | number, or a list | 200 mm | 0 mm or more | How wide the zone is. For a circle, all across. |
+| **Margin** (More) | number | 10 mm | 0 mm or more | How far out it must go before it counts as gone. It stops flicker at the edge. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Shape** | choice | Circle | Circle, Rectangle | The form of the zone. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Inside** | switch, or a list | On while something is in the zone. A list with many zones. |
+| **Zone** | number | The number of the first zone with something in it: 0 is the first. -1: none. |
+| **Count** | number, or a list | How many are in the zone. A list with many zones. |
+| **Goes In** | event | Fires when something comes into an empty zone. |
+| **Goes Out** | event | Fires when a zone gets empty. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Put one finger on the kite and hold it: the kite shines. Go away with the finger: it is dark again.
+
+Also found by: zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop.
 
 ### Idle
 
@@ -2582,7 +4059,7 @@ Tells when nobody has used the table for some time. Use it to go back to the sta
 
 **Try this (F1):** Do not touch the table for 3 seconds: the strip gets cold. Then touch it.
 
-Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensaver.
+Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensaver, nobody there.
 
 ## Interface
 
@@ -2617,7 +4094,7 @@ A button in a puck UI, or in a block: then it lies on the table while the block 
 
 **Try this (F1):** Press Go. The gauge fills. Press again before it is full: it begins again.
 
-Also found by: tap, touch.
+Also found by: tap, touch, click, bang, press, trigger.
 
 ### RadialMenu
 
@@ -2651,7 +4128,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Tap a slice. It stays lit, and the text above the ring says which one it is.
 
-Also found by: choose, choice, menu, items, radial, circular, pie, slices, ring, segments.
+Also found by: choose, choice, menu, items, radial, circular, pie, slices, ring, segments, choices.
 
 ### ButtonRing
 
@@ -2714,7 +4191,7 @@ It stands only inside a puck UI.
 
 **Try this (F1):** Tap the switch: the lamp gets bright, slowly. Tap again: it goes out.
 
-Also found by: switch, on off, yes no.
+Also found by: switch, on off, yes no, checkbox, tick.
 
 ### Carousel
 
@@ -2762,6 +4239,11 @@ It stands only inside a puck UI.
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
 | **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
+| **Text** (More) | text | empty | The words beside the number. No wire: the name of the node. An empty text from a wire: no words. |
+| **Show Text** (More) | switch | on | Off: only the number, without words. |
+| **Lowest** (More) | number | 0 | The number that one reads at the beginning. Lowest and Highest both 0: the value of the channel. |
+| **Highest** (More) | number | 0 | The number that one reads at the end. The channel keeps its own value. |
+| **Unit** (More) | text | empty | What stands behind the number, such as % or m. Empty: that of the channel, if the number is its value. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2773,6 +4255,7 @@ It stands only inside a puck UI.
 | **Size** | number | 0 mm | 0 to 600 mm | How wide the ring is, or how long the slider is. 0 is the usual size. |
 | **Min** | number | 0 |  | The lowest value. Min and Max both 0: the limits of the channel. |
 | **Max** | number | 0 |  | The highest value. Min and Max both 0: the limits of the channel. |
+| **Decimals** (More) | choice | Automatic | Automatic, 0, 1, 2, 3 | How many digits stand after the point. Automatic: more of them when the way is short. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2780,7 +4263,7 @@ It stands only inside a puck UI.
 
 **Try this (F1):** Pull the knob around the puck with one finger. The gauge shows the same value.
 
-Also found by: turn, slider, hour.
+Also found by: turn, slider, hour, knob, fader.
 
 ### ArcSlider
 
@@ -3056,7 +4539,7 @@ It stands only inside a puck UI.
 
 **Try this (F1):** Press More. The other page comes. Press Back to return.
 
-Also found by: page, menu.
+Also found by: page, menu, pages.
 
 ### Group [Interface]
 
@@ -3104,7 +4587,7 @@ It stands on the first page of the project, not inside a block.
 
 **Try this (F1):** Look at the table: the page of the puck stands above the kite. Move the puck onto the kite.
 
-Also found by: output, touch.
+Also found by: output, touch, touch table.
 
 ### Screen
 
@@ -3126,7 +4609,7 @@ It stands on the first page of the project, not inside a block.
 | --- | --- |
 | **Slices: one picture in three parts** | Shape: pull a corner of the chosen slice. Cut: pull an edge of it. Or press Polygon, and click around something. |
 
-Also found by: output, projector, wall.
+Also found by: output, projector, wall, beamer, monitor, display.
 
 ### LEDStrip
 
@@ -3148,7 +4631,7 @@ It stands on the first page of the project, not inside a block.
 
 **Try this (F1):** Compare the two strips. Then click the strip Film and pull the two round handles: its lights read another place.
 
-Also found by: output, light, dmx, led, film, sample, ambilight.
+Also found by: output, light, dmx, led, film, sample, ambilight, artnet, art-net, sacn, lamps, leds, neopixel.
 
 ### Preview
 
@@ -3164,7 +4647,7 @@ Shows a picture on the canvas before it goes to a screen. The picture goes on un
 
 **Try this (F1):** Remove the wire to the Wall. The screen is black, and the Preview still shows the film.
 
-Also found by: window, viewer, monitor, see, texture, look.
+Also found by: window, viewer, monitor, see, texture, look, texture window, see picture.
 
 ## Channels
 
@@ -3175,6 +4658,28 @@ Values with a name, for everybody.
 A value with a name, that anything can read. It opens in the list of channels.
 
 **Try this (F1):** Pull the knob around the puck. Both strips follow, and no wire goes from the puck to them.
+
+### Channel
+
+A channel on the canvas. It gives its value, and it can also write a computed value into it: then everything that follows the channel hears of it, the Automata too.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Value** | number | nothing | What is written into the channel. Without a wire here, the node only reads. |
+| **Write** (More) | event |  | Writes the value now. With a wire here it is only written at that moment. Without: whenever it changes. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Channel** | text | empty | Which channel. New ones are made on the page Channels. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number | What the channel holds. |
+| **Changed** | event | Fires when the channel gets another value, whoever wrote it. |
+
+**Try this (F1):** Both strips follow the channel. Remove the wire on Value: the channel keeps its last value, and both strips stay.
+
+Also found by: write channel, set channel, store value, shared value, send, receive, publicchannel, global, variable, memory, remember, s and r, setvariable.
 
 ## Help
 
@@ -3191,6 +4696,31 @@ Words on the canvas, for you and for whoever reads the patch. The visitor never 
 
 **Try this (F1):** Double-click this text and write something. The light goes on as before.
 
-Also found by: comment, text, words, explain, write.
+Also found by: comment, text, words, explain, write, documentation.
+
+### IOBox
+
+A value on the canvas. Write it or pull it, and it goes on by its wire. With a wire on Input it shows what arrives: so you see what a node gives.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Input** | number | 0 | What to look at. Nothing wired: the value that you write counts. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Number | Number, Text, Switch, Colour, Point, List | What kind of value it is. |
+| **Value** | number | 0 |  | The number. Pull it with the mouse, or write it. |
+| **Min** | number | 0 |  | The lowest number that the hand can choose. Min and Max the same: no limit. |
+| **Max** | number | 0 |  | The highest number that the hand can choose. A wire may bring more. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Output** | number | The same value. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Pull the number in Speed to the right: the light gets faster. Read the number in Look: it is the light of now.
+
+Also found by: value, number box, slider, print, console, debug, watch, inspect, show value, text box, constant, parameter, input box, log.
 
 <!-- /generated:interactive-nodes -->

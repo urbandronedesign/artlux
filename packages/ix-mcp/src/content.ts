@@ -11,7 +11,7 @@ const where = (u: Use): string => `${u.channel !== undefined ? `channel:${id(u.c
 const usedBy = (l: Use[], max = 6): string => (l.length ? `used by ${some(l.map(where), max)}` : 'not used');
 const bytes = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${+(n / 1e6).toFixed(1)} MB` : `${+(n / 1e9).toFixed(1)} GB`);
 function facts(i: Content['items'][number]): string {
-  const l = [i.kind, ...(i.ms !== undefined ? [`${+(i.ms / 1000).toFixed(2)} s`] : []), ...(i.width && i.height ? [`${i.width} x ${i.height}`] : []), ...(i.fps ? [`${+i.fps.toFixed(2)} images/s`] : []), ...(i.inside ? [line(i.inside, 80)] : []), ...(i.size !== undefined ? [bytes(i.size)] : [])].filter(x => x !== undefined);
+  const l = [i.kind, ...(i.ms !== undefined ? [`${+(i.ms / 1000).toFixed(2)} s`] : []), ...(i.width && i.height ? [`${i.width} x ${i.height}`] : []), ...(i.fps ? [`${+i.fps.toFixed(2)} images/s`] : []), ...(i.inside ? [line(i.inside, 80)] : []), ...(i.sound === undefined ? [] : [i.sound === null ? 'no sound' : i.sound.wrong ? 'its sound cannot be played' : `sound ${line(i.sound.inside ?? '', 80)}`]), ...(i.size !== undefined ? [bytes(i.size)] : [])].filter(x => x !== undefined);
   // A film whose length is not there yet: silence would read as "it has none".
   return `${l.join(', ')}${i.kind === 'film' && i.ms === undefined && !i.wrong ? ', still being read: look again in a moment' : ''}`;
 }
@@ -36,7 +36,7 @@ export function contentLines(p: Project, c: Content | null): string[] {
 export function fileLines(p: Project, file: string, c: Content | null): string[] {
   const uses = usesOf(p), item = c?.items.find(i => sameFile(i.file) === sameFile(file)), l = usesByFile(uses).get(sameFile(file)) ?? [], folder = !item && !!c && withFolders(c).some(i => sameFile(i.file) === sameFile(file));
   const there = item ? facts(item) || 'there' : folder ? 'a folder that is there' : !c ? 'not known here if it is there' : c.more ? 'not in the list, which is cut: check says if it is missing' : 'NOT THERE';
-  const all = [`## file ${quote(item?.file ?? file, 200)}: ${there}`, ...(item?.wrong ? [`WRONG: ${quote(item.wrong, 300)}`] : []), usedBy(l, 40)];
+  const all = [`## file ${quote(item?.file ?? file, 200)}: ${there}`, ...(item?.wrong ? [`WRONG: ${quote(item.wrong, 300)}`] : []), ...(item?.parts?.length ? [`its parts, for Select and Words of a ModelParts: ${some(item.parts.map(n => quote(n, 200)), 60)}`] : []), usedBy(l, 40)];
   if (item?.kind) all.push(`to use it: ${json({ do: 'addNode', graph: 'root', id: 'choose an id', node: nodeFor({ file: item.file, kind: item.kind }) })}`);
   // Only another name in the document. What the wires bring stays.
   if (l.length) { const edits = useInstead(p, l[0]!.file, 'assets/THE OTHER ONE'); all.push('to show another file in all these places, put its name for "assets/THE OTHER ONE":', ...edits.slice(0, 40).map(e => `  ${json(e)}`), ...(edits.length > 40 ? [`  … ${edits.length - 40} more: do these first, then look again`] : [])); }

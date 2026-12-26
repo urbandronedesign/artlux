@@ -21,5 +21,5 @@ test('its examples use only what the table shows, with the exact names', () => {
 });
 test('what its text says of the library is so', () => {
   assert.ok(text.includes(`At most ${MAX_COPIES} copies`)); for (const m of text.matchAll(/`([a-z]+(?:-[a-z\d]+)+)`/g)) assert.ok(Object.hasOwn(LIBRARY, `artlux/${m[1]}@1`), m[1]);
-  const several = [...known].flatMap(u => LIBRARY[`artlux/${u}@1`]!.in.filter(p => p.many).map(p => p.name)); assert.deepEqual([...new Set(several)].sort(), ['Entities', 'Input', 'Layers', 'Paint', 'Scene']);
+  const several = [...known].flatMap(u => LIBRARY[`artlux/${u}@1`]!.in.filter(p => p.many && p.name !== 'Places' /* of fingers: not in the table */).map(p => p.name)); assert.deepEqual([...new Set(several)].sort(), ['Entities', 'Input', 'Layers', 'Paint', 'Scene']);
 });

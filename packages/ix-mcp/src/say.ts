@@ -1,7 +1,7 @@
 // The words for the things of a project, the same in every tool, and the one way to name a place in it.
-import { hasItems, WRITES } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, hasItems, WRITES } from '@artlux/ix-contracts';
 import type { Arrow, Channel, Cond, Graph, GraphNode, Machine, Project, State, When } from '@artlux/ix-contracts';
-import { graphAt, graphs, machines, nodeName } from '@artlux/ix-project';
+import { graphAt, graphs, machines, nodeName, writesChannel } from '@artlux/ix-project';
 import { among, id, only, pin, quote, refuse, value } from './text.ts';
 import type { Named } from './text.ts';
 
@@ -59,6 +59,8 @@ export function uses(p: Project, k: string): { reads: string[]; writes: string[]
     const at = `${path}/${i}`;
     for (const [name, v] of Object.entries(n.in ?? {})) if ('channel' in v && v.channel === k) reads.push(`${at}.${pin(name)}`);
     if ((Object.hasOwn(WRITES, n.use) || hasItems(n.use)) && n.set?.Channel === k) writes.push(at);
+    // The node Channel gives the value, and writes when something arrives.
+    if (n.use === CHANNEL_NODE && n.set?.Channel === k) (writesChannel(graph, i, n) ? writes : reads).push(at);
     for (const { machine, chain } of n.machine ? machines(n.machine) : []) {
       const here = [at, ...chain].join('/');
       for (const [s, st] of Object.entries(machine.states)) if (st.sets?.some(x => x.channel === k)) writes.push(`${here}/${s}`);

@@ -1,0 +1,129 @@
+{
+  "format": 1,
+  "id": "model-floor",
+  "name": "Floor and light",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All",
+        "use": "artlux/group-3d@1",
+        "at": [720, 432]
+      },
+      "floor": {
+        "name": "Floor",
+        "use": "artlux/cylinder@1",
+        "at": [472, 48],
+        "in": {
+          "Detail": {
+            "value": 96
+          },
+          "Height": {
+            "value": 20
+          },
+          "Radius": {
+            "value": 900
+          },
+          "Top": {
+            "value": 900
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "low": {
+        "name": "Below",
+        "use": "artlux/transform-3d@1",
+        "at": [232, 216],
+        "in": {
+          "Translate Y": {
+            "value": -11
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [952, 480]
+      },
+      "sky": {
+        "name": "Sky",
+        "use": "artlux/ambient-light@1",
+        "at": [472, 456],
+        "in": {
+          "Ground": {
+            "value": {
+              "b": 0.25098039215686274,
+              "g": 0.20392156862745098,
+              "r": 0.22745098039215686
+            }
+          },
+          "Intensity": {
+            "value": 0.9
+          },
+          "Sky": {
+            "value": {
+              "b": 1,
+              "g": 0.9098039215686274,
+              "r": 0.8745098039215686
+            }
+          }
+        }
+      },
+      "stone": {
+        "name": "Stone",
+        "use": "artlux/pbr-material@1",
+        "at": [232, 0],
+        "in": {
+          "Roughness": {
+            "value": 0.9
+          }
+        }
+      },
+      "sun": {
+        "name": "Sun",
+        "use": "artlux/directional-light@1",
+        "at": [472, 240],
+        "in": {
+          "Intensity": {
+            "value": 2.4
+          },
+          "X": {
+            "value": 700
+          },
+          "Y": {
+            "value": 1300
+          },
+          "Z": {
+            "value": 900
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Entity"], "to": ["out", "Entity"] },
+      { "from": ["floor", "Entity"], "to": ["all", "Entities"] },
+      { "from": ["in", "Ground"], "to": ["stone", "Colour"] },
+      { "from": ["low", "Transform"], "to": ["floor", "Transform"] },
+      { "from": ["sky", "Entity"], "to": ["all", "Entities"] },
+      { "from": ["stone", "Material"], "to": ["floor", "Material"] },
+      { "from": ["sun", "Entity"], "to": ["all", "Entities"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Entity", "kind": "entity", "about": "A round floor, the sun and the sky." }
+  ]
+}

@@ -15,6 +15,7 @@ export interface Orbit { yaw: number; pitch: number; distance: number; target: [
 /** The author's own view of a 3D Renderer. Without `camera` the one of the patch stays. */
 export interface LookView { camera?: { /** Where the camera stands and looks: its own matrix in the world. */ matrix: Transform; angle: number; orbit: Orbit }; /** Axis and grid. */ helpers: boolean }
 export interface LookStats { /** Images of this picture in the last second. */ fps: number; /** For one image, in ms. */ ms: number; copies?: number; triangles?: number; calls?: number }
+export interface Hold { move(at: { x: number; y: number }): void; up(at: { x: number; y: number } | null): void }
 export interface LooksSide {
   /** Draws into this canvas until it is closed. The side sets its `width` and `height` itself, when it draws, so nothing flashes; it fills all of it, without bars. */
   look(of: LookOf, canvas: HTMLCanvasElement, size: LookSize): Look;
@@ -23,11 +24,13 @@ export interface LooksSide {
   stats(key: string): LookStats | null;
   /** A short click in a picture that is open beside the canvas or in a window. `x`, `y`: 0..1 of the picture, from its top left corner, whatever its bars, its pan and its zoom. Press and let go at once. Never asked while a 3D picture is seen from the author's own place. Absent: a click does nothing. */
   tap?(of: LookOf, at: { x: number; y: number }): void;
+  /** A press in a flat picture that lasts: a finger that may pull something. `at` as in `tap`, but beside the picture it goes below 0 and over 1. Null: nothing in this picture can be touched, and the hand moves the picture. `up(null)`: the finger was lost. `finger`: another number for each one that is down at once. */
+  hold?(of: LookOf, at: { x: number; y: number }, finger: number): Hold | null;
 }
 
 export const PREVIEW = 'artlux/preview@1';
 /** Kinds that can be drawn alone when one points at their wire. */
-export const DRAWN_ALONE: ReadonlySet<PinKind> = new Set<PinKind>(['picture', 'entity', 'material', 'layer', 'paint']);
+export const DRAWN_ALONE: ReadonlySet<PinKind> = new Set<PinKind>(['picture', 'entity', 'points', 'material', 'layer', 'paint']);
 /** Its code is written on a page, never in Details. */
 export const hasCode = (use: string): boolean => use === THREE_CODE || use === SHADER || use === SHADER_MATERIAL;
 
@@ -47,9 +50,11 @@ export const sizeText = (v: Value | undefined): string => (v && typeof v === 'ob
 // ── a tap ──
 /** Less than this, in pixels and in ms, is a tap; more is a hand that moves the picture. */
 export const TAP = { far: 5, ms: 300 };
+/** The same, also beside it: for a finger that is down already. */
+export const placeIn = (drawn: { left: number; top: number; width: number; height: number }, x: number, y: number): { x: number; y: number } => ({ x: (x - drawn.left) / drawn.width, y: (y - drawn.top) / drawn.height });
 /** Where in the picture: 0..1 from its top left corner. `drawn`: the picture as it stands on the screen now, moved and zoomed. Null: beside it. */
 export function spotIn(drawn: { left: number; top: number; width: number; height: number }, x: number, y: number): { x: number; y: number } | null {
-  const at = { x: (x - drawn.left) / drawn.width, y: (y - drawn.top) / drawn.height };
+  const at = placeIn(drawn, x, y);
   return drawn.width > 0 && drawn.height > 0 && at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1 ? at : null;
 }
 

@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "slow-clock",
+  "name": "Slow clock",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It goes forth for some minutes, then softly back. So it never jumps and never gets too large, however long it runs.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [928, 120]
+      },
+      "slow": {
+        "name": "Waves in a second",
+        "use": "artlux/multiply@1",
+        "at": [232, 0],
+        "in": {
+          "B": {
+            "value": 0.002
+          }
+        }
+      },
+      "time": {
+        "name": "Time",
+        "use": "artlux/map-range@1",
+        "at": [696, 0],
+        "in": {
+          "Out Max": {
+            "value": 160
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "wave": {
+        "use": "artlux/lfo@1",
+        "at": [464, 0]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Speed"], "to": ["slow", "A"] },
+      { "from": ["slow", "Result"], "to": ["wave", "Speed"] },
+      { "from": ["time", "Output"], "to": ["out", "Time"] },
+      { "from": ["wave", "Wave"], "to": ["time", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Speed", "kind": "number", "value": 0.5, "about": "1 is a second in each second.", "max": 10, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Time", "kind": "number", "about": "A time that goes forth and back, for a shader." }
+  ]
+}

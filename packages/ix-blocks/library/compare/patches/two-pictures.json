@@ -1,0 +1,172 @@
+{
+  "format": 1,
+  "id": "two-pictures",
+  "name": "Two pictures",
+  "graph": {
+    "nodes": {
+      "after": {
+        "name": "After",
+        "use": "block:still-picture",
+        "at": [1248, 216]
+      },
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1744, 688]
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [976, 888]
+      },
+      "before": {
+        "name": "Before",
+        "use": "block:still-picture",
+        "at": [1248, 0],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.5490196078431373,
+              "g": 0.5490196078431373,
+              "r": 0.5490196078431373
+            }
+          }
+        }
+      },
+      "cut": {
+        "use": "artlux/mask-2d@1",
+        "at": [1496, 848]
+      },
+      "far": {
+        "name": "Middle of the shape",
+        "use": "artlux/add@1",
+        "at": [736, 888],
+        "in": {
+          "B": {
+            "value": 4000
+          }
+        }
+      },
+      "in": {
+        "at": [0, 128],
+        "use": "in"
+      },
+      "left": {
+        "name": "Left side",
+        "use": "artlux/multiply@1",
+        "at": [248, 688],
+        "in": {
+          "B": {
+            "value": -0.5
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The picture After lies over the other one, and a large shape cuts it off at the line.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Without pictures there are grey clouds and clouds with colour.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1992, 760]
+      },
+      "right": {
+        "name": "Right side",
+        "use": "artlux/multiply@1",
+        "at": [248, 808],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "shape": {
+        "name": "Right of the line",
+        "use": "artlux/rectangle@1",
+        "at": [1248, 640],
+        "in": {
+          "Height": {
+            "value": 1200
+          },
+          "Width": {
+            "value": 8000
+          }
+        }
+      },
+      "x": {
+        "name": "Line",
+        "use": "artlux/map-range@1",
+        "at": [496, 696]
+      }
+    },
+    "wires": [
+      { "from": ["after", "Layer"], "to": ["cut", "Layers"] },
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["at", "Point"], "to": ["shape", "At"] },
+      { "from": ["before", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["cut", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["far", "Result"], "to": ["at", "X"] },
+      { "from": ["in", "After"], "to": ["after", "Picture"] },
+      { "from": ["in", "Before"], "to": ["before", "Picture"] },
+      { "from": ["in", "Colour"], "to": ["after", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["after", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["before", "Ground"] },
+      { "from": ["in", "Line"], "to": ["x", "Input"] },
+      { "from": ["in", "Wide"], "to": ["after", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["before", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["left", "A"] },
+      { "from": ["in", "Wide"], "to": ["right", "A"] },
+      { "from": ["left", "Result"], "to": ["x", "Out Min"] },
+      { "from": ["right", "Result"], "to": ["x", "Out Max"] },
+      { "from": ["shape", "Layer"], "to": ["cut", "Mask"] },
+      { "from": ["x", "Output"], "to": ["far", "A"] },
+      { "from": ["x", "Output"], "to": ["out", "X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Before", "kind": "picture", "about": "Left of the line." },
+    { "name": "After", "kind": "picture", "about": "Right of the line." },
+    { "name": "Line", "kind": "number", "value": 0.5, "about": "Where the line is: 0 is the left side.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Both, to be drawn." },
+    { "name": "X", "kind": "number", "about": "Where the line is, from the middle." }
+  ]
+}

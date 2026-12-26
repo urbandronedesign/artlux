@@ -7,7 +7,8 @@ import { feet, json, Stage, TABLE } from './help.ts';
 
 const n = (use: string, more: Partial<GraphNode> = {}): GraphNode => ({ use: `artlux/${use}@1`, at: [0, 0], ...more });
 const piece = (): Project => ({ format: 1, name: 'P', root: { nodes: { k: n('puck'), t: n('touches'), i: n('idle', { set: { Seconds: 30 } }) }, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } });
-class Heard extends Stage { fired: string[] = []; override frame(dt?: number): this { super.frame(dt); this.fired.push(...this.out.fired.map(f => f.pin)); return this; } get puck() { return this.out.values['0/k']!; } }
+/** Not here: what Touches says beside its taps (ix-graph/test/touch.test.ts). */ const ASIDE = ['Down', 'Up', 'Held', 'Swiped', 'Double Tapped'];
+class Heard extends Stage { fired: string[] = []; override frame(dt?: number): this { super.frame(dt); this.fired.push(...this.out.fired.map(f => f.pin).filter(p => !ASIDE.includes(p))); return this; } get puck() { return this.out.values['0/k']!; } }
 
 test('the feet of a puck are no fingers; a tap is heard, also one that is over before the table is sure', () => {
   const s = new Heard(piece()); s.touch = feet(1, 400, 300, 90); s.wait(500);

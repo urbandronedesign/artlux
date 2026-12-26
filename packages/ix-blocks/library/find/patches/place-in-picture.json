@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "id": "place-in-picture",
+  "name": "Place in the picture",
+  "graph": {
+    "nodes": {
+      "apart": {
+        "use": "artlux/point-split@1",
+        "at": [240, 0]
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [744, 56]
+      },
+      "in": {
+        "at": [0, 256],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [976, 104]
+      },
+      "x": {
+        "name": "X",
+        "use": "artlux/multiply@1",
+        "at": [496, 8]
+      },
+      "y": {
+        "name": "Y",
+        "use": "artlux/multiply@1",
+        "at": [496, 128]
+      }
+    },
+    "wires": [
+      { "from": ["apart", "X"], "to": ["x", "A"] },
+      { "from": ["apart", "Y"], "to": ["y", "A"] },
+      { "from": ["at", "Point"], "to": ["out", "At"] },
+      { "from": ["in", "Place"], "to": ["apart", "Point"] },
+      { "from": ["in", "Scale"], "to": ["x", "B"] },
+      { "from": ["in", "Scale"], "to": ["y", "B"] },
+      { "from": ["x", "Result"], "to": ["at", "X"] },
+      { "from": ["y", "Result"], "to": ["at", "Y"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Place",
+      "kind": "point",
+      "value": {
+        "x": 0,
+        "y": 0
+      },
+      "about": "0, 0 is the middle of the picture. Its height is 1000 units, so 0, 500 is the lower edge."
+    },
+    { "name": "Scale", "kind": "number", "value": 1, "about": "How large the picture is.", "max": 10, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "The same place on the sheet." }
+  ]
+}

@@ -93,7 +93,7 @@ test('connect and disconnect', () => {
   const r = ok(p, { do: 'addNode', graph: 'block:quiz', id: 'b', node: { use: 'artlux/button@1', at: [0, 0] } }, c(['b', 'Pressed'], ['au', 'right'], 'block:quiz'));
   assert.ok(wire(r, 'block:quiz', 'b.Pressed', 'au.right') && wire(r, 'block:quiz', 'square.Pressed', 'au.right'));
   assert.equal(ok(p, c(['dunes', 'Film'], ['day', 'Film 1'])), p);
-  refused(p, c(['dunes', 'Film'], ['switch', 'In']), /"dunes.mp4" gives a content; "In" of "Switch" takes a picture/);
+  refused(p, c(['dunes', 'Film'], ['switch', 'In']), /"dunes.mp4" gives a content; "In" of "Route" takes a picture/);
   refused(p, c(['dunes', 'Nope'], ['switch', 'In']), /no output "Nope"/);
   refused(p, c(['switch', 'In'], ['wall', 'Picture']), /no output "In"/);
   refused(p, c(['switch', 'Left'], ['wall', 'Nope']), /no input "Nope"/);
@@ -260,7 +260,7 @@ test('channels and outputs', () => {
   refused(p, set({ min: 30 }), /above the highest/);
   refused(p, set({ kind: 'event' }), /one of/);
   refused(p, set({}, '__proto__'), /cannot be an id/);
-  for (const [id, where] of [['hour', /used by "day"|used by "Stones"/], ['score', /state "Right"/], ['speed', /block "Water"/], ['screen', /Switch/]] as const) refused(p, { do: 'removeChannel', id }, where);
+  for (const [id, where] of [['hour', /used by "day"|used by "Stones"/], ['score', /state "Right"/], ['speed', /block "Water"/], ['screen', /Route/]] as const) refused(p, { do: 'removeChannel', id }, where);
   refused(p, { do: 'removeChannel', id: 'nope' }, /no channel/);
   const free = ok(p, { do: 'setChannel', id: 'n', channel: { ...c, name: 'n' } });
   assert.equal(ok(free, { do: 'removeChannel', id: 'n' }).channels.n, undefined);

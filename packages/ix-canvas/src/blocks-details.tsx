@@ -34,7 +34,7 @@ export function BlockOrigin({ project, path, trail, id, use }: { project: Projec
 }
 const many = (n: number) => (n > 1 ? [`All ${n} that use it change`] : []);
 /** The films stay where they still have a place; one that has none stands among what goes. */
-const inside = (lost: readonly Lost[]) => (lost.some(l => /^The (file|sender) /.test(l.text)) ? 'What you changed inside goes' : 'What you changed inside goes, except the files you chose there');
+const inside = (lost: readonly Lost[]) => (lost.some(l => /^The (file|sender|camera|microphone) /.test(l.text)) ? 'What you changed inside goes' : 'What you changed inside goes, except the files you chose there');
 const Lines = ({ lost, notes, more }: { lost: readonly Lost[]; notes: readonly string[]; more: string[] }) => <ul className="changes">{more.map(t => <li key={t}>{t}</li>)}{notes.map(t => <li key={t} className="lack">{t}</li>)}{lost.map((l, i) => <li key={i} className="lack">Goes: {l.text}</li>)}</ul>;
 function Change({ project, use, block, library, uses, changed, close }: { project: Project; use: string; block: LibraryBlock; library: string; uses: number; changed: boolean; close: () => void }) {
   const api = useApi(), r = useMemo(() => updateBlock(project, use, block, library, api.pins), [project, use, block, library, api]), part = partOf(project, use)!, main = (block.card.main.as === 'puck' ? block.patches.pucks : block.patches.blocks)[block.card.main.id]!;
