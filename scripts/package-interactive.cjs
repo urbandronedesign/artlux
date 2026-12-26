@@ -7,7 +7,7 @@
  *   Windows        the native engine with DXC, and the two addons that receive live pictures for the previews
  *   macOS, Linux   no native engine, as in Show: the addons for the lamps and for HAP films; on macOS also the one for NDI, with its library
  *
- * --dir: only the unpacked folder. --ci: the steps of build.yml have built and fetched the native parts; without it an installer for Windows does that itself, as for Show (--no-engine: keep the engine that is there).
+ * --dir: only the unpacked folder. --ci: the steps of interactive.yml have built and fetched the native parts; without it an installer for Windows does that itself, as for Show (--no-engine: keep the engine that is there).
  * ARTLUX_IX_OUT, ARTLUX_IX_RELEASE: other folders, so that a trial never touches the build and the package in use.
  * --no-build: package what stands there.
  */
@@ -15,6 +15,8 @@ const { execSync } = require('node:child_process'), crypto = require('node:crypt
 const fs = require('node:fs'), path = require('node:path');
 
 const ROOT = path.join(__dirname, '..'), at = (...p) => path.join(ROOT, ...p), flags = process.argv.slice(3);
+// Its own number, beside that of Show (plans/artlux-interactive/own-release.md): in the app, in the names of the installers and in interactive.yml.
+const { version } = require(at('src/interactive/version.json'));
 const pkg = require(at('package.json')), base = JSON.parse(JSON.stringify(pkg.build));
 const OUT = process.env.ARTLUX_IX_OUT ?? 'dist/interactive', RELEASE = path.resolve(ROOT, process.env.ARTLUX_IX_RELEASE ?? 'release/interactive');
 const DIR = flags.includes('--dir'), CI = flags.includes('--ci'), WINDOWS = process.platform === 'win32', MAC = process.platform === 'darwin';
@@ -54,7 +56,7 @@ const config = {
   electronFuses: base.electronFuses,
   // No feed yet: it must never be offered the installer of Show.
   publish: null,
-  extraMetadata: { name: 'artlux-interactive', productName: 'ArtLux Interactive', description: 'ArtLux Interactive', main: 'dist/interactive/main/index.js' },
+  extraMetadata: { name: 'artlux-interactive', version, productName: 'ArtLux Interactive', description: 'ArtLux Interactive', main: 'dist/interactive/main/index.js' },
   // All code is in the bundle; without this, electron-builder adds the dependencies of Show.
   files: ['package.json', '!node_modules/**', { from: OUT, to: 'dist/interactive', filter: ['**/*'] }],
   npmRebuild: false,
@@ -98,7 +100,7 @@ if (WINDOWS && !DIR) {
   if (fs.readFileSync(path.join(dir, 'artlux-engine.exe')).includes('NVSDK_NGX') || fs.readdirSync(dir).some(f => /^nvngx/i.test(f))) bad.push('it carries NVIDIA DLSS (build the engine with ARTLUX_ENGINE_DLSS=0)');
   if (bad.length) { console.error(`[package] interactive: REFUSED: ${bad.join('; ')}`); process.exit(1); }
   // For the Launcher, which finds and checks an installer by such a file, in the form of electron-builder. The app has no updater, and the name is never latest.yml: that one is Show's.
-  const { version } = require('../package.json'), name = `ArtLux-Interactive-${version}-x64.exe`, data = fs.readFileSync(path.join(RELEASE, name)), sha512 = crypto.createHash('sha512').update(data).digest('base64');
+  const name = `ArtLux-Interactive-${version}-x64.exe`, data = fs.readFileSync(path.join(RELEASE, name)), sha512 = crypto.createHash('sha512').update(data).digest('base64');
   fs.writeFileSync(path.join(RELEASE, 'interactive.yml'), `version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${sha512}\n    size: ${data.length}\npath: ${name}\nsha512: ${sha512}\nreleaseDate: '${new Date().toISOString()}'\n`);
 }
 console.log(`[package] interactive: done → ${RELEASE}`);

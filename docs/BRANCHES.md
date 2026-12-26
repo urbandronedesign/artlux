@@ -143,24 +143,34 @@ and plans excepted) packages ArtLux Dev on Windows, macOS and Linux **as a build
 uploaded or published. On Windows it builds the engine **with DLSS and NDI**, as a local ArtLux Dev has them, and
 a newer push cancels the check it supersedes. A tag build is never cancelled.
 
-**ArtLux Interactive** has a job of its own in the same workflow (`interactive`; by hand:
-`node scripts/package-app.cjs interactive`). It never touches Show's and Calibrator's steps, and when it fails they
-are published all the same.
+**An rc does not wait for a Mac.** GitHub fails a job that finds no free machine for 15 minutes. The rc is then
+published with Windows and Linux. `gh run rerun <id> --failed` builds the Mac later and adds its files to the same
+release. A final tag still needs all three.
+
+**ArtLux Interactive** has a workflow of its own (`.github/workflows/interactive.yml`; by hand:
+`node scripts/package-app.cjs interactive`), a version of its own (`src/interactive/version.json`) and releases of its
+own. A `v*` tag has nothing of it.
 
 | | What CI does with Interactive |
 |---|---|
-| Push to `feat/interactive` or `dev` | Packages it on Windows, macOS and Linux **as a build check**. It also starts the packaged app hidden and runs `npm run ix`. Nothing is uploaded. On `feat/interactive`, Show is not packaged |
-| An rc tag (`v*-rc.N`) | The same, and its installers are in the same pre-release as Show's and Calibrator's (owner, 2026-12-25) |
-| A final tag (`vX.Y.Z`) | Nothing, until the owner says so |
+| Push to `feat/interactive` or `dev` | Packages it on Windows, macOS and Linux **as a check** and starts the packaged app hidden. The tests (`npm run ix`) run beside it. Nothing is uploaded |
+| A tag `interactive-v<version>` | The same, then its release and the links that never change (`interactive-latest`) |
 
-- **An rc does not wait for a Mac.** GitHub fails a job that finds no free machine for 15 minutes. The rc is then
-  published with Windows and Linux. `gh run rerun <id> --failed` builds the Mac later and adds its files to the same
-  release. A final tag still needs all three.
-- It never carries **DLSS**, not even in an rc: `package-interactive.cjs` refuses an engine that links it.
-- It takes no updates. `interactive.yml` in the pre-release is for the Launcher only.
+To release it:
+
+1. Set the number in `src/interactive/version.json` and commit. `0.41.0-rc.1` is a test build, `0.41.0` a finished version.
+2. `git tag -a interactive-v0.41.0-rc.1 -m "…"`, and push only that tag. Any other number stops the build at once.
+3. No Mac was free? `gh run rerun <id> --failed` adds it later.
+
+- **Windows and Linux must be complete and tested**, or nothing is published (`scripts/interactive-release.cjs`).
+- **Always a pre-release on GitHub, a finished version too.** Every installed Show asks GitHub for the latest release;
+  a normal release of Interactive would end their updates. The Launcher tells the two apart by the version.
+- The number never goes back: the Launcher offers only a higher one. It began at 0.40.0, above the 0.39.0-rc.10 that
+  came with Show.
+- It never carries **DLSS**: `package-interactive.cjs` refuses an engine that links it.
+- It takes no updates by itself. `interactive.yml` in the release is for the Launcher only.
 - The native engine is in the Windows package alone.
-- To try the workflow without a tag, push to `feat/interactive`, or run it by hand on that branch:
-  `gh workflow run build.yml --ref feat/interactive`.
+- To try the workflow without a tag, push to `feat/interactive`, or `gh workflow run interactive.yml --ref feat/interactive`.
 
 **DLSS and NDI in the published builds** (owner, 2026-12-21). CI now builds the Windows engine with:
 

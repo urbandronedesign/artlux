@@ -2,6 +2,8 @@
 
 The owner, 2026-12-25: "we must be able to use this app in windows mac and linux and it must use git ci to compil", and then: "we have already a strategy in this regard for artlux show and artlux calibrator". So: **the same strategy as Show and Calibrator** ([BRANCHES.md](../../docs/BRANCHES.md), [build.yml](../../.github/workflows/build.yml)), and no second one.
 
+**Since 2026-12-26 the release is its own** (tag `interactive-v…`, `interactive.yml`): [own-release.md](own-release.md). The table below is how it began.
+
 ## The strategy of the suite, applied here
 
 | | Show and Calibrator today | Interactive |

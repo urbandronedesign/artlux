@@ -21,6 +21,8 @@ const OWNER_REPO: &str = "urbandronedesign/artlux";
 const WIN_ARCH: &str = "x64";
 /// Launcher releases carry their own tag prefix so the two products never contend for "latest".
 const LAUNCHER_TAG_PREFIX: &str = "launcher-v";
+/// ArtLux Interactive has a version and releases of its own since 0.40.0 (plans/artlux-interactive/own-release.md).
+const INTERACTIVE_TAG_PREFIX: &str = "interactive-v";
 /// GitHub's maximum page size for the releases list.
 const RELEASES_PER_PAGE: u32 = 100;
 /// How far back `newest_release` will walk before giving up — 500 releases, far past anything this
@@ -54,6 +56,14 @@ struct GhRelease {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    /// The names of the files in it.
+    #[serde(default)]
+    assets: Vec<GhAsset>,
+}
+
+#[derive(Deserialize)]
+struct GhAsset {
+    name: String,
 }
 
 /// Does this tag name an ARTLUX APP release — `v0.25.0` — rather than something else in the same
@@ -229,7 +239,7 @@ pub async fn resolve_latest() -> Result<ReleaseInfo, String> {
 
 /// Which update-metadata file a product publishes (plans/artlux-suite-show-calibrator.md, Phase 3):
 /// ArtLux Show keeps `latest.yml` — every installed ArtLux and this launcher already read it — and
-/// ArtLux Calibrator publishes `calibrator.yml` and ArtLux Interactive `interactive.yml` beside it.
+/// ArtLux Calibrator publishes `calibrator.yml` beside it. ArtLux Interactive has `interactive.yml`, in its own releases.
 pub fn meta_file(product: &str) -> &'static str {
     match product {
         "calibrator" => "calibrator.yml",
@@ -238,26 +248,69 @@ pub fn meta_file(product: &str) -> &'static str {
     }
 }
 
-/// Why a release has no installer of a product: a note on its card, not a failure. Interactive comes
-/// only in test builds for now, so on *Releases* the way to get it is that choice.
-fn not_published(product: &str, tag: &str, test_builds: bool) -> Option<String> {
+/// Why a release has no installer of a product: a note on its card, not a failure.
+fn not_published(product: &str, tag: &str) -> Option<String> {
     match product {
         "calibrator" => Some(format!("ArtLux Calibrator is not published in {tag} — it arrives with the first release of the suite")),
-        "interactive" if test_builds => Some(format!("ArtLux Interactive is not published in {tag}.")),
-        "interactive" => Some(format!("Not in {tag} yet. For now it comes as a test build: choose Test builds above.")),
         _ => None,
     }
 }
 
-/// The newest release of a product of the suite: `"show"`, `"calibrator"` or `"interactive"`. All ship in the SAME
-/// `v*` release (one version, one tag), so this resolves the tag once and reads that product's
-/// metadata from it. A release without the product carries no file of it: that is reported as
+/// The same for Interactive, which is looked for in all releases. On *Releases* the way to a test build is that choice.
+fn no_interactive(test_builds: bool) -> String {
+    if test_builds {
+        "ArtLux Interactive is not published yet.".into()
+    } else {
+        "Not released yet. For now it comes as a test build: choose Test builds above.".into()
+    }
+}
+
+/// The newest ArtLux Interactive: from its own releases (`interactive-v…`), and from the older ones it shared with
+/// Show (`v0.39.0-rc.10`). The higher number wins, and a release counts only when `interactive.yml` is in it: Show
+/// goes on counting, and a later `v0.41.0-rc.1` has no Interactive.
+///
+/// ⚠ GITHUB'S PRE-RELEASE MARK SAYS NOTHING HERE. Every release of Interactive carries it, so that no installed Show
+/// takes one for its update (interactive.yml). A test build is told by its version: `-rc.`.
+fn highest_interactive(releases: Vec<GhRelease>, test_builds: bool) -> Option<GhRelease> {
+    let number = |tag: &str| {
+        let v = tag.strip_prefix(INTERACTIVE_TAG_PREFIX).or_else(|| tag.strip_prefix('v'))?;
+        semver::Version::parse(v).ok()
+    };
+    releases
+        .into_iter()
+        .filter(|r| !r.draft && r.assets.iter().any(|a| a.name == meta_file("interactive")))
+        .filter_map(|r| number(&r.tag_name).map(|v| (v, r)))
+        .filter(|(v, _)| test_builds || v.pre.is_empty())
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, r)| r)
+}
+
+/// Page by page until one has it: releases of Show may push it off the first (see `newest_release`).
+async fn newest_interactive(http: &reqwest::Client, test_builds: bool) -> Result<GhRelease, String> {
+    for page in 1..=MAX_RELEASE_PAGES {
+        let all = fetch_page(http, page).await?;
+        let last_page = all.len() < RELEASES_PER_PAGE as usize;
+        if let Some(found) = highest_interactive(all, test_builds) {
+            return Ok(found);
+        }
+        if last_page {
+            break;
+        }
+    }
+    Err(no_interactive(test_builds))
+}
+
+/// The newest release of a product of the suite: `"show"`, `"calibrator"` or `"interactive"`. Show and Calibrator ship
+/// in the SAME `v*` release (one version, one tag); Interactive has its own. This resolves the tag once and reads that
+/// product's metadata from it. A release without the product carries no file of it: that is reported as
 /// "not published", not as a network failure.
 pub async fn resolve_latest_product(product: &str) -> Result<ReleaseInfo, String> {
     let meta = meta_file(product);
     let http = client()?;
     let test_builds = allow_prerelease();
-    let rel = if test_builds {
+    let rel = if product == "interactive" {
+        newest_interactive(&http, test_builds).await?
+    } else if test_builds {
         newest_with_test_builds(&http).await?
     } else {
         newest_release(&http, |r| !r.prerelease && is_app_tag(&r.tag_name), "ArtLux release").await?
@@ -269,7 +322,7 @@ pub async fn resolve_latest_product(product: &str) -> Result<ReleaseInfo, String
     let yml_url = format!("https://github.com/{OWNER_REPO}/releases/download/{}/{meta}", rel.tag_name);
     let resp = http.get(&yml_url).send().await.map_err(|e| format!("could not fetch {meta}: {e}"))?;
     if resp.status().as_u16() == 404 {
-        if let Some(why) = not_published(product, &rel.tag_name, test_builds) {
+        if let Some(why) = not_published(product, &rel.tag_name) {
             return Err(why);
         }
     }
@@ -419,7 +472,7 @@ mod tests {
 
     #[test]
     fn test_builds_are_ranked_by_version_not_by_date() {
-        let r = |tag: &str, draft: bool| GhRelease { tag_name: tag.into(), html_url: String::new(), draft, prerelease: tag.contains('-') };
+        let r = |tag: &str, draft: bool| GhRelease { tag_name: tag.into(), html_url: String::new(), draft, prerelease: tag.contains('-'), assets: vec![] };
         let pick = |tags: &[(&str, bool)]| highest_app_version(tags.iter().map(|(t, d)| r(t, *d)).collect()).map(|r| r.tag_name);
         // A stable fix published after the rc does not hide it; rc.10 is newer than rc.9.
         assert_eq!(pick(&[("v0.38.1", false), ("v0.39.0-rc.9", false)]).as_deref(), Some("v0.39.0-rc.9"));
@@ -439,12 +492,56 @@ mod tests {
         assert_ne!(installer_product("ArtLux-Calibrator-0.35.0-x64.exe"), "show");
     }
 
+    /// (tag, draft, carries interactive.yml)
+    fn interactive(tags: &[(&str, bool, bool)], test_builds: bool) -> Option<String> {
+        let all = tags.iter().map(|(tag, draft, has)| GhRelease {
+            tag_name: (*tag).into(),
+            html_url: String::new(),
+            draft: *draft,
+            // As GitHub has them: all of Interactive are marked, a finished one too.
+            prerelease: tag.contains('-'),
+            assets: if *has { vec![GhAsset { name: "interactive.yml".into() }] } else { vec![GhAsset { name: "latest.yml".into() }] },
+        });
+        highest_interactive(all.collect(), test_builds).map(|r| r.tag_name)
+    }
+
     #[test]
-    fn a_release_without_interactive_says_how_to_get_it() {
-        assert!(not_published("interactive", "v0.38.0", false).unwrap().contains("Test builds"));
+    fn interactive_is_found_in_its_own_releases_and_in_the_old_ones() {
+        let (old, new) = (("v0.39.0-rc.10", false, true), ("interactive-v0.40.0-rc.1", false, true));
+        assert_eq!(interactive(&[old], true).as_deref(), Some("v0.39.0-rc.10"));
+        assert_eq!(interactive(&[new], true).as_deref(), Some("interactive-v0.40.0-rc.1"));
+        // The higher number, wherever it stands in the list.
+        assert_eq!(interactive(&[old, new], true).as_deref(), Some("interactive-v0.40.0-rc.1"));
+        assert_eq!(interactive(&[new, ("interactive-v0.40.0-rc.10", false, true), old], true).as_deref(), Some("interactive-v0.40.0-rc.10"));
+        // A later Show has none, and hides nothing. Drafts and the fixed links never count.
+        assert_eq!(interactive(&[("v0.41.0-rc.1", false, false), new], true).as_deref(), Some("interactive-v0.40.0-rc.1"));
+        assert_eq!(interactive(&[("interactive-v0.42.0", true, true), ("interactive-latest", false, true), new], true).as_deref(), Some("interactive-v0.40.0-rc.1"));
+        assert_eq!(interactive(&[("launcher-v9.0.0", false, true)], true), None);
+    }
+
+    #[test]
+    fn a_finished_interactive_is_told_by_its_version() {
+        let (rc, done) = (("interactive-v0.41.0-rc.1", false, true), ("interactive-v0.40.0", false, true));
+        assert_eq!(interactive(&[rc, done], false).as_deref(), Some("interactive-v0.40.0"));
+        assert_eq!(interactive(&[rc, done], true).as_deref(), Some("interactive-v0.41.0-rc.1"));
+        assert_eq!(interactive(&[("interactive-v0.40.0-rc.9", false, true), done], true).as_deref(), Some("interactive-v0.40.0"));
+        assert_eq!(interactive(&[rc], false), None);
+    }
+
+    #[test]
+    fn its_releases_are_never_those_of_show() {
+        for tag in ["interactive-v0.40.0", "interactive-v0.40.0-rc.1", "interactive-latest"] {
+            assert!(!is_app_tag(tag) && !tag.starts_with(LAUNCHER_TAG_PREFIX));
+        }
+    }
+
+    #[test]
+    fn without_interactive_the_card_says_how_to_get_it() {
+        assert!(no_interactive(false).contains("Test builds"));
         // Already chosen: the hint would send them in a circle.
-        assert!(!not_published("interactive", "v0.39.0-rc.9", true).unwrap().contains("Test builds"));
+        assert!(!no_interactive(true).contains("Test builds"));
         // Show is in every release, so its missing file IS a failure.
-        assert_eq!(not_published("show", "v0.38.0", false), None);
+        assert_eq!(not_published("show", "v0.38.0"), None);
+        assert!(not_published("calibrator", "v0.30.0").is_some());
     }
 }

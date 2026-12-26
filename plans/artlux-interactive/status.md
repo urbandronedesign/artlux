@@ -3,6 +3,7 @@
 > **2026-12-25, night.** Read first: [the record of the evening](../2026-12-25-interactive-evening-session-record.md). New, reviewed and repaired: the context *Mapping* with slices of any shape and saved mappings; the **show control** with its page for phones and for the browser of the PC; the **chat**, which finds the language model by itself; a **schedule from a list**; *Dial* turned by the puck; buttons inside a block on the table; 40 big tasks that measure the chat.
 > **Later that night** (sections 7 and 8 of the record): the chat bar with the list of all models, files by path, and sketches that the model looks at ([chat-composer.md](chat-composer.md), C1 to C3). Next there: voice, decided by the owner about 2027-01-01.
 > **The chat builds well step by step, not yet a whole experience in one go** (hidden tasks, first answer: 2 of 8 right).
+> **2026-12-26:** the first release (v0.39.0-rc.10) and a release of its own from 0.40.0-rc.1 on: section 9 of the record, [own-release.md](own-release.md).
 > **Waits for the owner:** the drawings of the interface for beginners and for advanced users ([ui-two-ways.md](ui-two-ways.md)); a try on a real phone, projector and table; start with the PC; the first `rc` tag.
 
 > **2026-12-25, afternoon.** Now in the app, reviewed and repaired:

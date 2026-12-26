@@ -110,7 +110,8 @@ the split)**, and updating turns it into ArtLux Show. If a release has no Calibr
 published yet. That is a note, not an error.
 
 **ArtLux Interactive** makes and runs interactive rooms. For now it comes only as a test build: with *Releases*
-chosen its card says so, and with *Test builds* chosen it offers **Install**. The apps never replace each other.
+chosen its card says so, and with *Test builds* chosen it offers **Install**. It has its own version number, so it need
+not match that of ArtLux Show. The apps never replace each other.
 
 ### Projects
 
@@ -397,11 +398,14 @@ real state to name rather than spin on.
   "not published in <tag>", not as a network fault. `run_installer` infers the product from the same
   file name, so it knows which app must not be running and which install to re-read afterwards.
 
-- **ArtLux Interactive** is in the same release too, with `…/<tag>/interactive.yml` and an asset named
+- **ArtLux Interactive** has its own releases, `interactive-v<version>` (`releases::highest_interactive`, since 0.1.7),
+  with `…/<tag>/interactive.yml` and an asset named
   `ArtLux-Interactive-<version>-x64.exe`. `interactive.yml` has the shape of `latest.yml`: `version`, `path`, `sha512`
   (base64) and `size`. Its `path` must be that versioned `.exe`, or the launcher refuses it. The same
-  `installer_product` check keeps an rc of Interactive from being offered as Show, and the reverse. For now only
-  `v*-rc.N` tags carry it; a 404 is the note on its card.
+  `installer_product` check keeps an rc of Interactive from being offered as Show, and the reverse. Until 0.40.0 it was
+  in Show's `v*-rc.N` releases, and those are still looked at: the higher number wins, and a release counts only if
+  `interactive.yml` is among its files. **All its releases are marked as pre-releases on GitHub**, so *Releases* or
+  *Test builds* is decided by the version (`-rc.`) and never by that mark.
 
 > ⚠ **The walk is load-bearing, because the two products share one list.** The request was a single
 > un-paginated page of 30 until 2026-09-06. App releases land roughly ten times as often as launcher
@@ -599,7 +603,7 @@ inert while it is unused.
 | "This ArtLux (…) cannot be launched into the calibration workbench" | The install predates 0.25.1, which is where `--calibrate` arrived. Update from the Install tab. |
 | "ArtLux Calibrator is not installed — install it from the Install tab, or choose Normal." | You asked to open a project in ArtLux Calibrator on a machine that only has ArtLux Show. Install it from its card on the Install tab. |
 | "ArtLux Calibrator is not published in …" | The newest release predates the split into two apps. This is not a fault; the card fills in once a release ships both. |
-| "Not in v… yet. For now it comes as a test build" | ArtLux Interactive has no finished release so far. Choose **Test builds** on the Install tab to get it. |
+| "Not released yet. For now it comes as a test build" | ArtLux Interactive has no finished release so far. Choose **Test builds** on the Install tab to get it. |
 | Projects tab is empty | Nothing was found in the search folders. Check the "Where it looked" list. |
 | The scan says it stopped early | It hit the 4000-project or 20-second limit. Narrow the search folders. |
 | Examples tab says ArtLux is not installed | The examples ship inside the app; install it first. |

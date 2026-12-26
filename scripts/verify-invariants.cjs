@@ -12951,25 +12951,30 @@ check(
 );
 
 check(
-  'ArtLux Interactive ships beside Show and Calibrator and can never stand in for them',
-  'Owner 2026-12-25: rc tags publish it, a final tag does not yet. Its installers are ArtLux-Interactive-*, which the glob ' +
-  'ArtLux-* of Show also matches, so one missing exclusion hands it out as ArtLux-Setup-x64.exe. It carries no DLSS (no ' +
-  'licence, no credit there), takes no updates, and a failure of its job must not keep Show from being published.',
+  'ArtLux Interactive has a release of its own and can never stand in for Show or Calibrator',
+  'Owner 2026-12-26: its own version, tag (interactive-v…) and workflow. Every installed Show asks GitHub for the latest ' +
+  'release, so one normal release of Interactive would end the updates of all of them: always a pre-release. It carries no ' +
+  'DLSS (no licence, no credit there) and takes no updates.',
   () => {
-    const { execFileSync } = require('node:child_process'), bad = [];
+    const { execFileSync } = require('node:child_process'), bad = [], text = (f) => raw(f).replace(/\r\n/g, '\n');
     const c = JSON.parse(execFileSync(process.execPath, ['scripts/package-app.cjs', 'interactive', '--config-only', '--stdout'], { cwd: ROOT, encoding: 'utf8' })), show = JSON.parse(raw('package.json')).build;
     for (const k of ['appId', 'productName', 'artifactName']) if (c[k] === show[k] || !/interactive/i.test(c[k])) bad.push(`its ${k} is ${c[k]}`);
     if (c.publish !== null) bad.push('it has an update feed (publish must be null)');
+    if (c.extraMetadata.version !== JSON.parse(raw('src/interactive/version.json')).version) bad.push('it is not packaged with the version of src/interactive/version.json');
     if (/nvngx|dlss/i.test(JSON.stringify(c))) bad.push('its config names NVIDIA DLSS');
     if (JSON.stringify([c.mac.extraResources, c.linux.extraResources]).includes('artlux-engine')) bad.push('it ships the native engine off Windows');
-    const pi = raw('scripts/package-interactive.cjs'), ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n'), job = /\n  interactive:\n([\s\S]*?)\n  release:\n/.exec(ci)?.[1] ?? '', release = ci.slice(ci.indexOf('\n  release:\n'));
+    const pi = raw('scripts/package-interactive.cjs'), ci = text('.github/workflows/interactive.yml'), show_ = text('.github/workflows/build.yml');
     if (!pi.includes("includes('NVSDK_NGX')") || !pi.includes("ARTLUX_ENGINE_DLSS: '0'")) bad.push('package-interactive.cjs no longer keeps DLSS out');
-    if (!job) return 'build.yml: no job of its own for Interactive';
-    if (!job.includes("if: ${{ !inputs.rehearse_stable && (!startsWith(github.ref, 'refs/tags/') || contains(github.ref, '-rc.')) }}")) bad.push('build.yml: a final tag (or the stable rehearsal) would build Interactive');
-    if (!/ARTLUX_ENGINE_DLSS: '0'/.test(job) || /fetch:dlss|ARTLUX_RELEASE_DLSS/.test(job)) bad.push('build.yml: Interactive must build its engine without DLSS');
-    if (!/- name: Upload ArtLux Interactive\n\s+if: startsWith\(github\.ref, 'refs\/tags\/v'\) && contains\(github\.ref, '-rc\.'\)\n/.test(job) || (job.match(/upload-artifact@/g) ?? []).length !== 1) bad.push('build.yml: Interactive may be uploaded on an rc tag only');
-    if (!/\n  package:\n[^\n]*\n    if: github\.ref != 'refs\/heads\/feat\/interactive' \|\| inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a push to feat/interactive would package and upload Show');
-    if ((release.match(/copy 'ArtLux-\*-[^\n]*'ArtLux-Calibrator-\*' 'ArtLux-Interactive-\*'\n/g) ?? []).length !== 3) bad.push("build.yml: a fixed name of Show can take Interactive's installer");
+    if (!/ARTLUX_ENGINE_DLSS: '0'/.test(ci) || /fetch:dlss|ARTLUX_RELEASE_DLSS/.test(ci)) bad.push('interactive.yml must build the engine without DLSS');
+    if (/package-app\.cjs interactive|feat\/interactive|ArtLux-Interactive-/.test(show_)) bad.push('build.yml: Interactive is in the release of Show again');
+    if (!/\n    tags:\n      - 'interactive-v\*'\n    branches:\n/.test(ci)) bad.push('interactive.yml: only a tag interactive-v… may publish');
+    // Each step that gives something away, and the release job, only at the tag.
+    const steps = ci.split(/\n(?= {6}- )/), gives = steps.filter((s) => /upload-artifact@/.test(s));
+    if (gives.length !== 2 || gives.some((s) => !/\n {8}if: startsWith\(github\.ref, 'refs\/tags\/interactive-v'\)\n/.test(s))) bad.push('interactive.yml: a push without a tag would upload the app');
+    const release = ci.slice(ci.indexOf('\n  release:\n'));
+    if (!release.includes("\n    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/interactive-v') }}\n") || !release.includes('\n    needs: [package, test]\n')) bad.push('interactive.yml: the release does not wait for the packages and tests, or runs without a tag');
+    if (release.indexOf('interactive-release.cjs files artifacts publish') < 0 || release.indexOf('interactive-release.cjs files artifacts publish') > release.indexOf('action-gh-release@')) bad.push('interactive.yml: it is published before Windows, Linux and the tests are checked');
+    if (!/\n {10}prerelease: true\n {10}make_latest: 'false'\n/.test(release) || (release.match(/gh release (?:create|edit) [^\n]*/g) ?? []).some((l) => !l.includes('--prerelease'))) bad.push('interactive.yml: a release that is not a pre-release ends the updates of every installed Show');
     return bad.length ? bad.join('; ') : null;
   },
 );

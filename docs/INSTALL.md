@@ -41,10 +41,18 @@ versioned files — `ArtLux-<version>-x64.exe` and the rest — are what you go 
 [the releases page](https://github.com/urbandronedesign/artlux/releases) for: a specific build, or
 putting a machine back on the version it was running last week.
 
-**ArtLux Interactive** is so far only in the test builds, the pre-releases on that page. It has the same three kinds of
-file: `ArtLux-Interactive-Setup-x64.exe`, `ArtLux-Interactive-arm64.dmg` and `ArtLux-Interactive-x86_64.AppImage`. It
-installs beside the other two and does not update itself; on Windows the Launcher installs and updates it, with *Test
-builds* chosen. The first start on macOS and Linux is as described below, with
+**ArtLux Interactive** has releases and a version number of its own. So far there are only test builds. These links too
+always give the newest one:
+
+| | Download |
+|---|---|
+| ArtLux Interactive — Windows | [`ArtLux-Interactive-Setup-x64.exe`](https://github.com/urbandronedesign/artlux/releases/download/interactive-latest/ArtLux-Interactive-Setup-x64.exe) |
+| ArtLux Interactive — macOS (Apple Silicon) | [`ArtLux-Interactive-arm64.dmg`](https://github.com/urbandronedesign/artlux/releases/download/interactive-latest/ArtLux-Interactive-arm64.dmg) |
+| ArtLux Interactive — Linux | [`ArtLux-Interactive-x86_64.AppImage`](https://github.com/urbandronedesign/artlux/releases/download/interactive-latest/ArtLux-Interactive-x86_64.AppImage) |
+
+It installs beside the other two and does not update itself. On Windows the Launcher (0.1.7 or newer) installs and
+updates it, with *Test builds* chosen. The Mac file can come some hours after the others; until then the link gives the
+version before. The first start on macOS and Linux is as described below, with
 its own name in the commands: `xattr -dr com.apple.quarantine "/Applications/ArtLux Interactive.app"`.
 
 **The three most recent versions stay installable there**; older ones are retired to drafts by CI so

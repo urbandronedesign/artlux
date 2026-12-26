@@ -114,6 +114,20 @@ Assumed: all requests together reach 1 500 to 2 500 tokens a second, and a perso
 
 So the machine makes about 9 wishes a minute at this load. If each person sends one wish every 1 to 2 minutes, that is **about 10 to 20 people with the same speed as here**. More than that is still a forecast: five at once gave 726 tokens a second, not yet the 1 500 to 2 500 that the table above assumes. A larger step needs a new yes.
 
+**Measured on 2026-12-26: 10 users who never pause, 3 minutes** (same script, same tasks in another mix; an agent worked on the same PC, whose own delay stayed at 20 ms).
+
+| | 5 users | 10 users |
+|---|---|---|
+| Requests, errors of the server | 368, none | 481, none |
+| First word, median and slowest twentieth | 0.2 s, 0.9 s | 0.2 s, 1.3 s |
+| One wish, median and longest | 20 s, 86 s | 31 s, 110 s |
+| Wishes that ended well | 27 of 28 | 33 of 35 (one reached a limit, one gave up after wrong calls of the model) |
+| All answers together, tokens a second | 726 | 763 |
+| Each request, tokens a second (median) | 183 | 114 |
+| Graphics card, mean load | 90 % | 93 % |
+
+**The machine is close to full at 5 already**: twice the users gave 5 % more text. The forecast of 1 500 to 2 500 tokens a second above is wrong for our requests. It makes about 12 wishes a minute, so 10 to 20 people who pause between wishes, with about half a minute for each. 20 or more who never pause is not measured.
+
 ## 8. Sketches and pictures in the chat (C3)
 
 - A person shows a picture: pasted, dropped, or with **+**. The chip says what it is for: *The model sees it*, *Goes into the piece*, or both. The window makes a JPEG of 1600 pixels at most; the original and its path stay in the main process (`renderer/shown.ts`, `main/given.ts`).
@@ -138,3 +152,11 @@ Tried with the real model on the A6000 PRO, one request at a time. The five sket
 - Open: rooms with several screens in one go; Claude and other servers with pictures (only the shape of the request is tested); macOS and Linux.
 
 **Documentation, 23:40** (the owner: "first documentation is waiting"): a start page [INTERACTIVE-START.md](../docs/INTERACTIVE-START.md); Interactive in the [troubleshooting index](../docs/TROUBLESHOOTING.md); new lines in the chat page; what LlmOnLan could announce ([llmonlan.md](artlux-interactive/llmonlan.md) section 5b). `verify:docs` needs one line for the start page in CLAUDE.md, which waits for the owner's yes. The changelog has no word about Interactive yet: it is written with the first release that carries it.
+
+## 9. The first release, and a release of its own (after midnight, 2026-12-26)
+
+- **The build of 68c249a4 passed on Windows and Linux and failed on the Mac**, in the start test of the packaged app. It started and drew its 3D picture, but the page of the outputs did not say within 10 s that it is ready, four times. That way (the output through Chromium) had never run on a Mac before.
+- **Probably only slow, not proven:** the runner draws with SwiftShader over LLVM. Its first 3D picture takes 5 to 8 s, on Linux about 1 s. After 10 s the app begins again, and never gets there.
+- **Repair (914d5a2b):** a test that draws with the processor waits 60 s; the app itself keeps 10 s. If it fails again, the test says whether the page answers and how long a new 3D context takes.
+- The same commit has the versions of v0.39.0-rc.10 and Launcher 0.1.6. The owner said yes to publishing both **if the build passes**.
+- **Steps 1 to 6 of [own-release.md](artlux-interactive/own-release.md)** are written, with 0.40.0-rc.1 and Launcher 0.1.7, not committed. Tried: the decisions of the release job with invented files (5 tests), 10 deliberate mistakes that the rules catch, 9 tests of the Launcher, a package of 0.40.0-rc.1 on this PC. **Not tried:** the new workflow on GitHub. It runs with the next push.

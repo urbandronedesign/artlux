@@ -1,0 +1,294 @@
+name: ArtLux Interactive
+
+# The third app of the suite, with a version (src/interactive/version.json), a tag and a release of its own
+# (plans/artlux-interactive/own-release.md, docs/BRANCHES.md).
+#
+#   a push to feat/interactive or dev   packages it on Windows, macOS and Linux and runs its tests, AS A CHECK ONLY:
+#                                       nothing is uploaded, nothing is published
+#   a tag `interactive-v<version>`      the same, and then the release
+#
+# ⚠ ITS RELEASES ARE ALWAYS PRE-RELEASES, a finished version too. Every installed ArtLux Show asks GitHub's
+# /releases/latest for its update, and GitHub leaves only pre-releases out of it: a normal release here would send every
+# Show in the field to a release without a latest.yml. The Launcher tells a finished version from a test build by the
+# version itself (`-rc.`), not by GitHub's mark (launcher/src-tauri/src/releases.rs).
+# The tag does not match `v*`, so build.yml stays out, as this workflow stays out of Show's tags.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'interactive-v*'
+    branches:
+      - 'dev'
+      - 'feat/interactive'
+    paths-ignore:
+      - 'docs/**'
+      - 'plans/**'
+      - '**/*.md'
+
+# A newer push cancels the check it supersedes. The build of a tag is never cancelled.
+concurrency:
+  group: interactive-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/') }}
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    # The release waits for this job, so it may not hang.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      # Git on the Windows runner writes CRLF; the tests compare texts.
+      - name: Keep line ends as they are
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      # Before anything is built: the number is in the app, in the file names and in the tag.
+      - name: The tag says the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/interactive-release.cjs tag "$GITHUB_REF_NAME"
+        shell: bash
+
+      # The start test is TypeScript that Node runs as it is (22.18 and newer).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+            native/output-engine/target
+            native/hap/target
+            native/ndi/target
+            native/spout-preview/target
+          key: ${{ matrix.os }}-ix-cargo-${{ hashFiles('engine/Cargo.lock', 'native/output-engine/Cargo.lock', 'native/hap/Cargo.lock', 'native/ndi/Cargo.lock', 'native/spout-preview/Cargo.lock') }}
+
+      # libudev for the lamps; xvfb is the screen of the hidden start.
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev pkg-config xvfb
+
+      - name: Install dependencies
+        run: npm ci
+
+      # npm no longer fetches the program of Electron by itself; a Mac app needs its licences.
+      - name: Fetch Electron
+        run: node node_modules/electron/install.js
+
+      - name: Fetch the runtimes and DXC (Windows)
+        if: runner.os == 'Windows'
+        run: npm run fetch:redist && npm run fetch:dxc
+
+      # As in build.yml, with the same check of the signature.
+      - name: Install the NDI SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'ndi6sdk.exe'
+          Invoke-WebRequest 'https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe' -OutFile $f -UseBasicParsing
+          $s = Get-AuthenticodeSignature $f
+          if ($s.Status -ne 'Valid') { Write-Error "NDI SDK installer signature: $($s.Status)"; exit 1 }
+          if ($s.SignerCertificate.Subject -notmatch 'Vizrt|NDI|NewTek') { Write-Error "NDI SDK installer not signed by NDI's publisher: $($s.SignerCertificate.Subject)"; exit 1 }
+          $log = Join-Path $env:RUNNER_TEMP 'ndi6sdk-install.log'
+          $p = Start-Process $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$log" -PassThru
+          if (-not $p.WaitForExit(600000)) { Write-Error 'the NDI SDK installer did not finish in 10 min'; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
+          $d = 'C:\Program Files\NDI\NDI 6 SDK'
+          if (-not (Test-Path "$d\Lib\x64\Processing.NDI.Lib.x64.lib")) { Write-Error "NDI SDK not found at $d after install"; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
+          "NDI_SDK_DIR=$d" >> $env:GITHUB_ENV
+
+      # NEVER with NVIDIA DLSS, also not at a tag: only Show carries its licence and its credit. The SDK is not even
+      # fetched here, and package-interactive.cjs refuses an engine that links it.
+      # NDI is built here too: the ndi.node in the repo has the folders of the PC it was built on written in it.
+      - name: Build the engine and the live pictures (Windows)
+        if: runner.os == 'Windows'
+        run: npm run build:engine && npm run build:ndi && npm run build:feeds
+        env:
+          ARTLUX_ENGINE_DLSS: '0'
+          ARTLUX_ENGINE_NDI: '1'
+
+      # No native engine off Windows (owner 2026-11-26): lamps and HAP films go through these two addons.
+      - name: Build the addons (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          cargo build --release --manifest-path native/output-engine/Cargo.toml
+          cargo build --release --manifest-path native/hap/Cargo.toml
+          node scripts/copy-native.cjs
+
+      - name: Install the NDI SDK (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndi-sdk.pkg" \
+            "https://downloads.ndi.tv/SDK/NDI_SDK_Mac/Install_NDI_SDK_v6_Apple.pkg"
+          sig=$(pkgutil --check-signature "$RUNNER_TEMP/ndi-sdk.pkg" || true)
+          echo "$sig"
+          echo "$sig" | grep -Eqi 'signed by a (developer )?certificate trusted|Status: signed' || { echo "::error::NDI SDK pkg is not validly signed"; exit 1; }
+          echo "$sig" | grep -Eqi 'vizrt|newtek|ndi' || { echo "::error::NDI SDK pkg is not signed by NDI's publisher"; exit 1; }
+          sudo installer -pkg "$RUNNER_TEMP/ndi-sdk.pkg" -target /
+          for d in "/Library/NDI SDK for Apple" "/Library/NDI SDK for macOS" "/Library/NDI 6 SDK"; do
+            if [ -d "$d" ]; then echo "NDI_SDK_DIR=$d" >> "$GITHUB_ENV"; echo "NDI SDK at $d"; break; fi
+          done
+
+      - name: Build + stage NDI (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          lc="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          [ -f "$lc/libclang.dylib" ] && export LIBCLANG_PATH="$lc"
+          cargo build --release --features ndi --manifest-path native/ndi/Cargo.toml
+          node scripts/stage-ndi-macos.cjs
+
+      - name: Package ArtLux Interactive
+        run: node scripts/package-app.cjs interactive --ci
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Verify the signature (macOS)
+        if: runner.os == 'macOS'
+        run: npm run verify:macsign
+
+      # The packaged app itself, hidden: it starts, draws a moving picture and ends. A package that cannot do that is not
+      # published. Chromium's sandbox helper must belong to root in a folder; in the AppImage it is Chromium's own affair.
+      - name: Start the packaged Interactive
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo chown root:root release/interactive/linux-unpacked/chrome-sandbox
+            sudo chmod 4755 release/interactive/linux-unpacked/chrome-sandbox
+            xvfb-run -a node tests/interactive/smoke.cjs
+          else
+            node tests/interactive/smoke.cjs
+          fi
+
+      # Only at a tag. Artifacts of a public repo can be downloaded by anybody who is signed in to GitHub.
+      - name: Upload ArtLux Interactive
+        if: startsWith(github.ref, 'refs/tags/interactive-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: artlux-interactive-${{ matrix.os }}
+          retention-days: 7
+          # interactive.yml (Windows) is for the Launcher; the app itself takes no updates.
+          path: |
+            release/interactive/ArtLux-Interactive-*.exe
+            release/interactive/ArtLux-Interactive-*.dmg
+            release/interactive/ArtLux-Interactive-*.AppImage
+            release/interactive/interactive.yml
+          if-no-files-found: error
+
+  # Beside the packages, not after them: the tests take as long as a package does. They need nothing that is compiled.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      # Git on the Windows runner writes CRLF; the tests compare texts.
+      - name: Keep line ends as they are
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch Electron
+        run: node node_modules/electron/install.js
+
+      - name: Borders, types and tests
+        run: npm run ix
+
+      # For the release job: a matrix gives only one answer for all three systems.
+      - name: Say that this system passed
+        if: startsWith(github.ref, 'refs/tags/interactive-v')
+        shell: bash
+        run: echo ok > "tested-$RUNNER_OS"
+      - name: Hand that on
+        if: startsWith(github.ref, 'refs/tags/interactive-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: artlux-interactive-tested-${{ matrix.os }}
+          retention-days: 7
+          path: tested-*
+          if-no-files-found: error
+
+  # Windows and Linux must be there and tested. A Mac may come later: GitHub fails a job that finds no free machine for
+  # 15 minutes. `gh run rerun <id> --failed` then builds it, and this job runs again and adds its files.
+  release:
+    needs: [package, test]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/interactive-v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Windows and Linux are complete and tested
+        run: |
+          node scripts/interactive-release.cjs tag "$GITHUB_REF_NAME"
+          node scripts/interactive-release.cjs files artifacts publish
+          echo "VERSION=${GITHUB_REF_NAME#interactive-v}" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: publish/versioned/*
+          name: ArtLux Interactive ${{ env.VERSION }}
+          body_path: publish/notes.md
+          fail_on_unmatched_files: true
+          # See the header: both lines keep the updates of ArtLux Show working.
+          prerelease: true
+          make_latest: 'false'
+
+      # Links that never change, as the Launcher has (launcher.yml): .../releases/download/interactive-latest/<name>.
+      # The name matches neither `interactive-v*` nor `v*`: it starts no build, and the Launcher never takes it. It has
+      # no interactive.yml, whose `path` names a file that is not there.
+      - name: Refresh the interactive-latest download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # An old build whose Mac comes late must not take the link back from a newer one.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/interactive-v" --jq '.[].ref' > tags.txt
+          if ! node scripts/interactive-release.cjs newest "$GITHUB_REF_NAME" tags.txt; then exit 0; fi
+          git tag -f interactive-latest
+          git push -f origin refs/tags/interactive-latest
+          if gh release view interactive-latest >/dev/null 2>&1; then
+            gh release upload interactive-latest publish/fixed/* --clobber
+            gh release edit interactive-latest --prerelease --title 'ArtLux Interactive (latest)' --notes-file publish/latest.md
+          else
+            gh release create interactive-latest publish/fixed/* --prerelease --latest=false --title 'ArtLux Interactive (latest)' --notes-file publish/latest.md
+          fi
