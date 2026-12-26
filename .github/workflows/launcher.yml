@@ -175,7 +175,9 @@ jobs:
           # Move the tag onto this release's commit. -f on both sides: the tag exists after the
           # first launcher release and must follow, not stay where it was cut.
           git tag -f launcher-latest
-          git push -f origin launcher-latest
+          # GitHub refuses this push when a workflow file has changed since the tag last moved (0.1.6,
+          # 2026-12-26). The FILE behind the link is what counts, so that must not stop the upload.
+          git push -f origin launcher-latest || echo "::warning::the tag launcher-latest stays where it was; the download is refreshed all the same"
 
           version=$(node -p "require('./package.json').version")
           notes="Always the newest **ArtLux Launcher** — currently **$version** (\`$GITHUB_REF_NAME\`).

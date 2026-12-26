@@ -285,10 +285,12 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/interactive-v" --jq '.[].ref' > tags.txt
           if ! node scripts/interactive-release.cjs newest "$GITHUB_REF_NAME" tags.txt; then exit 0; fi
           git tag -f interactive-latest
-          git push -f origin refs/tags/interactive-latest
+          # GitHub refuses this push when a workflow file has changed since the tag last moved (0.1.6,
+          # 2026-12-26). The FILE behind the link is what counts, so that must not stop the upload.
+          git push -f origin refs/tags/interactive-latest || echo "::warning::the tag interactive-latest stays where it was; the download is refreshed all the same"
           if gh release view interactive-latest >/dev/null 2>&1; then
             gh release upload interactive-latest publish/fixed/* --clobber
             gh release edit interactive-latest --prerelease --title 'ArtLux Interactive (latest)' --notes-file publish/latest.md
           else
-            gh release create interactive-latest publish/fixed/* --prerelease --latest=false --title 'ArtLux Interactive (latest)' --notes-file publish/latest.md
+            gh release create interactive-latest publish/fixed/* --target main --prerelease --latest=false --title 'ArtLux Interactive (latest)' --notes-file publish/latest.md
           fi
