@@ -83,7 +83,7 @@ export function read(code: string): Read {
       const all = kids(p), i = all.findIndex(c => c.from === n.from && c.to === n.to), next = all[i + 1];
       if (p.name === 'MemberExpression' && i === 0) {
         const prop = p.lastChild!.name === 'PropertyName' ? s(p.lastChild!) : '';
-        if (/^[rgb]$/.test(prop)) return say('colour');
+        if (/^([rgb]|alpha)$/.test(prop)) return say('colour');
         if (/^[xy]$/.test(prop)) return say('point');
         if (/^(to(Upper|Lower)Case|trim|split|charAt|padStart|slice|replace)$/.test(prop)) return say('text');
         if (/^(length|map|forEach|filter|reduce|at)$/.test(prop) || next?.name === '[') return say('list');
@@ -100,8 +100,8 @@ export function read(code: string): Read {
         if ((op === '??' || op === '||') && other) { if (other.name === 'Number') return say('number', { start: Number(s(other)) }); if (word !== null) return say('text'); if (other.name === 'BooleanLiteral') return say('switch'); }
         else if (op === '&&' || op === '||') return say('switch');
       }
-      if (p.name === 'AssignmentExpression' && i > 0) { const to = s(all[0]!); if (/\.(\w*[mM]ap|background|environment)$/.test(to) || /(texture|picture|image|map)\w*\.value$/i.test(to)) return say('picture'); if (/\.visible$/.test(to)) return say('switch'); }
-      if (p.name === 'ArgList') { const f = p.prevSibling ? s(p.prevSibling) : ''; if (/\.(fillText|strokeText|measureText)$/.test(f) && i === 1) return say('text'); if (/\.drawImage$/.test(f) && i === 1) return say('picture'); }
+      if (p.name === 'AssignmentExpression' && i > 0) { const to = s(all[0]!); if (/\.(\w*[mM]ap|background|environment)$/.test(to) || /(texture|picture|image|map)\w*\.value$/i.test(to)) return say('picture'); if (/\.(fillStyle|strokeStyle|shadowColor|color|emissive)$/.test(to)) return say('colour'); if (/\.visible$/.test(to)) return say('switch'); }
+      if (p.name === 'ArgList') { const f = p.prevSibling ? s(p.prevSibling) : ''; if (/\.(fillText|strokeText|measureText)$/.test(f) && i === 1) return say('text'); if (/\.drawImage$/.test(f) && i === 1) return say('picture'); if (/\b(color|emissive|background)\.(set|copy)$/i.test(f) && i === 1) return say('colour'); }
       if (p.name === 'SwitchStatement' || (p.name === 'ParenthesizedExpression' && p.parent?.name === 'SwitchStatement')) { const words = [...s(p.parent!.name === 'SwitchStatement' ? p.parent! : p).matchAll(/\bcase\s+(['"`])(.*?)\1/g)].map(m => m[2]!); return words.length ? say('choice', { choices: words }) : say(null); }
     }
     return say(BY_NAME.find(([re]) => re.test(name))?.[1] ?? null);

@@ -3,6 +3,7 @@ import type { Arrow, Edit, Graph, Id, Machine, Project } from '@artlux/ix-contra
 import { libraryPins } from '@artlux/ix-contracts';
 import { graphAt, graphs, gridUp as up, pinsOfNode, machines, nodeSize, over, placeItems as place, stateWidth } from '@artlux/ix-project';
 import type { PlaceItem as Item, XY } from '@artlux/ix-project';
+import { wholeFrame } from './frames.ts';
 import { arrowText } from './say.ts';
 
 // ── sizes ───────────────────────────────────────────────────────────
@@ -63,7 +64,7 @@ export function complete(given: unknown[]): Filled {
     else if (e.do === 'changeState' && isObj(e.change)) machine(e.change.inside, m.graph, m.node, [...chain, e.id]);
     else if (e.do === 'addPart' && isObj(e.part)) {
       const p = e.part;
-      p.format ??= 1; p.name ??= p.id; p.inputs ??= []; p.outputs ??= []; p.graph ??= {};
+      wholeFrame(p); p.format ??= 1; p.name ??= p.id; p.inputs ??= []; p.outputs ??= []; p.graph ??= {};
       if (!isObj(p.graph)) continue;
       p.graph.wires ??= [];
       p.graph.nodes ??= {};

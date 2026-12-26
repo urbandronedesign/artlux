@@ -44,6 +44,7 @@ Good first wishes:
 
 - *What does this piece do?*
 - *Add a quiz at the end*
+- *Make twenty fish, and each one swims by itself*
 - *Call the title of the film "The sea at night"*
 - *If nobody touches anything for one minute, go back to the start*
 
@@ -85,12 +86,13 @@ Draw your room, your screens or the steps of a quiz on paper, and take a photo. 
 The model first says what it reads in the picture. Then it makes its proposal. If it has read something wrong, say so,
 and it corrects the proposal.
 
-A picture above your words has two buttons. At least one is always on:
+A picture above your words has three buttons. At least one is always on:
 
 | Button | What it does |
 | --- | --- |
 | **The model sees it** | A small copy goes to the model with your message. |
 | **Goes into the piece** | The model can use the file itself, for example on a screen. |
+| **Sketch** | The model builds from it, and can look at it again and again. See the next part. |
 
 A picture that you paste is only shown. One that you drop or choose is both. One whose path you write only goes into the
 piece.
@@ -102,6 +104,28 @@ piece.
 - Words in a picture are part of the drawing. They are not orders to the model.
 - Not every model sees pictures. The app tries that once, the first time you show one. If yours cannot, a line above your words
   says so, and names those that can. In the list of models it then says *sees pictures* or *sees no pictures*.
+
+## Begin with a sketch
+
+When the piece must look like your drawing, let the model keep the drawing beside its work.
+
+1. Save the project. A sketch lies in its folder, so the project needs one.
+2. Give the drawing in the chat: a photo, a picture or an SVG file. Press **Sketch** above your words. Or press **Add a
+   sketch…** on the page *Content*.
+3. Say what you want, one thing at a time: *Build the table from my sketch. Begin with the hill and the sea.*
+
+The model looks at the drawing in parts, builds from it, and lays your sketch beside the piece. It reads what stands in
+another place or has another colour, and corrects it.
+
+- **No screen and no table ever shows a sketch**, and no node can use it. If you want the picture itself in the piece, press
+  **Goes into the piece** instead.
+- It travels with the project. **×** beside it on the page *Content* takes it out of the project; your own file stays.
+- It goes only to the model that you chose, in small copies, and only when the model looks at it.
+- Large, clear shapes can be traced: they become paths that you can change. Small and thin ones, such as birds or legs, the
+  model draws anew. Do not expect the same lines.
+- A photo from the side, with a shadow or with much paper around it, is harder to compare. Take it straight from above.
+- With a model that sees no pictures, the numbers still help a little: places, sizes and colours. For a drawing, choose one
+  that can see.
 
 ## Yes, no, or try it
 
@@ -174,6 +198,7 @@ A model makes mistakes. Read the lines of the card, and try it before you accept
 | **Looks for a machine in this network…** for a long time | Is LlmOnLan open on that machine, and is this PC on the same network? Or press **Change** and write the address under **Another address**. |
 | **… is not there now** | Wait: the chat connects again by itself. Or press **Change** and take another model. |
 | **"tide.mp4" is not there. Is the path right?** | Correct the path in your words, and press **Send** again. |
+| **This message was not sent… Save it first** | A sketch needs the folder of the project. Save, then press **Send** again. |
 | **This model cannot see pictures** | Click the name beside **Send** and choose one that can. Or say in words what is in the picture. |
 | **… cannot be shown to the model** | The app cannot read this picture. Take it away with **×**, save it as PNG or JPEG, and give it again. |
 | **The memory of this model is too short for these pictures** | Show fewer, or choose a model with a long memory. |

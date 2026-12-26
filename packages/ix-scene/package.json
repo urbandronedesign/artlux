@@ -17,6 +17,7 @@
     "./studio-link": "./src/studio-page/link.ts",
     "./try": "./src/try-page/host.ts",
     "./try-files": "./src/try-page/giver.ts",
+    "./try-given": "./src/try-page/given.ts",
     "./file": "./src/file.ts"
   },
   "scripts": {

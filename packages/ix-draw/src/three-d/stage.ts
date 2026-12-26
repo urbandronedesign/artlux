@@ -285,6 +285,13 @@ export class Stage {
     }
     if (c) c.needsUpdate = true; if (x && g) x.needsUpdate = g.needsUpdate = true;
   }
+  /** Around all that is hung, without the air that `bounds` has: to look at the scene from its sides. */
+  tight(): THREE.Box3 {
+    const all = new THREE.Box3(), b = new THREE.Box3();
+    for (const { mesh, sphere } of this.hung.values()) if (mesh.visible && sphere.radius < 1e7) { mesh.computeBoundingBox(); if (mesh.boundingBox && !mesh.boundingBox.isEmpty()) all.union(b.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld)); }
+    for (const o of this.guests.keys()) { o.parent!.updateMatrixWorld(true); b.setFromObject(o); if (!b.isEmpty()) all.union(b); }
+    return all.isEmpty() ? all.set(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50)) : all;
+  }
   private measure(): void {
     const all = new THREE.Box3(), cast = new THREE.Box3(), b = new THREE.Box3();
     for (const h of this.hung.values()) { if (!h.mesh.visible || !(h.sphere.radius < 1e7)) continue; h.sphere.getBoundingBox(b); all.union(b); if (h.mesh.castShadow) cast.union(b); }
@@ -357,10 +364,42 @@ export class Stage {
   // ── Fingers ──
   /** What is under this place of the picture (−1 to 1). Null: nothing that can be touched. */
   under(at: THREE.Vector2, camera: THREE.Camera): Hits | null {
+    const hit = this.first(at, camera); return hit && this.hit(hit.object, hit.instanceId);
+  }
+  private first(at: THREE.Vector2, camera: THREE.Camera): THREE.Intersection | null {
     this.scene.updateMatrixWorld();
     const ray = new THREE.Raycaster(); ray.setFromCamera(at, camera); ray.params.Line = { threshold: 5 };
-    for (const hit of ray.intersectObjects(this.root.children, true)) { const h = hit.object.userData.hung as Hung | undefined; if (h && !h.mesh.visible) continue; return this.hit(hit.object, hit.instanceId); }
+    for (const hit of ray.intersectObjects(this.root.children, true)) { const h = hit.object.userData.hung as Hung | undefined; if (h && !h.mesh.visible) continue; return hit; }
     return null;
+  }
+  /** The fingers that a picture on a *Quad* has taken. `i`: which of its copies, however they are sorted. */
+  private readonly pressed = new Map<number, { key: string; part: Part3; i: number; at: Point }>();
+  /** A finger on a picture that stands in the scene. False: there is none, or nothing in it wants the finger. */
+  onQuad(finger: number, kind: Finger, at: THREE.Vector2, camera: THREE.Camera): boolean {
+    let c = this.pressed.get(finger); const tell = (kind: Finger): boolean => c!.part.tap?.(c!.at, kind, finger) ?? false;
+    if (kind === 'down') {
+      if (c) { this.pressed.delete(finger); tell('cancel'); }
+      const hit = this.first(at, camera), h = hit?.object.userData.hung as Hung | undefined;
+      // Those that the graphics card places are not known one by one here.
+      if (!h || h.card) return false;
+      const key = [...this.hung].find(x => x[1] === h)?.[0], i = h.order?.[hit!.instanceId ?? 0] ?? hit!.instanceId ?? 0, part = h.members.find(x => i < x.from + x.n)?.part; if (key === undefined || !part?.tap) return false;
+      c = { key, part, i, at: { x: 0, y: 0 } }; if (!this.place(c, at, camera) || !tell('down')) return false; this.pressed.set(finger, c); return true;
+    }
+    if (!c) return false;
+    if (kind !== 'move') this.pressed.delete(finger);
+    const there = this.place(c, at, camera); if (there || kind !== 'move') tell(there ? kind : 'cancel');
+    return true;
+  }
+  /** Where on the picture, also beside its edge. */
+  private place(c: { key: string; part: Part3; i: number; at: Point }, at: THREE.Vector2, camera: THREE.Camera): boolean {
+    const h = this.hung.get(c.key), part = h?.members.find(x => c.i < x.from + x.n)?.part, n = h?.order ? h.order.indexOf(c.i) : c.i; if (!h || !part?.tap || n < 0 || n >= h.mesh.count) return false;
+    c.part = part;
+    this.scene.updateMatrixWorld(); const ray = new THREE.Raycaster(), m = new THREE.Matrix4(); ray.setFromCamera(at, camera); h.mesh.getMatrixAt(n, m); m.premultiply(h.mesh.matrixWorld);
+    if (!m.determinant()) return false;
+    if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+    const flat = part.geometry.boundingBox!, up = flat.max.y - flat.min.y < 0.5, r = ray.ray.applyMatrix4(m.invert()), k = up ? -r.origin.y / r.direction.y : -r.origin.z / r.direction.z;
+    if (!(k > 0) || !Number.isFinite(k)) return false;
+    const p = r.at(k, new THREE.Vector3()); c.at = { x: p.x, y: up ? p.z : -p.y }; return true;
   }
   /** Where this line meets the thing of *TouchPlaces*, whatever stands before it. Only its own meshes are asked: a hundred thousand blades cost nothing here. */
   meet(g: Ground, ray: THREE.Raycaster): Met | null {
@@ -455,6 +494,25 @@ export function fit(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLig
   // Only its direction counts for the light itself.
   l.position.copy(mid).addScaledVector(way, reach); t.copy(mid);
   s.bias = -0.0002; s.normalBias = pixel * 1.6;
+}
+/** What this camera shows of its whole picture: beside the middle (`shift`, as a lens that is pushed aside: nothing turns, and what is flat stays flat), or a part of it, larger. */
+export function offAxis(c: THREE.PerspectiveCamera | THREE.OrthographicCamera, w: number, h: number, shift: Eye['shift'] | null, part?: { x: number; y: number; scale: number }): void {
+  const x = shift?.x ?? 0, y = shift?.y ?? 0, k = part ? 1 / part.scale : 1;
+  if (part || x || y) c.setViewOffset(w, h, w / 2 + (part?.x ?? 0) * h / 1000 - w * k / 2 + x * w, h / 2 + (part?.y ?? 0) * h / 1000 - h * k / 2 - y * h, w * k, h * k); else c.clearViewOffset();
+}
+/** For the shadows: an eye that looks at what the middle of the picture shows. */
+export function middleOf(eye: Eye, aspect: number): Eye {
+  const { x, y } = eye.shift; if (!x && !y) return eye;
+  const way = new THREE.Vector3().subVectors(eye.to, eye.at), high = 2 * way.length() * Math.tan(THREE.MathUtils.degToRad(eye.angle / 2)), { right, up } = sides(eye);
+  return { ...eye, to: eye.to.clone().addScaledVector(right, x * high * aspect).addScaledVector(up, y * high) };
+}
+/** To the right and up in the picture of this eye. */
+export function sides(eye: Eye): { right: THREE.Vector3; up: THREE.Vector3 } {
+  const c = new THREE.PerspectiveCamera(); point(c, eye); return { right: new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), up: new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1) };
+}
+export function point(c: THREE.Camera, eye: Eye): void {
+  c.position.copy(eye.at); c.up.set(0, 1, 0); if (Math.abs(eye.at.x - eye.to.x) + Math.abs(eye.at.z - eye.to.z) < 1e-6) c.up.set(0, 0, eye.at.y > eye.to.y ? -1 : 1); c.lookAt(eye.to); if (eye.roll) c.rotateZ(THREE.MathUtils.degToRad(eye.roll));
+  c.updateMatrixWorld();
 }
 export const inPicture = (at: Point, width: number, height: number): THREE.Vector2 => new THREE.Vector2(at.x / 500 * height / width, -at.y / 500);
 export type { Finger, Surface };

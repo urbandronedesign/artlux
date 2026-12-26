@@ -6725,7 +6725,7 @@ check(
     const hits = [];
     for (const f of walk('plugins/lidar-tracking/src')) {
       if (!/\.tsx?$/.test(f) || /blobClustering\.ts$|people\.ts$/.test(f)) continue;
-      if (/\bclusterAndTrack\s*\(/.test(read(f))) hits.push(f);
+      if (/\b(clusterAndTrack\s*\(|newPeopleState\b)/.test(read(f))) hits.push(f); // a second state of packages/tracking would be a second tracker
     }
     return hits.length ? `clusterAndTrack called outside people.ts: ${hits.join(', ')}` : null;
   },

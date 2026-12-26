@@ -9,6 +9,7 @@ You can do it without code, and you can do it with code. Begin at the top: the f
 | --- | --- | --- |
 | something that is ready: a title, a quiz, a slider | [a block of the Library](#blocks-that-are-ready) | no |
 | to use the same group of nodes again and again | [a block](#a-patch-is-a-node-too) | no |
+| the same nodes for each thing in a list, each with a memory of its own | [ForEach](INTERACTIVE-NODES.md#run-nodes-many-times-foreach-and-repeat) | no |
 | to make a drawing, a 3D scene, a thing one can touch, or something that tells other nodes a value | [ThreeJS](#the-threejs-node) | JavaScript |
 | to make a pattern, or to change a film pixel by pixel | [Shader](#the-shader-node) | GLSL |
 | to give a 3D shape a surface that lives | [ShaderMaterial](#the-shadermaterial-node) | GLSL |
@@ -203,8 +204,7 @@ export default function make({ THREE }) {
           const seconds = (t - since) / 1000;
           wheel.rotation.z = seconds / 10 * Math.PI * 2;
           wheel.scale.setScalar(inputs.Size);
-          const c = inputs.Colour;
-          paint.color.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace);
+          paint.color.set(inputs.Colour);
         },
       };
     },
@@ -212,15 +212,14 @@ export default function make({ THREE }) {
 }
 ```
 
-`THREE.SRGBColorSpace` says that the colour is meant as on a screen. Without it all colours are too bright.
-
 **Try it:** wire *Wave* of an *LFO* to *Size*. The wheel breathes.
 
 The kinds of inputs are number, switch, text, choice, colour, point, list and picture. What they are stands in
 [What goes into what](INTERACTIVE-NODES.md#what-goes-into-what).
 
-A colour is three numbers from 0 to 1: `c.r`, `c.g` and `c.b`. three.js and the sheet of paper do not take it whole. Write
-the line with `setRGB` as above. On a sheet write `` ctx.fillStyle = `rgb(${c.r * 255} ${c.g * 255} ${c.b * 255})` ``.
+**A colour** works as it is: `paint.color.set(inputs.Colour)` in 3D, and `ctx.fillStyle = inputs.Colour` on a sheet of
+paper. `ctx.fillStyle = inputs.Colour.alpha(0.5)` is half seen through. In 3D that is `paint.opacity`. The colours in a list work the same
+way: `inputs.Colours[0]`. It also has three numbers from 0 to 1, `r`, `g` and `b`. Older code that uses them goes on as before.
 
 ### Step 3: outputs and events
 
@@ -321,8 +320,10 @@ export default function make({ stage }) {
 
 ### Things one can touch
 
-Touch works only in the space *Table*. There the numbers are **millimetres**: x goes to the right, z goes down the table,
-and y is the height. The table has its own camera and its own light, so your code brings none.
+Fingers work in all three spaces. Begin with the table; [in a picture](#fingers-in-a-picture) it is nearly the same.
+
+In the space *Table* the numbers are **millimetres**: x goes to the right, z goes down the table, and y is the height. The
+table has its own camera and its own light, so your code brings none.
 
 The node gives an *Entity* now. Wire it to *3D Scene* of the node *Table*.
 
@@ -384,8 +385,10 @@ export default function make({ THREE, table }) {
 | --- | --- |
 | `kind` | `'down'`, `'move'`, `'up'`, or `'cancel'` when it was taken away, for example because the block ended |
 | `id` | the number of the finger: there can be several |
-| `x`, `y` | where it is, in millimetres |
+| `x`, `y` | where it is: millimetres on the table, pixels in a picture |
+| `point` | the same place in the scene. `ball.position.copy(finger.point)` puts a ball there |
 | `hit` | what is under it now: `hit.object`; or `null` |
+| `under(ball)` | where it meets this one thing, also when something stands before it; or `null` |
 
 ```js
 /* pins
@@ -424,6 +427,122 @@ export default function make({ THREE, table }) {
   };
 }
 ```
+
+### Fingers in a picture
+
+In the spaces *2D* and *3D* write the same `tap` and `finger`. They work on a touch screen, and in the preview with the mouse.
+
+- The numbers are **pixels of your picture**: 0, 0 is its top left corner. This stays right when the picture is cropped,
+  turned, bent by a *Mapping*, or drawn by a *Renderer*.
+- `finger` hears every finger on the picture. `tap` hears a short touch on a thing with `userData.touch`, and on a sheet of
+  paper everywhere.
+- What lies on top gets the finger. A picture without `tap` and `finger` lets it through to what lies below.
+
+This picture draws a circle under each finger:
+
+```js
+/* pins
+{ "space": "2D",
+  "inputs": [ { "name": "Colour", "kind": "colour", "value": { "r": 0.3, "g": 0.8, "b": 1 } } ],
+  "outputs": [ { "name": "Fingers", "kind": "number", "value": 0 } ], "events": [] }
+*/
+export default function make({ stage }) {
+  return {
+    layer() {
+      const paper = stage.paper();
+      const { ctx, width, height } = paper;
+      const down = new Map(); // which fingers are there, and where
+
+      return {
+        group: paper.mesh,
+        finger(finger) {
+          if (finger.kind === 'up' || finger.kind === 'cancel') down.delete(finger.id);
+          else down.set(finger.id, { x: finger.x, y: finger.y });
+        },
+        update({ t, since, inputs, out }) {
+          const size = height / 10 * (1 + 0.1 * Math.sin((t - since) / 300));
+          // While nobody is there, one circle waits in the middle.
+          const places = down.size ? [...down.values()] : [{ x: width / 2, y: height / 2 }];
+          ctx.clearRect(0, 0, width, height);
+          ctx.fillStyle = inputs.Colour.alpha(0.6);
+          for (const at of places) {
+            ctx.beginPath();
+            ctx.arc(at.x, at.y, size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          paper.changed();
+          out('Fingers', down.size);
+        },
+      };
+    },
+  };
+}
+```
+
+The picture also works on the **table**: wire *Picture* into *Background* of the *Table*, alone or through a *DrawPicture*, a
+*Renderer* or an effect. There it comes two or three images later than your code draws it, and code that hears fingers takes
+every finger that comes down on its picture. For things that lie on the table in millimetres, and for things that must stay
+exactly under a puck, take the space *Table*. More than 16 such pictures at once are not shown on the table.
+
+### Ready helpers
+
+Some things are needed again and again. Ask for them in the brackets of `make`, as for `THREE`.
+
+| Helper | What you get |
+| --- | --- |
+| `orbit({ distance: 5 })` | a camera for the space *3D*. One finger turns it, two fingers zoom, three fingers move it |
+| `roundedBox(1, 1, 1, 0.1)` | a box with soft edges: width, height, depth, and how round |
+| `mergeShapes([a, b, c])` | several things as one shape. This is faster |
+| `textShape('Hello', { size: 1 })` | letters that stand in the scene. For another font write `const font = await assets.font('name.ttf')` in `make`, and give `{ size: 1, font }` |
+| `noise(x, y)` or `noise(x, y, z)` | soft chance from 0 to 1, the same as in a [Shader](#the-shader-node). Good for clouds, wind and water |
+| `clouds(x, y)`, `cells(x, y)` | noise in several layers; and cells: `cells(x, y).x` is small in the middle of a cell |
+
+**Glow** is not asked for. Write `glow: 0.6` beside `group`, in the spaces *3D* and *2D*. What is bright then shines.
+`glow: { strength: 0.6, from: 0.8 }` also says how bright a thing must be. For things in a *Renderer* take *Bloom* of the node *Effects*.
+
+```js
+/* pins
+{ "space": "3D",
+  "inputs": [ { "name": "Word", "kind": "text", "value": "Hello" },
+              { "name": "Colour", "kind": "colour", "value": { "r": 1, "g": 0.8, "b": 0.4 } } ],
+  "outputs": [], "events": [ "Tapped" ] }
+*/
+export default function make({ THREE, orbit, roundedBox, textShape, noise }) {
+  return {
+    layer() {
+      const group = new THREE.Group();
+      const sun = new THREE.DirectionalLight('white', 3);
+      sun.position.set(2, 4, 5);
+      const stone = new THREE.Mesh(roundedBox(3, 1.2, 0.6, 0.15), new THREE.MeshStandardMaterial({ color: '#334466' }));
+      const letters = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+      letters.position.z = 0.35;
+      stone.add(letters);
+      stone.userData.touch = true; // also for what hangs in it
+      group.add(sun, stone);
+      let word = null;
+
+      return {
+        group,
+        camera: orbit({ distance: 5 }), // pull with a finger: it turns
+        glow: 0.6,
+        tap(hit, emit) { emit('Tapped'); },
+        update({ t, since, inputs }) {
+          const seconds = (t - since) / 1000;
+          if (inputs.Word !== word) { // new letters only when the word is another one
+            word = inputs.Word;
+            letters.geometry.dispose();
+            letters.geometry = textShape(word, { size: 0.5, depth: 0.1 });
+          }
+          letters.material.color.set(inputs.Colour);
+          stone.rotation.set(noise(seconds * 0.3, 1) - 0.5, noise(seconds * 0.3, 2) - 0.5, 0);
+        },
+      };
+    },
+  };
+}
+```
+
+**Try it:** write `glow: 0` in the place of `glow: 0.6`. Then pull with a finger, or with the mouse.
 
 ### Films, images and 3D models
 
@@ -499,8 +618,9 @@ jump to any moment.
    *Time*, and wire a *Stopwatch* to it. The Stopwatch has a Speed.
 3. **Make things in `layer`, not in `update`.** In `update` you only move, hide and colour them.
 4. **Chance is `random()`.** Write `layer({ random })`, and use it in `layer`. Not `Math.random()`.
-5. **No `import`.** `THREE` is given. The add-ons of three.js are not here.
-6. **No page and no internet.** There is no `document`, no `window`, no `fetch`.
+5. **No `import`.** `THREE` is given. For the add-ons that most people want there are [ready helpers](#ready-helpers).
+6. **No page and no internet.** There is no `document`, no `window`, no `fetch`, no `setTimeout`. The page
+   says so when your code uses them.
 7. **Many of the same? Use one `THREE.InstancedMesh`.** From about 100 things on it is much faster. The help patch *Many
    things* shows it.
 8. **`update` is short.** It should need less than 4 milliseconds.
@@ -516,13 +636,19 @@ jump to any moment.
 | `make() must give back an object with a function layer()` | A part is missing. Compare with step 1. |
 | `must begin with: export default function make` | The first line is missing, or it has another name. |
 | `Take THREE from make({ THREE })` | Delete the line `import … from 'three'`. |
-| `There are no addons of three.js here` | Delete this `import`, and what uses it. |
+| `There are no addons of three.js here` | Delete this `import`, and what uses it. The message names the [helper](#ready-helpers) when there is one. |
 | `It makes new shapes, textures or materials in each update()` | Move the lines with `new THREE.…` from `update` to `layer`. |
 | `There is no file "wood.jpg"` | The project does not have this file. Bring it into the project, or correct its name. |
 | `is still being loaded` | Write `await` before `assets.…`. |
 | `There is no THREE.` | The name is written wrong, or it is an old one, or an addon. The message says the right one when there is one. |
 | `finds no file here` | Files come with `await assets.texture('wood.jpg')` in `make`. |
-| `three.js does not take it whole` | A colour of an input is `r`, `g` and `b`. Write the line of the message. |
+| `Ask for it: make({ …, noise })` | A helper was not asked for. Write its name into the brackets of `make`. |
+| `calls fetch(), and there is no network here` | Bring the file into the project, and read it in `make`: `await assets.json('name.json')`. |
+| `calls alert(), which shows nothing here` | Give the value to an output with `out`. Then you see it on the node. |
+| `It uses setTimeout()` | Compute from the time: `if (t - since > 2000)` is after two seconds. |
+| `The font has no letter` | Take a font that has it: `await assets.font('name.ttf')`. |
+| `orbit() is a camera, and on the table there is one camera for all` | Take the space *3D* for it. |
+| `"glow" of layer() is a number` | Write `glow: 0.6`. |
 | `It cannot be exchanged, only changed` | Write `mesh.position.set(1, 2, 0)`, not `mesh.position = …`. |
 | `Is it "await"?` | `await` may stand only in `make`. Write `export default async function make`. |
 | `only JavaScript runs here` | Take the types away: `const speed = 2`, not `const speed: number = 2`. |
@@ -561,7 +687,8 @@ Ask for one change at a time. Ask also "explain this line to me": it is a good w
 or other private things into a chat in the internet.
 
 **Copy for an assistant** gives the assistant a text that we call a *skill*. There is one for *ThreeJS*, one for the two shader
-nodes, and one for whole scenes of ready nodes. An assistant that is connected to the app has them already.
+nodes, and one for whole scenes of ready nodes. Is your assistant a small model on your own PC? Then hold Shift when you click
+**Copy for an assistant** beside your nodes: it gets a text half as long, with the nodes that most scenes need. An assistant that is connected to the app has them already.
 
 ## The Shader node
 

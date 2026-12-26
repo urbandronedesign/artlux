@@ -22,6 +22,7 @@ export function startRun(d: Draft, parent: RunId, node: Id, how: { by?: MachineK
   if (part === undefined) return no('this node does not exist');
   if (!g || part === 'root') return no(part.startsWith('block:') || part.startsWith('puck:') ? `there is no ${part.replace(':', ' ')} in the project` : 'it is not a block');
   if (how.by !== undefined && !part.startsWith('block:')) return no('a state plays only a block');
+  if (graphOf(d, parent)?.frames.has(node)) return no('it runs many times by itself, and no state can play it');
   for (let r: Run | undefined = d.v.runs[parent]; r; r = r.parent === null ? undefined : d.v.runs[r.parent]) if (r.part === part) return no(`${g.name} contains itself`);
   if ((how.by === undefined ? runDepth(d, parent) : place(d, how.by).depth) >= MAX_DEPTH) return no(DEEP);
   if (Object.keys(d.v.runs).length >= MAX_RUNS) return no(`${MAX_RUNS} blocks run already`);

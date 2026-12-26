@@ -3,9 +3,13 @@
 import type { Id, Ms } from './values.ts';
 import type { GraphPath } from './edits.ts';
 
-export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*; `sound`: for an *AudioPlayer*. */ 'film' | 'image' | 'model' | 'scene' | 'font' | 'sound';
+export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*; `sound`: for an *AudioPlayer*; `drawing`: an SVG file, for an *SVGFile*. */ 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound';
 /** A setting that names a font: a file of the project, or a font of this PC by its name. So it is a text and no pin for content. */
 export const isFontPin = (use: string, pin: string): boolean => use === 'artlux/text-2d@1' && pin === 'Font';
+/** Sketches and pictures that somebody builds from. They travel with the project and are no content of it: no node may name one, no output shows one. The folder is the mark. An older app lists no folder with a dot, and copies it along with *Save As*. */
+export const REFERENCES = 'assets/.references';
+/** Is this name one of them, however it is written: Windows takes other letters, the other slash, and a dot or a space behind it, for the same folder. */
+export const isReference = (file: string): boolean => { const [a, b] = file.split(/[\\/]+/).filter(s => s !== '' && s !== '.').map(s => s.toLowerCase().replace(/[. ]+$/, '')); return a === 'assets' && b === '.references'; };
 /** A font that was copied from this PC into the project. `bold`, `italic`: its letters are so by themselves, so the button is not needed any more. */
 export interface PcFace { file: string; bold: boolean; italic: boolean }
 export interface FilmSoundInfo { inside?: string; wrong?: string }
@@ -17,7 +21,7 @@ export interface ContentItem {
   /** Ms since 1970, from the disk: with `size` it says if a small picture is still right. */ modified: number;
   /** Known a moment later than the rest. `ms` of a model: its longest movement. */ width?: number; height?: number; ms?: Ms; fps?: number;
   /** In a few words, what stands inside: `H.264`, `HAP Q`, `PNG with transparency`, `GLB, 268 triangles`. */ inside?: string;
-  /** Of a model: the names of its parts, as *ModelParts* selects them. */ parts?: string[];
+  /** Of a model: the names of its parts, as *ModelParts* selects them. Of a drawing: as *Part Name* of an *SVGFile* takes them. */ parts?: string[];
   /** In words: it cannot be shown, or only at a price. */ wrong?: string;
   /** Of a film: how its sound is made, and in words if it cannot be played. Null: it has none. Absent: not known yet. */ sound?: FilmSoundInfo | null;
 }
@@ -52,4 +56,8 @@ export interface ContentSide {
   font?(name: string, bold: boolean, italic: boolean): Promise<Done<PcFace>>;
   /** In the Explorer. */
   reveal(file: string): void;
+  /** Pictures to build from, apart from the content. Absent: this place has none. */
+  sketches?: { list(): Promise<Reference[]>; bring(from: File[] | null, work: Work): Promise<Done<object>>; remove(files: string[]): Promise<Done>; read(file: string): Promise<Uint8Array | null> };
 }
+/** A sketch in `REFERENCES`. */
+export interface Reference { file: string; size: number }

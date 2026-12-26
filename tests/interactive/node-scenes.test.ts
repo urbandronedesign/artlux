@@ -18,7 +18,7 @@ const visit = { format: 1, now: 0, visit: 1, nextRun: 1, runs: { 0: { id: 0, par
 /** The values two and a half seconds after its start. */
 function play(p: Project) { let state = startFrame(), r!: ReturnType<typeof evaluateFrame>; for (let t = 0; t <= 2500; t += 100) { r = evaluateFrame(p, registry, visit as never, state, { t, orders: [], pucks: [], touches: [] }); assert.deepEqual(r.problems.filter(x => x.level === 'error'), []); state = r.state; } return r; }
 
-const skill = readFileSync(new URL('../../packages/ix-code/skill/node-scenes/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const skill = readFileSync(new URL('../../packages/ix-code/skill/node-scenes-in-one-file.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 for (const [, text] of skill.matchAll(/```json\n([^]*?)```/g)) test(`the example "${JSON.parse(text!).scene}" gives a picture`, () => {
   const p: Project = structuredClone(put(empty(), text!)), g = p.root;
   assert.deepEqual(checkProject(p, libraryPins).filter(x => x.level === 'error' && x.node), []);
@@ -41,7 +41,9 @@ test('the help patches come back from their text', () => {
     const p = h.project, bare: Project = { ...p, root: { nodes: {}, wires: [] } }, text = writeSceneText(p, 'root'), r = readScene(text, { project: bare }); assert.ok('clip' in r, `${use}: ${'reason' in r ? r.reason : ''}\n${text}`); assert.deepEqual(r.notes, [], use);
     const e = pasteNodes(bare, 'root', r.clip, [0, 0], libraryPins); assert.ok(Array.isArray(e)); const a = applyEdits(bare, e, libraryPins); assert.ok(a.ok); const q = a.project, outs = (x: Project) => (id: string) => pinsOfNode(x, 'root', id, libraryPins)?.out.map(o => o.name) ?? [];
     assert.deepEqual(Object.keys(q.root.nodes).sort(), Object.keys(p.root.nodes).sort(), use);
-    for (const [id, x] of Object.entries(p.root.nodes)) { const { at: _, ...was } = x, { at: _2, ...is } = q.root.nodes[id]!; assert.deepEqual(said(is), said(was), `${use} ${id}`); for (const i of pinsOfNode(p, 'root', id, libraryPins)?.in ?? []) assert.deepEqual(wiresInto(q.root, [id, i.name], outs(q)), wiresInto(p.root, [id, i.name], outs(p)), `${use} ${id}.${i.name}`); }
+    for (const [id, x] of Object.entries(p.root.nodes)) { const { at: _, ...was } = x, { at: _2, ...is } = q.root.nodes[id]!; // A frame belongs to one node, so what is pasted has an inside of its own, and that is the same.
+      const inside = p.blocks[was.use.slice(6)], own = q.blocks[is.use.slice(6)]; if (was.use.startsWith('block:') && inside?.region) { assert.deepEqual({ ...own, id: '', name: '' }, { ...inside, id: '', name: '' }, `${use} ${id}`); is.use = was.use; }
+      assert.deepEqual(said(is), said(was), `${use} ${id}`); for (const i of pinsOfNode(p, 'root', id, libraryPins)?.in ?? []) assert.deepEqual(wiresInto(q.root, [id, i.name], outs(q)), wiresInto(p.root, [id, i.name], outs(p)), `${use} ${id}.${i.name}`); }
     assert.equal(q.root.wires.length, p.root.wires.length, use); n++;
   }
   console.log(`${n} help patches`);

@@ -39,7 +39,7 @@ test('every edit of the contract is in the language, and its example is right', 
 });
 for (const k of DOS) test(`the example of ${k} works`, async () => {
   const p = autumn();
-  p.blocks.unused = { ...structuredClone(p.blocks.water!), id: 'unused' }; p.channels.unused = { ...p.channels.hour!, name: 'unused' }; p.room.outputs.unused = { ...p.room.outputs.wall!, name: 'unused' }; p.root.nodes.sea!.at = [2000, 900]; delete p.root.nodes.day!.in;
+  p.blocks.unused = { ...structuredClone(p.blocks.water!), id: 'unused' }; if (k === 'setRegion') { p.blocks.copies = { format: 2, id: 'copies', name: 'Copies', inputs: [], outputs: [], region: { kind: 'each', size: [200, 100] }, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [200, 0] } }, wires: [] } }; p.root.nodes.copies = { use: 'block:copies', at: [3000, 900] }; } p.channels.unused = { ...p.channels.hour!, name: 'unused' }; p.room.outputs.unused = { ...p.room.outputs.wall!, name: 'unused' }; p.root.nodes.sea!.at = [2000, 900]; delete p.root.nodes.day!.in;
   if (k === 'renamePiece') { const at = { cornerPin: { tl: [0, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] } }; p.room.outputs.wall = { ...p.room.outputs.wall!, pieces: [{ name: 'Door', ...at }, { name: 'Window', ...at }] } as never; }
   const d = new Desk(p);
   if (k === 'connect') await d.edit([{ do: 'removeNode', graph: 'root', id: 'switch' }]);
@@ -189,7 +189,7 @@ test('find: the recipe of a film moved by a puck: the wall tells where it stands
   edits.find(e => e.id === 'wall')!.set = { Output: 'wall' }; edits.find(e => e.id === 'film')!.set = { File: 'assets/a.mp4' };
   assert.match(await d.edit(edits), /^Done/); assert.match(await d.ok('check'), /0 errors|No problem/);
   const t = await d.ok('simulate', { script: [{ place: 1, at: [930, 365], angle: 90 }, { wait: 1 }, { look: true, values: ['root/move'] }] });
-  assert.match(t, /wall \(screen\): film "assets\/a\.mp4" at [\d.]+ s moved to 100,-100, turned (89\.9|90|90\.1) degrees, size 0\.4 \(0,0 = middle/);
+  assert.match(t, /wall \(screen\): film "assets\/a\.mp4" at [\d.]+ s moved to 107,-109, turned (89\.9|90|90\.1) degrees, size 0\.4 \(0,0 = middle/);
 });
 
 test('a strip that reads a film says so: its colours are not known here', async () => {

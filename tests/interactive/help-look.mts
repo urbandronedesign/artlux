@@ -17,7 +17,7 @@ const EMPTY: Project = { format: FORMAT, name: 'P', root: { nodes: {}, wires: []
 const templates = TEMPLATES.map(t => { const r = applyEdits(EMPTY, t.edits, libraryPins); if (!r.ok) throw new Error(t.name); return { title: `Template: ${t.name}`, project: r.project }; });
 const all = [...templates, ...LESSONS, ...Object.values(HELP)].filter(h => !words.length || words.some(w => h.title.toLowerCase().includes(w.toLowerCase())));
 const { open } = createRequire(import.meta.url)('../../packages/ix-draw/test/window.cjs'), w = await open('index.html'), root = new URL('../../packages/ix-help/', import.meta.url);
-const assets: Record<string, string> = Object.fromEntries(readdirSync(new URL('assets', root), { recursive: true }).map(String).filter(f => /\.(glb|png|jpg|mp4)$/.test(f)).map(f => [`assets/${f.replaceAll('\\', '/')}`, readFileSync(new URL(`assets/${f}`, root)).toString('base64')]));
+const assets: Record<string, string> = Object.fromEntries(readdirSync(new URL('assets', root), { recursive: true }).map(String).filter(f => /\.(glb|png|jpg|svg|mp4)$/.test(f)).map(f => [`assets/${f.replaceAll('\\', '/')}`, readFileSync(new URL(`assets/${f}`, root)).toString('base64')]));
 /** The kinds that a node gives as its picture. */
 const isPicture = (v: unknown): v is Picture => !!v && typeof v === 'object' && 'kind' in v && ['scene', 'film', 'image', 'fill', 'stack', 'mix', 'placed'].includes(String(v.kind));
 /** Its own picture is the end; else it is what arrives: at a Screen, a Preview, a strip. */

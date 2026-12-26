@@ -6,7 +6,7 @@ F1 on a node opens a small patch that runs and shows what the node does. It is a
 - **`how:…`** (`src/how.ts`): how to make what no node does alone, such as snow, a chart, a score or a colour picker. Each belongs to a node (`use`) and stands behind it in *Learn*. Its `words` are what a person types who looks for it: the node browser then says *How it is made*, and the field in *Learn* finds it too.
 - **`LESSONS`**: small pieces, each one idea after the one before, with steps for one's own hands.
 - **`TEMPLATES`**: whole pictures for the start page, as edits for an open piece.
-- **Files**: `assets/`. In a patch `assets/waves.mp4` means the one of this package. All are drawn by `test/make-assets.ts` (`widgets-*` apart: small drawings too), and the tests read their length, so nothing in them belongs to anybody else.
+- **Files**: `assets/`. In a patch `assets/waves.mp4` means the one of this package. All are drawn by `test/make-assets.ts` (`widgets-*` and `tree.svg` apart: small drawings too), and the tests read their length, so nothing in them belongs to anybody else.
 
 ## How it opens
 

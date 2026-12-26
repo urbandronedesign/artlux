@@ -4,6 +4,7 @@ import type { CodeScene, GraphNode, PinSpec, Project, Space, Value } from '@artl
 import { pinsIn } from '@artlux/ix-code/note';
 import { pinsOfNode } from '@artlux/ix-project';
 import { CODES, digest, hasCode } from './outline.ts';
+import type { Eye } from './eyes.ts';
 import { find } from './say.ts';
 import type { Move } from './simulate.ts';
 import { id, line, middle, only, plural, quote, refuse, value } from './text.ts';
@@ -13,12 +14,12 @@ export interface TryScene extends CodeScene { /** The node it is for: `artlux/th
 export interface Tried { /** It started and drew for the whole time of the test, without a fault. */ ok: boolean; problems: { text: string; line?: number }[]; /** A small picture of it, as the bytes of a PNG. */ png?: Uint8Array; /** What its outputs held at the end. */ outputs?: Record<string, Value> }
 /** From whoever has such a page. It plays the scene for 2 s with the first values, then each input at its two ends: the answer says so. It ends by itself, also when the code never does. */
 /** What a page that draws has seen of a visit on a copy. Its words are data: code of the piece runs in it. */
-export interface Seen { /** As `simulate` says it. */ text: string; /** Each picture in numbers. */ says: string[]; /** Faults of code, and what could not be drawn. */ problems: string[]; /** All pictures on one sheet. */ png?: Uint8Array; refused?: string }
-export type See = (visit: { project: Project; script: Move[]; maxMs: number }, signal?: AbortSignal) => Promise<Seen>;
+export interface Seen { /** As `simulate` says it. */ text: string; /** Each picture in numbers. */ says: string[]; /** Faults of code, and what could not be drawn. */ problems: string[]; /** All pictures on one sheet, or the one that was asked for. */ png?: Uint8Array; width?: number; height?: number; refused?: string }
+export type See = (visit: { project: Project; script: Move[]; maxMs: number; /** One output, large or close. Absent: all of them, small. */ eye?: Eye }, signal?: AbortSignal) => Promise<Seen>;
 export type TryCode = (scene: TryScene, signal?: AbortSignal) => Promise<Tried>;
 
 export interface CodeArgs { /** A key of CODES. Left out: seen from the code. */ as?: string; code: string; inputs?: unknown[]; outputs?: unknown[]; events?: unknown[]; space?: string; width?: number; height?: number }
-export interface WriteArgs extends CodeArgs { node?: string; name?: string; graph?: string; to?: string; why?: string }
+export interface WriteArgs extends CodeArgs { node?: string; name?: string; graph?: string; to?: string; why?: string; /** Others in the same change. */ more?: WriteArgs[] }
 const MAX_PNG = 1_500_000, KINDS = ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list', 'picture'];
 
 /** All ways to begin a shader that the page takes. */
@@ -120,7 +121,9 @@ export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-export const pngOf = (b: Uint8Array | undefined): Uint8Array | undefined => (b && b.length <= MAX_PNG && PNG.every((x, i) => b[i] === x) ? b : undefined);
+/** Null: no picture that we give on. A large one comes as JPEG. */
+export const mimeOf = (b: Uint8Array): 'image/png' | 'image/jpeg' | null => (PNG.every((x, i) => b[i] === x) ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : null);
+export const pngOf = (b: Uint8Array | undefined): Uint8Array | undefined => (b && b.length <= MAX_PNG && mimeOf(b) ? b : undefined);
 export function saidOf(scene: TryScene, r: Tried): { text: string; png?: Uint8Array } {
   const png = pngOf(r.png), code = scene.code.split('\n');
   const faults = r.problems.slice(0, 10).map(x => `- ${x.line !== undefined ? `line ${x.line}: ` : ''}${line(x.text, 400)}${x.line !== undefined && code[x.line - 1]?.trim() ? `\n  that line is: ${quote(code[x.line - 1]!.trim(), 160)}` : ''}`), more = r.problems.length > 10 ? [`… ${r.problems.length - 10} more`] : [];

@@ -5,6 +5,7 @@ import type { Id, PlayOut, Problem, Project, RunId, Value } from '@artlux/ix-con
 import type { Untimed } from '@artlux/ix-puck';
 import { createStudioLink } from '@artlux/ix-scene/studio-link';
 import type { Way } from '@artlux/ix-room/touch';
+import type { CodeLook } from '@artlux/ix-scene/table-link';
 import type { Finger, LinkFiles, Look, StudioOptions } from '@artlux/ix-scene/studio-link';
 import { STUDIO_PORT } from '../preload/bridge.ts';
 import type { Who } from '../preload/bridge.ts';
@@ -26,6 +27,8 @@ export interface StudioSide {
   hold(run: RunId, node: Id, at: { x: number; y: number }, finger: number): { move(at: { x: number; y: number }): void; up(at: { x: number; y: number } | null): void } | null;
   /** A finger on a screen of the room, over several drawings: the first one that has something there takes it, and keeps it. False: nothing in them can be touched. */
   press(finger: number, kind: Finger, ways: Way[]): boolean;
+  /** For the page of the table, which shows the pictures of code and does not run it. */
+  readonly code: CodeLook;
   /** How the author looks into it: only here, never on an output. */
   view(key: string, v: LookView | null): void;
   /** Of the last second, for all pictures together. */
@@ -89,6 +92,8 @@ export function createStudioSide(who: Who, o: { files: LinkFiles; table: () => b
       return { move(to) { last = to; link.tap(run, node, to, 'move', id); }, up(to) { link.tap(run, node, to ?? last, to ? 'up' : 'cancel', id); } };
     },
     press(finger, kind, ways) { if (!on || kind === 'down' && !ways.some(w => link.touchable(w.run, w.node))) return false; link.press(finger, kind, ways); return true; },
+    // Far from the numbers of the fingers on the screens, which may press the same picture.
+    code: { look: link.code, tap: (run, node, at, kind, finger) => link.tap(run, node, at, kind, 1_000_000 + finger) },
     view(key, v) { const i = key.indexOf('/'); link.view(Number(key.slice(0, i)), key.slice(i + 1), v && { ...(v.camera && { camera: v.camera.matrix, angle: v.camera.angle }), helpers: v.helpers }); },
     changed: files => link.changed(files),
     get on() { return on; }, get shown() { return !on || drew; }, get waiting() { return drew ? link.waiting : ['the page of the pictures']; }, get rests() { return link.rests; }, again: link.again,

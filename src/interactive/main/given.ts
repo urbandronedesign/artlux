@@ -12,11 +12,12 @@ import { code, namesake, partsOf, Said, within } from './bring.ts';
 import type { Bring } from './bring.ts';
 import { bringAll, found } from './content.ts';
 import type { Found } from './content.ts';
-import { factsOf, modelOf } from './facts.ts';
+import { factsOf, modelOf, svgOf } from './facts.ts';
 import type { Facts } from './facts.ts';
 import { why } from './files.ts';
 import { soundOf } from './sound-facts.ts';
 import { fontOf } from './fonts.ts';
+import { bringReferences } from './references.ts';
 
 /** For more than that there is the page Content. */
 const MOST = 100, SESSIONS = 8, /** A picture for the eyes of a model is read whole. */ BIG = 100e6;
@@ -80,12 +81,12 @@ export function createGiven(o: { /** The folder of the project of this session; 
         const is = await lstat(p.path).catch(e => { if (['ENOENT', 'ENOTDIR'].includes(code(e) ?? '')) return null; throw e; });
         if (!is) throw new Said(`"${name}" is not there. Is the path right?`);
         const l = await found([p.path], 'assets', () => {}), m = of(session), given: Given[] = [];
-        if (!l.all.length) throw new Said(`"${name}" cannot be used: only films, images, sounds, 3D models, 3D scenes and fonts, or a folder with some of them.`);
+        if (!l.all.length) throw new Said(`"${name}" cannot be used: only films, images, SVG drawings, sounds, 3D models, 3D scenes and fonts, or a folder with some of them.`);
         if (l.all.length + m.size > MOST) throw new Said(`These are ${l.all.length} files, and ${MOST} at most can be given here. Bring them on the page Content.`);
         for (const f of l.all) {
           const s = await stat(f.from), stamp = `${s.size}/${s.mtimeMs}`, had = [...m.values()].find(k => k.from === f.from && k.now === null);
           if (had?.stamp === stamp) { given.push(had.is); continue; }
-          const scene = f.kind === 'scene', size = scene ? (await partsOf(dirname(f.from))).reduce((n, x) => n + x.size, 0) : s.size, facts: Facts & { wrong?: string } = scene ? { inside: '3D scene' } : f.kind === 'model' ? await modelOf(f.from) : f.kind === 'font' ? await fontOf(f.from) : f.kind === 'sound' ? await soundOf(f.from) : await factsOf(f.from);
+          const scene = f.kind === 'scene', size = scene ? (await partsOf(dirname(f.from))).reduce((n, x) => n + x.size, 0) : s.size, facts: Facts & { wrong?: string } = scene ? { inside: '3D scene' } : f.kind === 'model' ? await modelOf(f.from) : f.kind === 'drawing' ? await svgOf(f.from) : f.kind === 'font' ? await fontOf(f.from) : f.kind === 'sound' ? await soundOf(f.from) : await factsOf(f.from);
           if (f.kind === 'film' || f.kind === 'image') { const x = probe(f.from); if (typeof x === 'string') facts.wrong = `It ${x}.`; else if ((x.kind === 'image') !== (f.kind === 'image')) facts.wrong = `It is ${x.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${f.kind === 'image' ? 'an image' : 'a film'}.`; }
           // Written over since it was given: the same name, as nothing of it was copied yet.
           const file = had?.is.file ?? await free(session, m, f), inside = hidden(told(facts), f.from), wrong = facts.wrong && hidden(facts.wrong, f.from), is: Given = { /* Another content: the window has a small copy of the old one. */ id: `g${++ids}`, file, name: basename(scene ? dirname(f.from) : f.from), kind: f.kind, size, ...(inside && { inside }), ...(wrong && { wrong }) };
@@ -140,6 +141,14 @@ export function createGiven(o: { /** The folder of the project of this session; 
         }
         return { ok: true, names };
       } catch (e) { return { ok: false, reason: e instanceof Said ? e.message : `This cannot be copied: ${why(e)}.` }; }
+    },
+    /** Keeps it in the project as a sketch, and never as content. Gives the name that it has there. */
+    async sketch(session: number, id: string, signal: AbortSignal): Promise<Done<{ file: string }>> {
+      const root = o.root(session), k = [...all.get(session)?.values() ?? []].find(x => x.is.id === id);
+      if (root === null) return { ok: false, reason: 'This project has no folder yet. Save it first: the sketch is kept in it.' };
+      if (!k || await leadsAway(k.from)) return { ok: false, reason: 'This sketch is not given any more. Give it again.' };
+      const r = await bringReferences({ root, paths: [k.from], signal, progress: () => {}, ...(o.free && { free: o.free }) });
+      return r.ok ? { ok: true, file: r.files[0]! } : { ok: false, reason: hidden(r.reason, k.from) || 'Stopped.' };
     },
     forget(session: number): void { all.delete(session); },
   };

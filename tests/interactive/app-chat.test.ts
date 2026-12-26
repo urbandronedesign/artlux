@@ -1,6 +1,6 @@
 // The chat of the app without its window: the real tools, the real desk of the author, and a model that says what the test wants, over real HTTP on this PC.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
@@ -161,6 +161,15 @@ test('a picture that the person shows: tried once, looked at, never a file for t
   chat.stop(); chat = make(); chat.opened(1, null); sees = false; assert.equal((await chat.act('state')).agreed, true); assert.equal((await chat.act({ give: [png], way: 'file' })).eyes, true, 'remembered'); assert.equal(m.asked.length, 2);
   chat.stop(); const old = JSON.parse(await readFile(file, 'utf8')); delete old.notice; old.eyes = {}; await writeFile(file, JSON.stringify(old)); chat = make(); chat.opened(1, null); assert.equal((await chat.act('state')).agreed, false);
   await agree(chat); await chat.act({ give: [png], way: 'file' }); await until(() => now?.eyes === false, 'blind'); await chat.act({ say: 'Build this' }); await until(() => now?.lines.some(l => l.who === 'model') && !now.busy, 'answered'); assert.equal(images(m.asked.at(-1)!).length, 0); assert.match(told(m.asked.at(-1)!), /You cannot see pictures/);
+});
+test('a sketch: its own mark, kept in the project before the message goes, told by its name; without a folder nothing is sent', async () => {
+  const dir = await mkdtemp(join(tmp, 'sketch-')), png = join(dir, 'hill.png'), root = join(dir, 'project'); await mkdir(join(root, 'assets'), { recursive: true }); await writeFile(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+  let now: ChatNow | null = null, at: string | null = null; const m = await falseModel(a => (/three stripes/.test(told(a)) ? { text: 'yellow, blue, red' } : { text: 'I see a hill.' }), { models: ['small'] }), jpeg = new Uint8Array([255, 216, 255, 1]);
+  const chat = createChat({ file: join(dir, 'c.json'), seal: SEAL, given: createGiven({ root: () => at }), inside: async () => ({ list: [], call: async () => ({ text: '', isError: false }) }) as never, check: async () => null, tell: n => { now = n; }, listen: () => () => {}, find: async () => {} }); ends.push(() => { chat.stop(); m.stop(); });
+  chat.opened(1, null); await chat.act({ choose: { kind: 'other', address: m.url } }); await agree(chat); const id = (await chat.act({ give: [png], way: 'file' })).given[0]!.id; await until(() => now?.eyes === true, 'tried'); const before = m.asked.length;
+  let n = await chat.act({ role: id, sees: true, goes: true, sketch: true }); assert.deepEqual([n.given[0]!.sees, n.given[0]!.goes, n.given[0]!.sketch], [true, false, true]); n = await chat.act({ role: id, sees: false, goes: false, sketch: true }); assert.equal(n.given[0]!.sees, false, 'a sketch need not be shown at once'); await chat.act({ role: id, sees: true, goes: false, sketch: true });
+  await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => now?.lines.some(l => l.who === 'trouble' && /not sent.*Save it first/.test(l.text)), 'said'); assert.equal(m.asked.length, before); assert.equal(now!.given.length, 1, 'it still waits');
+  at = root; await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => m.asked.length > before && !now!.busy && !now!.given.length, 'answered'); const t = told(m.asked.at(-1)!); assert.match(t, /built from a sketch, kept in the project as "assets\/\.references\/hill\.png"/); assert.doesNotMatch(t, /Accept copies/); assert.ok((await readFile(join(root, 'assets/.references/hill.png'))).length > 0); assert.equal(now!.given.length, 0);
 });
 test('four pictures at most, a path in the words is only for the piece, a paste only for the eyes', async () => {
   const b = await bench(() => ({ text: 'x' })), dir = await mkdtemp(join(tmp, 'many-')), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), all = Array.from({ length: 6 }, (_, i) => join(dir, `p${i}.png`)); for (const f of all) await writeFile(f, png);

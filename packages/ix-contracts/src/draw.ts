@@ -40,7 +40,7 @@ const touched: PinSpec[] = [{ name: 'Down', kind: 'switch', value: false }, { na
 export const AS_SCREEN = 'As the screen', OWN_SIZE = 'Own';
 const size: PinSpec[] = [pick('Size', [AS_SCREEN, OWN_SIZE], { value: OWN_SIZE, fresh: AS_SCREEN }), one('Width', 1920, { min: 16, max: 4096, unit: 'px' }), one('Height', 1080, { min: 16, max: 4096, unit: 'px' })];
 
-/** What the size of its picture is for those who draw: 1000 units high. They are known from the project alone, so they never wait for the picture: `givesSize`. */
+/** What the size of its picture is for those who draw: 1000 units high. They are known from the project alone, so they never wait for the picture: `givesSize`. (The Width of an SVGFile is not: the page reads it.) */
 const sides: PinSpec[] = [one('Width', 1000 * 1920 / 1080, late), one('Height', 1000, late)];
 
 const D: Record<string, DrawNode> = {};
@@ -53,7 +53,7 @@ const thing = (...own: PinSpec[]): PinSpec[] => [move3, ...own, ref('Material', 
 const lamp = (...own: PinSpec[]): PinSpec[] => [...own, col('Colour', 1), num('Intensity', 1, more0), on];
 const spot = [num('X', 200), num('Y', 600), num('Z', 400)], aim = [num('Target X', 0, late), num('Target Y', 0, late), num('Target Z', 0, late)];
 add('3D', 'Renderer', [
-  ['renderer-3d', 'Renderer', 'render scene window preview texture view camera rootscene', 'Makes a picture of a 3D scene. The node shows it, and a double-click opens it larger. Without a lamp it brings its own light.', [ref('Scene', 'entity', { many: true }), ref('Camera', 'camera'), ref('Effects', 'effects'), col('Background', 0, 0, 0, { also: [] }), one('Opacity', 1, { ...share, ...late }), on], [...out('picture'), ...sides], size],
+  ['renderer-3d', 'Renderer', 'render scene window preview texture view camera rootscene', 'Makes a picture of a 3D scene. The node shows it, and a double-click opens it larger. Without a lamp it brings its own light.', [ref('Scene', 'entity', { many: true }), ref('Camera', 'camera'), ref('Effects', 'effects'), col('Background', 0, 0, 0, { also: [] }), one('Opacity', 1, { ...share, ...late }), on], [...out('picture'), ...sides], [...size, pick('Edges', ['Automatic', 'Fast', 'Best'], late)]],
 ]);
 add('3D', 'Shapes', [
   ['box', 'Box', 'cube shape mesh', 'A box, in a 3D scene.', thing(num('Size X', 200, more0), num('Size Y', 200, more0), num('Size Z', 200, more0), num('Round', 0, { ...more0, ...late })), out('entity')],
@@ -64,6 +64,7 @@ add('3D', 'Shapes', [
   ['capsule', 'Capsule', 'pill shape mesh', 'A cylinder with round ends.', thing(num('Radius', 60, more0), num('Length', 160, more0)), out('entity')],
   ['quad', 'Quad', 'picture image film card billboard texture', 'A film or an image that stands in the 3D scene.', [move3, ref('Picture', 'picture'), num('Size', 400, more0), pick('Facing', ['Front', 'Up', 'Camera']), num('Opacity', 1, share), yes('Lit', false, late), on], out('entity')],
   ['text-3d', 'Text', 'words letters title font type', 'Words in the 3D scene, flat or thick.', thing({ name: 'Text', kind: 'text', value: 'Text', also: ['list'] }, num('Size', 100, more0), num('Depth', 0, more0), pick('Align', ['Middle', 'Left', 'Right'], late)), out('entity')],
+  ['path-3d', 'Path', 'svg outline extrude shape logo icon mesh plate', 'A shape from an SVG path, in a 3D scene: flat, or thick like a plate.', thing({ name: 'SVG Path', kind: 'text', value: 'M0 -100 C40 -40 70 -5 70 35 A70 70 0 0 1 -70 35 C-70 -5 -40 -40 0 -100 Z M30 35 A30 30 0 1 0 -30 35 A30 30 0 1 0 30 35 Z', also: ['list'] }, num('Size', 0, more0), num('Depth', 30, more0)), out('entity')],
   ['curve-3d', 'Curve', 'line path tube spline wire', 'A smooth line through places, as a tube. Until lists arrive, you see a wave, and nobody else does.', [move3, num('X', 0), num('Y', 0), num('Z', 0), one('Thickness', 6, more0), yes('Closed', false), one('Part', 1, share), ref('Material', 'material'), on], out('entity')],
   ['model-file', 'ModelFile', 'gltf glb object mesh import load blender', 'A 3D model of the project, a glb file. When the model has a movement, Time plays it.', [move3, num('Size', 0, more0), one('Time', 0, { ...more0, unit: 's' }), ref('Material', 'material', late), yes('Shadow', true, late), on], out('entity'), [{ name: 'File', kind: 'content', value: null }, { name: 'Animation', kind: 'text', value: '' }]],
   ['axis-and-grid', 'AxisAndGrid', 'helper measure floor guide', 'Lines that show where things are: X red, Y green, Z blue. A square is 100 units.', [move3, one('Size', 1000, more0), on], out('entity')],
@@ -94,7 +95,7 @@ add('3D', 'Light', [
   ['fog', 'Fog', 'haze mist depth', 'Things far away fade into one colour.', [col('Colour', 0, 0, 0, { also: [] }), one('Near', 800, more0), one('Far', 3000, more0), on], out('entity')],
 ]);
 add('3D', 'Camera', [
-  ['camera', 'Camera', 'look view perspective orthographic', 'From where one looks at the scene, and to which place.', [one('X', 0), one('Y', 300), one('Z', 1200), one('Target X', 0), one('Target Y', 0), one('Target Z', 0), one('Angle', 45, { min: 1, max: 160, unit: 'degrees' }), yes('Flat', false), one('Roll', 0, { unit: 'degrees', ...late })], out('camera')],
+  ['camera', 'Camera', 'look view perspective orthographic', 'From where one looks at the scene, and to which place.', [one('X', 0), one('Y', 300), one('Z', 1200), one('Target X', 0), one('Target Y', 0), one('Target Z', 0), one('Angle', 45, { min: 1, max: 160, unit: 'degrees' }), yes('Flat', false), one('Roll', 0, { unit: 'degrees', ...late }), one('Shift X', 0, { min: -2, max: 2, ...late }), one('Shift Y', 0, { min: -2, max: 2, ...late })], out('camera')],
   ['orbit-camera', 'OrbitCamera', 'turn around view rotate', 'A camera that goes around a target. An LFO on Yaw turns it slowly.', [one('Yaw', 0, { unit: 'turns' }), one('Pitch', 0.05, { min: -0.25, max: 0.25, unit: 'turns' }), one('Distance', 1200, { min: 1 }), one('Target X', 0, late), one('Target Y', 0, late), one('Target Z', 0, late), one('Angle', 45, { min: 1, max: 160, unit: 'degrees' })], out('camera')],
 ]);
 add('3D', 'Effects', [
@@ -116,6 +117,7 @@ add('2D', 'Shapes', [
   ['star', 'Star', 'polygon triangle hexagon spikes shape', 'A star, or a regular shape: Inside 1 and 3 spikes is a triangle.', flat(at('At'), num('Radius', 150, more0), num('Inside', 0.5, share), one('Spikes', 5, { min: 3, max: 200 })), out('layer')],
   ['points', 'Points', 'dots particles plot', 'A dot at each point of a list. Lists on Size and on the paint give each dot its own.', flat({ name: 'Points', kind: 'list', value: [{ x: -100, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 0 }] }, num('Size', 20, more0), pick('Shape', ['Round', 'Square'], late)), out('layer')],
   ['path', 'Path', 'svg curve shape draw logo', 'A shape from a drawing program, as an SVG path. With Part it draws itself.', flat({ name: 'SVG Path', kind: 'text', value: 'M-100 0 C-50 -100 50 100 100 0' }, one('Part', 1, share)), out('layer')],
+  ['svg-file', 'SVGFile', 'svg vector drawing illustration icon logo artwork graphic symbol illustrator inkscape figma affinity import load parts', 'A drawing from a drawing program, an SVG file. It is sharp at every size and keeps its colours. Part Name shows one part of it, and with Part it draws itself.', [move, { name: 'Part Name', kind: 'text', value: '' }, num('Size', 400, more0), one('Part', 1, share), { name: 'Colour', kind: 'colour', value: null, also: ['list'] }, num('Opacity', 1, share), on], [...out('layer'), { name: 'Names', kind: 'text', many: true, value: [] }, one('Width', 0), one('Height', 0)], [{ name: 'File', kind: 'content', value: null }]],
   ['text-2d', 'Text', 'words letters title font type write', 'Words on the sheet, in one line or in several.', [move, at('At'), { name: 'Text', kind: 'text', value: 'Text', lines: true, also: ['list'] }, num('Size', 80, more0), num('Break', 0, { ...more0, ...late }), pick('Align', ['Middle', 'Left', 'Right']), ref('Paint', 'paint', { many: true }), on], out('layer'), [{ name: 'Font', kind: 'text', value: '' }, yes('Bold', false), yes('Italic', false)]],
   ['draw-picture', 'DrawPicture', 'image film photo texture sprite', 'A picture on the sheet: an image, a film, a shader or another Renderer.', [move, ref('Picture', 'picture'), at('At'), num('Height', 400, more0), num('Opacity', 1, share), on], out('layer')],
 ]);
@@ -212,7 +214,7 @@ add('Shader', 'In time', [
 
 export const DRAW: Record<string, DrawNode> = { ...D, ...CAMERA_NODES };
 /** An output that is known before anything is drawn: a wire from it can never make a loop. */
-export const givesSize = (use: string, pin: string): boolean => (pin === 'Width' || pin === 'Height') && Object.hasOwn(DRAW, use) && DRAW[use]!.out.some(p => p.name === pin);
+export const givesSize = (use: string, pin: string): boolean => (pin === 'Width' || pin === 'Height') && Object.hasOwn(DRAW, use) && DRAW[use]!.picture === true && DRAW[use]!.out.some(p => p.name === pin);
 /** Those that make a picture: a preview, a screen, a strip can ask for it. */
 export const makesPicture = (use: string): boolean => Object.hasOwn(DRAW, use) && DRAW[use]!.picture === true;
 export const RENDERER_3D = 'artlux/renderer-3d@1', RENDERER_2D = 'artlux/renderer-2d@1', SHADER = 'artlux/shader@1', SHADER_MATERIAL = 'artlux/shader-material@1';

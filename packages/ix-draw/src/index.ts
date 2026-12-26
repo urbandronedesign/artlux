@@ -7,4 +7,8 @@ import { twoD } from './two-d/index.ts';
 
 export * from './api.ts';
 export { count, cut, num, slice } from './core/copies.ts';
+// For the pictures of a *ThreeJS*, which are drawn beside ours: the same letters, the same glow.
+export { letters } from './core/files.ts';
+export { Finish } from './three-d/finish.ts';
+export { PLAIN } from './three-d/around.ts';
 export const createDrawer = (o: DrawerIn): Drawer => makeDrawer(o, [threeD(), twoD, shaders]);

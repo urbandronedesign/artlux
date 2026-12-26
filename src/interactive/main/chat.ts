@@ -41,7 +41,7 @@ interface Room { /** The name of this talk: its proposals grow, those of another
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v), MAX_WORDS = 8000, MAX_KEY = 500, MAX_LINES = 400, MAX_CHATS = 20, MAX_SHOWN = 20_000, MAX_PICTURE = 4e6, /** What the notice says. Another number: it is read again. 2: pictures that the person shows go there. */ NOTICE = 2;
 /** What a tool is for the person who waits. */
-const STEPS: Record<string, string> = { look: 'Looks at the piece', find: 'Looks for blocks', check: 'Checks the piece', simulate: 'Plays a visit on a copy', see: 'Looks at the screens', now: 'Looks at the visit', content: 'Looks at the content', try_code: 'Tries some code', edit: 'Writes a proposal', write_code: 'Writes a proposal', show: 'Looks at the show', propose_show: 'Writes a schedule' };
+const STEPS: Record<string, string> = { look: 'Looks at the piece', find: 'Looks for blocks', check: 'Checks the piece', simulate: 'Plays a visit on a copy', see: 'Looks at the screens', now: 'Looks at the visit', content: 'Looks at the content', try_code: 'Tries some code', edit: 'Writes a proposal', write_code: 'Writes a proposal', show: 'Looks at the show', propose_show: 'Writes a schedule', picture: 'Looks at a picture', trace: 'Traces a drawing' };
 const LIMIT = { steps: 'I have tried many things and stopped, so that this does not go on for ever.', time: 'This took too long, so I stopped.', length: 'This became too long, so I stopped.', same: 'I was going round in circles, so I stopped.' }, AGAIN = ' Say it in smaller steps, or in other words.';
 const claudeName = (id: string) => CLAUDE_MODELS.find(m => m.id === id)?.name ?? id;
 
@@ -114,6 +114,8 @@ export function createChat(o: ChatOptions) {
   const about = (l: Given[]): string => (l.length ? `[ArtLux: the person gives ${l.length === 1 ? 'a file' : 'files'} with this message: ${l.map(g => `${JSON.stringify(g.file)} (${[g.kind, g.inside, size(g.size), g.wrong].filter(Boolean).join(', ')})`).join('; ')}. Use ${l.length === 1 ? 'it' : 'them'} by exactly this name, as any file of the project: Accept copies ${l.length === 1 ? 'it' : 'them'} into the project.]\n` : '');
   /** And of pictures that it looks at, or cannot. */
   const seen = (l: Given[], blind: boolean): string => (l.length ? `[ArtLux: the person shows ${l.length === 1 ? 'a picture' : `${l.length} pictures`} with this message: ${l.map(g => JSON.stringify(g.name)).join(', ')}. ${blind ? 'You cannot see pictures: say so in one sentence, and ask the person to say in words what is in it, or to choose another model beside Send. Do not guess.' : 'Before you use any tool, say in two or three short sentences what you read in it. Each screen, strip and puck that is drawn there is wanted: make the ones that the room does not have yet, with the names in the drawing.'}]\n` : '');
+  /** Of sketches: they are in the project by now. */
+  const built = (l: readonly string[], blind: boolean): string => (l.length ? `[ArtLux: the person wants the piece built from ${l.length === 1 ? 'a sketch' : 'sketches'}, kept in the project as ${l.map(f => JSON.stringify(f)).join(', ')}. No node can use it. ${blind ? 'You cannot see pictures: "picture" and "see" with "beside" still tell its colours, places and differences in numbers.' : 'Look at it with "picture", take shapes out of it with "trace", and compare with "see" and "beside" after each change.'}]\n` : '');
   async function give(paths: unknown, talk: unknown, ways: unknown): Promise<void> {
     const r = room(), n = session;
     if (talk !== undefined && talk !== r.no) return;
@@ -156,7 +158,7 @@ export function createChat(o: ChatOptions) {
     if (words.length > MAX_WORDS) { add(r, { who: 'trouble', text: `This message is too long: ${MAX_WORDS} letters at most.` }); return; }
     const has = new Map((Array.isArray(shown) ? shown : []).flatMap((p: unknown): [string, Uint8Array][] => (isObj(p) && typeof p.id === 'string' && p.jpeg instanceof Uint8Array && p.jpeg.length <= MAX_PICTURE && p.jpeg[0] === 0xff && p.jpeg[1] === 0xd8 && p.jpeg[2] === 0xff ? [[p.id, p.jpeg]] : [])));
     const lost = r.chips.find(f => f.sees && !has.has(f.id)); if (lost && eyes(first) !== false) { notGiven = `"${lost.name}" cannot be shown to the model. Take it away, or give another one.`; changed(); return; }
-    const files = r.chips.splice(0), see = files.filter(f => f.sees); notGiven = null; for (const f of files) if (f.goes) sent.add(f.id); o.given?.send(n, files.filter(f => f.goes).map(f => f.id));
+    const files = r.chips.splice(0), drawn = files.filter(f => f.sketch), see = files.filter(f => f.sees); notGiven = null; for (const f of files) if (f.goes) sent.add(f.id); o.given?.send(n, files.filter(f => f.goes).map(f => f.id));
     const said = add(r, { who: 'me', text: words, ...(files.length && { files: files.map(f => f.name) }) });
     // Of the project before, or of the chat before: it was told to stop, and is about to. Or the model is being tried with a picture.
     if (answering || trying) {
@@ -172,6 +174,16 @@ export function createChat(o: ChatOptions) {
     if (c.kind !== first.kind || lock(c) !== lock(first) || c.model !== first.model) return no('Another model was chosen, so your last message was not sent.');
     if (c.kind === 'farm' && !link.on) return no(`${c.name} is not there now. The chat connects again by itself when it is back.`);
     const name = now().model!.name, model = modelOf(c), of = JSON.stringify(c.kind === 'farm' ? [lock(c), c.model] : [c.url, c.model, model.key ?? '']);
+    // Before the first word: the model hears the name that it has in the project.
+    const sketches: string[] = [];
+    if (drawn.length) {
+      const stop = new AbortController(), w: Waits = waiting = { room: r, gone: false, stop: () => { w.gone = true; stop.abort(); } }; let bad = ''; changed();
+      for (const f of drawn) { const k = w.gone ? null : await o.given!.sketch(n, f.id, stop.signal); if (k?.ok) sketches.push(k.file); else { bad ||= k?.reason ?? ''; break; } }
+      waiting = null; if (over) return;
+      if (w.gone) { putBack(r, files); if (room() !== r) r.chips = []; add(r, { who: 'note', text: 'Stopped. This message was not sent.' }); return; }
+      if (sketches.length < drawn.length) return no(`This message was not sent. ${bad}`);
+      if (room() !== r || lock(choice() ?? first) !== lock(first) || choice()?.model !== first.model) return no('Another model or project was chosen, so your last message was not sent.');
+    }
     // Another model cannot go on in the middle: it begins with nothing but the piece.
     let before = '', told: ChatLine | null = null;
     if (!r.talk || r.of !== of) {
@@ -185,7 +197,7 @@ export function createChat(o: ChatOptions) {
     const mine = answering = { stop: new AbortController(), room: r, over: new Promise<void>(ok => { ended = ok; }) }, news = r.news.splice(0);
     let line: ChatLine | null = null, end: Outcome | null = null;
     try {
-      end = await with_.say(`${before}${about(files.filter(f => f.goes))}${seen(see, blind)}${news.length ? `[ArtLux: ${news.join('; ')}.]\n` : ''}${words}${r.lines.filter(l => l.who === 'me').length > 1 ? '\n[ArtLux: answer in the language of these words, whatever was spoken before.]' : ''}`, { signal: mine.stop.signal,
+      end = await with_.say(`${before}${about(files.filter(f => f.goes))}${built(sketches, blind)}${seen(see, blind)}${news.length ? `[ArtLux: ${news.join('; ')}.]\n` : ''}${words}${r.lines.filter(l => l.who === 'me').length > 1 ? '\n[ArtLux: answer in the language of these words, whatever was spoken before.]' : ''}`, { signal: mine.stop.signal,
         onText: t => { if (line?.who !== 'model') { if (!t.trim()) return; line = add(r, { who: 'model', text: '' }); } if (line.who === 'model' && line.text.length < MAX_SHOWN) { line.text += t; if (line.text.length >= MAX_SHOWN) line.text = `${line.text.slice(0, MAX_SHOWN)}…`; } changed(); },
         onDrop: () => { if (line?.who === 'model') { r.lines = r.lines.filter(l => l !== line); line = null; changed(); } },
         onTool: t => { const what = STEPS[t] ?? 'Works on it'; if (line?.who !== 'did') line = add(r, { who: 'did', steps: [] }); if (line.who === 'did' && line.steps.at(-1) !== what) line.steps.push(what); changed(); } }, pictures);
@@ -200,7 +212,7 @@ export function createChat(o: ChatOptions) {
       if (t.code === 'too-long') r.talk = null;
       if (t.code === 'offline' && c.kind === 'farm') link.lost();
     } finally { answering = null; ended(); }
-    // One that was only looked at is no file of this talk any more.
+    // One that was only looked at, or is a sketch now, is no file of this talk any more.
     for (const f of files) if (!f.goes && !r.chips.some(c => c.id === f.id)) o.given?.drop(n, f.id);
     const part = r.lines.some(l => l.who === 'proposal' && l.is === 'waiting') ? ' What is on the card works already: try it, take it, or tell me what is missing.' : null;
     if (end?.end === 'stopped') add(r, { who: 'note', text: 'Stopped.' });
@@ -251,7 +263,7 @@ export function createChat(o: ChatOptions) {
       else if (a === 'find') find();
       else if (isObj(a) && 'show' in a) { if (room().lines.some(l => l.who === 'show' && l.name === a.show && l.is === 'waiting')) await o.decideShow?.(String(a.show), a.take === true); }
       else if (isObj(a) && 'give' in a) await give(a.give, a.talk, a.way);
-      else if (isObj(a) && 'role' in a) { const r = room(), sees = a.sees === true, goes = a.goes === true; notGiven = null; unsure.clear(); if (sees && r.chips.filter(c => c.sees && c.id !== a.role).length >= SHOWN) notGiven = `The model looks at ${SHOWN} pictures at most with one message.`; else if (sees || goes) r.chips = r.chips.map(c => (c.id === a.role && c.kind === 'image' && !(sees && c.wrong) ? { ...c, sees, goes } : c)); tryEyes(); }
+      else if (isObj(a) && 'role' in a) { const r = room(), sees = a.sees === true, sketch = a.sketch === true, goes = a.goes === true && !sketch; notGiven = null; unsure.clear(); if (sees && r.chips.filter(c => c.sees && c.id !== a.role).length >= SHOWN) notGiven = `The model looks at ${SHOWN} pictures at most with one message.`; else if (sees || goes || sketch) r.chips = r.chips.map(c => (c.id === a.role && (c.kind === 'image' || c.kind === 'drawing' && !sees) && !((sees || sketch) && c.wrong) ? { ...c, sees, goes, sketch } : c)); tryEyes(); }
       else if (isObj(a) && 'ungive' in a) { const r = room(), id = String(a.ungive); notGiven = null; if (r.chips.some(c => c.id === id)) { r.chips = r.chips.filter(c => c.id !== id); /* One that was sent before is still used. */ if (!sent.has(id)) o.given?.drop(session, id); } }
       else if (isObj(a) && 'say' in a) { if (typeof a.say === 'string') void say(a.say, a.talk, a.pictures, a.to).catch(e => { console.error('[chat]', e); }); }
       // What is written to the disk goes one after the other.

@@ -1,6 +1,15 @@
 # ForEach and Repeat: frames whose inside runs many times
 
-> **2026-12-26. Designed, not built.** The owner said yes to both: ForEach first, then the for loop. Nothing of this is in the app yet. The numbers in part 9 were measured; all that is only planned says so.
+> **2026-12-26. Built: ForEach and Repeat, steps 1 to 7.** The parts below are the plan. Where the app differs, this list is right:
+>
+> - The node says `use: 'block:<id>'`. What makes it a frame is the field `region` of its block. There is no `region:<id>`.
+> - Limits measured on the card: **32** pictures and **64** *ThreeJS* things in all frames together, not 16 and 32. A *Renderer* in full HD takes about 55 MB, a *Shader* about 12.
+> - The mark of an edge offers *carry* only in Repeat. In ForEach it changes between one item and the same for all. A carry that is there in ForEach works.
+> - A list that is dropped on an input of a frame that takes one thing is cut up by itself.
+> - *ImageFile*, *ModelFile* and *Layer* stay outside too, besides films.
+> - Measured in the finished app, 1,000 runs, median of an image, on a PC that also did other work: 5 nodes 5.9 to 8.9 ms (as blocks 8.3 to 12.8), 15 nodes 16.5 to 22.5 ms (as blocks 27.7 to 38.3). So it is far slower than the trial in part 9, and 10,000 nodes x runs take about 10 ms, not 3 to 5.
+> - Undo brings a node back, but not what each run remembered in it.
+> - Not built: `Break`, `Keep`, a frame in the Library, a press inside a frame in the tool *simulate*. In the running app the tool *now* does not see the single runs and says so.
 
 ## 1. In one minute
 
@@ -124,15 +133,15 @@ A *carry* lives in **one frame**. What must last from frame to frame is a *Frame
 | touchable shapes (*Down*, *Which*, *Tapped*) | yes, step 5 | a button for each item |
 | blocks without an Automata | yes, step 4 | they run in the frame, not in the logic |
 | frames in frames | yes, step 4 | all runs count together |
-| *ThreeJS* that gives a thing | yes, **32** at most in all frames | own code for each run; one slow one is 32 slow ones |
-| *Renderer*, *Shader*, filters, *ThreeJS* that gives a picture | yes, **16** at most in all frames | each has its own picture: about 8 MB in 1080p with 8 bits, more with a filter chain |
+| *ThreeJS* that gives a thing | yes, **64** at most in all frames | own code for each run; one slow one is 64 slow ones |
+| *Renderer*, *Shader*, filters, *ThreeJS* that gives a picture | yes, **32** at most in all frames | each has its own picture: 12 MB (Shader) to 55 MB (Renderer) in 1080p, measured |
 | film and picture files, Timeline with films | **no** | a film is loaded outside and goes in as a picture |
 | puck interfaces, buttons and dials of the interface | **no** | they have one place on the table |
 | Automata, blocks with an Automata | **no** | states belong to the visit |
 | outputs (Screen, Table, sound) | **no** | many would fight for one |
 
 "No" is an error on the node in one sentence that says what to do, for example: *"A film cannot stand in ForEach. Put it outside and wire its picture in."* The canvas also refuses the drop, with the same sentence.
-The limits 16 and 32 are **estimates**. Step 6 measures them on the card and changes them.
+Measured on the card, 2026-12-26: 64 of each at once in 1080p kept 60 images a second. Memory is the limit: 64 Renderers took 3.5 GB. A smaller card must hold it too, so 32.
 
 ## 6. Runs, memory, saving
 

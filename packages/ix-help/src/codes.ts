@@ -30,7 +30,7 @@ export default function make({ THREE, stage }) {
           box.rotation.set(seconds * 0.4, seconds * 0.7, 0);
           box.position.y = Math.sin(seconds) * 0.8;
           box.scale.setScalar(inputs.Size); // Size comes in from a wire
-          box.material.color.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          box.material.color.set(inputs.Colour);
           out('Height', box.position.y); // Height goes out to other nodes
         },
       };
@@ -81,4 +81,6 @@ void main() {
 }
 `;
 /** Eight leaves in one line, around the middle. */
+/** A paper plane from its side: one sees at once when it lies on its back. */
+export const PLANE = 'M80 0 L-70 -46 L-48 -4 L-70 14 L-30 8 L-22 44 L0 12 Z';
 export const FLOWER = `M0 0 ${Array.from({ length: 8 }, (_, i) => { const p = (turn: number, r: number) => { const a = (i / 8 + turn) * 2 * Math.PI; return `${Math.round(Math.sin(a) * r)} ${Math.round(-Math.cos(a) * r)}`; }; return `C${p(-0.09, 420)} ${p(-0.03, 480)} ${p(0, 440)} C${p(0.03, 480)} ${p(0.09, 420)} 0 0`; }).join(' ')}`;

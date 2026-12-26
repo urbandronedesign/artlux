@@ -8,8 +8,9 @@ import type { Drawing } from './make.ts';
 export interface Template { name: string; about: string; edits: Edit[]; /** The node with the finished picture. */ shows: Id; /** Its window, as parts of the canvas: where no node is. */ spot: { x: number; y: number; w: number } }
 /** Placed as the help is. They are edits, for they go into a piece that is open. */
 function template(name: string, about: string, shows: Id, spot: Template['spot'], d: Drawing): Template {
-  const g = graph(d);
-  return { name, about, shows, spot, edits: [...Object.entries(g.nodes).map(([id, n]): Edit => ({ do: 'addNode', graph: 'root', id, node: n as GraphNode })), ...g.wires.map((w): Edit => ({ do: 'connect', graph: 'root', from: w.from, to: w.to }))] };
+  // Placed when it is chosen, not when the app starts.
+  const g = graph(d); let edits: Edit[] | undefined;
+  return { name, about, shows, spot, get edits() { return edits ??= [...Object.entries(g.nodes).map(([id, n]): Edit => ({ do: 'addNode', graph: 'root', id, node: n as GraphNode })), ...g.wires.map((w): Edit => ({ do: 'connect', graph: 'root', from: w.from, to: w.to }))]; } };
 }
 
 export const TEMPLATES: Template[] = [

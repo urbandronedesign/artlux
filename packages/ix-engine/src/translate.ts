@@ -6,7 +6,7 @@
 // Of a stack, a layer that lies on others (`over`) has nothing under it: where it is transparent, faded or not there, they are seen.
 // A strip that reads a picture has a small `comp` of its own, read by its lights (strip.ts).
 import { toUniverses } from '@artlux/ix-room';
-import { inputOf, inputsOf, pictureSize } from '@artlux/ix-contracts';
+import { inputOf, inputsOf, isReference, pictureSize } from '@artlux/ix-contracts';
 import type { Id, Layer, Mapping, Ms, Output, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
 import { enlarged, placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
@@ -256,6 +256,8 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
       // Transparent where the page is. While it is not there nothing of it is, not even the black behind it.
       return { ...fill(key, BLACK, opacity), kind: 'live', feed: { kind: 'scene', name }, black: is.there, wide: p.width / p.height, ...placed };
     }
+    // Whoever has written it into the files by hand: a sketch to build from is never shown.
+    if (isReference(p.file)) return `${p.file.slice(p.file.lastIndexOf('/') + 1)} is a sketch to build from, and is never shown: black there.`;
     const m = options.media(p.file);
     if (typeof m === 'string') return m;
     if ((m.kind === 'image') !== (p.kind === 'image')) return `${p.file} is ${m.kind === 'image' ? 'an image, not a film' : 'a film, not an image'}: black there.`;

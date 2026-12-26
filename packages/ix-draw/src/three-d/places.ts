@@ -2,6 +2,7 @@
 // behind it: so a line goes from the eye through the finger, and where it meets the thing is the place. All that stands on the thing is looked through:
 // a finger in a meadow means the ground, not a blade. The places go to the graph as a list, for MovePoints or for anything that takes a Transform.
 import type * as THREE from 'three';
+import { PICTURE_UNITS, pictureOf } from '@artlux/ix-contracts';
 import type { Point, Value } from '@artlux/ix-contracts';
 import type { Ctx, Finger, Maker } from '../api.ts';
 import { isObject, stamp, type Entity, type Touchable } from './entity.ts';
@@ -38,7 +39,7 @@ export class Ground implements Hears {
     this.tell();
   }
   /** Places of the table for a picture that fills it, and places of a picture for the table. */
-  private turned(p: Point, mm: boolean): Point { const t = this.table, { width: w, height: h } = t ?? { width: 1660, height: 934 }; return mm === !!t ? p : mm ? { x: p.x * h / 1000 + w / 2, y: p.y * h / 1000 + h / 2 } : { x: (p.x - w / 2) * 1000 / h, y: (p.y - h / 2) * 1000 / h }; }
+  private turned(p: Point, mm: boolean): Point { const t = this.table; if (mm === !!t) return p; const { to, back } = pictureOf(t ?? undefined); return mm ? back(p) : to(p); }
   /** Switched off: nobody is there any more. */
   rest(): void { this.all = []; this.wired = []; this.asked = []; this.seen.clear(); this.tell(); }
   leave(source: string): void { this.seen.delete(source); const n = this.all.length; this.all = this.all.filter(o => o.source !== source); if (n !== this.all.length) this.tell(); }
@@ -61,6 +62,6 @@ export const touchPlaces: Maker<Ground> = {
   update(ctx, s, i) {
     s.e.kids = ctx.all<Entity>(i.Entities); s.e.stamp = stamp(); s.e.on = i.Enabled === false ? null : s; s.fingers = i.Enabled !== false && i.Fingers !== false;
     const l = i.Points, t = i['#table'] as unknown as number[] | undefined; s.points = i.Enabled === false || l == null ? [] : (Array.isArray(l) ? l : [l]).filter(p => typeof p === 'object' && p !== null && Number.isFinite((p as unknown as Point).x) && Number.isFinite((p as unknown as Point).y)) as unknown as Point[];
-    s.table = i.Units === 'Picture' ? null : { width: t?.[0] ?? 1660, height: t?.[1] ?? 934 }; if (i.Enabled === false) s.rest();
+    s.table = i.Units === PICTURE_UNITS ? null : { width: t?.[0] ?? 1660, height: t?.[1] ?? 934 }; if (i.Enabled === false) s.rest();
   },
 };

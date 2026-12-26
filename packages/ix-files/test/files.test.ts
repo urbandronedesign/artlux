@@ -248,3 +248,8 @@ test('a mapping that is too large to read: its own bytes go along, it can be rem
   // Undo of the removal: only the sign of it is left, and that is no mapping.
   assert.deepEqual(await writeFolder(dir, { ...now, [p]: base[p]!, 'room.json': '3' }, await readFolder(dir), false), { changed: [] }); assert.ok(!fs.existsSync(file));
 });
+test('a new piece may come to sketches that are there already, and to nothing else', async () => {
+  const dir = join(tmp, 'sketch-first'); fs.mkdirSync(join(dir, 'assets/.references'), { recursive: true }); fs.writeFileSync(join(dir, 'assets/.references/a.png'), 'a');
+  await assert.rejects(newFolder(dir, A, tmp), /./); await newFolder(dir, A, null); assert.deepEqual(await readFolder(dir), A); assert.equal(fs.readFileSync(join(dir, 'assets/.references/a.png'), 'utf8'), 'a');
+  const full = join(tmp, 'sketch-and-film'); fs.mkdirSync(join(full, 'assets/.references'), { recursive: true }); fs.writeFileSync(join(full, 'assets/sea.mp4'), 'f'); await assert.rejects(newFolder(full, A, null), /not empty/); assert.deepEqual(fs.readdirSync(full), ['assets']);
+});

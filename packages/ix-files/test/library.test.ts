@@ -87,7 +87,7 @@ test('a folder that is away, is no library, or does not answer is said, soon', a
   fs.mkdirSync(join(tmp, 'plain')); assert.match((await readLibrary(join(tmp, 'plain'))).away!, /not a library/);
   for (const t of ['{', '[]', 'null', '{"format":1,"id":"../x"}', '{"format":7,"id":"x"}']) { fs.writeFileSync(join(tmp, 'plain/library.json'), t); assert.match((await readLibrary(join(tmp, 'plain'))).away!, /not a library/, t); }
   const real = fs.promises.readdir, dir = await make('slow'); let calls = 0; const held: (() => void)[] = [];
-  (fs.promises as unknown as Record<string, unknown>).readdir = (...a: unknown[]) => { calls++; return new Promise((ok, no) => held.push(() => (real as (...x: unknown[]) => Promise<unknown>)(...a).then(ok, no))); }; syncBuiltinESMExports();
+  (fs.promises as unknown as Record<string, unknown>).readdir = (...a: unknown[]) => { if (String(a[0]).startsWith(dir)) calls++; /* An earlier test may still be reading its own folder. */ return new Promise((ok, no) => held.push(() => (real as (...x: unknown[]) => Promise<unknown>)(...a).then(ok, no))); }; syncBuiltinESMExports();
   try { const t = performance.now(); for (let i = 0; i < 4; i++) assert.match((await readLibrary(dir, 50)).away!, /does not answer/); assert.ok(performance.now() - t < 1000); assert.ok(calls <= 2, `they do not pile up: ${calls}`); }
   finally { fs.promises.readdir = real; syncBuiltinESMExports(); held.forEach(f => f()); }
   await new Promise(r => setTimeout(r, 100)); assert.equal((await readLibrary(dir)).away, undefined, 'and later it is there again');

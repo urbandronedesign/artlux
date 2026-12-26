@@ -48,7 +48,7 @@ test('what `tryThis` says is what happens', () => {
   const s = run(of('step-ring')); assert.equal(s.is('dots', 'Done'), 1); s.turn(80); const l = s.is('dots', 'Done') as number; assert.ok(l > 1 && Number.isInteger(l), `${l}`);
   const x = run(of('xy-pad')); near(x.is('x', 'Value'), 0.3, 0.01, 'X'); x.touch('pad', { to: { x: 0.9, y: 0.2 } }); near(x.is('x', 'Value'), 0.9, 0.01, 'X'); near(x.is('y', 'Value'), 0.2, 0.01, 'Y');
   const w = run(of('label')); w.touch('next'); assert.equal(w.is('says', 'Text'), 'Good night'); w.touch('next'); assert.equal(w.is('says', 'Text'), 'Good morning');
-  const k = run(of('card')); assert.equal(k.is('card', 'Show'), true); k.touch('more', { to: false }); assert.equal(k.is('card', 'Show'), false);
+  const k = run(of('card')), says = () => [k.is('card', 'Title'), k.is('card', 'Text')], before = says(); assert.equal(before[0], 'The hill'); k.touch('more', { to: true }); assert.equal(k.is('card', 'Title'), 'La colline'); assert.notEqual(says()[1], before[1]); k.touch('more', { to: false }); assert.deepEqual(says(), before);
   const p = run(of('picture')); assert.equal(p.is('moon', 'Show'), false); p.turn(60); assert.equal(p.is('moon', 'Show'), true); p.turn(-60); assert.equal(p.is('moon', 'Show'), false);
   const n = run(of('arc-label')), first = n.is('says', 'Text'); n.wait(2); assert.notEqual(n.is('says', 'Text'), first);
   const g = run(of('gauge')), was = g.is('ring', 'Value') as number; g.wait(0.7); assert.ok(Math.abs(g.is('ring', 'Value') as number - was) > 0.1);

@@ -19,6 +19,7 @@ import type { Play } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
 import { Canvas, createLive, isShown, ShowAlone } from '../src/index.ts';
 import type { Mark, OutputsSide, ScreenPlace } from '../src/index.ts';
+import { framed } from './frames.ts';
 import { filesOf, helpOf, wall } from './help.ts';
 import { demoLibrary } from './library.ts';
 import { CODER, drawing, looksOf } from './looks.ts';
@@ -49,7 +50,7 @@ const STARTS: { name: string; edits: Edit[] }[] = [
 ];
 /** With a Touches in a block and an Idle, for the page Controls: `?controls`. */
 const listening = (p: Project): Project => ({ ...p, root: { ...p.root, nodes: { ...p.root.nodes, nobody: { use: 'artlux/idle@1', at: [0, 760], set: { Seconds: 20 } } } }, blocks: { ...p.blocks, stones: { ...p.blocks.stones!, graph: { ...p.blocks.stones!.graph, nodes: { ...p.blocks.stones!.graph.nodes, fingers: { use: 'artlux/touches@1', at: [0, 560] } } } } } });
-const first = many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
+const first = params.has('frames') ? framed(autumn(), params.get('frames')!) : many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
 const sim: Sim = { ...begun, hands: [], from: performance.now(), pucks: { 1: { on: !many, x: 830, y: 420 }, 2: { on: false, x: 1330, y: 380 } } };
 /** The simulated table of the app. Its hands and those of the small table at the right are one visitor. */
 const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 } });

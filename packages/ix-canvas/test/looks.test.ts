@@ -38,6 +38,8 @@ test('the hand turns, moves and comes nearer', () => {
 });
 test('the first touch starts from the camera of the patch', () => {
   near(eyeOf(orbitFrom('artlux/camera@1', { X: 300, Y: 200, Z: -500, 'Target X': 10, 'Target Y': 20, 'Target Z': 30 })), [300, 200, -500]);
+  // Shifted: the orbit looks at what stands in the middle of that picture. A quarter of a picture of 16:9 that is 1000 high is 444.
+  const shifted = orbitFrom('artlux/camera@1', { X: 0, Y: 0, Z: 1000, Angle: 2 * Math.atan(0.5) * 180 / Math.PI, 'Shift X': 0.25, 'Shift Y': -0.1 }); near(shifted.target, [4000 / 9, -100, 0]); near(eyeOf(shifted), [0, 0, 1000]);
   const o = orbitFrom(ORBIT, { Yaw: 0.1, Pitch: 0.05, Distance: 800, 'Target X': 10, 'Target Y': 20, 'Target Z': 30, Angle: 45 }); assert.deepEqual(o, O);
 });
 test('a view is kept as one camera, one step; kept again, the same camera moves', () => {

@@ -1,0 +1,12 @@
+{
+  "name": "@artlux/tracking",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The tracking code that ArtLux Show and ArtLux Interactive share: OSC reading, the blob protocol, merging and tracking people, smoothing, recorded takes. Pure.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

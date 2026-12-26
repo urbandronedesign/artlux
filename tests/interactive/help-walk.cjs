@@ -147,6 +147,13 @@ const DO = {
     ['Click Points. Set Size to 60, and set Shape to Square.', async s => { await s.click('Points'); assert.match(await s.set('Size', 60), /^60/); await s.choose('Shape', 'Square'); }],
     ['Pull a wire from Output of High to Size of Points. The dots that are low are large now.', async s => { const n = await wires(s); await s.drag(await s.pin('High', 'Output', 'out'), await s.pin('Points', 'Size', 'in')); await s.until('the wire', async () => await wires(s) === n + 1); assert.equal(await s.count(H('.insp .problem')), 0); }],
   ],
+  each: [
+    ['Hold Shift and click Soft, Place and Dot. Press Ctrl+Shift+G: now the frame ForEach is around them.', async s => { await s.click('Soft'); await s.page.keyboard.down('Shift'); for (const n of ['Place', 'Dot']) await s.click(n); await s.page.keyboard.up('Shift'); await s.key('G', 'Control', 'Shift'); await s.until('the frame', () => s.has(H('.n.fr'))); assert.equal(await s.count(H('.n.fr .n')), 3); await s.until('a run for each lane', async () => /^1 of 20/.test(await s.text(H('.runs .of')))); }],
+    ['Pull a wire from Values of Goals to Input of ForEach. Each dot has its own goal now, and its own Damper.', async s => { const n = await wires(s); await s.drag(await s.pin('Goals', 'Values', 'out'), H('.n.fr > .r[data-pin="Input"] .s')); await s.until('the wire of Goals in the place of the other', async () => await wires(s) === n); assert.match(await s.says() ?? '', /one item for each run/); assert.equal(await s.count(H('.insp .problem')), 0); }],
+    ['Press the arrow behind 1 of 20, in the head of the frame. The wires show the next dot.', async s => { await s.a.click(H('.runs [aria-label="The next run"]')); await s.until('the second run', async () => /^2 of 20/.test(await s.text(H('.runs .of')))); }],
+    ['Click Soft and set Time to 3. You see one Damper here, but all twenty of them are slow now.', async s => { await s.a.click(H('.n.fr .n[data-n="soft"] > .h .nm')); assert.match(await s.set('Time', 3), /^3/); }],
+    ['Click Lanes and set Count to 40. The longest list says how many runs there are.', async s => { await s.click('Lanes'); assert.match(await s.set('Count', 40), /^40/); await s.until('40 runs', async () => /of 40/.test(await s.text(H('.runs .of')))); }],
+  ],
   points: [
     ['Click Scatter and set Count to 400. More trees come, and the old ones stay where they are.', async s => { await s.click('Scatter'); assert.match(await s.set('Count', 400), /^400/); }],
     ['Set Distance to 60. Now nothing stands too near to another thing.', async s => { assert.match(await s.set('Distance', 60), /^60/); }],
@@ -225,6 +232,8 @@ const glass = s => s.page.evaluate(() => { const r = document.querySelector('.he
 const tap = async s => { const [x, y, w, h] = await glass(s); await s.page.mouse.click(x + w * 0.2, y + h * 0.25, { delay: 60 }); await s.wait(250); };
 /** `tryThis` of a help, where it asks for more than to look or to use the puck. */
 const TRY = {
+  foreach: async s => { await s.click('Goals'); assert.match(await s.set('Width', 600), /^600/); await s.until('the runs', async () => /^1 of 20/.test(await s.text(H('.runs .of')))); },
+  repeat: async s => { await s.click('Tail'); await s.set('Count', 20); await s.until('20 rounds', async () => /of 20/.test(await s.text(H('.runs .of')))); },
   'own:drawing': async s => { await s.click('Flower'); await s.choose('Shape', 'Line'); await s.until('Line', async () => /Line/.test(await s.shows('Flower', 'Shape') ?? '')); await s.enter('Flower'); await write(s, 'LEAVES = 14', 'LEAVES = 5'); await used(s); },
   'own:film': async s => { await s.click('VideoFile'); await s.file('embers.mp4'); await s.until('embers', async () => /embers/.test(await s.shows('Cards', 'Film') ?? '')); },
   'own:many': async s => { await s.click('Shifts'); assert.match(await s.set('Width', -4), /4/); },
@@ -244,6 +253,11 @@ const TRY = {
   'artlux/touch-places@1': async s => { await s.click('TouchPlaces'); await s.a.click(H('.insp details > summary')); await s.toggle('Enabled'); await s.until('it is off', () => s.has(H('.insp [role=switch][aria-label="Enabled"][aria-checked="false"]'))); },
   'artlux/copy-to-points@1': async s => { await s.click('CopyToPoints'); await s.toggle('Upright'); await s.until('it is on', () => s.has(H('.insp [role=switch][aria-label="Upright"][aria-checked="true"]'))); },
   // ── the small nodes ──
+  'artlux/push-away@1': async s => { await s.click('PushAway'); const near = async () => await s.shows('PushAway', 'Points'); assert.match(await near(), /325|items/); assert.match(await s.set('Strength', -1), /^[-−]1/); },
+  'artlux/sample-path@1': async s => { const l = new Set(await s.during('SamplePath', 'Angle', 1500)); assert.ok(l.size > 5, [...l].join()); await s.click('LFO'); assert.match(await s.set('Speed', 0.05), /^0\.05/); },
+  'artlux/heading@1': async s => { await s.click('Heading'); await s.a.click(H('.insp details > summary')).catch(() => {}); assert.match(await s.set('Smooth', 1), /^1/); },
+  'artlux/card@1': async s => { const title = () => s.page.evaluate(() => document.querySelector('.helpbox .ixp .thing.card')?.textContent ?? ''); await s.until('the card', async () => /hill/.test(await title())); await s.a.click(H('.ixp .thing.toggle')); await s.until('its other title', async () => /colline/.test(await title())); },
+  'how:room': async s => { const at = () => s.shows('Puck', 'At'); assert.match(await at(), /^0, 0/, 'in the middle of the picture'); await s.wait(400); const [x, y, w, h] = await glass(s); /* Below its middle: so small, the handle that turns it lies over the rest. */ await s.drag([x + w / 2, y + h / 2 + 5], [x + w / 4, y + h / 2 + 5]); await s.until('it is elsewhere', async () => /^-4\d\d/.test(await at())); },
   'artlux/random@1': async s => { const seen = new Set(); for (let i = 0; i < 5; i++) { await tap(s); seen.add(await s.shows('FromHSL', 'Colour')); } assert.ok(seen.size >= 4, [...seen].join()); },
   'artlux/random-item@1': async s => { const l = []; for (let i = 0; i < 9; i++) { await tap(s); l.push(await s.shows('RandomItem', 'Value')); } assert.equal(new Set(l.slice(4, 9)).size, 5, `all five before one comes again: ${l}`); },
   'artlux/randomizer@1': async s => { const now = () => s.page.evaluate(() => document.querySelector('.helpbox .n[data-n="cards"] .r.o[data-pin="Index"]').textContent), node = await s.id('Randomizer'); assert.ok(node); await tap(s); assert.match(await now(), /5 items/); },

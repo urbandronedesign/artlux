@@ -11,6 +11,7 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
-    "@artlux/sdk": "*"
+    "@artlux/sdk": "*",
+    "@artlux/tracking": "*"
   }
 }

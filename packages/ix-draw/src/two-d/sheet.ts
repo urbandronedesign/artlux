@@ -66,7 +66,7 @@ let scratch: Pen | null = null;
 let turn: { g: Pen | null; a: number; b: number; c: number; d: number } = { g: null, a: 0, b: 0, c: 0, d: 0 };
 function one(g: Pen, l: Leaf, m: Mat, i: number, n: number, ink: Ink): void {
   const b = l.body!, line = ink.kind === 'stroke' || b.line; if (slice(ink.opacity, n) <= 0 || line && slice(ink.width, n) <= 0) return;
-  const t = times(m, stand(l.place, i));
+  const t = times(m, stand(l.place, i)); if (b.art) { turn.g = null; b.art(g, i, t, slice(ink.opacity, n)); return; }
   if (b.write && !ink.gradient) {
     // The canvas prepares its letters again for each new matrix, which costs 7 times the writing. So the matrix stays while only the place changes.
     const k = t[0] * t[3] - t[1] * t[2]; if (Math.abs(k) < 1e-9) return;
@@ -95,14 +95,15 @@ export function paint(g: Pen, l: Leaf, m: Mat, n: number, w: number, h: number):
     lay(blur(s.blur)); g.filter = 'none';
   }
 }
-const sign = (items: Placed[]): number[] => { const s: number[] = []; for (const { leaf, m, n } of items) s.push(leaf.name, leaf.latest(), n, m[0], m[1], m[2], m[3], m[4], m[5]); return s; };
+/** `view` too: a part of the sheet may be asked for in the same size as all of it. */
+const sign = (items: Placed[], view: Mat): number[] => { const s: number[] = [...view]; for (const { leaf, m, n } of items) s.push(leaf.name, leaf.latest(), n, m[0], m[1], m[2], m[3], m[4], m[5]); return s; };
 /** A canvas and its picture on the card, as large as what stands on it. */
 class Cel {
   private readonly g = new OffscreenCanvas(64, 64).getContext('2d')!; texture = this.fresh(); private sign: number[] = []; x = 0; y = 0; w = 0; h = 0;
   private fresh(): THREE.CanvasTexture { const t = new THREE.CanvasTexture(this.g.canvas as unknown as HTMLCanvasElement); t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; return t; }
   /** False: it was right already. */
   draw(items: Item[], view: Mat, width: number, height: number): boolean {
-    const s = sign(items), o = this.sign; s.push(width, height); if (s.length === o.length && s.every((v, i) => v === o[i])) return false;
+    const s = sign(items, view), o = this.sign; s.push(width, height); if (s.length === o.length && s.every((v, i) => v === o[i])) return false;
     let b: Box = items[0]!.box; for (const i of items) b = joined(b, i.box);
     this.sign = s; this.x = Math.floor(b.x0); this.y = Math.floor(b.y0); this.w = Math.min(width, Math.ceil(b.x1)) - this.x; this.h = Math.min(height, Math.ceil(b.y1)) - this.y;
     const g = this.g, c = g.canvas, fit = (v: number, max: number): number => Math.min(max, Math.ceil(v / 128) * 128);
@@ -138,7 +139,7 @@ class Kit {
     const w = into.width, h = into.height, take = (): THREE.WebGLRenderTarget => this.free.pop() ?? this.ctx.step(w, h);
     for (const s of steps) {
       if (s.is === 'ink') { const c = this.cels[this.cel++] ??= new Cel(); if (c.draw(s.items, view, w, h)) this.drawn++; this.set(this.laid, { map: c.texture }); this.laid.uniforms.at!.value.set(c.x, c.y, c.w, c.h); this.laid.uniforms.page!.value.set(w, h); this.ctx.pass(this.laid, into); }
-      else if (s.is === 'dots') { const b = this.batches[this.batch++] ??= new Batch(), k = sign(s.items); k.push(w, h); b.shapes(s.items, view, k); this.dots.draw(this.ctx.renderer, b, null, into); }
+      else if (s.is === 'dots') { const b = this.batches[this.batch++] ??= new Batch(), k = sign(s.items, view); k.push(w, h); b.shapes(s.items, view, k); this.dots.draw(this.ctx.renderer, b, null, into); }
       else if (s.is === 'picture') { const b = this.batches[this.batch++] ??= new Batch(); b.pictures(s.at); this.dots.draw(this.ctx.renderer, b, s.look.texture, into); }
       else {
         const part = (l: Step[]): THREE.WebGLRenderTarget => { const t = take(); this.fill(null, t); this.steps(l, view, t); return t; }, a = part(s.steps);
@@ -167,8 +168,8 @@ export const renderer: Maker<Sheet> = {
   update(ctx, s, i: Record<string, Value>) { s.layers = layersOf(ctx, i.Layers); s.keep = i.Clear === false; s.ground = i.Transparent === false ? slice(colours(i.Background, { r: 0, g: 0, b: 0 }), 0) ?? null : null; },
   draw(ctx: Ctx, s, _i, into) {
     const kit = s.kit ??= new Kit(), w = into.width, h = into.height;
-    if (!s.keep) { s.kept?.dispose(); s.kept = null; } else if (ctx.view && s.kept) { ctx.copy(s.kept.texture, into); return; } // To look twice is not to draw twice.
-    const v = view(w, h), steps = s.steps = planned(ctx, s.layers, v, w, h);
+    if (!s.keep) { s.kept?.dispose(); s.kept = null; } else if (ctx.view && !ctx.view.part && s.kept) { ctx.copy(s.kept.texture, into); return; } // To look twice is not to draw twice.
+    const part = ctx.view?.part, v = part ? view(w, h, h / 1000 * part.scale, part.x, part.y) : view(w, h), steps = s.steps = planned(ctx, s.layers, v, w, h);
     if (!s.keep) { kit.sheet(ctx, steps, v, into, s.ground); return; }
     const old = s.kept?.width === w && s.kept.height === h ? s.kept : null; if (!old) { s.kept?.dispose(); s.kept = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter }); }
     kit.sheet(ctx, steps, v, s.kept!, old ? undefined : s.ground); ctx.copy(s.kept!.texture, into);

@@ -2,16 +2,16 @@
 // One page draws for all: the sheet of the outputs, the previews on the canvas, a window of an author, the pointer on a wire.
 import { codeScene, isRef, RENDERER_3D, SHADER, SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
 import type { Drawn, Graph, Id, Ms, PlayOut, Point, Project, RunId, Value } from '@artlux/ix-contracts';
-import { drawn as drawnOf, nothingDrawn } from '@artlux/ix-graph';
+import { drawn as drawnOf, nothingDrawn, partAt } from '@artlux/ix-graph';
 import type { DrawnState } from '@artlux/ix-graph';
 import type { Untimed } from '@artlux/ix-puck';
 import type { TableSize } from '../camera.ts';
-import { codeKey, codesOf, codeText, inputsOf, signOf } from '../code.ts';
+import { codeHears, codeKey, codesOf, codeText, inputsOf, signOf } from '../code.ts';
 import type { CodeText } from '../code.ts';
 import type { SceneProblem } from '../host.ts';
 import { budget } from '../file.ts';
-import { answerFile, createFeeder, createRare, createSuspects, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
-import type { LinkFiles, LiveLook } from '../link-parts.ts';
+import { answerFile, createFeeder, createRare, createSuspects, goodGave, goodPress, grownSet, shadeless, HANDS, HANDS_BUDGET, readNames, readProblems, runsOf } from '../link-parts.ts';
+import type { LinkFiles, LiveLook, LiveNow, Runs } from '../link-parts.ts';
 import type { Finger, View } from '@artlux/ix-draw/api';
 import type { Told } from '../studio.ts';
 import { graphOf } from '../table-page/read.ts';
@@ -43,6 +43,8 @@ export interface Look { image: ImageBitmap | null; x: number; y: number; w: numb
 export const studioPolicy = (page: string, app = "'none'"): string => `default-src 'none'; script-src ${page} blob:; style-src ${page} 'unsafe-inline'; font-src ${page} blob: data:; img-src ${page} blob: data:; media-src blob:; connect-src blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${app}; sandbox allow-scripts allow-same-origin`;
 
 const VIEW = '#view';
+/** Wider than any picture. */
+const WHOLE = 16_384;
 const AHEAD = 2, LOOK_MS = 400, SILENT_MS = 5000, MINUTE = 60_000;
 /** Who looks asks in each image. When nobody has asked for so long, it is not drawn any more. */
 const FORGET_MS = 1500;
@@ -62,14 +64,14 @@ const TOUCH = new Set(['artlux/touch-2d@1', 'artlux/touch-3d@1', 'artlux/model-p
 /** Can a finger touch something in this picture: a *Touchable* that is on lies somewhere under it. */
 export function canTouch(all: ReadonlyMap<Key, Drawn>, from: Key): boolean {
   const been = new Set<Key>(), look = (v: unknown, deep: number): boolean => typeof v === 'object' && v !== null && deep < 12 && (('node' in v && 'run' in v && go(`${v.run}/${v.node}`)) || Object.values(v).some(x => look(x, deep + 1)));
-  const go = (k: Key): boolean => { const d = been.has(k) ? undefined : all.get(k); been.add(k); return !!d && (TOUCH.has(d.use) && d.in.Enabled !== false || look(d.in, 0)); };
+  const go = (k: Key): boolean => { const d = been.has(k) ? undefined : all.get(k); been.add(k); return !!d && (TOUCH.has(d.use) && d.in.Enabled !== false || d.use === THREE_CODE && codeHears(d) || look(d.in, 0)); };
   return go(from);
 }
 export type StudioLink = ReturnType<typeof createStudioLink>;
 export function createStudioLink(o: StudioOptions) {
   const now = o.now ?? (() => performance.now()), suspects = createSuspects(now), rare = createRare(now, 'The page that draws'), feeder = createFeeder(o.live, (m, give) => post(m, give));
   let port: MessagePort | null = null, session = 0, n = 0, drawn = 0, open = false, over = false, strict = false, begun = false;
-  let project: Project | null = null, visit: PlayOut['visit'] | null = null, table: TableSize = { width: 1660, height: 934 }, codes = new Map<string, CodeText>(), signs = '', sent = '', sheet: Sheet | null = null, sheetSent = true;
+  let project: Project | null = null, visit: Runs | null = null, table: TableSize = { width: 1660, height: 934 }, codes = new Map<string, CodeText>(), signs = '', sent = '', sheet: Sheet | null = null, sheetSent = true;
   let last: { t: Ms; seed: number; pucks: PlayOut['pucks']; run: Key[] } | null = null, waits = false, sentAt = -Infinity, resting = false;
   let running: string | null = null, guess = false, blamed: string | null = null, silent = 0, looked = now(), quiet = false, heard = false, careful = false, stops: number[] = [], until = 0, restedAt = 0, problems: SceneProblem[] = [], off: SceneProblem | null = null, waiting: string[] = [];
   /** All nodes that are needed, as the graph gave them, and what of it the page has not heard. */
@@ -78,6 +80,8 @@ export function createStudioLink(o: StudioOptions) {
   const eyes = new Map<string, Eye>(), shown = new Map<string, { lot: Lot; part: Part; n: number }>(), views = new Map<Key, View>();
   const shaders = new Map<string, Text>(), aside = new Map<string, { bad: string; good: string; again: number }>(), tried = new Map<string, string>(), refused = new Map<string, SceneProblem>();
   let count = 0, steady = 0, mayAgain = false, hangs: string | null = null;
+  /** Only for a page that takes pictures of a copy: how many times larger all is drawn, and what is left out. */
+  let grown = 1, shaded = true, hidden: ReadonlySet<Key> = new Set();
   const graphs = new WeakMap<Graph, { id: Id; code: CodeText; heard: boolean }[]>();
 
   const post = (m: ToStudio, give: Transferable[] = []) => { port?.postMessage(m, give); };
@@ -102,6 +106,7 @@ export function createStudioLink(o: StudioOptions) {
       const no = aside.get(place);
       if (no?.bad === text) out.set = { ...d.set, Code: no.good }; else if (no) { aside.delete(place); if (refused.delete(place)) say(); }
     }
+    if (grown !== 1) out.set = grownSet(d.use, out.set, grown); if (!shaded) out.in = shadeless(d.use, out.in);
     return out;
   };
   const flush = () => {
@@ -136,7 +141,7 @@ export function createStudioLink(o: StudioOptions) {
     const out: Untimed[] = [], left = budget(HANDS_BUDGET);
     for (const h of list.slice(0, HANDS) as (Untimed | null)[]) {
       if (h?.kind !== 'gave' && h?.kind !== 'press') { refuse(`The page that draws sent ${h && typeof h.kind === 'string' ? `"${h.kind.slice(0, 30)}"` : 'something without a name'}, which no code can do. It was left out.`); continue; }
-      const part = visit.runs[h.run]?.part, x = part === undefined ? undefined : graphOf(project, part)?.nodes[h.node];
+      const part = partAt(visit, visit.lanes, h.run), x = part === undefined ? undefined : graphOf(project, part)?.nodes[h.node];
       // The same code also runs on the table, where the visitors are.
       if (!x || !state.all.has(`${h.run}/${h.node}`) || x.use === THREE_CODE && codeScene(x.set).space === 'Table' && o.table?.()) continue;
       if (h.kind === 'gave') { const values = goodGave(project, visit, h, left); if (values) out.push({ kind: 'gave', run: h.run, node: h.node, values }); }
@@ -262,7 +267,7 @@ export function createStudioLink(o: StudioOptions) {
     /** Each image that was played: the very object that the play gave, in the same program (ix-graph, `drawn`). */
     image(out: Pick<PlayOut, 'visit' | 'values' | 'pucks' | 'room'>) {
       if (!project) return;
-      visit = out.visit;
+      visit = runsOf(out);
       const run: Key[] = [], keys = new Set<Key>(sheet?.places.map(p => p.key)), refs: Value[] = [];
       for (const r of Object.values(out.visit.runs)) {
         parts.set(r.id, r.part);
@@ -270,15 +275,17 @@ export function createStudioLink(o: StudioOptions) {
         // Code whose run is alive stays, also unseen: it may count something.
         if (g) for (const { id, code, heard } of codesIn(g)) { const key = `${r.id}/${id}`, listens = heard && !(code.space === 'Table' && o.table?.()); if (listens) run.push(key); if (listens || state.all.has(key)) keys.add(key); }
       }
+      // The same for each run of a frame; most frames have no code in them.
+      if (visit.lanes?.lanes.size) for (const r of visit.lanes.lanes.values()) { const g = graphOf(project, r.ix.path); if (g) for (const { id, code, heard } of codesIn(g)) { const key = `${r.id}/${id}`, listens = heard && !(code.space === 'Table' && o.table?.()); parts.set(r.id, r.ix.path); if (listens) run.push(key); if (listens || state.all.has(key)) keys.add(key); } }
       for (const [id] of eyes) { const e = seen(id); if (e?.ref !== undefined) refs.push(e.ref); else if (e) keys.add(id.replace(VIEW, '')); }
       const d = drawnOf(out.values, { keys, values: refs }, state, out.room.t);
       state = d.state;
       for (const k of d.gone) { news.delete(k); gone.add(k); ended.delete(k); }
-      const put = (x: Drawn) => { const k = `${x.run}/${x.node}`; gone.delete(k); news.set(k, tell(x)); };
+      const put = (x: Drawn) => { const k = `${x.run}/${x.node}`; if (hidden.has(k)) return; gone.delete(k); news.set(k, tell(x)); };
       for (const x of d.changed) put(x);
       for (const k of state.ended.keys()) if (!ended.has(k)) { ended.add(k); const x = state.all.get(k); if (x) put(x); }
       for (const k of ended) if (!state.ended.has(k)) ended.delete(k);
-      if (parts.size > 1000) for (const r of parts.keys()) if (!out.visit.runs[r] && ![...state.all.values()].some(x => x.run === r)) parts.delete(r);
+      if (parts.size > 1000) for (const r of parts.keys()) if (!out.visit.runs[r] && !visit.lanes?.lanes.has(r) && ![...state.all.values()].some(x => x.run === r)) parts.delete(r);
       last = { t: out.room.t, seed: out.visit.visit, pucks: out.pucks, run };
       waits = true;
       flush();
@@ -292,13 +299,29 @@ export function createStudioLink(o: StudioOptions) {
       if (mine && !views.has(key) && state.all.get(key)?.use === RENDERER_3D) { const view: View = { helpers: false }; views.set(key, view); if (open) post({ kind: 'view', key, view }); }
       const l = eye(mine && views.has(key) ? key + VIEW : key, width, every);
       if (l.image || l.why !== null) return l;
-      const bad = [...refused.values(), ...problems].find(p => (p.run === run || p.run === undefined && p.part === parts.get(run)) && p.node === node && p.level === 'error'), x = visit && project && visit.runs[run] ? graphOf(project, visit.runs[run]!.part)?.nodes[node] : undefined, code = x?.use === THREE_CODE ? codeScene(x.set) : null;
+      const bad = [...refused.values(), ...problems].find(p => (p.run === run || p.run === undefined && p.part === parts.get(run)) && p.node === node && p.level === 'error'), at = visit && partAt(visit, visit.lanes, run), x = project && at !== undefined && at !== null ? graphOf(project, at)?.nodes[node] : undefined, code = x?.use === THREE_CODE ? codeScene(x.set) : null;
       return { ...l, why: bad ? bad.text : code?.space === 'Table' ? 'It is a part of a 3D scene. Put a Renderer after it to see it alone.' : code && code.code.trim() === '' ? 'There is no code in this node yet.' : !x ? 'This block does not run now.' : state.all.has(key) ? 'The picture is being prepared…' : 'Nothing arrives here yet.' };
+    },
+    /** For the table: the picture of a *ThreeJS* in its own size, in each image. A text in `why`: none will come, and the node has said the reason. */
+    code(run: RunId, node: Id): LiveNow {
+      const l = eye(`${run}/${node}`, WHOLE, 0), x = project && visit ? graphOf(project, partAt(visit, visit.lanes, run) ?? '')?.nodes[node] : undefined;
+      if (l.image) return { image: l.image, part: l, n: l.n, why: null };
+      const never = l.why !== null || x && codeScene(x.set).code.trim() === '' || problems.some(p => p.run === run && p.node === node && p.level === 'error');
+      return { image: null, why: never ? '' : null };
     },
     /** What is on a wire (a name, or a picture), drawn alone and square, for the pointer. */
     lookAt(value: Value, size = 240, every = 60): Look { const l = eye(`on a wire ${isRef(value) ? `${value.of} ${value.run}/${value.node}` : JSON.stringify(value).slice(0, 2000)}`, size, every, value); return l.image || l.why !== null ? l : { ...l, why: 'The picture is being prepared…' }; },
     /** The author turns a picture with the mouse, in this app only. Null: as the patch says. */
     view(run: RunId, node: Id, view: View | null) { const key = `${run}/${node}`; if (view) views.set(key, view); else views.delete(key); if (open) post({ kind: 'view', key, view }); },
+    /** For pictures of a copy: all that has a size of its own is drawn so many times larger. */
+    larger(k: number) { if (k === grown) return; grown = k; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, tell(d)); waits = last !== null; },
+    /** For pictures of a copy: without shadows. */
+    shadows(on: boolean) { if (on === shaded) return; shaded = on; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, tell(d)); waits = last !== null; },
+    /** For pictures of a copy: these are left out, as if nobody had put them there. */
+    hide(keys: ReadonlySet<Key>) { const was = hidden; hidden = keys; for (const k of was) { const d = state.all.get(k); if (d && !keys.has(k)) { gone.delete(k); news.set(k, tell(d)); } } for (const k of keys) if (state.all.has(k)) { news.delete(k); gone.add(k); } waits = last !== null; },
+    /** A node as it is drawn now. */ drawnAs: (run: RunId, node: Id): Drawn | undefined => state.all.get(`${run}/${node}`),
+    /** What is drawn of a part of the piece: `root`, `block:x`. Of one node only, when it is given. */
+    keysOf: (part: string, node?: Id): Key[] => [...state.all].flatMap(([k, d]) => (parts.get(d.run) === part && (node === undefined || d.node === node) ? [k] : [])),
     /** The mouse of the author as a finger on a picture. `at`: from its middle, y down, 1000 is its height. */
     tap(run: RunId, node: Id, at: Point, tap: Finger, finger = 0) { if (open) post({ kind: 'tap', key: `${run}/${node}`, at, tap, finger }); },
     /** A finger over several pictures, the one in front first. */

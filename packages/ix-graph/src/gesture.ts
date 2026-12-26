@@ -1,5 +1,5 @@
 // Several fingers become one movement: how far they shift, spread and turn. For TouchGesture and TouchOrbit; what a movement is good for they decide themselves.
-import { HAND, ON_ALL, ON_TABLE, UNITS_PER_MM } from '@artlux/ix-contracts';
+import { HAND, ON_ALL, ON_TABLE, pictureOf, UNITS_PER_MM } from '@artlux/ix-contracts';
 import type { Ms, NodeCtx, Point, Value } from '@artlux/ix-contracts';
 
 /** A finger as the nodes hear it. `mm`: how many of its units are one millimetre of a hand. `since`: it was told late, and came down then. */
@@ -11,8 +11,8 @@ export function tips(ctx: NodeCtx, where: Value | undefined): Tip[] {
 }
 /** All in units of a picture, from its middle, whatever glass they are on. */
 export function inPicture(ctx: NodeCtx, l: Tip[]): Tip[] {
-  const { width, height } = ctx.table ?? { width: 1660, height: 934 }, k = 1000 / height;
-  return l.map(p => p.mm === 1 ? { ...p, x: (p.x - width / 2) * k, y: (p.y - height / 2) * k, mm: k } : p);
+  const { k, to } = pictureOf(ctx.table);
+  return l.map(p => p.mm === 1 ? { ...p, ...to(p), mm: k } : p);
 }
 
 interface Mine extends Point { id: number; from: Point }

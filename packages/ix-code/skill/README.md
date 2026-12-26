@@ -37,7 +37,16 @@ Small models (12B and less) manage better with short wishes and one thing at a t
 
 ## Scenes made of nodes
 
-`node-scenes/SKILL.md` is for a whole scene of ready nodes, without code: 3D, 2D and shaders, wired together. Give it to the assistant in the same way, say what you want to see, copy its answer and paste it on the canvas with Ctrl+V. What the app could not make of it, it says in plain words: give these words back to the assistant. Its table of nodes is made from the library: whoever changes a node runs `node packages/ix-code/scripts/node-table.ts`, then `node packages/ix-mcp/bin/skills.ts`.
+For a whole scene of ready nodes, without code: 3D, 2D and shaders, wired together. Say what you want to see, copy the answer and paste it on the canvas with Ctrl+V. What the app could not make of it, it says in plain words: give these words back to the assistant.
+
+| Your assistant | Give it |
+|---|---|
+| a chat that reads no files | `node-scenes-in-one-file.md`: everything. *Copy for an assistant* in the app copies it, with your nodes |
+| a small model on your own PC | only `node-scenes/SKILL.md`: the rules and the nodes that most scenes need, half as long. In the app: hold Shift and click *Copy for an assistant* |
+| Claude Code, Open WebUI and others that read skills | the folder `node-scenes`. It reads `SKILL.md`, and the other files when it needs them |
+| an assistant connected to the app (MCP) | nothing. It asks the app for each node with `find`, and for the rules with "scene rules" |
+
+`SKILL.md` and `more.md` are written by hand. The table in `SKILL.md`, the files `nodes-….md` and the one file are made from the library and from these two: after a change of a node or of a text, run `node packages/ix-code/scripts/node-table.ts`, then `node packages/ix-mcp/bin/skills.ts`. A new node goes into the file of its shelf by itself. Into the short table comes only what stands in `MAIN` of that script.
 
 ## For whoever changes the app
 

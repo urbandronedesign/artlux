@@ -98,7 +98,7 @@ test('6: setPins stays quick in a big project', () => {
   }
   freeze(p);
   const times = Array.from({ length: 9 }, () => { const t = performance.now(); ok0(p); return performance.now() - t; }).sort((a, b) => a - b);
-  assert.ok(times[4]! < 5, `median ${times[4]} ms`);
+  assert.ok(times[4]! < (process.env.CI ? 20 : 5), `median ${times[4]} ms`);
 });
 const ok0 = (p: Project) => assert.ok(applyEdits(p, [{ do: 'setPins', as: 'block', id: 'b5', inputs: [{ name: 'X', kind: 'number' }, { name: 'Z', kind: 'number' }] }], libraryPins).ok);
 

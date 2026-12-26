@@ -185,8 +185,8 @@ export const PuckDesigner = memo(function PuckDesigner(props: PuckDesignerProps)
       return;
     }
     if (!text.trim()) return;
-    const n = part.graph.nodes[id], graph = pathOf(part.id), on = n?.in?.Text;
-    if (n && text !== things.find(t => t.node === id)?.text) send(on && 'value' in on && on.value !== '' ? [{ do: 'setInput', graph, id, name: 'Text', input: { value: text.trim() } }] : [{ do: 'renameNode', graph, id, name: text.trim() }]);
+    const n = part.graph.nodes[id], graph = pathOf(part.id), on = n?.in?.Text, /* Of a Card. */ head = n?.in?.Title;
+    if (n && text !== things.find(t => t.node === id)?.text) send(on && 'value' in on && on.value !== '' ? [{ do: 'setInput', graph, id, name: 'Text', input: { value: text.trim() } }] : head && 'value' in head && head.value !== '' ? [{ do: 'setInput', graph, id, name: 'Title', input: { value: text.trim() } }] : [{ do: 'renameNode', graph, id, name: text.trim() }]);
   };
   const about = useMemo(() => within(id => things.find(t => t.node === id)?.in, things.map(t => t.node), chosen), [things, chosen]), said = [...new Set(wrong.filter(w => about.includes(w.node)).map(w => (chosen.includes(w.node) ? w.text : `${things.find(t => t.node === w.node)?.text}: ${w.text}`)))], doubtful = [...new Set(wrong.map(w => w.node))];
   const newPuck = () => { const r = addPuckUI(project); if (send(r.edits)) { go({ part: r.part, page: null }); onSelect(pathOf(r.part), []); } };

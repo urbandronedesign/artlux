@@ -103,7 +103,7 @@ export function Lines({ value, label, onDone }: { value: string; label: string; 
 }
 export const Pick = ({ value, options, label, onPick, pale }: { value: string; options: [string, string][]; label: string; onPick: (v: string) => void; pale?: boolean }) =>
   <select disabled={useContext(Look)} className={pale ? 'mute' : undefined} value={value} aria-label={label} title={label} onChange={e => onPick(e.currentTarget.value)} >{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
-export const Bt = ({ on, onClick, children, title, off }: { on?: boolean; onClick: () => void; children: ReactNode; title?: string; off?: boolean }) => <button type="button" className={`bt ${on ? 'on' : ''}`} onClick={onClick} title={title} disabled={off} aria-pressed={on}>{children}</button>;
+export const Bt = ({ on, onClick, children, title, off }: { on?: boolean; onClick: (e: React.MouseEvent) => void; children: ReactNode; title?: string; off?: boolean }) => <button type="button" className={`bt ${on ? 'on' : ''}`} onClick={onClick} title={title} disabled={off} aria-pressed={on}>{children}</button>;
 
 /** A button that changes the project: not there when it is only looked at. */
 export const Act = (p: Parameters<typeof Bt>[0]) => (useContext(Look) ? null : <Bt {...p} />);

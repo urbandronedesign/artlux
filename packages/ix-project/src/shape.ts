@@ -1,7 +1,7 @@
 // Is this data the shape of the contract? Used on files AND on edits, so nothing gets in by an edit that an open would refuse.
 // Only shape: a pointer to something that is not there is for checkProject, which can show it on the canvas.
 // Unknown fields pass (a newer version may have written them); jsonBad has already looked at them.
-import { badPieceName, BLOCK_SHELVES, MAX_PIECES, NEEDS, PATCH_SHELF, REF_KINDS } from '@artlux/ix-contracts';
+import { badPieceName, BLOCK_SHELVES, MAX_PIECES, NEEDS, PATCH_SHELF, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
 import type { Pin } from '@artlux/ix-contracts';
 import { badName, fits, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
 
@@ -98,7 +98,7 @@ export const KINDS = ['number', 'switch', 'text', 'choice', 'colour', 'point', '
 const words = (most: number) => must(v => typeof v === 'string' && v.length <= most, `a text of ${most} letters at most`);
 /** Each only once. */
 const few = (item: Shape, most: number): Shape => (v, at, strict) => list(item)(v, at, strict) ?? ((v as unknown[]).length > most ? `${at}: ${most} at most` : new Set(v as unknown[]).size < (v as unknown[]).length ? `${at}: the same one is there twice` : null);
-const pinList = list(obj({ name, kind: oneOf(...KINDS, ...REF_KINDS, 'event'), 'value?': any, 'min?': num, 'max?': num, 'unit?': words(20), 'choices?': few(words(200), 100), 'about?': words(400), 'more?': yes }));
+const pinList = list(obj({ name, kind: oneOf(...KINDS, ...REF_KINDS, 'event'), 'value?': any, 'min?': num, 'max?': num, 'unit?': words(20), 'choices?': few(words(200), 100), 'about?': words(400), 'more?': yes, 'edge?': oneOf('split', 'carry') }));
 /** A first value is a constant that a person reads: a long list or a whole book belongs into a file. */
 const MAX_VALUE = 20_000;
 /** What a pin says about itself must hold together, or *Details* would show a slider that cannot stand where its value is. */
@@ -129,8 +129,9 @@ export const pins = (side: 'in' | 'out'): Shape => (v, at, strict) => {
   }
   return null;
 };
+export const region: Shape = obj({ kind: oneOf('each', 'repeat'), size: must(v => Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(x) && x >= 0 && x <= REGION_MOST), `two numbers from 0 to ${REGION_MOST}`) });
 const partId = must(v => isId(v) && !isDeviceName(v), 'an id that can be a file name');
-export const part: Shape = obj({ format: whole(1), id: partId, name: str, inputs: pins('in'), outputs: pins('out'), graph, 'sheet?': (v, at, strict) => sheet(v, at, strict), 'from?': (v, at, strict) => origin(v, at, strict) });
+export const part: Shape = obj({ format: whole(1), id: partId, name: str, inputs: pins('in'), outputs: pins('out'), graph, 'sheet?': (v, at, strict) => sheet(v, at, strict), 'from?': (v, at, strict) => origin(v, at, strict), 'region?': region });
 
 export const sheet: Shape = obj({ 'about?': words(400), 'tags?': few(words(40), 30), 'shelf?': oneOf(...BLOCK_SHELVES, PATCH_SHELF), 'needs?': few(oneOf(...NEEDS), NEEDS.length) });
 /** Never a path: that of this PC would travel with the project. */

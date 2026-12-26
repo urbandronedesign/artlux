@@ -4,7 +4,7 @@ import { bornSet } from '@artlux/ix-contracts';
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const wrapped = (v: unknown) => v === null || (isObj(v) && ('value' in v || 'channel' in v));
-const NODE = ['use', 'name', 'set', 'in', 'puck', 'machine'], IN_GRAPH = new Set(['addNode', 'removeNode', 'moveNode', 'renameNode', 'setPuck', 'setSetting', 'setInput', 'setTracks', 'connect', 'disconnect', 'renameWord']);
+const NODE = ['use', 'name', 'at', 'set', 'in', 'puck', 'machine'], IN_GRAPH = new Set(['addNode', 'removeNode', 'moveNode', 'renameNode', 'setPuck', 'setSetting', 'setInput', 'setTracks', 'connect', 'disconnect', 'renameWord']);
 /** "day.Film 1", also as `look` writes it: day."Film 1". */
 const end = (v: unknown): unknown => { const m = typeof v === 'string' ? /^([^.\s"]+)\.(?:"(.+)"|(.+))$/s.exec(v) : null; return m ? [m[1], m[2] ?? m[3]] : v; };
 /** Entries, not `o[k] = v`: a key called __proto__ must arrive, to be refused. */
@@ -24,7 +24,7 @@ export function full(given: unknown): unknown {
   if (isObj(given) && given.do === 'addPart' && isObj(given.part) && isObj(given.part.graph)) given = { ...given, part: lifted(given.part) };
   // The name beside the part instead of in it.
   if (isObj(given) && given.do === 'addPart' && isObj(given.part)) { const { id, name, inputs, outputs, ...rest } = given, part = Object.fromEntries(Object.entries({ id, name, inputs, outputs }).filter(([, v]) => v !== undefined)); if (Object.keys(part).length) return full({ ...rest, part: { ...part, ...given.part } }); }
-  if (isObj(given) && given.do === 'addPart' && isObj(given.part) && isObj(given.part.graph) && isObj(given.part.graph.nodes)) return { ...given, part: { ...given.part, graph: { ...given.part.graph, nodes: each(given.part.graph.nodes, born) } } };
+  if (isObj(given) && given.do === 'addPart' && isObj(given.part) && isObj(given.part.graph) && (isObj(given.part.graph.nodes) || Array.isArray(given.part.graph.wires))) { const g = given.part.graph, bare = (n: unknown) => born(isObj(n) && isObj(n.in) ? { ...n, in: each(n.in, v => (wrapped(v) ? v : { value: v })) } : n); return { ...given, part: { ...given.part, graph: { ...g, ...(isObj(g.nodes) && { nodes: each(g.nodes, bare) }), ...(Array.isArray(g.wires) && { wires: g.wires.map(w => (isObj(w) ? { ...w, from: end(w.from), to: end(w.to) } : w)) }) } } }; }
   if (!isObj(given) || !IN_GRAPH.has(String(given.do))) return given;
   const e: Obj = { ...given };
   // "block:word/text": the graph and the node in one, as the other tools say a place. Two graphs in one wire stay as they are, to be refused.

@@ -10,6 +10,8 @@ const sdkAliases = [
   { find: '@artlux/sdk/main', replacement: resolve(__dirname, 'packages/sdk/src/main.ts') },
   { find: '@artlux/sdk/renderer', replacement: resolve(__dirname, 'packages/sdk/src/renderer.ts') },
   { find: '@artlux/sdk', replacement: resolve(__dirname, 'packages/sdk/src/index.ts') },
+  // Pure tracking code that ArtLux Interactive uses too; Show's thin files in plugins/lidar-tracking hold its state.
+  { find: '@artlux/tracking', replacement: resolve(__dirname, 'packages/tracking/src/index.ts') },
   // First-party plugins are bundled in-process. Deep subpath imports (…/trackingStore) resolve under
   // the package's src/ so each window only bundles the modules it uses.
   { find: '@artlux/plugin-lidar-tracking', replacement: resolve(__dirname, 'plugins/lidar-tracking/src') },

@@ -8,7 +8,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./border": "./src/border.ts",
-    "./simulate": "./src/simulate.ts"
+    "./simulate": "./src/simulate.ts",
+    "./eyes": "./src/eyes.ts",
+    "./pixels": "./src/pixels.ts",
+    "./trace": "./src/trace.ts"
   },
   "dependencies": {
     "@artlux/ix-blocks": "*",

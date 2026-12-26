@@ -35,6 +35,9 @@ test('one file: its edits can be sent as they stand', async () => {
   const add = JSON.parse(/to use it: (.*)/.exec(await d.ok('look', { at: ['assets/logo.png'] }))![1]!); await d.edit([{ ...add, id: 'logo' }]);
   assert.deepEqual(d.now.root.nodes.logo!.use, 'artlux/image-file@1'); assert.equal(d.now.root.nodes.logo!.set!.File, 'assets/logo.png');
 });
+test('a drawing says the names of its parts, and which node shows it', async () => {
+  const t = await new Desk(piece(), { content: () => ({ items: [{ ...item('assets/tree.svg', 'drawing'), parts: ['Trunk', 'Big crown'] }] }) }).ok('look', { at: ['assets/tree.svg'] }); assert.match(t, /its parts, for Part Name of an SVGFile: "Trunk", "Big crown"/); assert.match(t, /"use":"artlux\/svg-file@1","set":\{"File":"assets\/tree\.svg"\}/);
+});
 test('a model says the names of its parts', async () => {
   const t = await new Desk(piece(), { content: () => ({ items: [{ ...item('assets/mill.glb', 'model'), parts: ['Roof', 'Big wheel'] }] }) }).ok('look', { at: ['assets/mill.glb'] }); assert.match(t, /its parts, for Select and Words of a ModelParts: "Roof", "Big wheel"/);
 });

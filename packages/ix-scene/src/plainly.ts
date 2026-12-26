@@ -2,7 +2,7 @@
 import { nearest } from './file.ts';
 
 /** Which function gives each word: they are often used where nobody gave them. */
-const GIVEN_BY: Record<string, string> = { inputs: 'update', out: 'update', pucks: 'update', t: 'update', since: 'update', dt: 'update', random: 'layer', seed: 'layer', THREE: 'make', stage: 'make', table: 'make', assets: 'make' };
+const GIVEN_BY: Record<string, string> = { inputs: 'update', out: 'update', pucks: 'update', t: 'update', since: 'update', dt: 'update', random: 'layer', seed: 'layer', THREE: 'make', stage: 'make', table: 'make', assets: 'make', noise: 'make', clouds: 'make', cells: 'make', orbit: 'make', roundedBox: 'make', mergeShapes: 'make', textShape: 'make' };
 const TYPES = 'If the code is TypeScript: only JavaScript runs here, so take the types away, such as ": number".';
 const KNOWN: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^(\w+) is not defined/, m => Object.hasOwn(GIVEN_BY, m[1]!) ? `Ask for it: ${GIVEN_BY[m[1]!]}({ …, ${m[1]} }).` : m[1] === 'emit' ? 'Ask for it: update({ …, emit }), or tap(hit, emit).' : /^(document|window|requestAnimationFrame|renderer)$/.test(m[1]!) ? 'The app has the page, the renderer and the loop: leave it out.' : ''],
@@ -27,7 +27,12 @@ export function lacksThree(k: string, names: readonly string[]): string {
   const old = /^(\w+)BufferGeometry$/.exec(k)?.[1], near = nearest(k, names);
   const why = Object.hasOwn(GONE, k) ? GONE[k]! : old && names.includes(`${old}Geometry`) ? `It is called THREE.${old}Geometry now.`
     : /^GLTFLoader$|^DRACOLoader$/.test(k) ? "It is an addon, and there are none here. Write in make(): await assets.gltf('name.glb')."
-    : /Controls$/.test(k) ? 'It is an addon, and there are none here. Move the camera in update(), or give the node an input for it.'
+    : k === 'OrbitControls' ? 'Ask for orbit: make({ THREE, orbit }). Then in layer(): camera: orbit({ distance: 5 }).'
+    : k === 'RoundedBoxGeometry' ? 'Ask for roundedBox: make({ THREE, roundedBox }). Then: roundedBox(width, height, depth, radius).'
+    : k === 'TextGeometry' || k === 'FontLoader' || k === 'Font' ? "Ask for textShape: make({ THREE, textShape }). Then: textShape('Hello', { size: 1 })."
+    : /^(BufferGeometryUtils|mergeGeometries|mergeBufferGeometries)$/.test(k) ? 'Ask for mergeShapes: make({ THREE, mergeShapes }). Then: mergeShapes([shape, shape]).'
+    : /^(EffectComposer|RenderPass|UnrealBloomPass|BloomPass)$/.test(k) ? 'There are no steps after the picture here. For glow give it back beside the group: return { group, glow: 0.5 }.'
+    : /Controls$/.test(k) ? 'It is an addon, and there are none here. orbit() is a camera that the fingers turn; or move yours in update().'
     : /(Loader|Pass|Composer|Utils|Helper)$/.test(k) && !near ? 'It is an addon, and there are none here.' : near ? `Did you mean THREE.${near}?` : '';
   return `There is no THREE.${k}. ${why}`.trim();
 }
@@ -40,15 +45,6 @@ export function askedThree<T extends object>(three: T, say: (text: string, gone:
     if (typeof k === 'string' && k !== 'then' && k !== 'toJSON' && k !== 'default') if (!(k in x)) say(lacksThree(k, names), true); else if (Object.hasOwn(LOADERS, k)) say(`THREE.${k} finds no file here. Write in make(): ${LOADERS[k]}.`, false);
     return Reflect.get(x, k);
   } });
-}
-
-/** A colour of an input is { r, g, b }. Given whole to three.js or to a sheet it is quietly the wrong colour. Its fields stay the only ones that are seen, so it still travels. */
-export function askedColour<T extends object>(c: T, name: string, say: (text: string) => void): T {
-  const at = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name) ? `inputs.${name}` : `inputs['${name}']`;
-  return Object.defineProperties(c, {
-    isColor: { configurable: true, get() { say(`${at} is { r, g, b }, and three.js does not take it whole. Write: const c = ${at}; color.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace).`); return undefined; } },
-    toString: { configurable: true, value() { say(`${at} is { r, g, b }, and not a text. On a sheet write: const c = ${at}; ctx.fillStyle = \`rgb(\${c.r * 255} \${c.g * 255} \${c.b * 255})\`.`); return '[object Object]'; } },
-  });
 }
 
 /** What somebody gave, in a few letters. */

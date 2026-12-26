@@ -118,3 +118,17 @@ test('a name beside a value is read by somebody who stands: 12, smaller only whe
   const long = one('step-ring', ch, undefined, 'The height'); assert.ok(size(long) < 12 && !long.cut); assert.ok(one('step-ring', ch, undefined, 'The height of the water').cut, 'and the designer says when it is cut');
   assert.equal(more<CardMore>(one('card', {})).centre, false, 'a project made before opens as it was'); assert.equal(more<CardMore>(one('card', { Align: 'Centre' })).centre, true);
 });
+
+test('the words of a widget come from its input, and without one from the name of its node, as before', () => {
+  const live = (node: Parameters<typeof withNodes>[0][string], now: Record<string, Value> | undefined) => { const [p, g, name] = page({ m: node }); return thingsOf(p, g, name, () => now); };
+  const card = (Title: Value | undefined, name = 'The hill') => { const now = Title === undefined ? undefined : { Title, Text: 'One hour to walk up.', Show: true }; return arrange(live({ use: 'card', name, set: {} }, now))[0]!; }, head = (t: Thing) => more<CardMore>(t).title;
+  assert.equal(head(card(undefined)).lines.join(' '), 'The hill'); for (const empty of ['', '   ']) assert.deepEqual(head(card(empty)), head(card(undefined)), 'an empty wire is no title');
+  assert.equal(head(card('La colline')).lines.join(' '), 'La colline');
+  // Longer than two lines of large letters: smaller first, and only then cut.
+  const long = head(card('A walk up the old hill behind the mill and back along the river')); assert.ok(long.size < head(card('The hill')).size && long.size >= SMALLEST - 0.01, `${long.size}`); assert.ok(long.lines.length <= 3 && !long.cut, long.lines.join(' / '));
+  assert.ok(head(card('word '.repeat(80))).cut && head(card('word '.repeat(80))).lines.length === 3); assert.equal(head(card(undefined, 'word '.repeat(80))).lines.length, 2, 'a name stays as it was');
+  for (const t of [card('A walk up the old hill behind the mill and back along the river'), card('Donaudampfschifffahrtsgesellschaftskapitän')]) for (const l of head(t).lines) assert.ok(textWidth(l, head(t).size) <= t.w, l);
+  for (const use of ['arc-slider', 'step-ring', 'toggle', 'xy-pad', 'gauge', 'countdown', 'badges']) {
+    const of = (Text?: string) => live({ use, name: 'Volume', set: {} }, { Show: true, ...(Text !== undefined && { Text }) })[0]!.text; assert.deepEqual([of(), of(''), of('Lautstärke')], ['Volume', 'Volume', 'Lautstärke'], use);
+  }
+});

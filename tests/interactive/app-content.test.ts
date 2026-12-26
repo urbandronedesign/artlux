@@ -26,12 +26,12 @@ const no = async (r: Promise<{ ok: boolean; reason?: string }>, says: RegExp) =>
 
 test('the list: films, images, scenes as one thing, folders also when empty, and what stands inside', async t => {
   const b = bench(t, ['assets/films/Été.mp4', 'waves.mp4'], ['assets/hills.jpg', 'hills.jpg'], ['assets/scenes/kite', 'scenes/kite'], ['assets/arrow.png', 'arrow.png']); mkdirSync(b.at('assets/empty/deep'), { recursive: true });
-  writeFileSync(b.at('assets/notes.txt'), 'x'); writeFileSync(b.at('assets/bad.mp4'), 'no film'); writeFileSync(b.at('assets/sign.svg'), '<svg xmlns="x" viewBox="0 0 40 30"/>'); writeFileSync(b.at('assets/.hidden.png'), 'x');
+  writeFileSync(b.at('assets/notes.txt'), 'x'); writeFileSync(b.at('assets/bad.mp4'), 'no film'); writeFileSync(b.at('assets/sign.svg'), '<svg xmlns="x" viewBox="0 0 40 30"><g id="Left_x20_arm"><path d="M0 0h9"/></g></svg>'); writeFileSync(b.at('assets/.hidden.png'), 'x');
   const { items, folders } = await listContent(b.root), of = (f: string) => items.find(i => i.file === f)!;
-  assert.deepEqual(items.map(i => [i.file, i.kind]), [['assets/arrow.png', 'image'], ['assets/bad.mp4', 'film'], ['assets/films/Été.mp4', 'film'], ['assets/hills.jpg', 'image'], ['assets/scenes/kite', 'scene'], ['assets/sign.svg', 'image']]);
+  assert.deepEqual(items.map(i => [i.file, i.kind]), [['assets/arrow.png', 'image'], ['assets/bad.mp4', 'film'], ['assets/films/Été.mp4', 'film'], ['assets/hills.jpg', 'image'], ['assets/scenes/kite', 'scene'], ['assets/sign.svg', 'drawing']]);
   assert.deepEqual(folders, ['assets/empty', 'assets/empty/deep', 'assets/films', 'assets/scenes']);
   const film = of('assets/films/Été.mp4'); assert.equal(film.inside, 'H.264'); assert.ok(film.width! > 0 && film.height! > 0 && film.ms! > 500 && film.fps! > 5 && film.size > 1000 && film.modified > 1e12, JSON.stringify(film)); assert.equal(film.wrong, undefined);
-  assert.equal(of('assets/hills.jpg').inside, 'JPEG'); assert.ok(of('assets/hills.jpg').width! > 10); assert.match(of('assets/arrow.png').inside!, /^PNG/); assert.match(of('assets/bad.mp4').wrong!, /^It is not/); assert.deepEqual([of('assets/sign.svg').width, of('assets/sign.svg').height], [40, 30]); assert.match(of('assets/sign.svg').wrong!, /puck/); assert.match(of('assets/scenes/kite').inside!, /^3D scene, \d+ files$/); assert.equal(of('assets/scenes/kite').wrong, undefined);
+  assert.equal(of('assets/hills.jpg').inside, 'JPEG'); assert.ok(of('assets/hills.jpg').width! > 10); assert.match(of('assets/arrow.png').inside!, /^PNG/); assert.match(of('assets/bad.mp4').wrong!, /^It is not/); assert.deepEqual([of('assets/sign.svg').width, of('assets/sign.svg').height], [40, 30]); assert.deepEqual([of('assets/sign.svg').inside, of('assets/sign.svg').parts, of('assets/sign.svg').wrong], ['SVG, 1 shape', ['Left arm'], undefined]); assert.match(of('assets/scenes/kite').inside!, /^3D scene, \d+ files$/); assert.equal(of('assets/scenes/kite').wrong, undefined);
   rmSync(b.at('assets/scenes/kite/scene.js')); assert.match((await listContent(b.root)).items.find(i => i.kind === 'scene')!.wrong!, /no scene\.js/);
   assert.deepEqual(await listContent(join(b.tmp, 'gone')), { items: [], folders: [] });
 });
@@ -66,6 +66,12 @@ test('a 3D model is content: listed, brought once, another name, another version
   assert.deepEqual(await move(b.root, 'assets/3d/mill.glb', 'assets/Mill 2.glb'), { ok: true, from: 'assets/3d/mill.glb', to: 'assets/Mill 2.glb' }); await no(move(b.root, 'assets/Mill 2.glb', 'assets/m.gltf'), /stays \.glb/);
   const change = (from: string) => replace({ ...b.more, file: 'assets/Mill 2.glb', from, trash: b.trash }); await no(change(b.src('x.png', 'arrow.png')), /a 3D model ends with \.glb, \.gltf/); await no(change(notes), /no 3D model/); assert.deepEqual(await change(v2), { ok: true, file: 'assets/Mill 2.gltf' }, 'another ending, another name'); assert.deepEqual(readdirSync(b.bin), ['Mill 2.glb']);
   assert.deepEqual(await remove(b.root, ['assets/Mill 2.gltf'], b.trash), { ok: true }); assert.deepEqual((await l()).map(i => i.file), ['assets/3d/Wind.gltf']);
+});
+test('an SVG drawing is content: brought once, another name, another version; what is no drawing stays outside', async t => {
+  const b = bench(t, ['assets/tree.svg', 'tree.svg']), l = async () => (await listContent(b.root)).items, bad = join(b.from, 'bad.svg'), v2 = join(b.from, 'v2.svg'); writeFileSync(bad, '<html/>'); writeFileSync(v2, '<svg viewBox="0 0 2 1"><path id="Only" d="M0 0h1"/></svg>');
+  const one = (await l())[0]!; assert.deepEqual([one.kind, one.width, one.height, one.parts], ['drawing', 1000, 1000, ['Sun', 'Hill', 'Trunk', 'Crown', 'Apples']]); assert.deepEqual(await b.bring('assets', b.src('again.svg', 'tree.svg')), { ok: true, files: ['assets/tree.svg'] });
+  await no(b.bring('assets', bad), /^"bad\.svg": This is no SVG drawing/); assert.deepEqual(await move(b.root, 'assets/tree.svg', 'assets/Oak.svg'), { ok: true, from: 'assets/tree.svg', to: 'assets/Oak.svg' });
+  assert.deepEqual(await replace({ ...b.more, file: 'assets/Oak.svg', from: v2, trash: b.trash }), { ok: true, file: 'assets/Oak.svg' }); assert.deepEqual((await l()).map(i => [i.width, i.parts]), [[2, ['Only']]]);
 });
 test('what a Model cannot show is said, in the words that its node has', async t => {
   const b = bench(t), node = readFileSync(join(OF, '../../ix-draw/src/core/files.ts'), 'utf8'), p = join(b.from, 'm.glb'), wrong = async (d: Buffer | string) => { writeFileSync(p, d); return (await modelOf(p)).wrong; };

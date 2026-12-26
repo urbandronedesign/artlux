@@ -1,5 +1,6 @@
 // Live values as short texts. Read from a frame when it is painted, never through React. Pure.
 import { libraryPins, wiresInto } from '@artlux/ix-contracts';
+import { valuesAt } from '@artlux/ix-graph';
 import { pinsOfNode } from '@artlux/ix-project';
 import type { Id, Picture, PinSpec, Project, RoomFrame, Value, Visit } from '@artlux/ix-contracts';
 import { channelValue, graphAt, own, pinKey, sources } from './model.ts';
@@ -42,19 +43,21 @@ export function textOf(v: Value | undefined): string {
   return `${numberText(v.x)}, ${numberText(v.y)}`;
 }
 
+/** Of a run of the visit, or of one in a frame. */
+const at = (f: LiveFrame | null, key: string) => (f ? valuesAt(f.values, key) : undefined);
 /** What arrives on an input now. A frame gives only outputs, so the wire, the channel or the constant is followed here. */
 export function inputNow(p: Project, f: LiveFrame | null, path: string, run: number | undefined, node: Id, pin: PinSpec): Value | undefined {
   const g = graphAt(p, path), n = own(g?.nodes, node);
   if (!g || !n) return undefined;
   const all = sources(g).get(pinKey(node, pin.name)), from = all?.at(-1);
   // Several wires into one input arrive as one list.
-  if (pin.many && all && all.length > 1) return run === undefined ? undefined : wiresInto(g, [node, pin.name], id => pinsOfNode(p, path, id, libraryPins)?.out.map(o => o.name) ?? []).flatMap(([id, out]) => { const v = own(own(f?.values, `${run}/${id}`), out); return v === null || v === undefined ? [] : v as Value[]; }) as Value;
-  if (from) return run === undefined ? undefined : own(own(f?.values, `${run}/${from[0]}`), from[1]);
+  if (pin.many && all && all.length > 1) return run === undefined ? undefined : wiresInto(g, [node, pin.name], id => pinsOfNode(p, path, id, libraryPins)?.out.map(o => o.name) ?? []).flatMap(([id, out]) => { const v = own(at(f, `${run}/${id}`), out); return v === null || v === undefined ? [] : v as Value[]; }) as Value;
+  if (from) return run === undefined ? undefined : own(at(f, `${run}/${from[0]}`), from[1]);
   const set = own(n.in, pin.name);
   if (set && 'channel' in set) { const r = run === undefined ? undefined : f?.visit.runs[run]; return channelValue(p, f?.visit, set.channel, set.puck ?? r?.puck); }
   return set ? set.value : pin.value;
 }
-export const outputNow = (f: LiveFrame | null, run: number | undefined, node: Id, pin: string): Value | undefined => (run === undefined ? undefined : own(own(f?.values, `${run}/${node}`), pin));
+export const outputNow = (f: LiveFrame | null, run: number | undefined, node: Id, pin: string): Value | undefined => (run === undefined ? undefined : own(at(f, `${run}/${node}`), pin));
 
 /** Seconds are easier than milliseconds, for a length of 10,000. */
 export interface Scale { by: number; unit: string; /** The least that one pixel under the hand gives: a hundredth of a millimetre is nothing. */ least?: number }

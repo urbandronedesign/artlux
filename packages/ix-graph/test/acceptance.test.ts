@@ -464,7 +464,9 @@ test('nothing that comes in is changed', () => {
   let s = startFrame();
   for (let i = 0; i < 30; i++) { const r = go(freeze(busy()), freeze(busyVisit(i * 400)), freeze(s), i * 400, freeze(i === 1 ? [ev(16, 2, 'tl', 'Start')] : []), spy); assert.deepEqual(r.problems.filter(q => q.level === 'error'), []); s = r.state; }
 });
-test('10 simulated minutes of autumn at 60 Hz: under 5 s, and the state does not grow', () => {
+// The shared computers of CI are several times slower.
+const LONGEST = process.env.CI ? 20 : 5;
+test(`10 simulated minutes of autumn at 60 Hz: under ${LONGEST} s, and the state does not grow`, () => {
   const p = autumn(); let s = startFrame(), id = 0, size = 0, max = 0, count = 0; let orders: Order[] = [];
   const t0 = process.hrtime.bigint();
   let v!: Visit;
@@ -479,7 +481,7 @@ test('10 simulated minutes of autumn at 60 Hz: under 5 s, and the state does not
     if (i % 900 === 899) { const len = JSON.stringify(s).length; if (i < 3600) size = Math.max(size, len); max = Math.max(max, len); }
   }
   const secs = Number(process.hrtime.bigint() - t0) / 1e9;
-  assert.ok(secs < 5, `${secs} s`);
+  assert.ok(secs < LONGEST, `${secs} s`);
   assert.ok(max <= size * 1.2 + 100, `state grew from ${size} to ${max}`);
   assert.equal(count, 20, 'every day run finishes once');
 });

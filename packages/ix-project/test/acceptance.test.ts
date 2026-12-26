@@ -207,6 +207,7 @@ const KINDS: Record<Edit['do'], { yes: Edit[]; no: Edit; after?: (q: Project) =>
   renamePart: { yes: [{ do: 'renamePart', as: 'block', id: 'water', name: 'W' }], no: { do: 'renamePart', as: 'block', id: 'ghost', name: 'W' } },
   setPins: { yes: [{ do: 'setPins', as: 'block', id: 'water', inputs: [{ name: 'Depth', kind: 'number' }, { name: 'Tint', kind: 'colour' }] }], no: { do: 'setPins', as: 'block', id: 'ghost', inputs: [] }, after: q => { assert.equal(q.blocks.water!.inputs.length, 2); assert.equal(q.blocks.water!.outputs.length, 2); } },
   setSheet: { yes: [{ do: 'setSheet', as: 'block', id: 'water', sheet: { about: 'Waves', shelf: 'Mood', needs: ['light'] } }], no: { do: 'setSheet', as: 'block', id: 'water', sheet: { needs: ['gold'] } as never }, after: q => assert.equal(q.blocks.water!.sheet?.about, 'Waves') },
+  setRegion: { yes: [{ do: 'addPart', as: 'block', part: { format: 2, id: 'many', name: 'ForEach', inputs: [], outputs: [], region: { kind: 'each', size: [200, 100] }, graph: { nodes: { in: node('in'), out: node('out') }, wires: [] } } }, { do: 'addNode', graph: 'root', id: 'many', node: node('block:many') }, { do: 'setRegion', id: 'many', change: { kind: 'repeat' } }], no: { do: 'setRegion', id: 'water', change: { kind: 'repeat' } }, after: q => assert.deepEqual(q.blocks.many!.region, { kind: 'repeat', size: [200, 100] }) },
   setOrigin: { yes: [{ do: 'setOrigin', as: 'block', id: 'water', from: { library: 'artlux', block: 'water', version: 1, print: 'abc' } }], no: { do: 'setOrigin', as: 'block', id: 'water', from: { library: 'C:/x', block: 'water', version: 1, print: 'abc' } }, after: q => assert.equal(q.blocks.water!.from?.version, 1) },
   renamePin: { yes: [{ do: 'renamePin', as: 'block', id: 'water', side: 'in', from: 'Depth', to: 'D' }], no: { do: 'renamePin', as: 'block', id: 'water', side: 'in', from: 'Ghost', to: 'D' } },
   renameWord: { yes: [{ do: 'renameWord', graph: 'root', node: 'logic', from: 'go', to: 'run' }], no: { do: 'renameWord', graph: 'root', node: 'logic', from: 'ghost', to: 'run' } },
@@ -443,7 +444,7 @@ const told = (files: Record<string, string>, why: string) => {
 test('a newer format is refused in every kind of file', () => {
   const files = saveProject(piece());
   for (const k of Object.keys(files)) {
-    const r = hostile({ ...files, [k]: JSON.stringify({ ...JSON.parse(files[k]!), format: 2 }) }, `newer ${k}`);
+    const r = hostile({ ...files, [k]: JSON.stringify({ ...JSON.parse(files[k]!), format: 3 }) }, `newer ${k}`);
     assert.equal(r.ok, false, `newer ${k} was opened`);
   }
 });

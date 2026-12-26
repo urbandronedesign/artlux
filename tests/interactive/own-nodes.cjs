@@ -2,7 +2,7 @@
 //   node tests/interactive/own-nodes.cjs [word in the title …] [--out=<folder for the pictures>] [--card]
 // By the processor, not the graphics card (`--card`: on the card, one test at a time). It fails on what the app would complain about, on a picture that stands still, and on a touch that nobody answers.
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const root = path.join(__dirname, '../..'), scene = path.join(root, 'packages/ix-scene'), { build, card, serve, chrome } = require(path.join(scene, 'test/browser.cjs'));
+const { open } = require('./own-page/open.cjs');
 const J = JSON.stringify, wait = ms => new Promise(q => setTimeout(q, ms)), THREE = 'artlux/three@1';
 const args = process.argv.slice(2), to = args.find(a => a.startsWith('--out='))?.slice(6), words = args.filter(a => !a.startsWith('--')).map(w => w.toLowerCase());
 
@@ -16,16 +16,7 @@ const args = process.argv.slice(2), to = args.find(a => a.startsWith('--out='))?
   assert.ok(all.length, 'no patch has these words'); if (to) fs.mkdirSync(to, { recursive: true });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-own-')), servers = []; let browser = null, bad = 0;
   try {
-    for (const [out, page, from] of [['app', 'index.html', path.join(__dirname, 'own-page')], ['studio', 'index.html', path.join(scene, 'src/studio-page')], ['table', 'index.html', path.join(scene, 'src/table-page')]]) await build(path.join(dir, out), page, from);
-    const { studioPolicy } = await import('../../packages/ix-scene/src/studio-page/link.ts'), { tablePolicy } = await import('../../packages/ix-scene/src/table-page/link.ts');
-    const app = await serve(path.join(dir, 'app'), { assets: path.join(root, 'packages/ix-help/assets') }); servers.push(app);
-    const closed = async (name, policy, at) => { let rules = ''; const s = await serve(path.join(dir, name), {}, (_, a) => { a.setHeader('content-security-policy', rules); return false; }, at); servers.push(s); rules = policy(s.url.slice(0, -1), app.url.slice(0, -1)); return `${s.url}index.html`; };
-    const studio = await closed('studio', studioPolicy, '127.0.0.2'), table = await closed('table', tablePolicy, '127.0.0.3');
-    browser = await require(require.resolve('puppeteer-core', { paths: [scene, root] })).launch({ executablePath: chrome(), headless: true, userDataDir: path.join(dir, 'profile'), protocolTimeout: 120000, defaultViewport: { width: 1280, height: 720 }, args: ['--no-first-run', ...card(), '--site-per-process', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
-    const p = await browser.newPage(), errors = [];
-    p.on('console', m => { if (['error', 'warn'].includes(m.type()) && !/Program Info Log[^]*warning X|GPU stall/.test(m.text())) errors.push(`${m.type()}: ${m.text()}`); }); p.on('pageerror', e => errors.push(`thrown: ${e.message}`));
-    await p.setRequestInterception(true); p.on('request', r => { if (/^(blob|data):/.test(r.url()) || servers.some(s => r.url().startsWith(s.url))) void r.continue(); else { errors.push(`it asks the network for ${r.url()}`); void r.abort(); } });
-    await p.goto(`${app.url}index.html?studio=${encodeURIComponent(studio)}&table=${encodeURIComponent(table)}`); await p.waitForFunction("window.ready === true").catch(e => { throw new Error([e.message, ...errors].join("\n")); });
+    const own = await open(dir, servers), { p, errors } = own; browser = own.browser;
     const run = (f, ...a) => p.evaluate(`(${f})(window.app, ...${J(a)})`);
     const until = async (what, f, ms = 25000) => { const t = Date.now(); for (;;) { if (await run(f)) return; if (Date.now() - t > ms) throw new Error(`${what}: not after ${ms / 1000} s. ${J(await run(a => ({ problems: a.problems, waiting: a.waiting, faults: a.faults.slice(0, 3), dead: a.dead })))}`); await wait(50); } };
     for (const h of all) {

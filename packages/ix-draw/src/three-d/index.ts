@@ -12,17 +12,17 @@ import { finger3, type Held } from './fingers.ts';
 import { movePoints } from './moves.ts';
 import { modelParts } from './parts.ts';
 import { touchPlaces, type Cast, type Ground } from './places.ts';
-import { Finish } from './finish.ts';
+import { Finish, type Edges } from './finish.ts';
 import { copyToPoints, pins, scatter, withPoints, type Points } from './points.ts';
 import { gridParts, gridSurfaces, Things } from './shapes.ts';
-import { inPicture, Stage } from './stage.ts';
+import { inPicture, middleOf, offAxis, point, sides, Stage } from './stage.ts';
 import { colourMaterial, EMPTY, glassMaterial, pbrMaterial, ready, tones } from './surface.ts';
 
 type Camera = THREE.PerspectiveCamera | THREE.OrthographicCamera;
 /** What the renderer shows when it is asked: its scene, its cameras, what it was told. */
-interface Scene3 { stage: Stage; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; signs: string; helpers: Helpers | null; fingers: Map<number, Held>; /** Every *TouchPlaces* that heard of a finger here: it hears of its end too, wherever it stands then. */ grounds: Set<Ground>; key: Key; size: { width: number; height: number };
+interface Scene3 { stage: Stage; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; edges: Edges; signs: string; helpers: Helpers | null; fingers: Map<number, Held>; /** Every *TouchPlaces* that heard of a finger here: it hears of its end too, wherever it stands then. */ grounds: Set<Ground>; key: Key; size: { width: number; height: number }; /** What a look from a side was made to hold. */ framed?: THREE.Box3;
   /** What three.js draws behind glass into: one for each scene, and it never frees them. */ behind: Set<THREE.WebGLRenderTarget> }
-interface Shot { eye: Eye; look: Look; colour: THREE.Color; opacity: number; view: View | null; still: boolean }
+interface Shot { eye: Eye; look: Look; colour: THREE.Color; opacity: number; edges?: Edges; view: View | null; still: boolean }
 
 let toned = false;
 export function threeD(): Part {
@@ -32,7 +32,7 @@ export function threeD(): Part {
   const start = (): Scene3 => {
     const sun = new THREE.DirectionalLight(0xffffff, 2.4), stage = new Stage(false, card);
     sun.castShadow = true; stage.scene.add(sun, sun.target);
-    return { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, signs: '', helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set() };
+    return { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, edges: 'Automatic', signs: '', helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set() };
   };
   const end = (s: Scene3): void => { for (const g of s.grounds) { g.leave(s.key); g.leave(`${s.key}#view`); } for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.stage.dispose(); for (const t of s.behind) t.dispose(); };
 
@@ -40,16 +40,18 @@ export function threeD(): Part {
   function aim(s: Scene3, eye: Eye, view: View | null, w: number, h: number): Camera {
     const own = view?.camera, angle = own ? view.angle ?? 45 : eye.angle, c: Camera = eye.flat && !own ? s.ortho : s.persp;
     if (own) { new THREE.Matrix4().fromArray(own.m).decompose(c.position, c.quaternion, c.scale); c.scale.setScalar(1); }
-    else { c.position.copy(eye.at); c.up.set(0, 1, 0); if (Math.abs(eye.at.x - eye.to.x) + Math.abs(eye.at.z - eye.to.z) < 1e-6) c.up.set(0, 0, eye.at.y > eye.to.y ? -1 : 1); c.lookAt(eye.to); if (eye.roll) c.rotateZ(THREE.MathUtils.degToRad(eye.roll)); }
+    else point(c, eye);
     c.updateMatrixWorld();
     const b = s.stage.bounds, ahead = -b.center.clone().applyMatrix4(c.matrixWorldInverse).z, far = Math.max(10, ahead + b.radius) * 1.02 + 10, most = view?.helpers ? Math.max(far, 20_000) : far;
     if (c === s.ortho) { const half = eye.at.distanceTo(eye.to) * Math.tan(THREE.MathUtils.degToRad(angle / 2)); Object.assign(c, { left: -half * w / h, right: half * w / h, top: half, bottom: -half, near: Math.min(0, ahead - b.radius) - 10, far: most }); }
     else Object.assign(c, { fov: angle, aspect: w / h, near: Math.max(most / 20_000, Math.min(most * 0.5, (ahead - b.radius) * 0.9)), far: most });
+    // A place of one's own has a lens of its own.
+    offAxis(c, w, h, own ? null : eye.shift, view?.part);
     c.updateProjectionMatrix();
     return c;
   }
   /** Light, when the patch has none: a studio, and a sun with a shadow. */
-  function enlighten(ctx: Ctx, s: Scene3, eye: Eye): void {
+  function enlighten(ctx: Ctx, s: Scene3, looks: Eye, aspect: number): void {
     const { stage } = s, { scene, sky } = stage, r = ctx.renderer;
     s.sun.visible = s.sun.castShadow = !stage.lit;
     if (!stage.lit) { s.sun.position.set(-600, 900, 420); s.sun.target.position.set(0, 0, 0); }
@@ -66,7 +68,7 @@ export function threeD(): Part {
     }
     const turn = -THREE.MathUtils.degToRad(sky?.turn ?? 0); scene.environmentRotation.set(0, turn, 0); scene.backgroundRotation.set(0, turn, 0);
     for (const l of stage.lamps) if (l.lamp.kind === 'spot') { const t = l.light as THREE.SpotLight, p = l.of.picture; t.map = p ? air.take(r, p, false).light.texture : null; }
-    stage.shadows(eye);
+    const eye = middleOf(looks, aspect); stage.shadows(eye);
     if (!stage.lit) stage.fitted(s.sun, eye);
   }
   /** True: every shader is there. The driver makes them beside us, and the old picture stays meanwhile. */
@@ -88,18 +90,29 @@ export function threeD(): Part {
   }
   /** From a place of the picture through its camera, to the thing of a TouchPlaces. */
   const through = (s: Scene3, c: Camera, g: Ground, w: number, h: number): Cast => at => { const ray = new THREE.Raycaster(); ray.setFromCamera(inPicture(at, w, h), c); return s.stage.meet(g, ray); };
+  /** An eye that is not the one of the piece. Out of focus or in the fog would tell nothing, but that is the look of the piece: it stays. */
+  function elsewhere(s: Scene3, from: NonNullable<View['from']>, held: boolean, shape: number): Eye {
+    const eye: Eye = { ...usualEye(), angle: 45 };
+    if (typeof from === 'object') { eye.at.fromArray(from.at); eye.to.fromArray(from.to); if (eye.at.distanceToSquared(eye.to) < 1e-6) eye.at.z += 1; return eye; }
+    const box = held && s.framed ? s.framed : s.framed = s.stage.tight(), size = box.getSize(new THREE.Vector3()), way = { front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0], corner: [0.6, 0.55, 1] }[from] as [number, number, number], round = Math.max(1, size.length() / 2), across = from === 'left' || from === 'right' ? size.z : size.x, up = from === 'top' ? size.z : size.y, half = Math.tan(17 * Math.PI / 180);
+    eye.angle = 34; eye.flat = from !== 'corner'; box.getCenter(eye.to);
+    // Flat, the way there changes nothing but the size: half the height of the picture is its length times `half`.
+    eye.at.fromArray(way).normalize().multiplyScalar(eye.flat ? Math.max(1, up / 2, across / 2 / shape) * 1.08 / half : round * 1.02 / Math.min(1, shape) / Math.sin(17 * Math.PI / 180)).add(eye.to);
+    return eye;
+  }
   function shoot(ctx: Ctx, s: Scene3, o: Shot, into: THREE.WebGLRenderTarget): void {
     const r = ctx.renderer, w = into.width, h = into.height, { scene } = s.stage;
     s.size = { width: w, height: h };
     s.stage.hints = !!o.view || o.still;
     s.stage.hang(s.all);
-    for (const { text } of s.stage.said) ctx.problem(text);
-    const room = finish.room(w, h, o.look.blur > 0);
-    enlighten(ctx, s, o.eye);
+    if (o.view?.from) o = { ...o, eye: elsewhere(s, o.view.from, !!o.view.held, w / h) };
+    for (const { text, of } of s.stage.said) ctx.problem(text, undefined, of);
+    const room = finish.room(w, h, o.look.blur > 0, o.edges);
+    enlighten(ctx, s, o.eye, w / h);
     if (o.view?.helpers) (s.helpers ??= new Helpers(things)).show(s.stage, o.view.camera ? o.eye : null, w / h); else if (s.helpers) s.helpers.root.visible = false;
     const camera = aim(s, o.eye, o.view, w, h);
     s.stage.arrange(camera);
-    if (!o.still && s.stage.grounds.size) { const sign = `${w / h} ${camera.matrixWorld.elements.join()} ${camera.projectionMatrix.elements[5]}`; s.key = ctx.key; for (const g of s.stage.grounds.keys()) { s.grounds.add(g); g.look(o.view ? `${ctx.key}#view` : ctx.key, sign, !!o.view, through(s, camera, g, w, h), false); } }
+    if (!o.still && s.stage.grounds.size) { const sign = `${w / h} ${camera.matrixWorld.elements.join()} ${[5, 8, 9, 12, 13].map(k => camera.projectionMatrix.elements[k]).join()}`; s.key = ctx.key; for (const g of s.stage.grounds.keys()) { s.grounds.add(g); g.look(o.view ? `${ctx.key}#view` : ctx.key, sign, !!o.view, through(s, camera, g, w, h), false); } }
     const was = { target: r.getRenderTarget(), tone: r.toneMapping, exposure: r.toneMappingExposure, colour: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha() };
     r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = o.look.exposure;
     try {
@@ -112,11 +125,14 @@ export function threeD(): Part {
   const renderer: Maker<Scene3> = {
     use: 'artlux/renderer-3d@1', make: start, gives: () => null, free: end,
     update(ctx, s, i: Record<string, Value>) {
+      s.edges = i.Edges === 'Best' || i.Edges === 'Fast' ? i.Edges : 'Automatic';
       s.all = ctx.all<Entity>(i.Scene); s.eye = ctx.get<Eye>(i.Camera); s.look = ctx.get<Look>(i.Effects) ?? PLAIN;
       light(tint(i.Background, 0, { r: 0, g: 0, b: 0 }), s.colour); s.opacity = Math.min(1, Math.max(0, num(i.Opacity, 0, 1)));
     },
-    draw(ctx, s, _, into) { shoot(ctx, s, { eye: s.eye ?? usualEye(), look: s.look, colour: s.colour, opacity: s.opacity, view: ctx.view, still: false }, into); },
+    draw(ctx, s, _, into) { shoot(ctx, s, { eye: s.eye ?? usualEye(), look: s.look, colour: s.colour, opacity: s.opacity, edges: s.edges, view: ctx.view, still: false }, into); },
     tap(ctx, s, _, at, kind, finger) {
+      // A picture on a Quad comes first: what it does not want goes on as if it were a plain card.
+      { const { width: w, height: h } = s.size; if (s.stage.onQuad(finger, kind, inPicture(at, w, h), aim(s, s.eye ?? usualEye(), ctx.view, w, h))) return true; }
       const { width, height } = s.size, grounds = kind === 'down' || kind === 'move' ? s.stage.grounds.keys() : s.grounds; let on = false;
       if (s.stage.grounds.size || s.grounds.size) { const c = aim(s, s.eye ?? usualEye(), ctx.view, width, height); for (const g of grounds) { s.grounds.add(g); if (g.finger(ctx.view ? `${ctx.key}#view` : ctx.key, kind, finger, at, through(s, c, g, width, height))) on = true; } }
       // On an output it may slide onto the thing later; in the view of the author a pull beside it turns the view.
@@ -209,7 +225,7 @@ class Helpers {
     }
     if (eye) {
       const k = new THREE.Color(0.45, 0.65, 1), way = eye.to.clone().sub(eye.at), far = Math.min(way.length(), 300); way.normalize();
-      const a = new THREE.Vector3().crossVectors(way, Math.abs(way.y) > 0.999 ? Z : Y).normalize(), b = new THREE.Vector3().crossVectors(a, way), up = Math.tan(THREE.MathUtils.degToRad(eye.angle / 2)) * far, at = eye.at.clone().addScaledVector(way, far), q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => at.clone().addScaledVector(a, x! * up * aspect).addScaledVector(b, y! * up));
+      const { right: a, up: b } = sides(eye), up = Math.tan(THREE.MathUtils.degToRad(eye.angle / 2)) * far, at = eye.at.clone().addScaledVector(way, far).addScaledVector(a, eye.shift.x * 2 * up * aspect).addScaledVector(b, eye.shift.y * 2 * up), q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => at.clone().addScaledVector(a, x! * up * aspect).addScaledVector(b, y! * up));
       q.forEach((v, i) => { put(eye.at, v, k); put(v, q[(i + 1) % 4]!, k); }); put(q[2]!, at.clone().addScaledVector(b, up * 1.4), k); put(q[3]!, at.clone().addScaledVector(b, up * 1.4), k);
     }
     this.lines.geometry.dispose(); this.lines.geometry = new THREE.BufferGeometry(); this.lines.visible = p.length > 0;

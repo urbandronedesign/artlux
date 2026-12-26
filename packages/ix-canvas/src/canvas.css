@@ -1,6 +1,7 @@
 @import '@artlux/ix-puck/puck.css';
 @import './library.css';
 @import './show.css';
+@import './region.css';
 /* The canvas. Colours and sizes are the tokens of the app (tokens.css), given by the host. Colour says selection (accent) or status (amber, danger, warn), nothing else. */
 /* What ix-puck draws has its own looks, with some of the same names: nothing from here reaches it. */
 @scope (.ixc) to (.ixp, .ixp-slot, .ixk) { :scope {

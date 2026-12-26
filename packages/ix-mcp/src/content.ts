@@ -36,7 +36,7 @@ export function contentLines(p: Project, c: Content | null): string[] {
 export function fileLines(p: Project, file: string, c: Content | null): string[] {
   const uses = usesOf(p), item = c?.items.find(i => sameFile(i.file) === sameFile(file)), l = usesByFile(uses).get(sameFile(file)) ?? [], folder = !item && !!c && withFolders(c).some(i => sameFile(i.file) === sameFile(file));
   const there = item ? facts(item) || 'there' : folder ? 'a folder that is there' : !c ? 'not known here if it is there' : c.more ? 'not in the list, which is cut: check says if it is missing' : 'NOT THERE';
-  const all = [`## file ${quote(item?.file ?? file, 200)}: ${there}`, ...(item?.wrong ? [`WRONG: ${quote(item.wrong, 300)}`] : []), ...(item?.parts?.length ? [`its parts, for Select and Words of a ModelParts: ${some(item.parts.map(n => quote(n, 200)), 60)}`] : []), usedBy(l, 40)];
+  const all = [`## file ${quote(item?.file ?? file, 200)}: ${there}`, ...(item?.wrong ? [`WRONG: ${quote(item.wrong, 300)}`] : []), ...(item?.parts?.length ? [`its parts, for ${item.kind === 'drawing' ? 'Part Name of an SVGFile' : 'Select and Words of a ModelParts'}: ${some(item.parts.map(n => quote(n, 200)), 60)}`] : []), usedBy(l, 40)];
   if (item?.kind) all.push(`to use it: ${json({ do: 'addNode', graph: 'root', id: 'choose an id', node: nodeFor({ file: item.file, kind: item.kind }) })}`);
   // Only another name in the document. What the wires bring stays.
   if (l.length) { const edits = useInstead(p, l[0]!.file, 'assets/THE OTHER ONE'); all.push('to show another file in all these places, put its name for "assets/THE OTHER ONE":', ...edits.slice(0, 40).map(e => `  ${json(e)}`), ...(edits.length > 40 ? [`  … ${edits.length - 40} more: do these first, then look again`] : [])); }

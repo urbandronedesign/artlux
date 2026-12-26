@@ -28,6 +28,9 @@ main + renderer + IPC in one place.
 ## Layout
 
 ```
+packages/tracking/       @artlux/tracking — pure tracking code (OSC reading, blobs, people, smoothing, takes), shared
+                         with ArtLux Interactive. State is handed in; Show's lives in plugins/lidar-tracking.
+                         `npm run test:tracking`: every number as before the move
 packages/sdk/            @artlux/sdk — the (unstable) SDK: shared types + contribution contracts
   src/index.ts           platform-neutral types (OscMessage, PluginManifest, …)
   src/main.ts            @artlux/sdk/main — main-process contracts (MainPluginContext.ipc, MainPlugin)

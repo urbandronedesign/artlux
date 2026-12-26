@@ -1,9 +1,10 @@
 // Files of the project, read once and shared by all nodes: models, texts, and the letters of our own font.
 /// <reference path="../env.d.ts" />
 import * as THREE from 'three';
+import { readSvg, svgText } from '@artlux/ix-contracts/svg';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 
-export type As = 'gltf' | 'text' | 'bytes' | 'font' | 'letters';
+export type As = 'gltf' | 'svg' | 'text' | 'bytes' | 'font' | 'letters';
 interface Held { value: unknown; wrong: string | null; coming: boolean; free?: () => void }
 const short = (p: string) => p.slice(p.lastIndexOf('/') + 1), words = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -31,6 +32,7 @@ export class Files {
     if (!this.read) throw new Error('No files can be read here.');
     const bytes = await this.read(path), whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     if (as === 'bytes') return bytes;
+    if (as === 'svg') return readSvg(svgText(bytes));
     if (as === 'text') return new TextDecoder().decode(bytes);
     if (as === 'letters') return font([whole]);
     if (as === 'font') {
@@ -90,6 +92,8 @@ const ourFont = () => ours ??= (async () => {
   const both = await Promise.all([import('@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff?inline'), import('@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff?inline')]);
   return font(both.map(m => plain(m.default)));
 })();
+/** The letters for 3D text: of these files, or our own. */
+export const letters = (file?: ArrayBuffer): Promise<Font> => (file ? font([file]) : ourFont());
 async function font(files: ArrayBuffer[]): Promise<Font> {
   const [{ TTFLoader }, { Font }] = await Promise.all([import('three/addons/loaders/TTFLoader.js'), import('three/addons/loaders/FontLoader.js')]), loader = new TTFLoader();
   const all = files.map(f => loader.parse(f) as unknown as { glyphs: Record<string, unknown> });

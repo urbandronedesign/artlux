@@ -56,7 +56,7 @@ function Stage({ v: kept, project, set: keep, onRatio, onSize, numbers }: { v: V
     if (now.current.orbit) return now.current.orbit;
     const g = graphAt(api.project, v.path), w = g?.wires.find(w => w.to[0] === v.node && w.to[1] === 'Camera'), c = w && own(g!.nodes, w.from[0]);
     if (!w || !c || (c.use !== ORBIT && c.use !== CAMERA)) return START_VIEW;
-    return orbitFrom(c.use, Object.fromEntries((api.pins(c.use, c.set ?? {})?.in ?? []).map(p => [p.name, inputNow(api.project, api.painter.now, v.path, run(), w.from[0], p)])));
+    return orbitFrom(c.use, Object.fromEntries((api.pins(c.use, c.set ?? {})?.in ?? []).map(p => [p.name, inputNow(api.project, api.painter.now, v.path, run(), w.from[0], p)])), ratio);
   };
   const flat = () => now.current.flat ?? { x: 0, y: 0, z: 1 };
   const high = () => root.current!.querySelector('canvas')!.offsetHeight || 1;

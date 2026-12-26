@@ -72,6 +72,7 @@ const ITEMS = `${TINT}
     Size: How wide the ring is. 0 is the usual width.
     > Chosen: The item that stands in the channel.`;
 const SHOWS = `${TINT}
+    Text: The words on it. Empty: the name of the node.
     Look: Ring stands around the puck. Round has a Place of its own.
     Size: How wide the ring is, or how large the round one is. 0 is the usual size.`;
 const SRT = `
@@ -275,7 +276,7 @@ const SAYS: Record<string, string> = {
   puck: `
     Which: This one is the puck of the puck UI it stands in; anywhere else it is puck 1.
     > Here: On while the puck is on the table.
-    > At: Its middle, from the top left corner of the table. It stays when the puck is gone.
+    > At: Its middle, as Units says. It stays when the puck is gone.
     > Angle: How it is turned, clockwise. 0 points to the top of the table.
     > Turns: How far it was turned since it was put down. 0.5 is half a turn, below 0 is to the left.
     > Placed: Fires when the puck is put down.
@@ -319,19 +320,23 @@ const SAYS: Record<string, string> = {
   carousel: `${ITEMS}
     > Between: How far the puck is turned to the next card: 0 is on a card, 1 and -1 are the next ones.`,
   'arc-slider': `${TINT}${LIMITS}
+    Text: The words on it. Empty: the name of the node.
     Size: How wide the ring is. 0 is the usual width.
     Middle: Where its middle stands: 0 is away from the reader, 90 is to the right.
     Span: How long it is, as a part of the circle. 360 would be all of it.
     > Value: The value in the channel.`,
   'step-ring': `${TINT}${LIMITS}
+    Text: The words on it. Empty: the name of the node.
     Size: How wide the ring is. 0 is the usual width.
     Steps: How many notches it has.
     > Value: The value in the channel.
     > Between: How far the puck is turned to the next notch: 0 is on a notch, 1 and -1 are the next ones.`,
   toggle: `${TINT}
+    Text: The words on it. Empty: the name of the node.
     Size: How high it is.
     > On: On while the channel is on.`,
   'xy-pad': `${TINT}
+    Text: The words on it. Empty: the name of the node.
     Channel: The channel that it writes: a point, X and Y together.
     Size: How wide and how high it is.
     > X: From 0 at the left to 1 at the right.
@@ -344,11 +349,13 @@ const SAYS: Record<string, string> = {
     Done: 0 is a full ring, 1 is an empty one. Wire the Value of an Animator here.
     Seconds: The whole time, for the number in it. 0 shows no number.`,
   badges: `${TINT}
+    Text: The words on it. Empty: the name of the node.
     Done: How many are done.
     Of: How many there are.
     Size: How large each one is.`,
   card: `${TINT}
-    Text: What one reads below the title. The title is the name of the node.
+    Title: The words at the top. Empty: the name of the node.
+    Text: What one reads below the title.
     File: An image at the left. Nothing: only the text.
     Size: How wide the text is.
     Align: Where each line begins.`,
@@ -433,7 +440,8 @@ const SAYS: Record<string, string> = {
     Camera: From where one looks. Nothing wired: the mouse moves the view on the node.
     Effects: What is done to the finished picture, from the node Effects.
     Background: The colour behind everything.
-    Opacity: How solid the background is. At 0 one sees through it.`,
+    Opacity: How solid the background is. At 0 one sees through it.
+    Edges: How smooth the edges are. Best costs a lot in 4K. Fast is for a small computer. Automatic: best in Full HD, fast in 4K.`,
   box: `
     Size X: How wide it is.
     Size Y: How high it is.
@@ -466,6 +474,10 @@ const SAYS: Record<string, string> = {
     Size: How high a capital letter is.
     Depth: How thick the letters are. 0 is flat.
     Align: Which side of the words stands at its place.`,
+  'path-3d': `
+    SVG Path: The letters and numbers of a path, as a drawing program writes them. A list gives a path for each copy.
+    Size: How long its longest side is, around its middle. 0 leaves it as it was drawn, where it was drawn.
+    Depth: How thick it is. 0 is flat.`,
   'curve-3d': `
     X: A list: the places from left to right.
     Y: A list: the heights.
@@ -608,7 +620,9 @@ const SAYS: Record<string, string> = {
     Z: Where the camera is from back to front.
     Angle: How wide it sees. Small is like a telescope.
     Flat: On: far things are as large as near ones.
-    Roll: Leans the camera to its side.`,
+    Roll: Leans the camera to its side.
+    Shift X: Shows what is farther right, without turning the camera. 0.5 is half the width of the picture.
+    Shift Y: Shows what is higher, without turning the camera. 0.5 is half the height. Upright lines stay upright.`,
   'orbit-camera': `
     Yaw: Goes around the target. 1 is once round. Wire the Phase of an LFO here.
     Pitch: Goes up or down: 0.25 looks from above, -0.25 from below.
@@ -656,6 +670,15 @@ const SAYS: Record<string, string> = {
     Points: Where the dots are, a list of points.
     Size: How large a dot is. A list gives each dot its own size.
     Shape: Round dots or square ones.`,
+  'svg-file': `
+    Part Name: Only this part of the drawing, at its place, by its name in the drawing program. Empty: all of it.
+    Size: How high the whole drawing is; its width follows. 0 leaves it as it was made.
+    Part: How much of all its lines is drawn, one after the other. 1 is all of it.
+    Colour: One colour for everything in it. Nothing set: its own colours. A list gives each copy its own.
+    > Names: The names of its parts, a list.
+    > Width: How wide the whole drawing is, before Transform.
+    > Height: How high the whole drawing is, before Transform.
+    File: The drawing, an SVG file. It must be in the project.`,
   path: `
     SVG Path: The shape, in the letters and numbers of an SVG path.
     Part: How much of its line is drawn, from its start. 1 is all of it.`,

@@ -281,7 +281,8 @@ The hands-on setup (PC fixed IP, one board, several boards, a layer-by-layer che
   `plugins/lidar-tracking/src/plugin.renderer.ts`).
 - **Tracking store** `plugins/lidar-tracking/src/trackingStore.ts` — render-free pub/sub (like
   `dmxSignal`): accumulates per-surface specs + blob slots, coalesces notifications to one per
-  animation frame, exposes active blobs + a `snapshot`/`applySnapshot` for bridging.
+  animation frame, exposes active blobs + a `snapshot`/`applySnapshot` for bridging. The reading of the
+  packets and addresses is pure code in `packages/tracking` (`osc.ts`, `blobs.ts`), shared with ArtLux Interactive.
 - **3D viz** `plugins/lidar-tracking/src/TrackingViz.tsx` — reconstructs the SOL/MUR zones
   and renders instanced, self-lit blob markers; updates matrices in `useFrame` (no React
   re-renders).
@@ -294,8 +295,8 @@ The hands-on setup (PC fixed IP, one board, several boards, a layer-by-layer che
 
 ### Projection (TRACKING surface content)
 - **`SourceType.TRACKING`** content (`trackingSource`, `blobSize`, `showIds`, `flipH/flipV`,
-  `rotate`, `calibration`, `bgLayerId`). Smoothing (`plugins/lidar-tracking/src/blobMotion.ts` —
-  One-Euro + bounded prediction) and the blob-instance + overlay compute live in
+  `rotate`, `calibration`, `bgLayerId`). Smoothing (`packages/tracking/src/motion.ts`,
+  its state in `plugins/lidar-tracking/src/blobMotion.ts` — One-Euro + bounded prediction) and the blob-instance + overlay compute live in
   **`plugins/lidar-tracking/src/trackingRenderer.ts`**.
 - **GPU compositor** — blobs are drawn on the GPU (no CPU radial-gradient rasterization):
   **`plugins/lidar-tracking/src/blobPass.ts`** (WebGL2: radial-falloff blob discs + textured quads,

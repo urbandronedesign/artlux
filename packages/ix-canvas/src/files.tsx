@@ -6,7 +6,7 @@ import { useApi } from './api.ts';
 import { Look, Txt } from './fields.tsx';
 import { ContentContext, hasContent, received, showContent } from './library-page.tsx';
 
-export type FileKind = 'film' | 'image' | 'model' | 'scene' | 'font' | 'sound';
+export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound';
 export interface FilesSide {
   /** The files of the open project that fit, by the name that is written in the pin: `assets/x.mp4`. Rejects with an Error in words. */
   list(kind: FileKind): Promise<{ file: string; size?: number }[]>;
@@ -33,11 +33,11 @@ export interface FeedsSide {
 }
 export const FeedsContext = createContext<FeedsSide | undefined>(undefined);
 export const FilesContext = createContext<FilesSide | undefined>(undefined);
-export const KINDS: FileKind[] = ['film', 'image', 'model', 'scene'];
-const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound' };
+export const KINDS: FileKind[] = ['film', 'image', 'drawing', 'model', 'scene'];
+const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', drawing: 'drawing (SVG)', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound' };
 export const plainName = (file: string) => file.split(/[\\/]/).pop() || file;
 /** What a pin plays. An input of a block may be anything, but no model: that never travels as a file, only *Model* reads it. */
-export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
+export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/svg-file@/.test(use) ? ['drawing'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
 /** Everything there is. */
 export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const, 'sound' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
 
@@ -57,9 +57,9 @@ export const mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))
 
 /** What one sees in a list of files. Of a film: its beginning. */
 export function Small({ file, kind }: { file: string; kind: FileKind }) {
-  const side = useContext(FilesContext), content = useContext(ContentContext), [url, setUrl] = useState<string | null>(null), pic = useRef<HTMLCanvasElement>(null), flat = kind === 'film' || kind === 'image' || kind === 'font', drawn = flat && kind !== 'font' && !content && !!side?.thumb;
+  const side = useContext(FilesContext), content = useContext(ContentContext), [url, setUrl] = useState<string | null>(null), pic = useRef<HTMLCanvasElement>(null), flat = kind === 'film' || kind === 'image' || kind === 'drawing' || kind === 'font', drawn = flat && kind !== 'font' && !content && !!side?.thumb;
   useEffect(() => {
-    const c = new AbortController(); setUrl(kind === 'image' ? side?.url?.(file) ?? null : null);
+    const c = new AbortController(); setUrl(kind === 'image' || kind === 'drawing' ? side?.url?.(file) ?? null : null);
     if (content && flat) void content.picture(file).then(u => { if (u && !c.signal.aborted) setUrl(u); }, () => {});
     else if (drawn) void side!.thumb!(file, 0, c.signal).then(m => { const e = pic.current; if (m && e && !c.signal.aborted) { e.width = Math.round((m.width / m.height) * 48); e.height = 48; e.getContext('2d')?.drawImage(m, 0, 0, e.width, 48); } }, () => {});
     return () => c.abort();

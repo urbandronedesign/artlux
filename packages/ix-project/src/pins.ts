@@ -1,7 +1,7 @@
 // What pins a node has, wherever they come from: the library, a part, the edge of a part, or the arrows of an Automata.
 // One function, so the canvas, the edits and the check can never disagree.
 import type { Graph, GraphNode, Pins, PinsOf, PinSpec, Project } from '@artlux/ix-contracts';
-import { CHANNEL_NODE, channelPins, partPins, SCREEN, screenPins } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, channelPins, partPins, regionPins, SCREEN, screenPins } from '@artlux/ix-contracts';
 import { allStates, get, graphAt, playedBlockPart, splitUse, words } from './core.ts';
 
 const event = (name: string): PinSpec => ({ name, kind: 'event' });
@@ -30,12 +30,14 @@ export function pinsOfNode(project: Project, graphPath: string, id: string, pins
     const [owner, ownerId] = splitUse(graphPath);
     const part = owner === 'block' ? get(project.blocks, ownerId) : owner === 'puck' ? get(project.pucks, ownerId) : undefined;
     if (!part) return null;
+    if (part.region) { const own = regionPins(part as typeof part & { region: object }, 'inside', node.use); return node.use === 'in' ? { in: [], out: own } : { in: own, out: [] }; }
     return node.use === 'in' ? { in: [], out: [...partPins(graphPath, 'in', part.inputs), event('start')] } : { in: partPins(graphPath, 'out', part.outputs), out: [] };
   }
   const [kind, partId] = splitUse(node.use);
   if (kind === 'block' || kind === 'puck') {
     const part = get(kind === 'block' ? project.blocks : project.pucks, partId);
     if (!part) return null;
+    if (kind === 'block' && part.region) return { in: regionPins(part as typeof part & { region: object }, 'outside', 'in'), out: regionPins(part as typeof part & { region: object }, 'outside', 'out') };
     const out = partPins(node.use, 'out', part.outputs);
     // A puck UI of every puck gives one item for each puck here (build.md §5).
     return { in: partPins(node.use, 'in', part.inputs), out: kind === 'puck' && node.puck === undefined ? out.map(p => (p.kind === 'event' ? p : { name: p.name, kind: 'list' })) : out };

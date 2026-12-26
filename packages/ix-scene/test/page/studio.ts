@@ -1,7 +1,7 @@
 // A small app for studio.cjs: it plays the root of a project with the real graph, and holds the page that draws in a frame from another address.
 import { STARTERS } from '@artlux/ix-contracts';
 import type { GraphNode, Order, PlayOut, Project, Space, TableEvent, Value } from '@artlux/ix-contracts';
-import { evaluateFrame, registry, startFrame } from '@artlux/ix-graph';
+import { evaluateFrame, isLane, registry, startFrame } from '@artlux/ix-graph';
 import { createStudioLink, HELLO, PORT } from '../../src/studio-page/link.ts';
 import type { FromStudio, Look, SceneProblem } from '../../src/studio-page/link.ts';
 import { createTableLink, HELLO as TABLE_HELLO, PORT as TABLE_PORT } from '../../src/table-page/link.ts';
@@ -28,11 +28,13 @@ const app = {
 };
 (window as unknown as { app: typeof app }).app = app;
 let state = startFrame(), lastDrawn = 0, late = 0;
+/** A press in a run of a ForEach goes there by itself, as in ix-play. */
+const pressed: NonNullable<Parameters<typeof evaluateFrame>[4]['pressed']> = [], put = (x: Order) => { if (x.kind === 'event' && isLane(x.run)) pressed.push({ run: x.run, node: x.node, pin: x.pin, t: x.t }); else orders.push(x); };
 const orders: Order[] = [], feed = new OffscreenCanvas(160, 90), pen = feed.getContext('2d')!;
 app.link = createStudioLink({
   files: { list: async folder => { const at = folder.split('/').slice(1).map(x => `${x}/`).join(''); return (await (await fetch('/files/assets/')).json() as string[]).filter(n => n.startsWith(at)).map(n => n.slice(at.length)); },
     read: async file => { const r = await fetch(`/files/${file}`); if (!r.ok) throw new Error(`"${file}" is not there.`); return new Uint8Array(await r.arrayBuffer()); } },
-  hands: h => { app.hands.push(...h); for (const x of h) orders.push(x.kind === 'press' ? { t: app.t, kind: 'event', run: x.run, node: x.node, pin: x.pin } : { ...x, t: app.t } as Order); },
+  hands: h => { app.hands.push(...h); for (const x of h) put(x.kind === 'press' ? { t: app.t, kind: 'event', run: x.run, node: x.node, pin: x.pin } : { ...x, t: app.t } as Order); },
   problems: p => { app.problems = p; }, table: () => app.table,
   live: (_, source) => { pen.fillStyle = source; pen.fillRect(0, 0, 160, 90); return { image: feed, why: null, n: app.live }; },
   drawn: d => { const t = performance.now(); if (lastDrawn) app.gaps.push(t - lastDrawn); lastDrawn = t; app.images++; app.drawn = d; if (d.measure) app.measure = d.measure; },
@@ -40,7 +42,7 @@ app.link = createStudioLink({
 });
 // The page of the table, beside it, with the same graph.
 const files = { list: async () => (await (await fetch('/files/assets/')).json()) as string[], read: async (file: string) => new Uint8Array(await (await fetch(`/files/${file}`)).arrayBuffer()) };
-const table = createTableLink({ files, hands: h => { app.hands.push(...h); for (const x of h) if (x.kind === 'press' || x.kind === 'gave') orders.push(x.kind === 'press' ? { t: app.t, kind: 'event', run: x.run, node: x.node, pin: x.pin } : { ...x, t: app.t } as Order); },
+const table = createTableLink({ files, hands: h => { app.hands.push(...h); for (const x of h) if (x.kind === 'press' || x.kind === 'gave') put(x.kind === 'press' ? { t: app.t, kind: 'event', run: x.run, node: x.node, pin: x.pin } : { ...x, t: app.t } as Order); },
   problems: p => { app.tableSays = p; }, drawn: d => { app.onTable = d; }, finger: f => app.taken.push(f.to) });
 const tableFrame = document.createElement('iframe');
 Object.assign(app, { tableOn() { app.table = true; table.start({ points: 'app', strict: true }); tableFrame.src = q.get('table')!; tableFrame.style.cssText = 'position:fixed;inset:0;width:1280px;height:720px;border:0'; document.body.append(tableFrame); }, tableOff() { app.table = false; table.lost(); tableFrame.remove(); } });
@@ -59,7 +61,7 @@ const step = () => {
   if (!app.now) return;
   if (app.run) app.t += 1000 / 60;
   const visit = { format: 1, now: app.t, visit: 1, nextRun: 3, machines: {}, channels: {}, runs: { 0: { id: 0, part: 'root', node: null, parent: null, since: 0 } }, pucks: {} } as unknown as PlayOut['visit'];
-  const r = evaluateFrame(app.now, registry, visit, state, { t: app.t, orders: orders.splice(0), pucks: [], touches: [] });
+  const r = evaluateFrame(app.now, registry, visit, state, { t: app.t, orders: orders.splice(0), pressed: pressed.splice(0), pucks: [], touches: [] });
   state = r.state; app.values = r.values; app.played++;
   for (const [node, w] of Object.entries(app.eyes)) app.look(node, w);
   for (const v of Object.values(app.on)) app.link.lookAt(v);

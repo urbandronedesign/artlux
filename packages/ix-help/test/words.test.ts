@@ -8,12 +8,12 @@ import { HELP, LESSONS } from '../src/index.ts';
 
 const NOTE = 'artlux/note@1';
 /** Words with a large letter that are no name in the app: short forms, makers, keys. */
-const FREE = new Set('I GLSL HSL LED LEDs RGB HDR PBR USB NDI OBS DMX GPU UI Library Learn Delete Enter Ctrl G WHY Blender TouchDesigner'.split(' '));
+const FREE = new Set('I GLSL HSL LED LEDs RGB HDR PBR USB NDI OBS DMX GPU UI Library Learn Delete Enter Ctrl Shift G WHY Blender TouchDesigner'.split(' '));
 const parts = (s: string): string[] => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const pinsOf = (l: LibraryPins): PinSpec[] => [...l.in, ...(l.set ?? []), ...l.out];
 /** A choice is not here: there is a Clock among the wipes, and that says nothing about a note on a lamp. */
 const everywhere = new Set([...Object.values(LIBRARY).flatMap(l => [l.name, ...pinsOf(l).map(p => p.name)]), ...SHELVES.flatMap(s => [s.name, ...s.groups.map(g => g.name ?? '')]),
-  'Automata', 'Block', 'Channel', 'Channels', 'Puck UI', 'Details', 'Code', 'Controls', 'Tree', 'Canvas', 'Outputs', 'Logic', 'Content', /* Words on buttons and lists. */ 'Inputs', 'Clip', 'New visit', 'Fit', 'Stack', 'Word', 'Spout', /* A finished block. */ 'Slides'].flatMap(parts));
+  'Automata', 'Block', 'ForEach', 'Repeat', 'Index', 'Channel', 'Channels', 'Puck UI', 'Details', 'Code', 'Controls', 'Tree', 'Canvas', 'Outputs', 'Logic', 'Content', /* Words on buttons and lists. */ 'Inputs', 'Clip', 'New visit', 'Fit', 'Stack', 'Word', 'Spout', /* A finished block. */ 'Slides'].flatMap(parts));
 /** All that a person can read in this patch: names, what is set and what one could choose, states, the pages, and the code. */
 const inside = (h: HelpPatch): Set<string> => new Set(parts(JSON.stringify({ ...h.project, root: 0, blocks: 0 }) + graphs(h.project).map(({ graph }) => JSON.stringify(Object.values(graph.nodes).filter(n => n.use !== NOTE))).join() + JSON.stringify(Object.values(h.project.blocks).map(b => [b.name, b.inputs, b.outputs]))
   + graphs(h.project).flatMap(({ graph }) => Object.values(graph.nodes).flatMap(n => (LIBRARY[n.use] ? pinsOf(LIBRARY[n.use]!) : []).flatMap(p => p.choices ?? []))).join()));

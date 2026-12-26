@@ -107,7 +107,7 @@ export interface NodeCtx {
 
 export type Registry = Record<string, NodeDef<any>>;
 
-export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number> }
+export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number>; /** The number of the next run of a ForEach or Repeat (`isLane` in ix-graph): never used twice. Absent: there was none. */ lanes?: number }
 /** The time of day where the piece stands. `ms`: since midnight, by the clock on the wall. `day`: 1 is Monday, 7 is Sunday. */
 export interface WallClock { ms: Ms; day: number }
 /** How long the films of the project are, by file in SMALL letters: for Windows `Sea.mp4` and `sea.mp4` are one. One that nobody knows yet is missing. */
@@ -138,6 +138,8 @@ export interface FrameIn {
   av?: AvFacts;
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
   show?: ShowFacts;
+  /** Events that a hand made at a node in a run of a ForEach or Repeat: they come OUT there. The step knows no such run, so they are followed here. */
+  pressed?: { run: RunId; node: Id; pin: string; t: Ms; data?: Value }[];
 }
 export interface FrameResult {
   state: FrameState;
@@ -156,4 +158,4 @@ export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit,
 export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[] }
 
 /** Said to the author, on the thing that has the problem. */
-export interface Problem { level: 'error' | 'warning'; text: string; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id }
+export interface Problem { level: 'error' | 'warning'; text: string; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id; /** In a ForEach or Repeat: in how many of its runs, the `Index` of the first one, and its number. */ runs?: { many: number; first: number; run: RunId } }

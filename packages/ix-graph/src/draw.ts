@@ -4,6 +4,7 @@ import type { Drawn, Ms, NodeCtx, NodeDef, NodeOut, Picture, PinSpec, Project, R
 import { fits, own } from './convert.ts';
 import { held } from './given.ts';
 import type { Held } from './given.ts';
+import { valuesAt } from './regions.ts';
 import { sideOf } from './size.ts';
 
 type Values = Record<string, Value>;
@@ -99,7 +100,7 @@ export function drawn(values: Record<string, Values>, wanted: Wanted, before: Dr
   for (const v of wanted.values ?? []) names(v, todo);
   // A Set gives also what is added while it is read.
   for (const key of todo) {
-    const now = Object.hasOwn(values, key) ? fed.get(values[key]!) : undefined, was = before.all.get(key);
+    const has = valuesAt(values, key), now = has && fed.get(has), was = before.all.get(key);
     let d = now;
     if (!d) {
       if (!was) continue;

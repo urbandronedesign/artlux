@@ -1,5 +1,6 @@
 // What the tools need from whoever embeds them. Everything they can do goes through here: no file, no lamp, no window.
 import type { See, TryCode } from './code.ts';
+import type { LookAt, Reference } from './eyes.ts';
 import type { ShowDesk } from './schedule.ts';
 import type { ContentItem, Edit, PlayOut, Project, Visit } from '@artlux/ix-contracts';
 
@@ -40,6 +41,10 @@ export interface Host {
   tryCode?: TryCode;
   /** A visit played in a closed page that draws, with pictures of the screens and the table. Absent: the tool `see` is not offered. */
   see?: See;
+  /** One file of the project as pixels, in the same closed page. A sketch as well. Absent: the tools `picture` and `trace` are not offered. */
+  picture?: LookAt;
+  /** The sketches of the project (`REFERENCES`): to build from, never shown. */
+  references?(): Soon<Reference[]>;
   /** What the author must hear before anything else, such as a change that was cut off and has been finished. Asked with each look at the whole piece; each one is given once. */
   notices?(): Soon<string[]>;
   /** The schedule of the show: read, and proposed. Absent: the tools `show` and `propose_show` are not offered. */

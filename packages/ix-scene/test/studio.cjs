@@ -71,6 +71,27 @@ async function main() {
         assert.deepEqual(await run(app => app.taken.at(-1)), { on: 'scene', run: 0, node: 'touch' });
       } finally { await run(app => app.tableOff()); }
     });
+    await step('in a ForEach: five boxes on the table, a finger is heard by its own run only, also after one has gone; and a picture of each run', async () => {
+      await run(app => {
+        const N = app.node, w = l => l.map(s => s.split(' > ').map(x => { const i = x.indexOf('.'); return [x.slice(0, i), x.slice(i + 1)]; })).map(([from, to]) => ({ from, to })); app.fresh();
+        app.open({ row: N('linear-spread', {}, { Centre: 800, Width: 1000, Count: 5 }), each: { use: 'block:each', at: [0, 0] }, table: N('table') }, ['row.Values > each.X', 'each.Thing > table.3D Scene']);
+        app.now.blocks.each = { format: 2, id: 'each', name: 'ForEach', inputs: [{ name: 'X', kind: 'number', edge: 'split' }], outputs: [{ name: 'Clicks', kind: 'number' }, { name: 'Down', kind: 'switch' }, { name: 'Tapped', kind: 'event' }, { name: 'Thing', kind: 'entity' }, { name: 'Shown', kind: 'picture' }], region: { kind: 'each', size: [600, 300] },
+          graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [0, 0] }, place: N('transform-3d', {}, { 'Translate Z': 400 }), box: N('box', {}, { 'Size X': 120, 'Size Y': 60, 'Size Z': 120 }), touch: N('touch-3d'), count: N('counter'), flat: N('shader', { Width: 64, Height: 64, Code: 'uniform float Grey; // 0, 0 to 9\nvoid main() { fragColour = vec4(vec3(Grey / 10.), 1.); }' }) },
+            wires: w(['in.X > place.Translate X', 'place.Transform > box.Transform', 'box.Entity > touch.Entities', 'touch.Entity > out.Thing', 'touch.Tapped > count.Up', 'touch.Tapped > out.Tapped', 'touch.Down > out.Down', 'count.Value > out.Clicks', 'in.Index > flat.Grey', 'flat.Picture > out.Shown']) } };
+        app.tableOn();
+      });
+      const each = () => run(app => app.values['0/each']), at = (phase, id, i) => run((app, e) => { app.fingers.push(e); }, { kind: 'finger', id, phase, at: { x: 400 + 200 * i, y: 400 } });
+      const until = async (what, f) => { for (let i = 0; ; i++) { if (f(await each())) return; if (i > 150) assert.fail(`${what}: ${J(await each())} ${J(await run(app => [app.tableSays, app.problems, app.taken]))}`); await wait(50); } };
+      try {
+        await run(app => app.wait(() => app.onTable?.ready && !app.onTable.waiting.length)); await wait(700); if (outTo) fs.writeFileSync(path.join(outTo, 'foreach-table.png'), Buffer.from(await p.screenshot({ encoding: 'base64' }), 'base64'));
+        await at('down', 1, 2); await until('the third is down', v => J(v.Down) === '[false,false,true,false,false]'); await at('down', 2, 4); await until('and the fifth with another finger', v => J(v.Down) === '[false,false,true,false,true]'); const to = (await run(app => app.taken)).slice(-2);
+        for (const [id, i] of [[1, 2], [2, 4]]) await at('move', id, i + 0.2); /* They pull: no tap. */ await at('up', 1, 2); await at('up', 2, 4); await until('both are up', v => !v.Down.includes(true)); for (const i of [2, 4]) { await at('down', 5 + i, i); await at('up', 5 + i, i); } await until('one tap each', v => J(v.Clicks) === '[0,0,1,0,1]' && v['Tapped Index'].length);  assert.ok(to.every(x => x.node === 'touch' && x.run >= 2 ** 40) && to[0].run !== to[1].run, J(to));
+        await run(app => app.edit(n => { n.row.in.Count = { value: 4 }; n.row.in.Centre = { value: 700 }; n.row.in.Width = { value: 800 }; })); await until('four are left', v => v.Clicks.length === 4); await wait(300);
+        await at('down', 3, 4); await at('up', 3, 4); await wait(400); assert.deepEqual((await each()).Clicks, [0, 0, 1, 0], 'nobody stands there now'); await at('down', 4, 0); await at('up', 4, 0); await until('the first', v => J(v.Clicks) === '[1,0,1,0]'); assert.deepEqual((await each())['Tapped Index'], [0]);
+        const shown = (await each()).Shown; assert.equal(shown.length, 4); await run((app, l) => { app.on = Object.fromEntries(l.map((v, i) => [i, v])); }, shown); await run((app, l) => app.wait(() => l.every(v => app.pixel(app.link.lookAt(v))?.[3] === 255)), shown); await wait(300);
+        const px = await run((app, l) => l.map(v => app.pixel(app.link.lookAt(v))), shown); px.forEach((c, i) => near(c, [25.5 * i, 25.5 * i, 25.5 * i, 255], 2)); assert.deepEqual(await run(app => [app.tableSays, app.problems]), [[], []]);
+      } finally { await run(app => { app.on = {}; app.tableOff(); }); }
+    });
     // While the clock of a visit is held, the app sends the same moment again with each image; so does the page of `see`.
     await step('the same moment again is the same picture: on the table, in a group and on a wall; what leaves is gone, also while the clock stands', async () => {
       const ball = (colour, x) => ({ code: `export default ({ THREE }) => ({ layer() { const group = new THREE.Mesh(new THREE.BoxGeometry(200, 20, 200), new THREE.MeshBasicMaterial({ color: '${colour}' })); group.position.set(${x}, 10, 300); return { group, update() {} }; } });` }), wall = { code: `export default ({ THREE }) => ({ layer() { return { group: new THREE.Mesh(new THREE.PlaneGeometry(9999, 9999), new THREE.MeshBasicMaterial({ color: '#4080c0' })) }; } });` };

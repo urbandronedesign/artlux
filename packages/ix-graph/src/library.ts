@@ -1,5 +1,5 @@
 // The code of the first nodes. Names, pins and texts come from the contracts, so the canvas and the check see the same ones.
-import { DRAW, LIBRARY, PINS_BY_SETTINGS, THREE_CODE } from '@artlux/ix-contracts';
+import { DRAW, LIBRARY, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, THREE_CODE } from '@artlux/ix-contracts';
 import { WIDGET_CODE } from './widgets.ts';
 import { clock, clockFrom } from './clock.ts';
 import type { Clock, Fire } from './clock.ts';
@@ -10,6 +10,7 @@ import type { Held } from './given.ts';
 import { each, LIST_CODE } from './lists.ts';
 import { SMALL_CODE, SMALL_STEADY } from './small.ts';
 import { TOUCHES_CODE } from './touches.ts';
+import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
 import { PARTS_CODE } from './parts.ts';
 import { AV_CODE } from './av.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
@@ -240,7 +241,8 @@ const CODE: Record<string, Code<any>> = {
       const was = m?.here ?? here, moved = was && here && m !== null && ctx.placed.includes(which), fire: Fire = [];
       if (which !== ctx.puck && (was && !here || moved)) fire.push({ pin: 'Lifted' });
       if (!was && here || moved && which !== ctx.puck) fire.push({ pin: 'Placed' });
-      return { out: { Here: here, At: now.at, Angle: now.angle, Turns: now.turns }, memory: now, fire };
+      // It remembers mm: so the setting may change while the puck is away.
+      return { out: { Here: here, At: ctx.set.Units === PICTURE_UNITS ? place(pictureOf(ctx.table).to(now.at)) : now.at, Angle: now.angle, Turns: now.turns }, memory: now, fire };
     },
   }),
 
@@ -285,6 +287,7 @@ const CODE: Record<string, Code<any>> = {
   ...WIDGET_CODE,
   ...SMALL_CODE,
   ...TOUCHES_CODE,
+  ...TRAVEL_CODE,
   'artlux/switch@1': code({ update: (_, i) => { const p = i.In ?? null, right = num(i.Which) >= 0.5; return { out: { Left: right ? null : p, Right: right ? p : null } }; } }),
   'artlux/transform-video@1': code({ update: (_, i) => { const picture = i.Picture as Picture | null ?? null, transform = i.Transform as Transform | null ?? null; return { out: { Picture: picture && transform ? { kind: 'placed', picture, transform } : picture } }; } }),
   'artlux/note@1': code({ live: true, update: () => ({ out: {} }) }),
@@ -301,5 +304,5 @@ export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map
 }));
 
 /** The code of these looks at nothing but inputs, settings and what it remembers, which stays as it is as long as the inputs do: with the same ones, the frame before is right again. */
-export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY,
+export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY,
   ...['video-file', 'image-file', 'fill', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number', 'point-join', 'point-split', 'from-hsl', 'map-range', 'value-to-colour', 'hour-to-value', 'transform-2d', 'transform-3d', 'transform-video', 'switch', 'preview', 'scene-file'].map(n => `artlux/${n}@1`)].map(use => registry[use]!));

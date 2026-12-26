@@ -20,10 +20,13 @@ export { ANOTHER, isExamplePath, isTaken, keepBlock, lacking, makeOwn, printOf, 
 export type { BlockStatus, Changed, KeepFields, Kept, Lack, LibraryLike, Lost, No, TakeTo } from './blocks.ts';
 export { openBlock, openLibrary, saveBlock } from './block-files.ts';
 export type { LibraryOnDisk } from './block-files.ts';
+// The frames ForEach and Repeat.
+export { dissolve, moveAcross, toInside, toOutside, wrapNodes } from './regions.ts';
+export { frameAround, notInRegion, regionOf } from './region-of.ts';
 // The tracks of a Timeline: the editor and the MCP server change them with the same functions.
 export * from './tracks.ts';
 // Placing left to right, and a scene as a short text that any assistant can write.
-export { gridUp, nodeSize, over, placeItems, stateWidth } from './place.ts';
+export { gridUp, nodeSize, over, placeItems, roomInside, stateWidth } from './place.ts';
 export type { PlaceItem, XY } from './place.ts';
 export { askForScene, isClip, readScene, sceneSpot, writeSceneText } from './scene-text.ts';
 export type { SceneRead } from './scene-text.ts';

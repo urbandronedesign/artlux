@@ -63,12 +63,12 @@ const fog: Maker<Mist> = {
 const TURN = Math.PI * 2;
 /** As far as an orbit goes: `yaw` and `pitch` in turns. Clockwise seen from above, as a puck turns. */
 export function orbit(yaw: number, pitch: number, away: number, to: THREE.Vector3): THREE.Vector3 { const p = Math.min(0.2499, Math.max(-0.2499, pitch)) * TURN, y = -yaw * TURN; return new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).multiplyScalar(away).add(to); }
-const eye = (): Eye => ({ at: new THREE.Vector3(), to: new THREE.Vector3(), angle: 45, flat: false, roll: 0 }), target = (i: Input) => new THREE.Vector3(num(i['Target X'], 0, 0), num(i['Target Y'], 0, 0), num(i['Target Z'], 0, 0));
+const eye = (): Eye => ({ at: new THREE.Vector3(), to: new THREE.Vector3(), angle: 45, flat: false, roll: 0, shift: { x: 0, y: 0 } }), target = (i: Input) => new THREE.Vector3(num(i['Target X'], 0, 0), num(i['Target Y'], 0, 0), num(i['Target Z'], 0, 0));
 /** Without a wire: 1000 units high in the middle, a little from above and from the right, so the first Box is seen to be a box. */
 export const usualEye = (): Eye => ({ ...eye(), at: orbit(-0.07, 0.05, 1200, new THREE.Vector3()) });
 const camera: Maker<Eye> = {
   use: 'artlux/camera@1', make: eye, gives: s => s,
-  update(_, s, i) { s.at.set(num(i.X, 0, 0), num(i.Y, 0, 300), num(i.Z, 0, 1200)); s.to.copy(target(i)); s.angle = limited(i.Angle, 45, 1, 160); s.flat = i.Flat === true; s.roll = num(i.Roll, 0, 0); },
+  update(_, s, i) { s.at.set(num(i.X, 0, 0), num(i.Y, 0, 300), num(i.Z, 0, 1200)); s.to.copy(target(i)); s.angle = limited(i.Angle, 45, 1, 160); s.flat = i.Flat === true; s.roll = num(i.Roll, 0, 0); s.shift.x = limited(i['Shift X'], 0, -2, 2); s.shift.y = limited(i['Shift Y'], 0, -2, 2); },
 };
 const orbitCamera: Maker<Eye> = {
   use: 'artlux/orbit-camera@1', make: eye, gives: s => s,

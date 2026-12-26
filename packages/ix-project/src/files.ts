@@ -1,5 +1,5 @@
 // A project as text files. The same project always gives the same bytes, so a one-node change is a small diff.
-import { FORMAT, libraryPins } from '@artlux/ix-contracts';
+import { FORMAT, libraryPins, PART_FORMAT } from '@artlux/ix-contracts';
 import type { Graph, Part, PinsOf, Problem, Project, SavedMapping } from '@artlux/ix-contracts';
 import { cmp, isId, isObj, jsonBad, MAX_STATES, sorted, tooNested } from './core.ts';
 import * as shape from './shape.ts';
@@ -30,7 +30,9 @@ export function read(path: string, text: string, kind: FileKind, upgrades: Upgra
   if (!isObj(data)) return refuse('it must be an object');
   const format = data.format;
   if (typeof format !== 'number' || !Number.isInteger(format) || format < 0) return refuse('format is missing or is not a whole number');
-  if (format > FORMAT) return refuse(`it was made by a newer version (format ${format}, this one reads up to ${FORMAT}). It is left as it is.`);
+  // Only a patch has a format 2, for the frames ForEach and Repeat.
+  const newest = kind === 'block' || kind === 'puck' ? PART_FORMAT : FORMAT;
+  if (format > newest) return refuse(`it was made by a newer version (format ${format}, this one reads up to ${newest}). It is left as it is.`);
   // Before the upgrades: an upgrade copies keys, and must never meet `__proto__`.
   const unsafe = jsonBad(data);
   if (unsafe) return refuse(unsafe);
@@ -138,7 +140,7 @@ function tidy(graph: Graph): Graph {
     return 0;
   }) };
 }
-export const tidyPart = (part: Part): Part => ({ ...part, graph: tidy(part.graph) });
+export const tidyPart = (part: Part): Part => ({ ...part, ...(part.region && { format: Math.max(PART_FORMAT, part.format) }), graph: tidy(part.graph) });
 
 export function saveProject(project: Project): Record<string, string> {
   // Such files would not open again, and printing them could overflow.

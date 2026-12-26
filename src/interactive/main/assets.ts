@@ -3,6 +3,7 @@ import { watch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join, sep } from 'node:path';
+import { isReference } from '@artlux/ix-contracts';
 import { probe } from '@artlux/ix-engine';
 import { HELP_FILES, TRY_FILES } from '../preload/bridge.ts';
 import { MAC, WIN } from './os.ts';
@@ -78,6 +79,8 @@ export function createAssets(help: string, changed: (session: number, files: str
     const base = await realpath(join(from, 'assets')).catch(() => null), p = base && await placeOf(from, name.split('/').filter(Boolean));
     if (!p) throw new Error(`"${name}" is not in the folder of the project.`);
     if (!inside(base, p)) throw new Error(`"${name}" leads out of the folder of the project.`);
+    // The table, the pictures that are drawn, the pages of the pucks: all of them ask here, and none gets a sketch.
+    if (isReference(name) || isReference(`assets/${p.slice(base.length + 1)}`)) throw new Error(`"${basename(p)}" is a sketch to build from, and is never shown.`);
     return p;
   };
   /** What the project has comes first: a file that was given keeps its name after it was copied. */
@@ -135,7 +138,7 @@ export function createAssets(help: string, changed: (session: number, files: str
       const dir = n === HELP_FILES ? help : root!;
       if (!(await lstat(join(dir, 'assets')).catch(() => null))) return [];
       const p = await at(n, 'assets'), all = await readdir(p, { recursive: true, withFileTypes: true });
-      return (await Promise.all(all.filter(e => e.isFile()).slice(0, MOST_LISTED).map(async e => { const f = join(e.parentPath, e.name); return { file: `assets/${f.slice(p.length + 1).replaceAll('\\', '/')}`, size: await stat(f).then(s => s.size, () => 0) }; }))).sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
+      return (await Promise.all(all.filter(e => e.isFile() && !isReference(`assets/${join(e.parentPath, e.name).slice(p.length + 1)}`)).slice(0, MOST_LISTED).map(async e => { const f = join(e.parentPath, e.name); return { file: `assets/${f.slice(p.length + 1).replaceAll('\\', '/')}`, size: await stat(f).then(s => s.size, () => 0) }; }))).sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
     },
     /** Of all folders below, named from this one. */
     async list(n: number, name: unknown): Promise<string[]> {

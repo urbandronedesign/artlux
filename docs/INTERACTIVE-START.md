@@ -132,8 +132,26 @@ the picture nobody does.
 **To touch a flat picture on the table,** wire the *Picture* of a *Renderer* to **Background** of the *Table*. It lies
 under everything: pucks, their buttons and the 3D Scene come first.
 
-**Units.** On the table *Touches* says millimetres, from the top left corner. On a screen it says the units of a
-*Renderer*, from the middle, and the picture is 1000 high. So a drawing follows the finger when you wire *Points* to *At*.
+**Units.** On the table *Touches* and *Puck* say millimetres, from the top left corner. That fits the *3D Scene* of the
+*Table*. Set **Units** to **Picture**, and they say the units of a *Renderer*: from the middle, and the picture is 1000
+high. So a drawing lies under the puck when you wire *At* of the *Puck* to *At* of the shape. The *Renderer* goes to
+**Background** of the *Table*, with its *Size* on *As the screen*. On a screen, *Touches* always says the units of a
+picture.
+
+### Places that move
+
+| You want | Take |
+| --- | --- |
+| dots or pictures make room for a puck or a finger | **PushAway**: wire *At* of the *Puck* to *Places*, and *Here* to *Strength* |
+| something travels along a line | **SamplePath**, with the same text as the *Path* that draws the line. *Part* says where |
+| something looks where it goes | **Heading**: wire the moving *Points* in, and its *Transform* to the shape |
+
+For *PushAway*, *Puck* and *Touches* need *Units* on *Picture* too. All three nodes say an angle in the same way: 0 is to
+the right, 90 is down. So a drawing that looks to the right looks along its way. *Heading* can also take drawings that
+look another way.
+
+**Words in two languages.** A *Card* has an input *Title* beside *Text*. The other things around a puck that show a name
+have an input *Text*, except menus: their words are written in *Items*. With no text there, they show the name of the node.
 
 ### What counts as what
 
@@ -181,6 +199,23 @@ a fifth finger is not heard.
 A tap lights the part, and gives its name, its words, its place and its size. Wire those to *Focus* of *TouchOrbit*, and
 the view turns to it. A part that is hidden behind another is not selected. *Select* does the same without a finger. Put
 *ModelParts* before *CopyToPoints*: the copies that this makes are not lit.
+
+### A drawing from a drawing program
+
+1. In Inkscape, Illustrator, Figma or Affinity, give each part that you want alone a **name**, and turn texts into paths.
+   Save as `.svg`.
+2. Pull the file onto the patch: it becomes an *SVGFile*. Wire it to *Layers* of a *Renderer* of the shelf 2D.
+3. Click the *SVGFile*: under **Parts of the drawing** stand the names. A click shows only that part. **Part** draws it
+   from nothing to all of it, **Colour** gives it one colour.
+
+It stays sharp at every size. What it cannot draw it says by name: filters, texts and pictures inside the drawing are
+left out. For one shape as a thick plate in 3D, copy its SVG path into *Path* of the shelf 3D.
+
+### Edges in 4K
+
+*Edges* on a 3D *Renderer* says how smooth the edges are. **Automatic** gives the best up to about 2500 × 1800 pixels. Above
+that a quick step smooths the finished picture. If thin lines flicker in 4K, choose **Best**: it needs about 460 MB more
+of the graphics card for each size of picture. **Fast** is for a small computer.
 
 ### If a finger does nothing
 

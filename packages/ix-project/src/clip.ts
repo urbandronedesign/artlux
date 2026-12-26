@@ -1,6 +1,6 @@
 // Moving nodes around: copy, paste, and "make a block of these". All of it becomes ordinary edits, so it is checked and undone like any other.
-import { isFontPin, libraryPins, wiresInto } from '@artlux/ix-contracts';
-import type { Channel, Cond, Edit, GraphNode, Machine, Origin, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, Value, Wire } from '@artlux/ix-contracts';
+import { canSplit, COUNT, INDEX, isFontPin, KEY, libraryPins, PART_FORMAT, REGION_EDGE, REGION_HEAD, REGION_LEAST, REGION_PAD, wiresInto } from '@artlux/ix-contracts';
+import type { Channel, Cond, Edit, GraphNode, Machine, Origin, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, RegionKind, Value, Wire } from '@artlux/ix-contracts';
 import { allStates, clean, get, graphAt, jsonBad, nodeName, sorted, splitUse, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
 import { aroundPucks } from './around.ts';
@@ -8,6 +8,8 @@ import { valueLoops } from './loops.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
 import { pinsOfNode } from './pins.ts';
+import { nodeSize } from './place.ts';
+import { notInRegion, regionOf } from './region-of.ts';
 
 /** Plain JSON, so it can go through the clipboard of the PC. */
 export interface Clip {
@@ -48,6 +50,12 @@ export function renamed(n: GraphNode, to: Names): GraphNode {
     ...(n.in && { in: Object.fromEntries(Object.entries(n.in).map(([k, v]) => [k, 'channel' in v ? { ...v, channel: to.channel(v.channel) } : v])) }), ...(n.machine && { machine: machine(n.machine) }) };
 }
 export type More = NonNullable<Clip['more']>;
+/** The frames among these nodes, and the frames in them: each copy gets an inside of its own. A frame in a shared block stays with that block. */
+function ownFrames(p: Pick<Project, 'blocks'>, nodes: GraphNode[]): Set<string> {
+  const own = new Set<string>(), look = [...nodes];
+  for (const n of look) { const part = regionOf(p, n.use); if (part && !own.has(part.id)) { own.add(part.id); look.push(...Object.values(part.graph.nodes)); } }
+  return own;
+}
 /** What `nodes` need of the project, down to the last block. A part comes after those that stand in it. */
 export function needs(p: Pick<Project, 'blocks' | 'pucks' | 'channels'> & ({ room: Project['room'] } | { outputs: More['outputs'] }), nodes: GraphNode[]): More {
   const more: More = { blocks: {}, pucks: {}, channels: {}, outputs: {} }, began = new Set<string>(), outputs = 'room' in p ? p.room.outputs : p.outputs;
@@ -68,7 +76,7 @@ export function clipFiles(clip: Clip, pins: PinsOf = libraryPins): string[] {
   return [...found].sort();
 }
 
-function fresh(taken: Set<string>, base: string): string {
+export function fresh(taken: Set<string>, base: string): string {
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
   taken.add(id);
@@ -101,6 +109,7 @@ export function bring(project: Project, clip: Clip, here: string | undefined, pl
   const more = needs(clip.more!, Object.values(clip.nodes)), same = here !== undefined && clip.from === here, edits: Edit[] = [];
   const map = { blocks: new Map<string, string>(), pucks: new Map<string, string>(), channels: new Map(fixed.channels), outputs: new Map<string, string>() };
   let p = project;
+  const frames = ownFrames({ blocks: { ...project.blocks, ...more.blocks } }, Object.values(clip.nodes));
   const to = (key: keyof typeof map) => (id: string) => map[key].get(id) ?? id, names: Names = { block: to('blocks'), puck: to('pucks'), channel: to('channels'), output: to('outputs') };
   for (const id of sorted(more.channels)) {
     if ((same && get(p.channels, id)) || map.channels.has(id)) continue;
@@ -121,7 +130,7 @@ export function bring(project: Project, clip: Clip, here: string | undefined, pl
   const followed = ({ parts, channels, ...rest }: Origin): Origin => ({ ...rest, ...(parts && { parts: Object.fromEntries(Object.entries(parts).flatMap(([k, v]) => { const is = map.blocks.get(v) ?? (same ? v : undefined); return is === undefined ? [] : [[k, is]]; })) }),
     ...(channels && { channels: Object.fromEntries(Object.entries(channels).flatMap(([k, v]) => { const is = map.channels.get(v.as) ?? (same ? v.as : undefined); return is === undefined ? [] : [[k, { ...v, as: is }]]; })) }) });
   for (const key of ['blocks', 'pucks'] as const) for (const id of Object.keys(more[key])) {
-    if (same && get(p[key], id)) continue;
+    if (same && get(p[key], id) && !(key === 'blocks' && frames.has(id))) continue;
     const own = fixed.part?.key === key ? fixed.part : undefined, it = own?.id === id ? own : undefined;
     const old = more[key][id]!, next = it ? it.as : freshId([...Object.keys(p[key]), ...(own ? [own.as] : [])], id), from = old.from && followed(old.from), part: Part = { ...old, ...(from && { from }), id: next, name: it ? it.name : freshName(Object.values(p[key]).map(x => x.name), old.name), graph: { ...old.graph, nodes: Object.fromEntries(Object.entries(old.graph.nodes).map(([k, n]) => [k, renamed(n, names)])) } };
     copies.add(part);
@@ -146,7 +155,7 @@ const pagesOf = (p: Project) => Object.values(p.root.nodes).filter(n => splitUse
 function inPuck(project: Project, clip: Clip, offset: [number, number], pins: PinsOf): Edit[] {
   const id = freshId(Object.keys(project.pucks), 'ui'), name = freshName(Object.values(project.pucks).map(x => x.name), 'PuckUI'), at = Object.values(clip.nodes).map(n => n.at), left = Math.min(...at.map(a => a[0])), top = Math.min(...at.map(a => a[1]));
   const part: Part = { format: 1, id, name, inputs: [], outputs: [{ name: 'Start', kind: 'event' }, { name: 'Puck UI', kind: 'picture' }], graph: { nodes: { in: { use: 'in', at: [left - 216, top] }, out: { use: 'out', at: [Math.max(...at.map(a => a[0])) + 264, top] } }, wires: [] } };
-  const edits: Edit[] = [{ do: 'addPart', as: 'puck', part }], made: Project = { ...project, pucks: { ...project.pucks, [id]: part } }, inside = pasteNodes(made, `puck:${id}`, clip, [0, 0], pins);
+  const edits: Edit[] = [{ do: 'addPart', as: 'puck', part }], made: Project = { ...project, pucks: { ...project.pucks, [id]: part } }, inside = pasteNodes(made, `puck:${id}`, clip, [0, 0], pins, { made: true });
   if (!Array.isArray(inside)) throw new Error(inside.reason);
   const page = inside.find(e => e.do === 'addNode' && e.node.use === 'artlux/puck-page@1');
   edits.push(...inside, ...(page?.do === 'addNode' ? [{ do: 'connect', graph: `puck:${id}`, from: [page.id, 'Puck UI'], to: ['out', 'Puck UI'] } as Edit] : []));
@@ -156,12 +165,14 @@ function inPuck(project: Project, clip: Clip, offset: [number, number], pins: Pi
 }
 
 /** A clip may come from anywhere (the clipboard of the PC): its shape is checked here, the rest when the edits are applied. */
-export function pasteNodes(project: Project, graphPath: string, clip: Clip, offset: [number, number] = [24, 24], pins: PinsOf = libraryPins, /** `from`: this project, as `copyNodes` was told. `places`: ids that no new output may have. */ here: { from?: string; places?: readonly string[] } = {}): Edit[] | { reason: string } {
+export function pasteNodes(project: Project, graphPath: string, clip: Clip, offset: [number, number] = [24, 24], pins: PinsOf = libraryPins, /** `from`: this project, as `copyNodes` was told. `places`: ids that no new output may have. */ here: { from?: string; places?: readonly string[]; /** The frames of this clip are its own already. */ made?: true } = {}): Edit[] | { reason: string } {
   try {
     const { from: _f, more: _m, ...bare } = clip ?? {}, wrong = jsonBad(clip, 'clip') ?? shape.graph(bare, 'clip');
     if (wrong) return { reason: `This cannot be pasted: ${wrong}` };
     const graph = graphAt(project, graphPath);
     if (!graph) return { reason: `There is no graph "${graphPath}"` };
+    // In the same project blocks are shared, frames are not.
+    if (!clip.more && !here.made && ownFrames(project, Object.values(clip.nodes)).size) return pasteNodes(project, graphPath, { ...clip, from: 'here', more: needs(project, Object.values(clip.nodes)) }, offset, pins, { ...here, from: 'here' });
     if (clip.more) {
       const place = (n: GraphNode) => (pins(n.use, n.set ?? {}) as { place?: string } | null)?.place, around = aroundPucks(project).has(graphPath), all = Object.values(clip.nodes);
       if (clip.from !== here.from || here.from === undefined) {
@@ -170,7 +181,7 @@ export function pasteNodes(project: Project, graphPath: string, clip: Clip, offs
       }
       const wraps = graphPath === 'root' && clip.from !== here.from && all.some(n => place(n) === 'puck'), made = bring(project, clip, here.from, here.places ?? []);
       if (!Object.keys(made.clip.nodes).length) return { reason: 'This project has its Table already' };
-      const nodes = wraps ? inPuck(made.project, made.clip, offset, pins) : pasteNodes(made.project, graphPath, made.clip, offset, pins);
+      const nodes = wraps ? inPuck(made.project, made.clip, offset, pins) : pasteNodes(made.project, graphPath, made.clip, offset, pins, { made: true });
       return Array.isArray(nodes) ? [...made.edits, ...nodes] : nodes;
     }
     const taken = new Set(Object.keys(graph.nodes)), map = new Map<string, string>();
@@ -208,7 +219,7 @@ export function pasteNodes(project: Project, graphPath: string, clip: Clip, offs
  * The chosen nodes become a new block, and one node of it takes their place. A wire across the border becomes a pin
  * of the kind of its source, so every conversion stays what it was.
  */
-export function extractBlock(project: Project, graphPath: string, nodeIds: string[], newId: string, name: string, pins: PinsOf = libraryPins): Edit[] | { reason: string } {
+export function extractBlock(project: Project, graphPath: string, nodeIds: string[], newId: string, name: string, pins: PinsOf = libraryPins, /** As a frame that runs many times. `lost` is filled with the wires out of it that no longer fit. */ frame?: { kind: RegionKind; lost: string[] }): Edit[] | { reason: string } {
   const graph = graphAt(project, graphPath);
   if (!graph) return { reason: `There is no graph "${graphPath}"` };
   const ids = [...new Set(nodeIds)].sort(), chosen = new Set(ids);
@@ -220,6 +231,8 @@ export function extractBlock(project: Project, graphPath: string, nodeIds: strin
     if (!node) return { reason: `There is no node "${id}"` };
     const place = lib(node)?.place;
     if (node.use === 'in' || node.use === 'out' || place === 'root' || (place === 'puck' && !aroundPucks(project).has(graphPath)) || splitUse(node.use)[0] === 'puck') return { reason: `"${title(id)}" cannot go inside a block` };
+    const why = frame && notInRegion(project, node, title(id), { region: { kind: frame.kind, size: REGION_LEAST } }, pins);
+    if (why) return { reason: why };
     const lost = (node.machine ? allStates(node.machine) : []).find(s => s.play !== undefined && !chosen.has(s.play));
     if (lost) return { reason: `Choose also the block that the state "${lost.name}" plays` };
   }
@@ -232,15 +245,15 @@ export function extractBlock(project: Project, graphPath: string, nodeIds: strin
   const inputs: Pin[] = [], outputs: Pin[] = [], wires: Wire[] = [], outside: { from: PinRef; to: PinRef }[] = [];
   const taken = new Set(ids), inId = fresh(taken, 'in'), outId = fresh(taken, 'out'), blockId = fresh(new Set(Object.keys(graph.nodes)), newId);
   const byInput = new Map<string, string>(), byOutput = new Map<string, string>();
-  const pinFor = (list: Pin[], seen: Map<string, string>, source: PinRef, wanted: string, kind: PinKind): string => {
-    const key = JSON.stringify(source);
+  const pinFor = (list: Pin[], seen: Map<string, string>, source: PinRef, wanted: string, kind: PinKind, split = false): string => {
+    const key = JSON.stringify(split ? [source, kind] : source);
     let pin = seen.get(key);
     if (pin === undefined) {
-      const free = (s: string) => !list.some(p => p.name === s) && s !== 'start' && s !== 'State' && (s !== 'finished' || (list === outputs && kind === 'event'));
+      const free = (s: string) => !list.some(p => p.name === s) && s !== 'start' && s !== 'State' && (s !== 'finished' || (list === outputs && kind === 'event' && !frame)) && !(frame && (s === INDEX || s === COUNT || s === KEY));
       pin = wanted;
       for (let n = 2; !free(pin); n++) pin = `${wanted} ${n}`;
       seen.set(key, pin);
-      list.push({ name: pin, kind });
+      list.push({ name: pin, kind, ...(split && { edge: 'split' as const }) });
     }
     return pin;
   };
@@ -251,7 +264,8 @@ export function extractBlock(project: Project, graphPath: string, nodeIds: strin
     const kind = pinsOfNode(project, graphPath, w.from[0], pins)?.out.find(p => p.name === w.from[1])?.kind;
     if (!kind) continue; // a broken wire goes away with its node
     if (b) {
-      const pin = pinFor(inputs, byInput, w.from, w.to[1], kind);
+      const into = frame && kind === 'list' ? pinsOfNode(project, graphPath, w.to[0], pins)?.in.find(p => p.name === w.to[1]) : undefined, split = !!into && into.kind !== 'list' && !into.many && canSplit(into.kind);
+      const pin = pinFor(inputs, byInput, w.from, w.to[1], split ? into.kind : kind, split);
       wires.push({ from: [inId, pin], to: w.to });
       outside.push({ from: w.from, to: [blockId, pin] });
     } else {
@@ -266,20 +280,21 @@ export function extractBlock(project: Project, graphPath: string, nodeIds: strin
   const xs = ids.map(id => graph.nodes[id]!.at[0]), ys = ids.map(id => graph.nodes[id]!.at[1]);
   const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), mid = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) / list.length);
   const part: Part = {
-    format: 1, id: newId, name, inputs, outputs,
+    format: frame ? PART_FORMAT : 1, id: newId, name, inputs, outputs, ...(frame && { region: { kind: frame.kind, size: REGION_LEAST } }),
     graph: {
-      nodes: { [inId]: { use: 'in', at: [left - 216, top] }, ...Object.fromEntries(ids.map(id => [id, graph.nodes[id]!])), [outId]: { use: 'out', at: [right + 216, top] } },
+      nodes: frame ? { [inId]: { use: 'in', at: [-216, 0] }, ...Object.fromEntries(ids.map(id => { const n = graph.nodes[id]!; return [id, { ...n, at: [n.at[0] - left + REGION_PAD, n.at[1] - top + REGION_PAD] as [number, number] }]; })), [outId]: { use: 'out', at: [right - left + 216 + REGION_PAD, 0] } } : { [inId]: { use: 'in', at: [left - 216, top] }, ...Object.fromEntries(ids.map(id => [id, graph.nodes[id]!])), /* Behind all of them: an Automata and a frame are wider than a node. */ [outId]: { use: 'out', at: [Math.max(...ids.map((id, i) => xs[i]! + nodeSize(project, graphPath, graph, id).w)) + 48, top] } },
       wires,
     },
   };
+  if (frame) { const own = { ...project, blocks: { ...project.blocks, [newId]: part } }; for (const id of ids) { const s = nodeSize(own, `block:${newId}`, part.graph, id), at = part.graph.nodes[id]!.at; part.region!.size = [Math.max(part.region!.size[0], at[0] + s.w + REGION_PAD), Math.max(part.region!.size[1], at[1] + s.h + REGION_PAD)]; } }
   copies.add(part);
   const once = [...new Map(outside.map(w => [JSON.stringify(w), w])).values()];
   const edits: Edit[] = [
     { do: 'addPart', as: 'block', part },
     // Automata first: a block that a state still plays cannot be removed.
     ...[...ids].sort((a, b) => Number(!graph.nodes[a]!.machine) - Number(!graph.nodes[b]!.machine)).map((id): Edit => ({ do: 'removeNode', graph: graphPath, id })),
-    { do: 'addNode', graph: graphPath, id: blockId, node: { use: `block:${newId}`, at: [mid(xs), mid(ys)] } },
-    ...once.map((w): Edit => ({ do: 'connect', graph: graphPath, from: w.from, to: w.to })),
+    { do: 'addNode', graph: graphPath, id: blockId, node: { use: `block:${newId}`, at: frame ? [left - REGION_PAD - REGION_EDGE, top - REGION_PAD - REGION_HEAD] : [mid(xs), mid(ys)] } },
+    ...once.filter(w => { if (!frame || w.from[0] !== blockId) return true; const to = pinsOfNode(project, graphPath, w.to[0], pins)?.in.find(p => p.name === w.to[1]), kind = outputs.find(p => p.name === w.from[1])!.kind, good = kind === 'event' || !to || takes(to, 'list'); if (!good) frame.lost.push(`"${w.from[1]}" to "${title(w.to[0])}"`); return good; }).map((w): Edit => ({ do: 'connect', graph: graphPath, from: w.from, to: w.to })),
   ];
   const tried = applyEdits(project, edits, pins);
   if (!tried.ok) return { reason: tried.reason };

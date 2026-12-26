@@ -76,11 +76,14 @@ export function movedBy(o: Orbit, dx: number, dy: number, high: number): Orbit {
 }
 export const nearer = (o: Orbit, wheel: number): Orbit => ({ ...o, distance: clamp(o.distance * Math.exp(wheel * 0.0012), 1, 1e6) });
 /** From where a camera of the patch stands, so that the first touch does not jump. */
-export function orbitFrom(use: string, v: Record<string, Value | undefined>): Orbit {
+export function orbitFrom(use: string, v: Record<string, Value | undefined>, ratio = 16 / 9): Orbit {
   const n = (name: string, or: number) => { const x = v[name]; return typeof x === 'number' && Number.isFinite(x) ? x : or; }, target: Orbit['target'] = [n('Target X', 0), n('Target Y', 0), n('Target Z', 0)], angle = n('Angle', 45);
   if (use === ORBIT) return { yaw: n('Yaw', 0), pitch: clamp(n('Pitch', 0.05), -0.249, 0.249), distance: Math.max(1, n('Distance', 1200)), target, angle };
-  const d = [n('X', 0) - target[0], n('Y', 300) - target[1], n('Z', 1200) - target[2]] as const, distance = Math.max(1, Math.hypot(...d));
-  return { yaw: Math.atan2(d[0], d[2]) / TURN, pitch: clamp(Math.asin(clamp(d[1] / distance, -1, 1)) / TURN, -0.249, 0.249), distance, target, angle };
+  const from = (to: Orbit['target']): Orbit => { const d = [n('X', 0) - to[0], n('Y', 300) - to[1], n('Z', 1200) - to[2]] as const, distance = Math.max(1, Math.hypot(...d)); return { yaw: Math.atan2(d[0], d[2]) / TURN, pitch: clamp(Math.asin(clamp(d[1] / distance, -1, 1)) / TURN, -0.249, 0.249), distance, target: to, angle }; };
+  const o = from(target), sx = clamp(n('Shift X', 0), -2, 2), sy = clamp(n('Shift Y', 0), -2, 2); if (!sx && !sy) return o;
+  // An orbit has no shift: it turns to what the middle of the shifted picture shows.
+  const { x, y } = axes(o), high = 2 * o.distance * Math.tan((angle / 360) * Math.PI);
+  return from(target.map((t, i) => t + x[i]! * sx * high * ratio + y[i]! * sy * high) as Orbit['target']);
 }
 export const ORBIT = 'artlux/orbit-camera@1', CAMERA = 'artlux/camera@1';
 

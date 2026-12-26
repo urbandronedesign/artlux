@@ -502,7 +502,7 @@ export function writeSceneText(project: Project, path: string, chosen?: readonly
   const name = path === 'root' ? project.name : get(splitUse(path)[0] === 'puck' ? project.pucks : project.blocks, splitUse(path)[1])?.name;
   return `{ "scene": ${JSON.stringify(name ?? '')},\n  "nodes": {${nodes.length ? `\n${nodes.join(',\n')}\n  ` : ''}},\n  "wires": [${wires.length ? `\n${wires.join(',\n')}\n  ` : ''}] }\n`;
 }
-/** All that an assistant in a chat needs, for the button *Copy for an assistant*: the rules (`skill`, the text of node-scenes/SKILL.md), the nodes as they are, what is wrong with them, and room for the wish. */
+/** All that an assistant in a chat needs, for the button *Copy for an assistant*: the rules (`skill`, the text of node-scenes-in-one-file.md, or the short node-scenes/SKILL.md), the nodes as they are, what is wrong with them, and room for the wish. */
 export function askForScene(skill: string, project: Project, path: string, chosen: readonly Id[] | undefined, wrong: readonly string[], pins: PinsOf = libraryPins): string {
   const g = graphAt(project, path), some = Object.keys(g?.nodes ?? {}).some(id => !['in', 'out'].includes(g!.nodes[id]!.use) && (!chosen || chosen.includes(id)));
   return `${skill.trim()}\n\n---\n\n${some ? `# ${chosen ? 'The nodes I have chosen' : 'My nodes'}\n\n\`\`\`json\n${writeSceneText(project, path, chosen, pins)}\`\`\`\n\n` : ''}${wrong.length ? `# What is wrong now\n\n${wrong.slice(0, 20).map(w => `- ${w.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')}\n\n` : ''}# What I want:\n\n`;

@@ -43,7 +43,7 @@ export interface Ctx {
   /** A target for a step in between, from the shared pool; `half`: half float, linear or not as you like. It keeps its picture until `update` runs again only if you `own` one yourself; this one is taken back after this image. */
   step(width: number, height: number, o?: { half?: boolean }): THREE.WebGLRenderTarget;
   /** A file of the project, read once and shared. Null while it loads; the node is updated again when it is there. */
-  file<T>(path: Value | undefined, as: 'gltf' | 'text' | 'bytes' | /** A FontFace, ready for Canvas 2D; without a path our own (family "ix Plex", 600 and 700). */ 'font' | /** A Font of three.js; without a path our own. */ 'letters'): T | null;
+  file<T>(path: Value | undefined, as: 'gltf' | /** An SvgArt (ix-contracts svg.ts). */ 'svg' | 'text' | 'bytes' | /** A FontFace, ready for Canvas 2D; without a path our own (family "ix Plex", 600 and 700). */ 'font' | /** A Font of three.js; without a path our own. */ 'letters'): T | null;
   /** Everything for the graphics card that this node makes. Freed with it, or when `fresh()` is called. */
   own<T extends { dispose(): void }>(thing: T): T;
   /** Frees all that was owned until now. */
@@ -56,14 +56,17 @@ export interface Ctx {
   copies(n: number): void;
   /** In `draw`: the author's own view that is drawn now, instead of the camera of the patch. */
   view: View | null;
-  /** What is wrong with this node, in plain words, with the line of its code when there is one. It is forgotten before each update (or draw, when said there), so say it again as long as it is so. */
-  problem(text: string, line?: number): void;
+  /** What is wrong with this node, in plain words, with the line of its code when there is one. It is forgotten before each update (or draw, when said there), so say it again as long as it is so. `of`: what another node gave, when that one is wrong: then it stands there. */
+  problem(text: string, line?: number, of?: object): void;
   /** An output or an event of this node, as `out` and `emit` of a scene. */
   out(pin: string, value: Value): void; emit(pin: string, data?: Value): void;
 }
 
 /** Without `camera`: that of the patch, with the helpers on it. */
-export interface View { camera?: Transform; angle?: number; helpers: boolean }
+export interface View { camera?: Transform; angle?: number; helpers: boolean; /** Only this part of the picture, drawn as large as the whole one: `x`, `y` its middle in the units of the picture, `scale` how many times larger. */ part?: { x: number; y: number; scale: number };
+  /** From another place than its Camera, without a change of the piece. A side: flat like a plan, and as far away that everything fits. */ from?: Side | { at: Point3; to: Point3 }; /** As far away as in the last picture, also when things were left out since. */ held?: boolean }
+export type Side = 'front' | 'back' | 'left' | 'right' | 'top' | 'corner';
+export type Point3 = readonly [number, number, number];
 export type Finger = 'down' | 'move' | 'up' | 'cancel';
 /** What a material node gives. `material` keeps its identity while its settings change. */
 export interface Surface {

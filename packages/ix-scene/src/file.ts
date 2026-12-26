@@ -25,6 +25,8 @@ export function fits(v: unknown, spec: PinSpec): v is Value {
     default: return false;
   }
 }
+/** Classes whose fields are all there is to them: a colour of an input (colour.ts). */
+export const PLAIN_TOO = new WeakSet<object>();
 /** How much may still be looked at. A list that holds one list thirty times, and that one another … is small in memory and without an end on a wire. */
 export interface Budget { n: number }
 export const budget = (n = 60_000): Budget => ({ n });
@@ -34,7 +36,8 @@ export function plain(v: unknown, left: Budget = budget(), depth = 0): v is Valu
   if (v === null || typeof v === 'string' || typeof v === 'boolean' || num(v)) return true;
   if (depth > 8 || typeof v !== 'object') return false;
   if (Array.isArray(v)) return v.length <= left.n && v.every(x => plain(x, left, depth + 1));
-  return Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every(x => plain(x, left, depth + 1));
+  const of = Object.getPrototypeOf(v) as object | null;
+  return (of === Object.prototype || of !== null && PLAIN_TOO.has(of)) && Object.values(v as object).every(x => plain(x, left, depth + 1));
 }
 const ZERO: Partial<Record<PinSpec['kind'], Value>> = { number: 0, switch: false, text: '', choice: '', colour: { r: 0, g: 0, b: 0 }, point: { x: 0, y: 0 }, list: [], picture: null };
 /** What `out()` was given, as it may travel: a THREE.Color or a Vector2 is taken for what it says. Undefined: it is not of this kind. */

@@ -1,6 +1,7 @@
 // Code that stands in the project itself, in a node *ThreeJS* (code-node.md): what a scene folder has in two files, here in one setting. Pure.
 import { codeScene, layerPins, THREE_CODE } from '@artlux/ix-contracts';
-import type { Graph, GraphNode, Id, Project, Space, Value } from '@artlux/ix-contracts';
+import type { Drawn, Graph, GraphNode, Id, Project, Space, Value } from '@artlux/ix-contracts';
+import { readCode } from './file.ts';
 import type { SceneAbout } from './file.ts';
 
 export interface CodeText { space: Space; code: string; pins: string; width: number; height: number }
@@ -27,6 +28,14 @@ export function codesOf(p: Project, table: boolean): Map<string, CodeText> {
   const out = new Map<string, CodeText>();
   for (const [part, g] of partsOf(p)) for (const [id, n] of Object.entries(g.nodes)) if (n.use === THREE_CODE) { const c = codeText(n); if ((c.space === 'Table') === table && c.code.trim() !== '') out.set(codeKey(part, id), c); }
   return out;
+}
+
+const hears = new Map<string, boolean>();
+/** Of a *ThreeJS*: does its code hear a finger on its picture. */
+export function codeHears(d: Pick<Drawn, 'set'>): boolean {
+  const c = d.set.Space === 'Table' ? undefined : d.set.Code; if (typeof c !== 'string') return false;
+  let yes = hears.get(c); if (yes === undefined) { if (hears.size > 200) hears.clear(); hears.set(c, yes = /\b(?:tap|finger)\b\s*[(:,}]|\borbit\s*\(/.test(readCode(c).code)); }
+  return yes;
 }
 
 const read = new Map<string, ReturnType<typeof layerPins>>();

@@ -10,7 +10,7 @@ import { colourOf, isPicture, leavesOf, matrixOf, mixed, partsOf, placeOf, share
 import { Targets } from './targets.ts';
 
 type Input = Record<string, Value>;
-interface Said { text: string; line?: number }
+interface Said { text: string; line?: number; /** It is about another node. */ key?: Key }
 type Say = (text: string) => void;
 /** How a finger came from one node to the next: through which pin, and where in the mix on it. */
 interface Step { pin: string; part: string; to: Key }
@@ -126,7 +126,7 @@ class Core implements Drawer {
   }
   private entry(key: Key, d: Drawn): Entry {
     const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1 };
-    const core = this, say = (text: string, line?: number) => { const l = e.drawing ? e.saidDraw : e.said; if (!l.some(s => s.text === text && s.line === line)) l.push({ text, ...(line !== undefined && { line }) }); };
+    const core = this, say = (text: string, line?: number, of?: object) => { const l = e.drawing ? e.saidDraw : e.said, own = of && core.givers.get(of); if (!l.some(s => s.text === text && s.line === line && s.key === own)) l.push({ text, ...(line !== undefined && { line }), ...(own && { key: own }) }); };
     e.ctx = {
       three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get now() { return core.now; },
       get: <T>(ref: Value | undefined) => core.get(e, ref) as T | null,

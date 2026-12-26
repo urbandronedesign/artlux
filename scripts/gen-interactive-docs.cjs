@@ -15,7 +15,7 @@ function load() {
       export { canWire, wayOut } from ${pk('ix-project/src/core.ts')};
       export { convert } from ${pk('ix-graph/src/convert.ts')};
       export { shelves } from ${pk('ix-canvas/src/search.ts')};
-      export { helpKey } from ${pk('ix-canvas/src/helps.ts')};` }, outfile: out, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent', alias: Object.fromEntries(fs.readdirSync(path.join(ROOT, 'packages')).filter((d) => d.startsWith('ix-')).map((d) => [`@artlux/${d}`, path.join(ROOT, 'packages', d, 'src', 'index.ts')]).filter(([, f]) => fs.existsSync(f))) });
+      export { helpKey } from ${pk('ix-canvas/src/helps.ts')};` }, outfile: out, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent', alias: Object.fromEntries(fs.readdirSync(path.join(ROOT, 'packages')).filter((d) => d.startsWith('ix-')).flatMap((d) => { const own = path.join(ROOT, 'packages', d), { exports: e } = JSON.parse(fs.readFileSync(path.join(own, 'package.json'), 'utf8')), more = e && typeof e === 'object' ? Object.entries(e).filter(([k, f]) => k !== '.' && !k.includes('*') && typeof f === 'string') : []; return [...more.map(([k, f]) => [`@artlux/${d}${k.slice(1)}`, path.join(own, f)]), [`@artlux/${d}`, path.join(own, 'src', 'index.ts')]]; }).filter(([, f]) => fs.existsSync(f))) });
   try { return (app = require(out)); } finally { fs.rmSync(out, { force: true }); }
 }
 

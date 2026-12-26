@@ -14,12 +14,15 @@ export class Timers {
   private readonly all = new Map<string, () => void>();
   private over = false;
   private readonly run: Run;
-  constructor(run: Run) { this.run = run; }
+  /** Hears the name of each one that is set. */
+  private readonly heard: (kind: string) => void;
+  constructor(run: Run, heard: (kind: string) => void = () => {}) { this.run = run; this.heard = heard; }
   /** What is set in `f` is of this one. */
   in<T>(f: () => T): T { const was = now; now = this; try { return f(); } finally { now = was; } }
   set(kind: string, stop: string, f: (...a: unknown[]) => void, rest: unknown[]): number {
     // From its last function: it would come after the end.
     if (this.over) return 0;
+    this.heard(kind);
     const id: number = real[kind]!((...a: unknown[]) => { if (kind !== 'setInterval') this.all.delete(`${stop} ${id}`); this.run(() => this.in(() => f(...a))); }, ...rest);
     this.all.set(`${stop} ${id}`, () => real[stop]!(id));
     return id;

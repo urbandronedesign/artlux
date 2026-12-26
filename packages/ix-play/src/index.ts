@@ -2,7 +2,7 @@
 import { FORMAT } from '@artlux/ix-contracts';
 import type { AvFacts, Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, Value, Visit, WallClock } from '@artlux/ix-contracts';
 import { startVisit, step } from '@artlux/ix-logic';
-import { evaluateFrame, registry as library, startFrame } from '@artlux/ix-graph';
+import { evaluateFrame, isLane, lanesIn, partAt, registry as library, startFrame } from '@artlux/ix-graph';
 import { startTable, stepTable } from '@artlux/ix-table';
 import { evaluateRoom } from '@artlux/ix-room';
 
@@ -205,8 +205,11 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   }
 
   // What a scene gives to somebody who is not there: a run that has ended, or a node that an edit took away.
+  let lanes = play.frame.last;
   const heard = (l: Order[]): Order[] => l.filter(o => {
     if (o.kind !== 'gave') return true;
+    // A run of a frame comes and goes with its list: nothing is said when it is gone.
+    if (isLane(o.run)) { const part = partAt(visit, lanesIn(lanes), o.run); return part !== undefined && !!nodesOf(project, part)?.has(o.node); }
     const run = Object.hasOwn(visit.runs, o.run) ? visit.runs[o.run]! : undefined;
     if (run && nodesOf(project, run.part)?.has(o.node)) return true;
     log = log.concat({ t, kind: 'late', text: `outputs of ${o.node}: ${run ? 'the node is not there any more' : `run ${o.run} has ended`}, so they are ignored`, run: o.run });
@@ -214,13 +217,17 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   });
   if (play.edited) orders = heard(orders);
 
+  // The logic knows no runs of a frame, so their events go straight to the graph.
+  const inLanes = input.hands.flatMap(h => h.kind === 'press' && isLane(h.run) ? [{ run: h.run, node: h.node, pin: h.pin, t: Number.isFinite(h.t) ? Math.min(h.t, t) : t, ...(h.data !== undefined && { data: copy(h.data) }) }] : []);
+
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.show && { show: input.show }) }), still);
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.show && { show: input.show }) }), still);
   for (const v of Object.values(frame.values)) Object.freeze(v);      // they are also what the next frame remembers: who reads them must not write in them
   Object.freeze(frame.values);
 
+  lanes = frame.values;
   // 4. One step for each input, then the time. Their orders wait for the next frame.
   let next: Order[] = frame === still ? orders.slice(-MAX_ORDERS) : [];
   // Joined, never `push(...list)`: after a long sleep a step may say more than one call can take.
@@ -272,7 +279,7 @@ function inOrder(project: Project, now: Ms, t: Ms, nodes: Input[], pucks: PuckIn
     const p = parts.at(-1)!, at = until(h.t);
     switch (h.kind) {
       case 'newVisit': parts.push({ newVisit: counts(h.t), inputs: [], lost: [] }); break;
-      case 'press': p.inputs.push({ t: at, kind: 'fired', run: h.run, node: h.node, pin: h.pin, ...(h.data !== undefined && { data: copy(h.data) }) }); break;
+      case 'press': if (!isLane(h.run)) p.inputs.push({ t: at, kind: 'fired', run: h.run, node: h.node, pin: h.pin, ...(h.data !== undefined && { data: copy(h.data) }) }); break;
       case 'go': p.inputs.push({ t: at, kind: 'go', machine: h.machine, state: h.state }); break;
       case 'head': if (Number.isFinite(h.at)) p.inputs.push({ t: at, kind: 'head', run: h.run, node: h.node, at: h.at, playing: h.playing === true }); break;
       case 'taken': break;

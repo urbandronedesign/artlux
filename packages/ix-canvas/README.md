@@ -48,7 +48,7 @@ A problem of the node may have `line` and `column` (`LinedProblem`), from 1 in t
 
 ## Scenes as a text
 
-Ctrl+V on a graph also takes a scene that somebody wrote, such as an assistant in a chat, with words around it (`readScene` of `@artlux/ix-project`; the rules are in `packages/ix-code/skill/node-scenes/SKILL.md`). It is one step to undo, lies on nothing, and is shown whole. What could not be done stands in a small list until it is closed. *Copy for an assistant* in Details gives the rules, the nodes of this page (the chosen ones, when there are several) and what is wrong with them.
+Ctrl+V on a graph also takes a scene that somebody wrote, such as an assistant in a chat, with words around it (`readScene` of `@artlux/ix-project`; the rules are in `packages/ix-code/skill/node-scenes`). It is one step to undo, lies on nothing, and is shown whole. What could not be done stands in a small list until it is closed. *Copy for an assistant* in Details gives the rules, the nodes of this page (the chosen ones, when there are several) and what is wrong with them; with Shift the short rules, for a small model.
 
 ## The Library: `CanvasProps.blocks`
 

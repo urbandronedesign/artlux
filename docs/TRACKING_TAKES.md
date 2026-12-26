@@ -39,7 +39,8 @@ replay:   engine.subscribe(playhead) ─► trackingPlayback ─► trackingStor
 
 ```
 plugins/lidar-tracking/src/
-  trackingTake.ts      take format (.lblob), serialize/parse, frameAt (binary search), density, load cache
+  trackingTake.ts      load cache. The format (.lblob), serialize/parse, frameAt (binary search) and density
+                       are packages/tracking/src/take.ts, shared with ArtLux Interactive
   trackingRecorder.ts  taps trackingStore.subscribe; start/stop/isRecording/getElapsed; builds a take
   trackingPlayback.ts  subscribes to engine playhead; injects frames; sets/clears the replay override
   trackingStore.ts     +setReplaySource/isReplaySource + the ingest() gate (live OSC suppression)

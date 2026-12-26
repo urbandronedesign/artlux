@@ -38,7 +38,7 @@ export function route(d: Draft, events: Event[]): Words {
         // `finished` of a block that a state plays never leaves: it is only the reason *block finished*.
         else if (r.by !== undefined && pin === 'finished') queue(d, { run: r.parent, node: e.node, pin: null, via: e.run, origin });
         else queue(d, { run: r.parent, node: r.by === undefined ? r.node! : place(d, r.by).node, pin, ...data, via: e.run, origin });
-      } else if (use.startsWith('block:') || use.startsWith('puck:')) {
+      } else if ((use.startsWith('block:') || use.startsWith('puck:')) && !g.frames.has(node)) {
         const kids = runIds(d).filter(id => d.v.runs[id]!.parent === e.run && d.v.runs[id]!.node === node);
         if (!kids.length) lost(`${nodeName(d, e.run, node)} is not running`);
         for (const id of kids) {

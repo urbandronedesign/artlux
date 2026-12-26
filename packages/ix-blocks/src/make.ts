@@ -39,6 +39,8 @@ interface Size { w: number; h: number; pin: (side: 'in' | 'out', name: string) =
 /** These show their picture open on the node (16:9). */
 const OPEN = new Set(['renderer-3d', 'renderer-2d'].map(w => `artlux/${w}@1`)), PICTURE = 94;
 const PARTS = new Map<string, Part>();
+/** What stands in each, known before anything has its place. */
+const INSIDE = new Map<Part, string[]>();
 const partOf = (use: string): Part | undefined => PARTS.get(use);
 function size(node: Bare, wired: ReadonlySet<string>, used: ReadonlySet<string>, edge: Pins): Size {
   const row = (i: number) => HEAD + ROW * (Math.max(0, i) + 0.5);
@@ -53,8 +55,13 @@ const wiresOf = (list: string): Graph['wires'] => list.split(';').filter(l => l.
   if (!a || !b) throw new Error(`This is not a wire: ${l}`);
   return { from: pin(a), to: pin(b) };
 });
-function graph({ columns, wires: list, notes = [] }: Drawing, edge: Pins): Graph {
-  const w = wiresOf(list), nodes: Graph['nodes'] = Object.fromEntries(notes.map((Text, i) => [`note${i + 1}`, { use: 'artlux/note@1', set: { Text, Width: NOTE }, at: [i * (NOTE + BETWEEN), -120] as [number, number] }]));
+/** The places are searched for when somebody asks for the nodes, and then kept: all of them together take seconds, and whoever starts needs a few or none. */
+function graph(d: Drawing, edge: Pins): Graph {
+  const wires = wiresOf(d.wires); let nodes: Graph['nodes'] | undefined;
+  return { get nodes() { return nodes ??= placed(d, wires, edge); }, wires };
+}
+function placed({ columns, notes = [] }: Drawing, w: Graph['wires'], edge: Pins): Graph['nodes'] {
+  const nodes: Graph['nodes'] = Object.fromEntries(notes.map((Text, i) => [`note${i + 1}`, { use: 'artlux/note@1', set: { Text, Width: NOTE }, at: [i * (NOTE + BETWEEN), -120] as [number, number] }]));
   const sizes = columns.map(c => Object.entries(c).map(([id, x]) => size(x, new Set(w.filter(l => l.to[0] === id).map(l => l.to[1])), new Set(w.filter(l => l.from[0] === id).map(l => l.from[1])), edge))), high = sizes.map(l => l.reduce((a, s) => a + s.h + BETWEEN, -BETWEEN)), most = Math.max(...high);
   const boxes = new Map<Id, Size & { x: number; y: number; column: number }>(), columnsOf = columns.map(c => Object.keys(c));
   let x = 0;
@@ -103,7 +110,7 @@ function graph({ columns, wires: list, notes = [] }: Drawing, edge: Pins): Graph
   if (turned().length) throw new Error(`These would lie on each other in the wrong order: ${turned().join(', ')}`);
   const top = Math.min(...all.map(b => b.y));
   columns.forEach(c => { for (const [id, x] of Object.entries(c)) { const b = boxes.get(id)!; nodes[id] = { ...x, at: [b.x, b.y - top] }; } });
-  return { nodes, wires: w };
+  return nodes;
 }
 
 // ── parts and blocks ────────────────────────────────────────────────
@@ -111,7 +118,7 @@ function graph({ columns, wires: list, notes = [] }: Drawing, edge: Pins): Graph
 export function part(id: Id, name: string, inputs: Pin[], outputs: Pin[], { columns, ...d }: Drawing, as: 'block' | 'puck' = 'block'): Part {
   if (PARTS.has(`${as}:${id}`)) throw new Error(`Two patches are named ${id}`);
   const p: Part = { format: FORMAT, id, name, inputs, outputs, graph: graph({ ...d, columns: [{ in: { use: 'in' } }, ...columns, { out: { use: 'out' } }] }, { in: inputs, out: outputs }) };
-  PARTS.set(`${as}:${id}`, p);
+  PARTS.set(`${as}:${id}`, p); INSIDE.set(p, columns.flatMap(c => Object.values(c).map(x => x.use)));
   return p;
 }
 /** A part inside another one. */
@@ -128,7 +135,7 @@ export function block(main: Part, sheet: Sheet, example: Record<string, Value> =
     if (!p) throw new Error(`${main.id}: there is no ${use}`);
     if (into[p.id]) return;
     into[p.id] = p;
-    for (const x of Object.values(p.graph.nodes)) if (/^(block|puck):/.test(x.use)) take(x.use);
+    for (const x of INSIDE.get(p)!) if (/^(block|puck):/.test(x)) take(x);
   };
   take(`${as}:${main.id}`);
   return found;

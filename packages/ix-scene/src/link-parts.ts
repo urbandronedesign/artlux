@@ -1,6 +1,9 @@
 // What the link of the table and that of the studio have in common: files for the page, live pictures for it, what its code may say, and code that never ends. The side of the app; no Electron.
-import { DRAW, fitsPin, LIBRARY, libraryPins, THREE_CODE } from '@artlux/ix-contracts';
-import type { GraphNode, PinSpec, Project, Value, Visit } from '@artlux/ix-contracts';
+import { lanesIn, partAt } from '@artlux/ix-graph';
+import type { LaneIndex } from '@artlux/ix-graph';
+import { DRAW, fitsPin, LIBRARY, libraryPins, MAX_SIDE, THREE_CODE } from '@artlux/ix-contracts';
+import type { GraphNode, Id, PinSpec, Point, Project, RunId, Value, Visit } from '@artlux/ix-contracts';
+import type { Finger } from '@artlux/ix-draw/api';
 import { pinsOf, signOf } from './code.ts';
 import type { CodeText } from './code.ts';
 import { budget, plain } from './file.ts';
@@ -24,13 +27,18 @@ export async function answerFile(files: LinkFiles, m: Asked, say: (a: Answered, 
 }
 
 /** One look at a live source: asking is what keeps it open. `n` goes up with each new picture; without it, each look counts as a new one. */
-export type LiveLook = (from: LiveName['from'], source: string) => { image: ImageBitmapSource | null; why: string | null; n?: number };
+export interface LiveNow { image: ImageBitmapSource | null; why: string | null; n?: number; /** Only this part of it. */ part?: { x: number; y: number; w: number; h: number } }
+export type LiveLook = (from: LiveName['from'], source: string) => LiveNow;
+/** The pictures of code that another page draws: the newest one, and a finger on it. `at`: in units, from its middle, y down. */
+export interface CodeLook { look(run: RunId, node: Id): LiveNow; tap(run: RunId, node: Id, at: Point, kind: Finger, finger: number): void }
+/** So many live pictures reach one page at once. */
+export const MOST_LIVE = 16;
 /** Sends the page the live pictures it wants, one after the other: the next only when the last one has arrived. */
 export function createFeeder(look: LiveLook | undefined, post: (m: LiveSaid, give: Transferable[]) => void) {
   const all = new Map<string, LiveName & { busy: boolean; n: number; why: string | null | undefined }>(), key = (x: LiveName) => `${x.from}/${x.source}`;
   return {
     want(list: unknown) {
-      const next = (Array.isArray(list) ? list as LiveName[] : []).filter(x => (x?.from === 'ndi' || x?.from === 'spout' || x?.from === 'camera') && typeof x.source === 'string').slice(0, 16), keys = new Set(next.map(key));
+      const next = (Array.isArray(list) ? list as LiveName[] : []).filter(x => (x?.from === 'ndi' || x?.from === 'spout' || x?.from === 'camera' || x?.from === 'code') && typeof x.source === 'string').slice(0, MOST_LIVE), keys = new Set(next.map(key));
       for (const k of all.keys()) if (!keys.has(k)) all.delete(k);
       for (const x of next) if (!all.has(key(x))) all.set(key(x), { from: x.from, source: x.source, busy: false, n: NaN, why: undefined });
     },
@@ -40,10 +48,12 @@ export function createFeeder(look: LiveLook | undefined, post: (m: LiveSaid, giv
       for (const [k, x] of all) {
         const r = look?.(x.from, x.source) ?? { image: null, why: 'Live pictures do not reach this page.' };
         if (x.busy) continue;
+        // It is being made: what is seen stays.
+        if (x.from === 'code' && !r.image && r.why === null) continue;
         if (!r.image) { if (x.why !== r.why) { x.why = r.why; post({ kind: 'live', from: x.from, source: x.source, image: null, why: r.why }, []); } continue; }
         if (r.n !== undefined && r.n === x.n) continue;
         x.busy = true; x.why = undefined; x.n = r.n ?? NaN;
-        void createImageBitmap(r.image).then(image => { if (all.get(k) === x) post({ kind: 'live', from: x.from, source: x.source, image, why: null }, [image]); else image.close(); }, () => { x.busy = false; });
+        void (r.part ? createImageBitmap(r.image, r.part.x, r.part.y, r.part.w, r.part.h) : createImageBitmap(r.image)).then(image => { if (all.get(k) === x) post({ kind: 'live', from: x.from, source: x.source, image, why: null }, [image]); else image.close(); }, () => { x.busy = false; });
       }
     },
     clear() { all.clear(); },
@@ -57,13 +67,16 @@ function saysOf(n: GraphNode): { out: PinSpec[]; events: string[] } | null {
   const d = own(DRAW, n.use);
   return d ? { out: d.out.filter(p => p.kind !== 'event'), events: d.out.filter(p => p.kind === 'event').map(p => p.name) } : null;
 }
-function nodeOf(project: Project, visit: Visit, run: unknown, node: unknown): GraphNode | undefined {
-  const part = Number.isInteger(run) ? visit.runs[run as number]?.part : undefined;
+/** Of an image that was played. `lanes`: the runs of ForEach and Repeat in it, which no visit knows. */
+export type Runs = Pick<Visit, 'runs'> & { lanes?: LaneIndex | undefined };
+export const runsOf = (out: { visit: Visit; values: object }): Runs => ({ runs: out.visit.runs, lanes: lanesIn(out.values) });
+function nodeOf(project: Project, visit: Runs, run: unknown, node: unknown): GraphNode | undefined {
+  const part = Number.isInteger(run) ? partAt(visit, visit.lanes, run as number) : undefined;
   if (part === undefined || typeof node !== 'string') return undefined;
   return own((part === 'root' ? project.root : part.startsWith('block:') ? own(project.blocks, part.slice(6))?.graph : own(project.pucks, part.slice(5))?.graph)?.nodes, node);
 }
 /** An event that this node has. A button on the page of a puck is not one of them. */
-export function goodPress(project: Project, visit: Visit, h: { run?: unknown; node?: unknown; pin?: unknown; data?: unknown }, left: Budget = budget()): boolean {
+export function goodPress(project: Project, visit: Runs, h: { run?: unknown; node?: unknown; pin?: unknown; data?: unknown }, left: Budget = budget()): boolean {
   const n = nodeOf(project, visit, h.run, h.node);
   return !!n && saysOf(n)?.events.includes(h.pin as string) === true && (h.data === undefined || plain(h.data, left));
 }
@@ -76,7 +89,7 @@ export function goodButton(project: Project, visit: Visit, h: { run?: unknown; n
   return !!pins && LIBRARY[n.use]?.category === 'Interface' && pins.out.some(p => p.name === h.pin && p.kind === 'event') && (h.data === undefined || plain(h.data, left));
 }
 /** Does this node have this output, and is the value one of it? The page runs code of the project and could say anything. What does not fit is left out. */
-export function goodGave(project: Project, visit: Visit, h: { run?: unknown; node?: unknown; values?: unknown }, left: Budget = budget()): Record<string, Value> | null {
+export function goodGave(project: Project, visit: Runs, h: { run?: unknown; node?: unknown; values?: unknown }, left: Budget = budget()): Record<string, Value> | null {
   const { values } = h, n = nodeOf(project, visit, h.run, h.node), says = n && saysOf(n);
   if (!says || typeof values !== 'object' || !values) return null;
   const out: Record<string, Value> = {};
@@ -206,3 +219,14 @@ export function createSuspects(now: () => number) {
     clear() { aside.clear(); tries.clear(); last = hunt = blamed = trial = null; dark = -Infinity; hunts = 0; },
   };
 }
+
+/** For pictures of a copy: what has a size of its own, so many times larger. The same drawing with more pixels. */
+export function grownSet(use: string, set: Record<string, Value>, k: number): Record<string, Value> {
+  if (k === 1 || use === THREE_CODE || set.Width === undefined && !DRAW[use]?.set?.some(p => p.name === 'Width')) return set;
+  const { Width: w = 1920, Height: h = 1080 } = set;
+  if (typeof w !== 'number' || typeof h !== 'number') return set;
+  // Not over the largest side: the wider one alone would be cut there, and the picture would have another shape.
+  const g = Math.max(1, Math.min(k, MAX_SIDE / Math.max(w, h))); return { ...set, Width: Math.round(w * g), Height: Math.round(h * g) };
+}
+/** For measuring where a thing is seen: what it is, without the shadow that hangs on it. */
+export const shadeless = (use: string, i: Record<string, Value>): Record<string, Value> => (DRAW[use]?.in?.some(p => p.name === 'Shadow' && p.kind === 'switch') && !use.includes('-light@') ? { ...i, Shadow: false } : i);

@@ -44,6 +44,14 @@ test('write_code: where it goes on a table, in a block, and what is refused says
   for (const e of [{ do: 'setSetting', graph: 'root', id: 'ball', name: 'Code', value: 'x' }, { do: 'addNode', graph: 'root', id: 'b', node: { use: THREE_CODE, set: { Code: 'x' } } }]) assert.match(await d.noEdit([e]), /Call write_code/);
 });
 
+test('write_code: several nodes in one change, each tried; a fault names the one it is in, and nothing is changed', async () => {
+  const p = empty(); for (const id of ['hill', 'sea']) p.root.nodes[id] = { use: 'artlux/box@1', at: [0, 0] }; const pg = page({}, {}, {}, {}, {}, { ok: false, problems: [{ text: 'broken' }] }), d = new Desk(p, { tryCode: pg.tryCode }), code = SHADER_STARTERS.material, as = 'ShaderMaterial';
+  const t = await d.ok('write_code', { as, name: 'Grass', to: 'hill', why: 'Surfaces', code, more: [{ as, name: 'Water', to: 'sea', code: `${code}// water\n` }, { as, name: 'Water 2', code: `${code}// two\n` }] });
+  assert.equal(pg.got.length, 3); assert.match(t, /root\/grass, new\. This code ran[^]*root\/water, new\.[^]*root\/water-2, new\./); assert.deepEqual(d.now.root.wires.map(w => `${w.from[0]} ${w.to[0]}`).sort(), ['grass hill', 'water sea']); assert.match(String(d.now.root.nodes.water!.set!.Code), /water/);
+  const before = d.now; assert.match(await d.no('write_code', { as, name: 'A', why: 'x', code, more: [{ as, name: 'B', to: 'nobody', code }] }), /Code 2 \("B"\): .*nobody/);
+  assert.match(await d.no('write_code', { as, node: 'root/grass', why: 'x', code: `${code}// a\n`, more: [{ node: 'root/water', code: `${code}// b\n` }, { node: 'root/water-2', code: `${code}// c\n` }] }), /Code 3 \("root\/water-2"\): IT DOES NOT RUN/); assert.equal(d.now, before);
+});
+
 test('a Shader: its inputs are its uniforms; tried, written, changed and shown like the others', async () => {
   const p = empty(); p.room.outputs.wall = { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }; p.root.nodes.wall = { use: 'artlux/screen@1', at: [900, 0], set: { Output: 'wall' } }; p.root.nodes.box = { use: 'artlux/box@1', at: [0, 0] };
   const pg = page({ ok: true, png: PNG }), d = new Desk(p, { tryCode: pg.tryCode }), glsl = SHADER_STARTERS.shader;
@@ -124,7 +132,13 @@ test('the skills are those of ix-code, and their example runs through write_code
   await d.ok('write_code', { name: 'Two', why: 'x', code, inputs: [{ name: 'Size' }] }); assert.deepEqual(JSON.parse(String(d.now.root.nodes.two!.set!.Pins)).inputs, [{ name: 'Size', kind: 'number', value: 1, min: 0.1, max: 3 }]);
   assert.match(await d.no('write_code', { node: 'root/box', why: 'x', code: code.replace('"inputs":', '"inputs"') }), /The comment \/\* pins … \*\/, line \d+: /);
 });
+test('find gives the rules for a scene, part by part, and nothing about pasting', async () => {
+  const d = new Desk(autumn()), t = await d.ok('find', { words: 'scene rules' }); assert.match(t, /^## The ideas[^]*A list on a pin makes copies/); assert.doesNotMatch(t, /```json|In the table/); assert.ok(t.length < 6000, String(t.length));
+  const more = [...t.slice(t.indexOf('More, with find')).matchAll(/"(scene [^"]+)"/g)].map(m => m[1]!); assert.ok(more.length >= 5); for (const words of more) { const x = await d.ok('find', { words }); assert.match(x, /^## /, words); assert.doesNotMatch(x, /```json|pasted/); assert.ok(x.length < 2500, `${words} ${x.length}`); }
+  assert.equal(await d.ok('find', { words: 'How to build a scene' }), t); assert.match(await d.ok('find', { words: 'scene at a puck or a finger' }), /push-away/);
+  for (const words of ['3D scene', 'scene', 'scene light', '2D drawing']) assert.doesNotMatch(await d.ok('find', { words }), /^## /, words);
+});
 test('all that a model is given before it begins stays small', () => {
   const { list } = new Desk(autumn(), { apply: undefined, undo: undefined, propose: () => ({ ok: true, id: '1' }), visit: () => null, tryCode: page().tryCode } as never).tools;
-  const size = JSON.stringify(list.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length; assert.ok(list.length === 8 && size < 19_500, String(size));
+  const size = JSON.stringify(list.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length; assert.ok(list.length === 8 && size < 19_800, String(size));
 });

@@ -1,6 +1,6 @@
 // What the window may ask of the main process, and what it may be told. Types, and two words: both sides import this file.
 import type { OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
-import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, RoomFrame, SavedMapping, ScreenFinger } from '@artlux/ix-contracts';
+import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, Reference, RoomFrame, SavedMapping, ScreenFinger } from '@artlux/ix-contracts';
 import type { From, Senders } from './feeds.ts';
 import type { ShowAct, ShowDone, ShowSays, Side, StageNow, StageSaid } from './stage.ts';
 import type { Sheet } from '@artlux/ix-engine';
@@ -60,9 +60,9 @@ export interface LibraryBridge {
   tried(n: number): void;
 }
 /** What a pin can name. A scene is a folder, with scene.json in it. */
-export type FileKind = 'film' | 'image' | 'model' | 'scene' | 'font' | 'sound';
+export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound';
 /** How the names of those end that the engine and the pages can play. */
-export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'], sound: ['wav', 'mp3', 'ogg', 'm4a', 'flac'] };
+export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], drawing: ['svg'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'], sound: ['wav', 'mp3', 'ogg', 'm4a', 'flac'] };
 /** A font of this PC as the browser hands it over: its whole file, and which one of it is meant. */
 export interface PcFont { name: string; postscript: string; bytes: Uint8Array }
 /** `file`: as it stands in a pin. `reason`: '' when the author gave up. */
@@ -80,6 +80,11 @@ export interface ContentBridge {
   bring(session: number, folder: string, from: File[] | null): Promise<Done<{ files: string[]; said?: string }>>;
   replace(session: number, file: string, from: File | null): Promise<Done<{ file: string }>>;
   remove(session: number, files: string[]): Promise<Done>;
+  /** Sketches to build from (main/references.ts). null: it asks for pictures of this PC. */
+  sketches(session: number): Promise<Reference[]>;
+  bringSketches(session: number, from: File[] | null): Promise<Done<{ files: string[]; said?: string }>>;
+  removeSketches(session: number, files: string[]): Promise<Done>;
+  sketch(session: number, file: string): Promise<Uint8Array | null>;
   /** Into `assets/fonts`. `varies`: this one file holds all its weights. */
   /** Main asks if this browser can write with a font. */
   onFontTry(f: (what: { n: number; font: Uint8Array }) => void): void;

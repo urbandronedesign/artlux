@@ -9,6 +9,7 @@ import type { Ctx, Maker, Surface, Texture } from '../api.ts';
 import { count, cut, num, slice } from '../core/copies.ts';
 import { light, placed, sized, stamp, times, type Part3, type Shape } from './entity.ts';
 import { box, GRAINS, MOST_FORMS, Shapes, THIN, torus, type Grain } from './geometry.ts';
+import { sheetOf, solid, type Sheet } from './path.ts';
 import { restOf } from './rest.ts';
 import { namesIn } from './names.ts';
 import { define, put, ready, usual } from './surface.ts';
@@ -88,7 +89,7 @@ export class Things {
         return whole < 1 / 512 ? NONE : { key: `torus ${d} ${tube} ${part}`, make: () => torus(tube, part, d), size: [wide, wide, r * thick / tube] };
       }; }),
       this.shape('capsule', ['Radius', 'Length'], i => (k, g) => { const r = least(i.Radius, k, 60), long = least(i.Length, k, 160) / (r || 1), l = long < 1 / 512 ? 0 : g.part(long); return { key: `capsule ${l}`, make: () => new THREE.CapsuleGeometry(1, l, 10, 40), size: [r, r * (long + 2) / (l + 2), r] }; }),
-      this.quad(), this.words(), this.curve(), this.model(), this.grid(),
+      this.quad(), this.words(), this.path(), this.curve(), this.model(), this.grid(),
     ];
   }
 
@@ -112,6 +113,7 @@ export class Things {
         this.fill(ctx, s, there ? i : { ...i, Transform: [] }, ['Size', 'Opacity'], surface, k => { const h = least(i.Size, k, 400); return { key: `quad ${up}`, make: () => { const g = new THREE.PlaneGeometry(1, 1); return up ? g.rotateX(-Math.PI / 2) : g; }, size: up ? [h * wide, 1, h] : [h * wide, h, 1] }; });
         if (i.Facing === 'Camera') for (const x of s.shape.parts) x.faces = true;
         if (!p) for (const x of s.shape.parts) x.hint = true;
+        else for (const x of s.shape.parts) x.tap = (at, kind, finger) => ctx.tap?.(i.Picture, { x: at.x * 1000 * wide, y: at.y * 1000 }, kind, finger) ?? false;
         s.shape.shadow = i.Lit === true;
       },
     };
@@ -135,6 +137,32 @@ export class Things {
         }, GRAINS.slice(0, 5));
         if (more) ctx.problem(`Only the first ${MOST_TEXTS} different texts are drawn.`); else if (texts.size > 200) ctx.problem(`${texts.size} different texts: each is drawn by itself, and that is slow.`);
         if (missing.size) ctx.problem(`The font does not have: ${[...missing].slice(0, 12).join(' ')}. A 2D Text on a Quad can show every letter of this PC.`);
+      },
+    };
+  }
+
+  // ── A path from a drawing program ──
+  private readonly sheets = new Map<string, Sheet>();
+  private sheet(text: string): Sheet {
+    let s = this.sheets.get(text);
+    if (s) this.sheets.delete(text); else { s = sheetOf(text); if (this.sheets.size >= MOST_FORMS) this.sheets.delete(this.sheets.keys().next().value!); }
+    this.sheets.set(text, s); return s; // The last used stands last.
+  }
+  private path(): Maker<State> {
+    return {
+      use: 'artlux/path-3d@1', make: this.start, gives: s => s.shape, free: this.leave,
+      update: (ctx, s, i) => {
+        const said = new Set<string>(), texts = new Set<string>(); let crossed = false;
+        const text = (k: number) => { const v = Array.isArray(i['SVG Path']) ? i['SVG Path'][k % (i['SVG Path'].length || 1)] : i['SVG Path']; return typeof v === 'string' ? v : ''; };
+        this.fill(ctx, s, i, ['SVG Path', 'Size', 'Depth'], this.surface(ctx, i, true), k => {
+          const t = text(k); if (!texts.has(t)) { if (texts.size >= MOST_FORMS) { said.add(`Only the first ${MOST_FORMS} different paths are drawn.`); return NONE; } texts.add(t); }
+          const c = this.sheet(t); if (c.wrong) { said.add(c.wrong); return NONE; }
+          const size = least(i.Size, k, 0), deep = least(i.Depth, k, 30), f = size ? size / Math.max(c.w, c.h) : 1;
+          return { key: `path ${deep > 0} ${size > 0} ${t}`, make: () => solid(c, deep > 0, size > 0), size: [f, f, deep || 1] };
+        }, GRAINS.slice(0, 1));
+        for (const p of s.shape.parts) if (p.geometry.userData.crossed) crossed = true;
+        if (crossed) said.add('The lines of this path cross each other, so parts of the shape can be missing. In the drawing program, join them to one outline (Union).');
+        if (said.size) ctx.problem([...said].slice(0, 3).join(' '));
       },
     };
   }

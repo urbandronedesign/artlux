@@ -9,8 +9,8 @@ import type { Family, Place } from './model.ts';
 
 type Patches = Readonly<Record<string, HelpPatch>>;
 /** A part of the project has the help of its kind. */
-export const helpKey = (use: string): string => /^(?:new )?(block|puck|channel)(?::|$)/.exec(use)?.[1] ?? (use === 'in' || use === 'out' ? 'block' : use);
-const PARTS: Record<string, string> = { block: 'Block', puck: 'Puck UI', channel: 'Channel' };
+export const helpKey = (use: string): string => /^(?:new )?(block|puck|channel|foreach|repeat)(?::|$)/.exec(use)?.[1] ?? (use === 'in' || use === 'out' ? 'block' : use);
+const PARTS: Record<string, string> = { block: 'Block', puck: 'Puck UI', channel: 'Channel', foreach: 'ForEach', repeat: 'Repeat' };
 /** One more patch about a node that has its help already: `screen:slices` is about the node of its `use`, and `own:film` about ThreeJS, the node one writes oneself. */
 const OWN = 'own:', THREE = 'artlux/three@1', isMore = (key: string) => /^[a-z]+:/.test(key);
 const about = (patches: Patches, key: string): string | undefined => (key.startsWith(OWN) ? THREE : own(patches, key)?.use);

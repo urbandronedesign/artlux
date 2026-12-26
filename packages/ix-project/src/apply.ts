@@ -1,8 +1,9 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badPieceName, CHANNEL_NODE, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badPieceName, CHANNEL_NODE, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
+import { frameAround, frameNodes, hasRegions, notInRegion, regionOf } from './region-of.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
 import { pairScreens, putMapping } from './saved.ts';
@@ -27,7 +28,7 @@ const FIELDS: Record<Edit['do'], string[]> = {
   setSetting: ['graph', 'id', 'name', 'value'], setInput: ['graph', 'id', 'name', 'input'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
-  addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'],
+  addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'], setRegion: ['id', 'change'],
   renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], renamePiece: ['output', 'from', 'to'],
   setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'],
 };
@@ -40,6 +41,7 @@ function wellNamed(e: Edit) {
   onlyFields(e, ['do', ...fields]);
   if ('machine' in e) onlyFields(e.machine, ['graph', 'node', 'inside']);
   if (e.do === 'changeState') onlyFields(e.change, ['name', 'at', 'end', 'play', 'inside', 'sets']);
+  if (e.do === 'setRegion') onlyFields(e.change, ['kind', 'size']);
   if (e.do === 'changeArrow') onlyFields(e.change, ['from', 'to', 'when', 'if', 'fade']);
 }
 const newId = (id: unknown, rec: object, what: string): string => {
@@ -118,11 +120,13 @@ function knowArrow(p: Project, m: Machine, a: Arrow, changed: object = a) {
   if (is('if')) knowCond(p, a.if);
   if (is('fade') && fadeBad(a.fade)) no('The fade of an arrow must be from 0 to 60 s');
 }
-function knowPlay(g: Graph, s: State) {
+function knowPlay(p: Project, g: Graph, s: State) {
   if (s.play !== undefined && splitUse(get(g.nodes, s.play)?.use ?? '')[0] !== 'block') no(`The state "${s.name}" can only play a block that stands in the same graph, and "${s.play}" is ${get(g.nodes, s.play) ? 'not a block' : 'not there'}`);
+  const frame = s.play !== undefined && regionOf(p, g.nodes[s.play]!.use);
+  if (frame) no(`The state "${s.name}" cannot play ${REGION_NAMES[frame.region!.kind]}. Make a block around it, and play that`);
 }
 function knowState(p: Project, g: Graph, s: State, level: number) {
-  knowPlay(g, s);
+  knowPlay(p, g, s);
   for (const set of s.sets ?? []) knowSet(p, set);
   if (s.inside) knowMachine(p, g, s.inside, level + 1);
 }
@@ -167,7 +171,8 @@ function knowNode(p: Project, path: string, id: string, pins: PinsOf, copy = fal
     if (Object.values(g.nodes).filter(n => n.use === node.use).length > 1) no(`There is already a node ${node.use === 'in' ? 'In' : 'Out'}`);
   } else if (node.use === 'automata') { if (!node.machine) no('An Automata needs its states'); }
   else if (!pins(node.use, node.set ?? {})) no(`There is no node "${node.use}"`);
-  const name = label(p, path, id);
+  const name = label(p, path, id), frame = path === 'root' ? undefined : frameAround(p, path), why = frame && notInRegion(p, node, name, frame, pins);
+  if (why) no(why);
   if (path !== 'root' && get(LIBRARY, node.use)?.place === 'root') no(`"${name}" belongs to the room: it stands in the Experience, not inside a block or a puck UI`);
   if (node.machine) knowMachine(p, g, node.machine, 0);
   const spec = pinsOfNode(p, path, id, pins), settings = spec?.set ?? [], inputs = spec?.in ?? [];
@@ -532,7 +537,7 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       check(s, shape.state, 'state');
       // Only what is new must lead somewhere: a broken pointer in a hand-edited file must not block a rename.
       const g = graphOf(p, e.machine.graph);
-      if (e.change.play) knowPlay(g, s);
+      if (e.change.play) knowPlay(p, g, s);
       if (e.change.sets) { take({ name: '', at: [0, 0], sets: s.sets }, shape.state, 'state', { name: '', at: [0, 0], sets: old.sets }); for (const set of s.sets!) knowSet(p, set); }
       if (e.change.inside) { take(s.inside, shape.machine, 'inside', old.inside); knowMachine(p, g, s.inside!, (e.machine.inside?.length ?? 0) + 1); }
       return withMachine(p, e.machine, { ...m, states: { ...m.states, [e.id]: s } });
@@ -630,9 +635,18 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const next = e.do === 'setSheet' ? put(part, 'sheet', e.sheet === null ? null : take(e.sheet, shape.sheet, 'sheet', part.sheet)) : put(part, 'from', e.from === null ? null : take(e.from, shape.origin, 'from', part.from));
       return { ...p, [key]: { ...p[key], [e.id]: next } };
     }
+    case 'setRegion': {
+      const part = get(p.blocks, e.id) ?? no(`There is no block "${e.id}"`), was = part.region ?? no(`"${part.name}" is a block, and no ForEach or Repeat`);
+      const region = take({ ...was, ...clean(e.change) }, shape.region, 'region', was);
+      for (const { path, id } of usersOf(p, `block:${e.id}`)) note(had, p, path, id, pins);
+      return { ...p, blocks: { ...p.blocks, [e.id]: { ...part, region } } };
+    }
     case 'renamePin': {
-      const next = renamePin(p, e, pins);
+      let next = renamePin(p, e, pins);
       follow(kinds, next, e);
+      // What goes from round to round has one name on both edges.
+      const part = e.as === 'block' ? get(p.blocks, e.id) : undefined, twin = part?.region && part[e.side === 'in' ? 'inputs' : 'outputs'].find(x => x.name === e.from)?.edge === 'carry' && part[e.side === 'in' ? 'outputs' : 'inputs'].some(x => x.name === e.from && x.edge === 'carry');
+      if (twin) { const other = { ...e, side: e.side === 'in' ? 'out' as const : 'in' as const }; next = renamePin(next, other, pins); follow(kinds, next, other); }
       return next;
     }
     case 'renameWord': return renameWord(p, e, pins);
@@ -690,9 +704,29 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
   }
 }
 
+/**
+ * A frame stands in one place, and its inside goes when its node goes. Judged at the end, so that a frame can be moved into a new block.
+ * `gone`: those that went, for `forgotten`.
+ */
+function settleFrames(was: Project, p: Project, gone: Set<string>): Project {
+  if (!hasRegions(p)) return p;
+  const before = frameNodes(was);
+  for (const [id, at] of frameNodes(p)) {
+    const part = p.blocks[id]!, bad = part === get(was.blocks, id) ? null : regionBad(part);
+    if (bad && !(get(was.blocks, id) && regionBad(was.blocks[id]!) === bad)) no(bad);
+    if (at.length > 1 && at.length > (before.get(id)?.length ?? 0)) no(`"${part.name}" stands here already, and ${REGION_NAMES[part.region!.kind]} has an inside of its own: copy it and paste it instead`);
+  }
+  // Frames in a frame that goes: each turn takes at least one away. One that stood nowhere before is a fault of the file, and the check tells it.
+  for (;;) {
+    const lone = [...frameNodes(p)].filter(([id, at]) => !at.length && (before.get(id)?.length || !get(was.blocks, id) || gone.size > 0)).map(([id]) => id);
+    if (!lone.length) return p;
+    for (const id of lone) gone.add(id);
+    p = { ...p, blocks: Object.fromEntries(Object.entries(p.blocks).filter(([id]) => !lone.includes(id))) };
+  }
+}
 /** A patch that is gone came with nothing any more: another one may get its id later, and that one is of the author. */
-function forgotten(p: Project, edits: readonly Edit[]): Project {
-  const ids = new Set(edits.flatMap(e => (e.do === 'removePart' && e.as === 'block' && !get(p.blocks, e.id) ? [e.id] : [])));
+function forgotten(p: Project, edits: readonly Edit[], gone: Iterable<string>): Project {
+  const ids = new Set([...gone, ...edits.flatMap(e => (e.do === 'removePart' && e.as === 'block' && !get(p.blocks, e.id) ? [e.id] : []))]);
   if (!ids.size) return p;
   const without = (l: Project['blocks']) => (Object.values(l).some(x => Object.values(x.from?.parts ?? {}).some(id => ids.has(id))) ? Object.fromEntries(Object.entries(l).map(([k, x]) => [k, x.from?.parts ? { ...x, from: { ...x.from, parts: Object.fromEntries(Object.entries(x.from.parts).filter(([, id]) => !ids.has(id))) } } : x])) : l);
   return { ...p, blocks: without(p.blocks), pucks: without(p.pucks) };
@@ -711,7 +745,13 @@ export const applyEdits: ApplyEdits = (project, edits, pins) => {
       return { ok: false, index, reason: e instanceof Refused ? e.message : `This edit is not well formed (${(e as Error).message})` };
     }
   }
-  p = forgotten(prune(batch.had, p, pins), edits);
+  const gone = new Set<string>();
+  try {
+    if (hasRegions(p)) p = settleFrames(project, p, gone);
+    // Marks on the edge mean nothing without a frame; a puck UI is none.
+    for (const l of ['blocks', 'pucks'] as const) if (p[l] !== project[l]) for (const x of Object.values(p[l])) if (x !== get(project[l], x.id) && (l === 'pucks' || !x.region)) { const bad = l === 'pucks' && x.region ? `"${x.name}" is a puck UI: it cannot be a frame` : regionBad(x); if (bad && bad !== (get(project[l], x.id) && regionBad(project[l][x.id]!))) no(bad); }
+  } catch (e) { return { ok: false, index: edits.length - 1, reason: (e as Error).message }; }
+  p = forgotten(prune(batch.had, p, pins), edits, gone);
   try { sameKinds(batch.kinds, batch.made, p, pins); } catch (e) { return { ok: false, index: lastPins, reason: (e as Error).message }; }
   return { ok: true, project: same(project, p) ? project : p };
 };

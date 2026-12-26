@@ -6,6 +6,7 @@
 //   app  ◀─ drawn, drawn, drawn … (one of them says ready), hands, touch, read ─  page
 import type { Drawn, Id, Ms, Point, Project, PuckPose, RunId, TableEvent, Value, Visit } from '@artlux/ix-contracts';
 import type { Side, Untimed } from '@artlux/ix-puck';
+import type { Finger } from '@artlux/ix-draw/api';
 import type { TableSize, View } from '../camera.ts';
 import type { SceneMeasure, SceneProblem } from '../host.ts';
 import type { LayerIn } from '../life.ts';
@@ -101,6 +102,8 @@ export type FromPage =
   /** The live sources that stand on inputs of the scenes now. */
   | { kind: 'live'; session: number; want: LiveName[] }
   | ({ kind: 'got'; session: number } & LiveName)
+  /** A finger on the picture of a *ThreeJS*, which another page draws. `at`: in units, from its middle, y down. */
+  | { kind: 'code'; session: number; run: RunId; node: Id; at: Point; tap: Finger; finger: number }
   /** This code runs now, a scene file or a node *ThreeJS*; '' when it has come back. When nothing comes after it, the app can say which one it was. `guess`: others may run in the same moment. */
   | { kind: 'busy'; session: number; file: string; guess?: boolean }
   /** The graphics card was lost and did not come back: the app loads the page again. */

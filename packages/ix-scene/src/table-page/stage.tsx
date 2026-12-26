@@ -123,6 +123,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
         for (const e of out.events) hands.push({ kind: 'press', ...e });
         const want = host.pictures.wants, text = JSON.stringify(want);
         if (text !== wants) { wants = text; say({ kind: 'live', want }); }
+        for (const c of out.code) say({ kind: 'code', ...c });
       }
       for (const f of taps) { const on = out?.touched.find(x => x.id === f.id); say({ kind: 'finger', id: f.id, at: f.at, to: on ? { on: 'scene', run: on.run, node: on.node } : { on: 'nobody' } }); }
     } catch (e) { wrong = e instanceof Error ? e.message : String(e); }

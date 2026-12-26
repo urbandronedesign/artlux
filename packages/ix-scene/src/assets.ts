@@ -1,7 +1,9 @@
 // What a scene file may read: the files of its own folder, nothing else.
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { letters } from '@artlux/ix-draw';
 import { importsOf, inside, relink } from './file.ts';
 import { Film, type Screen } from './film.ts';
 
@@ -60,6 +62,11 @@ export class Assets {
     t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8;
     this.textures.push(t);
     return t;
+  }
+  /** The letters of a font of the project, for textShape(). */
+  async font(name: string): Promise<Font> {
+    const bytes = await this.bytes(name);
+    try { return await letters(bytes.buffer); } catch { throw new Error(`"${name}" is no font that can be used here. TTF, OTF and WOFF work, WOFF2 does not.`); }
   }
   async gltf(name: string): Promise<GLTF> {
     const path = await this.path(name), bytes = await this.bytes(path), near = new Map<string, string>(), manager = new THREE.LoadingManager();

@@ -10,12 +10,13 @@ import { dirname, join } from 'node:path';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { apart, createTools } from '@artlux/ix-mcp';
-import type { Host, See, ShowDesk, ShowProposal, Tools, TryCode } from '@artlux/ix-mcp';
+import type { Host, LookAt, See, ShowDesk, ShowProposal, Tools, TryCode } from '@artlux/ix-mcp';
 import type { ShowAnswer, ShowAsk } from '@artlux/ix-show';
 import { plain } from '@artlux/ix-mcp/border';
 import { usesOf } from '@artlux/ix-content/uses';
 import { applyEdits, checkProject } from '@artlux/ix-project';
 import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided, ShowCard } from '../preload/assistant.ts';
+import { listReferences } from '@artlux/ix-files';
 import { hasFile, listAssets, why, writeSafe } from './files.ts';
 import { HOST, openDoor, PATH } from './door.ts';
 import type { Caller, Client, Door } from './door.ts';
@@ -33,7 +34,8 @@ export interface AssistantOptions {
   tryCode?: TryCode;
   /** A closed page that plays the whole piece and takes pictures. Absent: `see` is not offered. */
   see?: See;
-  /** The same two for a program outside: they read nothing but the project. */ outside?: { tryCode: TryCode; see: See };
+  /** The same page, for one picture of the project or a sketch. */ picture?: LookAt;
+  /** The same for a program outside: they read nothing but the project. */ outside?: { tryCode: TryCode; see: See; picture?: LookAt };
   /** The show that is open. It is read, and only a click of the person asks for anything. */
   show?: () => { read: ShowDesk['read']; ask: (a: Extract<ShowAsk, { do: 'edit' }>) => Promise<ShowAnswer> } | null;
   /** What the person gave in the chat. A program outside never hears of it. */ given?: Pick<GivenDesk, 'items' | 'of' | 'real'>;
@@ -200,6 +202,8 @@ export function createAssistant(o: AssistantOptions) {
       // A piece that was never saved has no folder, so no film either.
       async content() { const f = folder(), given = session !== null && within.getStore() ? o.given?.items(session) ?? [] : []; try { const l = f === null ? [] : (await listContent(f, later)).items; return { items: [...l, ...given.filter(g => !l.some(i => i.file === g.file))] }; } catch (e) { throw new Error(why(e)); } },
       async assets() { const f = folder(); try { return f === null ? { files: [], more: false } : await listAssets(f); } catch (e) { throw new Error(why(e)); } },
+      async references() { const f = folder(); return f === null ? [] : await listReferences(f).catch(() => []); },
+      ...(o.picture && { picture: (a, s) => (within.getStore() ? o.picture! : o.outside?.picture ?? o.picture!)(a, s) }),
       async has(file) { const f = folder(); return f !== null && await hasFile(f, file) || hears(file) !== null; },
       ...(o.tryCode && { tryCode: (v, s) => (within.getStore() ? o.tryCode! : o.outside?.tryCode ?? o.tryCode!)(v, s) }), ...(o.see && { see: (v, s) => (within.getStore() ? o.see! : o.outside?.see ?? o.see!)(v, s) }),
       ...(o.show && { show: { read: async () => await o.show!()?.read() ?? null, propose: proposeShow } }),

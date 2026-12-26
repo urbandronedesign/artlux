@@ -47,7 +47,7 @@ function size(graph: ProjectIx['graph'], project: Project, from: Place, node: Id
       else if (to.kind === 'out') {
         // Out of the block, by its node or by any Automata that plays it, now or later.
         if (at.up) for (const n of graph(at.up.path)?.nodes ?? []) if (n.id === at.node || n.kind === 'automata' && played(n.node.machine).has(at.node!)) left.push([at.up, n.id, name]);
-      } else if (to.kind === 'block' || to.kind === 'puck') { for (const n of graph(to.use)?.nodes ?? []) if (n.kind === 'in') left.push([inside(at, to.id, to.use), n.id, name]); }
+      } else if (to.kind === 'block' || to.kind === 'region' || to.kind === 'puck') { for (const n of graph(to.use)?.nodes ?? []) if (n.kind === 'in') left.push([inside(at, to.id, to.use), n.id, name]); }
       else for (const o of to.outs) if (carries(o.kind)) left.push([at, to.id, o.name]);
     }
   }

@@ -6,7 +6,7 @@ import { autumn } from '@artlux/ix-contracts/fixtures';
 import { NOT_THERE, WANTED } from '@artlux/ix-contracts/wanted';
 import { search } from '../src/library.ts';
 
-const names = (text: string) => [...text.matchAll(/^(?:artlux\/[\w-]+@1|automata|channel|block:<id>|puck:<id>) {2}(.+?) \[/gm)].map(m => m[1]!);
+const names = (text: string) => [...text.matchAll(/^(?:artlux\/[\w-]+@1|automata|channel|foreach|repeat|block:<id>|puck:<id>) {2}(.+?) \[/gm)].map(m => m[1]!);
 test('each word brings its node among the first three', () => assert.deepEqual(WANTED.filter(([w, l]) => !names(search(autumn(), w, 3)).some(n => l.includes(n))).map(([w, l]) => `${w}: wants ${l[0]}, gets ${names(search(autumn(), w, 3)).join(', ') || 'nothing'}`), []));
 test('for what nobody has built there is an answer, and no node in its place. It comes first, before what is only near. A ready block or a recipe may be the answer too', () => {
   for (const w of NOT_THERE.filter(w => w !== 'graph' /* What a patch is called here. */)) { const t = search(autumn(), w, 3); if (t.startsWith(answer(w)!)) continue; assert.deepEqual(names(t), [], `${w}: ${t.slice(0, 200)}`); if (!/^(building block|recipe) /m.test(t)) assert.match(t, /^Nothing fits/, w); }

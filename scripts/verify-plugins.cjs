@@ -65,6 +65,8 @@ const CHECKS = [
   // loads it and a calibrated rig plays undeformed.
   { plugin: 'calibration', where: 'renderer', chunk: 'plugins', marker: 'world map — needs the venue to replay', note: 'bakedStore (playback) is one module, in the shared chunk' },
   { plugin: 'lidar-tracking', where: 'renderer', marker: 'tracking] subscriber', note: 'trackingStore subscriber log' },
+  // The shared code behind it (packages/tracking) holds no state, but a second copy would mean that somebody reached it by another path.
+  { plugin: 'lidar-tracking', where: 'renderer', marker: 'nextPersonId', note: 'the person tracker of packages/tracking is one module' },
   // The zone occupancy store is a SINGLETON with latched state: the plugin's per-frame evaluate()
   // writes it and the FSM's trigger reads it. Duplicate the module and the writer fills one copy
   // while the show machine questions an empty other — zones would simply never fire, silently.

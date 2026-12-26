@@ -9,8 +9,8 @@ export interface Given {
   /** What stands inside, as on the Content page: "1:20, 1920 × 1080". */ inside?: string;
   /** Why no screen can show it. */ wrong?: string;
 }
-/** One that waits for the next message. A picture can be shown to the model, go into the piece, or both; anything else only goes into the piece. */
-export interface Chip extends Given { sees: boolean; goes: boolean }
+/** One that waits for the next message. A picture can be shown to the model, go into the piece, or both; anything else only goes into the piece. `sketch`: it is kept in the project to build from, and is no content: then it does not go. */
+export interface Chip extends Given { sees: boolean; goes: boolean; sketch?: boolean }
 /** How it came: written as a place in the words, dropped or chosen, or pasted as nothing but pixels. */
 export type Way = 'path' | 'file' | 'paste';
 /** So many can be shown with one message. */

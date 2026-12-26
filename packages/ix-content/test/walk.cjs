@@ -103,6 +103,12 @@ const out = process.argv[2]; if (out) fs.mkdirSync(out, { recursive: true });
     });
     await page(1200, 500, '?h=176');
     await step('at the bottom, 176 px high: a row of tiles, whole', async () => { await p.click(file('dunes.mp4')); await wait(300); const r = await p.page.evaluate(k => { const t = document.querySelector(k).getBoundingClientRect(), l = document.querySelector('.f-list').getBoundingClientRect(); return { t: t.bottom, l: l.bottom, h: document.querySelector('.ixf').scrollHeight }; }, file('dunes.mp4')); assert.ok(r.t <= r.l, JSON.stringify(r)); assert.ok(r.h <= 176); await shot('bottom'); });
+    await page(1200, 700);
+    await step('sketches: added, dropped on their own strip, seen, removed, and never in the list of the content', async () => {
+      const all = () => p.count('.f-sketches li'), had = (await keys()).length; assert.equal(await all(), 0); await p.button('Add a sketch…', '.f-sketches'); await wait(120); assert.equal(await all(), 1);
+      await files(['boat.svg'], '.f-sketches', 'dragover'); await wait(40); await files(['boat.svg'], '.f-sketches', 'drop'); await wait(150); assert.equal(await all(), 2); assert.equal(await p.demo('d => d.brought.length'), 0); assert.equal((await keys()).length, had);
+      assert.ok(await p.page.$eval('.f-sketches img', i => i.naturalWidth) > 0); await shot('sketches'); await p.move('.f-sketches li'); await p.click('.f-sketches li button'); await wait(120); assert.equal(await all(), 1); assert.equal(await p.count('.f-sketches li[title="boat.svg"]'), 1);
+    });
     await page(900, 600, '?empty');
     await step('nothing yet: the one thing to do', async () => { assert.match(await p.text('.f-none'), /Drop films, images, 3D or fonts here/); await p.click('.f-only button'); await p.demo('d => d.touch()'); await shot('empty'); await p.click('.f-none button'); await wait(900); assert.deepEqual(await p.demo('d => d.brought'), [{ folder: 'assets', files: null }]); assert.ok((await keys()).includes('file:assets/new film.mp4')); });
     await page(1200, 700, '?read');

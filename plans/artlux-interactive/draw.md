@@ -94,6 +94,12 @@ The view in the window is the author's: it changes nothing on the screens.
 - Goal on the reference PC: 1,000 nodes that draw, 50,000 copies in all, two pictures of 1080p, below 8 ms.
 - What is drawn in a page from a **film** has the page's decoder: H.264. HAP films and live feeds come smaller there. A film that goes straight to a screen is not touched by this.
 
+### Edges, SVGFile and Path
+
+- **Edges of a Renderer [3D].** Four samples for each pixel up to 4.5 million pixels. Above, nothing smoothed them; now a pass finds each stair by its two ends (after FXAA, in `three-d/finish.ts`), in light and with see-through. `packages/ix-draw/test/shapes-real.cjs smooth`: the pixels of the edges are 56 steps off without smoothing, 29 with the pass, 23 with four samples. 4K on the RTX 5090: 1.5 ms without, 2.7 with the pass, 2.6 with samples; the software renderer 54, 103, 102. The samples take 460 MB in 4K.
+- **SVGFile** has its own reader (`ix-contracts/src/svg.ts`): no scripts, no links to the outside, entities are never opened out, 8 MB at most. Many copies, or a large drawing that moves, are drawn once and laid as a picture.
+- **Path [3D]** (`three-d/path.ts`): inside is what the lines turn around, as in 2D. Lines that cross each other are said, not repaired.
+
 ## 6. Order
 
 | | What | Finished when |

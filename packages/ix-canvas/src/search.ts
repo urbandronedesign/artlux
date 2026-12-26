@@ -1,12 +1,12 @@
 // What can be added here, found by name, by kind, or by a plain word: "smooth" finds Damper. Pure.
-import { answer, exact, moreWords, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
+import { answer, exact, libraryPins, moreWords, REGION_NAMES, REGION_SAYS, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
 import type { PinKind, Project } from '@artlux/ix-contracts';
-import { graphs } from '@artlux/ix-project';
+import { frameAround, graphs, notInRegion } from '@artlux/ix-project';
 import { about, bracket, category, kindName, namesFile, splitUse } from './model.ts';
 import type { Library } from './model.ts';
 
 /** What becomes a node. */
-export type Thing = { use: string } | { make: 'block' | 'puck' };
+export type Thing = { use: string } | { make: 'block' | 'puck' | 'each' | 'repeat' };
 export type What = Thing | { make: 'channel' };
 export interface Found { key: string; what: What; name: string; /** The word behind the name, where two have the same name. */ bracket: string; category: string; shelf: string; about: string; /** It exists but cannot stand here: why. */ not?: string }
 /** The end of a wire that waits for a node: only what can take it is offered. */
@@ -28,20 +28,23 @@ export function innerOf(p: Project, path: string): Set<string> {
 }
 /** All there is, and why some of it cannot stand here. Not in an order. */
 function everything(p: Project, path: string, lib: Library): Entry[] {
-  const root = path === 'root', puck = splitUse(path)[0] === 'puck', list: Entry[] = [];
+  const root = path === 'root', puck = splitUse(path)[0] === 'puck', list: Entry[] = [], frame = frameAround(p, path);
+  /** Why it cannot run many times: the part of the sentence behind the name. */
+  const many = (use: string, name: string): Partial<Found> => { const no = frame && notInRegion(p, { use, at: [0, 0] }, name, frame, libraryPins); return no ? { not: `it does not run in ${REGION_NAMES[frame.region!.kind]}${no.slice(no.indexOf(REGION_NAMES[frame.region!.kind]) + REGION_NAMES[frame.region!.kind].length)}` } : {}; };
   const named = (use: string, tags: string[], more: Partial<Found> = {}) => list.push({ key: use, what: { use }, name: kindName(use, lib), bracket: bracket(use, lib), category: category(use, lib), about: about(use, lib), tags, shelf: SHELF.get(use) ?? MORE, ...more });
-  named('automata', ['states', 'state machine', 'logic', 'when', 'if', ...moreWords('automata')]);
+  named('automata', ['states', 'state machine', 'logic', 'when', 'if', ...moreWords('automata')], many('automata', 'Automata'));
   const blocks = puck ? { not: 'it stands in the project or in a block' } : {}, pucks = root ? {} : { not: 'it stands in the project' };
   list.push({ key: 'new block', what: { make: 'block' }, name: 'New block', bracket: '', category: 'Blocks', shelf: 'Blocks', about: 'An empty block. Double-click it, and put nodes in its patch.', tags: ['block', 'patch', 'group', 'scene'], ...blocks });
+  for (const make of ['each', 'repeat'] as const) list.push({ key: `new ${REGION_NAMES[make].toLowerCase()}`, what: { make }, name: REGION_NAMES[make], bracket: '', category: 'Lists', shelf: 'Lists', about: `${REGION_SAYS[make]}. With several nodes chosen it goes around them.`, tags: ['region', ...moreWords(`new ${REGION_NAMES[make].toLowerCase()}`)], ...blocks });
   const inner = innerOf(p, path);
-  if (!puck) for (const id of Object.keys(p.blocks).sort()) if (`block:${id}` !== path && !inner.has(id)) named(`block:${id}`, ['block', 'again', 'copy'], { name: p.blocks[id]!.name, shelf: 'Blocks', about: 'This block once more, with other content.' });
+  if (!puck) for (const id of Object.keys(p.blocks).sort()) if (`block:${id}` !== path && !inner.has(id) && !p.blocks[id]!.region) named(`block:${id}`, ['block', 'again', 'copy'], { name: p.blocks[id]!.name, shelf: 'Blocks', about: 'This block once more, with other content.', ...many(`block:${id}`, p.blocks[id]!.name) });
   list.push({ key: 'new puck', what: { make: 'puck' }, name: 'New puck UI', bracket: '', category: 'Controls', shelf: 'Controls', about: 'What is drawn around a puck.', tags: ['puck', 'object', 'menu', 'page'], ...pucks });
   if (root) for (const id of Object.keys(p.pucks).sort()) named(`puck:${id}`, ['puck', 'object'], { name: p.pucks[id]!.name, shelf: 'Controls' });
   list.push({ key: 'new channel', what: { make: 'channel' }, name: 'New channel', bracket: '', category: 'Channels', shelf: 'Channels', about: 'A value with a name, that anything can read. It opens in the list of channels.', tags: ['channel', 'variable', 'value', 'send', 'receive', ...moreWords('new channel')] });
   for (const use of Object.keys(lib).sort()) {
     // A block gets its files from outside, so it can be used again with others.
     const l = lib[use]!, not = l.place === 'root' && !root ? 'it stands in the project' : l.place === 'puck' && !puck ? 'it stands in a puck UI' : !root && !l.place && namesFile(use, lib) ? 'content stays outside: give the block an input' : undefined;
-    named(use, l.tags, not === undefined ? {} : { not });
+    named(use, l.tags, not === undefined ? many(use, l.name) : { not });
   }
   return list;
 }

@@ -3,7 +3,7 @@ import { isColour } from '@artlux/ix-contracts';
 import type { Point, Value } from '@artlux/ix-contracts';
 import { FINGER_MM, PUCK_MM, RING_GAP, RING_HALF, SMALLEST } from '../arrange.ts';
 import type { Arc, Measure, Measured, Measuring, Open, Sized } from '../element.ts';
-import { LINE, textWidth, wrap } from '../text.ts';
+import { fitText, LINE, textWidth, wrap } from '../text.ts';
 import type { Lines } from '../text.ts';
 import { buttonRing, carousel, fitName, INNER, menuMore, PLATE, radialMenu } from './items.ts';
 import type { Common } from './items.ts';
@@ -113,10 +113,12 @@ const badges: Measure = m => { const of = clamp(Math.round(num(m.set('Of'), 4)),
 export interface CardMore extends Common { title: Lines; body: Lines | null; picture: number; pad: number; centre: boolean }
 /** The body is not bold: a line of it holds more. */
 const TITLE = 10.6, BODY = 7.8, THIN = 1.1;
+/** A written title gets smaller letters, and a third line, before it loses words. The name of a node stays as it was in every project. */
+const titled = (written: Value | undefined, name: string, room: number): Lines => { const own = typeof written === 'string' && !!written.trim(), l = wrap(own ? written : name, room, TITLE, 2); return own && l.cut ? fitText(written, TITLE, SMALLEST, 3, () => room) : l; };
 const card: Measure = m => {
-  const w = Math.max(50, num(m.set('Size'), 104)), pad = 6, file = m.set('File'), picture = typeof file === 'string' && file ? Math.round(w * 0.56) : 0, written = m.input('Text'), title = wrap(m.node.name || 'Card', w - 2 * pad, TITLE, 2), body = typeof written === 'string' && written.trim() ? wrap(written, (w - 2 * pad) * THIN, BODY, 7) : null;
+  const w = Math.max(50, num(m.set('Size'), 104)), pad = 6, file = m.set('File'), picture = typeof file === 'string' && file ? Math.round(w * 0.56) : 0, written = m.input('Text'), title = titled(m.input('Title'), m.node.name || 'Card', w - 2 * pad), body = typeof written === 'string' && written.trim() ? wrap(written, (w - 2 * pad) * THIN, BODY, 7) : null;
   // The picture stands beside the text: wide and low, the card leaves the table to the piece.
-  const high = pad * 1.8 + title.lines.length * TITLE * LINE + (body ? 2.5 + body.lines.length * BODY * 1.3 : 0);
+  const high = pad * 1.8 + title.lines.length * title.size * LINE + (body ? 2.5 + body.lines.length * BODY * 1.3 : 0);
   return { touch: false, w: w + picture, h: picture ? Math.max(high, picture * 0.9) : high, file: picture ? file as string : null, cut: title.cut || !!body?.cut, more: { ...common(m), title, body, picture, pad, centre: m.set('Align') === 'Centre' } satisfies CardMore };
 };
 export interface ArcTextMore extends Common { back: boolean }

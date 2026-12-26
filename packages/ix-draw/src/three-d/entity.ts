@@ -1,8 +1,8 @@
 // What a node of the shelf 3D gives: a description, never a three.js object. A thing of three.js has one parent, but a wire can go to two
 // renderers, or twice into one. So each renderer hangs its own thin copy (stage.ts) on the same shapes and materials.
 import * as THREE from 'three';
-import type { Transform, Value } from '@artlux/ix-contracts';
-import type { Surface, Texture } from '../api.ts';
+import type { Point, Transform, Value } from '@artlux/ix-contracts';
+import type { Finger, Surface, Texture } from '../api.ts';
 import type { Crowd } from './crowd.ts';
 import type { Hears } from './fingers.ts';
 
@@ -19,6 +19,7 @@ export interface Part3 {
   /** It only shows the author where something will be: never on an output. */ hint?: true;
   skin?: THREE.SkinnedMesh; /** How much of each form (morph) is seen. */ forms?: THREE.Mesh;
   /** The same mesh as it was made: without its movement. */ rest?: THREE.Mesh; /** Its places on a picture count v down, as in a glb. */ down?: true;
+  /** Of a *Quad*: a finger on the picture that it shows, `at`: −0.5 to 0.5 of its width and height, y down. False: nothing in it wants one. */ tap?(at: Point, kind: Finger, finger: number): boolean;
   /** Of a model: the names of this piece and of what it belongs to, from the outside in. */ names?: readonly string[];
 }
 export interface Shape { is: 'shape'; stamp: number; parts: Part3[]; copies: number; shadow: boolean; /** Made around its middle: CopyToPoints lifts it, so that it stands on its foot. */ middle?: true }
@@ -34,7 +35,7 @@ export interface Mist { is: 'mist'; stamp: number; colour: THREE.Color; near: nu
 export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | THREE.Object3D;
 export const isObject = (e: Entity): e is THREE.Object3D => (e as THREE.Object3D).isObject3D === true;
 
-export interface Eye { at: THREE.Vector3; to: THREE.Vector3; angle: number; flat: boolean; roll: number }
+export interface Eye { at: THREE.Vector3; to: THREE.Vector3; angle: number; flat: boolean; roll: number; /** How far the picture is cut out beside the middle: in widths and in heights of the picture, to the right and up. */ shift: { x: number; y: number } }
 export interface Look { exposure: number; bloom: number; from: number; focus: number; blur: number; vignette: number; grain: number; contrast: number; saturation: number }
 
 // ── Matrices, as plain numbers: 50,000 of them must cost next to nothing ──

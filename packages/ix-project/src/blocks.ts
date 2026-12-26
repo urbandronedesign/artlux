@@ -77,7 +77,7 @@ export function printOf(part: Part, parts: Parts): string {
     const order = [...into].filter(([, i]) => i.n > 1 && pinsOfNode(like, path, i.to[0], libraryPins)?.in.some(p => p.name === i.to[1] && p.many)).sort(([a], [b]) => cmp(a, b))
       .map(([, i]) => [i.to, wiresInto(g, i.to, id => pinsOfNode(like, path, id, libraryPins)?.out.map(p => p.name) ?? [])]);
     const free = path.startsWith('puck:') ? sorted(g.nodes).filter(id => { const n = g.nodes[id]!, p = n.set?.Place; return !!get(LIBRARY, n.use)?.set?.some(s => s.name === 'Place') && !(isObj(p) && 'x' in p && 'y' in p && (p.x || p.y)); }).sort((a, b) => { const p = g.nodes[a]!.at, q = g.nodes[b]!.at; return p[1] - q[1] || p[0] - q[0]; }) : [];
-    out.push([tidied(x.inputs), tidied(x.outputs), nodes, wires, order, ...(free.length > 1 ? [free] : [])]);
+    out.push([tidied(x.inputs), tidied(x.outputs), nodes, wires, order, ...(free.length > 1 ? [free] : []), ...(x.region ? [{ region: x.region.kind }] : [])]);
   }
   const print = hash(JSON.stringify(out));
   prints.set(part, { blocks: parts.blocks, pucks: parts.pucks, print });

@@ -17,7 +17,7 @@ const reason = (v: unknown, here = {}): string => { const r = readScene(typeof v
 const lines = (r: SceneRead) => r.clip.wires.map(w => `${w.from.join('.')} -> ${w.to.join('.')}`);
 const put = (p: Project, r: SceneRead, path = 'root', offset: [number, number] = [0, 0]): Project => { const e = pasteNodes(p, path, r.clip, offset, libraryPins); assert.ok(Array.isArray(e)); const a = applyEdits(p, e, libraryPins); assert.ok(a.ok, a.ok ? '' : a.reason); return a.project; };
 const BOX = { box: { use: 'box' }, view: { use: 'renderer-3d' } };
-const skill = readFileSync(new URL('../../ix-code/skill/node-scenes/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), EXAMPLES = [...skill.matchAll(/```json\n([^]*?)```/g)].map(m => m[1]!);
+const skill = readFileSync(new URL('../../ix-code/skill/node-scenes-in-one-file.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), EXAMPLES = [...skill.matchAll(/```json\n([^]*?)```/g)].map(m => m[1]!);
 
 test('every example of the skill is read whole, stands on free ground, and is one step of edits', () => {
   assert.ok(EXAMPLES.length >= 6);

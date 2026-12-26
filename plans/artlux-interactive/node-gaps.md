@@ -20,6 +20,9 @@
 - **Today's Switch is now Route.** Its id in saved projects is the same, so an old project opens unchanged.
 - **Chance is new at every start.** Before, each start of a piece gave the same "chance". Tests and replays give a fixed number.
 - **The search.** The words are in `ix-contracts/src/words.ts`, for the browser and the assistant together. `ix-contracts/test/wanted.ts` holds the words and what each must find.
+- **Places that travel:** SamplePath (33), and two that were not in the list: *PushAway* (points make room for a puck or a finger) and *Heading* (a thing looks where it goes). All three count angles as *Rotation* does: 0 is right, 90 is down, not 0 is up as written at 33. *Points* and *Smooth* of 33 were left out.
+- **Units on *Puck* and *Touches*:** Millimetres or Picture, as *TouchGesture* and *TouchPlaces* have it. The sum stands once, `pictureOf` in `ix-contracts/src/touch.ts`.
+- **Words of the puck UI come from a wire:** *Card* has Title. *ArcSlider*, *StepRing*, *Toggle*, *XYPad*, *Gauge*, *Countdown* and *Badges* have Text. Open: the *Items* of the menus.
 - **Repaired:** *LFO* has Shape. *FrameDelay* has Kind. *LinearSpread* and *GridSpread* have Ends. The texts of *RandomSpread* and *Transition* are right. The shelves have the order of part 3.
 
 **Left from part 3:** *Animator* Easing, Delay, Reset · *Damper* Kind · *Timeline* Stop, Pause, Speed, Seek · *LFO* New Wave, Reset, Pause · *GetSlice* How Many · *Table* Width, Height, Middle · *FilmInfo* Width, Height · *LocalTime* Date, Month, Year · *CircularSpread* Part above 1 · *GridSpread* Shift Rows · *Text* Part · *Path* File · *Stroke* Arrow · the small curve on *IOBox*.

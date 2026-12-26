@@ -45,3 +45,9 @@ test('drops: a node, another file, a block', () => {
   const inside = go('block:b', null); assert.equal(inside.p.blocks.b!.inputs.length, 1); assert.equal(inside.p.root.wires.length, 3);
   const again = dropThings(inside.p, 'block:b', [film], [0, 0], null, libraryPins); assert.ok('edits' in again && again.edits.length === 0);
 });
+test('an SVG drawing becomes an SVGFile, wired to the Renderer under the hand; an ImageFile keeps it as an image', () => {
+  const p = apply(piece(), [{ do: 'addNode', graph: 'root', id: 'sheet', node: { use: 'artlux/renderer-2d@1', at: [900, 900] } }, { do: 'addNode', graph: 'root', id: 'photo', node: { use: 'artlux/image-file@1', at: [0, 900] } }]), tree = { file: 'assets/tree.svg', kind: 'drawing' as const };
+  const go = (node: string) => { const r = dropThings(p, 'root', [tree], [0, 0], { node }, libraryPins); if ('reason' in r) throw new Error(r.reason); return { r, g: apply(p, r.edits).root }; };
+  const a = go('sheet'), id = a.r.ids[0]!; assert.deepEqual([a.g.nodes[id]!.use, a.g.nodes[id]!.set], ['artlux/svg-file@1', { File: 'assets/tree.svg' }]); assert.ok(a.g.wires.some(w => w.from[0] === id && w.from[1] === 'Layer' && w.to[0] === 'sheet' && w.to[1] === 'Layers'));
+  assert.equal(go('photo').g.nodes.photo!.set!.File, 'assets/tree.svg');
+});

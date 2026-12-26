@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { BUSY, lock, locked, patience, quiet } from './lock.ts';
-export { hasFile, listAssets } from './look.ts';
+export { hasFile, listAssets, listReferences } from './look.ts';
 export * from './library.ts';
 
 /** Path in the project, with `/`, → text. */
@@ -197,7 +197,12 @@ async function write(dir: string, files: Files, base: Files, force: boolean, end
   return { changed: [] };
 }
 
-/** A new folder with this project, and the assets of the one it comes from. It must not exist, or be empty: nothing is ever written over. */
+/** A folder with nothing but sketches in it, as somebody has it who brings the drawing first. A link is no folder. */
+export async function onlySketches(dir: string): Promise<boolean> {
+  const real = async (d: string) => (await lstat(d)).isDirectory(), all = await readdir(dir); if (all.length !== 1 || all[0] !== 'assets' || !await real(join(dir, 'assets'))) return false;
+  const inside = await readdir(join(dir, 'assets')); return inside.length === 1 && inside[0] === '.references' && await real(join(dir, 'assets/.references'));
+}
+/** A new folder with this project, and the assets of the one it comes from. It must not exist, or be empty: nothing is ever written over. For a new piece sketches may lie in it. */
 export async function newFolder(dir: string, files: Files, from: string | null): Promise<void> {
   refuse(files);
   if (from !== null) {
@@ -207,7 +212,7 @@ export async function newFolder(dir: string, files: Files, from: string | null):
     if (!(await stat(from).then(s => s.isDirectory(), () => false))) throw new Error(`the folder it comes from is not there any more, so its films and pictures cannot be copied`);
   }
   const there = await readdir(dir).catch(e => { if (code(e) === 'ENOENT') return null; throw e; });
-  if (there?.length) throw new Error(`"${basename(dir)}" is not empty. Choose another name: a project gets a folder of its own.`);
+  if (there?.length && !(from === null && await onlySketches(dir))) throw new Error(`"${basename(dir)}" is not empty. Choose another name: a project gets a folder of its own.`);
   // Only what this call has made is removed if it fails: another program may use the same place at the same moment.
   const made: string[] = [], taken = () => new Error(`another program has just put something into "${basename(dir)}". Choose another name`);
   const make = async (d: string) => { try { await mkdir(d); made.push(d); } catch (e) { if (code(e) !== 'EEXIST') throw e; } };

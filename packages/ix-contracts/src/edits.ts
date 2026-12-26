@@ -3,6 +3,7 @@ import type { Id, PuckId, Value } from './values.ts';
 import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, SavedMapping, State } from './document.ts';
 import type { Origin, Sheet } from './blocks.ts';
 import type { PinsOf, Problem } from './nodes.ts';
+import type { Region } from './regions.ts';
 
 /** Which graph: 'root', 'block:<part>' or 'puck:<part>'. */
 export type GraphPath = string;
@@ -38,6 +39,8 @@ export type Edit =
   | { do: 'setSheet'; as: 'block' | 'puck'; id: Id; sheet: Sheet | null }
   /** null: it no longer comes from a library. */
   | { do: 'setOrigin'; as: 'block' | 'puck'; id: Id; from: Origin | null }
+  /** ForEach into Repeat, or its least size. A frame stays one, and a block is made into none. */
+  | { do: 'setRegion'; id: Id; change: Partial<Region> }
   /** These two keep every wire; removing and adding again would lose them. */
   | { do: 'renamePin'; as: 'block' | 'puck'; id: Id; side: 'in' | 'out'; from: string; to: string }
   | { do: 'renameWord'; graph: GraphPath; node: Id; from: string; to: string }

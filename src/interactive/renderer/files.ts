@@ -20,7 +20,7 @@ export const urlOf = (session: number) => (f: string): string | null => { if (!f
 export const whyOf = (session: number) => async (f: string): Promise<string> => { const r = await window.ix.asset('look', session, f); return r.ok ? r.is : r.reason; };
 
 /** What the pages of the pucks can show too, although no screen plays it. */
-const MORE: Record<FileKind, readonly string[]> = { film: [], image: ['svg', 'gif', 'avif'], model: [], scene: [], font: [], sound: [] };
+const MORE: Record<FileKind, readonly string[]> = { film: [], image: ['svg', 'gif', 'avif'], drawing: [], model: [], scene: [], font: [], sound: [] };
 /** A scene is a folder, and what lies in it belongs to it: its textures are no images to choose. */
 export function fitting<T extends { file: string }>(all: readonly T[], kind: FileKind): T[] {
   const scenes = all.filter(f => /^assets\/.+\/scene\.json$/.test(f.file)).map(f => f.file.slice(0, -'scene.json'.length));

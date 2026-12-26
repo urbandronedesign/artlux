@@ -16,6 +16,7 @@ const bridge = {
   content: {
     list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), font: ask('content-font'), onFontTry: on('font-try'), fontTried: tell('font-tried'), reveal: tell('content-reveal'), kept: ask('content-kept'), keep: tell('content-keep'),
     bring: (session: number, folder: string, from: File[] | null) => ipcRenderer.invoke('ix:content-bring', session, folder, from && from.map(f => webUtils.getPathForFile(f))),
+    sketches: ask('reference-list'), removeSketches: ask('reference-remove'), sketch: ask('reference-picture'), bringSketches: (session: number, from: File[] | null) => ipcRenderer.invoke('ix:reference-bring', session, from && from.map(f => webUtils.getPathForFile(f))),
     replace: (session: number, file: string, from: File | null) => ipcRenderer.invoke('ix:content-replace', session, file, from && webUtils.getPathForFile(from)),
   },
   library: { look: ask('library-look'), onViews: on('library'), keep: ask('library-keep'), remove: ask('library-remove'), back: ask('library-back'), old: ask('library-old'), chooseTeam: ask('library-team'), forgetTeam: tell('library-forget'), folder: tell('library-folder'), trying: tell('library-trying'), tried: tell('library-tried') },

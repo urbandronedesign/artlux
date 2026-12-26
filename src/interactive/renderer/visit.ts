@@ -110,14 +110,14 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: time.now(), points: [] }); return; }
     if (!real) {
       // Not strict: wrong names in a scene are for the author, and never for visitors.
-      const it = real = createTableLink({ files, live: liveLook, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
+      const it = real = createTableLink({ files, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
       it.start({ points: 'glass', strict: false, ending: link.ending }); glass(out);
     }
     const c = new MessageChannel();
     real.connect(c.port1); sink.door.port(c.port2);
   });
   // What a page says is played in the next image, like a hand here.
-  const link = createTableLink({ files, live: liveLook, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; }, dead: () => { stopped = performance.now(); void reload(link); } });
+  const link = createTableLink({ files, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; }, dead: () => { stopped = performance.now(); void reload(link); } });
   const look = () => {
     const bad = scenes.filter(p => p.level === 'error'), next: Running['says'] = bad.length ? { bad: true, text: `${bad[0]!.text}${bad.length > 1 ? ` And ${bad.length - 1} more.` : ''}` } : link.ready ? null : stopped ? { bad: true, text: 'The page of the table stopped, perhaps in a loop that never ends. It is started again.' } : waits.length ? { bad: false, text: 'The 3D scene is being prepared…' } : null;
     if (link.ready) stopped = 0;

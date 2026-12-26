@@ -6,10 +6,11 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import type { ContentItem, ContentKind, Done } from '@artlux/ix-contracts';
 import { probe } from '@artlux/ix-engine';
 import { readAbout } from '@artlux/ix-scene/file';
+import { isReference } from '@artlux/ix-contracts';
 import { ENDS } from '../preload/bridge.ts';
 import { bringIn, code, copyTo, fits, folder as realFolder, halfIn, namesake, part, partsOf, patiently, Said, same, settle, Stopped, teller, there, within } from './bring.ts';
 import type { Bring } from './bring.ts';
-import { factsOf, modelOf } from './facts.ts';
+import { factsOf, modelOf, svgOf } from './facts.ts';
 import type { Facts } from './facts.ts';
 import { why } from './files.ts';
 import { fontOf, FONTS } from './fonts.ts';
@@ -22,10 +23,10 @@ const BIN = process.platform === 'win32' ? 'recycle bin' : process.platform === 
 /** To it (`shell.trashItem`). The tests give another one. */
 export type Trash = (path: string) => Promise<void>;
 /** What only the pages of the pucks can show. */
-const PAGES = ['svg', 'gif', 'avif'], MOST = 20_000, DEEPEST = 24, /** A small project is there at once, whole. */ SOON_MS = 200;
+const PAGES = ['gif', 'avif'], MOST = 20_000, DEEPEST = 24, /** A small project is there at once, whole. */ SOON_MS = 200;
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const says = (e: unknown, what: string): { ok: false; reason: string } => ({ ok: false, reason: e instanceof Stopped ? '' : e instanceof Said ? e.message : `${what}: ${why(e)}.` });
-const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : null; };
+const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.drawing.includes(end) ? 'drawing' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : null; };
 const below = (base: string, p: string) => { const w = within(base, p); return w ? `assets/${w.split(sep).join('/')}` : 'assets'; };
 
 // ── names ───────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ const readFacts = async () => {
     const next = waiting.entries().next().value;
     if (!next) break;
     const [path, { stamp, kind }] = next, page = PAGES.includes(extname(path).slice(1).toLowerCase());
-    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : await factsOf(path), is = page || kind === 'model' || kind === 'font' || kind === 'sound' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
+    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'drawing' ? await svgOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : await factsOf(path), is = page || kind === 'drawing' || kind === 'model' || kind === 'font' || kind === 'sound' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
     known.set(path, { stamp, facts: { ...facts, ...(wrong && { wrong }), ...(kind === 'film' && !wrong && { sound: await soundIn(path) }) } });
     if (waiting.get(path)?.stamp === stamp) waiting.delete(path);
     // `probe` does not let go of the thread.
@@ -261,14 +262,15 @@ export async function bringAll({ root, folder, paths, as, signal, progress, free
       done += sizes[i]!;
     }
     progress(total, total, '');
-    if (no.length) bad.push(`${no.slice(0, 3).map(n => `"${n}"`).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''} cannot be used: only films (${ENDS.film.map(e => `.${e}`).join(', ')}), images (${ENDS.image.map(e => `.${e}`).join(', ')}), 3D models (${ENDS.model.map(e => `.${e}`).join(', ')}), fonts (${ENDS.font.map(e => `.${e}`).join(', ')}), sounds (${ENDS.sound.map(e => `.${e}`).join(', ')}) and 3D scenes.`);
+    if (no.length) bad.push(`${no.slice(0, 3).map(n => `"${n}"`).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''} cannot be used: only films (${ENDS.film.map(e => `.${e}`).join(', ')}), images (${ENDS.image.map(e => `.${e}`).join(', ')}), drawings (.svg), 3D models (${ENDS.model.map(e => `.${e}`).join(', ')}), fonts (${ENDS.font.map(e => `.${e}`).join(', ')}), sounds (${ENDS.sound.map(e => `.${e}`).join(', ')}) and 3D scenes.`);
     const said = bad.length > 3 ? [...bad.slice(0, 3), `And ${bad.length - 3} more.`].join(' ') : bad.join(' ');
     return files.length ? { ok: true, files, ...(said && { said }) } : { ok: false, reason: said || 'There is no film, image, sound, 3D model, 3D scene or font in it.' };
   } catch (e) { return says(e, 'This cannot be brought'); }
 }
 /** The files that stand on their own, always in the same order. What lies in a scene belongs to it and goes with it, so nothing else may use it. */
 async function listFiles(base: string): Promise<{ path: string; size: number }[]> {
-  const every = (await readdir(base, { recursive: true, withFileTypes: true })).filter(e => e.isFile()), scenes = every.filter(e => e.name.toLowerCase() === 'scene.json' && e.parentPath !== base).map(e => e.parentPath + sep);
+  // A sketch is no content: who brings the same picture for the piece gets one of its own.
+  const every = (await readdir(base, { recursive: true, withFileTypes: true })).filter(e => e.isFile() && !isReference(below(base, join(e.parentPath, e.name)))), scenes = every.filter(e => e.name.toLowerCase() === 'scene.json' && e.parentPath !== base).map(e => e.parentPath + sep);
   const all = every.filter(e => kindOf(e.name) && !scenes.some(s => (e.parentPath + sep).startsWith(s))).slice(0, MOST), out: { path: string; size: number }[] = [];
   let at = 0;
   await Promise.all(Array.from({ length: 16 }, async () => { while (at < all.length) { const e = all[at++]!, path = join(e.parentPath, e.name), s = await stat(path).catch(() => null); if (s) out.push({ path, size: s.size }); } }));

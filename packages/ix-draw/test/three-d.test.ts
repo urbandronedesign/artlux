@@ -6,9 +6,9 @@ import { DRAW, MAX_COPIES, SHADER_MATERIAL, type Value } from '@artlux/ix-contra
 import type { Ctx } from '../src/api.ts';
 import { count, cut, num, slice } from '../src/core/copies.ts';
 import { orbit, usualEye } from '../src/three-d/around.ts';
-import { placed, sized, times, type Entity, type Lamps, type Shape } from '../src/three-d/entity.ts';
+import { placed, sized, times, type Entity, type Eye, type Lamps, type Shape } from '../src/three-d/entity.ts';
 import { threeD } from '../src/three-d/index.ts';
-import { inPicture, Stage } from '../src/three-d/stage.ts';
+import { inPicture, middleOf, offAxis, point, Stage } from '../src/three-d/stage.ts';
 
 const at = (x: number, y = 0, z = 0, s = 1) => ({ kind: 'transform' as const, m: [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x, y, z, 1] }), part = threeD(), close = (a: ArrayLike<number>, b: number[], what = '') => b.forEach((v, i) => assert.ok(Math.abs(a[i]! - v) < 1e-4, `${what} ${Array.from(a)} is not ${b}`));
 /** A node without a core: names on wires are the things themselves. */
@@ -32,6 +32,20 @@ test('matrices as three.js multiplies them; numbers that are none do not pass', 
   sized(out, 0, a.elements, 2, 3, 4); close(out, a.clone().scale(new THREE.Vector3(2, 3, 4)).elements); assert.equal(placed({ kind: 'transform', m: [Infinity, ...Array(15).fill(0)] }, 0), null); assert.equal(placed([at(1), at(2)] as never, 3)![12], 2); assert.equal(placed(null, 0), null);
 });
 test('an orbit turns clockwise seen from above and never tips over', () => { const o = new THREE.Vector3(); close(orbit(0, 0, 10, o).toArray(), [0, 0, 10]); close(orbit(0.25, 0, 10, o).toArray(), [-10, 0, 0]); assert.ok(orbit(0, 3, 10, o).y < 10.0001 && orbit(0, 3, 10, o).z > 0); const e = usualEye(); assert.ok(e.at.x > 0 && e.at.y > 0); close([e.at.length()], [1200]); });
+test('lens shift: fractions of the picture, right and up; 0 is no shift at all, and a finger is on the line that is seen', () => {
+  const c = node<Eye>('camera'); assert.deepEqual(c.it.shift, { x: 0, y: 0 }); c.set({ 'Shift X': 0.25, 'Shift Y': -9 }); assert.deepEqual(c.it.shift, { x: 0.25, y: -2 }); c.set({ 'Shift X': NaN, 'Shift Y': 'up' }); assert.deepEqual(c.it.shift, { x: 0, y: 0 }); assert.deepEqual(node<Eye>('orbit-camera').it.shift, { x: 0, y: 0 });
+  const W = 1600, H = 900, places = [[0, 0, 0], [130, -80, -400], [-260, 210, 300]].map(p => new THREE.Vector3(...p as [number, number, number]));
+  for (const flat of [false, true]) for (const roll of [0, 25]) {
+    const cam = (shift: Eye['shift'] | null, part?: { x: number; y: number; scale: number }) => { const c = flat ? new THREE.OrthographicCamera(-800, 800, 450, -450, 1, 5000) : new THREE.PerspectiveCamera(40, W / H, 1, 5000); point(c, { ...usualEye(), roll }); offAxis(c, W, H, shift, part); c.updateProjectionMatrix(); return c; };
+    const rest = cam(null), same = cam({ x: 0, y: 0 }), moved = cam({ x: 0.25, y: -0.2 }), near = cam({ x: 0.25, y: -0.2 }, { x: 40, y: 30, scale: 2 }); assert.deepEqual(same.projectionMatrix.elements, rest.projectionMatrix.elements); assert.equal(same.view?.enabled ?? false, false);
+    for (const p of places) {
+      const a = p.clone().project(rest), b = p.clone().project(moved), k = p.clone().project(near); close([b.x, b.y, b.z], [a.x - 0.5, a.y + 0.4, a.z]); close([k.x, k.y], [(b.x - 40 / 500 * H / W) * 2, (b.y + 30 / 500) * 2]);
+      const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(b.x, b.y), moved); assert.ok(ray.ray.distanceToPoint(p) < 0.01);
+    }
+  }
+  // What the shadows are made for: the middle of what is seen.
+  const e: Eye = { ...usualEye(), roll: 10, shift: { x: 0.6, y: 0.3 } }, m = middleOf(e, W / H), cam = new THREE.PerspectiveCamera(e.angle, W / H, 1, 5000); point(cam, e); offAxis(cam, W, H, e.shift); cam.updateProjectionMatrix(); const mid = m.to.clone().project(cam); close([mid.x, mid.y], [0, 0]); const no = usualEye(); assert.equal(middleOf(no, 1), no);
+});
 test('a place in a picture: units from the middle, y down', () => close(inPicture({ x: 500, y: -500 }, 200, 100).toArray(), [0.5, 1]));
 
 test('same form and same material share one mesh; only what changed is written', () => {

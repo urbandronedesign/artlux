@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SHADER, SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
 import type { Id, Ms, Picture, Point, Problem, PuckPose, RunId, Value } from '@artlux/ix-contracts';
-import { createDrawer } from '@artlux/ix-draw';
+import { createDrawer, Finish, PLAIN } from '@artlux/ix-draw';
 import type { Ctx, Drawer, Finger, Key, Maker, Texture, View } from '@artlux/ix-draw/api';
 import type { SceneFiles } from './assets.ts';
 import type { TableSize } from './camera.ts';
@@ -11,11 +11,13 @@ import { tidy } from './code.ts';
 import type { CodeText } from './code.ts';
 import { endsOf, valuesFor } from './file.ts';
 import { SceneHost } from './host.ts';
-import type { Busy, Live, Loaded, SceneEvent, SceneGave, SceneLayer, SceneProblem } from './host.ts';
+import type { Busy, Glow, Live, Loaded, Met, SceneEvent, SceneGave, SceneLayer, SceneProblem } from './host.ts';
 import { freeCopies, Lender, type Copies } from './lend.ts';
 import { plan, type LayerIn } from './life.ts';
 import { layerKey } from './mix.ts';
+import { Orbit } from './orbit.ts';
 import type { LiveSaid } from './pictures.ts';
+import { Fingers } from './touch.ts';
 
 /** What the page is told of one node. */
 export interface Told { run: RunId; node: Id; use: string; in: Record<string, Value>; set: Record<string, Value>; since: Ms; /** Of a *ThreeJS*: the name of its code (`codeKey`) and its size; its `in` holds only what the code reads, its `set` nothing. */ code?: { file: string; width: number; height: number }; /** Its run has ended, and somebody still shows it. */ ended?: true }
@@ -39,7 +41,11 @@ const splitKey = (key: Key): { run: RunId; node: Id } => { const i = key.indexOf
 const ENDLESS = new Set([SHADER, SHADER_MATERIAL]);
 /** What belongs to the code of one node, beside its group. */
 interface Own { scene: THREE.Scene; camera: THREE.Camera; lamp: THREE.Group }
-interface Node { key: Key; /** Stable: what is in it may be made again. */ holder: THREE.Group; at: number; /** What is wrong with it, since its last update. */ said: SceneProblem[]; /** Pictures for its code, by the name of the input. */ copies: Copies }
+interface Node { key: Key; /** Stable: what is in it may be made again. */ holder: THREE.Group; at: number; /** What is wrong with it, since its last update. */ said: SceneProblem[]; /** Pictures for its code, by the name of the input. */ copies: Copies; fingers: Fingers<Held> }
+/** What a finger in the picture of a code has. `deep`: the plane it moves on, as far away as what it came down on. */
+interface Held { live: Live; hit: Met | null; deep: THREE.Plane; /** Only to tap, or for the camera too. */ orbits: boolean }
+/** From units, 1000 to the height and from the middle, to the pixels of a sheet. */
+const pixels = ({ width, height }: { width: number; height: number }) => (p: Point) => ({ x: width / 2 + p.x * height / 1000, y: height / 2 + p.y * height / 1000 });
 const READY = 'its own light', AT_ONCE_MS = 12;
 const WHOLE = ['background', 'environment', 'fog', 'backgroundBlurriness', 'backgroundIntensity', 'environmentIntensity'] as const;
 
@@ -59,17 +65,19 @@ export class Studio extends SceneHost {
   /** Something arrives by itself (an image, a code): then the same moment is drawn again. */
   private calm = false;
   private readonly lender: Lender;
-  private render: (scene: THREE.Scene, camera: THREE.Camera) => void = () => {};
+  private render: (scene: THREE.Scene, camera: THREE.Camera, glow: Glow | null) => void = () => {};
+  private finish: Finish | null = null;
 
   constructor(canvas: HTMLCanvasElement, files: SceneFiles, o: { strict?: boolean; /** The name of a code, or `<run>/<node>`. */ busy?: Busy } = {}) {
     super(canvas, files, { ...o, clear: true });
     this.lender = new Lender(this.pictures);
     const maker: Maker<Node> = {
       use: THREE_CODE, moves: true,
-      make: ctx => { const n: Node = { key: ctx.key, holder: new THREE.Group(), at: 0, said: [], copies: new Map() }; this.nodes.set(ctx.key, n); return n; },
+      make: ctx => { const n: Node = { key: ctx.key, holder: new THREE.Group(), at: 0, said: [], copies: new Map(), fingers: new Fingers() }; this.nodes.set(ctx.key, n); return n; },
       update: (ctx, n) => this.step(ctx, n),
       gives: n => n.holder,
       draw: (ctx, n, _, into) => this.shoot(ctx, n, into),
+      tap: (ctx, n, _, at, kind, finger) => this.finger(ctx, n, at, kind, finger),
       free: n => { freeCopies(n.copies); n.holder.removeFromParent(); n.holder.clear(); if (this.nodes.get(n.key) === n) this.nodes.delete(n.key); },
     };
     this.drawer = createDrawer({ renderer: this.renderer, makers: [maker], ownCanvas: true, leaf: (p, _, say) => this.pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.endless.has(key)) this.runsNow(key); } });
@@ -157,6 +165,7 @@ export class Studio extends SceneHost {
       const p = (v.inputs[i.name] ?? null) as Picture | null;
       v.inputs[i.name] = (p && this.lender.give(ctx, n.copies, i.name, p)) as unknown as Value;
     }
+    if (l.layer.camera instanceof Orbit) l.layer.camera.step(this.now.t, l.dt0 === null ? 0 : Math.max(0, this.now.t - l.dt0));
     this.update(l, this.now, v.inputs);
     // Another one draws it: what cannot be drawn is taken out before.
     if (thing) { this.look(l); thing.visible = this.shown(l); }
@@ -167,7 +176,7 @@ export class Studio extends SceneHost {
     if (this.dry) { ctx.wait(); return; }
     const wipe = () => { this.renderer.setRenderTarget(into); this.renderer.setClearColor(0x000000, 0); this.renderer.clear(); this.renderer.setRenderTarget(null); };
     if (!l || l.from.text!.space === 'Table') { wipe(); return; }
-    this.render = (scene, camera) => ctx.render(scene, l.from.text!.space === '3D' && ctx.view?.camera ? this.author(ctx.view, into) : camera, into);
+    this.render = (scene, camera, glow) => { const c = this.eye(ctx, l, camera, into); if (glow) this.shine(ctx, scene, c, glow, into); else ctx.render(scene, c, into); };
     try { this.during(l.file, () => this.paint([l])); } catch (e) { this.mend(); this.warn(l, `This image could not be drawn: ${e instanceof Error ? e.message : String(e)}`, 'error'); }
     if (!this.shown(l)) wipe();
   }
@@ -175,7 +184,52 @@ export class Studio extends SceneHost {
     const l = list[0]!;
     if (!this.shown(l)) return;
     const { own, camera } = this.ready(l, true);
-    this.render(own.scene, camera);
+    this.render(own.scene, camera, this.glowOf(l, true));
+  }
+  private eye(ctx: Ctx, l: Live, camera: THREE.Camera, size: { width: number; height: number }): THREE.Camera { return l.from.text!.space === '3D' && ctx.view?.camera ? this.author(ctx.view, size) : camera; }
+  /** Null: none is wanted, and the picture goes the short way. */
+  private glowOf(l: Live, say: boolean): Required<Glow> | null {
+    const g = (l.layer as SceneLayer).glow; if (g === undefined || g === null || l.from.text!.space === 'Table') return null;
+    const { strength = 0.5, from = PLAIN.from } = typeof g === 'object' ? g : { strength: g };
+    if (!Number.isFinite(strength) || !Number.isFinite(from)) { if (say) this.warn(l, '"glow" of layer() is a number from 0 to 1, or { strength: 0.5, from: 0.8 }.'); return null; }
+    return strength > 0 ? { strength: Math.min(1, strength), from: Math.max(0, from) } : null;
+  }
+  /** As the Renderer does it: drawn in light, where more than white is possible, and coded for the screen at the end. */
+  private shine(ctx: Ctx, scene: THREE.Scene, camera: THREE.Camera, g: Glow, into: THREE.WebGLRenderTarget): void {
+    const r = this.renderer, finish = this.finish ??= new Finish(), room = finish.room(into.width, into.height, false), was = r.getRenderTarget();
+    r.setRenderTarget(room); r.setClearColor(0x000000, 0);
+    try { r.render(scene, camera); } finally { r.setRenderTarget(was); }
+    // Three times that of the node Effects: its scene is lit and brighter than white, the plain colours of a small code are not.
+    finish.run(ctx, room, { ...PLAIN, bloom: g.strength! * 3, from: g.from! }, camera as THREE.PerspectiveCamera, 1, into);
+  }
+
+  // ── Fingers in the picture of a code ──
+  /** `at`: in units, from its middle, y down. */
+  private finger(ctx: Ctx, n: Node, at: Point, kind: Finger, id: number): boolean {
+    const l = this.live.get(n.key), text = l?.from.text;
+    if (!l || !text || text.space === 'Table') return false;
+    const { width, height } = text, px = pixels(text), camera = this.eye(ctx, l, this.ready(l, false).camera, text);
+    const aim = (p: Point) => { const { x, y } = px(p); camera.updateMatrixWorld(); this.ray.setFromCamera(new THREE.Vector2(x / width * 2 - 1, 1 - y / height * 2), camera); };
+    const find = (p: Point): Held | null => {
+      aim(p);
+      const { tap, finger } = l.layer, hit = tap || finger ? this.meets(l.group, false)?.hit ?? null : null, orbit = l.layer.camera instanceof Orbit && camera === l.layer.camera;
+      // What nobody wants goes on to what lies under this picture.
+      if (!finger && !orbit && !(tap && hit)) return null;
+      return { live: l, hit, deep: new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), hit?.point ?? (orbit ? l.layer.camera as Orbit : { target: new THREE.Vector3() }).target), orbits: orbit && !(finger && hit) };
+    };
+    const all = n.fingers.event({ kind: 'finger', phase: kind, id, at } as never, ctx.now.t, find, ctx.hand);
+    for (const a of all) {
+      const { live, hit, deep, orbits } = a.on;
+      if (orbits && a.kind !== 'tap') (live.layer.camera as Orbit).press(a.kind, id, a.at);
+      if (a.kind === 'tap' ? !live.layer.tap : !live.layer.finger) continue;
+      aim(a.at);
+      this.gives(live, a.kind, id, { ...px(a.at), point: this.ray.ray.intersectPlane(deep, new THREE.Vector3()) ?? new THREE.Vector3() }, a.kind === 'down' || a.kind === 'tap' ? hit : a.kind === 'cancel' ? null : this.meets(live.group, false)?.hit ?? null, () => aim(a.at));
+    }
+    return kind !== 'down' || all.some(a => a.kind === 'down');
+  }
+  protected override letGo(l: Live): void {
+    super.letGo(l);
+    for (const a of this.nodes.get(layerKey(l.run, l.node))?.fingers.drop(h => h.live === l) ?? []) this.gives(l, 'cancel', a.id, { ...pixels(l.from.text!)(a.at), point: new THREE.Vector3() }, null, () => {});
   }
   /** From where the author looks in the window. */
   private author(v: View, { width, height }: { width: number; height: number }): THREE.Camera {
@@ -199,9 +253,13 @@ export class Studio extends SceneHost {
           this.update(s, { t: this.recent.t, pucks: this.recent.pucks, table: this.table }, { ...first, ...e });
           s.looked = false; this.look(s);
           if (s.broken) { s.broken = null; continue; }
-          const { own, camera } = this.ready(s, false);
+          const { own, camera } = this.ready(s, false), glow = this.glowOf(s, false), was = this.renderer.getRenderTarget();
+          // Another kind of picture, another shader.
+          if (glow) this.renderer.setRenderTarget((this.finish ??= new Finish()).room(f.text!.width, f.text!.height, false));
           // The driver makes the shaders beside us; one that is refused is said when it is drawn.
-          await Promise.race([this.renderer.compileAsync(own.scene, camera).catch(() => {}), new Promise(q => setTimeout(q, 3000))]);
+          const made = this.renderer.compileAsync(own.scene, camera).catch(() => {});
+          if (glow) this.renderer.setRenderTarget(was);
+          await Promise.race([made, new Promise(q => setTimeout(q, 3000))]);
           if (f.gone || this.lost) break;
           if (performance.now() - began > AT_ONCE_MS) { await rest(); began = performance.now(); }
         }
@@ -231,7 +289,7 @@ export class Studio extends SceneHost {
     if ([...this.nodes.keys()].some(k => !this.live.has(k) && this.codes.get(k)?.file)) this.calm = false;
     if (!this.calm) this.drawer.changed([]);
     const rest = i.run.filter(k => !i.see.includes(k));
-    if (this.lost) problems.push({ level: 'error', text: 'The graphics card was lost.' });
+    if (this.lost) { this.finish?.dispose(); this.finish = null; problems.push({ level: 'error', text: 'The graphics card was lost.' }); }
     else {
       for (const [k, t] of this.drawer.pictures(i.see, now)) pictures.set(k, t);
       for (const x of i.look ?? []) { const t = this.drawer.look(x.ref, x.size, now); if (t) pictures.set(x.id, t); }
@@ -256,6 +314,7 @@ export class Studio extends SceneHost {
     for (const k of this.drawer.waiting()) if (!rest.includes(k)) waiting.add(k);
     const still = this.pictures.screens.every(s => s.still) && !this.pictures.opening && list.every(l => l.films.every(f => f.still));
     this.calm = still && !waiting.size;
+    this.finish?.end();
     return { pictures, events, gave: [...gave, ...outs.values()], problems, waiting: [...waiting], still, measure: { ...this.drawer.stats(), image: performance.now() - began, programs: this.renderer.info.programs?.length ?? 0 } };
   }
   /** A live picture has arrived. */
@@ -268,5 +327,5 @@ export class Studio extends SceneHost {
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, width, height); r.setClearColor(0x000000, 0); r.clear();
     for (const p of places) this.drawer.show(p.from, p.x, p.y, p.width, p.height);
   }
-  override dispose(): void { this.drawer.dispose(); this.lender.dispose(); super.dispose(); }
+  override dispose(): void { this.finish?.dispose(); this.drawer.dispose(); this.lender.dispose(); super.dispose(); }
 }

@@ -4,6 +4,7 @@ import type { HelpPatch } from '@artlux/ix-contracts';
 import { AV_HELP } from './av.ts';
 import { DRAW_HELP } from './draw.ts';
 import { EFFECTS_HELP } from './effects.ts';
+import { FRAME_HELP } from './frames.ts';
 import { HOW_HELP } from './how.ts';
 import { OWN_HELP } from './own.ts';
 import { MORE_HELP, NODE_HELP } from './patches.ts';
@@ -13,7 +14,7 @@ import { PUCK_HELP } from './widgets.ts';
 export { LESSONS } from './lessons.ts';
 export { TEMPLATES } from './templates.ts';
 export type { Template } from './templates.ts';
-/** Things that are not in the library are called `automata`, `block`, `puck` and `channel`. The keys `own:…` are more patches about ThreeJS, the node one writes oneself: their `use` is not their key. So with `screen:slices`, about Screen, and with `how:…`: how to make what no node does alone. */
-export const HELP: Readonly<Record<string, HelpPatch>> = Object.fromEntries([...[...NODE_HELP, ...DRAW_HELP, ...EFFECTS_HELP, ...SMALL_HELP, ...AV_HELP, ...PUCK_HELP].map(h => [h.use!, h]), ...Object.entries(OWN_HELP).map(([k, h]) => [`own:${k}`, h]), ...Object.entries(MORE_HELP), ...Object.entries(HOW_HELP).map(([k, h]) => [`how:${k}`, h])]);
+/** Things that are not in the library are called `automata`, `block`, `puck`, `channel`, `foreach` and `repeat`. The keys `own:…` are more patches about ThreeJS, the node one writes oneself: their `use` is not their key. So with `screen:slices`, about Screen, and with `how:…`: how to make what no node does alone. */
+export const HELP: Readonly<Record<string, HelpPatch>> = Object.fromEntries([...[...NODE_HELP, ...DRAW_HELP, ...EFFECTS_HELP, ...SMALL_HELP, ...AV_HELP, ...PUCK_HELP].map(h => [h.use!, h]), ...Object.entries(OWN_HELP).map(([k, h]) => [`own:${k}`, h]), ...Object.entries(MORE_HELP), ...Object.entries(HOW_HELP).map(([k, h]) => [`how:${k}`, h]), ...Object.entries(FRAME_HELP)]);
 /** The key in HELP of whatever stands on the canvas or on a shelf: `block:intro` and `new block` are both a block. */
-export const helpOf = (use: string): string => (/^(new )?(block|puck|channel)(:|$)/.exec(use)?.[2] ?? use);
+export const helpOf = (use: string): string => (/^(new )?(block|puck|channel|foreach|repeat)(:|$)/.exec(use)?.[2] ?? use);

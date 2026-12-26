@@ -2,6 +2,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import type { LiveFrame } from './values.ts';
 import { Api } from './api.ts';
+import { lanesIn } from '@artlux/ix-graph';
 import { heard } from './model.ts';
 import type { Project } from '@artlux/ix-contracts';
 
@@ -42,6 +43,7 @@ export class Painter {
     if (t < this.at) { this.fired.clear(); this.taken.clear(); }
     this.at = t;
     for (const e of f?.fired ?? []) for (const k of heard(this.project(), f!.visit, e)) note(this.fired, k, t);
+    if (f) for (const e of lanesIn(f.values)?.fired ?? []) note(this.fired, `${e.run}/${e.node}.${e.pin}`, t);
     for (const l of f?.log ?? []) if (l.kind === 'enter' && l.arrow !== undefined && l.machine !== undefined) note(this.taken, `${l.machine} ${l.arrow}`, t);
     for (const p of this.fast) p(f);
     for (let n = Math.ceil(this.slow.size / TURNS); n > 0; n--) {

@@ -1,8 +1,8 @@
 // Sizes and places. Everything is computed, never measured on the page, so a wire is right in the same image as its node. Pure.
-import { AS_SCREEN, IO_BOX, libraryPins, writtenIn } from '@artlux/ix-contracts';
-import type { Arrow, Edit, Graph, GraphNode, Id, Machine, PinRef, PinSpec, PinsOf, Project, State } from '@artlux/ix-contracts';
+import { AS_SCREEN, COUNT, INDEX, indexOfEvent, IO_BOX, KEY, libraryPins, REGION_NAMES, REGION_EDGE, REGION_HEAD, writtenIn } from '@artlux/ix-contracts';
+import type { Arrow, Edit, Graph, GraphNode, Id, Machine, Part, PinRef, PinSpec, PinsOf, Project, RegionKind, State } from '@artlux/ix-contracts';
 import { hasCode, lookHeight, lookOf } from './looks.ts';
-import { graphs, nodeName, pinsOfNode } from '@artlux/ix-project';
+import { graphs, nodeName, pinsOfNode, regionOf, roomInside } from '@artlux/ix-project';
 import { bracket, family, isPart, NOTE, kindName, pinName, playedBy, sources, pinKey, rivals, stateLine, whenText } from './model.ts';
 import type { Family, Library, PlayedBy } from './model.ts';
 
@@ -24,7 +24,11 @@ export interface NodeBox extends Box {
   id: Id; node: GraphNode; title: string; kind: string; /** The category, where another node has the same name. */ bracket: string; family: Family; enter: boolean;
   rows: Row[]; played: PlayedBy[]; machine?: Box; sig: string;
   /** A live picture under its rows; `h` of the node counts it only when it is open at first. */ look?: { h: number; open: boolean; pin: string };
+  /** ForEach or Repeat: a frame with its own graph open in it. `room`: between its two edges. */ frame?: { kind: RegionKind; part: Id; room: { w: number; h: number }; folded: boolean };
+  /** *In* or *Out* of a frame: its pins on the inner side of an edge, and no node. */ edge?: 'in' | 'out';
 }
+/** What the hand folded, by `<path> <node>`: only a frame changes its size. */
+export type Folds = Readonly<Record<string, boolean>> | undefined;
 
 // ── states ──────────────────────────────────────────────────────────
 /** Letters are counted, not measured: near enough for Plex Sans, and the same without a window. */
@@ -82,7 +86,38 @@ const seldomSet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => !
 const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || seldomSet(s, node, all) || (LOOKS.includes(s.name) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
 /** The screen says them. */
 export const unused = (s: PinSpec, node: GraphNode): boolean => node.set?.Size === AS_SCREEN && (s.name === 'Width' || s.name === 'Height');
-export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf = libraryPins, lib?: Library): NodeBox {
+/** The rows of the left edge that every frame has: `Key` | Index, `Count` | Count, and start. */
+const OWN_ROWS = 3;
+const rowsIn = (part: Part): Map<string, number> => new Map([[KEY, 0], [INDEX, 0], [COUNT, 1], ['start', 2], ...part.inputs.map((x, i) => [x.name, OWN_ROWS + i] as [string, number])]);
+/** An event has its list below it, on the outer side only. */
+const rowsOut = (part: Part): Map<string, number> => { let n = 0; return new Map(part.outputs.flatMap(x => (x.kind === 'event' && !x.edge ? [[x.name, n++], [indexOfEvent(x.name), n++]] : [[x.name, n++]]) as [string, number][])); };
+let deep = 0;
+/** How much room a frame has inside: what was dragged, what stands there, and its longer edge. */
+export function frameRoom(p: Project, part: Part, pins: PinsOf = libraryPins, lib?: Library, folds?: Folds): { w: number; h: number } {
+  const path = `block:${part.id}`;
+  // A file may hold a frame that stands in itself.
+  if (deep > 20) return { w: part.region!.size[0], h: part.region!.size[1] };
+  deep++;
+  try { const r = roomInside(p, part, id => { const b = nodeBox(p, path, part.graph, id, pins, lib, folds); return { w: b.w, h: b.h }; }); return { w: r.x + r.w, h: Math.max(r.y + r.h, ROW * (1 + Math.max(OWN_ROWS + part.inputs.length, rowsOut(part).size))) }; } finally { deep--; }
+}
+export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf = libraryPins, lib?: Library, folds?: Folds): NodeBox {
+  const frame = regionOf(p, g.nodes[id]!.use), around = g.nodes[id]!.use === 'in' || g.nodes[id]!.use === 'out' ? regionOf(p, path) : undefined;
+  if (around) return edgeBox(p, path, g, id, around, pins, lib, folds);
+  const box = plainBox(p, path, g, id, pins, lib), folded = folds?.[`${path} ${id}`] === false;
+  if (!frame) return box;
+  const kind = frame.region!.kind, spec = pinsOfNode(p, path, id, pins) ?? { in: [], out: [] }, from = sources(g), used = new Set(g.wires.filter(w => w.from[0] === id).map(w => w.from[1])), room = frameRoom(p, frame, pins, lib, folds), left = rowsIn(frame), right = rowsOut(frame);
+  if (folded) return { ...box, kind: REGION_NAMES[kind], frame: { kind, part: frame.id, room, folded }, sig: `${box.sig} folded` };
+  const row = (side: 'in' | 'out', pin: PinSpec, i: number, wired: boolean): Row => ({ side, pin, wired, y: HEAD + i * ROW + ROW / 2 });
+  const rows = [...spec.in.map(x => row('in', x, left.get(x.name) ?? 0, from.has(pinKey(id, x.name)))), ...spec.out.map(x => row('out', x, right.get(x.name) ?? 0, used.has(x.name)))];
+  return { ...box, kind: REGION_NAMES[kind], rows, frame: { kind, part: frame.id, room, folded }, w: room.w + 2 * REGION_EDGE, h: REGION_HEAD + room.h, sig: JSON.stringify([box.title, rows, kind, room]) };
+}
+function edgeBox(p: Project, path: string, g: Graph, id: Id, part: Part, pins: PinsOf, lib?: Library, folds?: Folds): NodeBox {
+  const node = g.nodes[id]!, into = node.use === 'in', at = into ? rowsIn(part) : rowsOut(part), spec = pinsOfNode(p, path, id, pins) ?? { in: [], out: [] }, room = frameRoom(p, part, pins, lib, folds), used = new Set(g.wires.map(w => (into ? w.from : w.to)).filter(r => r[0] === id).map(r => r[1]));
+  const rows: Row[] = (into ? spec.out : spec.in).map(pin => ({ side: into ? 'out' : 'in', pin, wired: used.has(pin.name), y: HEAD + (at.get(pin.name) ?? 0) * ROW + ROW / 2 }));
+  rows.push({ side: 'new', pin: { name: '', kind: 'number' }, wired: false, y: HEAD + (into ? OWN_ROWS + part.inputs.length : at.size) * ROW + ROW / 2 });
+  return { id, node, title: into ? 'In' : 'Out', kind: into ? 'In' : 'Out', bracket: '', family: 'edge', enter: false, rows, played: [], edge: into ? 'in' : 'out', x: into ? -REGION_EDGE : room.w, y: -REGION_HEAD, w: REGION_EDGE, h: REGION_HEAD + room.h, sig: JSON.stringify([rows, room, part.region, part.inputs.map(x => x.edge), part.outputs.map(x => x.edge)]) };
+}
+function plainBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf, lib?: Library): NodeBox {
   const node = g.nodes[id]!, spec = pinsOfNode(p, path, id, pins) ?? { in: [], out: [] }, from = sources(g), used = new Set(g.wires.filter(w => w.from[0] === id).map(w => w.from[1]));
   const played = playedBy(g).get(id) ?? [], auto = node.use === 'automata', rows: Row[] = [], y = (i: number) => HEAD + i * ROW + ROW / 2;
   const put = (side: Row['side'], pin: PinSpec, i: number, wired = false) => rows.push({ side, pin, wired, y: y(i) });
@@ -115,8 +150,8 @@ export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf
   return { ...box, sig: JSON.stringify([title, rows, played, machine, look, states?.map(s => s.line)]) };
 }
 /** `before`: boxes that did not change stay the same objects. */
-export function layout(p: Project, path: string, g: Graph, before?: ReadonlyMap<Id, NodeBox>, pins?: PinsOf, lib?: Library): Map<Id, NodeBox> {
-  return new Map(Object.keys(g.nodes).sort().map(id => { const b = nodeBox(p, path, g, id, pins, lib), old = before?.get(id); return [id, old && old.node === b.node && old.sig === b.sig ? old : b]; }));
+export function layout(p: Project, path: string, g: Graph, before?: ReadonlyMap<Id, NodeBox>, pins?: PinsOf, lib?: Library, folds?: Folds): Map<Id, NodeBox> {
+  return new Map(Object.keys(g.nodes).sort().map(id => { const b = nodeBox(p, path, g, id, pins, lib, folds), old = before?.get(id); return [id, old && old.node === b.node && old.sig === b.sig ? old : b]; }));
 }
 const over = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const GAP = 40;
@@ -126,22 +161,24 @@ export function settle(before: Project, after: Project, pins?: PinsOf, lib?: Lib
   if (before.blocks === after.blocks && before.pucks === after.pucks && before.root === after.root && before.channels === after.channels) return out;
   const old = new Map(graphs(before).map(g => [g.path, g.graph])), parts = before.blocks !== after.blocks || before.pucks !== after.pucks;
   for (const { path, graph } of graphs(after)) {
-    const was = old.get(path), moved = new Map<Id, XY>();
+    const was = old.get(path), moved = new Map<Id, XY>(), framed = (n: GraphNode) => !!regionOf(after, n.use);
     if (!was) continue;
     // A block that no state plays any more shows its outputs, a part with a new input is longer, and a wire at an optional pin gives it a row: what stands below goes down by as much.
     if (parts || was !== graph) for (const id of Object.keys(graph.nodes).sort()) {
       const n = graph.nodes[id]!, n0 = Object.hasOwn(was.nodes, id) ? was.nodes[id]! : undefined;
-      if (!n0 || !(isPart(n.use) || n.use === 'in' || n.use === 'out' || (s => !!s && [...s.in, ...s.out].some(x => x.optional))(pinsOfNode(after, path, id, pins ?? libraryPins))) || n.at[0] !== n0.at[0] || n.at[1] !== n0.at[1]) continue;
+      if (!n0 || framed(n) || path !== 'root' && (n.use === 'in' || n.use === 'out') && regionOf(after, path) || !(isPart(n.use) || n.use === 'in' || n.use === 'out' || (s => !!s && [...s.in, ...s.out].some(x => x.optional))(pinsOfNode(after, path, id, pins ?? libraryPins))) || n.at[0] !== n0.at[0] || n.at[1] !== n0.at[1]) continue;
       const a = nodeBox(before, path, was, id, pins, lib), b = nodeBox(after, path, graph, id, pins, lib), by = b.h - a.h;
       if (by <= 0) continue;
       const at = (i: Id): XY => moved.get(i) ?? graph.nodes[i]!.at, y0 = at(id)[1], others = [...layout(after, path, graph, undefined, pins, lib).values()].filter(x => x.id !== id).map(x => ({ ...x, x: at(x.id)[0], y: at(x.id)[1] }));
       const below = others.filter(o => o.y >= y0 + a.h && o.x < b.x + b.w && o.x + o.w > b.x);
       if (below.some(o => o.y < y0 + b.h + 16)) for (const o of below) moved.set(o.id, [o.x, o.y + by]);
     }
+    // A frame that is new needs its edges beside what it was put around, or more room than any other node.
+    const came = Object.keys(graph.nodes).filter(id => !Object.hasOwn(was.nodes, id)), born = came.length === 1 && framed(graph.nodes[came[0]!]!) ? came[0]! : undefined, gone = born === undefined ? null : bounds(Object.keys(was.nodes).filter(id => !Object.hasOwn(graph.nodes, id)).map(id => nodeBox(before, path, was, id, pins, lib)));
     for (const id of Object.keys(graph.nodes).sort()) {
       const n = graph.nodes[id]!, n0 = Object.hasOwn(was.nodes, id) ? was.nodes[id]! : undefined;
-      if (!n.machine || !n0?.machine || n.at[0] !== n0.at[0] || n.at[1] !== n0.at[1]) continue;
-      const a = nodeBox(before, path, was, id, pins, lib), b = nodeBox(after, path, graph, id, pins, lib), o = machineOrigin(a), q = machineOrigin(b);
+      if (id !== born && (!n.machine || !n0?.machine) && !(n0 && framed(n) && regionOf(before, n0.use)) || id !== born && (!n0 || n.at[0] !== n0.at[0] || n.at[1] !== n0.at[1])) continue;
+      const a = id === born ? { ...nodeBox(after, path, graph, id, pins, lib), ...(gone ?? { w: NODE_W, h: HEAD }), machine: undefined } : nodeBox(before, path, was, id, pins, lib), b = nodeBox(after, path, graph, id, pins, lib), o = id === born ? [0, 0] as XY : machineOrigin(a), q = id === born ? o : machineOrigin(b);
       const me = { x: b.x + o[0] - q[0], y: b.y + o[1] - q[1], w: b.w, h: b.h };
       if (me.x === a.x && me.y === a.y && me.w === a.w && me.h === a.h) continue;
       const at = (i: Id): XY => moved.get(i) ?? graph.nodes[i]!.at, others = [...layout(after, path, graph, undefined, pins, lib).values()].filter(x => x.id !== id).map(x => ({ id: x.id, x: at(x.id)[0], y: at(x.id)[1], w: x.w, h: x.h }));

@@ -20,12 +20,13 @@ export function cannotDraw(o: Drawn): string | null {
   return null;
 }
 /** Looks at every field: only for a new layer, or to explain a fault. `stop`: it cannot be drawn like this. */
-export function doubts(o: Drawn): { text: string; stop: boolean }[] {
+export function doubts(o: Drawn, most = Infinity): { text: string; stop: boolean }[] {
   const out: { text: string; stop: boolean }[] = [], of = `of the material of ${nameOf(o)}`;
   const coming = (k: string) => out.push({ text: `"${k}" ${of} is still being loaded: write "await" before it, in make().`, stop: true });
   for (const m of list(o)) {
     if (!(m as THREE.Material | undefined)?.isMaterial) continue;
     for (const [k, v] of Object.entries(m as object)) if (promise(v)) coming(k);
+      else if ((v as THREE.Texture | null)?.isTexture) { const { width = 0, height = 0 } = ((v as THREE.Texture).image ?? {}) as { width?: number; height?: number }; if (Math.max(width, height) > most) out.push({ text: `The picture on "${k}" ${of} has ${width} × ${height} pixels, and this graphics card takes ${most} on a side: it is made smaller in each image that brings it. Save it smaller.`, stop: false }); }
     for (const [k, u] of Object.entries((m as THREE.ShaderMaterial).uniforms ?? {})) {
       if (typeof u !== 'object' || u === null || !('value' in u)) out.push({ text: `The uniform "${k}" ${of} must be written { value: … }.`, stop: false });
       else if (promise(u.value)) coming(k);

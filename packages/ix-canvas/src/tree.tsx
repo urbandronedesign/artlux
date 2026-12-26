@@ -6,6 +6,7 @@ import { useLive } from './live.ts';
 import { FamilyMark } from './icons.tsx';
 import { family, graphAt, isPart, machineKey, nodeName, runOf, stateKey } from './model.ts';
 import type { Family, Signs } from './model.ts';
+import { placeOfWay } from './region.ts';
 import { SignMark } from './sign.tsx';
 
 interface Item { key: string; name: string; level: number; family: Family | null; path: string; trail: Id[]; node: Id; inside?: Id[]; state?: Id; more: boolean }
@@ -49,7 +50,7 @@ export const Tree = memo(function Tree({ project, signs }: { project: Project; s
   const toggle = (k: string) => api.view.set({ open: open.includes(k) ? open.filter(x => x !== k) : [...open, k] });
   const go = (i: Item) => {
     if (i.state !== undefined) { api.go({ at: 'graph', trail: i.trail, ...(i.inside?.length && { machine: { node: i.node, inside: i.inside } }) }); api.select({ is: 'state', at: { graph: i.path, node: i.node, inside: i.inside ?? [] }, trail: i.trail, id: i.state }); }
-    else { api.go({ at: 'graph', trail: i.trail }); api.select({ is: 'nodes', path: i.path, trail: i.trail, ids: [i.node] }); }
+    else { api.go({ at: 'graph', trail: placeOfWay(project, i.trail, api.view.get().folds) }); api.select({ is: 'nodes', path: i.path, trail: i.trail, ids: [i.node] }); }
   };
   const signOf = (i: Item) => (i.state !== undefined ? signs.of(stateKey(i.path, i.node, i.state)) : signs.node(i.path, i.node));
   return <aside className="tree"><header><button className={`all ${sel ? '' : 'here'}`} onClick={() => { api.go({ at: 'graph', trail: [] }); api.select(null); }}>{project.name}</button><button className="x" title="Close" onClick={() => api.view.set({ tree: false })}>✕</button></header>

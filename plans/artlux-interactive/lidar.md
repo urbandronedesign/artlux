@@ -1,6 +1,6 @@
 # People on the floor, hands on the wall: LiDAR in ArtLux Interactive
 
-> **Status:** 2026-12-26. A plan. Nothing is built, and no product code was changed. **Asked for by the owner:** *"in artlux show we have the lidar implementation, it can also fit in artlux interactive, can you start a plan in order to build a set of nodes"*.
+> **Status:** 2026-12-26. Step 1 (§12) is built; the rest is a plan. **Asked for by the owner:** *"in artlux show we have the lidar implementation, it can also fit in artlux interactive, can you start a plan in order to build a set of nodes"*.
 > Part of [ArtLux Interactive](../artlux-interactive.md). It joins [node-gaps.md](node-gaps.md) no. 37 (`OSCReceiver`), [regions.md](regions.md) (`ForEach`), [controls.md](controls.md) and [project-and-venue.md](project-and-venue.md).
 > **Drawing:** from the sensor to the picture, the nodes on the canvas and the page of the venue: made for the hand-over, outside the repo.
 > Signs: **[measured]** a small trial for this plan, on one Windows PC · **[code]** read in the code · **[record]** from an earlier session · **[to check]** nobody has proven it here.
@@ -336,6 +336,32 @@ After each step the tree is whole, and docs and tests are in the same change.
 | 9 | **A day with a real sensor** | — | — | corners, `v`, ids, delay with a camera, a standing person, a crowd, the firewall |
 
 **The first useful moment is after step 2:** one can build and show a floor piece on the desk. Steps 1 to 5 make a floor in a venue. 6, 7 and 8 can go in any order.
+
+### Step 1 as it was built (2026-12-26)
+
+`packages/tracking` (`@artlux/tracking`): pure, no memory of its own, no clock. **The caller makes the state and hands it in, with `now` in ms.** Show's files keep their names and exports, and hold Show's state.
+
+| File | What step 2 and later call | Was in |
+|---|---|---|
+| `blobs.ts` | `newBlobStore()`, `ingest(store, address, value, now)`, `isTrackingAddress(address)`, `snapshot(store, now)`, `applySnapshot(store, snap, now)`, `getActiveBlobs(store, surface?)`, `getActiveEntries(store)`, `screenUV(blob)` | `trackingStore.ts` |
+| `people.ts` | `newPeopleState()`, `clusterAndTrack(state, snap, radiusM, now)`, `resetPeopleTracking(state)`, `clusterBlobs(blobs, radiusM)`, `clusterSnapshot(snap, radiusM)` | `blobClustering.ts` |
+| `motion.ts` | `newMotionState()`, `configureMotion(state, { smoothing, predictMs, ttl })`, `ingestMotion(state, entries, now)`, `tickMotion(state, now)`, `resetMotion(state)` | `blobMotion.ts` |
+| `take.ts` | `parse(bytes)`, `serialize(take)`, `frameAt(take, seconds)`, `buildDensity(frames, bins?)` | `trackingTake.ts` |
+| `osc.ts` | `decodePacket(buffer, out)`, `decodeMessage(buffer)` | `oscManager.ts` |
+
+**For simulated people (step 2):** make a `TrackingSnapshot` of the dots in each image → `clusterAndTrack` with a state of the visit's own → `id`, `tx`, `ty`, `vx`, `vy`, `heading` (radians, 0 is right, counter-clockwise), `headingValid`, `bornAt`. One call for each image and state. A new visit: a new state, so numbers begin at 1.
+
+**Proof.** `npm run test:tracking` runs Show's own files and compares every number bit by bit with `packages/tracking/test/numbers.json`, which the old code wrote before the move: 81 runs, 111 million numbers (the one take of the repo; 18 made-up walks in 4 settings; 914 packets, most of them broken). Also part of `npm run ix`; exact on x64 processors only.
+**Not proven: the recordings of the real venue.** They are not on this PC. Where they are, `node packages/tracking/test/numbers.ts --old <take.lblob> …` puts the old code (out of git) beside today's; nothing of them is written. **To do before Show is released with this.**
+
+**Left for the step that needs it**, because step 1 changes nothing:
+
+| | Step |
+|---|---|
+| "100 ms, at least 2 images" instead of 4 images; the settings for hands (§8) | 2, 7: an argument that Show does not pass |
+| The limits of §6 for `decodePacket` and `ingest` | 3: the same |
+| `validateQuad` (`plugins/mediapipe/src/poseAreaMath.ts`) | 4 |
+| The door file and its line in `DOORS` of `scripts/ix-check.cjs`; until then no TypeScript of an `ix-*` package may import `@artlux/tracking`. `src/interactive` is not looked at by that check | 2 |
 
 **What waits for others**
 

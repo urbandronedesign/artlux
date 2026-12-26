@@ -11,9 +11,9 @@ import { freePin, freshId, mayConnect, own, partOf, pinKey, sources, splitUse, u
 /** `ids`: what is chosen after it. */
 export interface Dropped { edits: Edit[]; ids: Id[]; says: string | null }
 const base = (f: string) => f.split('/').pop() || f;
-export const thingTitle = (t: Thing): string => ('file' in t ? base(t.file).replace(/\.(mp4|mov|png|jpe?g|glb|gltf|ttf|otf|ttc|woff2?|wav|mp3|ogg|m4a|flac)$/i, '') : t.source);
-const outOf = (t: Thing) => ('file' in t && t.kind === 'film' ? 'Film' : 'file' in t && t.kind === 'scene' ? 'Scene' : 'file' in t && t.kind === 'model' ? 'Entity' : 'file' in t && t.kind === 'font' ? 'Layer' : 'Picture');
-const kindOf = (t: Thing) => ('file' in t && t.kind === 'model' ? 'entity' as const : 'file' in t && t.kind === 'font' ? 'layer' as const : 'file' in t && t.kind !== 'image' ? 'content' as const : 'picture' as const);
+export const thingTitle = (t: Thing): string => ('file' in t ? base(t.file).replace(/\.(mp4|mov|png|jpe?g|svg|glb|gltf|ttf|otf|ttc|woff2?|wav|mp3|ogg|m4a|flac)$/i, '') : t.source);
+const outOf = (t: Thing) => ('file' in t && t.kind === 'film' ? 'Film' : 'file' in t && t.kind === 'scene' ? 'Scene' : 'file' in t && t.kind === 'model' ? 'Entity' : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'Layer' : 'Picture');
+const kindOf = (t: Thing) => ('file' in t && t.kind === 'model' ? 'entity' as const : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'layer' as const : 'file' in t && t.kind !== 'image' ? 'content' as const : 'picture' as const);
 const same = (t: Thing) => { const w = nodeFor(t), k = Object.keys(w.set)[0]!; return (n: GraphNode | undefined): boolean => n?.use === w.use && n.set?.[k] === w.set[k]; };
 const boxes = (p: Project, path: string, pins: PinsOf) => { const g = graphAt(p, path)!; return Object.keys(g.nodes).map(id => { const n = g.nodes[id]!, s = pinsOfNode(p, path, id, pins); return { x: n.at[0], y: n.at[1], w: NODE_W, h: HEAD + ROW * Math.max(3, s ? s.in.length + s.out.length : 3) }; }); };
 
@@ -43,6 +43,8 @@ export function dropThings(p: Project, path: string, things: readonly Thing[], a
   const spot: XY = [snap(at[0]), snap(at[1])], first = things[0]!, target = on ? own(graphAt(p, path)?.nodes, on.node) : undefined, w = nodeFor(first);
   // On a node that shows such a thing: it shows this one.
   if (on && target?.use === w.use) return things.length > 1 ? { reason: 'One at a time: it can only show one' } : { edits: Object.entries(w.set).map(([name, value]): Edit => ({ do: 'setSetting', graph: path, id: on.node, name, value })), ids: [on.node], says: null };
+  // For the page of a puck an SVG is an image like any other.
+  if (on && target?.use === 'artlux/image-file@1' && 'file' in first && first.kind === 'drawing' && things.length === 1) return { edits: [{ do: 'setSetting', graph: path, id: on.node, name: 'File', value: first.file }], ids: [on.node], says: null };
   const edits: Edit[] = [], ids: Id[] = [], says: string[] = [];
   let now = p;
   const add = (l: Edit[]): string | null => { const r = applyEdits(now, l, pins); if (!r.ok) return r.reason; now = r.project; edits.push(...l); return null; };

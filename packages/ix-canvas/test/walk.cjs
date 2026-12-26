@@ -1,6 +1,6 @@
 // What an author does, with a real mouse and keyboard, on the real demo: `npm run walk`. IX_SHOTS=<folder> keeps a picture of each step.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs');
+const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs'), { frames, framesSpeed } = require('./walk-frames.cjs');
 const shots = process.env.IX_SHOTS, SIZES = [[1440, 900], [1366, 768]], began = Date.now();
 const out = side => `.r.o[data-node="${side[0]}"][data-pin="${side[1]}"] .s`, into = side => `.r.i[data-node="${side[0]}"][data-pin="${side[1]}"] .s`;
 const node = id => `[data-n="${id}"]`, head = id => `${node(id)} > .h .nm`, state = id => `[data-state="${id}"]`, arrow = id => `[data-lb="${id}"]`, field = name => `.insp [aria-label="${name}"]`;
@@ -17,7 +17,7 @@ const looks = () => {
   for (const row of document.querySelectorAll('.win > .bar, .does, .insp .where .modes, .insp .row, .insp .line, .insp .buttons, .insp .opts, .top')) { const l = [...row.children].map(e => [e, seen(e)]).filter(x => x[1] && !x[0].matches('.sp')); l.forEach(([a, ra], i) => l.slice(i + 1).forEach(([b, rb]) => { if (hit(ra, rb)) bad.push(`on each other: "${a.textContent || a.getAttribute('aria-label')}" and "${b.textContent || b.getAttribute('aria-label')}"`); })); }
   for (const cv of document.querySelectorAll('.cv')) {
     const list = [...cv.querySelectorAll('.world > .n')].map(e => [e, seen(e)]).filter(x => x[1]);
-    list.forEach(([a, ra], i) => list.slice(i + 1).forEach(([b, rb]) => { if (hit(ra, rb)) bad.push(`nodes on each other: ${a.dataset.n} and ${b.dataset.n}`); }));
+    list.forEach(([a, ra], i) => list.slice(i + 1).forEach(([b, rb]) => { if (!a.contains(b) && hit(ra, rb)) bad.push(`nodes on each other: ${a.dataset.n} and ${b.dataset.n}`); }));
     for (const row of cv.classList.contains('far') ? [] : cv.querySelectorAll('.r')) { const l = [...row.children].filter(e => !e.matches('.s')).map(e => [e, seen(e)]).filter(x => x[1]); l.forEach(([a, ra], i) => l.slice(i + 1).forEach(([b, rb]) => { if (hit(ra, rb)) bad.push(`in a node: "${a.textContent}" on "${b.textContent}"`); })); }
   }
   return [...new Set(bad)];
@@ -969,6 +969,7 @@ async function speed(b) {
     if (process.argv.includes('content')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await content(b, w, h, looks, shots)} steps on the content`); return; }
     if (process.argv.includes('controls')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await controls(b, w, h, looks, shots)} steps on the controls`); return; }
     if (process.argv.includes('show')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await show(b, w, h, looks, shots)} steps on the show`); return; }
+    if (process.argv.includes('frames')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await frames(b, w, h, looks, shots)} steps on ForEach and Repeat`); await framesSpeed(b); return; }
     if (process.argv.includes('code')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`); return; }
     if (process.argv.includes('library')) { for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`); return; }
     if (process.argv.includes('scenes')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`); return; }
@@ -990,10 +991,11 @@ async function speed(b) {
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await pictures(b, w, h, looks, shots)} steps on the live pictures`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await show(b, w, h, looks, shots)} steps on the show`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await frames(b, w, h, looks, shots)} steps on ForEach and Repeat`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`);
     if (!process.argv.includes('speed')) for (const [w, h] of SIZES) { await begin(b, w, h); console.log(`ok  ${w}x${h}: an empty project`); }
-    if (!process.argv.includes('empty')) { await speed(b); await crowded(b); await many(b); }
+    if (!process.argv.includes('empty')) { await speed(b); await framesSpeed(b); await crowded(b); await many(b); }
     console.log(`ok  ${((Date.now() - began) / 1000).toFixed(0)} s`);
   } finally { await b.stop(); }
 })().catch(e => { console.error(process.argv.includes("empty") ? e.stack : e.message); process.exitCode = 1; });

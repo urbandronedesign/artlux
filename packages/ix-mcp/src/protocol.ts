@@ -1,5 +1,6 @@
 // The Model Context Protocol, only what tools need, over any transport that carries texts. Written from the specification of
 // 2026-07-28 (stateless: each request carries its version) and of 2025-11-25 (a handshake first): a client may speak either.
+import { mimeOf } from './code.ts';
 import { INSTRUCTIONS } from './tools.ts';
 import type { Tools } from './tools.ts';
 
@@ -35,7 +36,7 @@ export function serve(tools: Tools, transport: Transport, shaken = false): { sto
       if (typeof params.name !== 'string') throw new Wrong(-32602, 'Invalid params: name is missing');
       if (!tools.list.some(t => t.name === params.name)) throw new Wrong(-32602, `Unknown tool: ${params.name.slice(0, 80)}. There is: ${tools.list.map(t => t.name).join(', ')}`);
       const { text, isError, png } = await tools.call(params.name, params.arguments, signal);
-      return done({ content: [{ type: 'text', text }, ...(png ? [{ type: 'image', data: Buffer.from(png).toString('base64'), mimeType: 'image/png' }] : [])], isError });
+      return done({ content: [{ type: 'text', text }, ...(png ? [{ type: 'image', data: Buffer.from(png).toString('base64'), mimeType: mimeOf(png) ?? 'image/png' }] : [])], isError });
     }
     throw new Wrong(-32601, `Method not found: ${method.slice(0, 80)}`);
   }

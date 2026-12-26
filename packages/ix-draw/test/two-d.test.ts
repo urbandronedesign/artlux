@@ -22,7 +22,7 @@ function node<T = Leaf>(use: string, input: Record<string, unknown>) {
 const hit = (l: Flat, x: number, y: number) => l.hit(x, y, ID, 0);
 
 test('every node of the shelf 2D is drawn by somebody', () => {
-  const here = new Set([...shapes, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/text-2d@1'], 'these two need the page: two-d-real.cjs');
+  const here = new Set([...shapes, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/svg-file@1', 'artlux/text-2d@1'], 'these need the page: two-d-real.cjs, svg-real.cjs');
 });
 test('a Transform of the graph is read as the canvas counts, turned clockwise', () => {
   const m = flat(srt(10, 20, 90, 2) as Value), [x, y] = apply(m, 1, 0); close(x, 10); close(y, 22);

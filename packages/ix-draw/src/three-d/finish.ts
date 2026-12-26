@@ -6,6 +6,9 @@ import type { Look } from './entity.ts';
 
 const HEAD = 'varying vec2 vUv; uniform sampler2D map; uniform vec2 px;', LEVELS = 6;
 
+/** The setting Edges of the Renderer [3D]. */
+export type Edges = 'Automatic' | 'Fast' | 'Best';
+
 export class Finish {
   /** The scene, in light, by size: shared by all renderers, which are drawn one after the other. */
   private readonly rooms = new Map<string, { t: THREE.WebGLRenderTarget; used: number; image: number; bytes: number }>();
@@ -20,6 +23,33 @@ float soft(float z) { return clamp(abs(1.0 - focus / z) * 1.6, 0.0, 1.0) * size;
 void main() { float z0 = away(vUv), r0 = soft(z0); vec4 sum = texture2D(map, vUv); float all = 1.0, a = 0.0;
   for (int i = 1; i <= 48; i++) { a += 2.39996; float r = sqrt(float(i) / 48.0) * size; vec2 at = vUv + vec2(cos(a) / aspect, sin(a)) * r; float z = away(at), s = soft(z); if (z > z0) s = min(s, r0 * 1.5); float w = smoothstep(r - size * 0.08, r + size * 0.04, s) / max(s * s, size * size * 0.02) * size * size; sum += min(texture2D(map, at), 32.0) * w; all += w; }
   gl_FragColor = sum / all; }`, { map: { value: null }, px: { value: new THREE.Vector2() }, deep: { value: null }, near: { value: 1 }, far: { value: 2 }, focus: { value: 1 }, size: { value: 0 }, aspect: { value: 1 }, flatEye: { value: false } });
+  /** For a picture without samples: each stair is found by its two ends, and its pixels take of their neighbour what a slanted line would have covered (after FXAA). What is brighter than a screen counts as white, so that its edge is smooth too. */
+  private readonly edge = pass(`${HEAD}
+float lum(vec4 c) { return dot(sqrt(clamp(c.rgb, 0.0, 1.0)), vec3(0.299, 0.587, 0.114)) + c.a; }
+float at(vec2 uv) { return lum(textureLod(map, uv, 0.0)); }
+void main() {
+  vec4 c = textureLod(map, vUv, 0.0); gl_FragColor = c;
+  float m = lum(c), n = at(vUv + vec2(0.0, px.y)), s = at(vUv - vec2(0.0, px.y)), e = at(vUv + vec2(px.x, 0.0)), w = at(vUv - vec2(px.x, 0.0));
+  float top = max(m, max(max(n, s), max(e, w))), range = top - min(m, min(min(n, s), min(e, w)));
+  if (range < max(0.04, (top - c.a) * 0.1)) return;
+  float ne = at(vUv + px), sw = at(vUv - px), nw = at(vUv + vec2(-px.x, px.y)), se = at(vUv + vec2(px.x, -px.y));
+  bool flat_ = abs(nw + sw - 2.0 * w) + 2.0 * abs(n + s - 2.0 * m) + abs(ne + se - 2.0 * e) >= abs(nw + ne - 2.0 * n) + 2.0 * abs(w + e - 2.0 * m) + abs(sw + se - 2.0 * s);
+  float a = flat_ ? s : w, b = flat_ ? n : e, da = abs(a - m), db = abs(b - m); bool down = da >= db;
+  vec2 over = (flat_ ? vec2(0.0, px.y) : vec2(px.x, 0.0)) * (down ? -1.0 : 1.0), along = flat_ ? vec2(px.x, 0.0) : vec2(0.0, px.y);
+  float mid = 0.5 * (m + (down ? a : b)), stop = 0.25 * max(da, db), far1 = 0.0, far2 = 0.0, l1 = 0.0, l2 = 0.0, k = 0.0; bool end1 = false, end2 = false;
+  for (int i = 0; i < 12; i++) {
+    k += i < 5 ? 1.0 : i < 9 ? 2.0 : 4.0;
+    if (!end1) { far1 = k; vec2 p = vUv - along * k; l1 = 0.5 * (at(p) + at(p + over)) - mid; end1 = abs(l1) >= stop; }
+    if (!end2) { far2 = k; vec2 p = vUv + along * k; l2 = 0.5 * (at(p) + at(p + over)) - mid; end2 = abs(l2) >= stop; }
+    if (end1 && end2) break;
+  }
+  float near = min(far1, far2), l = far1 < far2 ? l1 : l2, much = (l < 0.0) != (m < mid) ? 0.5 - near / (far1 + far2) : 0.0;
+  // One bright pixel alone, or a line as thin: softened by its neighbour. A straight edge stays as it is.
+  float all = clamp(1.45 * abs((2.0 * (n + s + e + w) + ne + nw + se + sw) / 12.0 - m) / range - 0.45, 0.0, 1.0); all = all * all * (3.0 - 2.0 * all);
+  much = max(much, all);
+  vec4 o = textureLod(map, vUv + over, 0.0); float p = (1.0 - much) / max(1.0, max(c.r, max(c.g, c.b))), q = much / max(1.0, max(o.r, max(o.g, o.b)));
+  gl_FragColor = vec4((c.rgb * p + o.rgb * q) / (p + q), mix(c.a, o.a, much));
+}`, { map: { value: null }, px: { value: new THREE.Vector2() } });
   private readonly last = pass(`${HEAD} ${CODING} uniform sampler2D glow; uniform float bloom, vignette, grain, contrast, saturation, seed;
 float dice(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
@@ -38,11 +68,12 @@ void main() {
   x = clamp(x, 0.0, 1.0); gl_FragColor = vec4(x * c.a, c.a);
 }`, { map: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, bloom: { value: 0 }, vignette: { value: 0 }, grain: { value: 0 }, contrast: { value: 1 }, saturation: { value: 1 }, seed: { value: 0 } });
 
-  room(w: number, h: number, deep: boolean): THREE.WebGLRenderTarget {
-    const key = `${w}x${h}${deep}`, now = performance.now();
+  /** Four samples for each pixel, as `edges` wants it. 4K with them is 460 MB, and much to do for a small card: there a pass smooths the edges, unless the author asks for the best. */
+  room(w: number, h: number, deep: boolean, edges: Edges = 'Automatic'): THREE.WebGLRenderTarget {
+    const samples = edges === 'Best' || edges !== 'Fast' && w * h <= 4.5e6 ? 4 : 0, key = `${w}x${h}${deep}${samples}`, now = performance.now();
     let r = this.rooms.get(key);
     if (!r) {
-      const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, samples: w * h <= 4.5e6 ? 4 : 0, ...(deep && { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }) });
+      const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, samples, ...(deep && { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }) });
       // three.js then does its tones in the materials, as for a canvas: so a flat colour can stay exactly itself.
       (t as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
       this.rooms.set(key, r = { t, used: now, image: 0, bytes: w * h * (8 * (t.samples + 1) + 4 * (t.samples + +deep)) });
@@ -60,6 +91,7 @@ void main() {
   run(ctx: Ctx, room: THREE.WebGLRenderTarget, look: Look, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, focus: number, into: THREE.WebGLRenderTarget): void {
     const w = into.width, h = into.height;
     let from = room.texture;
+    if (!room.samples) { const t = ctx.step(w, h, { half: true }); ctx.pass(this.set(this.edge, from, w, h), t); from = t.texture; }
     if (look.blur > 0 && room.depthTexture) {
       const t = ctx.step(w, h, { half: true });
       ctx.pass(this.set(this.lens, from, w, h, { deep: room.depthTexture, near: camera.near, far: camera.far, focus: look.focus || focus, size: look.blur * 0.035, aspect: w / h, flatEye: (camera as THREE.OrthographicCamera).isOrthographicCamera === true }), t);
@@ -75,7 +107,7 @@ void main() {
       glow = steps[0]!.texture;
     }
     ctx.pass(this.set(this.last, from, w, h, { glow, bloom: look.bloom * 0.35, vignette: look.vignette, grain: look.grain, contrast: look.contrast, saturation: look.saturation, seed: (ctx.now.seed * 7.13 + Math.floor(ctx.now.t / 40) * 17.7) % 4096 }), into);
-    for (const m of [this.lens, this.bright, this.down, this.up, this.last]) for (const u of ['map', 'deep', 'glow']) if (m.uniforms[u]) m.uniforms[u].value = null;
+    for (const m of [this.edge, this.lens, this.bright, this.down, this.up, this.last]) for (const u of ['map', 'deep', 'glow']) if (m.uniforms[u]) m.uniforms[u].value = null;
   }
-  dispose(): void { for (const r of this.rooms.values()) { r.t.depthTexture?.dispose(); r.t.dispose(); } this.rooms.clear(); for (const m of [this.bright, this.down, this.up, this.lens, this.last]) m.dispose(); }
+  dispose(): void { for (const r of this.rooms.values()) { r.t.depthTexture?.dispose(); r.t.dispose(); } this.rooms.clear(); for (const m of [this.edge, this.bright, this.down, this.up, this.lens, this.last]) m.dispose(); }
 }

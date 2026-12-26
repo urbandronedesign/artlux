@@ -1,0 +1,24 @@
+/* ForEach and Repeat: a frame with its graph open in it. The two edges carry the pins: outside a dot, inside the dot with its name. */
+@scope (.ixc) to (.ixp, .ixp-slot, .ixk) { :scope {
+  .n.fr { background: var(--surface-2); }
+  /* One reads the names on the inner side: these rows only hold a dot, and what the inner side has not. */
+  .fr > .r { position: absolute; left: 0; width: 111px; padding: 0 0 0 10px; pointer-events: none; } .fr > .r.o { left: auto; right: 0; padding: 0 10px 0 0; justify-content: flex-end; } .fr > .r :is(.s, .num) { pointer-events: auto; } .fr > .r .num { margin-left: 0; max-width: 52px; }
+  /* From its border on it is the canvas again. The border of the frame itself is one pixel wide. */
+  .fr-in { position: absolute; left: 111px; right: 111px; top: 23px; bottom: 0; background: var(--surface-0); box-shadow: 0 0 0 1px var(--line-2); }
+  .fr-in > .world { left: 0; top: 0; }
+  .fr-edge { position: absolute; pointer-events: none; } .fr-edge > .r { position: absolute; left: 0; right: 0; } .fr-edge > .r > * { pointer-events: auto; } .fr-edge.in > .r { justify-content: flex-end; } .fr-edge > .r .k { max-width: 76px; }
+  /* Entered alone, an edge is a strip beside the nodes. */
+  .cv > .world > .fr-edge { background: var(--surface-2); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line-2); } .cv > .world > .fr-edge > .r.new { min-width: 100%; }
+  .fr-edge .mark { flex: none; width: 14px; height: 14px; padding: 0; position: relative; color: var(--text-2); } .fr-edge button.mark { cursor: pointer; } .fr-edge .mark::before { content: ''; position: absolute; left: 1px; right: 1px; top: 6px; height: 2px; background: currentColor; }
+  /* Cut into slices, one line for all, and round again. */
+  .fr-edge .mark.split::before { top: 2px; height: 10px; background: repeating-linear-gradient(to bottom, currentColor 0 2px, transparent 2px 4px); } .fr-edge .mark.carry::before { left: 2px; right: 2px; top: 2px; height: 10px; background: none; border: 2px solid currentColor; border-top-color: transparent; border-radius: 9px; } .fr-edge .mark:hover { color: var(--text-1); }
+  .runs { flex: none; display: inline-flex; align-items: center; font: 400 var(--t, 13px) 'IBM Plex Mono', monospace; color: var(--text-1); } .runs .of { padding: 0 2px; min-width: 60px; text-align: center; } .runs input { width: 60px; font: inherit; text-align: center; color: inherit; background: var(--surface-0); border: 1px solid var(--accent); border-radius: var(--r-sm); }
+  .fr > .h { position: relative; z-index: 3; border-bottom: 1px solid var(--line-2); } .fr > .h .nm { flex: 0 1 auto; }
+  .fr > .corner { position: absolute; z-index: 8; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; } .fr > .corner::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border: solid var(--text-3); border-width: 0 2px 2px 0; } .fr > .corner:hover::after { border-color: var(--text-1); }
+  .fr-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; color: var(--text-2); pointer-events: none; font-size: var(--t, 13px); }
+  /* A node on its way out must be seen over what is around the frame. */
+  .n.held { z-index: 9; } .n:has(.held) { z-index: 8; } .fr-in.into { box-shadow: 0 0 0 2px var(--accent); } .fr-in.no { box-shadow: 0 0 0 2px var(--danger); } .r.far-land { background: var(--accent-dim); } .r.far-land .s::after { border-color: var(--accent); }
+  /* Nothing runs in it: one still builds there. */
+  .fr.none > .fr-in > .world > :not(.fr-edge) { opacity: 0.45; }
+  .less .fr > .r .k, .less .fr-edge .k { max-width: 100px; } .far .fr-edge .mark, .far .runs { visibility: hidden; }
+} }

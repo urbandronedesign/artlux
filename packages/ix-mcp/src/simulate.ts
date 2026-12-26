@@ -8,6 +8,7 @@ import { hasCode } from './outline.ts';
 import { channelAt, find } from './say.ts';
 import { id, line, middle, only, quote, refuse, sentence, some, value } from './text.ts';
 import type { Schema } from './text.ts';
+import { framePlace } from './runs.ts';
 import { channels, onTable, outputs, pucks, puckOf, room, runsOf, states } from './visit.ts';
 
 export const MAX_SECONDS = 600, MAX_MOVES = 100;
@@ -59,7 +60,7 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
   if ((v === 'turn' || v === 'set') && m.to === undefined) refuse(`${at}: say the new value, as {"${v}": ${quote(m[v])}, "to": 18}.`);
   if (v === 'set') channelAt(p, m.set!);
   if (v === 'clock' && timeOf(m.clock!) === null) refuse(`${at}: "clock" is a time of day, as {"clock": "17:59"}.`);
-  for (const s of m.values ?? []) if (!find(p, s).id) refuse(`${at}: ${quote(s)} is a graph. Name a node, as "block:water/lfo".`);
+  for (const s of m.values ?? []) if (!framePlace(p, s) && !find(p, s).id) refuse(`${at}: ${quote(s)} is a graph. Name a node, as "block:water/lfo".`);
   const place = v === 'go' || v === 'until' ? find(p, m[v]!) : null;
   if (place && (v === 'go' || v === 'until') && !place.state) refuse(`${at}: ${quote(m[v])} is not a state. Write graph/automata/state, as "root/logic/rest".`);
   if (v === 'press') m.press = itemName(p, String(m.press));

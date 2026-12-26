@@ -1,7 +1,7 @@
 // A document made ready for the frames: wires resolved, constants converted, nodes in the order they can be computed, loops found.
 // Done once per Project object. Everything is sorted by id first, so the order in the file cannot be seen from here on.
-import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, SCREEN, screenPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
-import type { Graph, GraphNode, Id, Machine, Part, PinSpec, Problem, Project, PuckId, Registry, NodeDef, Value } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, regionPins, SCREEN, screenPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
+import type { Graph, GraphNode, Id, Machine, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, Value } from '@artlux/ix-contracts';
 import { BAD, convert, own, plain } from './convert.ts';
 import { DELAY } from './library.ts';
 import { FEEDBACK } from './draw.ts';
@@ -18,13 +18,16 @@ export interface InputIx { pin: PinSpec; /** One, or several for a pin with `man
 export interface Source { node: NodeIx; pin: string; /** Width and Height of a Renderer: known before anything is computed, so nobody waits for them. */ known?: true }
 export interface NodeIx {
   i: number; id: Id; use: string; name: string; path: string; node: GraphNode;
-  kind: 'code' | 'in' | 'out' | 'block' | 'puck' | 'automata' | 'none';
+  kind: 'code' | 'in' | 'out' | 'block' | 'region' | 'puck' | 'automata' | 'none';
+  /** Of a `region`: ForEach or Repeat, whose inside runs many times. */
+  frame?: Part & { region: Region };
   def?: NodeDef<any>;
   /** Changes when the author changes a setting: then the node is built again. */
   sig: string;
   set: Record<string, Value>;
   /** Value pins only: events are followed by the step, never here. */
   ins: InputIx[]; outs: PinSpec[];
+  /** The event inputs, and the event outputs of a library node. */
   hears: Set<string>; fires: Set<string>;
   /** The inputs where a wire arrives, events too. */
   wired: Set<string>;
@@ -69,7 +72,8 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
     let ins: PinSpec[] = [];
     if (n.use === 'in' || n.use === 'out') {
       n.kind = n.use;
-      if (n.use === 'in') n.outs = partPins(path, 'in', part?.inputs ?? []).filter(isValue); else ins = partPins(path, 'out', part?.outputs ?? []);
+      const own = part?.region && path.startsWith('block:') ? regionPins(part as Part & { region: Region }, 'inside', n.use) : undefined;
+      if (n.use === 'in') n.outs = (own ?? partPins(path, 'in', part?.inputs ?? [])).filter(isValue); else ins = own ?? partPins(path, 'out', part?.outputs ?? []);
     } else if (n.use === 'automata') {
       n.kind = 'automata';
       plays.set(n, [...played(n.node.machine)].sort(cmp).flatMap(id => byId.get(id) ?? []));
@@ -79,8 +83,10 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
       n.outs = [...outs.values()];
     } else if (n.use.startsWith('block:') || n.use.startsWith('puck:')) {
       const p = partOf(project, n.use);   // its limits are for the hand: a wire may bring more (contract of `Pin`)
-      if (p) { n.kind = n.use.startsWith('block:') ? 'block' : 'puck'; ins = partPins(n.use, 'in', p.inputs).map(({ min: _, max: __, ...pin }) => pin); n.outs = partPins(n.use, 'out', p.outputs).filter(isValue); }
+      if (p?.region && n.use.startsWith('block:')) { n.kind = 'region'; n.frame = p as Part & { region: Region }; ins = regionPins(n.frame, 'outside', 'in'); n.outs = regionPins(n.frame, 'outside', 'out').filter(isValue); }
+      else if (p) { n.kind = n.use.startsWith('block:') ? 'block' : 'puck'; ins = partPins(n.use, 'in', p.inputs).map(({ min: _, max: __, ...pin }) => pin); n.outs = partPins(n.use, 'out', p.outputs).filter(isValue); }
       else say(n, `${n.name}: the project has no ${n.use}`);
+      n.sig = n.use;
     } else {
       const def = own(registry, n.use);
       if (!def) { say(n, `${n.name}: the library has no ${n.use}`); continue; }
@@ -100,6 +106,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
         n.kind = 'code'; n.def = def;
       } catch (e) { say(n, `${n.name}: ${e instanceof Error ? e.message : 'error'}`); }
     }
+    if (n.kind !== 'code' && n.kind !== 'none') n.hears = new Set(ins.filter(p => !isValue(p)).map(p => p.name));
     pinsIn.set(n, ins.filter(isValue));
   }
 

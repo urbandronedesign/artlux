@@ -7,6 +7,9 @@ import { goodView, look, toScene, whole, type TableSize, type View } from './cam
 import { count, filledIn, noteTextures, onCard, openRenders, stillOnCard, watch, type Span } from './card.ts';
 import { Fader, type Share } from './fade.ts';
 import type { Screen } from './film.ts';
+import { taught, tinted } from './colour.ts';
+import { helpersFor, type Helpers } from './helpers.ts';
+import { Orbit } from './orbit.ts';
 import { aboutOf, isCode, signOf, tidy, type CodeText } from './code.ts';
 import { endsOf, lacks, outOf, plain, readAbout, strict, valuesFor, whereIn, type SceneAbout } from './file.ts';
 import { stageOf, type Stage } from './paper.ts';
@@ -18,15 +21,21 @@ import { chance, endings, FAULTS, Health, KEPT_BYTES, layerSeed, LeakWatch, plan
 import { byRun, layerKey, shares, weigh } from './mix.ts';
 import { own, putBack, remember, strays, trespass, wasPutBack } from './shared-page.ts';
 import { Timers } from './table-page/timers.ts';
-import { askedColour, askedThree, plainly, shortly, Slow } from './plainly.ts';
+import { askedThree, plainly, shortly, Slow } from './plainly.ts';
 import { heightOf, placeOf, puckIn, readTransform, toLayer, viewFrom, type Place } from './place.ts';
 import { Fingers, type Touched } from './touch.ts';
 
 // ── What a scene file is given, and gives ──
 export type Emit = (event: string, data?: Value) => void;
 export type Out = (output: string, value: unknown) => void;
-export interface Hit { /** The thing with `userData.touch = true`. */ object: THREE.Object3D; /** Which one, in an InstancedMesh. */ instance?: number; /** Where the finger meets it, in the space of the layer. */ point: THREE.Vector3 }
-export interface LayerFinger { kind: 'down' | 'move' | 'up' | 'cancel'; id: number; /** On the ground of the layer: also right when the camera is zoomed, or the layer was moved by its "Transform". */ x: number; y: number; /** What is under the finger now, if it belongs to this layer. */ hit: Hit | null }
+export interface Hit { /** The thing with `userData.touch = true`. */ object: THREE.Object3D; /** Which one, in an InstancedMesh. */ instance?: number; /** Where the finger meets it, in the space of the layer. */ point: THREE.Vector3; /** Where the finger is, as in `LayerFinger`. */ x: number; y: number }
+/** What the ray meets, before anybody has said where the finger is. */
+export type Met = Omit<Hit, 'x' | 'y'>;
+export interface LayerFinger { kind: 'down' | 'move' | 'up' | 'cancel'; id: number;
+  /** On the table: millimetres on the ground of the layer, also right when the camera is zoomed, or the layer was moved by its "Transform". In a picture of its own: pixels from its top left corner, y down, as on a sheet. */ x: number; y: number;
+  /** The place in the scene, for `mesh.position.copy(finger.point)`. In a picture it stays as deep as where the finger came down. */ point: THREE.Vector3;
+  /** What is under the finger now, if it belongs to this layer and has `userData.touch`. */ hit: Hit | null;
+  /** What of this thing (or of all) is under the finger, with `userData.touch` or without. */ under(thing?: THREE.Object3D): Hit | null }
 export interface LayerUpdate {
   /** The clock of the visit, and when this run started: `t - since` is the time since then. Milliseconds. */
   t: Ms; since: Ms;
@@ -47,12 +56,15 @@ export interface SceneLayer {
   view?: View | null;
   /** For a picture of its own (Space 3D and 2D). On the table there is one camera for all. */
   camera?: THREE.Camera | null;
+  /** Also only there: what is bright shines. How much, 0 to 1; or `{ strength, from }`, which may change at any time. */
+  glow?: number | Glow | null;
   /** It appears and disappears by itself, from `weight`. */
   fades?: boolean;
   dispose?(): void;
 }
+export interface Glow { strength?: number; /** From which brightness on: 1 is white. */ from?: number }
 export interface MadeScene { layer(start: { seed: number; random: () => number }): SceneLayer; dispose?(): void }
-export type MakeScene = (given: { THREE: typeof THREE; assets: Assets; table: TableSize; stage: Stage }) => Promise<MadeScene> | MadeScene;
+export type MakeScene = (given: { THREE: typeof THREE; assets: Assets; table: TableSize; stage: Stage } & Helpers) => Promise<MadeScene> | MadeScene;
 
 // ── What the app gives for each image, and gets back ──
 export interface SceneIn {
@@ -93,7 +105,11 @@ export interface SceneOut {
    */
   ending: LayerIn[];
   view: View; measure: SceneMeasure;
+  /** Fingers on the pictures of code that another page draws. */
+  code: CodeTap[];
 }
+/** `at`: in units, from the middle of its picture, y down. */
+export interface CodeTap { run: RunId; node: Id; at: Point; tap: 'down' | 'move' | 'up' | 'cancel'; finger: number }
 
 /** `''`: it has come back. `guess`: others may run meanwhile. */
 export type Busy = (file: string, guess?: boolean) => void;
@@ -129,7 +145,7 @@ export interface Live extends LayerIn {
   /** Set by its own code. */ timers: Timers; slow: Slow;
 }
 /** `live` null: a thing of the patch. */
-interface Target { live: Live | null; hit: Hit }
+interface Target { live: Live | null; hit: Met }
 type Lamp = THREE.Light & { shadow?: THREE.LightShadow };
 const lightKind = (x: Lamp): string | null => (x as THREE.AmbientLight).isAmbientLight ? null : `${x.type}${x.castShadow && x.shadow ? ' with a shadow' : ''}`;
 const dot = (s: string): string => /[.?!]$/.test(s) ? s : `${s}.`;
@@ -200,7 +216,6 @@ export class SceneHost {
   protected last: LayerIn[] = [];
   private readonly fingers = new Fingers<Target>();
   private readonly leaks = new LeakWatch();
-  private readonly ray = new THREE.Raycaster();
   protected events: { of: Live; event: SceneEvent }[] = [];
   /** The groups in the scene, and whose they are. */
   protected readonly owners = new Map<THREE.Object3D, Live>();
@@ -224,7 +239,7 @@ export class SceneHost {
 
   private readonly clear: number;
   constructor(canvas: HTMLCanvasElement, files: SceneFiles, o: { strict?: boolean; /** Nothing behind the things: what is under the picture is seen. */ clear?: boolean; /** The code of this file is about to run, and nobody knows how long it takes. */ busy?: Busy } = {}) {
-    watch();
+    watch(); taught();
     this.strict = o.strict === true; this.hears = o.busy ?? (() => {});
     this.canvas = own(canvas);
     this.files = files; this.pictures = new Pictures(files);
@@ -335,6 +350,7 @@ export class SceneHost {
     const { about, wrong } = text ? aboutOf(text.pins) : readAbout(await assets.text('scene.json')), what = text ? 'The code' : 'scene.js';
     if (!about) throw new Error(wrong.join(' '));
     const src = await assets.code();
+    const say = (x: string) => { if (!wrong.includes(x)) wrong.push(x); }, helpers = await helpersFor(text?.code ?? await assets.text('scene.js'), text ? text.width / text.height : 1, say);
     // What stands outside of its functions runs in here, but others may run meanwhile: so it is only a guess.
     this.runsNow(file, true);
     const module = await import(/* @vite-ignore */ src).finally(() => this.runsNow('')) as { default?: MakeScene };
@@ -342,7 +358,7 @@ export class SceneHost {
     this.others();
     const note = new Set<string>(), timers = got.timers = this.timers(file, note, [], x => { if (!wrong.includes(x)) wrong.push(x); });
     this.gap = '';
-    const make = module.default, three = this.strict ? askedThree(THREE, (x, gone) => { if (gone) this.gap = x; if (!wrong.includes(x)) wrong.push(x); }) : THREE, begun = this.during(file, () => timers.in(() => make({ THREE: three, assets, table: this.tableFor(this.table), stage: this.stageFor(text) }))), changed = new Set(putBack(true));
+    const make = module.default, three = this.strict ? askedThree(THREE, (x, gone) => { if (gone) this.gap = x; if (!wrong.includes(x)) wrong.push(x); }) : THREE, begun = this.during(file, () => timers.in(() => make({ THREE: three, assets, table: this.tableFor(this.table), stage: this.stageFor(text, say), ...helpers }))), changed = new Set(putBack(true));
     wrong.push(...trespass().map(x => `It ${x}`));
     const made = got.made = await begun;
     for (const x of putBack(true)) changed.add(x);
@@ -353,8 +369,8 @@ export class SceneHost {
     } finally { noted.end(); }
   }
   private tableFor(t: TableSize): TableSize { return this.strict ? strict({ ...t }, lacks('table', ['width', 'height'])) : { ...t }; }
-  private stageFor(text: CodeText | null): Stage {
-    const s = !text || text.space === 'Table' ? stageOf('Table', this.table.width, this.table.height) : stageOf(text.space, text.width, text.height);
+  private stageFor(text: CodeText | null, say: (text: string) => void): Stage {
+    const s = !text || text.space === 'Table' ? stageOf('Table', this.table.width, this.table.height, say) : stageOf(text.space, text.width, text.height, say);
     return this.strict ? strict(s, lacks('stage', ['width', 'height', 'space', 'paper'])) : s;
   }
   /** The words of an error, and where. A mistake of writing has no trace: the page is asked to read the file once more, because only that gives the line. */
@@ -404,11 +420,16 @@ export class SceneHost {
       : !(layer?.group as THREE.Object3D | undefined)?.isObject3D ? 'layer() must give back { group }, a THREE.Group with its things.'
       : layer.group.id <= from.mark.object ? 'layer() gives back a group that was made in make(). Each block needs its own: make the group in layer(), or copy it with assets.copy(group).'
       : [...this.owners.values()].some(x => x.group === layer.group) ? 'layer() gives back a group that another layer already has. Each block needs its own: make a new THREE.Group in layer(), each time.'
+      : layer.camera instanceof Orbit && layer.camera.id <= from.mark.object ? 'orbit() was called in make(). Each block needs a camera of its own: call it in layer().'
       : this.shared(layer.group, from);
     if (wrong) { stop(); throw new Error(wrong); }
     const frame = new THREE.Group(), live: Live = { ...l, from, layer, group: layer.group, fader: new Fader(), health: new Health(), films, open: false, born: performance.now(), seed, dt0: null, frame, place: null, weight: 0, background: false, fault: null, said, dead: false, broken: null, looked: false, spans, check: FIRST_CHECK, outs: new Map(), told: new Map(), spare: l.run < 0, timers, slow: new Slow() };
     frame.matrixAutoUpdate = false;
     frame.add(layer.group);
+    if (!from.text || from.text.space === 'Table') {
+      if (layer.camera instanceof Orbit) live.said.add('orbit() is a camera, and on the table there is one camera for all: it does nothing here. Take the space 3D for it.');
+      if (layer.glow) live.said.add('"glow" works in a picture of its own, in the spaces 3D and 2D. For things in a Renderer take Bloom of the node Effects.');
+    }
     const s = layer.group as THREE.Scene;
     if (s.isScene && (s.background || s.environment || s.fog)) live.said.add('Its group is a THREE.Scene: its background, environment and fog are not used, because all blocks stand in one scene. Take a THREE.Group, and lay a large flat thing under it for a colour.');
     this.owners.set(frame, live);
@@ -445,7 +466,7 @@ export class SceneHost {
     return new Timers(f => {
       try { this.noting(file, said, spans, f); } catch (e) { said.add(`A timer of it fails: ${this.brief(e, file)}`); }
       if (say) for (const x of said) say(x);
-    });
+    }, kind => { if (!this.strict) return; const x = `It uses ${kind}(), which goes by the clock of this PC and not by that of the visit: after a pause or a reload it is somewhere else. ${kind === 'requestAnimationFrame' ? 'update() already runs for each image.' : 'Compute it in update(), from t.'}`; said.add(x); say?.(x); });
   }
   private run<T>(l: Live, f: () => T): T {
     try { return this.noting(l.file, l.said, l.spans, () => l.timers.in(f)); }
@@ -472,7 +493,7 @@ export class SceneHost {
     l.said.add(`It puts ${nameOf(lost[0]!)} outside its group: that is not shown. Write group.add(…).`);
   }
   /** Every down has its cancel, also when a block ends under the finger. */
-  private letGo(l: Live): void { for (const a of this.fingers.drop(t => t.live === l)) this.hand(a); }
+  protected letGo(l: Live): void { for (const a of this.fingers.drop(t => t.live === l)) this.hand(a); }
   protected remove(l: Live): void {
     this.letGo(l);
     this.live.delete(layerKey(l.run, l.node));
@@ -540,6 +561,7 @@ export class SceneHost {
   protected update(l: Live, i: { t: Ms; pucks: PuckPose[]; table: TableSize }, inputs: Record<string, Value>): number {
     if (!l.health.tries) { l.health.skipped(); return 0; }
     const began = performance.now();
+    for (const i of l.from.about.inputs) if (i.kind === 'colour' || i.kind === 'list') inputs[i.name] = tinted(inputs[i.name]) as Value;
     try {
       const up = heightOf(i.table, this.camera.fov), pucks = i.pucks.flatMap(p => puckIn(p, toScene(p.at, this.view, i.table), l.place, this.view, up) ?? []);
       const now: LayerUpdate = { t: i.t, since: l.since, dt: l.dt0 === null ? 0 : Math.max(0, i.t - l.dt0), seed: l.seed, weight: l.weight, inputs, pucks, out: this.outer(l), emit: this.emitter(l) };
@@ -553,7 +575,6 @@ export class SceneHost {
   }
 
   private watched(l: Live, now: LayerUpdate): LayerUpdate {
-    for (const i of l.from.about.inputs) if (i.kind === 'colour') askedColour(now.inputs[i.name], i.name, x => l.said.add(x));
     const names = l.from.about.inputs.map(i => i.name), own = l.from.text !== null, place = 'Its place is in "at": at.x and at.y.';
     return strict({ ...now,
       inputs: strict(now.inputs, k => k === 'Transform' ? 'inputs.Transform is not given: the app moves the whole layer by itself.' : `inputs.${k} is not ${own ? 'one of its inputs' : 'in scene.json'}.${names.length ? lacks('', names)(k).replace(/^ has no "[^"]*"\./, '') : ' It has no inputs.'}`),
@@ -562,21 +583,43 @@ export class SceneHost {
   }
 
   // ── Fingers ──
+  protected readonly ray = new THREE.Raycaster();
+  private aim(at: Point): void { this.ray.setFromCamera(new THREE.Vector2(at.x / this.table.width * 2 - 1, 1 - at.y / this.table.height * 2), this.camera); }
+  /** The nearest thing on the ray, nearer than `far`. `any`: also what is not marked as touchable, and then that thing itself. */
+  protected meets(root: THREE.Object3D, any: boolean, far = Infinity): { far: number; hit: Met } | null {
+    let best: { far: number; hit: Met } | null = null;
+    const walk = (o: THREE.Object3D, marked: THREE.Object3D | null): void => {
+      if (!o.visible) return; // three.js would find it all the same.
+      const m = any ? o : marked ?? (o.userData.touch === true ? o : null);
+      const bones = o as THREE.Object3D & { isSkinnedMesh?: boolean; boundingSphere: unknown; boundingBox: unknown };
+      if (m && bones.isSkinnedMesh) bones.boundingSphere = bones.boundingBox = null; // They have moved since the last tap.
+      if (m) for (const h of this.ray.intersectObject(o, false)) if (h.distance < far) { far = h.distance; best = { far, hit: { object: m, point: h.point, ...(h.instanceId === undefined ? {} : { instance: h.instanceId }) } }; }
+      for (const c of o.children) walk(c, m);
+    };
+    walk(root, null);
+    return best;
+  }
+  /** Gives the code its finger or its tap. `aim`: puts the ray where the finger is; `to`: from the scene into the layer. */
+  protected gives(live: Live, kind: Touched<unknown>['kind'], id: number, at: { x: number; y: number; point: THREE.Vector3 }, hit: Met | null, aim: () => void, to: (h: Met) => Met = h => h): void {
+    const emit = this.emitter(live), { x, y } = at, whole = (h: Met | null): Hit | null => {
+      if (!h) return null;
+      const w: Hit = { ...to(h), x, y };
+      return this.strict ? strict(w, k => k === 'instance' ? 'hit.instance is only there for an InstancedMesh.' : lacks('hit', ['object', 'point', 'instance', 'x', 'y'], { name: 'hit has no "name": write hit.object.name.' })(k)) : w;
+    };
+    if (kind === 'tap') { const h = whole(hit); if (h) this.guard(live, 'tap', () => live.layer.tap?.(h, emit)); return; }
+    if (!live.layer.finger) return;
+    const under = (thing: THREE.Object3D = live.group): Hit | null => { if (!(thing as THREE.Object3D | null)?.isObject3D) throw new Error('finger.under(…) wants a thing of the scene, or nothing for all of them.'); aim(); return whole(this.meets(thing, true)?.hit ?? null); };
+    const f: LayerFinger = { kind, id, ...at, hit: whole(hit), under };
+    this.guard(live, 'finger', () => live.layer.finger!(this.strict ? strict(f, lacks('finger', ['kind', 'id', 'x', 'y', 'point', 'hit', 'under'], { type: 'finger has no "type". It is called "kind": down, move, up or cancel.', phase: 'finger has no "phase". It is called "kind": down, move, up or cancel.', at: 'finger has no "at". Its place is finger.x and finger.y.', object: 'finger has no "object". What is under it is finger.hit, or null, and then finger.hit.object.' })) : f, emit));
+  }
   private find(at: Point): Target | null {
-    this.ray.setFromCamera(new THREE.Vector2(at.x / this.table.width * 2 - 1, 1 - at.y / this.table.height * 2), this.camera);
+    this.aim(at);
     let far = Infinity;
     const near = (list: Live[]): Target | null => {
       let best: Target | null = null; far = Infinity;
       for (const live of list) {
-        const walk = (o: THREE.Object3D, marked: THREE.Object3D | null): void => {
-          if (!o.visible) return; // three.js would find it all the same.
-          const m = marked ?? (o.userData.touch === true ? o : null);
-          const bones = o as THREE.Object3D & { isSkinnedMesh?: boolean; boundingSphere: unknown; boundingBox: unknown };
-          if (m && bones.isSkinnedMesh) bones.boundingSphere = bones.boundingBox = null; // They have moved since the last tap.
-          if (m) for (const h of this.ray.intersectObject(o, false)) if (h.distance < far) { far = h.distance; best = { live, hit: { object: m, point: h.point, ...(h.instanceId === undefined ? {} : { instance: h.instanceId }) } }; }
-          for (const c of o.children) walk(c, m);
-        };
-        if (this.shown(live)) walk(live.group, null);
+        const one = this.shown(live) ? this.meets(live.group, false, far) : null;
+        if (one) { far = one.far; best = { live, hit: one.hit }; }
       }
       return best;
     };
@@ -598,16 +641,10 @@ export class SceneHost {
       const now = a.kind === 'up' ? this.find(a.at) : a.on, on = now && !now.live ? now.hit : null;
       this.guests?.touch(on?.object ?? this.guests.root, on?.instance, a.kind, a.id, toScene(a.at, this.view, this.table)); return;
     }
-    const emit = this.emitter(live), up = heightOf(this.table, this.camera.fov), ground = toScene(a.at, this.view, this.table), at = toLayer(ground, live.place, this.view, up) ?? ground;
-    const near = (h: Hit): Hit => {
-      const x = !live.place ? h : { ...h, point: h.point.clone().applyMatrix4(live.place.m.clone().invert()) };
-      return this.strict ? strict(x, k => k === 'instance' ? 'hit.instance is only there for an InstancedMesh.' : lacks('hit', ['object', 'point', 'instance'], { name: 'hit has no "name": write hit.object.name.' })(k)) : x;
-    }, hit = near(a.on.hit);
-    if (a.kind === 'tap') { this.guard(live, 'tap', () => live.layer.tap?.(hit, emit)); return; }
-    const kind = a.kind;
-    if (!live.layer.finger) return;
-    const now = kind === 'down' ? a.on : kind === 'cancel' ? null : this.find(a.at);
-    this.guard(live, 'finger', () => live.layer.finger!({ kind, id: a.id, ...at, hit: now?.live === live ? near(now.hit) : null }, emit));
+    if (a.kind === 'tap' ? !live.layer.tap : !live.layer.finger) return;
+    const up = heightOf(this.table, this.camera.fov), ground = toScene(a.at, this.view, this.table), at = toLayer(ground, live.place, this.view, up) ?? ground;
+    const now = a.kind === 'down' || a.kind === 'tap' ? a.on : a.kind === 'cancel' ? null : this.find(a.at);
+    this.gives(live, a.kind, a.id, { ...at, point: new THREE.Vector3(at.x, 0, at.y) }, now?.live === live ? now.hit : null, () => this.aim(a.at), h => !live.place ? h : { ...h, point: h.point.clone().applyMatrix4(live.place.m.clone().invert()) });
   }
 
   // ── One image ──
@@ -695,7 +732,7 @@ export class SceneHost {
     const said = this.guests?.said();
     if (said) { problems.push(...said.problems); touched.push(...said.touched); for (const w of said.waiting) waiting.add(w); }
     const events = [...this.events.filter(e => !e.of.ended).map(e => e.event), ...said?.events ?? []], gave = [...this.giving(list), ...said?.gave ?? []], screens = [...list.flatMap(l => l.films), ...this.pictures.screens]; this.events = [];
-    return { events, gave, problems, touched, waiting: [...waiting], ending, view: { ...this.view }, measure: { update: updated - began, render: done - updated, layers: perLayer, gpu: this.timer.ms, films: { open: screens.length, off: Math.round(Math.max(0, ...screens.map(f => f.off)) * 1000), still: screens.every(f => f.still) && !this.pictures.opening }, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, calls: info.render.calls, triangles: info.render.triangles } };
+    return { events, gave, problems, touched, code: said?.code ?? [], waiting: [...waiting], ending, view: { ...this.view }, measure: { update: updated - began, render: done - updated, layers: perLayer, gpu: this.timer.ms, films: { open: screens.length, off: Math.round(Math.max(0, ...screens.map(f => f.off)) * 1000), still: screens.every(f => f.still) && !this.pictures.opening }, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, calls: info.render.calls, triangles: info.render.triangles } };
   }
 
   /** What is wrong with a layer, each thing once. */
@@ -753,7 +790,7 @@ export class SceneHost {
         if (bad) { wrong ??= bad; return; }
         for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat()) if (m) { tame(m); noticed(m); }
         whereNow(o);
-        if (whole) for (const d of doubts(o)) if (d.stop) wrong ??= d.text; else l.said.add(d.text);
+        if (whole) for (const d of doubts(o, this.renderer.capabilities.maxTextureSize)) if (d.stop) wrong ??= d.text; else l.said.add(d.text);
       });
     } catch (e) { wrong ??= `It cannot be drawn: ${this.brief(e, l.file)}`; }
     l.looked = true;

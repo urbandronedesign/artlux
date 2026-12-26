@@ -1,7 +1,7 @@
 // What stands inside a file of the project, for whoever looks for one: its size in pixels, how long it is, how it was made. A few small reads at the places that say it, never the whole file: a film can be 100 GB.
-import { open } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { MAX_SVG, readSvg, svgText } from '@artlux/ix-contracts/svg';
 import { namesOfPlan } from '@artlux/ix-draw/names';
 
 export interface Facts { width?: number; height?: number; ms?: number; fps?: number; inside?: string; parts?: string[] }
@@ -54,6 +54,16 @@ async function jpeg(f: FileHandle, length: number): Promise<Facts> {
   }
   return { inside: 'JPEG' };
 }
+/** Larger ones are drawn as well, but their names are not read here: that would stop the app for too long. */
+const MOST_DRAWING = 2 << 20;
+/** An SVG drawing. `wrong`: why *SVGFile* cannot show it, in the same words. */
+export async function svgOf(path: string): Promise<Facts & { wrong?: string }> {
+  try {
+    const { size } = await stat(path); if (size > MAX_SVG) return { inside: 'SVG', wrong: `This drawing is too large: ${(size / 1048576).toFixed(1)} MB, ${MAX_SVG >> 20} MB at most.` };
+    const b = await readFile(path); if (size > MOST_DRAWING) return svg(b.subarray(0, 4096));
+    try { const a = readSvg(svgText(b)); return { inside: `SVG, ${a.shapes.toLocaleString('en')} ${a.shapes === 1 ? 'shape' : 'shapes'}`, width: Math.round(a.width), height: Math.round(a.height), ...(a.names.length && { parts: a.names.slice(0, 500) }) }; } catch (e) { return { inside: 'SVG', wrong: e instanceof Error ? e.message : String(e) }; }
+  } catch { return {}; }
+}
 function svg(b: Buffer): Facts {
   const tag = /<svg\b[^>]*>/i.exec(b.toString('utf8'))?.[0] ?? '', px = (k: string) => Number(new RegExp(`\\s${k}\\s*=\\s*["']\\s*([\\d.]+)(?:px)?\\s*["']`, 'i').exec(tag)?.[1]), box = /viewBox\s*=\s*["']\s*[-\d.e]+[\s,]+[-\d.e]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(tag), w = px('width') || Number(box?.[1]), h = px('height') || Number(box?.[2]);
   return { inside: 'SVG', ...(w > 0 && h > 0 && { width: Math.round(w), height: Math.round(h) }) };
@@ -103,7 +113,6 @@ export async function factsOf(path: string): Promise<Facts> {
       return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1, inside: clear(!!(b[20]! & 0x10)) };
     }
     if (word(0, 4) === 'GIF8') return { width: b.readUInt16LE(6), height: b.readUInt16LE(8), inside: 'GIF' };
-    if (extname(path).toLowerCase() === '.svg') return svg(await read(f, 0, 4096));
     if (word(4, 12) === 'ftypavif' || word(4, 12) === 'ftypavis') return { inside: 'AVIF' };
     return await film(f, size);
   } catch { return {}; } finally { await f?.close().catch(() => {}); }

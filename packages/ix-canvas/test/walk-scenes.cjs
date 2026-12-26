@@ -1,6 +1,6 @@
 // Scenes written as a text, as an assistant answers. `node test/walk.cjs scenes`.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict'), { open } = require('./browser.cjs');
-const SKILL = fs.readFileSync(path.join(__dirname, '../../ix-code/skill/node-scenes/SKILL.md'), 'utf8'), EXAMPLES = [...SKILL.matchAll(/```json\r?\n([^]*?)```/g)].map(m => m[1]).filter(t => /"scene"/.test(t));
+const SKILL = fs.readFileSync(path.join(__dirname, '../../ix-code/skill/node-scenes-in-one-file.md'), 'utf8'), EXAMPLES = [...SKILL.matchAll(/```json\r?\n([^]*?)```/g)].map(m => m[1]).filter(t => /"scene"/.test(t));
 exports.scenes = async (b, w, h, looks, shots) => {
   const a = await open(b, w, h), p = a.page; let count = 0;
   const shot = async name => { if (shots) await a.shot(path.join(shots, `${w}-scenes-${name.replace(/[^a-z0-9]+/gi, '-')}.png`)); };
@@ -28,7 +28,7 @@ exports.scenes = async (b, w, h, looks, shots) => {
   });
   const first = Object.keys(JSON.parse(EXAMPLES[0]).nodes).length;
   await step('for an assistant: the rules, these nodes, room for the wish; and back again', async () => {
-    await p.evaluate(() => { window.sent = []; }); await a.key('Escape'); await a.button('Copy for an assistant', '.insp'); let t = await p.evaluate(() => window.sent.at(-1)); assert.match(t, /# Scenes made of nodes/); assert.match(t, /# My nodes/); assert.match(t, /# What I want:\s*$/); assert.match(await a.text('.toast'), /Copied/);
+    await p.evaluate(() => { window.sent = []; }); await a.key('Escape'); await a.button('Copy for an assistant', '.insp'); let t = await p.evaluate(() => window.sent.at(-1)); assert.match(t, /# Scenes made of nodes/); assert.match(t, /# My nodes/); assert.match(t, /# What I want:\s*$/); assert.match(await a.text('.toast'), /Copied/); const long = t.length; await p.evaluate(() => [...document.querySelectorAll('.insp button')].find(b => b.textContent === 'Copy for an assistant').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))); await a.wait(200); t = await p.evaluate(() => window.sent.at(-1)); assert.match(t, /# My nodes/); assert.ok(t.length < long - 12000, 'with Shift the short rules');
     await give(EXAMPLES[0]); await a.button('Copy for an assistant', '.insp'); t = await p.evaluate(() => window.sent.at(-1)); const mine = /# The nodes I have chosen\s+```json\n([^]*?)```/.exec(t)[1], n = (await ids()).length; assert.equal(Object.keys(JSON.parse(mine).nodes).length, first); await give(mine); assert.equal((await ids()).length, n + first); assert.equal(await a.has('.notes'), false);
   });
   await p.close(); return count;

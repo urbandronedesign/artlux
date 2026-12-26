@@ -105,14 +105,14 @@ Not changed: this PC only, no web page may call it, propose only, never where an
 
 The guide and the skill now explain `finger`, a colour on a sheet, a film through a *Timeline*, and *Make it fit*.
 
-**Left, on purpose:** `fetch`, `alert`, `setTimeout` and a sheet without `changed()` say nothing. A texture larger than the card allows is only told in the console. Code that is a scene of its own (no group, one object) is refused with a general sentence.
+**Left, on purpose:** a sheet without `changed()` says nothing. (`fetch`, `alert`, `setTimeout` and a texture larger than the card allows are told since 2026-12-26.) Code that is a scene of its own (no group, one object) is refused with a general sentence.
 
-**Proposals, the most useful for students first.** Each changes the contract, so none is made.
+**Proposals, the most useful for students first.** Each changes the contract. The first four are made, see below.
 
-1. A colour of an input that works as it is, in `color.set(…)` and in `fillStyle`.
-2. `tap` and `finger` also in the spaces 2D and 3D.
-3. `noise(x, y, z)` in *ThreeJS*, the same as in the shaders.
-4. A few checked helpers from the addons: a camera that one turns, rounded boxes, merged shapes, 3D text, glow.
+1. *(made)* A colour of an input that works as it is, in `color.set(…)` and in `fillStyle`.
+2. *(made)* `tap` and `finger` also in the spaces 2D and 3D.
+3. *(made)* `noise(x, y, z)` in *ThreeJS*, the same as in the shaders.
+4. *(made)* A few checked helpers from the addons: a camera that one turns, rounded boxes, merged shapes, 3D text, glow.
 5. More than one picture as output.
 6. Code that two nodes share: a file of the project that both may import.
 7. The level and the bands of the sound as a word of `update`, without wires.
@@ -120,3 +120,20 @@ The guide and the skill now explain `finger`, a colour on a sheet, a film throug
 9. TypeScript, with its types taken away before it runs.
 
 The time since the last image (`dt`) and a chance that repeats (`random`) are there already.
+
+## The first four, 2026-12-26
+
+| What | How it is made, and why so |
+|---|---|
+| Colours | An input of the kind colour is a `Tint` (`ix-scene/src/colour.ts`): `r`, `g`, `b` as before, and it writes itself as a CSS colour, so a canvas takes it. `THREE.Color` learns once, in `set` and `copy` and its sums, that such a colour is meant as on a screen. A list or a CSS text in its place would have broken the code that exists. Half seen through is `.alpha(0.5)`, because the colour of a pin has no alpha |
+| Fingers | The code hears them where the picture is drawn (`studio.ts`), after the way back through crop, turn, *Mapping*, slices, *DrawPicture* and a *Quad* in a 3D *Renderer*. When a tap is a tap is decided in `ix-contracts/src/touch.ts` alone. Places are pixels from the top left corner, as on a sheet; `finger.point` is the same in the scene |
+| `noise`, `clouds`, `cells` | The same hash in whole numbers as `shaders/lib.ts`. Against a shader at 2304 places each the farthest was 0.00002, and 0.004 for the edge of a cell: a shader counts with 7 digits |
+| `orbit` | Plays the node *TouchOrbit*, so there is one rule for a hand |
+| `roundedBox`, `mergeShapes`, `textShape` | Addons of three.js, loaded only when the code names them. The font is the one of the node *Text3D*; `assets.font` takes TTF, OTF and WOFF |
+| `glow` | The bloom of our own *Effects* (`Finish`). `UnrealBloomPass` of three.js loses what is transparent |
+
+**On the table**, a picture of a *ThreeJS* (2D, 3D) works as Background, straight or through DrawPicture, Renderer, Mask, Blend and effects. The studio page draws it once and hands small copies to the page of the table, the same way live pictures go (`from: 'code'` in `link-parts.ts`), so slow or endless code stops neither the table nor the puck pages. Fingers go back over the same link. It is two or three images late. Proven in `tests/interactive/code-on-table.cjs`.
+
+**Not made:** fingers for a *Table* node that hangs in a 3D *Renderer*, and for a *Quad* that the graphics card places in a crowd.
+
+Proven in `packages/ix-code/test/helpers.cjs` (a real browser) and `packages/ix-scene/test/helpers.test.ts`.

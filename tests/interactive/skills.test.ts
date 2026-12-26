@@ -31,7 +31,7 @@ test('the spaces, the version of three.js, and the node that a speed is wired fr
   assert.equal(/release (\d+)/.exec(three)![1], (createRequire(import.meta.url)('three') as { REVISION: string }).REVISION); assert.ok(Object.values(LIBRARY).some(l => l.name === 'LFO')); assert.ok(shader.includes('*LFO*'));
 });
 test('the whole examples: their pins are right, and each name has its pin', () => {
-  const whole = blocks(three).filter(b => /export default/.test(b)); assert.equal(whole.length, 2);
+  const whole = blocks(three).filter(b => /export default/.test(b)); assert.equal(whole.length, 4);
   for (const c of whole) { const b = pinsIn(c); assert.ok(b && !isBad(b)); JSON.parse(/\/\* pins\n([^]*?)\*\//.exec(c)![1]!); const p = JSON.parse(b.pins), r = read(b.code); assert.equal(r.fault, null); assert.deepEqual(missing(b.code, r, { input: p.inputs.map((x: { name: string }) => x.name), output: p.outputs.map((x: { name: string }) => x.name), event: p.events }), []); }
 });
 test('the shaders of the skill pass the check, and every line of the table makes the pin it says', () => {

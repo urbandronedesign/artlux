@@ -3,6 +3,7 @@
 import type { HelpPatch, Value } from '@artlux/ix-contracts';
 import { ASIDE, channel, COLD, coldToWarm, colours, DARK, film, follows, is, layer, node, of, patch, rgb, scene, screen, strip, table, WARM } from './make.ts';
 import type { Idea } from './make.ts';
+import { PLANE } from './codes.ts';
 import { fill, r2, to, wave, with_, words } from './draw.ts';
 
 const h = (word: string, idea: Omit<Idea, 'use' | 'show'> & { show?: Idea['show'] }): HelpPatch => patch({ use: of(word), show: 'outputs', ...idea });
@@ -76,6 +77,17 @@ export const SMALL_HELP: HelpPatch[] = [
     notes: ['From is the middle of the sheet, To is the dot that goes about.', 'Distance says how far one is from the other. The Map makes a size of it. Angle says in which direction.'],
     columns: [{ fly: with_('wanderer', { Speed: 0.5, Width: 1000 }), gold: fill('ff8a1f') }, { far: node('distance') }, { size: with_('map-range', { 'In Max': 500, 'Out Min': 180, 'Out Max': 15 }, 'Size') }, { dot: node('circle') }, { sheet: r2() }],
     wires: 'fly.Points > far.To; fly.Points > dot.At; far.Distance > size.Input; size.Output > dot.Radius; gold.Paint > dot.Paint; dot.Layer > sheet.Layers' }),
+  h('heading', { title: 'Heading: it looks where it goes', tryThis: 'Watch the paper planes: each one looks where it flies. Then set Smooth to 1: they turn slowly.',
+    notes: ['Points go in. Transform has the place and the turn, so the shape needs nothing on At.', 'The plane is drawn as it flies to the right. Drawn another way, choose it in Looks.', 'With Upright, a plane that flies back is mirrored. Without it, it lies on its back.'],
+    columns: [{ fly: with_('wanderer', { Speed: 0.35, Width: 850, Count: 6 }), gold: fill('ffd166') }, { looks: node('heading') }, { plane: with_('path', { 'SVG Path': PLANE }) }, { sheet: r2() }], wires: 'fly.Points > looks.Points; looks.Transform > plane.Transform; gold.Paint > plane.Paint; plane.Layer > sheet.Layers' }),
+  h('push-away', { title: 'PushAway: the dots make room', tryThis: 'Watch the dots make room for the large one. Then set Strength to -1: now they come to it.',
+    notes: ['The grid gives the dots their places. Places says what they keep away from: here a dot that goes about.', 'It can also be At of a Puck, or Points of Touches. Set Units there to Picture.', 'Radius stays free. With Soft, the dots around it move a little too.'],
+    columns: [{ grid: with_('grid-spread', { Columns: 25, Rows: 13, Width: 1700, Height: 880 }), guest: with_('wanderer', { Speed: 0.4, Width: 900 }, 'Guest'), gold: fill('ff8a1f') }, { room: with_('push-away', { Radius: 170 }), large: with_('circle', { Radius: 60 }, 'Large') }, { dots: with_('circle', { Radius: 11 }, 'Dots') }, { sheet: r2() }],
+    wires: 'grid.Points > room.Points; guest.Points > room.Places; room.Points > dots.At; guest.Points > large.At; gold.Paint > large.Paint; dots.Layer > sheet.Layers; large.Layer > sheet.Layers' }),
+  h('sample-path', { title: 'SamplePath: an arrow goes along a line', tryThis: 'Watch the arrow go along the line, and look where it goes. Then set Speed of the LFO to 0.05: it goes slowly.',
+    notes: ['The same text goes to both. Path draws the line, and SamplePath says where on it the arrow is.', 'Part goes from 0 to 1. A list of numbers gives many places at once.', 'The arrow is drawn looking to the right. So Angle turns it along the line.'],
+    columns: [{ line: box('Line', { Kind: 'Text', Text: 'M-750 250 C-450 -650 -150 -450 0 0 S500 650 750 -250' }), go: wave(0.12) }, { walk: node('sample-path'), ink: with_('stroke', { Colour: rgb('4c6fff'), Width: 10 }) }, { place: node('transform-2d') }, { way: node('path', undefined, { name: 'Way' }), arrow: with_('path', { 'SVG Path': 'M60 0 L-45 -45 L-20 0 L-45 45 Z' }, 'Arrow') }, { sheet: r2() }],
+    wires: 'line.Output > walk.SVG Path; line.Output > way.SVG Path; go.Phase > walk.Part; walk.Points > place.At; walk.Angle > place.Rotation; place.Transform > arrow.Transform; ink.Paint > way.Paint; way.Layer > sheet.Layers; arrow.Layer > sheet.Layers' }),
   h('hit-zone', { title: 'HitZone: is somebody there?', show: 'table', tryThis: 'Put one finger on the kite and hold it: the kite shines. Go away with the finger: it is dark again.',
     notes: ['The zone is a circle around the kite. Inside is on while a finger is in it.', 'Goes In and Goes Out fire once. Wire At of a Puck to Points, and it waits for the puck.'],
     columns: [{ touches: node('touches') }, { zone: with_('hit-zone', { 'Zone At': ASIDE, Width: 400 }) }, { place: with_('transform-2d', { 'Translate X': ASIDE.x, 'Translate Y': ASIDE.y }), model: scene() }, { kite: layer() }, { table: table() }], wires: 'touches.Points > zone.Points; zone.Inside > kite.Glow; place.Transform > kite.Transform; model.Scene > kite.Scene; kite.3D Scene > table.3D Scene' }),

@@ -1,6 +1,7 @@
 // The DOCUMENT: what the author makes, what is saved, what undo touches. Never any trace of a running visit in it.
 import type { Origin, Sheet } from './blocks.ts';
 import type { PinSpec } from './nodes.ts';
+import type { Region } from './regions.ts';
 import type { Id, Ms, PinKind, PuckId, Value, ValueKind } from './values.ts';
 
 export const FORMAT = 1;
@@ -17,6 +18,8 @@ export interface Pin {
   about?: string;
   /** Not on the node while nothing is wired to it: only in *Details*, under *More*. */
   more?: true;
+  /** On the edge of a frame (`region`). `split`: a list is cut up, one item for each run. `carry`: on both edges, what a round gives goes into the next one. Absent: the same for all runs, and going out a list of what they gave. */
+  edge?: 'split' | 'carry';
 }
 const LISTED: readonly PinKind[] = ['number', 'colour', 'point', 'text', 'switch', 'transform'];
 /** The pins of a block carry one value or a list of them, so copies go in and out: nothing to choose, nothing in the file. A puck UI gives one value for each puck, so its outputs do not. */
@@ -36,6 +39,8 @@ export interface Part {
   sheet?: Sheet;
   /** Taken from a library. */
   from?: Origin;
+  /** Its inside runs many times: ForEach or Repeat. Exactly one node shows it, and its file says format 2. */
+  region?: Region;
 }
 
 export interface Graph { nodes: Record<Id, GraphNode>; wires: Wire[] }
@@ -43,7 +48,7 @@ export interface Graph { nodes: Record<Id, GraphNode>; wires: Wire[] }
 /**
  * `use` says what a node is:
  *   artlux/lfo@1   a node of the library, with its version
- *   block:<part>   a block; the same part may be used by several nodes, each with other content
+ *   block:<part>   a block; the same part may be used by several nodes, each with other content. With `region` in the part: a frame, on the canvas with its inside
  *   puck:<part>    a puck UI
  *   automata       states and arrows, in `machine`
  *   in | out       the edge of a part

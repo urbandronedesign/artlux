@@ -7,7 +7,7 @@
 ## 1. In short
 
 - **You say what you want; the assistant proposes it in the open app.** It can try it first with two simulated visitors.
-- **Eight tools.** They use the same commands as the app's own buttons, so the assistant makes nothing that you could not change by hand.
+- **Few tools,** eleven at most, and three for a show. They use the same commands as the app's own buttons, so the assistant makes nothing that you could not change by hand.
 - **Each request is one change, with a name, and one click undoes it.**
 - **Off by default, on this computer only.** It never moves a real projector or lamp.
 - **The piece never needs an assistant to run.**
@@ -34,7 +34,10 @@
 | `find` | nodes and ready recipes that match plain `words`, with exact pins and an edit that adds them; without words, everything by shelf; with the name of an edit, how it is written; with *ThreeJS* or *Shader*, how its code is written | no |
 | `edit` | `edits`: several at once, all or nothing; `why`, for you to read; `rev` | **yes** |
 | `try_code` | runs code in a closed page: a small picture, or the fault with its line. Only when the program has such a page | no |
-| `write_code` | a node *ThreeJS*, *Shader* or *ShaderMaterial* with its code as plain text; or a change of one | **yes** |
+| `write_code` | a node *ThreeJS*, *Shader* or *ShaderMaterial* with its code as plain text; or a change of one; with `more`, several in one change | **yes** |
+| `see` | plays a visit on a copy and gives **pictures** of the screens and the table, small. On wish one output larger (`width`, up to 1568 pixels), close (`part` in the units of the piece, or `around` a node, really drawn at that size), `beside` a sketch with the differences in numbers (`fit`, `mark`, `besidePart`), a 3D scene from another `camera`, the names of the `things` that are seen, and the `pucks` as grey discs. Only when the program has such a page | no |
+| `picture` | a picture, drawing, film or sketch of the project, small, or a part of it larger, with its main colours | no |
+| `trace` | SVG paths of the clear areas of a drawing, for *Path*. It says when drawing anew is better | no |
 | `check` | every error and warning, with its place | no |
 | `simulate` | plays a `script` of moves on a copy, from a fresh start; with `edits`, tries them without keeping them | no |
 | `now` | what is true in the piece that runs, and what each arrow waits for. Only when the program runs a piece | no |
@@ -45,7 +48,13 @@ On a project folder (§9) there is `undo` instead of `try_code` and `now`: it ta
 
 **Code that does not run is not proposed.** `write_code` tries it first by itself, and refuses with the fault. The same code sent a second time is proposed, and says that it did not run: some code needs the files of the piece. The rules for code are [the skills of ix-code](../../packages/ix-code/skill/README.md), word for word.
 
-**Not built:** a picture of the table or of a screen; the slowest nodes.
+**Not built:** the slowest nodes.
+
+**What pictures cost:** 480 pixels wide about 200 tokens, 960 about 700, 1568 about 1900; 1.5 MB at most. The answer says the price, and the place and scale, so that one can count back from a pixel. Limits: all of a picture is drawn with 4096 pixels at most, which counts for the table and for a picture that goes through filters; the code of a *ThreeJS* keeps its own size.
+
+**A sketch** lies in `assets/.references`. It is no content: no list for the piece has it, no node can use it, no output shows it. It travels with the folder, and an older app leaves it alone. The person brings it: in the chat, on the page *Content*, or by hand into that folder. No tool takes a path from outside of the project. It is sent only to the model that asks for it, and nothing of it is logged.
+
+**To see without the app:** `node scripts/ix-mcp-eyes.mts <folder> [--new "Name"]` is the server of §9 with `see`, `picture` and `trace`. `--new` also takes a folder that has only sketches in it.
 
 **What is not there, on purpose:** open to the public · the venue, its projectors and its lights · delete a file of `assets/` · publish or send · run a command. Trying a real lamp is done by you, in the app.
 

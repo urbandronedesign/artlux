@@ -42,7 +42,7 @@ export default function make({ THREE, stage }) {
           const seconds = ((t - since) / 1000) % (Math.PI * 200);
           uniforms.time.value = seconds;
           uniforms.zoom.value = inputs.Zoom;
-          uniforms.colour.value.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          uniforms.colour.value.set(inputs.Colour);
           out('Light', 0.5 + 0.5 * Math.sin(seconds * 0.3));
         },
       };
@@ -82,7 +82,7 @@ export default function make({ THREE, stage }) {
             dots.setMatrixAt(i, place);
           }
           dots.instanceMatrix.needsUpdate = true;
-          dots.material.color.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          dots.material.color.set(inputs.Colour);
           out('Turn', (seconds / 20) % 1);
         },
       };
@@ -133,13 +133,13 @@ export default function make({ stage }) {
       return {
         group: paper.mesh,
         update({ t, since, inputs, out }) {
-          const seconds = (t - since) / 1000, { r, g, b } = inputs.Colour, n = Math.round(inputs.Lines);
+          const seconds = (t - since) / 1000, n = Math.round(inputs.Lines);
           // How high line i is at x: from 0, 0 to 1, 1. Quiet at both ends, wild in the middle.
           const wave = (i, x) => Math.sin(x * Math.PI) ** 3 * (Math.sin(x * 14 + i * 0.7 + seconds) + Math.sin(x * 31 - i * 1.3 + seconds * 1.7)) / 2;
           let top = 0;
           ctx.fillStyle = 'black';
           ctx.fillRect(0, 0, width, height);
-          ctx.strokeStyle = \`rgb(\${r * 255} \${g * 255} \${b * 255})\`;
+          ctx.strokeStyle = inputs.Colour;
           ctx.lineWidth = height / 400;
           for (let i = 0; i < n; i++) {
             const base = height * (0.2 + 0.65 * i / (n - 1));

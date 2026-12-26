@@ -30,7 +30,7 @@ export const record = (points: [number, number][], t: number, v: unknown): void 
 
 export function WireTip({ trailOf }: { trailOf: (path: string) => Id[] }) {
   const api = useApi(), wire = useStore(api.now, n => n.wire);
-  return wire && graphAt(api.project, wire.path) ? <Tip key={`${wire.path} ${wire.id}`} path={wire.path} id={wire.id} trail={trailOf(wire.path)} /> : null;
+  return wire && graphAt(api.project, wire.path) ? <Tip key={`${wire.path} ${wire.id}`} path={wire.path} id={wire.id} trail={wire.trail ?? trailOf(wire.path)} /> : null;
 }
 function Tip({ path, id, trail }: { path: string; id: string; trail: Id[] }) {
   const api = useApi(), box = useRef<HTMLDivElement>(null), text = useRef<HTMLElement>(null), pic = useRef<HTMLCanvasElement>(null), points = useRef<[number, number][]>([]), run = useRun(trail);

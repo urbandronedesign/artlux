@@ -5,4 +5,4 @@ export async function toClipboard(text: string): Promise<boolean> {
   addEventListener('copy', put, true); try { return document.execCommand('copy'); } catch { return false; } finally { removeEventListener('copy', put, true); }
 }
 /** What the button gives. */
-export const ASK = 'For a chat with an assistant: how a scene is written, these nodes, and what is wrong with them. Write your wish below it, and paste the answer on the canvas.';
+export const ASK = 'For a chat with an assistant: how a scene is written, these nodes, and what is wrong with them. Write your wish below it, and paste the answer on the canvas. Shift: a short text, for a small model.';

@@ -1,4 +1,6 @@
 export { evaluateFrame, inputsOf, startFrame } from './evaluate.ts';
+export { isLane, laneInputs, lanesIn, partAt, valuesAt } from './regions.ts';
+export type { LaneIndex, LaneView } from './regions.ts';
 export { drawn, nothingDrawn, wantedByRoom } from './draw.ts';
 export type { DrawnNow, DrawnState, Wanted } from './draw.ts';
 export { deviceSays, fadeOf, wantsOf } from './av.ts';
@@ -9,3 +11,5 @@ export { registry } from './library.ts';
 export { colourAt, ease, valueAt } from './ease.ts';
 export { READY_MS } from './timeline.ts';
 export { ON_PAGE } from './graphs.ts';
+// The camera of a *ThreeJS* (`orbit()`) follows a hand by the rule of TouchOrbit.
+export { TOUCH_MOVES } from './moves.ts';

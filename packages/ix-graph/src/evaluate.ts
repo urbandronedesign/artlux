@@ -1,8 +1,8 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
 import type { EvaluateFrame, FrameState, Input, NodeCtx, NodeOut, PinSpec, Problem, PuckId, Run, ShowWish, Value, Write } from '@artlux/ix-contracts';
-import { CHANNEL_NODE, MAX_COPIES, pageNamed } from '@artlux/ix-contracts';
+import { ALL_RUNS, CHANNEL_NODE, COUNT, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES } from '@artlux/ix-contracts';
 import { alike } from './alike.ts';
-import { allOf, BAD, convert, cut as first, fits, own, plain, takesList } from './convert.ts';
+import { allOf, BAD, convert, cut as first, fits, made, own, plain, takesList } from './convert.ts';
 import { feed, FEEDBACK, TOUCH_PLACES, unsized } from './draw.ts';
 import { pass } from './fade.ts';
 import type { Shown } from './fade.ts';
@@ -10,6 +10,10 @@ import { GIVEN } from './given.ts';
 import { chosenOf, MODEL_PARTS } from './parts.ts';
 import { cmp, prepare } from './graphs.ts';
 import type { GraphIx, NodeIx, Source } from './graphs.ts';
+import { Ctx } from './ctx.ts';
+import type { CtxHost } from './ctx.ts';
+import { drawsIn, FIRST_LANE, follow, gathered, isLane, keepLanes, keysFor, lanesIn, markOf, MAX_SHOWN, placesOf } from './regions.ts';
+import type { LaneIndex, LaneView, RegionState, Row } from './regions.ts';
 import { STEADY } from './library.ts';
 import { channelNow } from './small.ts';
 import { inside, settings, sideOf } from './size.ts';
@@ -29,9 +33,24 @@ interface Live { run: Run; ix: GraphIx; place: Place; parent?: Live; puck?: Puck
   /** Runs that stand on a node of this one, and runs that an *Automata* of this one plays. */
   kids: Map<string, Live[]>; plays: Map<string, Live[]>;
   /** 0 not computed, 1 being computed, 2 done. */
-  is: Uint8Array; values: Values[] }
+  is: Uint8Array; values: Values[];
+  /** It is a run of a ForEach or Repeat, or a block in one: the visit does not know it (regions.ts). */
+  lane?: Lane }
+interface Fire { pin: string; t: number; data?: Value }
+interface Lane {
+  index: number; row: Row; view: LaneView;
+  /** The image before: what it remembered, for which settings, what it gave; and where each node of now stood there (null: at the same place). */
+  old?: Row; sigs: string[]; was?: LaneView; at: number[] | null;
+  /** What *In* gives. */
+  given: Values;
+  heard?: Map<NodeIx, Event[]>; /** What its nodes fired in this image. */ fires: [NodeIx, Fire][]; /** What leaves through *Out*. */ up: Fire[];
+  /** FrameDelay and the like: read when all the others are done. */
+  waits: NodeIx[];
+  /** The node of a run of the visit that all of it stands in. */
+  top: { run: number; node: string };
+}
 type Event = NodeCtx['events'][number];
-const NONE = Object.freeze([]) as unknown as Event[], push = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
+const NOBODY = new Map<string, Live[]>(), NONE = Object.freeze([]) as unknown as Event[], push = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
 
 /** What a node had in the frame that gave these values. Only to do nothing twice: without it everything is the same, and slower. `quiet`: it had nothing to say. `use`: another kind of node may stand under the same id after an edit. */
 const had = new WeakMap<Values, { use: string; in: Values; set: Values; quiet: boolean }>();
@@ -44,7 +63,8 @@ function chance(start: number | undefined, visit: number, run: number, node: str
   let h = 0x811c9dc5;
   const mix = (x: number) => { h = Math.imul(h ^ x, 0x01000193); h ^= h >>> 15; };
   if (start !== undefined) { mix(start); mix(-2); }
-  mix(visit); mix(run); for (let i = 0; i < node.length; i++) mix(node.charCodeAt(i)); mix(-1); mix(count);
+  // Above 32 bits only the lower ones count there: the others are mixed too, so that no two runs ever draw alike.
+  mix(visit); mix(run); if (run > 0xffffffff) mix(Math.floor(run / 0x100000000)); for (let i = 0; i < node.length; i++) mix(node.charCodeAt(i)); mix(-1); mix(count);
   h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35);
   return ((h ^ h >>> 16) >>> 0) / 0x100000000;
 }
@@ -56,7 +76,17 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   // Two runs of one block have the same problem at the same place: the author sees it once.
   const say = (p: Problem) => { const k = `${p.part}|${p.node}|${p.text}`; if (!said.has(k)) { said.add(k); problems.push(p); } };
   let troubled = false;
-  const wrong = (l: Live, n: NodeIx, text: string, level: Problem['level'] = 'error') => { troubled = true; say({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id }); };
+  /** One line for a node in a thousand runs. A number in the text would make each of them another one. */
+  const inLanes = new Map<string, NonNullable<Problem['runs']> & { last: number }>();
+  const wrong = (l: Live, n: NodeIx, text: string, level: Problem['level'] = 'error') => { troubled = true;
+    if (l.lane) {
+      const k = `${l.ix.path}|${n.id}|${text.replace(/\d+([.,]\d+)*/g, '#')}`, was = inLanes.get(k);
+      if (was) { if (was.last !== l.run.id) { was.many++; was.last = l.run.id; } return; }
+      const runs = { many: 1, first: l.lane.view.index, run: l.run.id, last: l.run.id }; inLanes.set(k, runs);
+      problems.push({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id, runs });
+      return;
+    }
+    say({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id }); };
 
   const glass = Object.values(project.room?.outputs ?? {}).find(o => o.kind === 'table'), table = glass?.kind === 'table' && glass.widthMm > 0 && glass.heightMm > 0 ? { width: glass.widthMm, height: glass.heightMm } : undefined;
   const ups = frame.ups ?? [], placed = frame.placed ?? [], resumed = frame.resumed === true;
@@ -73,6 +103,12 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     else if (o.kind === 'start') fresh.add(o.run);
   }
 
+  // ---- the lanes of all frames: how many there are, and what the image before had
+  const lanesBefore = lanesIn(state.last), laneIx: LaneIndex = { lanes: new Map(), frames: new Map(), fired: [] }, pressed = new Map<number, NonNullable<typeof frame.pressed>>();
+  let nextLane = state.lanes ?? FIRST_LANE, laneRuns = 0, laneWork = 0, lanePictures = 0, laneCodes = 0, heavy = false;
+  const laneGave = frame.orders.some(o => o.kind === 'gave' && isLane(o.run));
+  for (const p of frame.pressed ?? []) push(pressed, p.run, p);
+
   // ---- the living runs, and how they hang together. A parent always has a smaller number than its child.
   const live = new Map<number, Live>();
   for (const run of Object.values(visit.runs).sort((a, b) => a.id - b.id)) {
@@ -86,8 +122,18 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     else if (parent && run.node !== null) push(parent.kids, run.node, l);
   }
 
-  const last = (l: Live, key: string): Values | undefined => l.fresh ? undefined : own(state.last, key);
-  const held = (l: Live, n: NodeIx, key: string): Values => { const was = last(l, key), v: Values = {}; for (const p of n.outs) v[p.name] = still(was, p) ?? p.value ?? null; return v; };
+  /** The place of a node in the image before; -1: it was not there. */
+  const spotOf = (l: Live, n: NodeIx): number => (l.lane!.at ? l.lane!.at[n.i]! : n.i);
+  const last = (l: Live, n: NodeIx, key: string): Values | undefined => { if (l.fresh) return undefined; if (!l.lane) return own(state.last, key); const i = spotOf(l, n); return i < 0 ? undefined : l.lane.was?.values[i]; };
+  /** Was it there in the image before? What a lane gave is not in a save, but that it stood there is. */
+  const there = (l: Live, n: NodeIx, before: Values | undefined): boolean => before !== undefined || !!l.lane?.old && spotOf(l, n) >= 0;
+  const hadOf = (l: Live, n: NodeIx, before: Values | undefined) => { if (!before) return undefined; if (!l.lane) return had.get(before); const i = spotOf(l, n); return i < 0 ? undefined : l.lane.was?.had[i]; };
+  const heardBy = (l: Live, n: NodeIx, key: string): Event[] | undefined => l.lane ? l.lane.heard?.get(n) : events.get(key);
+  const fire = (l: Live, n: NodeIx, f: Fire): void => { if (l.lane) { l.lane.fires.push([n, f]); if (laneIx.fired.length < MAX_SHOWN) laneIx.fired.push({ run: l.run.id, node: n.id, pin: f.pin }); } else fired.push({ t: f.t, kind: 'fired', run: l.run.id, node: n.id, pin: f.pin, ...(f.data !== undefined && { data: f.data }) }); };
+  const remember = (l: Live, n: NodeIx, key: string, m: unknown): void => { if (l.lane) l.lane.row.m[n.i] = m ?? null; else memory[key] = { sig: n.sig, m } satisfies Kept; };
+  const drew = (l: Live, n: NodeIx, key: string, count: number): void => { if (!l.lane) { draws[key] = count; return; } const d = l.lane.row.d ??= new Array<number>(l.ix.nodes.length).fill(0); d[n.i] = count; };
+  const drawnBy = (l: Live, n: NodeIx, key: string): number => { if (l.fresh) return 0; if (!l.lane) return own(state.draws, key) ?? 0; const i = spotOf(l, n); return i < 0 ? 0 : l.lane.old?.d?.[i] ?? 0; };
+  const held = (l: Live, n: NodeIx, key: string): Values => { const was = last(l, n, key), v: Values = {}; for (const p of n.outs) v[p.name] = still(was, p) ?? p.value ?? null; return v; };
   /** What stood on that output, if the node that stands there now could have given it. */
   const still = (was: Values | undefined, p: PinSpec): Value | undefined => { const v = own(was, p.name); return v === undefined || v === null || fits(v, p.kind) || Array.isArray(v) && takesList(p) ? v : undefined; };
 
@@ -113,7 +159,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     }
     // A button whose words come over a wire, and there are none: not shown. Said here once, so whoever draws it or touches it knows it from Show.
     if ((n.use === BUTTON || n.use === DIAL) && !v.Text && n.ins.some(i => i.from && i.pin.name === 'Text')) v[n.use === DIAL ? 'Show Text' : 'Show'] = false;
-    const was = before && had.get(before), old = was?.use === n.use ? was.in : undefined;
+    const was = hadOf(l, n, before), old = was?.use === n.use ? was.in : undefined;
     if (old) {
       let same = Object.keys(old).length === n.ins.length;   // an edit may have taken one away
       for (const { pin: { name } } of n.ins) { const o = own(old, name); if (o !== undefined && alike(o, v[name])) v[name] = o; else same = false; }
@@ -138,7 +184,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
 
   /** Several wires on one input: all they give, as one list. What is nothing is left out, so the page of a puck that is not here leaves no hole. One wire that cannot be used does not silence the others. */
   function joined(l: Live, n: NodeIx, pin: PinSpec, wires: Source[]): Value {
-    const all: Value[] = [], parts = wires.map(s => from(l, s)), known = joins.get(wires), was = known?.get(l.run.id), old = was?.parts.every((p, i) => p === parts[i]) ? was : undefined;
+    const all: Value[] = [], parts = wires.map(s => from(l, s)), known = l.lane ? undefined : joins.get(wires), was = known?.get(l.run.id), old = was?.parts.every((p, i) => p === parts[i]) ? was : undefined;
     if (old) return pin.kind === 'list' && (old.all as Value[]).length > MAX_COPIES ? long(l, n, pin, old.all as Value[]) : old.all;
     let good = true;
     for (const [k, s] of wires.entries()) {
@@ -147,7 +193,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     }
     if (!all.length) return pin.value ?? null;
     plain(all);
-    if (good) {
+    if (good && !l.lane) {
       const by = known ?? new Map<number, { parts: Value[]; all: Value }>();
       if (!known) joins.set(wires, by); else if (!was) for (const r of by.keys()) if (!live.has(r)) by.delete(r);   // a new run: those that have ended go
       by.set(l.run.id, { parts, all });
@@ -158,7 +204,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   /** The value of a node, computed now if it is not yet. */
   function need(l: Live, n: NodeIx): Values {
     if (l.is[n.i] === 2) return l.values[n.i]!;
-    const key = `${l.run.id}/${n.id}`;
+    const key = l.lane ? '' : `${l.run.id}/${n.id}`;
     // Only when the visit does not fit the document (just edited): the order of the graph excludes it otherwise.
     if (l.is[n.i] === 1) { wrong(l, n, 'waits for itself'); return held(l, n, key); }
     l.is[n.i] = 1;
@@ -166,21 +212,24 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     if (n.loop) deaf(l, n, key);
     const v = n.loop ? held(l, n, key) : compute(l, n, key);
     l.is[n.i] = 2;
-    return l.values[n.i] = values[key] = v;
+    if (!l.lane) values[key] = v;
+    return l.values[n.i] = v;
   }
   function compute(l: Live, n: NodeIx, key: string): Values {
     switch (n.kind) {
       case 'code': {
         if (n.delay) return delayed(l, n, key);
-        const before = last(l, key), i = inputs(l, n, before);
+        const before = last(l, n, key), i = inputs(l, n, before);
         return settled(l, n, before, i, update(l, n, key, i));
       }
       case 'out': return inputs(l, n);
       case 'in': {   // the inputs of the node that stands for this run, one graph above
+        if (l.lane) return l.lane.given;
         const at = l.run.node === null ? undefined : l.parent?.ix.byId.get(l.run.node);
         return at && at.use === l.run.part ? inputs(l.parent!, at) : nothing(n);
       }
-      case 'block': below(l, n); return leaving(l.kids.get(n.id)?.[0], n);   // a played one has no such run: it speaks through its Automata
+      case 'region': return lanes(l, n, key);
+      case 'block': if (l.lane) return lanes(l, n, key); below(l, n); return leaving(l.kids.get(n.id)?.[0], n);   // a played one has no such run: it speaks through its Automata
       case 'automata': {
         below(l, n);
         let deepest: Live | undefined;
@@ -188,7 +237,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
         for (const k of plays) if (!deepest || k.run.by!.split('/').length > deepest.run.by!.split('/').length) deepest = k;
         const at = own(visit.machines, key)?.at, m = n.node.machine;
         const now: Values = { ...leaving(deepest, n), State: (at !== undefined && own(m?.states, at)?.name) || null };
-        const f = pass({ visit, key, machine: m, shown: deepest?.run, several: plays.length > 1, last: last(l, key), before: state.t, t, films: values, lastFilms: state.last, lamps: pin => ix.lamps(l.ix.path, n.id, pin) }, kept(l, n, key)?.m as Shown | undefined, now);
+        const f = pass({ visit, key, machine: m, shown: deepest?.run, several: plays.length > 1, last: last(l, n, key), before: state.t, t, films: values, lastFilms: state.last, lamps: pin => ix.lamps(l.ix.path, n.id, pin) }, kept(l, n, key)?.m as Shown | undefined, now);
         if (f.memory) memory[key] = { sig: n.sig, m: f.memory } satisfies Kept;
         return f.out;
       }
@@ -197,7 +246,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
         const kids = (l.kids.get(n.id) ?? []).filter(k => k.run.puck !== undefined && visit.pucks[k.run.puck]?.here).sort((a, b) => a.run.puck! - b.run.puck!);
         if (n.node.puck !== undefined) return leaving(kids.find(k => k.run.puck === n.node.puck), n);
         const each = kids.map(k => leaving(k, n)), v: Values = {};
-        const before = last(l, key);
+        const before = last(l, n, key);
         for (const p of n.outs) { const now = each.map(e => e[p.name]!), old = own(before, p.name); v[p.name] = old !== undefined && alike(old, now) ? old : now; }
         return v;
       }
@@ -206,13 +255,13 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   }
   /** What stands in `values` for it. When nothing is new it is the object of the last frame: so who sends it on, or draws it, sees that at once. */
   function settled(l: Live, n: NodeIx, before: Values | undefined, i: Values, v: Values): Values {
-    if (v === before) return v;
-    const old = before && had.get(before), quiet = !troubled, set = setOf(l, n);
+    if (v === before) { if (l.lane) l.lane.view.had[n.i] = hadOf(l, n, before); return v; }
+    const old = hadOf(l, n, before), quiet = !troubled, set = setOf(l, n);
     if (before) for (const p of n.outs) if (v[p.name] !== before[p.name] && alike(v[p.name], own(before, p.name))) v[p.name] = before[p.name]!;
-    if (old && old.use === n.use && old.in === i && alike(old.set, set) && old.quiet === quiet && n.outs.every(p => v[p.name] === before[p.name])) return before;
+    if (old && old.use === n.use && old.in === i && alike(old.set, set) && old.quiet === quiet && n.outs.every(p => v[p.name] === before![p.name])) { if (l.lane) l.lane.view.had[n.i] = old; return before!; }
     // The inputs of the same object twice: what a node of the room gives is what it gets.
     const now = n.room ? i === before ? { ...i } : i : n.drawn ? { ...i, ...v } : v;
-    had.set(now, { use: n.use, in: i, set, quiet });
+    if (l.lane) l.lane.view.had[n.i] = { use: n.use, in: i, set, quiet }; else had.set(now, { use: n.use, in: i, set, quiet });
     if (n.feeds) feed(now, { run: l.run.id, node: n.id, use: n.use, in: n.use === MODEL_PARTS ? { ...i, ...chosenOf(v) } : n.use === TOUCH_PLACES && table ? { ...i, '#table': [table.width, table.height] } : i, set, since: l.run.since });
     return now;
   }
@@ -226,15 +275,18 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   function below(l: Live, n: NodeIx): void { for (const k of (n.kind === 'automata' ? l.plays : l.kids).get(n.id) ?? []) all(k); }
 
   // ---- one node of the library
-  const kept = (l: Live, n: NodeIx, key: string): Kept | undefined => { const k = l.fresh ? undefined : own(state.memory, key) as Kept | undefined; return k?.sig === n.sig ? k : undefined; };
+  const kept = (l: Live, n: NodeIx, key: string): Kept | undefined => {
+    if (l.lane) { if (l.fresh || !l.lane.old) return undefined; const i = spotOf(l, n), m = i < 0 || l.lane.sigs[i] !== n.sig ? undefined : l.lane.old.m[i]; return m === null || m === undefined ? undefined : { sig: n.sig, m }; }
+    const k = l.fresh ? undefined : own(state.memory, key) as Kept | undefined; return k?.sig === n.sig ? k : undefined;
+  };
   /** What it should have heard is lost: that is said, never silent. */
-  function deaf(l: Live, n: NodeIx, key: string): void { for (const e of events.get(key) ?? []) if (n.hears.has(e.pin)) wrong(l, n, `did not hear ${e.pin}`); }
+  function deaf(l: Live, n: NodeIx, key: string): void { for (const e of heardBy(l, n, key) ?? []) if (n.hears.has(e.pin)) wrong(l, n, `did not hear ${e.pin}`); }
   /** A node that is not computed this frame goes on later from where it was. */
-  function keep(l: Live, n: NodeIx, key: string): void { const k = kept(l, n, key), d = l.fresh ? 0 : own(state.draws, key); if (k) memory[key] = k; if (d) draws[key] = d; }
+  function keep(l: Live, n: NodeIx, key: string): void { const k = kept(l, n, key), d = drawnBy(l, n, key); if (k) remember(l, n, key, k.m); if (d) drew(l, n, key, d); }
   const waiting: [Live, NodeIx, string][] = [];
   /** Gives what it remembers now; what arrives this frame is read when all the others are done. */
   function delayed(l: Live, n: NodeIx, key: string): Values {
-    waiting.push([l, n, key]);
+    if (l.lane) l.lane.waits.push(n); else waiting.push([l, n, key]);
     const k = kept(l, n, key), pin = n.outs[0]!;
     // What the channel holds now. What this node writes is there in the next image, so a wire may go round through it.
     if (n.use === CHANNEL_NODE) return { [pin.name]: channelNow({ set: n.set, channel: id => channel(id, l.puck, l, n) }) };
@@ -243,23 +295,25 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   }
   /** Looked up only when a node asks. Of the last frame: the PuckPage may be computed after the node that asks. */
   function shownBefore(l: Live): string | undefined {
-    const at = l.run.puck === undefined ? undefined : l.ix.nodes.reduce<NodeIx | undefined>((a, n) => (n.use === 'artlux/puck-page@1' && (!a || cmp(n.id, a.id) < 0) ? n : a), undefined), v = at && last(l, `${l.run.id}/${at.id}`)?.['Puck UI'];
+    while (l.lane) l = l.parent!;
+    const at = l.run.puck === undefined ? undefined : l.ix.nodes.reduce<NodeIx | undefined>((a, n) => (n.use === 'artlux/puck-page@1' && (!a || cmp(n.id, a.id) < 0) ? n : a), undefined), v = at && last(l, at, `${l.run.id}/${at.id}`)?.['Puck UI'];
     return v && typeof v === 'object' && 'page' in v ? v.page : undefined;
   }
+  const host: CtxHost<Live> = { t, frame, ...(table && { table }), ups, placed, resumed, channel, page: shownBefore, pageNamed: (l, name) => l.ix.part && pageNamed(l.ix.part.graph, name), chance: (run, node, count) => chance(visit.chance, visit.visit, run, node, count),
+    limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }), ...(c?.write === 'logic' && { locked: true as const }), ...(c?.of === 'puck' && { puck: true as const }) }; } };
   function update(l: Live, n: NodeIx, key: string, input: Values): Values {
     troubled = false;
-    const def = n.def!, set = setOf(l, n), was = kept(l, n, key), heard = events.get(key), head = heads.get(key), gave = gaves.get(key), known = last(l, key), old = known && had.get(known);
+    const def = n.def!, set = setOf(l, n), was = kept(l, n, key), heard = heardBy(l, n, key), head = l.lane ? undefined : heads.get(key), gave = l.lane ? laneGave ? gaves.get(`${l.run.id}/${n.id}`) : undefined : gaves.get(key), known = last(l, n, key), old = hadOf(l, n, known);
     // It looks at nothing but its inputs, and they are the same.
-    if (old && old.use === n.use && old.quiet && old.in === input && alike(old.set, set) && !gave && STEADY.has(def)) { keep(l, n, key); return known; }
-    let drawn = l.fresh ? 0 : own(state.draws, key) ?? 0, m = was?.m, good = true;
-    const bad = (text: string) => { good = false; wrong(l, n, text); }, before = last(l, key);
+    if (old && old.use === n.use && old.quiet && old.in === input && alike(old.set, set) && !gave && STEADY.has(def)) { keep(l, n, key); return known!; }
+    let m = was?.m, good = true;
+    const bad = (text: string) => { good = false; wrong(l, n, text); }, before = known;
     // Added or built again while the run goes on: it starts now, and has not lived the time since the last frame.
-    const dt = !l.fresh && (!before || def.create && !was) ? 0 : l.dt;
-    const ctx: NodeCtx = { t, dt, since: l.run.since, run: l.run.id, node: n.id, set, ...(l.puck !== undefined && { puck: l.puck }), ...(head && { head }), ...(gave && { gave }), pucks: frame.pucks, touches: frame.touches, ...(frame.screens && { screens: frame.screens }), ...(frame.taken && { taken: frame.taken }), ...(table && { table }), ups, placed, resumed, ...(frame.clock && { clock: frame.clock }), ...(frame.films && { films: frame.films }), ...(frame.av && { av: frame.av }), ...(frame.show && { show: frame.show }),
-      events: heard ? heard.filter(e => n.hears.has(e.pin)).sort((a, b) => a.t - b.t) : NONE,
-      wired: pin => n.wired.has(pin), given: pin => { const v = own(n.node.in, pin); return n.wired.has(pin) ? 'wire' : v === undefined ? undefined : 'channel' in v ? 'channel' : 'value'; },
-      channel: (id, puck) => channel(id, puck ?? l.puck, l, n), limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }), ...(c?.write === 'logic' && { locked: true as const }), ...(c?.of === 'puck' && { puck: true as const }) }; }, get page() { return shownBefore(l); }, pageNamed: name => l.ix.part && pageNamed(l.ix.part.graph, name), random: () => chance(visit.chance, visit.visit, l.run.id, n.id, drawn++) };
-    const out: Values = {}, fires: typeof fired = [], sends: Write[] = []; let asks: ShowWish | undefined;
+    const dt = !l.fresh && (!there(l, n, before) || def.create && !was) ? 0 : l.dt;
+    const ctx = new Ctx(host, l, n, dt, set, heard ? heard.filter(e => n.hears.has(e.pin)).sort((a, b) => a.t - b.t) : NONE, drawnBy(l, n, key));
+    if (head) ctx.head = head;
+    if (gave) ctx.gave = gave;
+    const out: Values = {}, fires: Fire[] = [], sends: Write[] = []; let asks: ShowWish | undefined;
     try {
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
       const r = def.update(ctx, input, m);
@@ -273,25 +327,122 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       }
       for (const f of r.fire ?? []) {
         if (!n.fires.has(f.pin) || f.data !== undefined && !plain(f.data)) { bad(`cannot fire ${f.pin}`); continue; }
-        fires.push({ t: f.t !== undefined && Number.isFinite(f.t) ? Math.min(f.t, t) : t, kind: 'fired', run: l.run.id, node: n.id, pin: f.pin, ...(f.data !== undefined && { data: f.data }) });
+        fires.push({ t: f.t !== undefined && Number.isFinite(f.t) ? Math.min(f.t, t) : t, pin: f.pin, ...(f.data !== undefined && { data: f.data }) });
       }
       for (const w of r.write ?? []) {
         if (!plain(w.value)) { bad(`writes something that is not a number in ${w.channel}`); continue; }
         const mine = l.puck !== undefined && own(project.channels, w.channel)?.of === 'puck';
-        sends.push({ channel: w.channel, value: w.value, ...(mine && { puck: l.puck! }), author: { by: 'node', run: l.run.id, node: n.id } });
+        sends.push({ channel: w.channel, value: w.value, ...(mine && { puck: l.puck! }), author: { by: 'node', ...(l.lane ? l.lane.top : { run: l.run.id, node: n.id }) } });
       }
     } catch (e) {
       wrong(l, n, e instanceof Error ? e.message : 'error');
       deaf(l, n, key);
       keep(l, n, key);
-      if (drawn) draws[key] = drawn;   // so the next frame has other numbers
+      if (ctx.drawn) drew(l, n, key, ctx.drawn);   // so the next frame has other numbers
       return held(l, n, key);
     }
     // All or nothing: an event may leave only with the memory that it has left, or it would leave again at every frame, or never.
-    if (good) { for (const f of fires) fired.push(f); for (const w of sends) writes.push(w); if (asks) wishes.push(asks); if (m !== undefined) memory[key] = { sig: n.sig, m } satisfies Kept; }
+    if (good) { for (const f of fires) fire(l, n, f); for (const w of sends) writes.push(w); if (asks) wishes.push(asks); if (m !== undefined) remember(l, n, key, m); }
     else { deaf(l, n, key); keep(l, n, key); }
-    if (drawn) draws[key] = drawn;
+    if (ctx.drawn) drew(l, n, key, ctx.drawn);
     return out;
+  }
+
+  // ---- ForEach, Repeat, and a block that stands in one: all of it is computed here, and the logic sees one ordinary node
+  /** An event comes out of `<node>/<pin>` in this lane. `later`: its listeners hear it in the next image, as from one node to another in a block. */
+  function spread(l: Live, from: string, f: Fire, later: boolean): void {
+    const a = l.lane!;
+    for (const [to, pin] of follow(l.ix, from)) {
+      if (to.kind === 'out') a.up.push({ ...f, pin });
+      else if (!later) { const e: Event = { pin, t: f.t, ...(f.data !== undefined && { data: f.data }) }; push(a.heard ??= new Map(), to, e); }
+      else if ((a.row.e ??= []).length < MAX_COPIES) a.row.e.push(f.data === undefined ? [to.id, pin, f.t] : [to.id, pin, f.t, f.data]);
+      else wrong(l, to, 'hears too many events at once: the rest is lost');
+    }
+  }
+  function lanes(l: Live, n: NodeIx, key: string): Values {
+    const g = ix.graph(n.use), before = last(l, n, key), i = inputs(l, n, before), f = n.frame?.region.kind, was = kept(l, n, key)?.m as RegionState | undefined;
+    let deep = 0; for (let p: Live | undefined = l; p; p = p.parent) deep++;
+    if (!g || deep > MAX_DEPTH) return nothing(n);
+    const outs = n.frame?.outputs ?? [], split = n.frame?.inputs.filter(p => p.edge === 'split') ?? [], carry = n.frame?.inputs.filter(p => p.edge === 'carry') ?? [], many = (name: string): Value[] => { const v = i[name] ?? null; return Array.isArray(v) ? v : [v]; };
+    let count = 1;
+    if (f) {
+      if (f === 'repeat') count = Math.max(0, Math.floor(Number(i[COUNT]) || 0));
+      // Only what somebody gives counts: with nothing on the edge it runs once, with the start values.
+      else { const given = split.filter(p => n.ins.some(x => x.pin.name === p.name && (x.from || x.channel !== undefined || own(n.node.in, p.name)))), sizes = given.map(p => many(p.name).length); count = !sizes.length ? 1 : sizes.includes(0) ? 0 : Math.max(...sizes); }
+      if (split.some(p => !many(p.name).length)) count = 0;
+      if (count > REGION_RUNS) { wrong(l, n, `more than ${REGION_RUNS} items come in: the first ${REGION_RUNS} run`, 'warning'); count = REGION_RUNS; }
+      if (laneRuns + count > ALL_RUNS) { count = Math.max(0, ALL_RUNS - laneRuns); wrong(l, n, `all frames together have ${ALL_RUNS} runs at most: some of these do not run`, 'warning'); }
+      const d = drawsIn(g, ix.graph), shots = d.pictures ? Math.floor((RUN_PICTURES - lanePictures) / d.pictures) : count, codes = d.codes ? Math.floor((RUN_CODES - laneCodes) / d.codes) : count, room = Math.min(count, shots, codes);
+      if (room < count) { count = Math.max(0, room); wrong(l, n, shots <= codes ? `each run makes ${d.pictures === 1 ? 'a picture' : `${d.pictures} pictures`} of its own, and all frames together may make ${RUN_PICTURES}: some of these do not run. Let the runs give things, and put one Renderer outside` : `all frames together may have ${RUN_CODES} ThreeJS: some of these do not run`, 'warning'); }
+      lanePictures += count * d.pictures; laneCodes += count * d.codes;
+      laneRuns += count;
+      laneWork += count * g.nodes.length;
+      if (laneWork > HEAVY_RUNS && !heavy) { heavy = true; wrong(l, n, 'this is heavy, so many nodes run so often. Make fewer runs, or give lists to one node', 'warning'); }
+    }
+
+    // Who is who: by the number, or by the key, so that each keeps its own memory when the order changes.
+    const keyed = f === 'each' && Array.isArray(i[KEY]) && (i[KEY] as Value[]).length ? keysFor(i[KEY] as Value[], count) : undefined;
+    if (keyed?.twice) wrong(l, n, 'two items have the same Key: the second one runs as another one', 'warning');
+    const byKey = keyed && was ? new Map(was.rows.map((r, k) => [r.key ?? `\n${k}`, r])) : undefined;
+    const mark = markOf(g), now: RegionState = { ...mark, rows: [] }, at = was ? placesOf(g, was) : null, ids: number[] = [], results: Live[] = [];
+    const heard = heardBy(l, n, key), who = new Map<string, number[]>(), ends = new Map<string, Fire>(), ins = g.nodes.filter(x => x.kind === 'in'), top = l.lane?.top ?? { run: l.run.id, node: n.id }, place = inside(l.place, n.id, n.use);
+    const whole: Values = {}, lists = split.map(p => [p.name, many(p.name)] as const);
+    if (f) { for (const p of n.frame!.inputs) if (!p.edge && p.kind !== 'event') whole[p.name] = i[p.name] ?? null; whole[COUNT] = count; }
+    for (const p of carry) whole[p.name] = i[p.name] ?? null;
+
+    for (let k = 0; k < count; k++) {
+      const old = keyed ? byKey?.get(keyed.keys[k]!) : was?.rows[k], row: Row = { id: old?.id ?? nextLane++, since: old?.since ?? t, ...(keyed && { key: keyed.keys[k]! }), m: new Array(g.nodes.length).fill(null) };
+      const view: LaneView = { id: row.id, index: k, count, ...(keyed && { key: keyed.keys[k]! }), ix: g, values: new Array(g.nodes.length), had: new Array(g.nodes.length) };
+      let given = i;
+      if (f) { given = { ...whole, [INDEX]: k }; for (const [name, all] of lists) given[name] = all[k % all.length]!; }
+      const lane: Lane = { index: k, row, view, ...(old && { old }), sigs: was?.sigs ?? [], ...(old && lanesBefore?.lanes.has(row.id) && { was: lanesBefore.lanes.get(row.id)! }), at, given, fires: [], up: [], waits: [], top };
+      const a: Live = { run: { id: row.id, part: n.use, node: n.id, parent: l.run.id, since: row.since }, ix: g, place, parent: l, ...(l.puck !== undefined && { puck: l.puck }), fresh: !old, dt: old ? l.dt : 0, begun: true, kids: NOBODY, plays: NOBODY, is: new Uint8Array(g.nodes.length), values: view.values, lane };
+      now.rows.push(row); ids.push(row.id); laneIx.lanes.set(row.id, view); results.push(a);
+      if (!old) for (const x of ins) spread(a, `${x.id}/start`, { pin: 'start', t: row.since }, false);
+      for (const [id, pin, when, data] of old?.e ?? []) { const to = g.byId.get(id); if (to?.hears.has(pin)) push(lane.heard ??= new Map(), to, { pin, t: when, ...(data !== undefined && { data }) }); }
+      if (heard) for (const e of heard) for (const x of ins) spread(a, `${x.id}/${e.pin}`, e, false);
+
+      for (const p of g.loops) say(p);
+      for (const x of g.order) { need(a, x); if (x.loop) keep(a, x, ''); }
+      for (const x of lane.waits) {
+        const b = last(a, x, ''), v = inputs(a, x, b);
+        update(a, x, '', v);
+        if (x.feeds) a.values[x.i] = settled(a, x, b, v, { ...a.values[x.i]! });
+      }
+      for (const p of pressed.get(row.id) ?? []) if (g.byId.has(p.node)) { if (laneIx.fired.length < MAX_SHOWN) laneIx.fired.push({ run: row.id, node: p.node, pin: p.pin }); spread(a, `${p.node}/${p.pin}`, { pin: p.pin, t: Math.min(p.t, t), ...(p.data !== undefined && plain(p.data) && { data: p.data }) }, true); }
+      for (const [x, e] of lane.fires) spread(a, `${x.id}/${e.pin}`, e, true);
+      for (const e of lane.up) {
+        if (!f) { fire(l, n, e); continue; }
+        const l0 = who.get(e.pin), first = ends.get(e.pin);
+        if (!l0) who.set(e.pin, [k]); else if (l0.at(-1) !== k) l0.push(k);
+        // One event for all that fired, or a thousand of them would fill the image, and nobody could tell them apart: the list beside it does.
+        if (!first || e.t < first.t) ends.set(e.pin, { pin: e.pin, t: e.t });
+      }
+      if (carry.length) { const o = g.out && a.values[g.out.i]; for (const p of carry) whole[p.name] = (o && own(o, p.name)) ?? null; }
+    }
+    laneIx.frames.set(`${l.run.id}/${n.id}`, ids);
+    for (const e of ends.values()) fire(l, n, e);
+
+    const v: Values = {}, out = (a: Live | undefined, name: string): Value | undefined => (a?.ix.out ? own(a.values[a.ix.out.i], name) : undefined);
+    if (!f) for (const p of n.outs) v[p.name] = out(results[0], p.name) ?? null;
+    else for (const p of outs) {
+      if (p.edge === 'carry') { v[p.name] = whole[p.name] ?? null; continue; }
+      if (p.kind === 'event') {
+        // Whoever hears the event hears it one image later, and must find these numbers then.
+        const name = indexOfEvent(p.name), told = was?.who?.[p.name] ?? [], next = who.get(p.name) ?? told;
+        v[name] = made([...told], 'number');
+        if (next.length) (now.who ??= {})[p.name] = next;
+        continue;
+      }
+      const { list, cut } = gathered(p.kind, results.map(a => out(a, p.name)));
+      if (cut) wrong(l, n, `${p.name} gives more than ${MAX_COPIES} values: the first ones count`, 'warning');
+      plain(v[p.name] = made(list, p.kind));
+    }
+    remember(l, n, key, now);
+    if (before) { let same = true; for (const p of n.outs) if (v[p.name] !== before[p.name]) { if (alike(v[p.name], own(before, p.name))) v[p.name] = before[p.name]!; else same = false; } if (same && hadOf(l, n, before)?.in === i) { if (l.lane) l.lane.view.had[n.i] = hadOf(l, n, before); return before; } }
+    const is = { use: n.use, in: i, set: n.set, quiet: true };
+    if (l.lane) l.lane.view.had[n.i] = is; else had.set(v, is);
+    return v;
   }
 
   // ---- everything, from the project down; then the runs nobody asked for: those inside a loop (the value is held, but a film there
@@ -308,7 +459,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   for (const l of live.values()) if (l.run.parent === null) all(l);
   for (const l of live.values()) all(l);
   for (const [l, n, key] of waiting) {
-    const before = last(l, key), i = inputs(l, n, before);
+    const before = last(l, n, key), i = inputs(l, n, before);
     update(l, n, key, i);
     if (n.feeds) values[key] = l.values[n.i] = settled(l, n, before, i, { ...values[key]! });
   }
@@ -322,7 +473,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   const withAbsent = <T>(now: Record<string, T>, before: Record<string, T>): Record<string, T> => { const l = Object.keys(before).filter(absent).slice(-ABSENT); return l.length ? { ...Object.fromEntries(l.map(k => [k, before[k]!])), ...now } : now; };
   for (const [key, heard] of events) {
     const i = key.indexOf('/'), id = Number(key.slice(0, i)), run = own(visit.runs, String(id)), node = key.slice(i + 1), n = live.get(id)?.ix.byId.get(node);
-    if (run && n?.kind !== 'code') for (const e of heard) say({ level: 'error', text: `${n?.name ?? node}: did not hear ${e.pin}`, part: run.part, node });   // an ended run has nobody to tell
+    if (run && n?.kind !== 'code' && n?.kind !== 'region') for (const e of heard) say({ level: 'error', text: `${n?.name ?? node}: did not hear ${e.pin}`, part: run.part, node });   // an ended run has nobody to tell
   }
 
   for (const key of gaves.keys()) {
@@ -343,5 +494,6 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   const now = fired.findIndex(f => f.t >= t), cut = now < 0 ? fired.length : now, inputsOut: Input[] = [...fired.slice(0, cut), ...(writes.length ? [{ t, kind: 'writes' as const, writes }] : []), ...fired.slice(cut)];
   // A run without any node leaves a mark, or its first node, added later, would think that the run begins.
   const empty = Object.values(visit.runs).filter(r => !live.get(r.id)?.ix.nodes.length), seen = empty.length ? { ...values, ...Object.fromEntries(empty.map(r => [`${r.id}/`, {}])) } : values;
-  return { state: { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws) }, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }) };
+  if (laneIx.lanes.size || laneIx.frames.size) { keepLanes(values, laneIx); keepLanes(seen, laneIx); }
+  return { state: { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws), ...(nextLane !== FIRST_LANE && { lanes: nextLane }) }, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }) };
 };

@@ -7,6 +7,7 @@ import { describeUse, Details } from './details.tsx';
 import type { Act } from './details.tsx';
 import { base, dir, errorText, guess, MAC, SHOW, Sign, TRASH } from './parts.tsx';
 import type { SignName } from './parts.tsx';
+import { SketchBar } from './sketches.tsx';
 import { createPictures, PicturesContext } from './pictures.tsx';
 import { Name, Tile } from './tile.tsx';
 import type { Entry } from './tile.tsx';
@@ -14,7 +15,7 @@ import { DRAG, missing, pcFonts, renameValue, sameFile, useFontFile, useInstead,
 import type { PcFontUse, Thing, Use } from './uses.ts';
 
 /** `scene`: all that is 3D, scenes and models. */
-export type Only = 'all' | Exclude<ContentKind, 'model'> | 'live';
+export type Only = 'all' | Exclude<ContentKind, 'model' | 'drawing'> | 'live';
 export type Look = 'small' | 'middle' | 'large' | 'list';
 export type Sort = 'name' | 'new' | 'size' | 'unused';
 /** How one looks at it. Plain JSON: the host may keep it. */
@@ -89,7 +90,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   const counts = useMemo(() => { const n = new Map<string, number>(); for (const i of items) for (let d = dir(i.file); d; d = dir(d)) n.set(d, (n.get(d) ?? 0) + 1); return n; }, [items]);
 
   const entries = useMemo((): Entry[] => {
-    const q = find.trim().toLowerCase(), fits = (name: string, kind: ContentKind | 'live') => (view.only === 'all' || view.only === (kind === 'model' ? 'scene' : kind)) && (!q || name.toLowerCase().includes(q)), out: Entry[] = [], stands = (file: string) => (q || folder === ALL ? isIn(file, folder) : dir(file) === folder);
+    const q = find.trim().toLowerCase(), fits = (name: string, kind: ContentKind | 'live') => (view.only === 'all' || view.only === (kind === 'model' ? 'scene' : kind === 'drawing' ? 'image' : kind)) && (!q || name.toLowerCase().includes(q)), out: Entry[] = [], stands = (file: string) => (q || folder === ALL ? isIn(file, folder) : dir(file) === folder);
     for (const file of gone) { const kind = guess(file); if (stands(file) && fits(file, kind)) out.push({ key: `gone:${file}`, is: 'gone', file, kind, uses: usesFor(file).length }); }
     if (folder !== ALL && !q && view.only === 'all') for (const f of folders) if (dir(f) === folder) out.push({ key: `folder:${f}`, is: 'folder', folder: f, count: counts.get(f) ?? 0 });
     const files = items.filter(i => fits(i.file.slice(ALL.length + 1), i.kind) && stands(i.file)).map(item => ({ key: `file:${item.file}`, is: 'file' as const, item, uses: usesFor(item.file).length }));
@@ -302,6 +303,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
           {/* Live pictures of the network are there before the first file: the invitation stands under them. */}
           {list && (!entries.length || bare) && <div className="f-none" style={entries.length ? { top: total, bottom: 'auto' } : undefined}>{bare ? <><Sign of="bring" /><p>Drop films, images, 3D or fonts here</p>{!readOnly && <button type="button" className="f-bt f-main" disabled={!!work} onClick={() => bring(null, folder)}>Import…</button>}</> : <p>{find ? `Nothing here is called "${find}"` : view.only === 'live' ? 'Nobody sends a live picture now' : folder !== ALL && view.only === 'all' ? 'This folder is empty. Drop files here' : 'Nothing of this kind here'}</p>}</div>}
         </div>
+        {side.sketches && <SketchBar of={side.sketches} readOnly={!!readOnly} busy={!!work} run={(what, f) => void alone(async () => { const r = await working(what, f); if (!r.ok) say(r.reason, true); else if ((r as { said?: string }).said) say((r as { said?: string }).said!, true); })} />}
       </div>
       <Details side={side} project={project} chosen={picked} usesOf={usesFor} acts={acts} onGo={onGo} />
     </div>

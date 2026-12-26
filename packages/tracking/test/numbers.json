@@ -1,0 +1,1986 @@
+{
+ "take examples/lidar-tracking/assets/tracking/demo.lblob | file": {
+  "images": 3166,
+  "numbers": 72571,
+  "hashes": {
+   "take": "c64e18ac3e3fd5842e72cabb11e8983c684404e40377deff497f27f31b5c24b6"
+  },
+  "read": {
+   "frames": 361,
+   "seconds": 18
+  }
+ },
+ "take examples/lidar-tracking/assets/tracking/demo.lblob | timeline": {
+  "images": 1080,
+  "numbers": 99232,
+  "hashes": {
+   "timeline": "f46489593da80de7d70be14e7b5bb840d611d2d964c978541f1e5457c18b3a28"
+  },
+  "read": {
+   "cached": true
+  }
+ },
+ "take examples/lidar-tracking/assets/tracking/demo.lblob | as at first": {
+  "images": 361,
+  "numbers": 222324,
+  "hashes": {
+   "store": "5f86244fd339d687337276408ab11a08ed7bb4cd6aa5da51ce6e78d24a2257e1",
+   "people": "4ac2889e0b7eab4a496d52178760bcd891e4f4201b826f87b01375e1b9d2eb24",
+   "zones": "e51802e6a6b93c4e2dbdee7ded67beaa964f969f203111d7327e3691bedcb14f",
+   "rules": "9d2069bebd077430677cc7ed1315f224a58f3335e0d197d2b186bff1054344d3",
+   "smoothing": "0c8ee6d9dbc6bb4754eda0d39b2f5802cdb9083f534e244c39be428c2a1b705f"
+  },
+  "read": {
+   "most": 3,
+   "ids": 3,
+   "medianLifeMs": 18000,
+   "zonesEntered": 4,
+   "last": [
+    [
+     "SOL",
+     1,
+     -1.263,
+     -0.253,
+     null
+    ]
+   ]
+  }
+ },
+ "take examples/lidar-tracking/assets/tracking/demo.lblob | merged": {
+  "images": 361,
+  "numbers": 225975,
+  "hashes": {
+   "store": "5f86244fd339d687337276408ab11a08ed7bb4cd6aa5da51ce6e78d24a2257e1",
+   "people": "b58153f6c662281640810ca30f7419ddb82fb6012d0d8c73bb56ee1815da05d6",
+   "zones": "f89c0a1f4519b3345f9247f0eada95d354ab8f97bd68601b8273348b82e6783d",
+   "rules": "241037444c7447fde5c55441295d0844ccfc677c953fe85d4f0ba702eef38fa9",
+   "smoothing": "297acbe0528deee159de1f39b98e638d680e1a8b2e5ede8ac09662ac477c9d91"
+  },
+  "read": {
+   "most": 3,
+   "ids": 5,
+   "medianLifeMs": 9450,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     2,
+     -2.3662471693736515,
+     0.2972867720723606,
+     2.6857168185038613
+    ]
+   ]
+  }
+ },
+ "take examples/lidar-tracking/assets/tracking/demo.lblob | merged, but not the wall, no smoothing": {
+  "images": 361,
+  "numbers": 225975,
+  "hashes": {
+   "store": "5f86244fd339d687337276408ab11a08ed7bb4cd6aa5da51ce6e78d24a2257e1",
+   "people": "0bedcde9b1a6e8150e692d5cc88e76bcf3cafdcaec3c9ccc69d116e23a2a072f",
+   "zones": "f89c0a1f4519b3345f9247f0eada95d354ab8f97bd68601b8273348b82e6783d",
+   "rules": "241037444c7447fde5c55441295d0844ccfc677c953fe85d4f0ba702eef38fa9",
+   "smoothing": "18b2b227532d99eca5356d898cc1402dde0494583e29c709ca0f41701967055e"
+  },
+  "read": {
+   "most": 3,
+   "ids": 5,
+   "medianLifeMs": 9450,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     2,
+     -2.3662471693736515,
+     0.2972867720723606,
+     2.6857168185038613
+    ]
+   ]
+  }
+ },
+ "take examples/lidar-tracking/assets/tracking/demo.lblob | merged wide, heavy smoothing": {
+  "images": 361,
+  "numbers": 223133,
+  "hashes": {
+   "store": "5f86244fd339d687337276408ab11a08ed7bb4cd6aa5da51ce6e78d24a2257e1",
+   "people": "fafc7024036fbce8cdbe118801bd17facf131a2c24abc4fb1ba4bcc045dd4793",
+   "zones": "71e034841c21160170447854328312ef4f6b2c6f07d084bee3ba659959b514a2",
+   "rules": "56213c64d771e190a206e41c89349772a5a7f82099cd197f691d5ef04fe660ce",
+   "smoothing": "fd02d932c267d35f0d82266c1b67f8e8c456c390e5ec57540588c1507d9cd795"
+  },
+  "read": {
+   "most": 3,
+   "ids": 4,
+   "medianLifeMs": 10800,
+   "zonesEntered": 6,
+   "last": [
+    [
+     "SOL",
+     1,
+     -2.329803754501601,
+     0.2807245180552825,
+     2.140676782230816
+    ]
+   ]
+  }
+ },
+ "reading | packets, addresses, broken takes": {
+  "images": 914,
+  "numbers": 3639,
+  "hashes": {
+   "reading": "63d6d840875f504e3765462fc9b3e0d7bdd7af0d28490f8134f8183188e54e33"
+  },
+  "read": {
+   "packets": 914,
+   "messages": 1200,
+   "known": 11
+  }
+ },
+ "smoothing | alone": {
+  "images": 3000,
+  "numbers": 725538,
+  "hashes": {
+   "filter": "48d4076e0c740f432746771f4dfc3c82bc2773480adc21fde03ef0120fc35190"
+  },
+  "read": {}
+ },
+ "walk nobody | as at first": {
+  "images": 183,
+  "numbers": 10559,
+  "hashes": {
+   "store": "d2cb06f4add7ed98d4555b7b81ee29c4f9ae9f62dfd244c4a04bd859b82dc347",
+   "people": "b935f5e604fdfbbf4281facaebbc521f34f6659cef926fbd807fb38fe96a6487",
+   "zones": "91562a8e7b1e00a7089ad111fcf9fecd9622be24668092aa53b213d0bb8e8882",
+   "rules": "f38492287511ebee59484a9834ec4d86d1062c23ee108fbbe92e29f36db0db22",
+   "smoothing": "5df17d1b8cef1962ab5a60f8c1e58263e6f664b58f8f80004a35e907966f09fe"
+  },
+  "read": {
+   "most": 0,
+   "ids": 0,
+   "medianLifeMs": 0,
+   "zonesEntered": 0,
+   "last": []
+  }
+ },
+ "walk nobody | merged": {
+  "images": 183,
+  "numbers": 10559,
+  "hashes": {
+   "store": "d2cb06f4add7ed98d4555b7b81ee29c4f9ae9f62dfd244c4a04bd859b82dc347",
+   "people": "77d32fd7f78f245bf062ecf12b62b4faf44a809d84b5704b33f0c9c50595fb63",
+   "zones": "91562a8e7b1e00a7089ad111fcf9fecd9622be24668092aa53b213d0bb8e8882",
+   "rules": "f38492287511ebee59484a9834ec4d86d1062c23ee108fbbe92e29f36db0db22",
+   "smoothing": "5df17d1b8cef1962ab5a60f8c1e58263e6f664b58f8f80004a35e907966f09fe"
+  },
+  "read": {
+   "most": 0,
+   "ids": 0,
+   "medianLifeMs": 0,
+   "zonesEntered": 0,
+   "last": []
+  }
+ },
+ "walk nobody | merged, but not the wall, no smoothing": {
+  "images": 183,
+  "numbers": 10559,
+  "hashes": {
+   "store": "d2cb06f4add7ed98d4555b7b81ee29c4f9ae9f62dfd244c4a04bd859b82dc347",
+   "people": "36ce2ad08673ea3c20285fc1aaef44c47976eca64bce8825048865e040505368",
+   "zones": "91562a8e7b1e00a7089ad111fcf9fecd9622be24668092aa53b213d0bb8e8882",
+   "rules": "f38492287511ebee59484a9834ec4d86d1062c23ee108fbbe92e29f36db0db22",
+   "smoothing": "5df17d1b8cef1962ab5a60f8c1e58263e6f664b58f8f80004a35e907966f09fe"
+  },
+  "read": {
+   "most": 0,
+   "ids": 0,
+   "medianLifeMs": 0,
+   "zonesEntered": 0,
+   "last": []
+  }
+ },
+ "walk nobody | merged wide, heavy smoothing": {
+  "images": 183,
+  "numbers": 10559,
+  "hashes": {
+   "store": "d2cb06f4add7ed98d4555b7b81ee29c4f9ae9f62dfd244c4a04bd859b82dc347",
+   "people": "77d32fd7f78f245bf062ecf12b62b4faf44a809d84b5704b33f0c9c50595fb63",
+   "zones": "91562a8e7b1e00a7089ad111fcf9fecd9622be24668092aa53b213d0bb8e8882",
+   "rules": "f38492287511ebee59484a9834ec4d86d1062c23ee108fbbe92e29f36db0db22",
+   "smoothing": "5df17d1b8cef1962ab5a60f8c1e58263e6f664b58f8f80004a35e907966f09fe"
+  },
+  "read": {
+   "most": 0,
+   "ids": 0,
+   "medianLifeMs": 0,
+   "zonesEntered": 0,
+   "last": []
+  }
+ },
+ "walk one | as at first": {
+  "images": 1220,
+  "numbers": 514988,
+  "hashes": {
+   "store": "38c7442f215d0b2526c67fce669d0c0b205bb00c41b998c1c81af2096428ea01",
+   "people": "4e9c641c34804c88773e437bad30cd467d7397a618b8a26876d0a8c29a6479b7",
+   "zones": "9e1c378f73ef6756827b7bca77fcb49990251f540202656b46b57cf1e861a82e",
+   "rules": "416ccf329208e82ea07d29d229a17ae974b916f15b0c503a5f6c0071d97f1248",
+   "smoothing": "61d850bfe7c7bc7c7ccff4878b24d5898064ea7dba9601ec6402c669dc90d20c"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 19984,
+   "zonesEntered": 16,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.6703217029571533,
+     0.4124389886856079,
+     null
+    ]
+   ]
+  }
+ },
+ "walk one | merged": {
+  "images": 1220,
+  "numbers": 510066,
+  "hashes": {
+   "store": "38c7442f215d0b2526c67fce669d0c0b205bb00c41b998c1c81af2096428ea01",
+   "people": "e1c81a0d4a240d81d50a19bcc06c5a05d80de9807d2f77f9297db327f843ce78",
+   "zones": "6fd583c9a71fe3562797b9572d0fa110d11c383c56ed6c3e1cc080899492aebe",
+   "rules": "80b06959df4bd76942c2ed33415c1971ee185f2ece357fc123d0635bfb24fb38",
+   "smoothing": "c3d87e42de2ebc2cbf0902dfe2e06f67486dc622ae1e072c7b8095d260aa63b2"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 11,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.5203216891261928,
+     0.4124389886876427,
+     -1.2696831734621197
+    ]
+   ]
+  }
+ },
+ "walk one | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 510066,
+  "hashes": {
+   "store": "38c7442f215d0b2526c67fce669d0c0b205bb00c41b998c1c81af2096428ea01",
+   "people": "a9b4c7111160dbd086cce3f8767f09e9398ceefdf0e318f71a253d28f5b81d06",
+   "zones": "6fd583c9a71fe3562797b9572d0fa110d11c383c56ed6c3e1cc080899492aebe",
+   "rules": "80b06959df4bd76942c2ed33415c1971ee185f2ece357fc123d0635bfb24fb38",
+   "smoothing": "06b818e83685bafa8634527f3b5258e50f0e3fb1eedad2b2b9ffa9d9c0376805"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 11,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.5203216891261928,
+     0.4124389886876427,
+     -1.2696831734621197
+    ]
+   ]
+  }
+ },
+ "walk one | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 510066,
+  "hashes": {
+   "store": "38c7442f215d0b2526c67fce669d0c0b205bb00c41b998c1c81af2096428ea01",
+   "people": "e1c81a0d4a240d81d50a19bcc06c5a05d80de9807d2f77f9297db327f843ce78",
+   "zones": "6fd583c9a71fe3562797b9572d0fa110d11c383c56ed6c3e1cc080899492aebe",
+   "rules": "80b06959df4bd76942c2ed33415c1971ee185f2ece357fc123d0635bfb24fb38",
+   "smoothing": "df480721fe1db31c647362493aeb589341890293b89e9842001f8a3a89c909ca"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 11,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.5203216891261928,
+     0.4124389886876427,
+     -1.2696831734621197
+    ]
+   ]
+  }
+ },
+ "walk one, come and gone | as at first": {
+  "images": 732,
+  "numbers": 168400,
+  "hashes": {
+   "store": "abd915a1fd0b52f20fed85dbe0c215fcff26e31e21e54d90c66260ae17ca3b98",
+   "people": "7094c429acf337ba2d35e19659c8e6f71ef3dd35dba82fb1ca07e56839e74361",
+   "zones": "e32e20737a66a5389b3d43fd547414958197fc18863650f6290cb61448aa5ce1",
+   "rules": "83e4e2e7e65e9593d75490126ff9e6eb1fc56602ce393908c499cdf7d038304d",
+   "smoothing": "24bf7038554774d640a67175216bd8ce788863f60d3c248844f73e088a9db019"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 5426,
+   "zonesEntered": 5,
+   "last": []
+  }
+ },
+ "walk one, come and gone | merged": {
+  "images": 732,
+  "numbers": 167618,
+  "hashes": {
+   "store": "abd915a1fd0b52f20fed85dbe0c215fcff26e31e21e54d90c66260ae17ca3b98",
+   "people": "877888fc4affd5c5e1d775b98997b58a14b8013ce831ef98ffdde240ca16d09e",
+   "zones": "0c3e0ae509c8ed499a5dc020d02e23050072e550e715073642d8f0f1f699fff6",
+   "rules": "7bc68fc87c4bf36f20d2f1bedba1b0f726171d0e80e111f27edb7dccc0064592",
+   "smoothing": "4bee6ee92b1df49836c0f1cc7c9313b1107fe440605321fc669586dc8dda1627"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 6066,
+   "zonesEntered": 4,
+   "last": []
+  }
+ },
+ "walk one, come and gone | merged, but not the wall, no smoothing": {
+  "images": 732,
+  "numbers": 167618,
+  "hashes": {
+   "store": "abd915a1fd0b52f20fed85dbe0c215fcff26e31e21e54d90c66260ae17ca3b98",
+   "people": "fb8713d3cc433125afda7e784e8adcde786f5de2a926b17ff77bc690fec83170",
+   "zones": "0c3e0ae509c8ed499a5dc020d02e23050072e550e715073642d8f0f1f699fff6",
+   "rules": "7bc68fc87c4bf36f20d2f1bedba1b0f726171d0e80e111f27edb7dccc0064592",
+   "smoothing": "98897c6dde60b83bbc7e08a9641062ed9ecb741d8e4082515e3faef21eca1332"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 6066,
+   "zonesEntered": 4,
+   "last": []
+  }
+ },
+ "walk one, come and gone | merged wide, heavy smoothing": {
+  "images": 732,
+  "numbers": 167618,
+  "hashes": {
+   "store": "abd915a1fd0b52f20fed85dbe0c215fcff26e31e21e54d90c66260ae17ca3b98",
+   "people": "877888fc4affd5c5e1d775b98997b58a14b8013ce831ef98ffdde240ca16d09e",
+   "zones": "0c3e0ae509c8ed499a5dc020d02e23050072e550e715073642d8f0f1f699fff6",
+   "rules": "7bc68fc87c4bf36f20d2f1bedba1b0f726171d0e80e111f27edb7dccc0064592",
+   "smoothing": "6c320c93c9f9ab4bfa66227e506937dc189244c1501ac9f93873c690f48ada8f"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 6066,
+   "zonesEntered": 4,
+   "last": []
+  }
+ },
+ "walk one, gone without a word | as at first": {
+  "images": 732,
+  "numbers": 142434,
+  "hashes": {
+   "store": "500af3b9eab985498e13ca7a397781474594457b5a94ed5ca73cc98a2309e459",
+   "people": "459e2eb0a7247c6944993522bae44f6c4ebe21de246a22a8cfeea9d67b70dc9a",
+   "zones": "77c7b924e5f75b1bf4a5d3690a27ceba3da0890942431dbb29050571ca438aa1",
+   "rules": "5b60387a60932127c689cb48ce7a8968aeb06467e8ac2c921a8825affcb6569e",
+   "smoothing": "de5f9731a0438c9b0dfc39fd55bfb234f1943b95fe592f61eb1b67942c36e7a6"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 4492,
+   "zonesEntered": 3,
+   "last": []
+  }
+ },
+ "walk one, gone without a word | merged": {
+  "images": 732,
+  "numbers": 141880,
+  "hashes": {
+   "store": "500af3b9eab985498e13ca7a397781474594457b5a94ed5ca73cc98a2309e459",
+   "people": "60bce055988f590e2bd7864f1a5820f398220a08b29907312c46d7a3cef94155",
+   "zones": "7b3212b7660302563b1b188cc3c1c8439f0926788e0ba3127051088e6e8b4eb9",
+   "rules": "ea21a8872ff0eba1152026b66345018c28e4044ad436c3fa82b0ff4a35e3ae3a",
+   "smoothing": "1b5a7be6d9d9ddf05488ab7a5f20d71e35b54eae32362145d781def9cf7153e6"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 5131,
+   "zonesEntered": 3,
+   "last": []
+  }
+ },
+ "walk one, gone without a word | merged, but not the wall, no smoothing": {
+  "images": 732,
+  "numbers": 141880,
+  "hashes": {
+   "store": "500af3b9eab985498e13ca7a397781474594457b5a94ed5ca73cc98a2309e459",
+   "people": "4537cd3328ea029984267c00a676dc2b287219e20c9ce12bce7b668ea04d2985",
+   "zones": "7b3212b7660302563b1b188cc3c1c8439f0926788e0ba3127051088e6e8b4eb9",
+   "rules": "ea21a8872ff0eba1152026b66345018c28e4044ad436c3fa82b0ff4a35e3ae3a",
+   "smoothing": "4eaa66826fa7ee58d4c0eba9eeffaa6c713219cf9a978136efad4ee4aa4b0134"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 5131,
+   "zonesEntered": 3,
+   "last": []
+  }
+ },
+ "walk one, gone without a word | merged wide, heavy smoothing": {
+  "images": 732,
+  "numbers": 141880,
+  "hashes": {
+   "store": "500af3b9eab985498e13ca7a397781474594457b5a94ed5ca73cc98a2309e459",
+   "people": "60bce055988f590e2bd7864f1a5820f398220a08b29907312c46d7a3cef94155",
+   "zones": "7b3212b7660302563b1b188cc3c1c8439f0926788e0ba3127051088e6e8b4eb9",
+   "rules": "ea21a8872ff0eba1152026b66345018c28e4044ad436c3fa82b0ff4a35e3ae3a",
+   "smoothing": "856a106f15985e9f469831a58ffb2d4b9336f6f0c62f040b3f16e444a1d69fe2"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 5131,
+   "zonesEntered": 3,
+   "last": []
+  }
+ },
+ "walk two | as at first": {
+  "images": 1220,
+  "numbers": 955371,
+  "hashes": {
+   "store": "e6af50194985f05183b95e84d93748ba0fc733ecfd16aec9b3acbf2d73bb862a",
+   "people": "746aaa1ab8e243408417366b93543d7040988e07773bb4e29f0bc2ee966fc8a8",
+   "zones": "f914887a9c1b9835f0d3af3af5b547fce8ce69ff8eb761f77c481960084d4d48",
+   "rules": "6de7c87a9bb832afbec9c8068bee3f601a394e7db736fd572271105ece45a240",
+   "smoothing": "68466497f4ceca5cf7a8e5a6ded669b464c2012995d55f3515e665193c01908d"
+  },
+  "read": {
+   "most": 4,
+   "ids": 4,
+   "medianLifeMs": 19984,
+   "zonesEntered": 10,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.7116615772247314,
+     -0.6179715991020203,
+     null
+    ]
+   ]
+  }
+ },
+ "walk two | merged": {
+  "images": 1220,
+  "numbers": 941187,
+  "hashes": {
+   "store": "e6af50194985f05183b95e84d93748ba0fc733ecfd16aec9b3acbf2d73bb862a",
+   "people": "ede37b0f615eaad69ddb7f9efd260a57fa2a730189cca6559db839042194f0ea",
+   "zones": "33be17f569c4f7145405b8c7e351b042b0d6e59b491904b7763fe9beeb57db10",
+   "rules": "c94e1e0d624643246c54664509c9b61b227760b6af6540304b170ca13ff099a9",
+   "smoothing": "fbd3d60bfa0c8e4cea7c9586ca846b07d4ce3271c3e5168f502e4f9cf3669d3a"
+  },
+  "read": {
+   "most": 2,
+   "ids": 4,
+   "medianLifeMs": 7934,
+   "zonesEntered": 8,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.5627222273949817,
+     -0.6175323771483696,
+     2.8364187487719743
+    ]
+   ]
+  }
+ },
+ "walk two | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 941187,
+  "hashes": {
+   "store": "e6af50194985f05183b95e84d93748ba0fc733ecfd16aec9b3acbf2d73bb862a",
+   "people": "b659351cfa64b9153fafd6627c51ec8e77b5af5b57ca104f59ac66736fdeff55",
+   "zones": "33be17f569c4f7145405b8c7e351b042b0d6e59b491904b7763fe9beeb57db10",
+   "rules": "c94e1e0d624643246c54664509c9b61b227760b6af6540304b170ca13ff099a9",
+   "smoothing": "08cddb4ec183ee4a0cd0c212e26371ede77fac654a7d880ca240262df38c605e"
+  },
+  "read": {
+   "most": 2,
+   "ids": 4,
+   "medianLifeMs": 7934,
+   "zonesEntered": 8,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.5627222273949817,
+     -0.6175323771483696,
+     2.8364187487719743
+    ]
+   ]
+  }
+ },
+ "walk two | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 931058,
+  "hashes": {
+   "store": "e6af50194985f05183b95e84d93748ba0fc733ecfd16aec9b3acbf2d73bb862a",
+   "people": "f5e0c0081220d5a9d2e97ee9c79446e736575f39fc9d6983a68d9458058bd8b3",
+   "zones": "c45c8a99219e39b5e0e96d92c2f10f47c54d58b6d59847239bf17d20c0ac816a",
+   "rules": "f65bac233d7d2eb7361b98bff9f960232da903fd49390410a07e02919612cd52",
+   "smoothing": "f1b016abec47c05855d2ea63ea3fc287f40e3312172c45bcb04fff8c4b60b113"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 19934,
+   "zonesEntered": 8,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.3108969788775277,
+     -0.7402524381653189,
+     2.669794258940298
+    ]
+   ]
+  }
+ },
+ "walk two, crossing | as at first": {
+  "images": 1830,
+  "numbers": 1452151,
+  "hashes": {
+   "store": "495097e151c3abf81673d83ca7e6fe3b14321edf4c56638734b74152bbb3afbd",
+   "people": "82987b2c3b41d6c4fc112ada7d915ea9061a77cc6d4bf41fb502e10aa4b40edc",
+   "zones": "69e598b4effbd673ec31f49a436a21992f2464ece38fdd5ed4eff11992c75690",
+   "rules": "06503022d034412dcf91147a49e810aa10962c1e2a4978a36499b26df065d468",
+   "smoothing": "d293b549dcadd20d6c1910afa480ef3e3223e8b7bbae269161e66325499c4962"
+  },
+  "read": {
+   "most": 4,
+   "ids": 4,
+   "medianLifeMs": 29984,
+   "zonesEntered": 13,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.49456435441970825,
+     0,
+     null
+    ]
+   ]
+  }
+ },
+ "walk two, crossing | merged": {
+  "images": 1830,
+  "numbers": 1433549,
+  "hashes": {
+   "store": "495097e151c3abf81673d83ca7e6fe3b14321edf4c56638734b74152bbb3afbd",
+   "people": "7d69083671c9177bb2b8c19a90e6ce850febbb5aeba6804c2bf21211c7052d93",
+   "zones": "4ffc0dd7235da6b579de0aeb3f868c1a884b93936904602dfd48e51bae2af0f2",
+   "rules": "64559d3b34981add3df3ac03cbfbd199f22f3e1cd6a3008d0a9b79996add4068",
+   "smoothing": "5e9ef03213a1e5da8a4fe5c8ceef85fd9814b2b5d17a8c73f2f78aeca620ad90"
+  },
+  "read": {
+   "most": 2,
+   "ids": 11,
+   "medianLifeMs": 2541,
+   "zonesEntered": 16,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.6445643634847015,
+     -1.82749384371877e-15,
+     -0.4006114691721729
+    ]
+   ]
+  }
+ },
+ "walk two, crossing | merged, but not the wall, no smoothing": {
+  "images": 1830,
+  "numbers": 1433549,
+  "hashes": {
+   "store": "495097e151c3abf81673d83ca7e6fe3b14321edf4c56638734b74152bbb3afbd",
+   "people": "87ab31da8973f4e58e6ca6f58e979c57906002fd9b1d088689cffd247356aef9",
+   "zones": "4ffc0dd7235da6b579de0aeb3f868c1a884b93936904602dfd48e51bae2af0f2",
+   "rules": "64559d3b34981add3df3ac03cbfbd199f22f3e1cd6a3008d0a9b79996add4068",
+   "smoothing": "b61297123d0bf011969f3fae6dff5c6ff012a27a885ce608743e115465e40819"
+  },
+  "read": {
+   "most": 2,
+   "ids": 11,
+   "medianLifeMs": 2541,
+   "zonesEntered": 16,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.6445643634847015,
+     -1.82749384371877e-15,
+     -0.4006114691721729
+    ]
+   ]
+  }
+ },
+ "walk two, crossing | merged wide, heavy smoothing": {
+  "images": 1830,
+  "numbers": 1425317,
+  "hashes": {
+   "store": "495097e151c3abf81673d83ca7e6fe3b14321edf4c56638734b74152bbb3afbd",
+   "people": "c74d87530a8a96de634f3cef4e8ef34ce9f8868fe0f68a32a6795b45706a2815",
+   "zones": "2d77766d23992a96b7e0183538ed3b25a25cb605cec4cec4695d447d62883778",
+   "rules": "9a557ed790b2be94a68d0c9ae572a77e280f2357627d971049cc5eb15f45d88b",
+   "smoothing": "2e8ea7ed894c5744a10eefd7cb897f5a8104596470d61f31469561de7bab5637"
+  },
+  "read": {
+   "most": 2,
+   "ids": 9,
+   "medianLifeMs": 2049,
+   "zonesEntered": 19,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.6445643635160132,
+     -2.6258465951154555e-12,
+     -0.4075725257285278
+    ]
+   ]
+  }
+ },
+ "walk two, crossing, as a real sensor | as at first": {
+  "images": 1830,
+  "numbers": 1254644,
+  "hashes": {
+   "store": "a3cd7c0c424424b921d8947794f0998676834d18c3066ca59721c0ce4cddd8a2",
+   "people": "fa1bd7841a609c0c091687aa32a6eb511d5b5ce6e35389f7c45d76c75a8064d7",
+   "zones": "bfa5b16ab2fdfdd6de77884df12eadc8c7855f2e8e403013aec7a1f6e07a1bb3",
+   "rules": "5c65b3d71c19b8bfbc52072ac8eb17a0f369ad40d0b9b7f8663c5745085853f5",
+   "smoothing": "7a0f25339c7c467c037abddfdf7c0352fc6b1d97484961241ac940878ad5caf4"
+  },
+  "read": {
+   "most": 4,
+   "ids": 695,
+   "medianLifeMs": 115,
+   "zonesEntered": 75,
+   "last": [
+    [
+     "SOL",
+     758,
+     1.3270211219787598,
+     0.21903984248638153,
+     null
+    ]
+   ]
+  }
+ },
+ "walk two, crossing, as a real sensor | merged": {
+  "images": 1830,
+  "numbers": 1259917,
+  "hashes": {
+   "store": "a3cd7c0c424424b921d8947794f0998676834d18c3066ca59721c0ce4cddd8a2",
+   "people": "225946c0124767d21832a18c04ffc577fde67a9fd00fd3e5a40428fffb401cf6",
+   "zones": "e33ac937451a2bd28864ecfac43079489e099b6e3deea5a18c65448dbd33950d",
+   "rules": "0cb2516942fe1c7f1f31eab244afbf21736cf04420ea8231ff4e486de9110a86",
+   "smoothing": "3bffed2fca53ad4585240d9df696de09f2de1535ce606ef9c75ef851d705e802"
+  },
+  "read": {
+   "most": 4,
+   "ids": 19,
+   "medianLifeMs": 2639,
+   "zonesEntered": 35,
+   "last": [
+    [
+     "SOL",
+     16,
+     -0.4337419245353819,
+     0.1882450077065182,
+     2.6642152159259016
+    ]
+   ]
+  }
+ },
+ "walk two, crossing, as a real sensor | merged, but not the wall, no smoothing": {
+  "images": 1830,
+  "numbers": 1259917,
+  "hashes": {
+   "store": "a3cd7c0c424424b921d8947794f0998676834d18c3066ca59721c0ce4cddd8a2",
+   "people": "5e967b363581133b79cbde55b4f8ca74125d6b48b0c1e3b375463fcb1174d7a2",
+   "zones": "e33ac937451a2bd28864ecfac43079489e099b6e3deea5a18c65448dbd33950d",
+   "rules": "0cb2516942fe1c7f1f31eab244afbf21736cf04420ea8231ff4e486de9110a86",
+   "smoothing": "84e8524baa2d4e95d356507f8191661239f178056a5d717ec1d6f46b8cb626a9"
+  },
+  "read": {
+   "most": 4,
+   "ids": 19,
+   "medianLifeMs": 2639,
+   "zonesEntered": 35,
+   "last": [
+    [
+     "SOL",
+     16,
+     -0.4337419245353819,
+     0.1882450077065182,
+     2.6642152159259016
+    ]
+   ]
+  }
+ },
+ "walk two, crossing, as a real sensor | merged wide, heavy smoothing": {
+  "images": 1830,
+  "numbers": 1250271,
+  "hashes": {
+   "store": "a3cd7c0c424424b921d8947794f0998676834d18c3066ca59721c0ce4cddd8a2",
+   "people": "8d50f9cc6ba4b019fc8603c3b71ff7273c75b56717939040876073f105e15b23",
+   "zones": "b6a8805f733044980248cf502734e4e121cb825d4df4d5971c38087e394966b1",
+   "rules": "e3e20d22bdb12ea823f3f215fef4dfd783de2097e0d5c9b011b8925bfd239f12",
+   "smoothing": "2a31cf10119ece372828cf85c4eb7e5f0b8fe50dd68a348dce448093b81b9fe3"
+  },
+  "read": {
+   "most": 3,
+   "ids": 13,
+   "medianLifeMs": 3082,
+   "zonesEntered": 50,
+   "last": [
+    [
+     "SOL",
+     13,
+     1.409086319478571,
+     0.09714968328797198,
+     0.027675971836176635
+    ]
+   ]
+  }
+ },
+ "walk one, standing, jumping by 0.6 m | as at first": {
+  "images": 1220,
+  "numbers": 518012,
+  "hashes": {
+   "store": "00f5b878c57f5c6317d1c11a41e3047b5235b6482f62b00fc31ed6780cca85d6",
+   "people": "8d8426a6f0721da1c685abfef08accf21d94acba6ee152cfe74b8a1145786d49",
+   "zones": "391a9c65cfe5c7f3cfe4fffca7042ec05405c5e3dbe51e7bd8319afc7a20aca8",
+   "rules": "aa1468aa3a98500570d7ba3375c14f98faed6c3172fe24bef7702867e6b8f033",
+   "smoothing": "22dec0d8899800e44e666e127c1c5f399fa3d5e399ad4aa601d16b72bf11d0fe"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 19984,
+   "zonesEntered": 113,
+   "last": [
+    [
+     "SOL",
+     1,
+     -1.7716236114501953,
+     0.7084780335426331,
+     null
+    ]
+   ]
+  }
+ },
+ "walk one, standing, jumping by 0.6 m | merged": {
+  "images": 1220,
+  "numbers": 537086,
+  "hashes": {
+   "store": "00f5b878c57f5c6317d1c11a41e3047b5235b6482f62b00fc31ed6780cca85d6",
+   "people": "9cdd6d176583a7b197715eda89b27b8b01e54949611ed149e9043362c8f4f8b6",
+   "zones": "b220ac54f1de7ebedc7b75da30f45ee718c09dd99d4b05de7f48106a7173f93a",
+   "rules": "3568d46a14c7d97ae621254f413813a100244b4ecda42142b7005c9cf39248ac",
+   "smoothing": "1a8c381e14bf58a8c37f0bf7682a906d10fd198161d6a043cb34b5a596076b36"
+  },
+  "read": {
+   "most": 3,
+   "ids": 9,
+   "medianLifeMs": 3672,
+   "zonesEntered": 34,
+   "last": [
+    [
+     "SOL",
+     3,
+     -1.5240109328939613,
+     0.4892482497153233,
+     -0.241328170492947
+    ]
+   ]
+  }
+ },
+ "walk one, standing, jumping by 0.6 m | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 537086,
+  "hashes": {
+   "store": "00f5b878c57f5c6317d1c11a41e3047b5235b6482f62b00fc31ed6780cca85d6",
+   "people": "48cd363dcf818a1cfa555fd8a4a4a7835923bad69afb05b454270d461bd0509a",
+   "zones": "b220ac54f1de7ebedc7b75da30f45ee718c09dd99d4b05de7f48106a7173f93a",
+   "rules": "3568d46a14c7d97ae621254f413813a100244b4ecda42142b7005c9cf39248ac",
+   "smoothing": "828ded4ccfed853f76a4f80bd5318185aa82e3de57c6d5475c39696338d8044c"
+  },
+  "read": {
+   "most": 3,
+   "ids": 9,
+   "medianLifeMs": 3672,
+   "zonesEntered": 34,
+   "last": [
+    [
+     "SOL",
+     3,
+     -1.5240109328939613,
+     0.4892482497153233,
+     -0.241328170492947
+    ]
+   ]
+  }
+ },
+ "walk one, standing, jumping by 0.6 m | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 528616,
+  "hashes": {
+   "store": "00f5b878c57f5c6317d1c11a41e3047b5235b6482f62b00fc31ed6780cca85d6",
+   "people": "0eb5f80cd4a5ef18e147f4c753b826af56081bf2e63f13abb39c6e8969d71beb",
+   "zones": "c97818432f6936cc58269d8e0e4b2400d075ce2518a8af567439f513f1ba83fd",
+   "rules": "0a1bb2a03700a637337dd9762d7e6f3739c7469761e096415e58144f0efe4bf1",
+   "smoothing": "c4093f75895793b3c8be06aeb8a270ae39b046106021564fa336fec02d0545f1"
+  },
+  "read": {
+   "most": 3,
+   "ids": 17,
+   "medianLifeMs": 1967,
+   "zonesEntered": 16,
+   "last": [
+    [
+     "SOL",
+     17,
+     -1.6396101983791387,
+     0.44501365192909215,
+     2.7855351557892862
+    ]
+   ]
+  }
+ },
+ "walk one, with gaps | as at first": {
+  "images": 1220,
+  "numbers": 484548,
+  "hashes": {
+   "store": "37c5c8e9fcc0a88d8f9beb27911624131d5f6ad987ecc5cea60a1f90067c1c2c",
+   "people": "13be4673af2b2b3e36750930ec6f2df134343991814e947ba39cc9d759bce080",
+   "zones": "1b771934045b35902345bc7923c835b4a85cc104e76bdb5f253ff59720b015d1",
+   "rules": "5b612ea76ec5049b156e98f28337bca060e9ebf73f903c676e5d1210a8509d51",
+   "smoothing": "7248a6cc19d85e2c35aa43c6a1105432c55ad84a767e450d27a20820f47fddf7"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 19984,
+   "zonesEntered": 31,
+   "last": [
+    [
+     "SOL",
+     2,
+     -0.19493287801742554,
+     0.2091054618358612,
+     null
+    ]
+   ]
+  }
+ },
+ "walk one, with gaps | merged": {
+  "images": 1220,
+  "numbers": 486763,
+  "hashes": {
+   "store": "37c5c8e9fcc0a88d8f9beb27911624131d5f6ad987ecc5cea60a1f90067c1c2c",
+   "people": "bf07b36b308c978d58c9e640ebee5e01357d76229904f692ad956bed08a99539",
+   "zones": "869fa7797377f25606464c52165b9fba68e492648dc93251a875ed18b6327f83",
+   "rules": "fc40a93121188a056500758aaf8132c0cc61e8f57a8544acaa78e79aa52060e4",
+   "smoothing": "e29b3523ac0ab09b1033ed8f4400697fd1235e58df80612b26ab62e1c991a468"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 17,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.2547803815112959,
+     0.20910546178808817,
+     -0.5897602177622757
+    ]
+   ]
+  }
+ },
+ "walk one, with gaps | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 486763,
+  "hashes": {
+   "store": "37c5c8e9fcc0a88d8f9beb27911624131d5f6ad987ecc5cea60a1f90067c1c2c",
+   "people": "0395e56dd82580f27dcdd1d176e6926e6aeeb1884d2f2c9bf16c924c039aaeb0",
+   "zones": "869fa7797377f25606464c52165b9fba68e492648dc93251a875ed18b6327f83",
+   "rules": "fc40a93121188a056500758aaf8132c0cc61e8f57a8544acaa78e79aa52060e4",
+   "smoothing": "5d9b4fc1b48900970e1817f80e64e8ef9f8a0b1b48bd065f48ca25e90900f097"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 17,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.2547803815112959,
+     0.20910546178808817,
+     -0.5897602177622757
+    ]
+   ]
+  }
+ },
+ "walk one, with gaps | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 486763,
+  "hashes": {
+   "store": "37c5c8e9fcc0a88d8f9beb27911624131d5f6ad987ecc5cea60a1f90067c1c2c",
+   "people": "bf07b36b308c978d58c9e640ebee5e01357d76229904f692ad956bed08a99539",
+   "zones": "869fa7797377f25606464c52165b9fba68e492648dc93251a875ed18b6327f83",
+   "rules": "fc40a93121188a056500758aaf8132c0cc61e8f57a8544acaa78e79aa52060e4",
+   "smoothing": "af7b97f3d48b9922c0163f68b46b2126730bc594f56228e640c6d985d0fda943"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 17,
+   "last": [
+    [
+     "SOL",
+     1,
+     -0.2547803815112959,
+     0.20910546178808817,
+     -0.5897602177622757
+    ]
+   ]
+  }
+ },
+ "walk one, with new ids | as at first": {
+  "images": 1220,
+  "numbers": 528794,
+  "hashes": {
+   "store": "5715e6c72db459ca626e101325c24c14e6e91819d11d3a6ed4609e4a229b6b8b",
+   "people": "4d800ab892d08f9ba70767d412eddd34b19f27ddaef522199fb65d8e6bf6bca5",
+   "zones": "f552264d38e53239abdc61039d3a24d6815ee5139338915ce3248d212b98d109",
+   "rules": "761e51f532f7386c77eb71275cf7763a10d1856e4ecd0d6983d4c6ab65fa78b8",
+   "smoothing": "79f58ea86270fac4146378bca8b2b88e990726d271b37143a4e724546e732631"
+  },
+  "read": {
+   "most": 2,
+   "ids": 273,
+   "medianLifeMs": 131,
+   "zonesEntered": 12,
+   "last": [
+    [
+     "SOL",
+     273,
+     0.4422244727611542,
+     0.5140160918235779,
+     null
+    ]
+   ]
+  }
+ },
+ "walk one, with new ids | merged": {
+  "images": 1220,
+  "numbers": 523872,
+  "hashes": {
+   "store": "5715e6c72db459ca626e101325c24c14e6e91819d11d3a6ed4609e4a229b6b8b",
+   "people": "cc1ba1791fb81571777efdf5a07f89c4b47aad1e0edff6e868cbae518572b7bc",
+   "zones": "6336070e17397edabea7aecc928068c764bc392bc15950b3c7165b5577288298",
+   "rules": "f83dbb5cc8f5af85f16d83e2b03c2dbf2a134a7ff61b51652e24df189540b21d",
+   "smoothing": "d4c581e5fcf7f85e256529c3fa8559265d1d13aa8f3df6d010d06e7dec0fc59e"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 8,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.5922244832676914,
+     0.51401608645942,
+     -0.01490393179566301
+    ]
+   ]
+  }
+ },
+ "walk one, with new ids | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 523872,
+  "hashes": {
+   "store": "5715e6c72db459ca626e101325c24c14e6e91819d11d3a6ed4609e4a229b6b8b",
+   "people": "2517adb39ad4ab81304adfdd467ee0d197df35b6785c2424397d5442e45c87d7",
+   "zones": "6336070e17397edabea7aecc928068c764bc392bc15950b3c7165b5577288298",
+   "rules": "f83dbb5cc8f5af85f16d83e2b03c2dbf2a134a7ff61b51652e24df189540b21d",
+   "smoothing": "8c8e0d2549043480d773cb74ba08cee6c5dc2a6be9033133ecfa0de784f9bc8e"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 8,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.5922244832676914,
+     0.51401608645942,
+     -0.01490393179566301
+    ]
+   ]
+  }
+ },
+ "walk one, with new ids | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 523872,
+  "hashes": {
+   "store": "5715e6c72db459ca626e101325c24c14e6e91819d11d3a6ed4609e4a229b6b8b",
+   "people": "cc1ba1791fb81571777efdf5a07f89c4b47aad1e0edff6e868cbae518572b7bc",
+   "zones": "6336070e17397edabea7aecc928068c764bc392bc15950b3c7165b5577288298",
+   "rules": "f83dbb5cc8f5af85f16d83e2b03c2dbf2a134a7ff61b51652e24df189540b21d",
+   "smoothing": "223349693225d22a14abc989c66517b45cbc0913e0268ec60175a712a4d02a5c"
+  },
+  "read": {
+   "most": 1,
+   "ids": 1,
+   "medianLifeMs": 19934,
+   "zonesEntered": 8,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.5922244832676914,
+     0.51401608645942,
+     -0.01490393179566301
+    ]
+   ]
+  }
+ },
+ "walk four, as a real sensor, 34 s | as at first": {
+  "images": 1768,
+  "numbers": 1056801,
+  "hashes": {
+   "store": "d3d1fa832ef1080c6378123959db9315b4aa8f96a6aede28debbe9681cf9394f",
+   "people": "4cdc5b70d3a621ae50e18c0e3217c726d09495d098e7aa84edcacdd050bf5322",
+   "zones": "f490db4697dfd9344f5b3453b83cd3bfe99a7c1717b6346ad7c940515eca006b",
+   "rules": "33f01a23dc4e0ec24b9742b99f1c490168238ead4e3b57a446e1b85c8e51c023",
+   "smoothing": "e9dda08a9b5316d2cc4a443a6d1a112b441958b568608fae5a26900096f934d2"
+  },
+  "read": {
+   "most": 8,
+   "ids": 553,
+   "medianLifeMs": 115,
+   "zonesEntered": 49,
+   "last": []
+  }
+ },
+ "walk four, as a real sensor, 34 s | merged": {
+  "images": 1768,
+  "numbers": 1059532,
+  "hashes": {
+   "store": "d3d1fa832ef1080c6378123959db9315b4aa8f96a6aede28debbe9681cf9394f",
+   "people": "38f7419ae1e14877b831a51f60116503660bfbfb0a7cb06c7e70f1e12012dab3",
+   "zones": "90275fc3a9e8f58643e8592f13d54b1fc3646dc3e0b8576b40824fcc49a8d549",
+   "rules": "1e3f32ed27b1cf762137ef0feb28b001f1ed26d0243a5514e5be31cd5f6846d5",
+   "smoothing": "055f21b608f6f8a695d28b8e5d6104f30af9d3738549159cbe638d9b664931c7"
+  },
+  "read": {
+   "most": 5,
+   "ids": 13,
+   "medianLifeMs": 3673,
+   "zonesEntered": 27,
+   "last": []
+  }
+ },
+ "walk four, as a real sensor, 34 s | merged, but not the wall, no smoothing": {
+  "images": 1768,
+  "numbers": 1059532,
+  "hashes": {
+   "store": "d3d1fa832ef1080c6378123959db9315b4aa8f96a6aede28debbe9681cf9394f",
+   "people": "5b540253b90e62a91e75532289cee4cad20efea3fa9365bb7af3c7d3af59fe47",
+   "zones": "90275fc3a9e8f58643e8592f13d54b1fc3646dc3e0b8576b40824fcc49a8d549",
+   "rules": "1e3f32ed27b1cf762137ef0feb28b001f1ed26d0243a5514e5be31cd5f6846d5",
+   "smoothing": "fafa13d46cf97bc0ebe0be0aae6474575162b2da2b40f2454dc76cb8f0bfd3ab"
+  },
+  "read": {
+   "most": 5,
+   "ids": 13,
+   "medianLifeMs": 3673,
+   "zonesEntered": 27,
+   "last": []
+  }
+ },
+ "walk four, as a real sensor, 34 s | merged wide, heavy smoothing": {
+  "images": 1768,
+  "numbers": 1053330,
+  "hashes": {
+   "store": "d3d1fa832ef1080c6378123959db9315b4aa8f96a6aede28debbe9681cf9394f",
+   "people": "1cf4188bf24a10d5774dffb9255bc94f745db6109b736b35e9f7fa4eec2d0f6d",
+   "zones": "514fe37acabd9ddc06dd694feb7d6420a40ca531b4457eaeccbda460b647816e",
+   "rules": "79ad650bfdcd49e31a110b2372a87f0899ba071443ef924a6579820c449ca665",
+   "smoothing": "b6705de039cf2625db16bd5840ab5f1d486847ead2e6ca16217c39ef4e758a46"
+  },
+  "read": {
+   "most": 5,
+   "ids": 10,
+   "medianLifeMs": 3615,
+   "zonesEntered": 27,
+   "last": []
+  }
+ },
+ "walk thirty | as at first": {
+  "images": 610,
+  "numbers": 6316632,
+  "hashes": {
+   "store": "cf87b580425215cba6d3b059c3364795c5973e324979a09148d6ac876e9dd341",
+   "people": "1a0edb4757dca899c291d2254e1d1d09f25b143f8e424461f361ee44a13ac5ed",
+   "zones": "52106bdff99f3d7920bce2bcaffd2b02c2a446f3fccc3a2e26015d7afa416011",
+   "rules": "c82d014d2869e5392a508565af98cbeff10c3975ac3e593ae83b21db7a715832",
+   "smoothing": "fd3276e809e9a5dcc4329b7b69dc8e1945975c05bf93def535dc959b2552f791"
+  },
+  "read": {
+   "most": 60,
+   "ids": 60,
+   "medianLifeMs": 9984,
+   "zonesEntered": 4,
+   "last": [
+    [
+     "SOL",
+     1,
+     1.3020318746566772,
+     -1.0782705545425415,
+     null
+    ]
+   ]
+  }
+ },
+ "walk thirty | merged": {
+  "images": 610,
+  "numbers": 6093646,
+  "hashes": {
+   "store": "cf87b580425215cba6d3b059c3364795c5973e324979a09148d6ac876e9dd341",
+   "people": "793e60a62d9f5cc6dc08bf6fd4d6dce468b9533b96df4a0424689d88a4a7d9d7",
+   "zones": "9dc76d591a0bec9e7fa583e895ebd85e96619538396948bac3df3f89ac436ac0",
+   "rules": "8e5a1cd186fe4a03330ce3fc211d4f133a3226374a3a0d246279ac7f9d676623",
+   "smoothing": "5fb63dc89fd37dbb13e1bd11c495edaf40a8546c3dc8b2b2111822f2c1310df8"
+  },
+  "read": {
+   "most": 15,
+   "ids": 32,
+   "medianLifeMs": 2918,
+   "zonesEntered": 4,
+   "last": [
+    [
+     "SOL",
+     1,
+     1.3380143110505367,
+     -0.9208137183384199,
+     -1.0062094075193448
+    ]
+   ]
+  }
+ },
+ "walk thirty | merged, but not the wall, no smoothing": {
+  "images": 610,
+  "numbers": 6093646,
+  "hashes": {
+   "store": "cf87b580425215cba6d3b059c3364795c5973e324979a09148d6ac876e9dd341",
+   "people": "4edc047ff9c97503c938715ecada0d7941396dce4da6b07a93ef033d4bf2174e",
+   "zones": "9dc76d591a0bec9e7fa583e895ebd85e96619538396948bac3df3f89ac436ac0",
+   "rules": "8e5a1cd186fe4a03330ce3fc211d4f133a3226374a3a0d246279ac7f9d676623",
+   "smoothing": "55b0a7eb0e54a5ba4caa9073ef93e2ca7eb5f7cb20d5d5e7105b8475213785c5"
+  },
+  "read": {
+   "most": 15,
+   "ids": 32,
+   "medianLifeMs": 2918,
+   "zonesEntered": 4,
+   "last": [
+    [
+     "SOL",
+     1,
+     1.3380143110505367,
+     -0.9208137183384199,
+     -1.0062094075193448
+    ]
+   ]
+  }
+ },
+ "walk thirty | merged wide, heavy smoothing": {
+  "images": 610,
+  "numbers": 6033642,
+  "hashes": {
+   "store": "cf87b580425215cba6d3b059c3364795c5973e324979a09148d6ac876e9dd341",
+   "people": "c4d89f824694e7763f11823e8905f2e395bcc093218d850fcfc278c5b06683cf",
+   "zones": "acae1eda2956b436f335eb0dee4187eda6d78d5f2d0ef9d77f34d4976102fe90",
+   "rules": "8e5a1cd186fe4a03330ce3fc211d4f133a3226374a3a0d246279ac7f9d676623",
+   "smoothing": "8cb3f9dc699172b19a570b30db16ac61d69b8fbb9a3ff950f5b3c18160970f02"
+  },
+  "read": {
+   "most": 9,
+   "ids": 23,
+   "medianLifeMs": 2541,
+   "zonesEntered": 4,
+   "last": [
+    [
+     "SOL",
+     1,
+     1.0892834828356504,
+     -0.6353654010337384,
+     -0.8820749554944797
+    ]
+   ]
+  }
+ },
+ "walk thirty, as a real sensor, two areas | as at first": {
+  "images": 610,
+  "numbers": 10770617,
+  "hashes": {
+   "store": "ff7bcdeb81ea9e0a644d7e99773f0497032b635badf97193321bc6432155f308",
+   "people": "827745765282329124fdf7c6bcd4a3fb2db216e7fb3293d485069f00f24a461a",
+   "zones": "d94b10dcb3d34bdcbb3eca398679f0279ac7ee345b7fe33a9a645eb533ad034e",
+   "rules": "5dc1039e2ad9fd177692d5b891df137d4f0d5d4eeaf0ababc59c38a3cad5ae78",
+   "smoothing": "744bd50b48adb2f9c782f32ec009279912f117262af4be3a3434056a89ca0c78"
+  },
+  "read": {
+   "most": 118,
+   "ids": 6991,
+   "medianLifeMs": 115,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     7589,
+     -0.8667305111885071,
+     -0.6654234528541565,
+     null
+    ],
+    [
+     "MUR",
+     7580,
+     -1.2385386228561401,
+     -0.04890979453921318,
+     null
+    ]
+   ]
+  }
+ },
+ "walk thirty, as a real sensor, two areas | merged": {
+  "images": 610,
+  "numbers": 10523807,
+  "hashes": {
+   "store": "ff7bcdeb81ea9e0a644d7e99773f0497032b635badf97193321bc6432155f308",
+   "people": "ff15cfeb34b1404e290bb6f184e89ae617bf03954e3dd53ba6bf193f9059dcdd",
+   "zones": "adb7f87f85c9f854fc9896bb9af0111af84a123c14fb14f31f30ad0d516207c4",
+   "rules": "2129b74dc2e1d60d601ef6aecbed45b6bb99223af63b151a092480bda629efae",
+   "smoothing": "a18a83cbf734596c0f901a58e07aac862cbb93015cf5a13bc2eb396441405a2b"
+  },
+  "read": {
+   "most": 36,
+   "ids": 76,
+   "medianLifeMs": 3295,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.038153617389883474,
+     0.8306292985835997,
+     0.1854673265737064
+    ],
+    [
+     "MUR",
+     17,
+     0.939749537739407,
+     0.25089985243972335,
+     0.415967826737389
+    ]
+   ]
+  }
+ },
+ "walk thirty, as a real sensor, two areas | merged, but not the wall, no smoothing": {
+  "images": 610,
+  "numbers": 10871455,
+  "hashes": {
+   "store": "ff7bcdeb81ea9e0a644d7e99773f0497032b635badf97193321bc6432155f308",
+   "people": "1b2d156417e12bbb66de7abdfb6f742fe280def7a207a6c2f1162586df323638",
+   "zones": "3f44dd16cbfb873eef07b2af9f4a077024fe7e07c688348b5760609339f546a6",
+   "rules": "2129b74dc2e1d60d601ef6aecbed45b6bb99223af63b151a092480bda629efae",
+   "smoothing": "ee3fd8d404508b42902ac12d6c1023ed5afb57305e78cfb8c1321bf160d41de8"
+  },
+  "read": {
+   "most": 76,
+   "ids": 122,
+   "medianLifeMs": 5869,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     1,
+     0.038153617389883474,
+     0.8306292985835997,
+     0.1854673265737064
+    ],
+    [
+     "MUR",
+     14,
+     0.09228607344310547,
+     -0.7382997755757721,
+     2.111279213124555
+    ]
+   ]
+  }
+ },
+ "walk thirty, as a real sensor, two areas | merged wide, heavy smoothing": {
+  "images": 610,
+  "numbers": 10393677,
+  "hashes": {
+   "store": "ff7bcdeb81ea9e0a644d7e99773f0497032b635badf97193321bc6432155f308",
+   "people": "40fef15d78b696e2f6f2262b848099445a1e63cbdbd7374b7cc954b4a2e4bbc7",
+   "zones": "bb51370f2937b7d204bd50579ce5b041e0beec9285d1de096ee962acf64d843e",
+   "rules": "2129b74dc2e1d60d601ef6aecbed45b6bb99223af63b151a092480bda629efae",
+   "smoothing": "fc075a416485cefd630b3f9a18d3d8aa0630f5018c736c6246a1792739c7222a"
+  },
+  "read": {
+   "most": 23,
+   "ids": 60,
+   "medianLifeMs": 2410,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     3,
+     2.484405744729973,
+     0.9709615728772053,
+     0.2366714444860908
+    ],
+    [
+     "MUR",
+     21,
+     -0.5472989957901782,
+     -1.1259351480466575,
+     -2.9817683293361887
+    ]
+   ]
+  }
+ },
+ "walk two, 10 images a second | as at first": {
+  "images": 200,
+  "numbers": 96059,
+  "hashes": {
+   "store": "2547c883f5894b741dd042e99e7fd456c00f6c13356f7699770a3bd04ea9d9fb",
+   "people": "ef31db2bff86d50eb03ffb1434a6ecf70c62a0e2bd95a09694276f7563f09871",
+   "zones": "de35ddb58fd2c2071f89c0feb1c58ee31c3e59fc2863f196d33a4e45472cc699",
+   "rules": "4e41b85cedd8507018ceef54dfe1735042bbc7ac3834c6d437662230981c0c22",
+   "smoothing": "7037f109035fc3ffcc02ef9908ce12810866acc9ca17f82915d2ff43d4aa2127"
+  },
+  "read": {
+   "most": 4,
+   "ids": 368,
+   "medianLifeMs": 100,
+   "zonesEntered": 16,
+   "last": [
+    [
+     "SOL",
+     376,
+     0.6448391079902649,
+     0.342192679643631,
+     null
+    ]
+   ]
+  }
+ },
+ "walk two, 10 images a second | merged": {
+  "images": 200,
+  "numbers": 94396,
+  "hashes": {
+   "store": "2547c883f5894b741dd042e99e7fd456c00f6c13356f7699770a3bd04ea9d9fb",
+   "people": "622cb2b233c2fb61118b1c59e669d66c40f0454346e9a3673ebbe8279e2989b9",
+   "zones": "363dc84e5f8724566276d572b57d9503ff271eb8692bffd65500c72527abbeda",
+   "rules": "eea421b91f6215cea55dfd42649ee81d66b0af710d2a4bcc6cb015aacc8def07",
+   "smoothing": "459762d08f580de97927db385a2a7066982f5cd021105655ea7c0155377e83fd"
+  },
+  "read": {
+   "most": 2,
+   "ids": 4,
+   "medianLifeMs": 12500,
+   "zonesEntered": 7,
+   "last": [
+    [
+     "SOL",
+     2,
+     0.7620369961775962,
+     0.4009407602807335,
+     1.7681894487453795
+    ]
+   ]
+  }
+ },
+ "walk two, 10 images a second | merged, but not the wall, no smoothing": {
+  "images": 200,
+  "numbers": 94396,
+  "hashes": {
+   "store": "2547c883f5894b741dd042e99e7fd456c00f6c13356f7699770a3bd04ea9d9fb",
+   "people": "4c6b164eff39576f3a09160a8e7c26b6ed8e9fe78c73a89854e7b0426fd59768",
+   "zones": "363dc84e5f8724566276d572b57d9503ff271eb8692bffd65500c72527abbeda",
+   "rules": "eea421b91f6215cea55dfd42649ee81d66b0af710d2a4bcc6cb015aacc8def07",
+   "smoothing": "39c8e0202c84a518fb075f39f202a0764870a29cda0a52e257042e6e6f2fbd47"
+  },
+  "read": {
+   "most": 2,
+   "ids": 4,
+   "medianLifeMs": 12500,
+   "zonesEntered": 7,
+   "last": [
+    [
+     "SOL",
+     2,
+     0.7620369961775962,
+     0.4009407602807335,
+     1.7681894487453795
+    ]
+   ]
+  }
+ },
+ "walk two, 10 images a second | merged wide, heavy smoothing": {
+  "images": 200,
+  "numbers": 93038,
+  "hashes": {
+   "store": "2547c883f5894b741dd042e99e7fd456c00f6c13356f7699770a3bd04ea9d9fb",
+   "people": "093d7b09bf92240a413e56ac232c642b89ea33f69afbd3e1bc008f1c5b4485cb",
+   "zones": "b65c23dcf2387448e98e60efc340605b3400801a5d2f54bf7f1ecb5a52f05f7e",
+   "rules": "3aaf17f91cb8bc608951db4d97bb78d1da8e555ae809807937d86359db7bfbab",
+   "smoothing": "60ce9d65f75e97a4a802333c82c5fdeac68dcfb521c057019148ef6ba8a1a133"
+  },
+  "read": {
+   "most": 2,
+   "ids": 5,
+   "medianLifeMs": 3300,
+   "zonesEntered": 9,
+   "last": [
+    [
+     "SOL",
+     3,
+     0.7656961687032586,
+     0.4032241013629465,
+     1.8802805148406319
+    ]
+   ]
+  }
+ },
+ "walk three, an uneven clock | as at first": {
+  "images": 1220,
+  "numbers": 858316,
+  "hashes": {
+   "store": "4edab7dc1353ae3a348000802f66a140e7405a2060aefa994f618bf6d4ea4343",
+   "people": "a1b41754fb9ca2b513b7be729df3376aa245379d51448db41543b2b7037d2d7c",
+   "zones": "150c8d45f95d64884ae1d2702b6cb836d5999f46a483647bd1556e885c99ca28",
+   "rules": "194fd7dffdbb7df4a83988f7e96c30e05d2a916de7d868cff2a23172c2e9c50c",
+   "smoothing": "9ddedf1eb06418870616f7ac4c1d5817a92c4c0af08c61285d017064026eb75d"
+  },
+  "read": {
+   "most": 6,
+   "ids": 700,
+   "medianLifeMs": 137,
+   "zonesEntered": 24,
+   "last": [
+    [
+     "SOL",
+     771,
+     -0.42720696330070496,
+     0.0671783909201622,
+     null
+    ]
+   ]
+  }
+ },
+ "walk three, an uneven clock | merged": {
+  "images": 1220,
+  "numbers": 857600,
+  "hashes": {
+   "store": "4edab7dc1353ae3a348000802f66a140e7405a2060aefa994f618bf6d4ea4343",
+   "people": "a6b3a605fa633f8671d7ba80d1b2cde8556a352f2606b1e560d0c22163c31c46",
+   "zones": "641eb182736dff96d28cf9bad507346d999da9d96b53a08fde54d3a247ff5d02",
+   "rules": "690773b27ba4bea661e95106336c547f557477b540c1a7de7ac1b2dd4adbbfbc",
+   "smoothing": "e7690b731779e9e1ad3f9bc771034b3e068c5de28557d4178c02feb0b0a4ee4f"
+  },
+  "read": {
+   "most": 5,
+   "ids": 13,
+   "medianLifeMs": 7832,
+   "zonesEntered": 27,
+   "last": [
+    [
+     "SOL",
+     10,
+     -1.8815121711830418,
+     0.9480386063142002,
+     2.9452872824099376
+    ]
+   ]
+  }
+ },
+ "walk three, an uneven clock | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 857600,
+  "hashes": {
+   "store": "4edab7dc1353ae3a348000802f66a140e7405a2060aefa994f618bf6d4ea4343",
+   "people": "e75598325e70ea7d801a4bb2c60a6ab891dfac66e6d3b356a0efe62e4a0d150c",
+   "zones": "641eb182736dff96d28cf9bad507346d999da9d96b53a08fde54d3a247ff5d02",
+   "rules": "690773b27ba4bea661e95106336c547f557477b540c1a7de7ac1b2dd4adbbfbc",
+   "smoothing": "c3d6d71f6413618dad985a348dcd3278aa1b0a415f19d6fc48dc45f101fa5acc"
+  },
+  "read": {
+   "most": 5,
+   "ids": 13,
+   "medianLifeMs": 7832,
+   "zonesEntered": 27,
+   "last": [
+    [
+     "SOL",
+     10,
+     -1.8815121711830418,
+     0.9480386063142002,
+     2.9452872824099376
+    ]
+   ]
+  }
+ },
+ "walk three, an uneven clock | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 852693,
+  "hashes": {
+   "store": "4edab7dc1353ae3a348000802f66a140e7405a2060aefa994f618bf6d4ea4343",
+   "people": "59b7fbe3b48996fcbfef66ab9994be456d005ba6ce9404ce97a959c8b72a932e",
+   "zones": "74fad4439743be799c5b83fb4e51a88389f8534436a5d856ebe8a118f159f938",
+   "rules": "0f73a6f43b7134fa2070313eb3cb4a7bf715cb706217f59c6333bee7583f3222",
+   "smoothing": "e95f35f3237d08d6a2f387ac34d5decc4de28f04d678f39d46f6926c67f11a5d"
+  },
+  "read": {
+   "most": 5,
+   "ids": 22,
+   "medianLifeMs": 3466,
+   "zonesEntered": 36,
+   "last": [
+    [
+     "SOL",
+     23,
+     -1.8817018359775672,
+     0.9480521776100046,
+     2.7662550527327565
+    ]
+   ]
+  }
+ },
+ "walk hands on a wall | as at first": {
+  "images": 1220,
+  "numbers": 1271426,
+  "hashes": {
+   "store": "9cd7f8549becfedf973062d7fad862be09494bf73f1ac83e7659eea2de78f0c8",
+   "people": "070111a8138c4f667f7ee68b0b749224b861994990409e5d5939b5a98af73c4f",
+   "zones": "448dac0c6190086c75628126d206335b02421e3ff02a2b8c35d0e84a2c8b4cf7",
+   "rules": "23e57afb9b11f7403dc76615ba71b038f50442a06627a90fa1899eb08a1fb158",
+   "smoothing": "99760717e250340271ce6a1d60f0e61a42e3e261bd703b8745f27c49fc63f55d"
+  },
+  "read": {
+   "most": 6,
+   "ids": 6,
+   "medianLifeMs": 19984,
+   "zonesEntered": 3,
+   "last": [
+    [
+     "MUR",
+     1,
+     -1.0886881351470947,
+     1.0630024671554565,
+     null
+    ],
+    [
+     "SOL_MUR",
+     4,
+     -0.6741064190864563,
+     0.442219614982605,
+     null
+    ]
+   ]
+  }
+ },
+ "walk hands on a wall | merged": {
+  "images": 1220,
+  "numbers": 1320941,
+  "hashes": {
+   "store": "9cd7f8549becfedf973062d7fad862be09494bf73f1ac83e7659eea2de78f0c8",
+   "people": "d82440ef7dc017c506227c8646b9cde11eb60234ea52546cea6b6635d0d79d0f",
+   "zones": "4ef74c53a308065949a2fa82a42a7b4ba628937886e73479df1fd75bce58c2ea",
+   "rules": "23e57afb9b11f7403dc76615ba71b038f50442a06627a90fa1899eb08a1fb158",
+   "smoothing": "96628a591512b5fe956a44fc685b0083dc389573fc8e33c70eed8d680031e4d9"
+  },
+  "read": {
+   "most": 6,
+   "ids": 11,
+   "medianLifeMs": 8836,
+   "zonesEntered": 3,
+   "last": [
+    [
+     "MUR",
+     3,
+     0.48049420270225923,
+     0.15197908592254983,
+     -2.290949540090748
+    ],
+    [
+     "SOL_MUR",
+     4,
+     -2.0510244799441457,
+     0.5411622774934433,
+     -2.6267549989951555
+    ]
+   ]
+  }
+ },
+ "walk hands on a wall | merged, but not the wall, no smoothing": {
+  "images": 1220,
+  "numbers": 1325407,
+  "hashes": {
+   "store": "9cd7f8549becfedf973062d7fad862be09494bf73f1ac83e7659eea2de78f0c8",
+   "people": "4b2ca9e672462e2b0e4500132e67e3e99ff7bed4feaf72f970fd2bc349288c0c",
+   "zones": "66b7d078ddfc9cf63e43c5ccf078c78ae25a11f5eb3cbb3267dc8fb5669f5860",
+   "rules": "23e57afb9b11f7403dc76615ba71b038f50442a06627a90fa1899eb08a1fb158",
+   "smoothing": "4a1b20d8d1a3d2902f2600a2aedc886ab416e4e709fe9e040c9b66f8bc34874e"
+  },
+  "read": {
+   "most": 6,
+   "ids": 7,
+   "medianLifeMs": 19934,
+   "zonesEntered": 3,
+   "last": [
+    [
+     "MUR",
+     1,
+     0.4806444099058166,
+     0.15173229828214885,
+     2.4094234421544622
+    ],
+    [
+     "SOL_MUR",
+     4,
+     -0.6741064268928169,
+     0.44221961073981003,
+     -2.718347336250171
+    ]
+   ]
+  }
+ },
+ "walk hands on a wall | merged wide, heavy smoothing": {
+  "images": 1220,
+  "numbers": 1304841,
+  "hashes": {
+   "store": "9cd7f8549becfedf973062d7fad862be09494bf73f1ac83e7659eea2de78f0c8",
+   "people": "20d9aed448739328033865959ecd67e127febe9806ecaa9de52ae412ce5e0b9b",
+   "zones": "3dece1ad6374ffb1f419bae94b5916d749e706db37d684c082afbfd25899fd9e",
+   "rules": "23e57afb9b11f7403dc76615ba71b038f50442a06627a90fa1899eb08a1fb158",
+   "smoothing": "7b5419eb64ffdaa77f659c6f00211ee5ecda1cdc41610f314d60ee03a6f67972"
+  },
+  "read": {
+   "most": 6,
+   "ids": 14,
+   "medianLifeMs": 6607,
+   "zonesEntered": 3,
+   "last": [
+    [
+     "MUR",
+     7,
+     1.9586944482280768,
+     0.2059084041741453,
+     -0.31967070217625004
+    ],
+    [
+     "SOL_MUR",
+     10,
+     -2.051019470001173,
+     0.5411599210064065,
+     2.8611450271239263
+    ]
+   ]
+  }
+ },
+ "walk two, without the size of the area | as at first": {
+  "images": 610,
+  "numbers": 459235,
+  "hashes": {
+   "store": "77a248f4e864bd96e85bf8688e500a3297bb54a19b44dcdb0c0a5b9bad1193e8",
+   "people": "0d1b7df3676c5c5c2d68927fd16d3f4827322b16436debb54071268b29a6b479",
+   "zones": "62bf9a144046a17699843924d1e267c484241210373148d6b06ead9b7632f022",
+   "rules": "0a82a97e519e451f4e6c5b95b4c3ba46f3d9128771f584dc4f220210cf7edbee",
+   "smoothing": "adeccfdfcfdd91113748d57a577e63d50938ff31edbb6652efeaa1aaeea0b14a"
+  },
+  "read": {
+   "most": 4,
+   "ids": 4,
+   "medianLifeMs": 9984,
+   "zonesEntered": 7,
+   "last": [
+    [
+     "SOL",
+     1,
+     -2.5328567028045654,
+     -0.09430425614118576,
+     null
+    ]
+   ]
+  }
+ },
+ "walk two, without the size of the area | merged": {
+  "images": 610,
+  "numbers": 452927,
+  "hashes": {
+   "store": "77a248f4e864bd96e85bf8688e500a3297bb54a19b44dcdb0c0a5b9bad1193e8",
+   "people": "d21bbec51868f0f74168971eaa9cb93200a3ee7e82c6a45a8a4eee304eaf3cad",
+   "zones": "2355723368c1f12a09df01a394befa269d186c09e1882d6788ece7b951f02d5b",
+   "rules": "5d2b85bc55352db614a086eb3207520ef976c04961e865626e2130a943d0189b",
+   "smoothing": "f364e37765f8b3a95cd35f142c9f5028965fed3dc41786e7d76a32a9cd1bebb8"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 9934,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     1,
+     -2.3828567193569707,
+     -0.09430425563128729,
+     -2.3469518650943426
+    ]
+   ]
+  }
+ },
+ "walk two, without the size of the area | merged, but not the wall, no smoothing": {
+  "images": 610,
+  "numbers": 452927,
+  "hashes": {
+   "store": "77a248f4e864bd96e85bf8688e500a3297bb54a19b44dcdb0c0a5b9bad1193e8",
+   "people": "2ab8af75f28f7e056d78a79a28d8c737ab5b0af69426b1bbe32055a7092c02ae",
+   "zones": "2355723368c1f12a09df01a394befa269d186c09e1882d6788ece7b951f02d5b",
+   "rules": "5d2b85bc55352db614a086eb3207520ef976c04961e865626e2130a943d0189b",
+   "smoothing": "f8af6581daeb336f5abde7619091e75061c242b1d217b9b893bc281490e48270"
+  },
+  "read": {
+   "most": 2,
+   "ids": 2,
+   "medianLifeMs": 9934,
+   "zonesEntered": 5,
+   "last": [
+    [
+     "SOL",
+     1,
+     -2.3828567193569707,
+     -0.09430425563128729,
+     -2.3469518650943426
+    ]
+   ]
+  }
+ },
+ "walk two, without the size of the area | merged wide, heavy smoothing": {
+  "images": 610,
+  "numbers": 451198,
+  "hashes": {
+   "store": "77a248f4e864bd96e85bf8688e500a3297bb54a19b44dcdb0c0a5b9bad1193e8",
+   "people": "c63255973edb6f2b7954b859ec067b6c72ffa391f0b552985d5845afbfa764ac",
+   "zones": "367ebd0219cc98f35b96a97e5af4a08b1c43dab61915ff7325f5e81b8edfa4ae",
+   "rules": "2b792e1b007a3f7c147805f59e93b7e5867be80e3a110718575a54c6ed5b212c",
+   "smoothing": "affe70775644e66c6141d385b85f1f1211bd4b00c767a6b7425ca879111d9804"
+  },
+  "read": {
+   "most": 2,
+   "ids": 3,
+   "medianLifeMs": 4426,
+   "zonesEntered": 6,
+   "last": [
+    [
+     "SOL",
+     1,
+     -2.3828567193569707,
+     -0.09430425563128729,
+     -2.767612967298326
+    ]
+   ]
+  }
+ },
+ "walk two, in bundles | as at first": {
+  "images": 610,
+  "numbers": 863735,
+  "hashes": {
+   "store": "ff244fd07fdf0687840169d0a19173c9039bfa06ab4da95e9a041309726680df",
+   "people": "7e58cefe30c9033651100deaddb0b1b4c95e9e11b83c2e8fe9de66e573db47aa",
+   "zones": "d3154d0eba6343f9af47fed5a0de5d4400bbaab72cb3fece44f8b9af0c71331c",
+   "rules": "4679b73e1d0fd33bff12b39ac864fbfda989d933ff5e068d19c0ca2becd31171",
+   "smoothing": "bfa079ea9ea6733e76f807de6bcee6af6b295648e9779c9a7eb9d0083c69d297"
+  },
+  "read": {
+   "most": 8,
+   "ids": 8,
+   "medianLifeMs": 9984,
+   "zonesEntered": 13,
+   "last": [
+    [
+     "SOL",
+     1,
+     -1.2145100831985474,
+     -0.3051146864891052,
+     null
+    ],
+    [
+     "MUR",
+     5,
+     0.376520037651062,
+     -0.04691450297832489,
+     null
+    ]
+   ]
+  }
+ },
+ "walk two, in bundles | merged": {
+  "images": 610,
+  "numbers": 853807,
+  "hashes": {
+   "store": "ff244fd07fdf0687840169d0a19173c9039bfa06ab4da95e9a041309726680df",
+   "people": "a5a2db498515d9b6be703c4bc34d615db2492a522113bd3442765f30268ceba5",
+   "zones": "95711b11469c951f9d19c5b81db4062742d9684dce1b27f8167fa4f03d98fb15",
+   "rules": "534f266146517c9de02fbe373b21f61ee214b8bc3b9889ed08923f74b36d92cd",
+   "smoothing": "e0b03878a3a00898ebe52b1f7be80e02a053aea020d9984ce70936df4e927c5c"
+  },
+  "read": {
+   "most": 4,
+   "ids": 4,
+   "medianLifeMs": 9934,
+   "zonesEntered": 9,
+   "last": [
+    [
+     "SOL",
+     1,
+     -1.0032101285913368,
+     -0.5774683962313063,
+     -2.52820166037824
+    ],
+    [
+     "MUR",
+     3,
+     0.2673461083329767,
+     0.18413745705015622,
+     2.5823896166409948
+    ]
+   ]
+  }
+ },
+ "walk two, in bundles | merged, but not the wall, no smoothing": {
+  "images": 610,
+  "numbers": 870803,
+  "hashes": {
+   "store": "ff244fd07fdf0687840169d0a19173c9039bfa06ab4da95e9a041309726680df",
+   "people": "ed250460acedb06cab18a3b2dd3f64902e1e2f273536ae78205ca077db66d97e",
+   "zones": "a1458f43b48a2db91c016e6b858316c7a3e35a0bf903c931f99df78fd4c40335",
+   "rules": "177ba52a09d0a4b24ffef20a38bdd56ae7c6f9e61ce6bb8c015f147b1582da03",
+   "smoothing": "b18164166c9f7be8f304d43d5f79072d43a62e77529f35c49341b1f30e28d10c"
+  },
+  "read": {
+   "most": 6,
+   "ids": 6,
+   "medianLifeMs": 9934,
+   "zonesEntered": 9,
+   "last": [
+    [
+     "SOL",
+     1,
+     -1.0032101285913368,
+     -0.5774683962313063,
+     -2.52820166037824
+    ],
+    [
+     "MUR",
+     3,
+     0.37652003106644677,
+     -0.04691450248656585,
+     2.582288830962169
+    ]
+   ]
+  }
+ },
+ "walk two, in bundles | merged wide, heavy smoothing": {
+  "images": 610,
+  "numbers": 851910,
+  "hashes": {
+   "store": "ff244fd07fdf0687840169d0a19173c9039bfa06ab4da95e9a041309726680df",
+   "people": "40bdc9fab67b86b371a136d5bb2ef64be9acc4da7f5728c47e3d72d2b6750ec4",
+   "zones": "f656e3f29b909c6b956661297562c9bb8b7c96d24f5a92e07efdd9bc1e901b62",
+   "rules": "284bc1d021f1cfd81e46306019f8a608686006e23c99f1855edae6ba1c26e213",
+   "smoothing": "07d5d912881e0738b44caebb85c637af5391d986d5798d8e7b827f86db9e1aea"
+  },
+  "read": {
+   "most": 4,
+   "ids": 6,
+   "medianLifeMs": 6590,
+   "zonesEntered": 9,
+   "last": [
+    [
+     "SOL",
+     1,
+     -1.0036953558113755,
+     -0.5780667402173483,
+     -2.517513303891384
+    ],
+    [
+     "MUR",
+     2,
+     0.21924785225498364,
+     0.20604072933219678,
+     2.602534446683591
+    ]
+   ]
+  }
+ },
+ "recorded | four, as a real sensor": {
+  "images": 1768,
+  "numbers": 32634,
+  "hashes": {
+   "recorded": "8e4b5a6a2cb5b326803fb976d181fb8e0e7e04e8df0e74a23baf947e43e122dd"
+  },
+  "read": {
+   "frames": 1768,
+   "fps": 52
+  }
+ }
+}

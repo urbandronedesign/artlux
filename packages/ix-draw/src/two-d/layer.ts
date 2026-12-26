@@ -16,6 +16,8 @@ export interface Body {
   trace?(g: Pen, i: number): void;
   /** Before the copies are drawn on a canvas, whose settings are not known. */
   begin?(): void;
+  /** Instead of a path and a paint: a drawing with colours of its own. `t`: where copy `i` stands. */
+  art?(g: Pen, i: number, t: Mat, opacity: number): void;
   /** Instead of a path: letters. */
   write?(g: Pen, i: number, fill: boolean, x: number, y: number): void;
   /** `slack`: how much farther a finger reaches, for what is very small. */

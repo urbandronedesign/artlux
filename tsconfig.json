@@ -32,6 +32,9 @@
       "@artlux/sdk/renderer": [
         "./packages/sdk/src/renderer.ts"
       ],
+      "@artlux/tracking": [
+        "./packages/tracking/src/index.ts"
+      ],
       "@artlux/plugin-bake/main": [
         "./plugins/bake/src/main.ts"
       ],
@@ -171,5 +174,5 @@
   // `dist`, `out` and `plans` hold built bundles and local trials; reading them (allowJs) took tsc past Node's memory limit.
   // ArtLux Interactive has its own stricter configs, run by `npm run ix`.
   "exclude": ["node_modules", "dist", "out", "plans", "launcher", "native", "scripts/frame-exact", "scripts/matte-gl", "scripts/hap-exact",
-    "src/interactive", "electron.vite.interactive.config.ts", "packages/ix-*", "tests/interactive", "examples/interactive-*"]
+    "src/interactive", "scripts/ix-*.mts", "electron.vite.interactive.config.ts", "packages/ix-*", "tests/interactive", "examples/interactive-*"]
 }

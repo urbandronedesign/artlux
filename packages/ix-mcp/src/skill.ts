@@ -11,11 +11,18 @@ function parts(skill: string): Part[] {
   for (const l of skill.split('\n')) { if (/^\s*```/.test(l)) code = !code; const h = code ? null : /^##+ (.+)/.exec(l); if (h) out.push({ title: h[1]!, text: l }); else if (out.length) out.at(-1)!.text += `\n${l}`; }
   return out.filter(p => plain(p.title) !== 'what to answer').map(p => ({ ...p, text: p.text.trim() }));
 }
+/** How a scene is built from nodes: the rules, and the rest part by part. Only for these words: "3D scene" is a recipe, "scene light" a search. */
+function scene(w: string, text: string | undefined): string | null {
+  const m = /^(?:how (?:to|do i) (?:build|make) (?:a |an )?)?(?:node )?scenes?(?: rules?| ideas?)?(?: (.+))?$/.exec(w); if (!m || !text || w === 'scene' || w === 'scenes') return null;
+  const all = parts(text), named = all.filter(p => plain(p.title) === m[1]), hit = m[1] ? named : all.slice(0, 1); if (!hit.length) return null;
+  const more = all.filter(p => !hit.includes(p)).map(p => `"scene ${plain(p.title)}"`);
+  return `${hit.map(p => p.text).join('\n\n')}\n\nMore, with find: ${more.join(', ')}. Pins and values of a node: find with its name.`;
+}
 /** `words`: the name of the node, and what of it is asked. Null: no skill is meant. `next`: the tool that takes the code. */
 export function skill(words: string, next: string, skills: Record<string, string> = SKILLS): string | null {
   // "three objects" is a number, "three" alone is the node.
   const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three(?=(?: node| code| 1)*$)|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
-  if (!m) return null;
+  if (!m) return scene(w, skills['node-scenes']);
   const three = m[2]!.startsWith('three'), name = three ? 'ThreeJS' : /material/.test(m[2]!) ? 'ShaderMaterial' : 'Shader', text = skills[three ? 'threejs-node' : 'shader-node'];
   if (!text) return null;
   const all = parts(text), asked = w.slice(m[0].length).trim(), rest = asked.split(' ').filter(x => x.length > 1 && !/^(in|an|the|or|and|for|from|with|of|how|to|when)$/.test(x)), own = all.filter(p => plain(p.title) === asked), hit = own.length ? own : rest.length ? all.filter(p => rest.some(x => plain(p.title).split(' ').includes(x))) : [];

@@ -60,6 +60,9 @@ const FOUND = `
   scatter, surface scatter: Scatter
   wind, sway, breeze, swarm, drift: MovePoints
   push, push away, repel, attract, magnet: MovePoints
+  push away, repel, pushaway, avoid, make room, keep out, obstacle, step aside, flee, separation: PushAway
+  samplepath, follow path, motion path, along a line, point on path, travel, rail, pathfollower, walk, spline: SamplePath
+  heading, look where you go, direction, look ahead, orient, steer, autorotate, face forward: Heading
   gpu, gpu instancing: CopyToPoints
   gray, grey: MapColour, Fill
   center, centre: LinearSpread, RandomSpread, Wanderer, GridSpread

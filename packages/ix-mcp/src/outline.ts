@@ -1,7 +1,7 @@
 // The piece as a page of text: names beside ids, one line for one thing, the inside of a part only when asked.
-import { libraryPins, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
+import { libraryPins, REGION_NAMES, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
 import type { Channel, Graph, GraphNode, HelpPatch, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
-import { graphs, nodeName, pinsOfNode, playedNodes, splitUse } from '@artlux/ix-project';
+import { graphAt, graphs, nodeName, pinsOfNode, playedNodes, regionOf, splitUse } from '@artlux/ix-project';
 import { arrowText, channelAt, channelNames, find, nodeNames, outputNames, uses } from './say.ts';
 import { contentLines, fileLines } from './content.ts';
 import type { Content } from './content.ts';
@@ -35,10 +35,14 @@ export function digest(v: unknown, withoutPlaces = false): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
-export const pinText = (s: PinSpec): string => `${pin(s.name)}${s.optional ? ' (optional)' : ''} ${s.kind}${s.many ? ' or list' : ''}${s.value !== undefined && s.value !== null && s.value !== '' ? ` = ${value(s.value, 40)}` : ''}${s.unit ? ` ${quote(s.unit, 20).slice(1, -1)}` : ''}${s.min !== undefined || s.max !== undefined ? ` (${s.min ?? ''}..${s.max ?? ''})` : ''}`;
+/** What else a choice can be: a word that is not in the list is refused. */
+export const others = (s: PinSpec): string => { const l = s.kind === 'choice' ? s.choices?.filter(c => c !== s.value) ?? [] : []; return l.length ? ` (or ${l.slice(0, 40).map(c => quote(c, 40).slice(1, -1)).join(', ')}${l.length > 40 ? ` … ${l.length - 40} more` : ''})` : ''; };
+export const pinText = (s: PinSpec): string => `${pin(s.name)}${s.optional ? ' (optional)' : ''} ${s.kind}${s.many ? ' or list' : ''}${s.value !== undefined && s.value !== null && s.value !== '' ? ` = ${value(s.value, 40)}` : ''}${s.unit ? ` ${quote(s.unit, 20).slice(1, -1)}` : ''}${s.min !== undefined || s.max !== undefined ? ` (${s.min ?? ''}..${s.max ?? ''})` : ''}${others(s)}`;
 const pinList = (l: PinSpec[], max = 12) => (l.length > max ? [...l.slice(0, max).map(pinText), `${l.length - max} more`] : l.map(pinText)).join(', ') || 'none';
 
-function nodeLines(p: Project, path: string, g: Graph): string[] {
+/** What the edge of a frame does with each pin. */
+const edgeOf = (part: Part): string[] => { const l = (e: string) => part.inputs.filter(x => x.edge === e).map(x => pin(x.name)); return [...(l('split').length ? [`one item for each run: ${some(l('split'), 12)}`] : []), ...(l('carry').length ? [`from round to round: ${some(l('carry'), 12)}`] : [])]; };
+function nodeLines(p: Project, path: string, g: Graph, deep = 0): string[] {
   const played = playedNodes(g), from = new Map<string, string[]>(), out: string[] = [];
   for (const w of g.wires) from.set(w.from[0], [...(from.get(w.from[0]) ?? []), `.${pin(w.from[1])} > ${id(w.to[0])}.${pin(w.to[1])}`]);
   for (const i of Object.keys(g.nodes).sort()) {
@@ -47,10 +51,12 @@ function nodeLines(p: Project, path: string, g: Graph): string[] {
     for (const [k, v] of Object.entries(n.set ?? {}).sort()) if (n.use !== THREE_CODE || k !== 'Pins') more.push(`${pin(k)}=${k === 'Tracks' && n.use === TIMELINE ? trackCount(v) : k === 'Code' && hasCode(n.use) ? `(${plural(String(v).split('\n').length, 'line')})` : value(v, 60)}`);
     for (const [k, v] of Object.entries(n.in ?? {}).sort()) more.push('channel' in v ? `${pin(k)}=channel ${id(v.channel)}${v.puck ? ` of puck ${v.puck}` : ''}` : `${pin(k)}=${value(v.value, 60)}`);
     if (played.has(i)) more.push('(played by a state)');
-    if (n.use === 'in') more.push('also gives the event start, when it begins');
+    if (n.use === 'in') more.push(regionOf(p, path) ? 'also gives Index, Count and the event start' : 'also gives the event start, when it begins');
+    const frame = regionOf(p, n.use); if (frame) more.push(`(${REGION_NAMES[frame.region!.kind]}${edgeOf(frame).map(x => `; ${x}`).join('')})`);
     const wires = (from.get(i) ?? []).sort();
     out.push(`${id(i)}: ${line(n.use, 80)}${['in', 'out'].includes(n.use) ? '' : ` ${quote(name, 60)}`}${more.length ? ` ${some(more, 12)}` : ''}${wires.length ? ` | ${some(wires, 12)}` : ''}`);
     if (n.machine) out.push(...machineLines(n.machine, '  '));
+    if (frame && deep < 4) out.push(...nodeLines(p, n.use, graphAt(p, n.use)!, deep + 1).map(l => `  | ${l}`));
   }
   return out;
 }
@@ -73,7 +79,7 @@ export function machineLines(m: Machine, pad: string, depth = 0): string[] {
 }
 const partLine = (p: Project, path: string, part: Part, used: number) => {
   const pins = (l: Part['inputs']) => some(l.map(x => `${pin(x.name)} ${x.kind}`), 12), n = Object.keys(part.graph.nodes).length, autos = Object.keys(part.graph.nodes).filter(i => part.graph.nodes[i]!.machine);
-  return `${path} ${quote(part.name, 60)}: in ${pins(part.inputs)}; out ${pins(part.outputs)}; ${plural(n, 'node')}${autos.length ? `, automata ${some(autos.map(id), 6)}` : ''}, used ${plural(used, 'time')}`;
+  return `${path} ${quote(part.name, 60)}${part.region ? ` (${[REGION_NAMES[part.region.kind], ...edgeOf(part)].join('; ')})` : ''}: in ${pins(part.inputs)}; out ${pins(part.outputs)}; ${plural(n, 'node')}${autos.length ? `, automata ${some(autos.map(id), 6)}` : ''}, used ${plural(used, 'time')}`;
 };
 const channelLine = (k: string, c: Channel) => `${id(k)} ${quote(c.name, 60)}: ${c.kind}, starts at ${value(c.start, 60)}${c.min !== undefined || c.max !== undefined ? `, ${c.min ?? ''}..${c.max ?? ''}` : ''}${c.unit ? ` ${quote(c.unit, 20)}` : ''}${c.choices ? `, one of ${some(c.choices.map(x => quote(x, 40)), 12)}` : ''}${c.of === 'puck' ? ', one per puck' : ''}${c.write === 'logic' ? ', written only by states' : ''}${c.keep ? ', kept between visits' : ''}`;
 function outputLine(k: string, o: Output): string {

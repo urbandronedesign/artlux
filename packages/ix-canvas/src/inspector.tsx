@@ -2,9 +2,9 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, REF_KINDS, TIMELINE } from '@artlux/ix-contracts';
-import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, Value, ValueKind } from '@artlux/ix-contracts';
-import { applyEdits, fileTitle, pinsOfNode } from '@artlux/ix-project';
+import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, REF_KINDS, REGION_NAMES, REGION_SAYS, TIMELINE } from '@artlux/ix-contracts';
+import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
+import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
@@ -19,13 +19,15 @@ import { ModelNames } from './model-parts.tsx';
 import { DeviceField, DevicesContext } from './sound.tsx';
 import { useLive } from './live.ts';
 import { useRun } from './machine.tsx';
-import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePin, graphAt, kindName, linesOf, lookedAt, machineAt, machineKey, newArrow, newChannel, newLine, nodeName, outputKind, own, partOf, pinName, pinText, removal, rivals, sources, pinKey, splitUse, stateKey, tipOf, usersOf, whenText, otherPages } from './model.ts';
+import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePin, freshName, graphAt, kindName, linesOf, lookedAt, machineAt, machineKey, newArrow, newChannel, newLine, nodeName, outputKind, own, partOf, pinName, pinText, problemText, removal, rivals, sources, pinKey, splitUse, stateKey, tipOf, usersOf, whenText, otherPages } from './model.ts';
 import type { Signs } from './model.ts';
 import { ago, writeValue } from './node.tsx';
 import { HelpMark } from './helper.tsx';
 import { OutputPanel, showOutput } from './outputs.tsx';
 import { OutputsContext } from './picture.ts';
 import { newOutput, renamed } from './room.ts';
+import { lookAtRun } from './region.ts';
+import { tellLost } from './region-make.ts';
 import { Problems } from './sign.tsx';
 import { ThingsPanel } from './things.tsx';
 import { openCode } from './code.ts';
@@ -63,12 +65,12 @@ function fitting(api: CanvasApi, path: string, node: Id, pin: string): Id[] {
   return byName(p).filter(id => { const k = p.channels[id]!.kind; let ok = known.get(k); if (ok === undefined) known.set(k, ok = applyEdits(p, [{ do: 'setInput', graph: path, id: node, name: pin, input: { channel: id } }], api.pins).ok); return ok; });
 }
 
-export const Inspector = memo(function Inspector({ project, problems, signs, multi }: { project: Project; problems: readonly Problem[]; signs: Signs; multi: { copy: () => void; block: () => void; ask: () => void } }) {
+export const Inspector = memo(function Inspector({ project, problems, signs, multi }: { project: Project; problems: readonly Problem[]; signs: Signs; multi: { copy: () => void; block: () => void; frame: (kind: RegionKind) => void; ask: (e: React.MouseEvent) => void } }) {
   const api = useApi(), sel = useStore(api.now, n => n.sel), outs = useStore(api.view, v => v.panes[v.active]?.at === 'outputs'), onGraph = useStore(api.view, v => v.panes[v.active]?.at === 'graph');
   if (sel?.is === 'nodes') {
     const g = graphAt(project, sel.path), ids = sel.ids.filter(id => own(g?.nodes, id));
     if (g && ids.length === 1) return <OneNode key={`${sel.path} ${ids[0]}`} project={project} path={sel.path} trail={sel.trail} id={ids[0]!} signs={signs} />;
-    if (g && ids.length) return <><h3>{ids.length} nodes</h3>{sel.path.startsWith('puck:') && <DesignSlot project={project} path={sel.path} node={ids} send={api.send} readOnly={api.readOnly} />}<p className="mute">Drag one, and all move. As a block, they become one node that you enter.</p><p className="buttons"><Act onClick={multi.block}>Make a block</Act><Act onClick={multi.copy}>Duplicate</Act><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt><Act onClick={() => api.send(removal(g, sel.path, ids))}>Remove</Act></p></>;
+    if (g && ids.length) return <><h3>{ids.length} nodes</h3>{sel.path.startsWith('puck:') && <DesignSlot project={project} path={sel.path} node={ids} send={api.send} readOnly={api.readOnly} />}<p className="mute">Drag one, and all move. As a block, they become one node that you enter. In a ForEach, they run once for each item of a list.</p><p className="buttons"><Act onClick={multi.block}>Make a block</Act><Act onClick={() => multi.frame('each')}>ForEach around them</Act><Act onClick={() => multi.frame('repeat')}>Repeat around them</Act><Act onClick={multi.copy}>Duplicate</Act><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt><Act onClick={() => api.send(removal(g, sel.path, ids))}>Remove</Act></p></>;
   }
   if (sel?.is === 'things') return <ThingsPanel project={project} sel={sel} />;
   if (sel?.is === 'wire') {
@@ -83,7 +85,7 @@ export const Inspector = memo(function Inspector({ project, problems, signs, mul
   if (sel?.is === 'arrow') { const m = machineAt(project, sel.at), a = m?.arrows.find(a => a.id === sel.id); if (a) return <OneArrow key={JSON.stringify([sel.at, sel.id])} project={project} at={sel.at} trail={sel.trail} arrow={a} signs={signs} />; }
   if (sel?.is === 'channel' && own(project.channels, sel.id)) return <OneChannel key={sel.id} project={project} id={sel.id} signs={signs} />;
   if (sel?.is === 'output' && own(project.room.outputs, sel.id)) return <OutputPanel key={sel.id} project={project} id={sel.id} signs={signs} />;
-  return <><p className="mute">{outs ? 'Select the table, a screen or a strip.' : 'Select a node, a wire, a state or an arrow.'}</p>{onGraph && <p className="buttons"><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt></p>}{problems.length > 0 && <><h4>To look at</h4>{problems.map((x, i) => <button key={i} className={`problem ${x.level}`} onClick={() => (x.node !== undefined ? api.show(x.part ?? 'root', x.node, { ...(x.state !== undefined && { state: x.state }), ...(x.arrow !== undefined && { arrow: x.arrow }) }) : x.channel !== undefined ? api.select({ is: 'channel', id: x.channel }) : x.output !== undefined ? showOutput(api, x.output) : x.part !== undefined ? api.show(x.part, null) : undefined)}>{x.text}</button>)}</>}</>;
+  return <><p className="mute">{outs ? 'Select the table, a screen or a strip.' : 'Select a node, a wire, a state or an arrow.'}</p>{onGraph && <p className="buttons"><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt></p>}{problems.length > 0 && <><h4>To look at</h4>{problems.map((x, i) => <button key={i} className={`problem ${x.level}`} onClick={() => { if (x.runs && lookAtRun(api.painter.now, x.runs.run, api.looked)) api.painter.all(); return x.node !== undefined ? api.show(x.part ?? 'root', x.node, { ...(x.state !== undefined && { state: x.state }), ...(x.arrow !== undefined && { arrow: x.arrow }) }) : x.channel !== undefined ? api.select({ is: 'channel', id: x.channel }) : x.output !== undefined ? showOutput(api, x.output) : x.part !== undefined ? api.show(x.part, null) : undefined; }}>{problemText(x)}</button>)}</>}</>;
 });
 
 // ── a node ──────────────────────────────────────────────────────────
@@ -119,15 +121,16 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     const row = (p: PinSpec) => <Input key={p.name} project={project} path={path} trail={trail} id={id} node={node} pin={p} {...(part && { part: { says: says && p.about, of: set(list, p), begins: set(list, p) !== (i ? set(list, list[i - 1]!) : undefined) } })} />;
     return axes ? <Axes key={pin.name} project={project} path={path} trail={trail} id={id} node={node} pins={axes} row={row} /> : row(pin);
   }), settings = (list: PinSpec[]) => list.map(s => <Setting key={s.name} project={project} path={path} id={id} node={node} pin={s} />), results = given.map(o => <Row key={o.name} label={pinName(o.name)} title={tipOf(o)}><Now path={path} trail={trail} node={id} pin={o} side="out" /></Row>);
-  const main = ins.filter(often), rest = { ins: ins.filter(p => !often(p)), sets: sets.filter(s => !look.includes(s)) }, says = part?.sheet?.about || about(node.use, api.lib), values = main.length > 0 && <><h4>{auto ? 'Words it hears' : 'Values'}</h4>{inputs(main, true)}</>, looks = look.length > 0 && <><h4>{onPage ? 'Look' : 'Settings'}</h4>{settings(look)}</>;
+  const main = ins.filter(often), rest = { ins: ins.filter(p => !often(p)), sets: sets.filter(s => !look.includes(s)) }, loop = regionOf(project, node.use)?.region?.kind, says = part?.sheet?.about || (loop ? REGION_SAYS[loop] : about(node.use, api.lib)), values = main.length > 0 && <><h4>{auto ? 'Words it hears' : 'Values'}</h4>{inputs(main, true)}</>, looks = look.length > 0 && <><h4>{onPage ? 'Look' : 'Settings'}</h4>{settings(look)}</>;
   return <>
-    <label className="title">{kindName(node.use, api.lib)} {bracket(node.use, api.lib) && <span className="kd">[{bracket(node.use, api.lib)}]</span>}{edge ? <h3>{kind === 'in' ? 'In' : 'Out'}</h3> : <Txt label="Name" value={nodeName(project, node, id)} onDone={rename} />}</label>
+    <label className="title">{loop ? REGION_NAMES[loop] : kindName(node.use, api.lib)} {bracket(node.use, api.lib) && <span className="kd">[{bracket(node.use, api.lib)}]</span>}{edge ? <h3>{kind === 'in' ? 'In' : 'Out'}</h3> : <Txt label="Name" value={nodeName(project, node, id)} onDone={rename} />}</label>
     <p className="mute" title={says}><HelpMark use={node.use} />{onPage ? /^.*?[.:](?= |$)/.exec(says)?.[0].replace(/:$/, '.') ?? says : says}{others > 1 && ` This ${kind} is used ${others} times: a change inside changes all of them.`}</p>
     <Problems sign={signs.node(path, id)} />
     {node.use === TIMELINE && <p className="buttons"><Bt onClick={() => openLine(api, { path, node: id, trail })}>Open the timeline</Bt></p>}
     {live && <div className="look" style={{ aspectRatio: Math.min(4, Math.max(0.8, live.ratio)) }} title="Double-click: in a window" onDoubleClick={() => openLook(api, { path, node: id, trail })}><LookView key={`${path} ${id}`} trail={trail} node={id} pin={live.pin} most={30} /></div>}
     {(live || hasCode(node.use)) && <p className="buttons">{hasCode(node.use) && <Bt onClick={() => openCode(api, { path, node: id, trail })}>Open the code</Bt>}{live && <Bt onClick={() => openLook(api, { path, node: id, trail })}>Open the picture</Bt>}</p>}
-    {(auto || part) && <p className="buttons"><Bt onClick={() => api.go(place)}>Enter</Bt><Bt onClick={() => api.beside(place)}>Open beside</Bt></p>}
+    {(auto || part) && <p className="buttons"><Bt onClick={() => api.go(place)}>{loop ? 'Open the inside alone' : 'Enter'}</Bt><Bt onClick={() => api.beside(place)}>Open beside</Bt></p>}
+    {loop && !api.readOnly && <p className="buttons"><Act onClick={() => { const to = loop === 'each' ? 'repeat' : 'each', was = part!.name.split(REGION_NAMES[loop]); /* A name that nobody gave goes along. */ api.send([{ do: 'setRegion', id: partId, change: { kind: to } }, ...(was[0] === '' && /^( \d+)?$/.test(was[1] ?? '-') ? [{ do: 'renamePart', as: 'block', id: partId, name: freshName(Object.entries(project.blocks).filter(([k]) => k !== partId).map(([, b]) => b.name), REGION_NAMES[to]) } as Edit] : [])]); }}>{`Make it a ${REGION_NAMES[loop === 'each' ? 'repeat' : 'each']}`}</Act><Act onClick={() => { const r = dissolve(project, path, id, api.pins); if ('reason' in r) api.send(r); else if (api.send(r.edits)) { api.select({ is: 'nodes', path, trail, ids: Object.values(r.ids) }); tellLost(api, r.lost); } }}>Take the frame away</Act></p>}
     {part && (node.name || others > 1) && <Row label={kind === 'block' ? 'Block' : 'Puck UI'} title="Its own name, the same at every place where it is used"><Txt label="Name of the part" value={part.name} onDone={name => api.send([{ do: 'renamePart', as: kind as 'block' | 'puck', id: partId, name }])} /></Row>}
     {kind === 'puck' && <Row label="Puck"><Pick label="Which puck" value={String(node.puck ?? '')} options={[['', 'every puck'], ['1', 'puck 1'], ['2', 'puck 2']]} onPick={v => api.send([{ do: 'setPuck', graph: path, id, puck: v === '' ? null : (Number(v) as 1 | 2) }])} /></Row>}
     {edge && path !== 'root' ? <Pins project={project} path={path} side={kind as 'in' | 'out'} /> : <>
@@ -137,7 +140,8 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
       {events.length > 0 && <><h4>Events</h4>{onPage && <DesignLeads project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} />}{events.map(o => <Fires key={o.name} project={project} path={path} trail={trail} id={id} pin={o} />)}</>}
       {!onPage && given.length > 0 && <><h4>Outputs</h4>{results}</>}
       {(rest.ins.length > 0 || rest.sets.length > 0 || (onPage && given.length > 0)) && <details><summary>More</summary>{settings(rest.sets)}{inputs(rest.ins)}{onPage && results}</details>}</>}
-    {part && !edge && <BlockOrigin key={node.use} project={project} path={path} trail={trail} id={id} use={node.use} />}
+    {loop && <details><summary>Its edges</summary><Pins project={project} path={node.use} side="in" /><Pins project={project} path={node.use} side="out" /></details>}
+    {part && !edge && !loop && <BlockOrigin key={node.use} project={project} path={path} trail={trail} id={id} use={node.use} />}
     {out && <OutputPanel key={output} project={project} id={output} signs={signs} onNode />}
     {!edge && <p className="buttons"><Act onClick={() => { if (api.send(removal(g, path, [id]))) api.select(null); }}>Remove</Act></p>}
   </>;

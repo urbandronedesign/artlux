@@ -1,10 +1,13 @@
 // The canvas of the app: panes on a project, the tree, the inspector, the channels. It owns no document: every change is handed out, and the project comes back.
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { LIBRARY, libraryPins, TIMELINE } from '@artlux/ix-contracts';
-import type { ContentSide, Edit, Hand, Id, PinsOf, Problem, Project } from '@artlux/ix-contracts';
-import { applyEdits, askForScene, copyNodes, extractBlock, isClip, pasteNodes } from '@artlux/ix-project';
-import { NODE_SCENES } from '@artlux/ix-code/skills';
+import { LIBRARY, libraryPins, REGION_NAMES, TIMELINE } from '@artlux/ix-contracts';
+import type { ContentSide, Edit, Hand, Id, PinsOf, Problem, Project, RegionKind } from '@artlux/ix-contracts';
+import { applyEdits, askForScene, copyNodes, extractBlock, isClip, pasteNodes, regionOf } from '@artlux/ix-project';
+import { drawnIn, placeOfWay } from './region.ts';
+import { frameKind, wrap } from './region-make.ts';
+import { Runs } from './region.tsx';
+import { NODE_SCENES, NODE_SCENES_SHORT } from '@artlux/ix-code/skills';
 import { ASK, toClipboard } from './clipboard.ts';
 import { Notes } from './notes.tsx';
 import type { Clip } from '@artlux/ix-project';
@@ -168,7 +171,7 @@ export function Canvas(props: CanvasProps) {
       return true;
     };
     const me: CanvasApi = {
-      get project() { return ahead.current ?? latest.current.project; }, get starts() { return latest.current.starts ?? []; }, get readOnly() { return !!latest.current.readOnly; }, get outputs() { return latest.current.outputs; }, get files() { return latest.current.files; }, line, small: !!latest.current.inside, pins, lib: library, painter: new Painter(live, () => me.project), view, now,
+      get project() { return ahead.current ?? latest.current.project; }, get starts() { return latest.current.starts ?? []; }, get readOnly() { return !!latest.current.readOnly; }, get outputs() { return latest.current.outputs; }, get files() { return latest.current.files; }, line, looked: new Map(), small: !!latest.current.inside, pins, lib: library, painter: new Painter(live, () => me.project), view, now,
       send(edits, merge) { return put(Array.isArray(edits) ? { from: latest.current.project, edits } : edits, merge); },
       write, get history() { return latest.current.readOnly ? undefined : latest.current.history; },
       hold() { held.current = { made: null }; },
@@ -205,7 +208,9 @@ export function Canvas(props: CanvasProps) {
         if (!trail) { me.say('Nothing in the project uses this yet'); return false; }
         // From a page such as Channels, the other half goes there: the list stays.
         const pane = i >= 0 ? i : v.panes.length > 1 && v.panes[v.active]!.at !== 'graph' ? 1 - v.active : v.active, deep = more?.machine?.length ? { machine: { node: node!, inside: more.machine } } : {};
-        me.go({ at: 'graph', trail, ...deep }, pane);
+        // What stands in an open frame is shown where the frame stands, with what is around it.
+        const place = there || more?.machine?.length ? trail : around(me, trail);
+        me.go({ at: 'graph', trail: place, ...deep }, pane);
         if (node === null) { me.select(null); return true; }
         const at = { graph: path, node, inside: more?.machine ?? [] };
         me.select(more?.state !== undefined ? { is: 'state', at, trail, id: more.state } : more?.arrow !== undefined ? { is: 'arrow', at, trail, id: more.arrow } : { is: 'nodes', path, trail, ids: [node] });
@@ -237,7 +242,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
   const api = useApi(), help = useContext(HelpContext), under = useRef(covered), offered = useOffered(), pages = PAGES.filter(p => offered(p.at)), v = useStore(view, x => x), root = useRef<HTMLDivElement>(null), adding = useStore(api.now, n => n.adding), place = v.panes[v.active] ?? ROOT, twin = (a: string, b: string) => a === b || (a === 'table' && b === 'outputs') || (a === 'outputs' && b === 'table') || /* The table is never bent. */ (a === 'mapping' && b === 'table'), dock = v.dock && offered(v.docked) && !v.panes.some(p => twin(p.at, v.docked)) ? v.dock : null;
   const here = () => { const p = view.get().panes[view.get().active] ?? ROOT; return p.at === 'graph' ? resolve(api.project, p) : null; }, handle = () => handles.current[view.get().active];
   /** Keys only act on what the active half shows: with two halves, or a page, the selection may be somewhere else. */
-  const shown = () => { const s = api.now.get().sel, v = view.get(); return s && (s.is === 'things' ? !!api.line.current : s.is === 'channel' || s.is === 'output' ? (v.dock !== null && v.docked === `${s.is}s`) || v.panes[v.active]?.at === `${s.is}s` : visible(s, v.panes[v.active] ?? ROOT, here())) ? s : null; };
+  const shown = () => { const s = api.now.get().sel, v = view.get(); return s && (s.is === 'things' ? !!api.line.current : s.is === 'channel' || s.is === 'output' ? (v.dock !== null && v.docked === `${s.is}s`) || v.panes[v.active]?.at === `${s.is}s` : visible(s, v.panes[v.active] ?? ROOT, here(), (at, trail) => drawnIn(api.project, at, trail, v.folds))) ? s : null; };
   const nodes = () => { const s = shown(); return s?.is === 'nodes' ? { ...s, graph: graphAt(api.project, s.path) } : null; };
   const added = (edits: Edit[]) => edits.flatMap(e => (e.do === 'addNode' ? [e.id] : []));
   const twice = () => { const s = nodes(); if (!s?.graph) return; const edits = pasteNodes(api.project, s.path, copyNodes(api.project, s.path, s.ids), [24, 24], api.pins); if (api.send(edits) && Array.isArray(edits)) api.select({ is: 'nodes', path: s.path, trail: s.trail, ids: added(edits) }); };
@@ -247,6 +252,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
     const name = freshName(Object.values(p.blocks).map(b => b.name), 'NewBlock').replace(' ', ''), edits = extractBlock(p, s.path, s.ids, freshId(p.blocks, name), name, api.pins);
     if (api.send(edits) && Array.isArray(edits)) api.select({ is: 'nodes', path: s.path, trail: s.trail, ids: added(edits) });
   };
+  const frame = (kind: RegionKind) => { const s = nodes(); if (!s?.graph) return api.say('Choose the nodes first: Shift and drag around them'); wrap(api, s.path, s.trail, s.ids, kind); };
   const remove = () => {
     const s = shown(), p = api.project;
     if (!s) { if (api.now.get().sel) api.say('What is selected is not in this half'); return; }
@@ -272,10 +278,14 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
 
   /** Of the node under the pointer, else of the chosen one. */
   const askHelp = () => {
-    const e = root.current?.querySelector<HTMLElement>('.n:hover'), s = shown(), path = e?.closest<HTMLElement>('.pane')?.dataset.path, id = e?.dataset.n;
+    const e = [...root.current?.querySelectorAll<HTMLElement>('.n:hover') ?? []].at(-1), s = shown(), level = e?.closest<HTMLElement>('[data-level]')?.dataset.level, path = level === undefined ? undefined : resolve(api.project, { at: 'graph', trail: JSON.parse(level) as Id[] }).path, id = e?.dataset.n;
     const use = path !== undefined && id !== undefined ? own(graphAt(api.project, path)?.nodes, id)?.use : s?.is === 'nodes' ? own(graphAt(api.project, s.path)?.nodes, s.ids[0] ?? '')?.use : s?.is === 'state' || s?.is === 'arrow' ? 'automata' : s?.is === 'channel' ? 'channel' : undefined;
+    const loop = use !== undefined && frameKind(api.project, use);
+    if (loop) { const k = REGION_NAMES[loop].toLowerCase(); return help!.open(help!.has(k) ? k : null); }
     if (use !== undefined && !help!.has(use)) api.say(`There is no help for ${kindName(use, api.lib)} yet`); else help!.open(use ?? null);
   };
+  /** With something chosen in a frame that is open here, Escape goes to the frame first. */
+  const outOf = (): boolean => { const s = shown(), h = here(); if (!s || !('trail' in s) || !h || h.machine || s.trail.length <= h.trail.length) return false; const trail = s.trail.slice(0, -1); api.select({ is: 'nodes', path: resolve(api.project, { at: 'graph', trail }).path, trail, ids: [s.trail.at(-1)!] }); return true; };
   const key = (e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'target' | 'preventDefault' | 'stopPropagation'>) => {
     const k = e.key, ctrl = e.ctrlKey || e.metaKey, done = () => { e.preventDefault(); e.stopPropagation(); };
     const at = e.target as Element;
@@ -292,8 +302,8 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
     if (design) { done(); design.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: ctrl, shiftKey: e.shiftKey, bubbles: true, cancelable: true })); return; }
     if (ctrl) {
       const c = k.toLowerCase();
-      if (c === 'z') { done(); if (e.shiftKey) history?.redo(); else history?.undo(); } else if (c === 'y') { done(); history?.redo(); } else if (c === 'd') { done(); twice(); } else if (c === 'g') { done(); block(); }
-      else if (c === 'a') { done(); const h = here(); if (h && !h.machine) api.select({ is: 'nodes', path: h.path, trail: h.trail, ids: Object.keys(h.graph.nodes) }); }
+      if (c === 'z') { done(); if (e.shiftKey) history?.redo(); else history?.undo(); } else if (c === 'y') { done(); history?.redo(); } else if (c === 'd') { done(); twice(); } else if (c === 'g') { done(); if (e.shiftKey) frame('each'); else block(); }
+      else if (c === 'a') { done(); const h = here(), s = nodes(), inFrame = s?.graph && regionOf(api.project, s.path); if (inFrame) api.select({ is: 'nodes', path: s.path, trail: s.trail, ids: Object.keys(s.graph!.nodes).filter(id => !/^(in|out)$/.test(s.graph!.nodes[id]!.use)) }); else if (h && !h.machine) api.select({ is: 'nodes', path: h.path, trail: h.trail, ids: Object.keys(h.graph.nodes) }); }
       return;
     }
     // The simulated table has no nodes: what is left of its keys must not reach those of the canvas.
@@ -303,6 +313,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
     if (large && v.desk?.[large]?.big !== undefined) { done(); view.set({ desk: { ...v.desk, [large]: { ...v.desk[large], big: undefined } } }); }
     else if (k === 'Escape' && place.at === 'mapping') { done(); api.go({ at: 'outputs' }, v.active); }
     else if (k === 'Escape' && inside) { done(); const g = v.panes[0]; if (api.now.get().sel) api.select(null); else if (g?.at === 'graph' && (g.machine || g.trail.length > inside.depth)) api.leave(0); else inside.close(); }
+    else if (k === 'Escape' && place.at === 'graph' && outOf()) done();
     else if (k === 'Escape') { done(); if (place.at === 'graph' && !place.trail.length && !place.machine) api.select(null); else api.leave(); }
     else if (k === 'Delete' || k === 'Backspace') { done(); remove(); }
     else if (k === 'Tab' && !e.shiftKey && !button && !at.closest('.outs, .lib')) { done(); handle()?.add(); }
@@ -326,9 +337,9 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
     else if (ours || isClip(clip)) to.paste(clip as Clip); else to.scene(text);
   };
   /** For a chat: how a scene is written, the nodes of this page (the chosen ones, when there are several), and what is wrong with them. */
-  const ask = async () => {
+  const ask = async (e: React.MouseEvent) => {
     const s = nodes(), some = s && s.ids.length > 1 ? s.ids : undefined, path = here()?.path ?? 'root', wrong = problems.filter(x => (x.part ?? 'root') === path && (!some || (x.node !== undefined && some.includes(x.node)))).map(x => `${x.node !== undefined ? `"${x.node}": ` : ''}${x.text}`);
-    api.say(await toClipboard(askForScene(NODE_SCENES, api.project, path, some, wrong, api.pins)) ? 'Copied. Paste it into the chat, write what you want below it, and paste the answer here.' : 'This window gives no clipboard');
+    api.say(await toClipboard(askForScene(e.shiftKey ? NODE_SCENES_SHORT : NODE_SCENES, api.project, path, some, wrong, api.pins)) ? 'Copied. Paste it into the chat, write what you want below it, and paste the answer here.' : 'This window gives no clipboard');
   };
   const keys = useRef(key);
   keys.current = key;
@@ -369,7 +380,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
   const wide = !inside && v.inspector && v.panes.length === 1 && place.at === 'mapping', maps = v.panes.length === 1 && place.at === 'mapping';
   const s = v.dockSize, dockPx = dock === 'bottom' ? s.bottom : s.side;
   return <div ref={root} className={`ixc ${inside ? 'inside' : ''}`} tabIndex={-1} inert={covered} onKeyDown={key} onCopy={copy} onCut={copy} onPaste={paste} onPointerDownCapture={keep} onPointerDown={focus}>
-    <header className="top">{inside ? <p className="says-try">{inside.says}</p> : <b className="project">{project.name}</b>}<span className="sp" />{bar}{inside && Object.keys(project.channels).length > 0 && <Bt on={dock !== null && v.docked === 'channels'} title="Channels (C)" onClick={() => toggleDock('channels')}>Channels</Bt>}{inside && <><Bt title="The chosen nodes, or all of them, to paste them into your project" onClick={copyOut}>Copy</Bt><Bt title={ASK} onClick={() => void ask()}>Copy for an assistant</Bt><Bt title="As it was" onClick={inside.again}>Start again</Bt></>}
+    <header className="top">{inside ? <p className="says-try">{inside.says}</p> : <b className="project">{project.name}</b>}<span className="sp" />{bar}{inside && Object.keys(project.channels).length > 0 && <Bt on={dock !== null && v.docked === 'channels'} title="Channels (C)" onClick={() => toggleDock('channels')}>Channels</Bt>}{inside && <><Bt title="The chosen nodes, or all of them, to paste them into your project" onClick={copyOut}>Copy</Bt><Bt title={ASK} onClick={e => void ask(e)}>Copy for an assistant</Bt><Bt title="As it was" onClick={inside.again}>Start again</Bt></>}
       {history && <><Bt off={!history.canUndo} title={keyText('Undo (Ctrl+Z)')} onClick={history.undo}>Undo</Bt><Bt off={!history.canRedo} title={keyText('Redo (Ctrl+Y)')} onClick={history.redo}>Redo</Bt></>}
       <Bt title="Everything (F). Again: large enough to read" onClick={fit}>Fit</Bt>{!inside && <Bt on={v.panes.length > 1} title="Two halves (S)" onClick={split}>Split</Bt>}<Bt on={v.inspector} title="Inspector (I)" onClick={() => view.set({ inspector: !v.inspector })}>Inspector</Bt></header>
     <div className="body">
@@ -381,7 +392,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
           {v.panes.length > 1 && <div className="divide" style={{ [v.stack ? 'top' : 'left']: `${v.split * 100}%` }} onPointerDown={e => { moved.current = true; size(e, (r, ev) => ({ split: clamp(v.stack ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width, 0.2, 0.8) }), '.panes'); }} />}<Viewers project={project} /></div>
         {dock && <><div className="divide-dock" onPointerDown={e => size(e, (r, ev) => ({ dockSize: dock === 'bottom' ? { ...s, bottom: clamp(r.bottom - ev.clientY, 96, r.height * 0.6) } : { ...s, side: clamp(dock === 'left' ? ev.clientX - r.left : r.right - ev.clientX, 220, r.width * 0.5) } }), '.mid')} /><div className="dock-box" style={{ [dock === 'bottom' ? 'height' : 'width']: dockPx }}><Dock project={project} side={dock} signs={signs} what={v.docked} /></div></>}
       </div>
-      {!wide && (v.inspector || inside?.steps) && <aside className="side">{inside?.steps}{v.inspector && <div className="insp"><Inspector project={project} problems={problems} signs={signs} multi={{ copy: twice, block, ask: () => void ask() }} /></div>}{!((dock && v.docked !== 'channels') || v.panes.some(p => p.at === 'outputs' || p.at === 'table' || p.at === 'mapping')) && side}</aside>}
+      {!wide && (v.inspector || inside?.steps) && <aside className="side">{inside?.steps}{v.inspector && <div className="insp"><Inspector project={project} problems={problems} signs={signs} multi={{ copy: twice, block, frame, ask: e => void ask(e) }} /></div>}{!((dock && v.docked !== 'channels') || v.panes.some(p => p.at === 'outputs' || p.at === 'table' || p.at === 'mapping')) && side}</aside>}
     </div>
     <WireTip trailOf={path => { for (const p of [place, ...v.panes]) if (p.at === 'graph') { const h = resolve(project, p); if (h.path === path) return h.trail; } return []; }} />
     {adding && !gone && <AddNode key={`${adding.x} ${adding.y}`} adding={adding} />}
@@ -393,7 +404,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
 
 function Pane({ n, place, project, signs, on, two, size, handles, wide }: { /** The page has the place of the inspector too. */ wide: boolean; n: number; place: Place; project: Project; signs: Signs; on: boolean; two: boolean; size: number; handles: { current: (PaneHandle | null)[] } }) {
   const api = useApi(), here = place.at === 'graph' ? resolve(project, place) : null, set = useMemo(() => (h: PaneHandle | null) => { handles.current[n] = h; }, [handles, n]);
-  const crumbs: { name: string; to: Place }[] = [], page = PAGES.find(p => p.at === place.at);
+  const looped = here && !here.machine ? frameKind(project, here.path) : undefined, crumbs: { name: string; to: Place }[] = [], page = PAGES.find(p => p.at === place.at);
   if (here) {
     let g = project.root;
     crumbs.push({ name: project.name, to: ROOT });
@@ -410,14 +421,16 @@ function Pane({ n, place, project, signs, on, two, size, handles, wide }: { /** 
   const close = () => { const v = api.view.get(); handles.current = [null, null]; api.view.set({ panes: v.panes.filter((_, i) => i !== n), active: 0 }); };
   return <section className={`pane ${on ? 'on' : ''}`} style={{ flex: `${two ? size * 100 : 1} 1 0` }} data-path={here && !here.machine ? here.path : undefined} data-trail={JSON.stringify(here?.trail ?? [])} onPointerDownCapture={() => { if (api.view.get().active !== n) api.view.set({ active: n }); }}>
     {place.at !== 'look' && (place.at !== 'puck' || two) && <div className="crumbs">{here ? crumbs.map((c, i) => (i === crumbs.length - 1 ? <b key={i}>{c.name}</b> : <span key={i}><button onClick={() => api.go(c.to, n)}>{c.name}</button><i>›</i></span>)) : <>{place.at === 'mapping' && <><button onClick={() => api.go({ at: 'outputs' }, n)}>Outputs</button><i>›</i></>}<b>{page?.name}</b></>}
-      <span className="sp" />{place.at === 'code' && <CodeName project={project} />}{here?.path.startsWith('puck:') && <Modes path={here.path} pane={n} />}{page?.dock && <button className="x to-dock" title="Beside the nodes" onClick={() => toDock(api, page.at)}>Dock in the canvas</button>}{here && crumbs.length > 1 && <button className="x" title="Back (Esc)" onClick={() => api.leave(n)}>↑ Back</button>}{two && <button className="x" title="Close this half" onClick={close}>✕</button>}</div>}
+      <span className="sp" />{place.at === 'code' && <CodeName project={project} />}{looped && <Runs way={here!.trail} rounds={looped === 'repeat'} />}{here?.path.startsWith('puck:') && <Modes path={here.path} pane={n} />}{page?.dock && <button className="x to-dock" title="Beside the nodes" onClick={() => toDock(api, page.at)}>Dock in the canvas</button>}{here && crumbs.length > 1 && <button className="x" title="Back (Esc)" onClick={() => api.leave(n)}>↑ Back</button>}{two && <button className="x" title="Close this half" onClick={close}>✕</button>}</div>}
     {here ? (here.machine ? <MachinePane project={project} here={here} pane={n} signs={signs} handle={set} /> : <GraphPane project={project} here={here} pane={n} signs={signs} handle={set} />) : place.at === 'logic' ? <LogicPage project={project} signs={signs} /> : place.at === 'puck' ? <ControlsPage project={project} /> : place.at === 'table' ? <TablePage project={project} /> : place.at === 'timeline' ? <TimelinePage project={project} /> : place.at === 'show' ? <ShowPage /> : place.at === 'content' ? <ContentPage project={project} /> : place.at === 'code' ? <CodeArea project={project} /> : place.at === 'mapping' ? <MappingPage project={project} signs={signs} details={wide} /> : place.at === 'outputs' ? <Outputs project={project} signs={signs} area="page" /> : place.at === 'look' ? <LookPane project={project} pane={n} here={place} /> : <ChannelsPage project={project} signs={signs} />}
     {here && here.path === 'root' && <Lacking project={project} />}
   </section>;
 }
+/** Where a way is seen: without the frames at its end that are open there. */
+const around = (api: CanvasApi, trail: Id[]): Id[] => placeOfWay(api.project, trail, api.view.get().folds);
 /** Is this selection drawn in this place? */
-function visible(s: Exclude<Selection, { is: 'channel' | 'output' | 'things' }>, place: Place, h: Here | null): boolean {
-  if (s.is === 'nodes' || s.is === 'wire') return !!h && !h.machine && h.path === s.path;
+function visible(s: Exclude<Selection, { is: 'channel' | 'output' | 'things' }>, place: Place, h: Here | null, drawn: (at: Id[], trail: Id[]) => boolean): boolean {
+  if (s.is === 'nodes' || s.is === 'wire') return !!h && !h.machine && (h.path === s.path || drawn(h.trail, s.trail));
   if (place.at !== 'graph') return place.at === 'logic' && !s.at.inside?.length;
   return !!h && h.path === s.at.graph && (h.machine ? samePath(h.machine.at, s.at) : !s.at.inside?.length);
 }

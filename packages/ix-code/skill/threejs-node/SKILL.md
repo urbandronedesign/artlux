@@ -49,7 +49,7 @@ export default function make({ THREE, stage }) {
           box.rotation.y = start + seconds * 0.7;
           box.position.y = Math.sin(seconds) * 0.8;
           box.scale.setScalar(inputs.Size);
-          box.material.color.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          box.material.color.set(inputs.Colour);
           out('Height', box.position.y);
           if (box.position.y > 0.79 !== above) { above = !above; if (above) emit('Top'); }
         },
@@ -61,13 +61,13 @@ export default function make({ THREE, stage }) {
 
 | Part | Runs | For |
 |---|---|---|
-| `make({ THREE, stage, assets, table })` | once; may be `async` | load files |
+| `make({ THREE, stage, assets, table })` | once; may be `async` | load files; ask for [ready helpers](#ready-helpers) |
 | `layer({ random, seed })` | once for each place where the node plays; **never `async`** | make **new** objects, a new group, a camera |
 | `update({ t, since, dt, inputs, out, emit, pucks })` | for each image, 60 times a second | put all where it is **now** |
 
-**Each word is given in one place only.** `THREE`, `stage`, `assets`, `table`: ask for them in `make({ … })`; they are then seen inside `layer` and `update` too. `random` comes with `layer`; `inputs`, `out` and the time with `update`.
+**Each word is given in one place only.** `THREE`, `stage`, `assets`, `table` and the helpers: ask for them in `make({ … })`; they are then seen inside `layer` and `update` too. `random` comes with `layer`; `inputs`, `out` and the time with `update`.
 
-`layer` gives back `{ group }` and, when needed, `camera`, `update`, `tap`, `finger`, `dispose`.
+`layer` gives back `{ group }` and, when needed, `camera`, `update`, `tap`, `finger`, `glow`, `dispose`.
 
 ## The rules
 
@@ -85,7 +85,7 @@ wheel.rotation.z = way;                            // and nowhere else inputs.Sp
 **A soft change** of a number: say that the node *Damper* goes before the input. Of a list or a text: keep what was shown, what is wanted, and the `t` of the change in `layer`, and compute between them. Soon all follows from the inputs again.
 
 4. **Chance:** `random()` from `layer`, called in `layer` and kept in an array. Never `Math.random()`, never chance in `update`.
-5. **No imports, no TypeScript.** `THREE` is given (release 184, the core only). Not here: any loader (files: see below), `OrbitControls`, `GLTFLoader`, `EffectComposer`, `FontLoader`, `BufferGeometryUtils`, `lil-gui`, `gsap`.
+5. **No imports, no TypeScript.** `THREE` is given (release 184, the core only). Not here: any loader (files: see below), `GLTFLoader`, `lil-gui`, `gsap`. For `OrbitControls`, `RoundedBoxGeometry`, `mergeGeometries`, `TextGeometry`, `EffectComposer` and a noise of your own take the [ready helpers](#ready-helpers).
 6. **No page, no network, no renderer:** no `document`, `window`, `fetch`, `<canvas>` of your own. A canvas to draw on is `stage.paper()`.
 7. **Make nothing in `update`:** no new mesh, geometry, material or texture. Make it once in `layer`, then move, hide, colour it.
 8. **Names must be the same** in the pins and in the code: `inputs.Size`, or `inputs['Line Width']` when there is a space.
@@ -101,9 +101,9 @@ A pin is a plug of the node. Give 2 to 5 inputs that change something one can **
 | `switch` | `true` | `true` or `false` |
 | `text` | `"Hello"` | a text |
 | `choice` | `"Soft"`, with `"choices": ["Soft", "Hard"]` | one of these texts |
-| `colour` | `{ "r": 1, "g": 0.5, "b": 0 }`, each 0 to 1 | the same, never a text and never a `THREE.Color`. Use it as `color.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace)`; on a sheet as `` ctx.fillStyle = `rgb(${c.r * 255} ${c.g * 255} ${c.b * 255})` `` |
+| `colour` | `{ "r": 1, "g": 0.5, "b": 0 }`, each 0 to 1 | use it as it is: `material.color.set(inputs.Colour)`, on a sheet `ctx.fillStyle = inputs.Colour`, half seen through `ctx.fillStyle = inputs.Colour.alpha(0.5)`. It also has `r`, `g`, `b`, 0 to 1. In 3D what is seen through is `material.opacity` |
 | `point` | `{ "x": 0, "y": 0 }` | the same |
-| `list` | `[3, 5, 2]` | a list; it can be empty |
+| `list` | `[3, 5, 2]` | a list; it can be empty. Colours in it work as an input of the kind colour |
 | `picture` | none (inputs only) | a `THREE.Texture`, or `null` while nothing is wired |
 
 Outputs have the same kinds, without `picture`. `"events"` is a list of names. No name stands twice, also not once as input and once as output. Not allowed as names: `Scene`, `Transform`, `Picture`, `Entity`, `3D Scene`.
@@ -122,6 +122,8 @@ Outputs have the same kinds, without `picture`. `"events"` is a list of names. N
 | **Table** | millimetres of a touch table seen from above: x right, **z down the table**, y is the height; 0, 0, 0 is its top left corner; `table.width`, `table.height` | **no camera, no lights**: the table has them |
 
 Where you draw nothing it is transparent.
+
+A picture (2D, 3D) also works on a touch table: its Picture is wired into Background of the Table. It is two or three images late there, so what must stay exactly under a puck or a finger belongs in the space Table.
 
 **Background and fog** (3D): give a `new THREE.Scene()` as `group`, and set its `background` and `fog`. On the Table they are not used.
 
@@ -144,7 +146,7 @@ layer() {
 ```
 
 - `stage.paper()` is as large as the picture. `stage.paper(512, 256)` is a sheet of that many pixels, for a label in 3D: hang its `mesh` in the group (there it is 1 unit high), or give `map: paper.texture` to any material. A sheet has `ctx`, `width`, `height`, `mesh`, `texture`, `changed()`.
-- Neon: `ctx.shadowColor = colour; ctx.shadowBlur = 20` before `stroke()`, and draw the line once more, thin and nearly white. In 3D there is no glow: use bright `MeshBasicMaterial` on a dark background.
+- Neon: `ctx.shadowColor = colour; ctx.shadowBlur = 20` before `stroke()`, and draw the line once more, thin and nearly white. In 3D and 2D there is also `glow`, see below.
 
 ### A film or an image
 
@@ -158,9 +160,61 @@ if (film) screen.scale.x = film.userData.width / film.userData.height;   // not 
 
 Files of the project, only in `make` (then `async`), each with `await`: `assets.texture('wood.jpg')`, `assets.gltf('tree.glb')` (then in `layer`: `assets.copy(tree.scene)`), `assets.json('data.json')`. Only files the person has named; otherwise an input of the kind `picture`.
 
+### Fingers
+
+They work in all three spaces. Give `tap` or `finger` beside `update`:
+
+- `tap(hit, emit)` runs when a finger touches a thing that has `userData.touch = true` and lifts again without a pull. It is given no time: note the moment, and let `update` compute the rest. `hit.object`; `hit.instance`: which one, in an `InstancedMesh`.
+- `finger(finger, emit)` runs for the whole way of each finger. `kind`: `'down'`, `'move'`, `'up'`, or `'cancel'` when it was taken away. `id`: several fingers at once. `hit`: what is under it, or `null`.
+
+| Space | `x`, `y` of `finger` and `hit` | Which fingers `finger` hears |
+|---|---|---|
+| **2D** | pixels of `stage.paper()`: 0, 0 is the top left corner, y down | all on the picture; a sheet hears a `tap` everywhere |
+| **3D** | the same pixels; in the scene: `finger.point`, a `Vector3` that stays as deep as what it came down on | all on the picture |
+| **Table** | millimetres, `y` is z | those that came down on a thing with `userData.touch = true` |
+
+A flat picture for several fingers:
+
+```js
+/* pins
+{ "space": "2D",
+  "inputs": [ { "name": "Colour", "kind": "colour", "value": { "r": 0.3, "g": 0.8, "b": 1 } } ],
+  "outputs": [ { "name": "Fingers", "kind": "number", "value": 0 } ], "events": [] }
+*/
+export default function make({ stage }) {
+  return {
+    layer() {
+      const paper = stage.paper(), { ctx, width, height } = paper, down = new Map();
+      return {
+        group: paper.mesh,
+        finger(finger) {
+          if (finger.kind === 'up' || finger.kind === 'cancel') down.delete(finger.id);
+          else down.set(finger.id, { x: finger.x, y: finger.y });
+        },
+        update({ t, since, inputs, out }) {
+          const seconds = (t - since) / 1000, size = height / 10 * (1 + 0.1 * Math.sin(seconds * 3));
+          ctx.clearRect(0, 0, width, height);
+          // Nobody is there: one circle waits in the middle.
+          for (const at of down.size ? down.values() : [{ x: width / 2, y: height / 2 }]) {
+            ctx.fillStyle = inputs.Colour.alpha(0.3);
+            ctx.beginPath(); ctx.arc(at.x, at.y, size * 1.6, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = inputs.Colour;
+            ctx.beginPath(); ctx.arc(at.x, at.y, size, 0, Math.PI * 2); ctx.fill();
+          }
+          paper.changed();
+          out('Fingers', down.size);
+        },
+      };
+    },
+  };
+}
+```
+
+In 3D a pulled thing follows with `ball.position.copy(finger.point)` (when it hangs in `group` itself), and `finger.under(ball)` says where the finger meets this one thing, whatever stands before it (`.point`), or `null`.
+
 ### The table: fingers and pucks
 
-**Touch works only in the space Table.** `tap` runs when a finger touches a thing that has `userData.touch = true`. It is given no time: note the moment, and let `update` compute the rest. One looks from above: what only rises hardly moves, so let it travel in x or z. `pucks` are the 0 to 2 discs on the table now: `puck.puck` is 1 or 2, `puck.at.x` and `puck.at.y` its place (**`at.y` is z**), `puck.angle` in degrees, clockwise.
+One looks from above: what only rises hardly moves, so let it travel in x or z. `pucks` are the 0 to 2 discs on the table now: `puck.puck` is 1 or 2, `puck.at.x` and `puck.at.y` its place (**`at.y` is z**), `puck.angle` in degrees, clockwise.
 
 ```js
 /* pins
@@ -205,7 +259,7 @@ export default function make({ THREE, table }) {
 }
 ```
 
-**To pull a thing**, give `finger` beside `update`. It runs for each finger that came down on a thing with `userData.touch = true`, until that finger is gone:
+**To pull a thing** there:
 
 ```js
 // in layer: const place = { x: table.width / 2, z: table.height / 2 }; let holds = null;
@@ -217,7 +271,65 @@ finger(finger, emit) {                                  // { kind, id, x, y, hit
 },
 ```
 
-`finger.hit` is what is under the finger now (`hit.object`), or `null`. `update` then puts the thing at `place`.
+`update` then puts the thing at `place`.
+
+## Ready helpers
+
+Ask for them in `make({ THREE, … })` by name. Use them and do not write them anew.
+
+| Helper | Gives |
+|---|---|
+| `orbit({ distance: 5, target: [0, 0, 0] })` | a camera for `layer`, space 3D: 1 finger turns, 2 zoom, 3 move. Also `yaw`, `pitch` (in turns: 0.25 is a quarter), `min`, `max` (distance), `angle`. `camera.reset()` goes back. A thing with `userData.touch` still hears `tap`; when the code has `finger`, that finger pulls the thing and not the camera |
+| `roundedBox(width, height, depth, radius)` | a geometry |
+| `mergeShapes([mesh, mesh, …])` | one geometry of several meshes or geometries, each where it stands: faster than many meshes |
+| `textShape('Hello', { size: 1, depth: 0.2, round: 0.02 })` | a geometry of solid letters, its middle at 0. Another font, in `make`: `const font = await assets.font('name.ttf')`, then `{ font }`. A new text is a new geometry: only when the text has changed, and `dispose()` the old one |
+| `noise(x, y)`, `noise(x, y, z)` | 0 to 1, soft; the same as in a *Shader*. For something that lives: `noise(i * 0.3, seconds * 0.2)` |
+| `clouds(x, y)`, `cells(x, y)` | noise in five layers; `cells(…).x` is 0 in the middle of a cell, `.y` is 0 at its edge |
+| `glow: 0.6` | not asked for: stands beside `group` in what `layer` gives (3D and 2D). What is bright shines, 0 to 1. Also `glow: { strength: 0.6, from: 0.8 }`: from which brightness. Only a few things should be bright, for example `MeshBasicMaterial` |
+
+```js
+/* pins
+{ "space": "3D",
+  "inputs": [ { "name": "Word", "kind": "text", "value": "Hello" },
+              { "name": "Colour", "kind": "colour", "value": { "r": 1, "g": 0.8, "b": 0.4 } } ],
+  "outputs": [], "events": [ "Tapped" ] }
+*/
+export default function make({ THREE, orbit, roundedBox, textShape, noise }) {
+  return {
+    layer() {
+      const group = new THREE.Group(), sun = new THREE.DirectionalLight(0xffffff, 3);
+      sun.position.set(2, 4, 5);
+      group.add(sun, new THREE.HemisphereLight(0xffffff, 0x334455, 1));
+      const stone = new THREE.Mesh(roundedBox(3, 1.2, 0.6, 0.15), new THREE.MeshStandardMaterial({ color: '#334466', roughness: 0.4 }));
+      const letters = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+      letters.position.z = 0.35;
+      stone.userData.touch = letters.userData.touch = true;
+      stone.add(letters);
+      group.add(stone);
+      let word = null, now = 0, tapped = -Infinity;
+
+      return {
+        group,
+        camera: orbit({ distance: 5 }),
+        glow: 0.6,
+        tap(hit, emit) { tapped = now; emit('Tapped'); },
+        update({ t, since, inputs }) {
+          now = t;
+          if (inputs.Word !== word) {                          // new letters only for a new word
+            word = inputs.Word;
+            letters.geometry.dispose();
+            letters.geometry = textShape(word, { size: 0.5, depth: 0.1 });
+          }
+          letters.material.color.set(inputs.Colour);
+          const seconds = (t - since) / 1000, jump = Math.max(0, 1 - (t - tapped) / 500);
+          stone.rotation.set(noise(seconds * 0.3, 1) - 0.5, noise(seconds * 0.3, 2) - 0.5, 0);
+          stone.scale.setScalar(1 + jump * 0.2);
+        },
+      };
+    },
+  };
+}
+```
 
 ## Many things
 
@@ -257,7 +369,11 @@ Keep what makes the picture, change what makes the page:
 | `clock.getElapsedTime()` | `(t - since) / 1000` |
 | `mesh.rotation.x += 0.01` | `mesh.rotation.x = seconds * 0.6` |
 | `Math.random()` | `random()`, in `layer` |
-| `OrbitControls`, sliders, mouse | inputs |
+| `OrbitControls` | `camera: orbit({ distance: 5 })` |
+| `EffectComposer`, `UnrealBloomPass` | `glow: 0.6` |
+| `RoundedBoxGeometry`, `mergeGeometries`, `TextGeometry` | `roundedBox`, `mergeShapes`, `textShape` |
+| `addEventListener('pointerdown', …)`, a raycaster | `tap` or `finger` |
+| sliders | inputs |
 
 ## When the person brings an error
 

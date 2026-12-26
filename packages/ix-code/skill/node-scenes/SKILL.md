@@ -70,7 +70,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 7. **Angles** are in degrees, also `Angle` of `circular-spread`: into `Rotation` it turns each copy outwards; for `Rotate Y` times -1. *Turns* go from 0 to 1 for once around: `Yaw`, `Pitch`, `Phase`, `Shift`, and the input of `sine`.
 8. **Movement comes from an `lfo`.** `Speed` 0.1 is once in 10 seconds. `Phase` goes evenly from 0 to 1 and begins again: for turning and travelling. `Wave` goes softly up and down between 0 and 1. For other numbers put a `map-range` behind it: `Out Min`, `Out Max`. **Circling, each copy at its own place and speed** (planets): `Phase` of a slow `lfo`, `multiply` by a list of whole numbers (others jump), `add` a list from 0 to 1, then `sine` and `cosine`, each `multiply` by the list of distances, into `Translate X` and `Translate Z`.
 9. **`Time` of a shader** wants seconds: a `stopwatch` gives them at `Time`, wired straight in. It starts by itself and never jumps back.
-10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several. An output may go to many inputs.
+10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
 
 ## The nodes
 
@@ -78,39 +78,19 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 
 <!-- nodes: made by scripts/node-table.ts -->
 **Time**
-- `timeline` Start<event>, Film 1<file>, Film 2<file>, Ends After=0 s, Volume=1, Length=10000 ms, Loop=false, Sound=false → Picture, Position, Level
-- `animator` Play<event>, Seconds=1 s, Mode=Go/Go and come back/Repeat → Value. Goes once from 0 to 1 when Play arrives
 - `lfo` Speed=1 per second, Shift*=0 turns, Shape=Sine/Triangle/Square/Sawtooth → Wave, Phase. A soft wave between 0 and 1, for all that swings or breathes
 - `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
-- `wanderer` Speed=0.3 per second, Centre=0, Width=100, Count=1, Seed=0 → Value, Points[]
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
-- `local-time` → Hours, Minutes, Seconds, Day, Time. The clock of this PC
 
 **Values**
 - `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output. Changes one range of numbers into another
-- `lerp` A*=0, B*=1, Amount*=0.5, Kind=Number/Colour/Point → Result
-- `round` Input*=0, Step*=1, Mode=Nearest/Down/Up → Output. Goes to the nearest step
 - `multiply` A*=1, B*=1 → Result
 - `add` A*=0, B*=0 → Result
-- `subtract` A*=0, B*=0 → Result
-- `divide` A*=1, B*=1 → Result. A divided by B
-- `modulo` A*=0, B*=1 → Result. What is left of A after whole steps of B
-- `power` A*=1, B*=2 → Result. A to the power of B
-- `absolute` Input*=0 → Output. The number without its minus sign: -3 becomes 3
 - `sine` Input*=0 turns → Output. A wave from -1 to 1
 - `cosine` Input*=0 turns → Output. The same wave as Sine, a quarter of a turn earlier
 
-**Values, Words**
-- `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text
-- `format-text` Text*="{A} {B}", A*="", B*="", C*="", D*="" → Result. Puts words and numbers into one text, such as "3 of 7 found"
-
 **Pictures**
-- `video-file` File<file> → Film. A film of the project
-- `film-info` Film<file> → Length. How long a film is
 - `image-file` File<file> → Picture. An image of the project
-- `transform-video` Picture<picture>, Transform<transform> → Picture. Moves, turns and sizes a picture on its screen
-- `fill` Colour=#000000 → Picture. A picture of one plain colour, for a screen
-- `value-to-colour` Value*=0, Colours=2 (2 to 5), Colour 1=#000000, Colour 2=#ffffff, Colour 3=#ffffff, Colour 4=#ffffff, Colour 5=#ffffff, Loop=false → Colour. Changes a number into a colour of a small palette
 - `from-hsl` Hue*=0 turns, Saturation*=1, Lightness*=0.5 → Colour. Makes a colour from three numbers
 
 **3D, Renderer**
@@ -121,33 +101,19 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `sphere` Radius*=100, Material<material>. A ball, in a 3D scene
 - `plane` Width*=400, Height*=400, Facing=Up/Front, Material<material>. A flat rectangle: a ground or a wall
 - `cylinder` Radius*=100, Top*=100, Height*=200, Material<material>. A cylinder or a cone
-- `torus` Radius*=100, Thickness*=50, Material<material>. A ring with a round tube, like a tyre
-- `capsule` Radius*=60, Length*=160, Material<material>. A cylinder with round ends
 - `quad` Picture<picture>, Size*=400, Facing=Front/Up/Camera, Opacity*=1. A film or an image that stands in the 3D scene
 - `text-3d` Text*="Text", Size*=100, Depth*=0, Material<material>. Words in the 3D scene, flat or thick
-- `curve-3d` X*=0, Y*=0, Z*=0, Thickness=6, Closed=false, Part=1, Material<material>. A smooth line through places, as a tube
-- `model-file` Size*=0, Time=0 s, File<file>, Animation="". A 3D model of the project, a glb file
 
 **3D, Group**
 - `group-3d` Transform*<transform>, Entities<entities> → Entity. Puts things together, so that one Transform moves them all
 
-**3D, Points**
-- `scatter` Entities<entities>, Count=100, Seed=0, Distance=0, Slope=180° → Points, Found, X, Y, Z
-- `copy-to-points` Transform*<transform>, Entities<entities>, Points*<points>, Size*=1, Random Size=0, Turn*=0°, Random Turn=0, Upright=false → Entity
-- `move-points` Points*<points>, Move=Wind/Wave/Noise/Swirl, Amount=20, Speed=1, Scale=400, Time=0 s → Points. Moves points: wind, a wave, a swarm, or away from a finger
-
-**3D, Material** → Material
-- `colour-material` Colour*=#ffffff, Opacity*=1
-- `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1. A surface as in the real world: metal, plastic, stone
-- `glass-material` Colour*=#ffffff, Roughness*=0, Bend=1.5 (1 to 2.33), Thickness=50. Glass or water: one sees through it, bent
+**3D, Material**
+- `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1 → Material. A surface as in the real world: metal, plastic, stone
 
 **3D, Light** → Entity
 - `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, like the sun
-- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1. Light from one place in all directions, like a bulb
 - `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from its place towards the target
-- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6. The same light everywhere, without shadows
 - `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0. Light and reflections from a panorama picture, all around the scene
-- `fog` Colour=#000000, Near=800, Far=3000. Things far away fade into one colour
 
 **3D, Camera**
 - `camera` X=0, Y=300, Z=1200, Target X=0, Target Y=0, Target Z=0, Angle=45°, Flat=false → Camera. From where one looks at the scene, and to which place
@@ -165,84 +131,28 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **2D, Shapes** → Layer. All have: Transform*<transform>
 - `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints>. A rectangle, with sharp or round corners
 - `circle` At*=0,0, Radius*=100, Paint<paints>
-- `arc` At*=0,0, Radius*=200, Inside*=150, From*=0 turns, To*=0.75 turns, Paint<paints>. A part of a ring, or a slice of a pie, clockwise from the top
 - `line` From*=-150,0, To*=150,0, Paint<paints>. A straight line between two points
-- `polygon` Points<list>, Closed=true, Smooth=0, Paint<paints>. A shape through a list of points, with corners or as a curve
-- `star` At*=0,0, Radius*=150, Inside*=0.5, Spikes=5, Paint<paints>. A star, or a regular shape: Inside 1 and 3 spikes is a triangle
 - `points` Points<list>, Size*=20, Paint<paints>. A dot at each point of a list
-- `path` SVG Path="M-100 0 C-50 -100 50 100 100 0", Part=1, Paint<paints>. A shape from a drawing program, as an SVG path
 - `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false. Words on the sheet, in one line or in several
 - `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1. A picture on the sheet: an image, a film, a shader or another Renderer
 
-**2D, Group**
-- `group-2d` Transform*<transform>, Layers<layers>, Opacity=1 → Layer. Puts drawings over each other, so that one Transform moves them all
-- `mask-2d` Layers<layers>, Mask<layer>, Invert=false → Layer. Shows drawings only inside of another shape
-
-**2D, Paint** → Paint
-- `fill-paint` Colour*=#ffffff, Opacity*=1. Fills a shape with one colour
-- `stroke` Colour*=#ffffff, Width*=6, Opacity*=1. Draws the outline of a shape
-- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°, Opacity*=1. Fills a shape with two colours that go softly into each other
-- `soft` Paint<paint>, Blur=0, Glow=0, Shadow=0. Makes a paint soft, lets it glow, or gives it a shadow
+**2D, Paint** → Paint. All have: Opacity*=1
+- `fill-paint` Colour*=#ffffff. Fills a shape with one colour
+- `stroke` Colour*=#ffffff, Width*=6. Draws the outline of a shape
+- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°. Fills a shape with two colours that go softly into each other
 
 **2D, Place**
 - `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Says where a thing is, how large it is and how it is turned
-- `point-join` X*=0, Y*=0 → Point. Makes a point from X and Y
-- `point-split` Point*=0,0 → X, Y. The X and the Y of a point, or of each point of a list
 
-**Shaders, Sources** → Picture. All have: Size=As the screen/Own
-- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff. Soft clouds in two colours
-- `cells-fx` Time=0 s, Scale=8, Edge=0.1, Colour A=#000000, Colour B=#ffffff
-- `gradient-fx` From=#000000, To=#ffffff, Kind=Linear/Radial/Around, Angle=0°
-- `checkerboard-fx` Count=8, Colour A=#000000, Colour B=#ffffff
-- `stripes-fx` Count=10, Phase=0 turns, Angle=0°, Soft=0, Colour A=#000000, Colour B=#ffffff. Stripes in two colours, sharp or soft
-- `plasma-fx` Time=0 s, Scale=3, Colour A=#1a33e6, Colour B=#e61a80, Colour C=#ffcc4d. Three colours that flow into each other
-- `water-fx` Time=0 s, Scale=4, Bright=1, Colour=#005980. Light on moving water
-- `halo-fx` At=0,0, Radius=250, Thickness=20, Soft=150, Colour=#ffcc73. A ring of light, with nothing behind it
+**Shaders, Sources**
+- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff, Size=As the screen/Own → Picture. Soft clouds in two colours
 
-**Shaders, Colour** → Picture. All have: Picture<picture>
-- `colour-fx` Brightness=0, Contrast=1 (0 to 3), Saturation=1 (0 to 3), Hue=0 turns
-- `levels-fx` Black=0, White=1, Middle=1 (0.1 to 5)
-- `map-colour-fx` Dark=#000000, Bright=#ffffff, Amount=1
-- `invert-fx` Amount=1
-- `threshold-fx` Level=0.5, Soft=0.02
-- `posterize-fx` Steps=4 (2 to 32), Kind=Each colour/Brightness
-- `key-fx` Colour=#00ff00, Range=0.3, Soft=0.1
+**Shaders, Blur**
+- `blur-fx` Picture<picture>, Strength=0.2 → Picture
+- `glow-fx` Picture<picture>, Strength=0.3, From=0.6, Amount=1 → Picture. Lets the bright parts of a picture shine
 
-**Shaders, Blur** → Picture. All have: Picture<picture>
-- `blur-fx` Strength=0.2
-- `directional-blur-fx` Length=100, Angle=0°
-- `radial-blur-fx` Strength=0.2, Kind=Zoom/Turn, At=0,0
-- `glow-fx` Strength=0.3, From=0.6, Amount=1. Lets the bright parts of a picture shine
-
-**Shaders, Edges** → Picture. All have: Picture<picture>
-- `edge-fx` Width=2, Amount=1. Draws the edges in a picture as lines
-- `sharpen-fx` Strength=2 (0 to 5), Radius=6 (0.5 to 20)
-- `drop-shadow-fx` Shadow At=15,15, Blur=15, Opacity=0.6, Colour=#000000
-
-**Shaders, Look** → Picture. All have: Picture<picture>
-- `pixelate-fx` Count=40. Makes a picture of large pixels
-- `led-panel-fx` Count=48, Size=0.8, Shape=Round/Square, Colour=#080808
-- `grain-fx` Time=0 s, Amount=0.6, Size=4 (0.5 to 50), Coloured=0
-- `vignette-fx` Amount=0.8, From=0.4, Colour=#000000
-- `glitch-fx` Time=0 s, Strength=0.5, Count=24. Breaks a picture like a bad signal
-
-**Shaders, Shape** → Picture. All have: Picture<picture>
-- `transform-fx` X=0, Y=0, Zoom=1, Turn=0°, Outside=Empty/Repeat/Mirror
-- `tiles-fx` Columns=3, Rows=3, Shift=0, Mirror=false, Gap=0
-- `mirror-fx` Angle=0°, At=0,0, Both Ways=false
-- `kaleidoscope-fx` Slices=6 (1 to 64), Turn=0 turns, Zoom=1
-- `twirl-fx` Turn=0.25 turns, Radius=500, At=0,0
-- `ripple-fx` Phase=0 turns, Height=15, Length=120, At=0,0
-- `displace-fx` Map<picture>, X=100, Y=100
-
-**Shaders, Mix** → Picture. All have: Picture<picture>
-- `blend-fx` Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken. Lays a second picture over the first one
-- `mask-fx` Mask<picture>, Invert=false
-- `dissolve-fx` Picture 2<picture>, Fader=0.5, Scale=6, Soft=0.1
-- `wipe-fx` Picture 2<picture>, Fader=0.5, Kind=Line/Circle/Blinds/Clock, Angle=0°, Soft=0.02, Count=8
-
-**Shaders, In time**
-- `feedback-fx` Picture<picture>, Stay=0.95, Zoom=1.01 (0.5 to 2), Turn=0° → Picture
+**Shaders, Mix**
+- `blend-fx` Picture<picture>, Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken → Picture. Lays a second picture over the first one
 
 **Lists**
 - `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
@@ -251,53 +161,19 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
 - `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
 
-**Lists, Change and take**
-- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point → Value, Count. Takes one thing from a list
-
-**Controls, Pucks**
-- `puck` Which=This one/1/2 → Here, At, Angle, Turns. Tells where a puck is and how it is turned
-
 **Outputs**
 - `preview` Picture<picture> → Picture. Shows a picture on the canvas before it goes to a screen
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
+
+**The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
+- `nodes-numbers.md`: timeline, animator, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, get-slice, puck, touches
+- `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, colour-material, glass-material, point-light, ambient-light, fog
+- `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, sample-path
+- `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
+- `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 <!-- end of nodes -->
 
-## Examples
-
-### 3D: light, material, a camera that turns
-
-```json
-{ "scene": "Golden ring",
-  "nodes": {
-    "gold":   { "use": "pbr-material", "in": { "Colour": "#ffb648", "Metalness": 0.9, "Roughness": 0.25 } },
-    "stone":  { "use": "pbr-material", "in": { "Colour": "#8a94a0", "Roughness": 0.9 } },
-    "down":   { "use": "transform-3d", "in": { "Translate Y": -250 } },
-    "ring":   { "use": "torus", "in": { "Radius": 220, "Thickness": 60 } },
-    "ground": { "use": "plane", "in": { "Width": 40000, "Height": 40000 } },
-    "lamp":   { "use": "spot-light", "in": { "X": 400, "Y": 900, "Z": 500, "Angle": 50, "Intensity": 2 } },
-    "room":   { "use": "skybox-light", "in": { "Intensity": 0.8 } },
-    "turn":   { "use": "lfo", "in": { "Speed": 0.05 } },
-    "eye":    { "use": "orbit-camera", "in": { "Pitch": 0.06, "Distance": 1300 } },
-    "shine":  { "use": "effects", "in": { "Bloom": 0.4, "Vignette": 0.4 } },
-    "view":   { "use": "renderer-3d", "in": { "Background": "#0b0f16" } },
-    "look":   { "use": "preview" }
-  },
-  "wires": [
-    "gold.Material -> ring.Material",
-    "down.Transform -> ground.Transform",
-    "stone.Material -> ground.Material",
-    "ring.Entity -> view.Scene",
-    "ground.Entity -> view.Scene",
-    "lamp.Entity -> view.Scene",
-    "room.Entity -> view.Scene",
-    "turn.Phase -> eye.Yaw",
-    "eye.Camera -> view.Camera",
-    "shine.Effects -> view.Effects",
-    "view.Picture -> look.Picture"
-  ] }
-```
-
-### 2D: a poster with words
+## A second example: 2D, a poster with words
 
 ```json
 { "scene": "Poster",
@@ -325,91 +201,6 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
   ] }
 ```
 
-### A film through shaders
-
-The person chooses the film in the node `film`: you cannot know their files. A film always goes through a `timeline`. `film-info` tells it how long the film is; `Length` (ms) counts only as long as that is not known.
-
-```json
-{ "scene": "Film as a star",
-  "nodes": {
-    "film": { "use": "video-file" },
-    "info": { "use": "film-info" },
-    "play": { "use": "timeline", "in": { "Length": 20000, "Loop": true } },
-    "turn": { "use": "lfo", "in": { "Speed": 0.03 } },
-    "star": { "use": "kaleidoscope-fx", "in": { "Slices": 8 } },
-    "glow": { "use": "glow-fx", "in": { "Strength": 0.4 } },
-    "look": { "use": "preview" }
-  },
-  "wires": [
-    "film.Film -> play.Film 1",
-    "film.Film -> info.Film",
-    "info.Length -> play.Ends After",
-    "play.Picture -> star.Picture",
-    "turn.Phase -> star.Turn",
-    "star.Picture -> glow.Picture",
-    "glow.Picture -> look.Picture"
-  ] }
-```
-
-### Points on a ring that follow a number
-
-`level` is the number: change its `Input` from 0 to 1, or wire any number into it.
-
-```json
-{ "scene": "Ring that follows a number",
-  "nodes": {
-    "level": { "use": "damper", "in": { "Input": 0.6, "Time": 0.8 } },
-    "wide":  { "use": "map-range", "in": { "Out Min": 120, "Out Max": 420 } },
-    "thick": { "use": "map-range", "in": { "Out Min": 10, "Out Max": 45 } },
-    "warm":  { "use": "value-to-colour", "in": { "Colours": 3, "Colour 1": "#2a6bff", "Colour 2": "#ffd23f", "Colour 3": "#ff5a36" } },
-    "turn":  { "use": "lfo", "in": { "Speed": 0.05 } },
-    "ring":  { "use": "circular-spread", "in": { "Count": 48 } },
-    "paint": { "use": "fill-paint" },
-    "dots":  { "use": "points" },
-    "sheet": { "use": "renderer-2d", "in": { "Background": "#0b1026", "Transparent": false } },
-    "look":  { "use": "preview" }
-  },
-  "wires": [
-    "level.Output -> wide.Input",
-    "level.Output -> thick.Input",
-    "level.Output -> warm.Value",
-    "wide.Output -> ring.Radius",
-    "turn.Phase -> ring.Phase",
-    "ring.Points -> dots.Points",
-    "thick.Output -> dots.Size",
-    "warm.Colour -> paint.Colour",
-    "paint.Paint -> dots.Paint",
-    "dots.Layer -> sheet.Layers",
-    "sheet.Picture -> look.Picture"
-  ] }
-```
-
-### Your own code between the nodes
-
-When no node can draw it, use `three` (→ `Picture`) and say its pins in `Pins`. Do not write the code in this JSON: it is written with the skill *threejs-node*, with **the same pins**, and pasted into the node afterwards (double-click on it). Tell the person that. A picture computed for each pixel is the node `shader`: leave it empty, and wire only its `Picture`; its inputs come with its code, from the skill *shader-node*.
-
-```json
-{ "scene": "Birds over clouds",
-  "nodes": {
-    "clock":  { "use": "stopwatch" },
-    "clouds": { "use": "noise-fx", "in": { "Scale": 3, "Colour A": "#16324f", "Colour B": "#e8c9a0" } },
-    "round":  { "use": "lfo", "in": { "Speed": 0.04 } },
-    "birds":  { "use": "three", "in": { "Space": "3D", "Pins": {
-      "inputs": [ { "name": "Phase", "kind": "number", "value": 0, "min": 0, "max": 1 },
-                  { "name": "Count", "kind": "number", "value": 120, "min": 1, "max": 500 } ],
-      "outputs": [], "events": [] } } },
-    "over":   { "use": "blend-fx", "in": { "Fader": 1 } },
-    "look":   { "use": "preview" }
-  },
-  "wires": [
-    "clock.Time -> clouds.Time",
-    "round.Phase -> birds.Phase",
-    "clouds.Picture -> over.Picture",
-    "birds.Picture -> over.Picture 2",
-    "over.Picture -> look.Picture"
-  ] }
-```
-
 ## When the person brings their nodes
 
 *Copy for an assistant* in the app gives you this skill, their nodes in the same form, what is wrong now, and what they want. Keep their ids and values, change what is needed, and answer with the **whole** scene again. Pasting adds nodes and never changes those that are there: tell them to delete the old ones first. Leave a `machine`, a `block:…` and a `{ "channel": … }` exactly as they are.
@@ -427,7 +218,7 @@ When no node can draw it, use `three` (→ `Picture`) and say its pins in `Pins`
 
 ## What this is not for
 
-States, conditions and what happens after what (*Automata*), going to another project of a show (*Show*), the pages and buttons around a puck, and blocks. Say so: an assistant connected to the app (MCP) can do it, or the person on the canvas.
+States, conditions and what happens after what (*Automata*), going to another project of a show (*Show*), the pages and buttons around a puck, blocks, and the frames *ForEach* and *Repeat*. Say so: an assistant connected to the app (MCP) can do it, or the person on the canvas.
 
 ## Look once more before you answer
 

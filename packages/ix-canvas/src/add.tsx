@@ -1,13 +1,14 @@
 // The node browser: at the pointer, by shelf, by name or by a plain word.
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Edit, GraphNode, Id, Part, PinRef, PinSpec } from '@artlux/ix-contracts';
-import { freshSet, SHADER, SHADER_MATERIAL, SHADER_STARTERS, STARTERS, THREE_CODE } from '@artlux/ix-contracts';
+import { freshSet, REGION_NAMES, SHADER, SHADER_MATERIAL, SHADER_STARTERS, STARTERS, THREE_CODE } from '@artlux/ix-contracts';
 import { applyEdits, pinsOfNode } from '@artlux/ix-project';
 import { gesture, useApi } from './api.ts';
 import type { Adding, CanvasApi } from './api.ts';
 import { snap } from './geometry.ts';
 import type { XY } from './geometry.ts';
 import { HelpContext, HelpMark } from './helper.tsx';
+import { emptyFrame, wrap } from './region-make.ts';
 import { FamilyMark } from './icons.tsx';
 import { addChannel } from './channels.tsx';
 import { family, freeOutput, freshId, freshName, graphAt, mayConnect, newMachine, newOutputs, NOTE, pinName } from './model.ts';
@@ -19,13 +20,16 @@ const firstCode = (use: string): Pick<GraphNode, 'set'> => (use === THREE_CODE ?
 const firstSet = (use: string, more?: GraphNode['set']): Pick<GraphNode, 'set'> => { const set = { ...freshSet(use), ...firstCode(use).set, ...more }; return Object.keys(set).length ? { set } : {}; };
 
 /** The edits that add it, wired to the end that waits when there is one. */
-export function make(api: CanvasApi, a: Pick<Adding, 'path' | 'at' | 'waiting'>, what: Thing): { edits: Edit[]; id: Id; /** Where the waiting wire goes. */ pin?: string } {
+export function make(api: CanvasApi, a: Pick<Adding, 'path' | 'at' | 'waiting'> & Partial<Pick<Adding, 'trail'>>, what: Thing): { edits: Edit[]; id: Id; /** Where the waiting wire goes. */ pin?: string } {
   const { project: p, pins } = api, g = graphAt(p, a.path)!, edits: Edit[] = [], at: [number, number] = [snap(a.at[0]), snap(a.at[1])];
   let node: GraphNode, base: string;
-  if ('make' in what) {
-    const block = what.make === 'block', all = block ? p.blocks : p.pucks, name = freshName(Object.values(all).map(x => x.name), block ? 'NewBlock' : 'PuckUI').replace(' ', ''), id = freshId(all, name);
+  if ('make' in what && (what.make === 'each' || what.make === 'repeat')) {
+    const f = emptyFrame(api, { ...a, at }, what.make), id = freshId(g.nodes, REGION_NAMES[what.make].toLowerCase()), w = f.wire(id);
+    return { edits: [...f.edits, { do: 'addNode', graph: a.path, id, node: f.node }, ...(w ? [w.edit] : [])], id, ...(w && { pin: w.pin }) };
+  } else if ('make' in what) {
+    const kind = what.make as 'block' | 'puck', block = kind === 'block', all = block ? p.blocks : p.pucks, name = freshName(Object.values(all).map(x => x.name), block ? 'NewBlock' : 'PuckUI').replace(' ', ''), id = freshId(all, name);
     const outputs: Part['outputs'] = block ? newOutputs(p) : [{ name: 'Start', kind: 'event' }, { name: 'Puck UI', kind: 'picture' }];
-    edits.push({ do: 'addPart', as: what.make, part: { format: 1, id, name, inputs: [], outputs, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [640, 0] } }, wires: [] } } });
+    edits.push({ do: 'addPart', as: kind, part: { format: 1, id, name, inputs: [], outputs, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [640, 0] } }, wires: [] } } });
     node = { use: `${what.make}:${id}`, at }; base = id;
   } else if (what.use === 'automata') { node = { use: 'automata', at, machine: newMachine() }; base = 'automata'; }
   else { const o = freeOutput(p, what.use); node = { use: what.use, at, ...(o !== undefined && { name: p.room.outputs[o]!.name }), ...firstSet(what.use, o !== undefined ? { Output: o } : {}) }; base = /^artlux\/([a-z0-9-]+)@/.exec(what.use)?.[1]?.replace(/-(.)/g, (_, c: string) => c.toUpperCase()) ?? what.use.replace(/^\w+:/, ''); }
@@ -62,6 +66,9 @@ export function AddNode({ adding }: { adding: Adding }) {
     close();
     const what = f.what, v = api.view.get(), known = () => api.view.set({ recent: [f.key, ...(v.recent ?? []).filter(k => k !== f.key)].slice(0, RECENT) });
     if ('make' in what && what.make === 'channel') { if (addChannel(api) && !v.panes.some(p => p.at === 'channels')) api.view.set({ dock: v.dock ?? v.lastDock, docked: 'channels' }); known(); return; }
+    // Several are chosen: they are what is to run many times.
+    const sel = api.now.get().sel;
+    if ('make' in what && (what.make === 'each' || what.make === 'repeat') && !w && !to && sel?.is === 'nodes' && sel.path === adding.path && sel.ids.length > 1) { if (wrap(api, sel.path, sel.trail, sel.ids, what.make)) known(); return; }
     const { edits, id } = make(api, to ? { ...adding, at: to } : adding, what as Thing);
     if (!api.send(edits)) return;
     api.select({ is: 'nodes', path: adding.path, trail: adding.trail, ids: [id] }); known();
@@ -92,7 +99,7 @@ export function AddNode({ adding }: { adding: Adding }) {
     {hows.length > 0 && <div className="how" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}><span>How it is made:</span>{hows.map(h => <button key={h.key} className="bt" data-how={h.key} title={h.title} onClick={() => { close(); help!.open(h.key); }}>{h.name}</button>)}</div>}
     <div className="shelves">{!found && all.length > 0 && <div className="names" role="listbox" id={`${me}-shelves`} aria-label="Shelves">{all.map((s, i) => <button key={s.name} id={`${me}-shelf-${i}`} role="option" tabIndex={-1} aria-selected={i === shelf} title={s.about} className={`${i === shelf ? 'on' : ''} ${i === shelf && !inNodes ? 'keys' : ''} ${s.not ? 'none-here' : ''}`} onPointerDown={e => { e.preventDefault(); show(i); }}>{s.name}</button>)}</div>}
       <div className="found" role="listbox" id={`${me}-found`} aria-label={found ? 'Found' : open?.name ?? 'Nodes'}>{same && <p className="mute">Not here: {same}</p>}{groups.map((g, k) => <div key={g.name ?? k} role="group" aria-label={g.name}>{g.name && <h4>{g.name}</h4>}{g.items.map(f => <div key={f.key} className="item" role="presentation"><button id={option(f)} role="option" aria-selected={f === chosen} tabIndex={-1} className={f === chosen ? 'on' : ''} data-key={f.key} disabled={!!f.not} onPointerMove={() => { const i = can.indexOf(f); if (!f.not && (i !== at || !inNodes)) { setAt(i); setInNodes(true); } }} onPointerDown={drag(f)} onClick={() => add(f)}>
-        <FamilyMark of={'use' in f.what ? family(f.what.use, api.lib) : f.what.make === 'channel' ? 'value' : f.what.make} /><b>{f.name}</b>{f.bracket && <span className="kd">[{f.bracket}]</span>}{w && goes(f.what) && <span className="kd to">{w.side === 'out' ? '→' : '←'} {pinName(goes(f.what))}</span>}{found && !w && <span className="kd at">{f.shelf}</span>}{!same && <small>{f.not ? `Not here: ${f.not}` : short(f.about)}</small>}</button><HelpMark use={f.key} row /></div>)}</div>)}
+        <FamilyMark of={'use' in f.what ? family(f.what.use, api.lib) : f.what.make === 'channel' ? 'value' : f.what.make === 'puck' ? 'puck' : 'block'} /><b>{f.name}</b>{f.bracket && <span className="kd">[{f.bracket}]</span>}{w && goes(f.what) && <span className="kd to">{w.side === 'out' ? '→' : '←'} {pinName(goes(f.what))}</span>}{found && !w && <span className="kd at">{f.shelf}</span>}{!same && <small>{f.not ? `Not here: ${f.not}` : short(f.about)}</small>}</button><HelpMark use={f.key} row /></div>)}</div>)}
         {!items.length && <p className="mute">{!found ? 'Nothing takes it' : w ? 'Nothing by that name takes it' : nothing(text)}</p>}</div></div>
   </div>{held && <div ref={ghost} className="ghost-node"><b>{held.name}</b></div>}</>;
 }

@@ -1,0 +1,21 @@
+// Pieces with ForEach and Repeat. `?frames`: one in another, and a sum. `?frames=loose`: nodes to put a frame around. `?frames=60`: three frames with twenty nodes in each.
+import type { GraphNode, Part, Pin, Project, RegionKind, Wire } from '@artlux/ix-contracts';
+
+const lib = (name: string, x: number, y: number, more: Partial<GraphNode> = {}): GraphNode => ({ use: `artlux/${name}@1`, at: [x, y], ...more });
+const wires = (...l: string[]): Wire[] => l.map(s => { const [a, b] = s.split(' > '), end = (r: string): [string, string] => { const i = r.indexOf('.'); return [r.slice(0, i), r.slice(i + 1)]; }; return { from: end(a!), to: end(b!) }; });
+const frame = (id: string, name: string, kind: RegionKind, inputs: Pin[], outputs: Pin[], nodes: Part['graph']['nodes'], ...w: string[]): Part => ({ format: 2, id, name, inputs, outputs, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [0, 0] }, ...nodes }, wires: wires(...w) }, region: { kind, size: [168, 72] } });
+const with_ = (p: Project, name: string, blocks: Part[], nodes: Part['graph']['nodes'], ...w: string[]): Project => ({ ...p, name, channels: {}, pucks: {}, blocks: Object.fromEntries(blocks.map(b => [b.id, b])), root: { nodes, wires: wires(...w) } });
+const number = (name: string, edge?: Pin['edge']): Pin => ({ name, kind: 'number', ...(edge && { edge }) });
+
+export function framed(p: Project, what: string): Project {
+  if (what === 'loose') return with_(p, 'Loose nodes', [], { spread: lib('linear-spread', 0, 0, { in: { Count: { value: 20 }, Width: { value: 2 } } }), wave: lib('lfo', 0, 192), mul: lib('multiply', 288, 48), damper: lib('damper', 528, 48, { in: { Time: { value: 0.5 } } }), slice: lib('get-slice', 816, 48, { in: { Index: { value: 3 } } }) }, 'spread.Values > mul.A', 'wave.Wave > mul.B', 'mul.Result > damper.Input', 'damper.Output > slice.List');
+  const n = Number(what);
+  if (n) {
+    const each = Math.floor(n / 3), blocks = [0, 1, 2].map(k => frame(`each${k}`, `ForEach ${k + 1}`, 'each', [number('Item', 'split')], [number('Result')], Object.fromEntries(Array.from({ length: each }, (_, i) => [`n${i}`, lib(i % 2 ? 'damper' : 'multiply', 24 + (i % 5) * 216, 24 + Math.floor(i / 5) * 120)])), 'in.Item > n0.A', ...Array.from({ length: each - 1 }, (_, i) => `n${i}.${i % 2 ? 'Output' : 'Result'} > n${i + 1}.${i % 2 ? 'A' : 'Input'}`), `n${each - 1}.${each % 2 ? 'Result' : 'Output'} > out.Result`));
+    return with_(p, `${n} nodes in three frames`, blocks, { spread: lib('linear-spread', 0, 0, { in: { Count: { value: 20 }, Width: { value: 2 } } }), ...Object.fromEntries(blocks.map((b, k) => [b.id, { use: `block:${b.id}`, at: [288, k * 600] as [number, number] }])) }, 'spread.Values > each0.Item', 'spread.Values > each1.Item', 'spread.Values > each2.Item');
+  }
+  const arms = frame('arms', 'Arms', 'each', [number('Angle', 'split'), number('Beat')], [number('Reach')], { mul: lib('multiply', 24, 24), slow: lib('damper', 240, 24) }, 'in.Angle > mul.A', 'in.Beat > mul.B', 'mul.Result > slow.Input', 'slow.Output > out.Reach');
+  const fish = frame('fish', 'Fish', 'each', [number('Place', 'split'), number('Wave')], [number('Speed'), { name: 'Arms', kind: 'list' }], { slow: lib('damper', 24, 24, { in: { Time: { value: 0.4 } } }), angles: lib('linear-spread', 24, 144, { in: { Count: { value: 6 } } }), arms: { use: 'block:arms', at: [264, 144] } }, 'in.Place > slow.Input', 'slow.Output > out.Speed', 'angles.Values > arms.Angle', 'in.Wave > arms.Beat', 'arms.Reach > out.Arms');
+  const sum = frame('sum', 'Sum', 'repeat', [number('Total', 'carry'), number('Numbers', 'split')], [number('Total', 'carry')], { add: lib('add', 24, 24) }, 'in.Total > add.A', 'in.Numbers > add.B', 'add.Result > out.Total');
+  return with_(p, 'Frames', [fish, arms, sum], { spread: lib('linear-spread', 0, 0, { in: { Count: { value: 20 }, Width: { value: 2 } } }), wave: lib('lfo', 0, 216), fish: { use: 'block:fish', at: [288, 0] }, sum: { use: 'block:sum', at: [288, 528], in: { Count: { value: 20 } } }, slice: lib('get-slice', 1512, 0, { in: { Index: { value: 3 } } }) }, 'spread.Values > fish.Place', 'wave.Wave > fish.Wave', 'fish.Speed > slice.List', 'spread.Values > sum.Numbers');
+}

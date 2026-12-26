@@ -6,9 +6,10 @@ import type { Id, Picture, RunId } from '@artlux/ix-contracts';
 import type { SceneFiles } from './assets.ts';
 import { Film, type Screen } from './film.ts';
 
-/** `camera`: only for a *VideoIn*. No picture of the document says so: which camera is open is not for the code of a scene to choose. */
-export interface LiveName { from: 'ndi' | 'spout' | 'camera'; source: string }
-/** What the app sends for a live source: its newest picture, or why there is none. */
+/** `camera`: only for a *VideoIn*. No picture of the document says so: which camera is open is not for the code of a scene to choose.
+ *  `code`: on the table, the picture of a *ThreeJS* (`<run>/<node>`), which the page of the studio draws. */
+export interface LiveName { from: 'ndi' | 'spout' | 'camera' | 'code'; source: string }
+/** What the app sends for a live source: its newest picture, or why there is none ('': the node has said it itself). */
 export type LiveSaid = LiveName & { kind: 'live'; image: ImageBitmap | null; why: string | null };
 type Drawable = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
 interface Leaf { texture: THREE.Texture; image: Drawable | null; w: number; h: number; wrong: string | null }
@@ -190,6 +191,8 @@ export class Pictures {
     s.wrong = s.why;
     return s;
   }
+  /** The picture of this code is still on its way: it was never here, and nobody has said that it will not come. */
+  comes(key: string): boolean { const s = this.fed.get(`code/${key}`); return !s || !s.image && s.why === null; }
   /** What the app should send now. */
   get wants(): LiveName[] { return [...this.fed.keys()].sort().map(k => { const i = k.indexOf('/'); return { from: k.slice(0, i) as LiveName['from'], source: k.slice(i + 1) }; }); }
   hear(m: LiveSaid): void {

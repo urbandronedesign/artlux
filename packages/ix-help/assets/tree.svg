@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="leaves" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#a5e065"/><stop offset="1" stop-color="#2d8a57"/></linearGradient>
+    <radialGradient id="light"><stop offset="0.3" stop-color="#ffd166"/><stop offset="1" stop-color="#f78c3b"/></radialGradient>
+  </defs>
+  <style>.wood { fill: #7a4f36 } .line { fill: none; stroke: #4d3020; stroke-width: 10; stroke-linecap: round }</style>
+  <circle id="Sun" cx="820" cy="180" r="95" fill="url(#light)"/>
+  <path id="Hill" d="M0 900C200 780 420 770 560 810S860 870 1000 800V1000H0Z" fill="#3c6e47"/>
+  <g id="Trunk">
+    <path class="wood" d="M455 860C478 740 470 640 440 540L490 500 520 590 575 480 610 510C560 620 540 740 575 860Z"/>
+    <path class="line" d="M505 640C515 700 512 760 505 820M545 660C532 720 536 770 542 810"/>
+  </g>
+  <g id="Crown" stroke="#1f6b45" stroke-width="12">
+    <path fill="url(#leaves)" d="M330 590C210 600 150 500 210 420 150 330 240 230 340 260 370 130 540 100 610 200 730 170 820 280 760 380 830 470 760 590 650 570 590 640 410 660 330 590Z"/>
+    <path fill="none" stroke-linecap="round" d="M300 420C330 460 380 460 410 430M480 300C510 340 560 340 590 310M560 480C590 510 640 510 670 480"/>
+  </g>
+  <g id="Apples" fill="#ef476f" stroke="#9c2145" stroke-width="8"><circle cx="330" cy="350" r="34"/><circle cx="520" cy="410" r="34"/><circle cx="680" cy="370" r="34"/><circle cx="420" cy="540" r="34"/><circle cx="450" cy="220" r="34"/></g>
+</svg>

@@ -61,6 +61,13 @@ for (const c of [HTMLCanvasElement, OffscreenCanvas] as unknown as { prototype: 
 // It would close at once, and Electron asks nobody.
 // The closed test plays in a frame (try-page), and says it too: later the same code stands in a window.
 if (parent === window || location.search === '?scene') Object.defineProperty(window, 'close', { value: () => { said.add('calls window.close(), which does nothing here.'); } });
+// They do nothing here, and JavaScript says nothing. Ours, and three.js for a file in memory, may use them: also when the code of an author asked for a file through `assets`: so only who calls them directly is told.
+const theirsNow = (): boolean => /scene\.js/.test(new Error().stack?.split('\n')[3] ?? '');
+{
+  const W = window as unknown as Record<string, (...a: unknown[]) => unknown>, real = W.fetch!.bind(window);
+  W.fetch = (...a) => { if (!/^(blob|data):/.test(String((a[0] as Request | null)?.url ?? a[0])) && theirsNow()) said.add("calls fetch(), and there is no network here: nothing arrives. A file of the project is read in make(): await assets.json('name.json').");  return real(...a); };
+  for (const k of ['alert', 'confirm', 'prompt']) W[k] = () => { if (theirsNow()) said.add(`calls ${k}(), which shows nothing here. Give the value to an output, and see it on the node.`); return k === 'confirm' ? false : k === 'prompt' ? null : undefined; };
+}
 /** Elements whose children are ours alone. */
 const kept = new Set<Element>();
 /** How our own things look: those that show the picture. */

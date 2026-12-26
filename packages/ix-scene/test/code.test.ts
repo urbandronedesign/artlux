@@ -5,7 +5,8 @@ import type { Picture, Project, Value, Visit } from '@artlux/ix-contracts';
 import { evaluateFrame, registry, startFrame } from '@artlux/ix-graph';
 import { signOf, tidy } from '../src/code.ts';
 import { budget, outOf, plain } from '../src/file.ts';
-import { askedColour, askedThree, plainly, shortly, Slow } from '../src/plainly.ts';
+import { taught, Tint, tinted } from '../src/colour.ts';
+import { askedThree, plainly, shortly, Slow } from '../src/plainly.ts';
 import { createRare, createSuspects, goodGave, goodPress } from '../src/link-parts.ts';
 import { weigh } from '../src/mix.ts';
 import { canTouch, createStudioLink } from '../src/studio-page/link.ts';
@@ -253,13 +254,20 @@ test('the words of JavaScript say what to do here, and keep the words one can lo
 test('what THREE has not is said and not refused', () => {
   const said: string[] = [], T = askedThree(THREE, x => said.push(x)) as unknown as Record<string, any>, last = (k: string) => { said.length = 0; const v = T[k]; assert.equal(v, (THREE as unknown as Record<string, unknown>)[k]); return said.join(); };
   assert.equal(last('Mesh'), ''); assert.ok(new T.Group() instanceof THREE.Group);
-  assert.match(last('MeshStandartMaterial'), /Did you mean THREE\.MeshStandardMaterial\?/); assert.match(last('BoxBufferGeometry'), /THREE\.BoxGeometry now/); assert.match(last('OrbitControls'), /addon/); assert.match(last('GLTFLoader'), /assets\.gltf/);
+  assert.match(last('MeshStandartMaterial'), /Did you mean THREE\.MeshStandardMaterial\?/); assert.match(last('BoxBufferGeometry'), /THREE\.BoxGeometry now/); assert.match(last('OrbitControls'), /orbit\(/); assert.match(last('FlyControls'), /addon/); assert.match(last('UnrealBloomPass'), /glow/); assert.match(last('mergeGeometries'), /mergeShapes/); assert.match(last('GLTFLoader'), /assets\.gltf/);
   assert.match(last('Math'), /MathUtils/); assert.match(last('sRGBEncoding'), /colorSpace/); assert.match(last('TextureLoader'), /assets\.texture/); assert.equal(last('MathUtils'), '');
 });
-test('a colour that is given whole is said, and still travels', () => {
-  const said: string[] = [], c = askedColour({ r: 1, g: 0.5, b: 0 }, 'Main Colour', x => said.push(x));
-  assert.deepEqual(structuredClone(c), { r: 1, g: 0.5, b: 0 }); assert.equal(JSON.stringify(c), '{"r":1,"g":0.5,"b":0}'); assert.equal(new THREE.Color().copy(c as unknown as THREE.Color).g, 0.5); assert.deepEqual(said, []);
-  new THREE.Color().set(c as unknown as THREE.Color); assert.match(said[0]!, /inputs\['Main Colour'\].*setRGB/); void `${c}`; assert.match(said[1]!, /rgb\(\$\{c\.r \* 255\}/);
+test('a colour of an input works as it is, and is still { r, g, b }', () => {
+  taught(); taught();
+  const c = tinted({ r: 1, g: 0.5, b: 0 }) as Tint, right = new THREE.Color().setRGB(1, 0.5, 0, THREE.SRGBColorSpace), hex = right.getHex(), give = c as unknown as THREE.Color;
+  assert.deepEqual({ ...c }, { r: 1, g: 0.5, b: 0 }); assert.equal(JSON.stringify(c), '{"r":1,"g":0.5,"b":0}'); assert.deepEqual(structuredClone(c), { r: 1, g: 0.5, b: 0 }); assert.deepEqual(Object.keys(c), ['r', 'g', 'b']);
+  assert.equal(new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace).getHex(), hex, 'the old form');
+  for (const x of [new THREE.Color(give), new THREE.Color().set(give), new THREE.Color().copy(give), new THREE.Color(0).lerp(give, 1), new THREE.Color().lerpColors(new THREE.Color(0), give, 1), new THREE.MeshBasicMaterial({ color: give }).color, new THREE.Color('white').multiply(give)]) assert.equal(x.getHex(), hex);
+  assert.ok(right.equals(give)); assert.equal(new THREE.Color().copy(new THREE.Color(0x123456)).getHex(), 0x123456, 'every other colour as before');
+  assert.equal(`${c}`, 'rgb(255 127.5 0)'); assert.equal(`${c.alpha(0.25)}`, 'rgb(255 127.5 0 / 0.25)'); assert.equal(`${c.alpha(1)}`, `${c}`); assert.equal(`${tinted({ r: 0, g: 2, b: -1, a: 0.5 })}`, 'rgb(0 255 0 / 0.5)'); assert.throws(() => c.alpha('x' as never), /0 to 1/);
+  const l = tinted([{ r: 0, g: 0, b: 1 }, 3, 'x', [{ r: 0, g: 1, b: 0 }], { x: 1, y: 2 }, { r: 1, g: 1, b: 1, name: 'white' }, null]) as unknown[];
+  assert.equal(`${l[0]}`, 'rgb(0 0 255)'); assert.equal(`${(l[3] as unknown[])[0]}`, 'rgb(0 255 0)'); assert.ok(!(l[4] instanceof Tint) && !(l[5] instanceof Tint)); assert.equal(l[1], 3);
+  assert.equal(plain(l), true, 'and may be sent on'); assert.deepEqual(outOf(c, { name: 'C', kind: 'colour' }), { r: 1, g: 0.5, b: 0 });
 });
 test('what was given to an output, and an update that takes too long, in words', () => {
   assert.deepEqual([undefined, null, NaN, '3', [1], new THREE.Mesh(), () => 1].map(shortly), ['undefined', 'null', 'NaN', 'the text "3"', 'a list', 'a Mesh', 'a function']);

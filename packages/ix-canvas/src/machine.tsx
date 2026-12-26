@@ -7,6 +7,8 @@ import type { At, On } from './gesture.ts';
 import { arrowShapes, freePlace, snap, stateBoxes, stateWidth } from './geometry.ts';
 import type { ArrowShape, StateBox } from './geometry.ts';
 import { useLive, write } from './live.ts';
+import { lanesIn } from '@artlux/ix-graph';
+import { runIn } from './region.ts';
 import { arrowKey, freshId, freshState, graphAt, leaving, machineAt, lookedAt, machineKey, newArrow, playedBy, remaining, runOf, samePath, stateKey } from './model.ts';
 import type { Signs } from './model.ts';
 import { SignMark } from './sign.tsx';
@@ -14,11 +16,13 @@ import { SignMark } from './sign.tsx';
 const FLASH_MS = 700;
 /** The run a trail shows, looked up once for each image. */
 export function useRun(trail: Id[]): () => number | undefined {
-  const { painter } = useApi(), known = useRef<{ visit: unknown; trail: Id[]; run: number | undefined } | null>(null);
+  const { painter, looked } = useApi(), known = useRef<{ now: unknown; trail: Id[]; run: number | undefined } | null>(null);
   return () => {
-    const visit = painter.now?.visit;
+    const now = painter.now;
+    // In a frame somebody may look at another run of the same image.
+    if (now && lanesIn(now.values)?.frames.size) return runIn(now, trail, looked);
     let k = known.current;
-    if (!k || k.visit !== visit || k.trail !== trail) k = known.current = { visit, trail, run: runOf(visit, trail) };
+    if (!k || k.now !== now || k.trail !== trail) k = known.current = { now, trail, run: runOf(now?.visit, trail) };
     return k.run;
   };
 }

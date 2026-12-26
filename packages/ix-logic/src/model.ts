@@ -17,6 +17,8 @@ export interface GraphIx {
   nodes: Map<Id, GraphNode>;
   ins: Id[];
   machines: Map<Id, MachineIx>;
+  /** ForEach and Repeat: here each is one ordinary node, for only the graph runs what is inside. */
+  frames: Set<Id>;
   /** Blocks that no state plays: they live as long as this graph. */
   free: Id[];
   pucks: Id[];
@@ -32,14 +34,14 @@ export function indexOf(p: Project): Index {
 }
 
 function build(p: Project): Index {
-  const channels = new Map(entries(p.channels)), graphs = new Map<string, GraphIx>();
-  graphs.set('root', graphIx(p.root, p.name ?? 'project', channels));
+  const channels = new Map(entries(p.channels)), graphs = new Map<string, GraphIx>(), many = new Set(entries(p.blocks).filter(([, b]) => b.region).map(([id]) => `block:${id}`));
+  graphs.set('root', graphIx(p.root, p.name ?? 'project', channels, many));
   for (const [kind, parts] of [['block', p.blocks], ['puck', p.pucks]] as [string, Record<Id, Part>][])
-    for (const [id, part] of entries(parts)) graphs.set(`${kind}:${id}`, graphIx(part.graph, part.name ?? id, channels));
+    for (const [id, part] of entries(parts)) graphs.set(`${kind}:${id}`, graphIx(part.graph, part.name ?? id, channels, many));
   return { graphs, channels };
 }
 
-function graphIx(g: Graph | undefined, name: string, channels: Index['channels']): GraphIx {
+function graphIx(g: Graph | undefined, name: string, channels: Index['channels'], many: ReadonlySet<string>): GraphIx {
   const nodes = new Map(entries(g?.nodes).filter(([, n]) => typeof n.use === 'string')), machines = new Map<Id, MachineIx>(), played = new Set<Id>();
   for (const [id, n] of nodes) if (n.use === 'automata' && n.machine) machines.set(id, machineIx(n.machine, channels, played));
   const wires: GraphIx['wires'] = new Map(), of = (start: string) => [...nodes].filter(([, n]) => n.use.startsWith(start)).map(([id]) => id);
@@ -50,7 +52,8 @@ function graphIx(g: Graph | undefined, name: string, channels: Index['channels']
     if (!to.some(x => x[0] === w.to[0] && x[1] === w.to[1])) to.push(w.to);      // the same wire twice is one wire
   }
   for (const pins of wires.values()) for (const to of pins.values()) to.sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
-  return { name, nodes, machines, wires, ins: of('in').filter(id => nodes.get(id)!.use === 'in'), free: of('block:').filter(id => !played.has(id)), pucks: of('puck:') };
+  const frames = new Set([...nodes].filter(([, n]) => many.has(n.use)).map(([id]) => id));
+  return { name, nodes, machines, frames, wires, ins: of('in').filter(id => nodes.get(id)!.use === 'in'), free: of('block:').filter(id => !played.has(id) && !frames.has(id)), pucks: of('puck:') };
 }
 
 /** One level more than may run, so that entering it can say why it is not started. Deeper is not read: a file could overflow the stack. */

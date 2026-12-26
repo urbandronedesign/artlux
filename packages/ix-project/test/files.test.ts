@@ -64,7 +64,7 @@ test('fields of a newer version are kept', () => {
 });
 
 test('formats: newer refused, older upgraded', () => {
-  for (const path of Object.keys(saved())) no(path, d => ({ ...d, format: 2 }), new RegExp(`${path}: it was made by a newer version`));
+  for (const path of Object.keys(saved())) no(path, d => ({ ...d, format: /^(blocks|pucks)/.test(path) ? 3 : 2 }), new RegExp(`${path}: it was made by a newer version`));
   no('project.json', d => ({ ...d, format: 0 }), /too old/);
   no('project.json', d => ({ ...d, format: '1' }), /format is missing/);
   const files = saved(), old = JSON.parse(files['project.json']!);

@@ -54,6 +54,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
   return {
     ...looks,
     onChange: f => host.onChange(f),
+    sketches: { list: () => window.ix.content.sketches(session), bring: (from, work) => copied(work, () => window.ix.content.bringSketches(session, from)), remove: files => window.ix.content.removeSketches(session, files), read: file => window.ix.content.sketch(session, file) },
     bring: (folder, from, work) => copied(work, () => window.ix.content.bring(session, folder, from)),
     makeFolder: folder => window.ix.content.makeFolder(session, folder),
     move: (file, to) => host.turn(async () => {

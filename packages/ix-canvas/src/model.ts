@@ -1,8 +1,8 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
-import { CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
+import { canSplit, CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
 import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
 import type { Viewer } from './viewers.tsx';
-import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, splitUse, writesChannel } from '@artlux/ix-project';
+import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, regionOf, splitUse, writesChannel } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
 
 /** Where a pane is. `trail`: the nodes entered one after the other, so *StonesEvening* and *Stones* are two places with one graph. */
@@ -232,6 +232,8 @@ export function channelValue(p: Project, v: Visit | undefined, id: Id, puck?: nu
 }
 
 // ── problems ────────────────────────────────────────────────────────
+/** The text of a problem, with where it is when it is in some runs of a ForEach. A run is counted from 1 here, as in the head of the frame. */
+export const problemText = (x: Problem): string => (!x.runs ? x.text : `${x.text} (${x.runs.many === 1 ? `in run ${x.runs.first + 1}` : `in ${x.runs.many.toLocaleString('en')} runs, first in run ${x.runs.first + 1}`})`);
 export interface Sign { level: Problem['level']; texts: string[] }
 /** Something that is new in a project one looks at: a node, a state, an arrow, a wire, a channel or an output. As in a `Problem`, `part` is the block or puck UI it is in, absent for the project itself. */
 export interface Mark { part?: string; node?: Id; state?: Id; arrow?: Id; wire?: Pick<Wire, 'from' | 'to'>; /** With `wire`: it is not in this project, only in the one before. */ gone?: true; channel?: Id; output?: Id }
@@ -241,9 +243,9 @@ export const stateKey = (path: string, node: Id, state: Id) => `s ${path} ${node
 export const arrowKey = (path: string, node: Id, arrow: Id) => `a ${path} ${node} ${arrow}`;
 export function signs(p: Project, problems: readonly (Problem & Mark)[]): Signs {
   const map = new Map<string, Sign>();
-  const add = (k: string, x: Pick<Problem, 'level' | 'text'>) => {
-    const s = map.get(k);
-    map.set(k, { level: s?.level === 'error' ? 'error' : x.level, texts: s ? (s.texts.includes(x.text) ? s.texts : [...s.texts, x.text]) : [x.text] });
+  const add = (k: string, x: Problem) => {
+    const s = map.get(k), text = problemText(x);
+    map.set(k, { level: s?.level === 'error' ? 'error' : x.level, texts: s ? (s.texts.includes(text) ? s.texts : [...s.texts, text]) : [text] });
   };
   const inside = new Map<string, Sign['level']>();
   for (const x of problems) {
@@ -320,10 +322,16 @@ export const newChannel = (p: Project, from?: Partial<Channel>): { id: Id; chann
 
 // ── what may be connected ───────────────────────────────────────────
 export type Answer = { ok: true } | { ok: false; reason: string };
+/** One wire. A list on an input of a frame that is one thing for all runs is cut up: one item for each run. Not where a list goes in already: there somebody has chosen it. */
+export function wireEdits(p: Project, graph: string, from: PinRef, to: PinRef, pins: PinsOf = libraryPins): Edit[] {
+  const wire: Edit = { do: 'connect', graph, from, to }, g = graphAt(p, graph), part = regionOf(p, own(g?.nodes ?? {}, to[0])?.use ?? ''), pin = part?.inputs.find(x => x.name === to[1]), isList = (r: PinRef) => pinsOfNode(p, graph, r[0], pins)?.out.find(x => x.name === r[1])?.kind === 'list';
+  if (!pin || pin.edge || pin.kind === 'list' || !canSplit(pin.kind) || !isList(from) || g!.wires.some(w => w.to[0] === to[0] && w.to[1] === to[1] && isList(w.from))) return [wire];
+  return [{ do: 'setPins', as: 'block', id: part!.id, inputs: part!.inputs.map(x => (x === pin ? { ...x, edge: 'split' } : x)) }, wire];
+}
 /** Asked from the edits themselves, so the canvas can never promise what the document refuses. */
 export function mayConnect(p: Project, graph: string, from: PinRef, to: PinRef, pins: PinsOf = libraryPins): Answer {
   if (from[0] === to[0]) return { ok: false, reason: 'A node cannot feed itself: put a FrameDelay between' };
-  const r = applyEdits(p, [{ do: 'connect', graph, from, to }], pins);
+  const r = applyEdits(p, wireEdits(p, graph, from, to, pins), pins);
   return r.ok ? { ok: true } : { ok: false, reason: r.reason };
 }
 /** Removing several things: an Automata before the block it plays, or the block would still be in use. */

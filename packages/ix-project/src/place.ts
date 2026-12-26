@@ -1,8 +1,9 @@
 // Where new things stand, so that nobody who writes a scene has to invent a coordinate: left to right along the wires, on nothing else.
 // Used by the text form of a scene and by the MCP server. Sizes are estimates on the safe side of what ix-canvas draws; nothing here has to be exact.
-import { libraryPins, makesPicture, THREE_CODE } from '@artlux/ix-contracts';
-import type { Graph, Id, Project, State } from '@artlux/ix-contracts';
+import { libraryPins, makesPicture, REGION_EDGE, REGION_HEAD, REGION_PAD, THREE_CODE } from '@artlux/ix-contracts';
+import type { Graph, Id, Part, Project, State } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
+import { regionOf } from './region-of.ts';
 
 export type XY = [number, number];
 export interface Box { x: number; y: number; w: number; h: number }
@@ -45,8 +46,16 @@ export function nodeSize(p: Project, path: string, g: Graph, id: Id): { w: numbe
   const n = g.nodes[id]!, pins = pinsOfNode(p, path, id, libraryPins) ?? { in: [], out: [] };
   // What is seldom used is shown only when a wire arrives.
   const rows = pins.in.filter(x => !x.optional || g.wires.some(w => w.to[0] === id && w.to[1] === x.name)).length + pins.out.length + (pins.set ?? []).filter(x => !x.optional).length;
+  const frame = regionOf(p, n.use);
+  if (frame) { const r = roomInside(p, frame); return { w: r.w + 2 * REGION_EDGE, h: REGION_HEAD + Math.max(r.h, 24 * Math.max(pins.in.length, pins.out.length)) }; }
   if (!n.machine) return { w: 168, h: 24 + 24 * rows + (makesPicture(n.use) || n.use === THREE_CODE || n.use === 'artlux/preview@1' ? LOOK : 0) };
   const long = (l: { name: string }[]) => Math.max(0, ...l.map(x => x.name.length)) * 7.4, s = Object.values(n.machine.states);
   const w = s.length ? Math.max(...s.map(x => x.at[0] + stateWidth(x))) - Math.min(...s.map(x => x.at[0])) + 120 : 240, h = s.length ? Math.max(...s.map(x => x.at[1])) - Math.min(...s.map(x => x.at[1])) + 160 : 112;
   return { w: gridUp(Math.max(w, 320, long(pins.in) + long(pins.out) + 160)), h: gridUp(24 + 24 * Math.max(pins.in.length, pins.out.length) + h) };
+}
+/** The room inside: what the author dragged, and never less than what stands there. `min`: left and top of it, below 0 only in a file written by hand. */
+export function roomInside(project: Project, part: Part, sizeOf?: (id: Id) => { w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  const path = `block:${part.id}`, g = part.graph; let x = 0, y = 0, r = part.region!.size[0], b = part.region!.size[1];
+  for (const id of Object.keys(g.nodes)) { const n = g.nodes[id]!; if (n.use === 'in' || n.use === 'out') continue; const s = sizeOf?.(id) ?? nodeSize(project, path, g, id); x = Math.min(x, n.at[0]); y = Math.min(y, n.at[1]); r = Math.max(r, n.at[0] + s.w + REGION_PAD); b = Math.max(b, n.at[1] + s.h + REGION_PAD); }
+  return { x, y, w: r - x, h: b - y };
 }

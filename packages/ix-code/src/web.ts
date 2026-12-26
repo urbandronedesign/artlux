@@ -26,7 +26,7 @@ const NOT: [RegExp, string][] = [
   [/^(fetch|XMLHttpRequest|WebSocket|Image|Audio|AudioContext)$/, 'it asks for a file or the network. There is no network here'],
   [/^(setTimeout|setInterval)$/, 'it has a timer of its own. Count from seconds in update instead'],
   [/^(Date|performance)$/, 'it looks at the clock. Use t from update instead'],
-  [/^(addEventListener|onmousemove|onclick|onkeydown)$/, 'it listens to the mouse or the keys. Make inputs, or use tap on the table'],
+  [/^(addEventListener|onmousemove|onclick|onkeydown)$/, 'it listens to the mouse or the keys. Make inputs, or use tap and finger'],
   [/^(document|window|navigator|location|localStorage|alert|screen|innerWidth|innerHeight|requestAnimationFrame|cancelAnimationFrame)$/, 'it uses the page around it. There is none here'],
 ];
 const FREE: Record<string, string[]> = { t: ['t', 'now', 'tNow'], since: ['since', 'begin', 'sinceStart'], dt: ['dt', 'step', 'dtNow'], seconds: ['seconds', 'elapsed', 'secondsNow'], random: ['random', 'chance', 'randomNow'], stage: ['stage', 'sheet', 'stageHere'], back: ['back', 'behind', 'backHere'] };
@@ -146,7 +146,7 @@ export function fit(text: string): Fit {
     if (pen && new RegExp(`^${pen.replace(/\$/g, '\\$')}\\.(toneMapping|toneMappingExposure|outputColorSpace|outputEncoding)\\b`).test(t)) said.add('Its renderer changed the colours (tone mapping). Here they are as they are.');
   }
   if (behind && [...all].some(n => n.name === 'VariableName' && s(n) === behind)) { said.add('The colour behind the scene is not shown.'); behind = null; }
-  if (orbit) { const c = made(new RegExp(`^${orbit}$|Controls$`)).map(nameOf); if (c.every(x => x && forget(x))) said.add('The mouse no longer turns the camera. Move the camera in update.'); else doubt.add('The camera is moved with the mouse. Move it in update instead.'); }
+  if (orbit) { const c = made(new RegExp(`^${orbit}$|Controls$`)).map(nameOf); if (c.every(x => x && forget(x))) said.add('Nothing turns the camera now. Write orbit into make({ THREE, orbit }), and const camera = orbit({ distance: 5 }): then a finger turns it.'); else doubt.add('The camera is moved with the mouse. Take orbit({ distance: 5 }) from make({ THREE, orbit }) as the camera instead.'); }
   if (pen && !forget(pen)) for (const n of refs(pen).slice(0, 3)) no(n, 'it needs its renderer. Here there is none to speak to');
 
   // ── sizes, clocks, chance ──

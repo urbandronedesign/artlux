@@ -1,27 +1,32 @@
 // A small app for own-nodes.cjs: it plays a whole project, blocks and all, and holds the two pages that draw code, each in a frame from another address with its rules.
 import type { Hand, PlayOut, Project, TouchFrame } from '@artlux/ix-contracts';
-import { playFrame, startPlay, TEST_TABLE, testFeet } from '@artlux/ix-play';
+import { changeProject, playFrame, startPlay, TEST_TABLE, testFeet } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import type { Untimed } from '@artlux/ix-puck';
 import { FILM_MS, FILMS, MIDDLE, TABLE } from '../../../packages/ix-help/src/make.ts';
 import { createStudioLink, HELLO, PORT } from '../../../packages/ix-scene/src/studio-page/link.ts';
 import type { Look } from '../../../packages/ix-scene/src/studio-page/link.ts';
 import { createTableLink, HELLO as TABLE_HELLO, PORT as TABLE_PORT } from '../../../packages/ix-scene/src/table-page/link.ts';
+import type { Taken } from '../../../packages/ix-scene/src/table-page/link.ts';
+import type { SceneMeasure } from '../../../packages/ix-scene/src/host.ts';
 
 const q = new URLSearchParams(location.search), size = { width: TABLE.widthMm, height: TABLE.heightMm }, films = Object.fromEntries(Object.values(FILMS).map(f => [f, FILM_MS]));
 const files = { list: async () => await (await fetch('/files/assets/')).json() as string[], read: async (f: string) => { const r = await fetch(`/files/${f}`); if (!r.ok) throw new Error(`"${f}" is not there.`); return new Uint8Array(await r.arrayBuffer()); } };
 let hands: Untimed[] = [], play: Play | null = null, t = 0;
-const hear = (h: Untimed[]) => { hands.push(...h); app.said.push(...h.map(x => x.kind)); };
+const hear = (h: Untimed[]) => { hands.push(...h); app.said.push(...h.map(x => x.kind)); app.heard.push(...h); if (app.heard.length > 2000) app.heard.splice(0, 1000); };
 const studio = createStudioLink({ files, hands: hear, table: () => app.table, problems: p => { app.problems[0] = p.map(x => x.text); }, drawn: d => { app.waiting = d.waiting; }, dead: () => { app.dead++; } });
-const table = createTableLink({ files, hands: hear, problems: p => { app.problems[1] = p.map(x => x.text); }, drawn: d => { app.ready = d.ready && !d.waiting.length; }, dead: () => { app.dead++; } });
+const table = createTableLink({ files, hands: hear, code: { look: studio.code, tap: (run, node, at, kind, finger) => studio.tap(run, node, at, kind, 1_000_000 + finger) }, problems: p => { app.problems[1] = p.map(x => x.text); }, finger: f => { app.taken.push(f.to); }, drawn: d => { app.ready = d.ready && !d.waiting.length; app.images++; if (d.measure) app.measure = d.measure; }, dead: () => { app.dead++; } });
 const app = {
-  out: null as PlayOut | null, table: false, ready: false, waiting: [] as string[], problems: [[], []] as string[][], faults: [] as string[], said: [] as string[], dead: 0, finger: null as { id: number; x: number; y: number } | null, eyes: [] as string[], run: true, project: null as Project | null,
+  out: null as PlayOut | null, table: false, ready: false, waiting: [] as string[], problems: [[], []] as string[][], faults: [] as string[], said: [] as string[], heard: [] as Untimed[], taken: [] as Taken[], images: 0, measure: null as SceneMeasure | null, dead: 0, finger: null as { id: number; x: number; y: number } | null, eyes: [] as string[], run: true, project: null as Project | null,
   /** `eyes`: the nodes of the root whose picture is wanted. */
   open(p: Project, onTable: boolean, eyes: string[]) {
     ({ play, out: app.out } = startPlay(p, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films })); t = 0; hands = [];
-    Object.assign(app, { project: p, table: onTable, ready: false, waiting: [], problems: [[], []], faults: [], said: [], finger: null, eyes, run: true });
+    Object.assign(app, { project: p, table: onTable, ready: false, waiting: [], problems: [[], []], faults: [], said: [], heard: [], taken: [], images: 0, measure: null, finger: null, eyes, run: true });
     studio.start({ strict: true }); table.start({ points: 'app', strict: true }); frames[1]!.style.visibility = onTable ? 'visible' : 'hidden';
   },
+  /** Another text, wire or setting while it plays. */
+  edit(p: Project) { play = changeProject(play!, p); app.project = p; },
+  link: { studio, table },
   look: (node: string): Look => studio.look(0, node, 960),
   png(node: string): string | null { const l = app.look(node); if (!l.image) return null; const c = document.createElement('canvas'); c.width = l.w; c.height = l.h; const g = c.getContext('2d')!; g.fillRect(0, 0, l.w, l.h); g.drawImage(l.image, l.x, l.y, l.w, l.h, 0, 0, l.w, l.h); return c.toDataURL('image/png'); },
   strips: () => app.out!.room.strips,

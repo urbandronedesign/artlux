@@ -11,7 +11,7 @@ import type { Tried, TryScene } from './say.ts';
 export type { Tried, TryScene } from './say.ts';
 export interface TryOptions {
   /** Given, so that this file needs no Electron of its own. */
-  electron: { BrowserWindow: new (o: Electron.BrowserWindowConstructorOptions) => BrowserWindow; session: { fromPartition(name: string): Session } };
+  electron: { BrowserWindow: (new (o: Electron.BrowserWindowConstructorOptions) => BrowserWindow) & Pick<typeof BrowserWindow, 'fromWebContents'>; session: { fromPartition(name: string): Session } };
   /** The folder of the built page (`src/try-page`). */
   page: string;
   /** A file of the open project, `assets/…`. It throws when there is none. */
@@ -175,20 +175,29 @@ export function createTry(o: TryOptions) {
 }
 
 /** What came back from a page that has played a visit and looked at the screens. `png`: all pictures on one sheet. */
-export interface Seen { text: string; says: string[]; problems: string[]; png?: Uint8Array; /** It was not played, and why. */ refused?: string }
+export interface Seen { text: string; says: string[]; problems: string[]; png?: Uint8Array; /** Of that picture, in pixels. */ width?: number; height?: number; /** It was not played, and why. */ refused?: string }
 /** Nothing of the page is believed: its code may have written the answer. */
 export function readSeen(x: unknown, png: unknown): Seen {
   const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>, words = (v: unknown, n: number, l: number) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string').slice(0, n).map(s => s.slice(0, l)) : []);
   const bytes = typeof png === 'string' && png.length < 4e6 ? new Uint8Array(Buffer.from(png, 'base64')) : null;
-  return { text: typeof o.text === 'string' ? o.text.slice(0, 40_000) : '', says: words(o.says, 8, 400), problems: words(o.problems, 20, 400), ...(bytes?.length && { png: bytes }), ...(typeof o.refused === 'string' && { refused: o.refused.slice(0, 4000) }) };
+  return { text: typeof o.text === 'string' ? o.text.slice(0, 40_000) : '', says: words(o.says, 40, 60_000), problems: words(o.problems, 20, 400), ...(bytes?.length && { png: bytes, ...(Number.isInteger(o.width) && Number.isInteger(o.height) && { width: o.width as number, height: o.height as number }) }), ...(typeof o.refused === 'string' && { refused: o.refused.slice(0, 4000) }) };
 }
-/** The page that looks (src/interactive/look): a whole piece with its code, on a copy. `scene`: { project, script, maxMs }. */
+/** The page that looks (src/interactive/look): a whole piece with its code, on a copy. `scene`: { project, script, maxMs }, with `eye` one output large or close; or { picture }: one file of the project, without any code. */
 export function createLook(o: TryOptions) {
   const c = createClosed<object, Seen>(o, { name: 'ix-look', address: o.address ?? 'app://look/', width: 960, height: 540, inner: u => /^\/(studio|table)\//.test(u.pathname), seen: true, wholeMs: 90_000, silentMs: 20_000, failed: text => ({ text: '', says: [], problems: [], refused: text }),
     async run(w, text) {
-      const r = await w.executeJavaScript(`window.lookAt(${text})`) as { table?: { width: number; height: number } | null; refused?: string } | null;
-      if (!r || r.refused !== undefined) return readSeen(r, null);
-      const t = r.table ? await w.capturePage({ x: 0, y: 0, width: Math.round(Number(r.table.width)) || 960, height: Math.round(Number(r.table.height)) || 540 }) : null;
+      // Right after its window has grown there may be no surface for a moment (UnknownVizError).
+      const capture = async (r: Electron.Rectangle) => { for (let n = 0; ; n++) try { return await w.capturePage(r); } catch (e) { if (n >= 4 || w.isDestroyed()) throw e; w.invalidate(); await wait(200 * (n + 1)); } };
+      let r = await w.executeJavaScript(`window.lookAt(${text})`) as { table?: { width: number; height: number } | null; refused?: string; png?: unknown; photo?: { width: number; height: number } } | null;
+      // The page says which part of itself it wants photographed: once for each thing it names, and a few more.
+      for (let n = 0; r?.photo && n < 40; n++) {
+        const side = (v: unknown) => Math.min(1600, Math.max(1, Math.round(Number(v)) || 1)), width = side(r.photo.width), height = side(r.photo.height), win = o.electron.BrowserWindow.fromWebContents(w);
+        if (win && (win.getContentSize()[0]! < width || win.getContentSize()[1]! < height)) { win.setContentSize(Math.max(960, width), Math.max(540, height)); await wait(150); w.invalidate(); await wait(150); }
+        const t = await capture({ x: 0, y: 0, width, height }); r = await w.executeJavaScript(`window.photoed(${t.isEmpty() ? 'null' : JSON.stringify(t.toPNG().toString('base64'))})`) as typeof r;
+      }
+      if (r?.photo) r = { refused: 'It wanted too many pictures of the table. Look at a part, or without "things".' };
+      if (!r || r.refused !== undefined || typeof r.png === 'string' || !('table' in r)) return readSeen(r, r?.png);
+      const t = r.table ? await capture({ x: 0, y: 0, width: Math.round(Number(r.table.width)) || 960, height: Math.round(Number(r.table.height)) || 540 }) : null;
       const png = await w.executeJavaScript(`window.sheet(${t && !t.isEmpty() ? JSON.stringify(t.toPNG().toString('base64')) : 'null'})`), says = await w.executeJavaScript('window.tableSays()') as unknown;
       return readSeen({ ...r, says: [...(Array.isArray((r as { says?: unknown }).says) ? (r as { says: unknown[] }).says : []), ...(typeof says === 'string' ? [says] : [])] }, png);
     } });

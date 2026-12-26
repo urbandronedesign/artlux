@@ -46,7 +46,7 @@ export default function make({ THREE, stage }) {
           box.rotation.set(seconds * 0.4, seconds * 0.7, 0);
           box.position.y = Math.sin(seconds) * 0.8;
           box.scale.setScalar(inputs.Size);
-          box.material.color.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          box.material.color.set(inputs.Colour);
           out('Height', box.position.y);
         },
       };
@@ -67,10 +67,10 @@ export default function make({ stage }) {
       return {
         group: paper.mesh,
         update({ t, since, inputs, out }) {
-          const seconds = (t - since) / 1000, { r, g, b } = inputs.Colour, n = Math.round(inputs.Count);
+          const seconds = (t - since) / 1000, n = Math.round(inputs.Count);
           const wave = i => Math.sin(seconds * 2 + i * 0.3);
           ctx.clearRect(0, 0, width, height);
-          ctx.fillStyle = \`rgb(\${r * 255} \${g * 255} \${b * 255})\`;
+          ctx.fillStyle = inputs.Colour;
           for (let i = 0; i < n; i++) {
             ctx.beginPath();
             ctx.arc((i + 0.5) * width / n, height / 2 + wave(i) * height / 4, width / n / 2.5, 0, Math.PI * 2);
@@ -105,7 +105,7 @@ export default function make({ THREE, table }) {
           const seconds = (t - since) / 1000, size = inputs.Size;
           ball.scale.setScalar(size);
           ball.position.set(table.width / 2 + Math.cos(seconds) * table.width / 4, size / 2, table.height / 2 + Math.sin(seconds) * table.height / 4);
-          ball.material.color.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          ball.material.color.set(inputs.Colour);
           out('Taps', taps);
         },
         tap(hit, emit) { taps++; emit('Tapped'); },

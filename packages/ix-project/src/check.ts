@@ -1,7 +1,7 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { DRAW, FIT, hasItems, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, readTracks, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
-import type { Channel, Cond, Graph, GraphNode, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
+import { DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
 import { pinsOfNode, playedOutputs } from './pins.ts';
@@ -10,6 +10,7 @@ import { checkStrips } from './strips.ts';
 import { breaker, loops, valueLoops } from './loops.ts';
 import { aroundPucks } from './around.ts';
 import { checkDepth } from './depth.ts';
+import { frameAround, frameNodes, notInRegion, regionOf } from './region-of.ts';
 
 /** Which output each room node can feed. */
 const ROOM: Record<string, string> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
@@ -24,12 +25,15 @@ interface Ctx {
   around: Set<string>;
   /** What stands somewhere, by `use`. */
   used: Set<string>;
+  /** The frame each graph runs in, when there is one. */
+  frames: Map<string, Part | undefined>;
   pins: PinsOf;
 }
 
 function badContent(ctx: Ctx, v: unknown, what: string, where: Where) {
   if (typeof v !== 'string' || v === '') return;
   if (/^([a-z]:|[\\/])|(^|[\\/])\.\.([\\/]|$)/i.test(v)) ctx.say('error', `${what}: "${v}" is outside the project folder. Put the file in the project.`, where);
+  else if (isReference(v)) ctx.say('error', `${what}: "${v.slice(v.lastIndexOf('/') + 1)}" is a sketch to build from, and is never shown. Bring the picture on the page Content if the piece needs it.`, where);
   else if (ctx.has && !ctx.has(v)) ctx.say('error', `${what}: the file "${v}" is missing`, where);
 }
 
@@ -130,6 +134,7 @@ function checkMachine(ctx: Ctx, g: GraphRef, id: string, node: GraphNode, title:
         const played = get(g.graph.nodes, s.play);
         if (!played) ctx.say('error', `${what} plays a node that is not there`, at(sid));
         else if (splitUse(played.use)[0] !== 'block') ctx.say('error', `${what} can only play a block`, at(sid));
+        else if (regionOf(ctx.p, played.use)) ctx.say('error', `${what} cannot play ${REGION_NAMES[regionOf(ctx.p, played.use)!.region!.kind]}. Make a block around it, and play that`, at(sid));
         if (s.inside && allStates(s.inside).some(x => x.play !== undefined)) ctx.say('warning', `${what} and a state inside it both play a block: only the inner one is seen`, at(sid));
       }
       for (const set of s.sets ?? []) {
@@ -193,6 +198,8 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     if (node.machine) checkMachine(ctx, g, id, node, title);
     else ctx.say('error', `${q} has no states`, where);
   } else if (!pins) ctx.say('error', `There is no node "${node.use}" in this version`, where);
+  const why = ctx.frames.get(g.path) && notInRegion(ctx.p, node, title, ctx.frames.get(g.path)!, ctx.pins);
+  if (why) { ctx.say('error', why, where); return; }
   if (lib?.place === 'root' && g.kind !== 'root') ctx.say('error', `${q} belongs to the room: it stands in the Experience, not inside a block or a puck UI`, where);
   // A block that stands nowhere yet may still be meant for a puck UI.
   if (lib?.place === 'puck' && !ctx.around.has(g.path)) ctx.say(g.kind === 'block' && !ctx.used.has(g.path) ? 'warning' : 'error', `${q} only works in a puck UI`, where);
@@ -264,7 +271,7 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
     const table = nodes[a]!.use === THREE_CODE && get(nodes[a]!.set, 'Space') === 'Table';
     if (from && !o && nodes[a]!.use === THREE_CODE && (out === 'Picture' || out === 'Entity')) ctx.say('error', table
       ? `"${title(a)}" makes things for the table, so it has no picture. Set its Space to 3D or 2D, or wire Entity into "3D Scene" of the Table`
-      : `"${title(a)}" makes a picture of its own, not things for the table. Set its Space to Table, or wire Picture into a Screen`, { part: g.path, node: a });
+      : `"${title(a)}" makes a picture of its own, not things for the table. Set its Space to Table, or wire Picture into a Screen or into Background of the Table`, { part: g.path, node: a });
     else if (from && !o) ctx.say('error', `${what} starts at "${out}", an output that is not there`, { part: g.path, node: a });
     if (to && !i) ctx.say('error', `${what} ends at "${inp}", an input that is not there`, where);
     if (!o || !i) continue;
@@ -312,7 +319,7 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
   const found = new Map<string, Problem>();
   const say: Report = (level, text, where = {}) => { found.set(JSON.stringify([level, where.part, where.node, where.state, where.arrow, where.channel, where.output, text]), { level, text, ...where }); };
   const used = new Set(graphs(project).flatMap(g => Object.values(g.graph.nodes).map(n => n.use)));
-  const ctx: Ctx = { p: project, say, pins, used, around: aroundPucks(project), ...(has ? { has } : {}) };
+  const ctx: Ctx = { p: project, say, pins, used, around: aroundPucks(project), frames: new Map(graphs(project).map(g => [g.path, frameAround(project, g.path)])), ...(has ? { has } : {}) };
   checkChannels(ctx);
   for (const id of sorted(project.room.outputs)) if (!isId(id)) say('error', `The output "${project.room.outputs[id]!.name}" has a bad id "${id}"`, { output: id });
   checkStrips(project.room.outputs, say);
@@ -329,6 +336,8 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
         const list = sorted(g.graph.nodes).filter(id => g.graph.nodes[id]!.use === use);
         if (list.length > 1) say('error', `"${part.name}" has two nodes ${use === 'in' ? 'In' : 'Out'}`, { part: g.path, node: list[1]! });
       }
+      const edge = g.kind === 'puck' && part.region ? 'a puck UI cannot be a frame' : regionBad(part);
+      if (edge) say('error', `"${part.name}": ${edge}`, { part: g.path });
     }
     refs.set(g.path, Object.values(g.graph.nodes).map(n => n.use).filter(u => /^(block|puck):/.test(u)));
     const title = (id: string) => { const n = g.graph.nodes[id]!; return nodeName(project, n, id); };
@@ -359,6 +368,11 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
     checkWires(ctx, g, pinsFor, title);
     // A block that stands nowhere yet may still be meant for a puck UI.
     checkChannelNodes(project, g.path, g.graph, ctx.around.has(g.path) || g.kind === 'block' && !ctx.used.has(g.path), title, say);
+  }
+  for (const [id, at] of frameNodes(project)) {
+    const { name, region } = project.blocks[id]!, kind = REGION_NAMES[region!.kind];
+    if (!at.length) say('warning', `"${name}" is the inside of a ${kind} that stands nowhere: it never runs`, { part: `block:${id}` });
+    for (const x of at.slice(1)) say('error', `"${name}" stands in two places, and ${kind} has an inside of its own: remove one, or copy it and paste it`, { part: x.path, node: x.id });
   }
   const ring = loops([...refs.keys()].sort(), path => (refs.get(path) ?? []).filter(u => refs.has(u)));
   // A part that contains itself is deeper than anything: its own error says it.

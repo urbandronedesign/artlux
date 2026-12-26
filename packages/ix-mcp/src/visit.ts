@@ -5,6 +5,7 @@ import { isTrue } from '@artlux/ix-logic';
 import { blockButtons, shownPage, touchable } from '@artlux/ix-play';
 import { graphAt, nodeName } from '@artlux/ix-project';
 import { arrowText, find } from './say.ts';
+import { inFrames, spans } from './runs.ts';
 import { id, line, pin, quote, some, value } from './text.ts';
 
 const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
@@ -140,6 +141,13 @@ export function room(p: Project, r: RoomFrame, v: Visit, values: PlayOut['values
 /** What comes out of some nodes now. */
 export function outputs(p: Project, v: Visit, values: PlayOut['values'], at: string[]): string[] {
   return at.flatMap(a => {
+    // In a ForEach: one run by its number, or the first of them with how far all of them go.
+    const many = inFrames(p, v, values, a);
+    if (many) {
+      const [first] = many.runs; if (!first) return [`${line(a, 200)}: ${many.sent ? 'no such run now' : 'its runs are not seen from here: simulate a visit and look there'}`];
+      const all = many.runs.map(r => r.values), more = many.runs.length > 1;
+      return [`${line(first.label, 200)}: ${some(Object.keys(first.values).sort().map(n => `${pin(n)} = ${said(p, v, first.values[n])}${more ? spans(all, n) : ''}`), 16)}${more ? ` (the first of ${many.runs.length} runs; one of them: ${line(many.runs[1]!.label, 200)})` : ''}`];
+    }
     const f = find(p, a), runs = runsOf(v, f.path).filter(r => own(values, `${r.id}/${f.id}`));
     if (!runs.length) return [`${line(a, 200)}: not running now`];
     return [...runs.slice(0, 4).map(r => { const k = puckOf(v, r), x = values[`${r.id}/${f.id}`]!; return `${line(a, 200)}${k ? ` (puck ${k})` : ''}: ${some(Object.keys(x).sort().map(n => `${pin(n)} = ${said(p, v, x[n])}`), 16)}`; }), ...(runs.length > 4 ? [`… ${runs.length - 4} more copies of ${line(a, 200)} are running`] : [])];

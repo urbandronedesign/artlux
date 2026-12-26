@@ -37,6 +37,7 @@ function draw(file: string, at?: number): string {
 /** What the app does with its history: no step may bring the old name back. */
 let rename: (from: string, to: string) => void = () => {};
 const no = () => (demo.refuse ? { ok: false as const, reason: demo.refuse } : null);
+let sketches: { file: string; size: number }[] = [];
 const side: ContentSide = {
   list: async () => { demo.lists++; await wait(5); return { items: [...items], folders: [...folders] }; },
   onChange: f => { listeners.add(f); return () => { listeners.delete(f); }; }, live: async () => live,
@@ -63,6 +64,8 @@ const side: ContentSide = {
   remove: async files => { const r = no(); if (r) return r; demo.bin.push(...files); const gone = (s: string) => files.some(f => s === f || s.startsWith(`${f}/`)); items = items.filter(i => !gone(i.file)); folders = folders.filter(f => !gone(f)); changed(); return { ok: true }; },
   font: async (name, bold) => { demo.fonts.push([name, bold]); await wait(demo.slow * 4); const r = no(); if (r) return r; if (name === 'Nowhere') return { ok: false, reason: '"Nowhere" is not on this PC. Import the font file on the page Content instead.' }; const file = `assets/fonts/${name}${bold ? ' Bold' : ''}.ttf`; items = [...items, item(file.slice(7), 'font', 2e5, { inside: `TTF, ${name}` })]; changed(); return { ok: true, file, bold, italic: false }; },
   reveal: f => { demo.revealed.push(f); },
+  sketches: { list: async () => sketches, read: async () => new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40"><rect width="60" height="40" fill="#cde"/><path d="M0 40L25 10 45 40Z" fill="#5a4"/></svg>'), remove: async f => { sketches = sketches.filter(s => !f.includes(s.file)); return { ok: true }; },
+    bring: async from => { const r = no(); if (r) return r; sketches = [...sketches, ...(from?.map(f => f.name) ?? ['hill.svg']).map(n => ({ file: `assets/.references/${n}`, size: 4000 }))]; return { ok: true }; } },
 };
 function withFonts(p: Project): Project {
   const text = (y: number, set: Record<string, string | boolean>) => ({ use: 'artlux/text-2d@1', at: [0, y] as [number, number], set });

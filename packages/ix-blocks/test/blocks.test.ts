@@ -22,7 +22,10 @@ const quiet = (p: Player, what: string) => assert.deepEqual([...p.said], [], wha
 
 test('library/ is what the sources say, and the app can read all of it', async () => {
   for (const [path, text] of Object.entries(libraryFiles())) assert.ok(existsSync(dir + path) && readFileSync(dir + path, 'utf8').replaceAll('\r\n', '\n') === text, `${path} is old: node packages/ix-blocks/bin/write.ts`);
-  const disk = await readLibrary(dir), { view } = openLibrary(disk, { kind: 'artlux', canWrite: false });
+  // On a slow PC it answers with what it has read so far, and goes on: ask again, but not for ever.
+  let disk = await readLibrary(dir); for (const end = performance.now() + 120_000; disk.reading && performance.now() < end;) disk = await readLibrary(dir);
+  assert.equal(disk.reading, undefined, 'all of it is read within two minutes');
+  const { view } = openLibrary(disk, { kind: 'artlux', canWrite: false });
   assert.deepEqual(view.broken, []); assert.equal(view.id, 'artlux'); assert.deepEqual(view.blocks.map(b => b.card.id).sort(), BUILT.map(b => b.card.id).sort());
   for (const b of disk.blocks) assert.equal(Object.keys(b.files).length, Object.keys(libraryFiles()).filter(f => f.startsWith(`${b.folder}/`)).length, `${b.folder}: a file that no source writes`);
   for (const b of view.blocks) {

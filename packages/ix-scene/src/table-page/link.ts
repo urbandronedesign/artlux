@@ -13,18 +13,20 @@ import { dialsOf, lean, scenesOf, slim, wantedByTable, writesOf } from './read.t
 import { codesOf, signOf } from '../code.ts';
 import type { CodeText } from '../code.ts';
 import { budget, plain } from '../file.ts';
-import { answerFile, createFeeder, createRare, createSuspects, goodButton, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
-import type { LinkFiles, LiveLook } from '../link-parts.ts';
+import { answerFile, createFeeder, createRare, createSuspects, goodButton, goodGave, goodPress, grownSet, shadeless, HANDS, HANDS_BUDGET, readNames, readProblems, runsOf } from '../link-parts.ts';
+import type { CodeLook, LinkFiles, LiveLook, Runs } from '../link-parts.ts';
 
 export { HELLO, PORT } from './messages.ts';
 export type { FromPage, Image, Taken, ToPage } from './messages.ts';
-export type { LinkFiles, LiveLook } from '../link-parts.ts';
+export type { CodeLook, LinkFiles, LiveLook } from '../link-parts.ts';
 export interface LinkOptions {
   files: LinkFiles;
   /** To play in the next image. */
   hands: (h: Untimed[]) => void;
   /** The newest picture of a live source, for a scene with one on an input. */
   live?: LiveLook;
+  /** The pictures of the nodes *ThreeJS*, from the page of the studio. */
+  code?: CodeLook;
   /** Each report of the glass, once, in order, unfiltered. `t`: on YOUR clock (`now`), never later than now. */
   touch?: (r: { t: Ms; sees?: number; points: (Point & { id: number; mouse?: true })[] }) => void;
   /** Of the 3D scenes. Each time it changes. */
@@ -80,21 +82,30 @@ export function createTableLink(o: LinkOptions) {
   /** The nodes that draw for the table, and what of them the page has not heard. */
   let state: DrawnState = nothingDrawn();
   const news = new Map<string, Drawn>(), gone = new Set<string>();
+  /** As in the page that draws: left out of a picture of a copy. */
+  let hidden: ReadonlySet<string> = new Set(), /** And how many times larger the pictures on it are drawn. */ grown = 1, shaded = true;
 
-  const suspects = createSuspects(now), rare = createRare(now, 'The page of the table'), feeder = createFeeder(o.live, (m, give) => post(m, give));
+  const suspects = createSuspects(now), rare = createRare(now, 'The page of the table'), feeder = createFeeder((from, source) => {
+    if (from !== 'code') return o.live?.(from, source) ?? { image: null, why: 'Live pictures do not reach this page.' };
+    const i = source.indexOf('/'), run = Number(source.slice(0, i));
+    return Number.isInteger(run) && o.code ? o.code.look(run, source.slice(i + 1)) : { image: null, why: '' };
+  }, (m, give) => post(m, give));
+  /** What each finger on a code has: if this page goes, somebody must lift them. */
+  const onCode = new Map<number, { run: number; node: string; at: Point }>();
+  const letGo = () => { for (const [f, x] of onCode) o.code?.tap(x.run, x.node, x.at, 'cancel', f); onCode.clear(); };
   const post = (m: ToPage, give: Transferable[] = []) => { port?.postMessage(m, give); };
   const flush = () => {
     if (paused || !open || !last || !project || !waits || n - drawn >= AHEAD || now() - sentAt < pace) return;
     if (!project.sent) { project.sent = true; mayAgain ||= n > 0; post(project.now); }
     waits = false; sentAt = now(); feeder.step();
-    post({ kind: 'image', n: ++n, ...last, changed: [...news.values()], gone: [...gone] }); news.clear(); gone.clear();
+    post({ kind: 'image', n: ++n, ...last, changed: grown === 1 && shaded ? [...news.values()] : [...news.values()].map(d => ({ ...d, set: grownSet(d.use, d.set, grown), ...(!shaded && { in: shadeless(d.use, d.in) }) })), gone: [...gone] }); news.clear(); gone.clear();
     last = { ...last, touches: [] };
   };
   const say = () => o.problems?.([...(off ? [off] : []), ...rare.problems, ...(odd ? [odd] : []), ...problems]);
   /** Everything from the beginning, on the port that is there. */
   const begin = () => {
     if (!port || !begun) return;
-    session++; n = drawn = 0; open = true; ready = heard = false; silent = 0; told = false; ahead = Infinity; busy = ran = null; well = steady = 0; mayAgain = false; waiting = []; feeder.clear();
+    letGo(); session++; n = drawn = 0; open = true; ready = heard = false; silent = 0; told = false; ahead = Infinity; busy = ran = null; well = steady = 0; mayAgain = false; waiting = []; feeder.clear();
     post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...begun });
     // Fingers of before are not there any more: nobody would lift them.
     if (project) project.sent = false;
@@ -103,16 +114,19 @@ export function createTableLink(o: LinkOptions) {
     if (last) { last = { ...last, touches: [] }; waits = true; }
     flush();
   };
+  let runs: Runs | null = null;
   const refuse = (what: string) => { if (odd) return; odd = { level: 'warning', text: `The page of the table sent ${what}, which no visitor can do there. It was left out. Perhaps a scene file reaches out of its own folder: it may only use emit().` }; say(); };
   /** A scene runs in the page and could say anything. So only what a hand on the table can do: press something, or turn a dial that lies there. */
   const allowed = (h: Untimed | null, left = budget()): h is Untimed => {
     if (h?.kind === 'press' && Number.isInteger(h.run) && typeof h.node === 'string' && typeof h.pin === 'string') {
       // A node or a run that is not there any more is no attack either.
-      return !!project && !!last && (goodPress(project.whole, last.visit, h, left) || goodButton(project.whole, last.visit, h, left));
+      return !!project && !!last && (goodPress(project.whole, runs ?? last.visit, h, left) || goodButton(project.whole, last.visit, h, left));
     }
+    // A finger that a thing on the table has: ix-play asks whether there is such a finger.
+    if (h?.kind === 'taken' && Number.isInteger(h.finger)) return true;
     if (h?.kind === 'gave') {
       // What does not fit is no attack: the project was edited while it was on its way, or the scene file is newer than its pins.
-      const values = project && last ? goodGave(project.whole, last.visit, h, left) : null;
+      const values = project && last ? goodGave(project.whole, runs ?? last.visit, h, left) : null;
       if (values) h.values = values;
       return values !== null;
     }
@@ -135,6 +149,13 @@ export function createTableLink(o: LinkOptions) {
     else if (m.kind === 'live') feeder.want(m.want);
     else if (m.kind === 'got') feeder.got(m);
     else if (m.kind === 'finger') o.finger?.(m);
+    else if (m.kind === 'code') {
+      const down = m.tap === 'down', has = onCode.get(m.finger);
+      if (![m.run, m.finger, m.at?.x, m.at?.y].every(Number.isFinite) || typeof m.node !== 'string' || !(down || m.tap === 'move' || m.tap === 'up' || m.tap === 'cancel') || !down && (has?.run !== m.run || has.node !== m.node) || down && onCode.size >= MANY) return;
+      const at = { x: m.at.x, y: m.at.y };
+      if (down || m.tap === 'move') onCode.set(m.finger, { run: m.run, node: m.node, at }); else onCode.delete(m.finger);
+      o.code?.tap(m.run, m.node, at, m.tap, m.finger);
+    }
     else if (m.kind === 'touch') { const t = now(); if (!Array.isArray(m.points) || m.points.length > MANY || !Number.isFinite(m.at) || !m.points.every(p => [p?.id, p?.x, p?.y].every(Number.isFinite))) return; if (m.points.length) touched = t; ahead = Math.min(ahead, t - m.at); o.touch?.({ t: Math.min(t, m.at + ahead), points: m.points, ...(Number.isInteger(m.sees) && m.sees! > 0 && m.sees! <= 256 && { sees: m.sees! }) }); }
     else if (m.kind === 'drawn') { if (!(m.n > drawn && m.n <= n)) return; drawn = m.n; ran = null; if (m.ready && !ready) { slow = 0; well = now(); } ready = m.ready === true; ending = readEnding(m.ending); waiting = readNames(m.waiting); if (m.problems) { problems = readProblems(m.problems); say(); } o.drawn?.(m); flush(); }
     else refuse(`"${String((m as { kind: unknown }).kind).slice(0, 30)}"`);
@@ -142,7 +163,7 @@ export function createTableLink(o: LinkOptions) {
   /** To our own wish, so nobody is to blame. */
   const reload = () => { open = ready = false; o.dead?.(); };
   const lost = (long = false, how: 'card' | 'page' | 'silent' = 'page') => {
-    const t = now(); open = false; ready = false;
+    const t = now(); open = false; ready = false; letGo();
     if (!scenes) return;
     // Code that never ends is set aside alone, and the rest of the 3D stays. The card tells nothing of who it was.
     const was = ran; ran = null;
@@ -201,7 +222,8 @@ export function createTableLink(o: LinkOptions) {
       const d = drawnOf(out.values, wantedByTable(project.whole, out.visit, out.values), state, out.room.t);
       state = d.state;
       for (const k of d.gone) { news.delete(k); gone.add(k); }
-      for (const x of d.changed) { const k = `${x.run}/${x.node}`; news.set(k, x); gone.delete(k); }
+      for (const x of d.changed) { const k = `${x.run}/${x.node}`; if (hidden.has(k)) continue; news.set(k, x); gone.delete(k); }
+      runs = runsOf(out);
       last = { t: out.room.t, visit: { ...out.visit, machines: {} }, values: lean(project.now.project, out.visit, out.values), pucks: out.pucks, touches: open && last ? joinTouches(last.touches, out.touches) : [...out.touches] };
       if (out.touches.length) touched = now();
       for (const d of dialsOf(project.now.project, out.visit, out.values)) dials.set(d, now());
@@ -209,6 +231,12 @@ export function createTableLink(o: LinkOptions) {
       waits = true;
       flush();
     },
+    /** For pictures of a copy: these are left out. With the next `image`. */
+    hide(keys: ReadonlySet<string>) { const was = hidden; hidden = keys; for (const k of was) { const d = state.all.get(k); if (d && !keys.has(k)) { gone.delete(k); news.set(k, d); } } for (const k of keys) if (state.all.has(k)) { news.delete(k); gone.add(k); } },
+    /** For pictures of a copy. With the next `image`. */
+    shadows(on: boolean) { if (on === shaded) return; shaded = on; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, d); },
+    larger(k: number) { if (k === grown) return; grown = k; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, d); },
+    keys: (): string[] => [...state.all.keys()],
     /** Saved on the disk: names from the folder of the project. A repaired scene also gives the 3D back. */
     changed(files: string[]) { tries = 0; trying = false; suspects.saved(files); if (!scenes) backOn(); else if (suspects.looking && files.some(f => [...codes.keys()].some(c => f.startsWith(`${c}/`)))) { suspects.keep(codes); if (open) reload(); } else if (open) { mayAgain = true; post({ kind: 'changed', files }); } },
     /** The hands of this page count only from now on: its scenes say all their outputs once more. */
@@ -226,7 +254,7 @@ export function createTableLink(o: LinkOptions) {
     get ready() { return ready; },
     /** Images that are sent and not drawn yet. */
     get behind() { return n - drawn; },
-    stop() { over = true; open = false; clearInterval(timer); port?.close(); port = null; },
+    stop() { letGo(); over = true; open = false; clearInterval(timer); port?.close(); port = null; },
   };
 }
 export type { SceneProblem } from '../host.ts';

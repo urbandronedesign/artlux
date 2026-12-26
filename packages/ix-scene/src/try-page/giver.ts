@@ -1,4 +1,5 @@
 // The page around the frame with the code asks for files here, and gives them on: pictures only as pixels.
+import { isReference } from '@artlux/ix-contracts';
 import { GIVE_MOST, kindOf, NOT_GIVEN, short, TOO_MUCH } from './given.ts';
 import type { Given } from './given.ts';
 
@@ -24,6 +25,8 @@ export function createGiver(told: string) {
   let line: Promise<unknown> = Promise.resolve(), given = 0;
   const read = async (file: string): Promise<Uint8Array> => {
     const name = file.slice(file.lastIndexOf('/') + 1);
+    // A sketch is only looked at beside the piece. No code gets one, or it could paint it on a screen.
+    if (isReference(file)) throw new Error(`"${short(file)}" is a sketch to build from: no node and no code can use it.`);
     if (!told.includes(name) && !told.includes(JSON.stringify(name).slice(1, -1))) throw new Error(`"${short(file)}" is not given to a test: write its whole name in the code or in the node.`);
     const r = await fetch(`./files/${encodeURIComponent(file)}`);
     if (r.status === 415) throw new Error(NOT_GIVEN(file));

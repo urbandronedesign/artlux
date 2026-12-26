@@ -5,7 +5,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FORMAT, libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { hasFile, listAssets, newFolder, readFolder, why, writeFolder } from '@artlux/ix-files';
+import { hasFile, listAssets, listReferences, newFolder, onlySketches, readFolder, why, writeFolder } from '@artlux/ix-files';
 import type { Files } from '@artlux/ix-files';
 import { applyEdits, openProject, saveProject, takenIn } from '@artlux/ix-project';
 import type { Host, No } from '../src/index.ts';
@@ -15,9 +15,9 @@ const empty = (name: string): Project => ({ format: FORMAT, name, root: { nodes:
 const print = (files: Files) => createHash('sha256').update(JSON.stringify(Object.keys(files).sort().map(f => [f, files[f]]))).digest('hex');
 const CHANGED: No = { ok: false, changed: true, reason: 'the files were changed since' };
 
-/** An empty piece in a folder that is empty or not there. */
+/** An empty piece in a folder that is empty or not there. Sketches may be in it: often they come first. */
 export async function newPiece(folder: string, name: string): Promise<void> {
-  if (existsSync(folder) && (await readdir(folder)).length) throw new Error('--new needs a folder that is empty or not there: nothing is ever written over');
+  if (existsSync(folder) && (await readdir(folder)).length && !await onlySketches(folder)) throw new Error('--new needs a folder that is empty or not there, or has only sketches in assets/.references: nothing is ever written over');
   try { await newFolder(folder, saveProject(empty(name)), null); } catch (e) { throw new Error(why(e)); }
 }
 
@@ -105,6 +105,7 @@ export function openFolder(folder: string): Host {
       return w;
     }),
     assets: () => listAssets(root),
+    references: () => listReferences(root),
     has: file => hasFile(root, file),
     notices() { const n = news; news = []; return n; },
   };

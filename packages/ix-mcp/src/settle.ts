@@ -14,11 +14,11 @@ export const within = (given: unknown, is: unknown): boolean => (isObj(given) ? 
 /** The levels of an Automata, each with the states to go through. */
 function levels(m: Machine | undefined, way: string[] = []): { m: Machine; way: string[] }[] { return m ? [{ m, way }, ...Object.entries(m.states).flatMap(([k, s]) => (way.length > 40 ? [] : levels(s.inside, [...way, k])))] : []; }
 
-const FILM = /\.(mp4|mov|m4v|webm)$/i, IMAGE = /\.(png|jpe?g|webp|svg|gif)$/i, MODEL = /\.(glb|gltf)$/i;
+const FILM = /\.(mp4|mov|m4v|webm)$/i, IMAGE = /\.(png|jpe?g|webp|svg|gif)$/i, DRAWING = /\.svg$/i, MODEL = /\.(glb|gltf)$/i;
 /** "assets/hills.jpg" for a pin that takes a picture: the nodes that open this file, and their wires. The one that opens it already, also in the edits `before`, is used again. Null: this file cannot come in there. */
 export function fromFile(p: Project, to: [string, string], kind: unknown, file: unknown, before: Obj[] = []): Obj[] | null {
   if (typeof file !== 'string') return null;
-  const [use, out] = FILM.test(file) && (kind === 'content' || kind === 'picture') ? ['video-file', 'Film'] : IMAGE.test(file) && kind === 'picture' ? ['image-file', 'Picture'] : MODEL.test(file) && kind === 'entity' ? ['model-file', 'Entity'] : []; if (!use) return null;
+  const [use, out] = FILM.test(file) && (kind === 'content' || kind === 'picture') ? ['video-file', 'Film'] : IMAGE.test(file) && kind === 'picture' ? ['image-file', 'Picture'] : MODEL.test(file) && kind === 'entity' ? ['model-file', 'Entity'] : DRAWING.test(file) && kind === 'layer' ? ['svg-file', 'Layer'] : []; if (!use) return null;
   const had = new Set([...Object.keys(p.root.nodes), ...before.map(e => String(e.id))]), fresh = (s: string) => { const id = freshId([...had], s); had.add(id); return id; }, name = slug(file.replace(/^.*[\\/]|\.\w+$/g, '')) || use;
   const old = Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.use === `artlux/${use}@1` && p.root.nodes[k]!.set?.File === file) ?? before.find(e => e.do === 'addNode' && e.graph === 'root' && e.node?.use === `artlux/${use}@1` && e.node.set?.File === file)?.id as string | undefined, id = old ?? fresh(name), wire = (from: string[], at: string[]) => ({ do: 'connect', graph: 'root', from, to: at });
   const opens = old ? [] : [{ do: 'addNode', graph: 'root', id, node: { use: `artlux/${use}@1`, set: { File: file } } }];

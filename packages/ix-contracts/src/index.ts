@@ -1,5 +1,6 @@
 export * from './values.ts';
 export * from './document.ts';
+export * from './regions.ts';
 export * from './visit.ts';
 export * from './nodes.ts';
 export * from './edits.ts';
@@ -11,6 +12,7 @@ export * from './draw.ts';
 export * from './library.ts';
 export * from './small.ts';
 export * from './touch.ts';
+export * from './travel.ts';
 export * from './av.ts';
 export * from './widgets.ts';
 export * from './play.ts';

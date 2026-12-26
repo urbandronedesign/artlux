@@ -72,7 +72,8 @@ export const sound: SoundSide = {
 // ── cameras and microphones ─
 const real = media(need => window.ix.devices(need)), capture = createCapture(real);
 /** The live pictures for the pages that draw: a sender in the network, or a camera of this PC. */
-export const liveLook: LiveLook = (from, source) => (from === 'camera' ? capture.look(source) : sender(from, source));
+/** A code is no source from outside: the page of the table asks the studio for its picture (visit.ts). */
+export const liveLook: LiveLook = (from, source) => (from === 'camera' ? capture.look(source) : from === 'code' ? { image: null, why: '' } : sender(from, source));
 /** For the choice in the inspector. It only reads the names; no lamp goes on. */
 export const devices: DevicesSide = { async list(kind: Kind): Promise<DeviceList> { try { const names = named(await real.list(kind)).map(d => d.name); return { names, why: names.length ? '' : `This PC has no ${kind} now.` }; } catch { return { names: [], why: `The ${kind}s of this PC cannot be read.` }; } } };
 

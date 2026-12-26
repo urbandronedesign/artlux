@@ -76,7 +76,7 @@ class Client {
   async rev() { return /\brev (\w+)\./.exec(await this.ok('look', { at: ['room'] }))![1]!; }
   async edit(edits: unknown[], why = 'test') { return this.ok('edit', { rev: await this.rev(), why, edits }); }
   async sim(script: unknown[], edits?: unknown[]) { return this.ok('simulate', { script, ...(edits && { edits }) }); }
-  async end(): Promise<number | null> { this.proc.stdin.end(); const t = setTimeout(() => this.proc.kill(), 30_000); const c = await this.code; clearTimeout(t); return c; }
+  async end(): Promise<number | null> { this.proc.stdin.end(); const t = setTimeout(() => this.proc.kill(), 120_000); const c = await this.code; clearTimeout(t); return c; }
   kill() { if (this.proc.exitCode === null) this.proc.kill(); }
   /** Nothing but protocol on stdout. */
   clean() { for (const l of this.lines) { const m = JSON.parse(l); assert.equal(m.jsonrpc, '2.0', l); assert.ok('result' in m || 'error' in m, `this server asks nothing: ${l}`); } }

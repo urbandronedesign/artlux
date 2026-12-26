@@ -111,6 +111,7 @@ One place decides who receives each touch, always in this order. The first that 
 - A finger that starts on a slider and slides over the scene stays with the slider. A finger that starts in the scene never presses a button.
 - **`cancel` means: forget this finger, do nothing.** The first foot of a puck often lands a moment before the two others, and looks like a finger until they arrive. So a scene acts on a tap **when the finger lifts**, not when it lands. It may *show* something at once, such as a ripple.
 - The scene can receive as many fingers as the table has points left: four, with two pucks on a 10-point table.
+- The code of a *ThreeJS* that draws a picture (spaces 2D and 3D) hears `tap` and `finger` too, in the pixels of its own picture, wherever that picture is shown on a screen ([code-node.md](code-node.md)).
 - A flat picture on *Background* of the table comes after the scene: it is the lowest thing that can want a finger.
 
 **Three fingers or a puck.** The rule is written once, in `packages/ix-table/src/index.ts`, and everything that hears fingers stands behind it:

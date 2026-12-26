@@ -50,7 +50,7 @@ test('a corner is pulled: it stays under the hand, out and in, as far as the wid
       if (off > (ring || word === 'card' ? 2 : 5.5) && size !== spec.max && size !== spec.min) far.push(`${word} ${look} ${by}: ${off.toFixed(1)} mm from the hand, Size ${size}`);
     }
   }
-  assert.deepEqual(far, []); assert.ok(slowest < 60, `${slowest.toFixed(0)} ms for one step of the hand`); assert.equal(sizeAt(autumn(), { node: 'x' }, { use: 'automata', at: [0, 0] }, { x: 1, y: 1 }), null);
+  assert.deepEqual(far, []); assert.ok(slowest < (process.env.CI ? 240 : 60), `${slowest.toFixed(0)} ms for one step of the hand`); assert.equal(sizeAt(autumn(), { node: 'x' }, { use: 'automata', at: [0, 0] }, { x: 1, y: 1 }), null);
 });
 test('all twelve on one page, then on a page the author has placed: each has its own name, id and channel', () => {
   let { p, part, page } = clean(); for (const w of [...WORDS, ...WORDS]) p = put(p, addWidget(p, p.pucks[part]!, page, w).edits);

@@ -15,9 +15,9 @@ export const SHELVES: Shelf[] = [
   { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'film-info', 'image-file', 'video-in', 'ndi-receiver', 'spout-receiver', 'transform-video', 'fill', 'value-to-colour', 'from-hsl') }] },
   { name: 'Sound', about: 'What one hears, and what the piece hears', groups: [{ uses: a('audio-player', 'audio-in') }] },
   { name: '3D', about: 'Things, light and cameras, and the picture of them', groups: [...drawn('3D'), { name: 'Place', uses: a('transform-3d') }, { name: 'Your own', uses: a('three', 'scene-file', 'layer') }] },
-  { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split', 'distance') }] },
+  { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split', 'distance', 'heading', 'push-away', 'sample-path') }] },
   { name: 'Shaders', about: 'Pictures computed for each pixel', groups: drawn('Shader') },
-  { name: 'Lists', about: 'Many at once: a list on a pin makes copies', groups: [{ uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons') }, { name: 'Change and take', uses: a('randomizer', 'get-slice', 'random-item') }] },
+  { name: 'Lists', about: 'Many at once: a list on a pin makes copies', groups: [{ uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons') }, { name: 'Change and take', uses: a('randomizer', 'get-slice', 'random-item') }, { name: 'Run many times', uses: ['new foreach', 'new repeat'] }] },
   { name: 'Controls', about: 'How people act on the piece', groups: [{ name: 'Pucks', uses: ['new puck', ...a('puck')] }, { name: 'Touch', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone') }, { name: 'Anyone', uses: a('idle') }] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },
