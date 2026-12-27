@@ -5,7 +5,7 @@ import type { Colour, Value } from '@artlux/ix-contracts';
 import { BAND_MM, doubts, extent, FINGER_MM, isRing, PUCK_MM, SMALLEST, touches, turned } from '../src/arrange.ts';
 import { arrange, thingsOf } from '../src/layout.ts';
 import type { Thing, Where } from '../src/layout.ts';
-import { cardAt, cardInner, dotsAt, INNER, more, SLICE_GAP, radial, shiftOf, slicesOf, spotsOf } from '../src/widgets/items.ts';
+import { cardAt, cardInner, caught, dotsAt, INNER, more, SLICE_GAP, radial, shiftOf, slicesOf, spotsOf, badgeAt } from '../src/widgets/items.ts';
 import type { MenuMore } from '../src/widgets/items.ts';
 import { arcTrack, arcWords, inOpening, shownValue, timeWords } from '../src/widgets/measure.ts';
 import type { ArcMore, CardMore, StepsMore, TimeMore } from '../src/widgets/measure.ts';
@@ -201,4 +201,18 @@ test('a Carousel with many things: as many as the Span holds, none in two places
     if (w && n > 4 && Look === 'Round') for (const c of l) assert.ok(on(w, c.x, c.y) > c.w / 2 - 6, `${what}: off the table by ${on(w, c.x, c.y) - c.w / 2}`);
   }
   assert.equal(more<MenuMore>(inputs('carousel', {}, { Things: '\n' })).items.length, 3, 'an empty text asks for nothing: the Items');
+});
+test('the card that looks like the front one is the chosen one, wherever the puck stands between two', () => {
+  let last = 0; for (let b = 0; b <= 1; b += 0.01) { const c = caught(b); assert.ok(c < 0.5 && c >= last, `${b}: ${c}`); assert.equal(near0(c + caught(-b)), 0); last = c; }
+  assert.equal(caught(0), 0); assert.ok(last > 0.4, 'near the catch one sees the next one come');
+});
+test('Left out: only what leads somewhere stands there, with its own words and signs; what is for later has a small sign beside its word', () => {
+  const ring = (Possible: string, Later: string, more: Record<string, Value> = {}, list = false) => { const names = SHORT.slice(0, 4).join('\n'); return arrange(thingsOf(...page({ m: { use: 'button-ring', name: 'Menu', set: { ...(!list && { Items: names }), 'Icon 1': 'Play', 'Icon 2': 'Film', 'Icon 3': 'Star', 'Icon 4': 'Heart', 'Not Possible': 'Left out', Angle: 180, Span: 200, 'Words At': 'Inside', ...more }, in: { Possible: { value: Possible }, Later: { value: Later }, Words: { value: 'A\nB\nC\nD' }, 'Later Sign': { value: 'star' }, ...(list && { Things: { value: names }, Icons: { value: 'Play\nFilm\nStar\nHeart' } }) } } })))[0]!; };
+  for (const list of [false, true]) {
+    const m = (t: Thing) => more<MenuMore>(t), l = spotsOf(ring('Honey', 'Apples', {}, list)), a = m(ring('Honey', 'Apples', {}, list)), by = (s: string) => l.find(x => x.item === s)!;
+    assert.deepEqual(l.map(s => s.item).sort(), ['Apples', 'Honey']); assert.deepEqual([by('Honey').icon, by('Honey').label.lines, by('Apples').icon, by('Apples').label.lines], ['Film', ['B'], 'Heart', ['D']]); assert.deepEqual([a.later, a.laterSign, a.all, a.may], [['Apples'], 'Star', SHORT.slice(0, 4), undefined]);
+    for (const s of l) { const b = badgeAt(s), n = s.label; assert.ok(Math.abs(b.x) + b.r <= Math.abs(s.x) + s.w / 2 + 1 && b.r >= 3.6); assert.ok(b.y + b.r < n.y - n.lines.length * n.size / 2, 'not on the word'); }
+    assert.deepEqual(m(ring('Honey', 'Apples', { 'Not Possible': 'Faint' }, list)).may, ['Honey', 'Apples']);
+  }
+  assert.equal(spotsOf(ring('', '')).length, 4, 'nobody has asked');
 });

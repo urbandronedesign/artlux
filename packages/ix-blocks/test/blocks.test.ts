@@ -62,7 +62,7 @@ test('all inputs at both ends, and on an upright screen', () => {
   }
 });
 test('all inputs wired', () => {
-  const from: Record<string, [word: string, out: string, set?: Record<string, Value>]> = { number: ['add', 'Result'], text: ['format-number', 'Text'], switch: ['threshold', 'Above'], colour: ['from-hsl', 'Colour'], point: ['point-join', 'Point'], picture: ['image-file', 'Picture', { File: 'assets/hills.jpg' }], content: ['video-file', 'Film', { File: 'assets/waves.mp4' }], entity: ['sphere', 'Entity'], transform: ['transform-3d', 'Transform'], camera: ['orbit-camera', 'Camera'], event: ['animator', 'Finished', { Seconds: 2.5, Mode: 'Repeat' }] };
+  const from: Record<string, [word: string, out: string, set?: Record<string, Value>]> = { number: ['add', 'Result'], text: ['format-number', 'Text'], switch: ['threshold', 'Above'], colour: ['from-hsl', 'Colour'], point: ['point-join', 'Point'], picture: ['image-file', 'Picture', { File: 'assets/hills.jpg' }], content: ['video-file', 'Film', { File: 'assets/waves.mp4' }], entity: ['sphere', 'Entity'], transform: ['transform-3d', 'Transform'], camera: ['orbit-camera', 'Camera'], list: ['separate', 'Parts'], event: ['animator', 'Finished', { Seconds: 2.5, Mode: 'Repeat' }] };
   for (const id of ALL) {
     let p = alone(id);
     mainOf(id).inputs.filter(pin => !FORMED.includes(pin.name)).forEach((pin, i) => { const [word, out, set] = from[pin.kind]!; p = change(p, [{ do: 'addNode', graph: 'root', id: `s${i}`, node: { ...n(word, typeof pin.value === 'number' ? { A: pin.value } : {}, set ? { set } : {}), at: [-400, i * 160] } }, connect(`s${i}.${out}`, `it.${pin.name}`)]); });
@@ -254,4 +254,10 @@ test('Wait: nobody there, and it is finished; each touch or word counts from the
   // A hand on the puck: a tremble is none, a turn is one, and a long turn is not cut.
   const turned = (turn: (t: number) => number, ms: number) => { const p = heard(alone('object', { Wait: 5 }), 'finished'), r = new Player(change(p, [{ do: 'addNode', graph: 'root', id: 'puck', node: { ...n('puck', {}, { set: { Which: '1' } }), at: [-300, 0] } }, connect('puck.Turns', 'it.Turn')]), { puck: true, step: 50 }); for (let t = 0; t < ms; t += 50) { r.angle = turn(t); r.go(50); } return loud(r); };
   assert.equal(turned(t => (t / 50 % 2 ? 0.5 : 0), 9000), 1, 'a tremble'); assert.equal(turned(t => t / 1000 * 40, 14_000), 0, 'a long turn'); assert.equal(turned(t => (t < 4000 ? 0 : 90), 8000), 0, 'one turn');
+});
+test('Things and actions has no dead button: what is for another time can be tapped, shows its partners and says so', () => {
+  const p = alone('things-and-actions', { Table: 'Lamp | lights | Street | sure | night\nLamp | stands on | Street\nCar | drives on | Street', Actions: 'lights = Light\nstands on = Home\ndrives on = Next', When: 'day', 'Other Time': 'Star' }), r = new Player(p, { puck: true }).go(500), of = (id: string) => r.of(id, r.run('puck:things-and-actions'));
+  const menu = (node: string) => { const { visit, values } = r.now.out; return touchable(p, visit, values).find(t => t.node === node)!; }, tap = (node: string, item: string) => { const h = handsOf(p, menu(node), { item }); assert.ok(typeof h !== 'string', String(h)); for (const x of h) r.hands.push({ ...x, t: r.t } as never); r.go(100); };
+  assert.deepEqual(menu('ring').items, [], 'nobody in front: no buttons'); tap('cards', 'Lamp'); assert.deepEqual([menu('ring').items, menu('ring').faint, of('ring').Later], [['lights', 'stands on'], ['drives on'], ['lights']]);
+  tap('ring', 'lights'); const it = r.of('it'); assert.deepEqual([it.Action, it.Partners, it.Now, it['Only When']].map(v => [v].flat(3)), [['lights'], ['Street'], [0], ['night']]); assert.equal(of('ring')['Later Sign'], 'Star'); quiet(r, 'for later');
 });

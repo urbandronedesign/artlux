@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "id": "last-asked",
+  "name": "The last one asked",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 264],
+        "use": "in"
+      },
+      "known": {
+        "name": "Is it there?",
+        "use": "artlux/look-up@1",
+        "at": [248, 496],
+        "set": {
+          "Kind": "Number"
+        }
+      },
+      "name": {
+        "name": "The last name",
+        "use": "artlux/choose@1",
+        "at": [496, 0],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "When Thing gets empty, the sign goes away slowly. Until then it must stay on its thing: so the name is kept, and not the place, for the thing may move.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "All else gets the name one image later than Changed. An event is heard in the next image: so the way to another thing begins before the place has jumped.",
+          "Width": 300
+        }
+      },
+      "other": {
+        "name": "Another one?",
+        "use": "artlux/changed@1",
+        "at": [744, 376]
+      },
+      "out": {
+        "use": "out",
+        "at": [992, 360]
+      },
+      "place": {
+        "name": "Its place",
+        "use": "artlux/look-up@1",
+        "at": [744, 160]
+      },
+      "was": {
+        "name": "One image before",
+        "use": "artlux/framedelay@1",
+        "at": [248, 1336],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Names"], "to": ["known", "Keys"] },
+      { "from": ["in", "Names"], "to": ["place", "Keys"] },
+      { "from": ["in", "Places"], "to": ["place", "Values"] },
+      { "from": ["in", "Thing"], "to": ["known", "Look For"] },
+      { "from": ["in", "Thing"], "to": ["name", "Input 2"] },
+      { "from": ["known", "Found"], "to": ["name", "Which"] },
+      { "from": ["known", "Found"], "to": ["out", "There"] },
+      { "from": ["name", "Output"], "to": ["other", "Input"] },
+      { "from": ["name", "Output"], "to": ["was", "Input"] },
+      { "from": ["other", "Changed"], "to": ["out", "Other"] },
+      { "from": ["place", "Value"], "to": ["out", "Place"] },
+      { "from": ["was", "Output"], "to": ["name", "Input 1"] },
+      { "from": ["was", "Output"], "to": ["out", "Name"] },
+      { "from": ["was", "Output"], "to": ["place", "Look For"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "text", "value": "", "about": "All names." },
+    { "name": "Places", "kind": "transform", "about": "The place of each, in the same order." },
+    { "name": "Thing", "kind": "text", "value": "", "about": "The name now. Empty: nobody asks." }
+  ],
+  "outputs": [
+    { "name": "Name", "kind": "text", "about": "The name, also a while after Thing is empty." },
+    { "name": "Place", "kind": "transform", "about": "Its place in the scene." },
+    { "name": "There", "kind": "number", "about": "1 while Thing is one of the names, else 0." },
+    { "name": "Other", "kind": "event", "about": "Another name comes in the next image." }
+  ]
+}

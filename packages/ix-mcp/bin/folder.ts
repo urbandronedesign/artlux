@@ -1,11 +1,12 @@
 // A project folder as a host, before the app is one. Read and written by ix-files, as the app does it; here is only what a program without a window must refuse or say by itself.
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
-import { lstat, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readdir, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { FORMAT, libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { hasFile, listAssets, listReferences, newFolder, onlySketches, readFolder, weighFiles, why, writeFolder } from '@artlux/ix-files';
+import { usesOf } from '@artlux/ix-content/uses';
+import { copyFrom, hasFile, listAssets, listReferences, namesFor, newFolder, onlySketches, projectsBeside, readFolder, weighFiles, why, writeFolder } from '@artlux/ix-files';
 import type { Files } from '@artlux/ix-files';
 import { applyEdits, openProject, saveProject, takenIn } from '@artlux/ix-project';
 import type { Host, No } from '../src/index.ts';
@@ -70,6 +71,15 @@ export function openFolder(folder: string): Host {
     }
   }
 
+  /** Files of other projects that may come in, by the name that they would have here. */
+  const could = new Map<string, { from: string; file: string }>();
+  async function copied(was: Project, is: Project): Promise<string[]> {
+    const had = new Set(usesOf(was).map(u => u.file)), by = new Map<string, Record<string, string>>(), done: string[] = [];
+    for (const f of new Set(usesOf(is).map(u => u.file))) { const c = had.has(f) ? undefined : could.get(f); if (c) by.set(c.from, { ...by.get(c.from), [c.file]: f }); }
+    try { for (const [from, names] of by) done.push(...await copyFrom(from, root, names)); } catch (e) { await away(done); throw e; }
+    return done;
+  }
+  const away = async (files: string[]) => { for (const f of files) await rm(join(root, ...f.split('/')), { recursive: true, force: true }).catch(() => {}); };
   /** `is`: all files after this step. `from`: what the changed ones were before, to the byte. Null: not there. */
   const steps: { id: string; is: string; from: Record<string, string | null> }[] = [];
   let count = 0;
@@ -87,8 +97,8 @@ export function openFolder(folder: string): Host {
       for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[f] !== b[f]) { was[f] = files[f] ?? null; if (b[f] === undefined) delete to[f]; else to[f] = b[f]; }
       const again = openProject(b);
       if (!again.ok) return { ok: false, reason: again.reason };
-      const w = await write(to, files);
-      if (!w.ok) return w;
+      const news = await copied(on, r.project), w = await write(to, files).catch(async e => { await away(news); throw e; });
+      if (!w.ok) { await away(news); return w; }
       const id = `s${++count}`;
       steps.push({ id, is: print(to), from: was });
       if (steps.length > 100) steps.shift();
@@ -103,6 +113,13 @@ export function openFolder(folder: string): Host {
       const w = await write(to, files);
       if (w.ok) steps.pop();
       return w;
+    }),
+    others: () => projectsBeside(root),
+    other: name => safely(async () => {
+      if (!(await projectsBeside(root)).includes(name)) return { ok: false, reason: `there is no project "${name}" beside this one` };
+      const at = join(dirname(root), name), r = openProject(await readFolder(at)); if (!r.ok) return { ok: false, reason: `"${name}" cannot be opened: ${r.reason}` };
+      const { names, missing } = await namesFor(at, root, usesOf(r.project).map(u => u.file)); for (const [file, here] of Object.entries(names)) could.set(here, { from: at, file });
+      return { ok: true, project: r.project, names, missing };
     }),
     assets: () => listAssets(root),
     references: () => listReferences(root),

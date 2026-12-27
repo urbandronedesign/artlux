@@ -66,6 +66,8 @@ export function thirdPuck(first: number, second: number): number {
   const feet = (n: number) => PRINTED_PUCKS.find(p => p.number === n)!.feet, worth = (n: number) => Math.min(unlike(feet(n), feet(first)), unlike(feet(n), feet(second))) - 3 * HAND[n - 1]!;
   return PRINTED_PUCKS.map(p => p.number).filter(n => n !== first && n !== second).sort((a, b) => worth(b) - worth(a) || a - b)[0]!;
 }
+/** With the second that the table itself waits: whoever puts a puck back within 2 s finds it as it was, and there is half a second for the table to know it again. */
+const BACK_MS = 1500;
 /** `points`: how many the glass can see at once, if it says so. `third`: only for a project that knows Puck 3. Two of the three play at once, so the fingers are as many as ever. */
 export function tableSettings(first = 1, second = 2, points = 0, third?: number): TableSettings {
   const shape = (puck: PuckId, number: number): PuckShape => {
@@ -75,5 +77,5 @@ export function tableSettings(first = 1, second = 2, points = 0, third?: number)
   };
   if (first === second) throw new Error('Puck 1 and Puck 2 must be two different printed pucks');
   if (third === first || third === second) throw new Error('Puck 3 must be another printed puck than Puck 1 and Puck 2');
-  return { pucks: [shape(1, first), shape(2, second), ...(third === undefined ? [] : [shape(3, third)])], ...(third !== undefined && { atOnce: PUCKS_AT_ONCE }), keepMs: 1000, maxFingers: Math.max(FINGERS, points - 2 * POINTS_OF_A_PUCK) };
+  return { pucks: [shape(1, first), shape(2, second), ...(third === undefined ? [] : [shape(3, third)])], ...(third !== undefined && { atOnce: PUCKS_AT_ONCE }), keepMs: 1000, backMs: BACK_MS, maxFingers: Math.max(FINGERS, points - 2 * POINTS_OF_A_PUCK) };
 }

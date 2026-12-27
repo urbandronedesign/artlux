@@ -15,9 +15,9 @@ import type { ShowAnswer, ShowAsk } from '@artlux/ix-show';
 import { plain } from '@artlux/ix-mcp/border';
 import { fitted, originOf } from '@artlux/ix-content/fit';
 import { usesOf } from '@artlux/ix-content/uses';
-import { applyEdits, checkProject } from '@artlux/ix-project';
+import { applyEdits, checkProject, openProject } from '@artlux/ix-project';
 import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided, ShowCard } from '../preload/assistant.ts';
-import { listReferences, weighFile, weighFiles } from '@artlux/ix-files';
+import { listReferences, projectsBeside, readFolder, weighFile, weighFiles } from '@artlux/ix-files';
 import { hasFile, listAssets, why, writeSafe } from './files.ts';
 import { HOST, openDoor, PATH } from './door.ts';
 import type { Caller, Client, Door } from './door.ts';
@@ -39,7 +39,7 @@ export interface AssistantOptions {
   /** The same for a program outside: they read nothing but the project. */ outside?: { tryCode: TryCode; see: See; picture?: LookAt };
   /** The show that is open. It is read, and only a click of the person asks for anything. */
   show?: () => { read: ShowDesk['read']; ask: (a: Extract<ShowAsk, { do: 'edit' }>) => Promise<ShowAnswer> } | null;
-  /** What the person gave in the chat. A program outside never hears of it. */ given?: Pick<GivenDesk, 'items' | 'of' | 'real'>;
+  /** What the person gave in the chat. A program outside never hears of it. */ given?: Pick<GivenDesk, 'items' | 'of' | 'real' | 'other' | 'came' | 'lacked'>;
   ask: (q: AssistantAsk) => void;
   tell: (now: AssistantNow) => void;
   /** How long the window may take for an answer, and how long nobody has to ask until it no longer says *connected*. */
@@ -166,7 +166,7 @@ export function createAssistant(o: AssistantOptions) {
     const folder = () => (seen?.session === session ? seen?.path ?? null : null);
     let values: PlayValues | null = null;
     /** The name under which the chat was given this file; null: it was not, or a program outside asks. */
-    const hears = (f: string) => (session !== null && within.getStore() && o.given?.real(session, f) != null ? o.given.of(session, f) : null);
+    const hears = (f: string) => (session !== null && (within.getStore() || o.given?.came(session, f)) && o.given?.real(session, f) != null ? o.given.of(session, f) : null);
     /** The original of a light one that is only proposed: the app makes it when the author accepts. Null: it is there, or nothing is there. */
     const lightOf = async (f: string): Promise<{ file: string; size: number } | null> => { const root = folder(), x = originOf(f); return x && root !== null && !await hasFile(root, f) && await hasFile(root, x.file) ? x : null; };
     const host: Host = {
@@ -190,7 +190,7 @@ export function createAssistant(o: AssistantOptions) {
         const fits: string[] = []; for (const f of named) if (await lightOf(f)) fits.push(f);
         const chat = within.getStore();
         // What does not work goes back to the model. The piece is tried on a copy, beside the app.
-        if (chat && r.ok) { const bad = await chat.who.gate(on, r.project, missing, chat.signal); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` }; if (chat.signal?.aborted) return { ok: false, reason: 'the person stopped it' }; insiders.set(name, chat.who); }
+        if (chat && r.ok) { const bad = await chat.who.gate(on, r.project, /* Gone before, here or in the project that comes in: that is said, and no fault of these edits. */ missing.filter(f => !had.has(f) && !o.given?.lacked(session!, f)), chat.signal); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` }; if (chat.signal?.aborted) return { ok: false, reason: 'the person stopped it' }; insiders.set(name, chat.who); }
         decisions.set(name, 'unknown'); senders.set(name, who); sentAt.set(name, Date.now());
         const no = (a: AssistantAnswers['propose']) => (a ? (a.ok ? null : a) : { ok: false as const, reason: 'another piece is open now' });
         try {
@@ -208,6 +208,18 @@ export function createAssistant(o: AssistantOptions) {
       async content() { const f = folder(), given = session !== null && within.getStore() ? o.given?.items(session) ?? [] : []; try { const l = f === null ? [] : (await listContent(f, later)).items; return { items: [...l, ...given.filter(g => !l.some(i => i.file === g.file))] }; } catch (e) { throw new Error(why(e)); } },
       async assets() { const f = folder(); try { return f === null ? { files: [], more: false } : await listAssets(f); } catch (e) { throw new Error(why(e)); } },
       async references() { const f = folder(); return f === null ? [] : await listReferences(f).catch(() => []); },
+      // Its folder is only read, and what comes of it is a proposal like any other.
+      ...(o.given && {
+        async others() { const f = folder(); return f === null ? [] : await projectsBeside(f); },
+        async other(name) {
+          const f = folder(); if (f === null || session === null) return { ok: false, reason: 'this project has no folder yet: the author saves it first' };
+          try {
+            if (!(await projectsBeside(f)).includes(name)) return { ok: false, reason: `there is no project "${name}" beside this one` };
+            const at = join(dirname(f), name), r = openProject(await readFolder(at)); if (!r.ok) return { ok: false, reason: `"${name}" cannot be opened: ${r.reason}` };
+            return { ok: true, project: r.project, ...await o.given!.other(session, at, usesOf(r.project).map(u => u.file)) };
+          } catch (e) { return { ok: false, reason: `"${name}" cannot be read: ${why(e)}` }; }
+        },
+      } satisfies Pick<Host, 'others' | 'other'>),
       ...(o.picture && { picture: (a, s) => (within.getStore() ? o.picture! : o.outside?.picture ?? o.picture!)(a, s) }),
       async weigh(files) { const f = folder(); const l = f === null ? {} : await weighFiles(f, files);
         // Given in the chat, and not copied yet: just then the size can still be changed.

@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "those-asked",
+  "name": "The partners",
+  "graph": {
+    "nodes": {
+      "can": {
+        "name": "Now",
+        "use": "block:last-list",
+        "at": [248, 296]
+      },
+      "in": {
+        "at": [0, 64],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [744, 176]
+      },
+      "places": {
+        "name": "Their places",
+        "use": "artlux/look-up@1",
+        "at": [496, 0]
+      },
+      "who": {
+        "name": "The partners",
+        "use": "block:last-list",
+        "at": [248, 128]
+      }
+    },
+    "wires": [
+      { "from": ["can", "List"], "to": ["out", "Now"] },
+      { "from": ["in", "Names"], "to": ["places", "Keys"] },
+      { "from": ["in", "Now"], "to": ["can", "List"] },
+      { "from": ["in", "Partners"], "to": ["can", "Names"] },
+      { "from": ["in", "Partners"], "to": ["who", "List"] },
+      { "from": ["in", "Partners"], "to": ["who", "Names"] },
+      { "from": ["in", "Places"], "to": ["places", "Values"] },
+      { "from": ["places", "Value"], "to": ["out", "Places"] },
+      { "from": ["who", "Is"], "to": ["out", "Is"] },
+      { "from": ["who", "List"], "to": ["out", "Names"] },
+      { "from": ["who", "List"], "to": ["places", "Look For"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "text", "value": "", "about": "The names of all things, one on each line or as a list." },
+    { "name": "Places", "kind": "transform", "about": "Where each is, in the same order: from a Transform3D, or a list. They may move." },
+    { "name": "Partners", "kind": "list", "about": "The names of the partners." },
+    { "name": "Now", "kind": "number", "value": 1, "about": "For each partner: 1 it counts now.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Names", "kind": "list", "about": "Their names, also a while after nobody asks." },
+    { "name": "Places", "kind": "transform", "about": "Where they are in the scene." },
+    { "name": "Now", "kind": "list", "about": "For each: 1 it counts now." },
+    { "name": "Is", "kind": "switch", "about": "On while somebody asks." }
+  ]
+}

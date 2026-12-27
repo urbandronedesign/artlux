@@ -137,6 +137,8 @@ const ONLY = (who: string): string => `${who} cannot be the Points of a Particle
 export const given = (ctx: Ctx, v: Value | undefined): Points | null => { const x = ctx.get<Points | Particles>(v); return x?.is === 'particles' ? x.points : x; };
 /** For who must know where each of them is. */
 export const known = (ctx: Ctx, v: Value | undefined, who: string): Points | null => { const p = given(ctx, v); if (p?.live) { ctx.problem(ONLY(who)); return null; } return p; };
+/** *LookUp* gives a place without a size for a name that nobody has: what stands there is not seen, and nobody goes there. */
+export const found = (m: ArrayLike<number>, k = 0): boolean => { for (let j = k * 16; j < k * 16 + 11; j++) if (Math.abs(m[j]!) > 1e-9) return true; return false; };
 const laidLists = new WeakMap<object, Points>(), lists = new WeakMap<Points, Value[]>();
 export const isPoints = (v: unknown): v is Points => typeof v === 'object' && v !== null && (v as Points).is === 'points';
 const spot = (v: unknown): Point | null => { const p = v as Point | null; return typeof p === 'object' && p !== null && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null; };

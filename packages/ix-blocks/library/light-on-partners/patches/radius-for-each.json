@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "radius-for-each",
+  "name": "A radius for each",
+  "graph": {
+    "nodes": {
+      "each": {
+        "name": "A radius for each",
+        "use": "artlux/add@1",
+        "at": [480, 48]
+      },
+      "in": {
+        "at": [0, 264],
+        "use": "in"
+      },
+      "none": {
+        "name": "A 0 for each",
+        "use": "artlux/distance@1",
+        "at": [240, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "One radius may stand for many places. It is made as long as they are, or the two lists would not fit when something is put before them.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [712, 96]
+      }
+    },
+    "wires": [
+      { "from": ["each", "Result"], "to": ["out", "Radii"] },
+      { "from": ["in", "Places"], "to": ["none", "From"] },
+      { "from": ["in", "Places"], "to": ["none", "To"] },
+      { "from": ["in", "Radius"], "to": ["each", "B"] },
+      { "from": ["none", "Distance"], "to": ["each", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Places", "kind": "list", "about": "The places." },
+    { "name": "Radius", "kind": "number", "value": 0, "about": "One for all of them, or a list.", "max": 1000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Radii", "kind": "list", "about": "One for each place." }
+  ]
+}

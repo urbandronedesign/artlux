@@ -16,6 +16,14 @@ test('the feet of a puck are no fingers; a tap is heard, also one that is over b
   for (const ms of [35, 200]) { s.touch = [...feet(1, 400, 300, 90), { id: 7 + ms, x: 900, y: 300 }]; s.wait(ms); if (ms > 100) assert.equal(s.out.values['0/t']!.Count, 1); s.touch = feet(1, 400, 300, 90); s.wait(300); }
   assert.deepEqual(s.fired, ['Placed', 'Tapped', 'Tapped']);
 });
+test('a quick tap is still there when its event is heard: who asks for what was touched gets it; and it is one tap', () => {
+  const p = piece(); p.root.nodes.s = n('sample-hold'); p.root.wires = [{ from: ['t', 'Count'], to: ['s', 'Input'] }, { from: ['t', 'Down'], to: ['s', 'Sample'] }];
+  for (const dt of [1000 / 60, 1000 / 30, 80]) for (let images = 1; images < 9; images++) {
+    const s = new Heard(p), note = `${images} images of ${Math.round(dt)} ms`; s.wait(500); s.touch = [{ id: 7, x: 900, y: 300 }]; for (let i = 0; i < images; i++) s.frame(dt);
+    s.touch = []; for (let i = 0; i < 12; i++) s.frame(dt);
+    assert.deepEqual([s.out.values['0/s']!.Output, s.out.values['0/t']!.Count], [1, 0], note); if (images * dt < 300) assert.deepEqual(s.fired, ['Tapped'], note);
+  }
+});
 test('a restart with a puck on the table: the nodes see it lost, then here; nothing is placed or lifted', () => {
   const s = new Heard(piece()); s.touch = feet(1, 400, 300, 90); s.wait(500); s.fired = []; const was = s.puck;
   s.touch = []; s.restore(); s.wait(400); assert.deepEqual(s.puck, was, 'not seen yet: where it was');

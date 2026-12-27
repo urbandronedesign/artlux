@@ -27,6 +27,7 @@ void main() { vec2 p = vUv * ${TURN}; vec3 h = vec3(0.0); for (int i = 0; i < ${
     if (now !== this.time) { this.time = now; this.waves.forEach((w, i) => this.at[i]!.set(w.x, w.z, w.steep, (w.from + now * 0.9 * Math.sqrt(300 * Math.hypot(w.x, w.z))) % TURN)); ctx.pass(this.draw, t); }
     return t.texture;
   }
+  get steps(): THREE.Material[] { return [this.draw]; }
   dispose(): void { this.draw.dispose(); this.target?.dispose(); this.target = null; }
 }
 

@@ -82,6 +82,13 @@ large. You can ask: *Make the pictures of the gull smaller*. It proposes a light
 **Many copies: one node.** For a 3D scene the chat also counts from the nodes how much is drawn in each image. When many
 single nodes show the same thing, it says so, and how to make one node of them. You can ask: *Make this scene smoother*.
 
+**Another project as a scene.** *Bring in the project Garden as a scene*: its folder lies beside the folder of this project. The
+model then reads that project, and its files are copied when you accept. See
+[several scenes in one project](INTERACTIVE-START.md#several-scenes-in-one-project).
+
+**Another name.** *Call this project Evening*. The folder keeps its own name. *Save as* gives the project the name of its new
+folder.
+
 **To content** copies the file into the project at once, without a proposal.
 
 Your project needs a folder for the copy. If you have not saved it yet, the card says so: save, and press **Accept**

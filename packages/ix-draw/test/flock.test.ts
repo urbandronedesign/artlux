@@ -109,3 +109,8 @@ test('the bend finds its places in the shaders of three.js, and the material of 
     assert.equal(Object.keys(m).join(), before); assert.notEqual(t.uuid, m.uuid); assert.notEqual(t.customProgramCacheKey(), m.customProgramCacheKey()); (m as THREE.Material).opacity = 0.3; assert.equal(t.opacity, 0.3); const v = t.version; (m as THREE.Material).needsUpdate = true; assert.ok(t.version > v);
   }
 });
+test('its first steps can be cut into pieces: it comes to stand at the same places', () => {
+  const w = { ...usual, count: 300, seed: 5 }, whole = new Flock(), cut = new Flock(), told = (f: Flock) => { const o = new Float64Array(f.n * TOLD); f.give(w, o); return o; }; whole.go(w, 0);
+  let images = 1; for (; !cut.ready({ ...w, speed: images === 1 ? w.speed : 1 }, { left: 3000 }); images++) assert.ok(images < 50); assert.equal(images, 6); cut.go(w, 0); assert.deepEqual(told(cut), told(whole));
+  for (const f of [whole, cut]) for (let k = 0; k < 30; k++) f.go(w, 1 / 60); assert.deepEqual(told(cut), told(whole)); assert.equal(cut.ready(w, { left: 0 }), true);
+});

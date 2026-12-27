@@ -48,6 +48,7 @@ function nodeLines(p: Project, path: string, g: Graph, deep = 0): string[] {
   for (const i of Object.keys(g.nodes).sort()) {
     const n = g.nodes[i]!, name = nodeName(p, n, i), more: string[] = [];
     if (n.puck) more.push(`puck ${n.puck} only`);
+    if (n.during !== undefined) more.push(`only while ${id(n.during)} plays`);
     for (const [k, v] of Object.entries(n.set ?? {}).sort()) if (n.use !== THREE_CODE || k !== 'Pins') more.push(`${pin(k)}=${k === 'Tracks' && n.use === TIMELINE ? trackCount(v) : k === 'Code' && hasCode(n.use) ? `(${plural(String(v).split('\n').length, 'line')})` : value(v, 60)}`);
     for (const [k, v] of Object.entries(n.in ?? {}).sort()) more.push('channel' in v ? `${pin(k)}=channel ${id(v.channel)}${v.puck ? ` of puck ${v.puck}` : ''}` : `${pin(k)}=${value(v.value, 60)}`);
     if (played.has(i)) more.push('(played by a state)');

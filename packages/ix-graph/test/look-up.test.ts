@@ -25,6 +25,7 @@ test('lists of different length and another kind are said; without Values it onl
   const r = ask(['A', 'B', 'C'], [1], ['A', 'C']); assert.deepEqual([r.Value, r.Index, r.Found, r.says], [[1, 0], [0, 2], [1, 0], 'Keys has 3 names, Values has 1 things: nothing for C']);
   assert.match(ask(['A'], [1, 2], 'A').says!, /Keys has 1 names, Values has 2 things$/); assert.match(ask(['A'], [at(1)], 'A').says!, /choose what it is in Kind/);
   assert.deepEqual(ask(['A', 'B'], [], 'B'), { Value: 0, Index: 1, Found: 1, says: undefined });
+  assert.deepEqual(ask(['A', 'B'], [], ['B', 'Z']), { Value: [0, 0], Index: [1, -1], Found: [1, 0], says: undefined }, 'is it there? No is an answer, and no mistake');
 });
 test('places that move are not searched for again: Index and Found stay the same lists', () => {
   const Keys = Object.freeze(['A', 'B', 'C']) as unknown as Value, look = Object.freeze(['C', 'A']) as unknown as Value, a = ask(Keys, [at(1), at(2), at(3)], look, 'Transform'), b = ask(Keys, [at(4), at(5), at(6)], look, 'Transform');

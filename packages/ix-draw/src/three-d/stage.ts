@@ -231,7 +231,7 @@ export class Stage {
     const room = n === 1 ? 1 : Math.ceil(n * 1.25), mesh = new THREE.InstancedMesh(p.geometry, p.surface.material, card ? 0 : room);
     mesh.matrixAutoUpdate = false; if (card) mesh.instanceMatrix = this.card!.room(room); else mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.boundingSphere = new THREE.Sphere(); mesh.receiveShadow = true;
     const h: Hung = { mesh, room, turn: 0, alone, members: [], was: [], order: null, shell: null, sorted: -1, sphere: mesh.boundingSphere, each: undefined, card: card ? mesh.instanceMatrix as OnCard : null, dressed: [], laid: [], due: false, n: 0, all: EMPTY, may: false, news: true, balls: null, cut: null, base: null, sizes: null, cells: null, full: null, pose: null };
-    mesh.onBeforeRender = () => { if (h.cut) mesh.count = h.cut.seen; }; mesh.onBeforeShadow = () => { if (h.cut) mesh.count = h.cut.seen + h.cut.thrown; }; mesh.onAfterRender = mesh.onAfterShadow = () => { mesh.count = h.n; };
+    mesh.onBeforeRender = () => { if (h.cut) mesh.count = h.cut.seen; }; mesh.onBeforeShadow = (_r, _o, _c, _s, _g, deep) => { if (h.cut) mesh.count = h.cut.seen + h.cut.thrown; if (!mesh.customDepthMaterial) noPicture(deep); }; mesh.onAfterRender = mesh.onAfterShadow = () => { mesh.count = h.n; };
     // Nobody can read these matrices here: what three.js would find out from them is told.
     if (card) { mesh.raycast = (ray, out) => { const job = h.members[0]?.job; if (job && !job.crowd.seats.live && ray.ray.intersectsSphere(BALL.copy(h.sphere).applyMatrix4(mesh.matrixWorld))) touch(mesh, job, ray, out); }; mesh.computeBoundingSphere = () => { mesh.boundingSphere = h.sphere; }; mesh.computeBoundingBox = () => { mesh.boundingBox = h.sphere.getBoundingBox(mesh.boundingBox ?? new THREE.Box3()); }; }
     // A finger asks for the thing at rest.
@@ -510,7 +510,7 @@ export class Stage {
   /** What decides which shaders are needed, in one text. */
   sign(): string {
     let s = this.shine();
-    for (const h of this.hung.values()) { const p = h.members[0]!.part, m = p.surface.material as THREE.Material & { id: number; version: number }; s += `,${m.id}.${m.version}${h.mesh.instanceColor ? 'c' : ''}${p.skin ? 's' : ''}${p.forms ? 'f' : ''}${p.geometry.attributes.tangent ? 't' : ''}`; }
+    for (const h of this.hung.values()) { const p = h.members[0]!.part, m = p.surface.material as THREE.Material & { id: number; version: number }; s += `,${m.id}.${m.version}${h.mesh.instanceColor ? 'c' : ''}${p.skin ? 's' : ''}${p.forms ? 'f' : ''}${p.geometry.attributes.tangent ? 't' : ''}${h.mesh.castShadow ? 'd' : ''}`; }
     for (const o of this.guests.keys()) s += `,g${o.id}`;
     return s;
   }
@@ -534,6 +534,8 @@ function along(over: Carried | null, count: number, ids: Uint32Array | null, tin
 }
 /** The things in one copy swim as that copy does. */
 const each = (rows: Float32Array, count: number): Float32Array => { const out = new Float32Array(rows.length * count); for (let k = 0, at = 0; k < rows.length; k += ROW) for (let b = 0; b < count; b++, at += ROW) out.set(rows.subarray(k, k + ROW), at); return out; };
+/** A picture on a thing changes its shadow only when it cuts holes. Without this three.js, which has one material for all plain shadows, needs a shader with a picture or one without, after what it drew before. */
+export function noPicture(deep: THREE.Material): void { const d = deep as THREE.MeshDepthMaterial; if (!d.alphaTest) d.map = d.alphaMap = null; }
 const DEPTH = new THREE.MeshDepthMaterial(), DISTANCE = new THREE.MeshDistanceMaterial();
 /** Code of an author counts the copies by their place in the mesh: nothing of another node may stand before them. */
 const written = (m: THREE.Material): boolean => (m as THREE.ShaderMaterial).isShaderMaterial || Object.hasOwn(m, 'onBeforeCompile') && !m.userData.repeat;

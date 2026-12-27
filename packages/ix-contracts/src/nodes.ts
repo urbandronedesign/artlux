@@ -52,7 +52,7 @@ export interface NodeDef<M = unknown> {
   /** Never throws on a legal input. Never keeps or changes what it receives. */
   update: (ctx: NodeCtx, input: Record<string, Value>, memory: M) => NodeOut<M>;
 }
-export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** Only of the node *Show*. */ show?: ShowWish }
+export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value; /** It goes on by itself: whoever else writes there in this image wins. */ yields?: true }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** Only of the node *Show*. */ show?: ShowWish }
 
 export interface NodeCtx {
   /** The visit clock now, and since the last frame (in the first frame of a run: since the run started). Movement uses `dt`, so the frame rate changes nothing. */
@@ -97,6 +97,8 @@ export interface NodeCtx {
   placed: PuckId[];
   /** Pucks that lie there and do not play, for two others do. Absent: none. */
   waiting?: readonly PuckPose[] | undefined;
+  /** Pucks that were just lifted, while their puck UI still waits for them. Absent: none. */
+  away?: readonly PuckId[] | undefined;
   resumed: boolean;
   /** The clock on the wall, if the caller has said it. */
   clock?: WallClock;
@@ -132,6 +134,8 @@ export interface FrameIn {
   placed?: PuckId[];
   /** Pucks that lie on the table while enough others play. They are in no other list. Absent: none. */
   waiting?: PuckPose[];
+  /** Lifted a moment ago: their runs go on, and show no page. */
+  away?: PuckId[];
   /** Just after a restart: the table is finding again what lies on it. A finger that appears or goes now did nothing. */
   resumed?: boolean;
   /** Given by the caller, never read by a node: so a visit that is played again is the same. Absent: noon on a Monday, and LocalTime says that nobody told it. */

@@ -6,6 +6,7 @@ import { BUSY, lock, locked, patience, quiet } from './lock.ts';
 export { hasFile, listAssets, listReferences } from './look.ts';
 export { pictureSize, weighFile, weighFiles } from './weigh.ts';
 export * from './library.ts';
+export { copyFrom, namesFor, projectsBeside } from './other.ts';
 
 /** Path in the project, with `/`, → text. */
 export type Files = Record<string, string>;

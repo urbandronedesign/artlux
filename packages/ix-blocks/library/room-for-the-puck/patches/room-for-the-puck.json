@@ -1,0 +1,162 @@
+{
+  "format": 1,
+  "id": "room-for-the-puck",
+  "name": "Room for the puck",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-split@1",
+        "at": [280, 368]
+      },
+      "beside": {
+        "use": "block:clear-of-the-puck",
+        "at": [816, 600]
+      },
+      "edge": {
+        "name": "Edge",
+        "use": "artlux/subtract@1",
+        "at": [816, 840]
+      },
+      "half": {
+        "name": "Half the width",
+        "use": "artlux/multiply@1",
+        "at": [280, 584],
+        "in": {
+          "B": {
+            "value": 500
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "move": {
+        "name": "So far",
+        "use": "artlux/multiply@1",
+        "at": [1624, 328]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A puck covers what one wants to see. So the whole picture goes a little to the side, until the thing stands beside the puck.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "At is already moved. What it was moved one image ago is taken off first, or the picture would swing.",
+          "Width": 300
+        }
+      },
+      "on": {
+        "at": [1360, 592],
+        "name": "Must it go?",
+        "use": "artlux/multiply@1"
+      },
+      "out": {
+        "use": "out",
+        "at": [2416, 408]
+      },
+      "own": {
+        "name": "Where it would be",
+        "use": "artlux/subtract@1",
+        "at": [536, 72]
+      },
+      "reach": {
+        "name": "Both radii",
+        "use": "artlux/add@1",
+        "at": [280, 704]
+      },
+      "shift": {
+        "use": "block:in-widths",
+        "at": [2152, 232]
+      },
+      "side": {
+        "use": "block:left-or-right",
+        "at": [1088, 416]
+      },
+      "soft": {
+        "name": "Softly",
+        "use": "artlux/damper@1",
+        "at": [1888, 384]
+      },
+      "was": {
+        "name": "One image before",
+        "use": "artlux/framedelay@1",
+        "at": [280, 488]
+      },
+      "way": {
+        "name": "How far",
+        "use": "artlux/subtract@1",
+        "at": [1360, 280]
+      }
+    },
+    "wires": [
+      { "from": ["at", "X"], "to": ["own", "A"] },
+      { "from": ["at", "X"], "to": ["side", "X"] },
+      { "from": ["at", "Y"], "to": ["beside", "Y"] },
+      { "from": ["beside", "Left"], "to": ["side", "Left"] },
+      { "from": ["beside", "Right"], "to": ["side", "Right"] },
+      { "from": ["beside", "Under"], "to": ["on", "A"] },
+      { "from": ["beside", "Under"], "to": ["out", "Under"] },
+      { "from": ["edge", "Result"], "to": ["side", "Edge"] },
+      { "from": ["half", "Result"], "to": ["edge", "A"] },
+      { "from": ["in", "At"], "to": ["at", "Point"] },
+      { "from": ["in", "Puck At"], "to": ["beside", "Puck At"] },
+      { "from": ["in", "Puck At"], "to": ["side", "Puck At"] },
+      { "from": ["in", "Puck Radius"], "to": ["reach", "B"] },
+      { "from": ["in", "Radius"], "to": ["edge", "B"] },
+      { "from": ["in", "Radius"], "to": ["reach", "A"] },
+      { "from": ["in", "Ratio"], "to": ["half", "A"] },
+      { "from": ["in", "Ratio"], "to": ["shift", "Ratio"] },
+      { "from": ["in", "Seconds"], "to": ["soft", "Time"] },
+      { "from": ["in", "Show"], "to": ["on", "B"] },
+      { "from": ["move", "Result"], "to": ["soft", "Input"] },
+      { "from": ["on", "Result"], "to": ["move", "B"] },
+      { "from": ["own", "Result"], "to": ["beside", "X"] },
+      { "from": ["own", "Result"], "to": ["way", "B"] },
+      { "from": ["reach", "Result"], "to": ["beside", "Reach"] },
+      { "from": ["shift", "Shift X"], "to": ["out", "Shift X"] },
+      { "from": ["side", "X"], "to": ["way", "A"] },
+      { "from": ["soft", "Output"], "to": ["out", "Move"] },
+      { "from": ["soft", "Output"], "to": ["shift", "Move"] },
+      { "from": ["soft", "Output"], "to": ["was", "Input"] },
+      { "from": ["was", "Output"], "to": ["own", "B"] },
+      { "from": ["way", "Result"], "to": ["move", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle of the thing in the picture: At of a WorldToScreen, or of the block Point at it." },
+    { "name": "Radius", "kind": "number", "value": 60, "about": "How large the thing is, with its ring.", "max": 1000, "min": 0 },
+    { "name": "Puck At", "kind": "point", "about": "At of the Puck, in units of the picture." },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: the picture goes back. Wire Here of the Puck." },
+    {
+      "name": "Puck Radius",
+      "kind": "number",
+      "value": 150,
+      "about": "How large the puck is, with all that stands round it.",
+      "max": 1000,
+      "min": 0,
+      "more": true
+    },
+    { "name": "Seconds", "kind": "number", "value": 0.8, "about": "How soft it goes.", "max": 60, "min": 0, "more": true, "unit": "s" },
+    {
+      "name": "Ratio",
+      "kind": "number",
+      "value": 1.7778,
+      "about": "Width of the picture through its height, for a screen that is not 16 to 9.",
+      "max": 4,
+      "min": 0.3,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Shift X", "kind": "number", "about": "For Shift X of the Camera, through a FrameDelay: the wire goes round in a circle." },
+    { "name": "Move", "kind": "number", "about": "The same for a flat picture: so far it goes to the right." },
+    { "name": "Under", "kind": "switch", "about": "On when the thing would be under the puck." }
+  ]
+}

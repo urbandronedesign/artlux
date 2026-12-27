@@ -1,7 +1,8 @@
 // How one looked at the designer is kept on the PC: an older one, or a damaged one, must not stop it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageNow, startDesign, trailOf, viewOf } from '../src/view.ts';
+import type { Project } from '@artlux/ix-contracts';
+import { hasScene, pageNow, startDesign, trailOf, viewOf } from '../src/view.ts';
 
 test('an older or damaged view opens: what is missing is as on the first day', () => {
   for (const v of [null, undefined, {}]) assert.deepEqual(viewOf(v), startDesign());
@@ -13,4 +14,9 @@ test('the page that was asked for has gone: its new name, or the one before it',
   assert.deepEqual(b.before, ['Films', 'Menu']); assert.equal(trailOf(b, 'menu', 'Films', 's2'), b, 'nothing new');
   assert.equal(pageNow('Films', ['Films', 'Menu'], {}, b), 'Films'); assert.equal(pageNow('Films', ['Menu', 'Cinema'], { s1: { name: 'Menu' }, s2: { name: 'Cinema' } }, b), 'Cinema');
   assert.equal(pageNow('Films', ['A', 'Menu'], { s1: { name: 'Menu' } }, b), 'Menu'); assert.equal(pageNow('Films', ['A'], {}, b), 'A'); assert.deepEqual(trailOf(b, 'other', 'A', null).before, ['A']);
+});
+test('the table opens whole when a picture lies under the pucks: what they do happens there', () => {
+  const p = (wires: unknown[]) => ({ root: { nodes: { t: { use: 'artlux/table@1' }, r: { use: 'artlux/renderer-2d@1' } }, wires } }) as unknown as Project;
+  assert.equal(hasScene(p([])), false); assert.equal(hasScene(p([{ from: ['x', 'Puck UI'], to: ['t', 'Puck UI'] }])), false);
+  assert.equal(hasScene(p([{ from: ['r', 'Picture'], to: ['t', 'Background'] }])), true); assert.equal(hasScene(p([{ from: ['c', 'Colour'], to: ['r', 'Background'] }])), false, 'the colour of another node');
 });

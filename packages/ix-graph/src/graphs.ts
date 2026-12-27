@@ -47,7 +47,9 @@ export interface NodeIx {
   steady?: boolean;
   problems: Problem[];
 }
-export interface GraphIx { path: string; part?: Part; nodes: NodeIx[]; /** Each after what it needs. */ order: NodeIx[]; byId: Map<Id, NodeIx>; out?: NodeIx; loops: Problem[] }
+export interface GraphIx { path: string; part?: Part; nodes: NodeIx[]; /** Each after what it needs. */ order: NodeIx[]; byId: Map<Id, NodeIx>; out?: NodeIx; loops: Problem[]; /** Made when first played (evaluate.ts). */ fast?: Fast }
+/** The same graph in numbers side by side, by `NodeIx.i`: `deps` from `at[i]` to `at[i + 1]` are the nodes on its wires. */
+export interface Fast { order: Int32Array; plain: Uint8Array; at: Int32Array; deps: Int32Array }
 export interface ProjectIx { graph: (path: string) => GraphIx | null; /** Do all wires of this output end at lamps, also out of a block and into one? */ lamps: (path: string, node: Id, pin: string) => boolean; root: Place }
 
 export const cmp = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;

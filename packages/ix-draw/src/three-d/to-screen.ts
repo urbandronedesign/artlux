@@ -1,11 +1,10 @@
 // WorldToScreen, the half on the page: it tells the graph where the points are that only the page knows, with their speed. The graph does the rest
 // (ix-graph, screen.ts), so nothing here has to know a camera. Some dozens at most: it goes back in each image.
 import { isRef, type Value } from '@artlux/ix-contracts';
-import type { Maker } from '../api.ts';
+import { MOST_CLOUDS, MOST_TOLD, type Maker } from '../api.ts';
 import { num } from '../core/copies.ts';
 import { given, isPoints, type Points } from './points.ts';
 
-export const MOST_TOLD = 64;
 interface One { id: number; x: number; y: number; z: number; v: [number, number, number]; here: boolean }
 interface Row { all: One[]; at: number }
 const round = (v: number): number => Math.round(v * 100) / 100 + 0;
@@ -28,7 +27,7 @@ export const toScreen: Maker<Map<string, Row>> = {
   update(ctx, rows, i) {
     const most = Math.min(MOST_TOLD, Math.max(0, Math.round(num(i.Count, 0, 16)))), out: Value[] = [], now = new Set<string>();
     for (const v of (Array.isArray(i.Points) ? i.Points : [i.Points]).flat()) {
-      if (!isRef(v)) continue; const key = `${v.run}/${v.node}`, p = given(ctx, v); if (!isPoints(p) || now.has(key)) continue; now.add(key);
+      if (!isRef(v)) continue; const key = `${v.run}/${v.node}`, p = given(ctx, v); if (!isPoints(p) || now.has(key) || now.size >= MOST_CLOUDS) continue; now.add(key);
       if (p.live) { const s = p.live.peek(most, ctx.now.t); if (s) out.push([key, s.t, ...s.each.map(round)] as Value); continue; }
       let r = rows.get(key); if (!r) rows.set(key, r = { all: [], at: NaN }); follow(r, p, most, ctx.now.t);
       out.push([key, ctx.now.t, ...r.all.flatMap(o => [round(o.x), round(o.y), round(o.z), ...o.v.map(round), +o.here])] as Value);

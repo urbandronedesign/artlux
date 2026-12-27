@@ -5,7 +5,7 @@ import { applySets, applyWrites, firstValues, truth } from './channels.ts';
 import { draft, dueAt, machineOf, nodeName, nodeOf, place, queue, runIds, say, some, stateOf } from './draft.ts';
 import type { Draft, View } from './draft.ts';
 import { choose, route } from './events.ts';
-import { baseline, enter, leave, refit, reread, startGraph, startPuck, stopRuns } from './life.ts';
+import { baseline, enter, leave, refit, reread, reseat, startGraph, startPuck, stopRuns } from './life.ts';
 import { indexOf } from './model.ts';
 
 export const startVisit: StartVisit = (project, t, chance) => {
@@ -82,8 +82,15 @@ function nextTimer(d: View): number {
   return next;
 }
 
-/** The first round is the input itself, already in the queue or in the channels. Each round reads one picture, then all move. True: the chain was cut. */
+/** Then the pucks, for a move may have changed the scene. A puck UI that begins may write a channel, which may change it once more. */
 function rounds(d: Draft): boolean {
+  let cut = turns(d);
+  for (let n = 0; !cut && n < MAX_SCENES && reseat(d); n++) cut = turns(d);
+  return cut;
+}
+const MAX_SCENES = 4;
+/** The first round is the input itself, already in the queue or in the channels. Each round reads one picture, then all move. True: the chain was cut. */
+function turns(d: Draft): boolean {
   d.sent = 0;
   close(d);
   for (let n = 1; ; n++) {

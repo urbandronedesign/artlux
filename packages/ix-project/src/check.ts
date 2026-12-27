@@ -295,10 +295,14 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
 
 /** Which puck UI belongs to which puck, by the rule of the logic (`puckNode`): the one made for a puck goes before the one for every puck. */
 function checkPucks(ctx: Ctx, g: GraphRef, title: (id: string) => string) {
-  const all = sorted(g.graph.nodes).filter(id => splitUse(g.graph.nodes[id]!.use)[0] === 'puck'), of = (puck?: number) => all.filter(id => g.graph.nodes[id]!.puck === puck), every = of();
+  const all = sorted(g.graph.nodes).filter(id => splitUse(g.graph.nodes[id]!.use)[0] === 'puck'), scenes = [undefined, ...new Set(all.flatMap(id => g.graph.nodes[id]!.during ?? []))], of = (puck?: number, scene?: string) => all.filter(id => g.graph.nodes[id]!.puck === puck && g.graph.nodes[id]!.during === scene), every = of();
   const twice = (list: string[], what: string, to = '') => { for (const id of list.slice(1)) ctx.say('error', `"${title(id)}" and "${title(list[0]!)}" are both the page of ${what}${to}`, { part: g.path, node: id }); };
-  for (const n of PUCKS) twice(of(n), `puck ${n}`);
-  twice(every, 'every puck', ': choose a puck for each of them');
+  for (const s of scenes) {
+    const when = s === undefined ? '' : ` while "${get(g.graph.nodes, s) ? title(s) : s}" plays`;
+    for (const n of PUCKS) twice(of(n, s), `puck ${n}${when}`);
+    twice(of(undefined, s), `every puck${when}`, ': choose a puck for each of them');
+    if (s !== undefined && splitUse(get(g.graph.nodes, s)?.use ?? '')[0] !== 'block') for (const id of all.filter(id => g.graph.nodes[id]!.during === s)) ctx.say('error', `"${title(id)}" is never seen: it is there while the block "${s}" plays, and there is no such block here`, { part: g.path, node: id });
+  }
   const own = pucksOf(ctx.p);
   if (own.every(n => of(n).length)) for (const id of every) ctx.say('warning', `"${title(id)}" is never seen: ${own.length > 2 ? 'puck 1, puck 2 and puck 3' : 'puck 1 and puck 2'} each have a page of their own`, { part: g.path, node: id });
   // Drawn by its run, with a wire or without; so this is no error. But the canvas then shows a table without it.

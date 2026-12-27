@@ -176,7 +176,10 @@ export async function simulate(p: Project, script: Move[], o: SimulateOptions): 
     }
     else if (v === 'place') {
       const k = m.place!, [x, y] = m.at ?? [(table?.widthMm ?? 1660) * [0.3, 0.7, 0.5][k - 1]!, (table?.heightMm ?? 930) * (k === 3 ? 0.7 : 0.5)];
-      say(`puck ${k} on the table`); spot[k] = [x, y]; angles[k] = m.angle ?? 0; touch[k] = testFeet(k, x, y, m.angle ?? 0);
+      say(`puck ${k} on the table`);
+      // It lies there already: a hand lifts it and puts it back at once, so that its puck UI goes on.
+      if (touch[k] && play.visit.pucks[k]?.here) { delete touch[k]; await run(700); lines.push('  it lay there: lifted, and put back within a second, so its puck UI goes on. To begin anew, use {"lift"} first'); }
+      spot[k] = [x, y]; angles[k] = m.angle ?? 0; touch[k] = testFeet(k, x, y, m.angle ?? 0);
       if (await run(2000, () => !!play.visit.pucks[k]?.here || !!out.waiting?.some(q => q.puck === k)) && !play.visit.pucks[k]?.here) { await frame(FRAME); lines.push(`  puck ${k} WAITS: ${PUCKS_AT_ONCE} pucks play at once. It has no puck UI and gives no event until another one is lifted`); }
       else if (play.visit.pucks[k]?.here) await frame(FRAME); else if (!stopped) lines.push('  the table did not recognise it: is it on the other puck?');
     }

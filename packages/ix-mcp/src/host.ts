@@ -47,6 +47,10 @@ export interface Host {
   weigh?(files: readonly string[]): Soon<Record<string, Weight>>;
   /** It can make the light one of a file when the author accepts it (`makeFit`). Absent: only the author can, by hand. */
   canFit?: true;
+  /** The other projects that lie beside this one, by the names of their folders. Absent: none can be brought in (`bringProject`). */
+  others?(): Soon<string[]>;
+  /** One of them, read. `names`: what each of its files is called here; a file that is not here yet is copied under that name when the edits are applied or accepted. */
+  other?(name: string): Soon<{ ok: true; project: Project; names: Record<string, string>; missing: string[] } | No>;
   /** The sketches of the project (`REFERENCES`): to build from, never shown. */
   references?(): Soon<Reference[]>;
   /** What the author must hear before anything else, such as a change that was cut off and has been finished. Asked with each look at the whole piece; each one is given once. */

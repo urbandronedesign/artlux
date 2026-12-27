@@ -44,5 +44,6 @@ void main() {
     for (const m of [this.find, this.lay]) for (const k of ['map', 'free', 'deep']) if (m.uniforms[k]) m.uniforms[k].value = null;
     return out.texture;
   }
+  get steps(): THREE.Material[] { return [this.find, this.lay]; }
   dispose(): void { this.find.dispose(); this.lay.dispose(); }
 }

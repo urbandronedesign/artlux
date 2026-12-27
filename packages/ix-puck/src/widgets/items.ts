@@ -1,5 +1,5 @@
 // Menus around the puck: where each slice, button or card stands. Pure, so a test can prove that a finger reaches all of them.
-import { forThings, itemsOf, itemWords, possibleOf, thingsIn } from '@artlux/ix-contracts';
+import { forThings, itemsOf, itemWords, laterOf, mayOf, thingsIn } from '@artlux/ix-contracts';
 import type { Colour, Point, Value } from '@artlux/ix-contracts';
 import { BAND_MM, FINGER_MM, LETTERS, SMALLEST } from '../arrange.ts';
 import type { Arc, Sized, Thing } from '../element.ts';
@@ -18,7 +18,7 @@ const WHOLE: Arc = { mid: 0, span: 360 };
 export interface Common { tint: Colour | null; off: boolean; /** The surface of the chosen one, and of the others. */ pick?: Colour; rest?: Colour; /** How wide the line around a button is, in mm: then it has the colour of the page. */ rim?: number }
 /** What the author wants of a ring of round buttons. `d` 0: the usual size. */
 export interface RingWish { d: number; mid: number; span: number; turns: boolean; at: 'Under' | 'Inside' | 'Nowhere' }
-export interface MenuMore extends Common { items: string[]; /** What one reads, when that is not the items. */ words?: string[]; chosen: string; /** What a tap does with the choice. */ tap?: 'Choose' | 'Choose or let go'; /** Of round buttons: where their words stand, where the ring begins when that is not the whole one from the top, and its radius when it goes round with the puck. */ at?: 'Inside' | 'Nowhere'; home?: Arc | undefined; ring?: number | undefined; /** Its channel takes the place of an item, not its name. */ number?: boolean; icons?: string[]; pictures?: (string | null)[]; /** Of a round button; of a card. */ d?: number; card?: Card; /** Of a radial menu near an edge: two rows. */ rows?: number; /** Of a carousel: how many cards one sees on each side; near an edge fewer. */ sides?: [number, number]; /** Not all are possible now: these are. */ may?: string[]; /** How wide the line around the front one is, in mm, when that is not the usual one. */ front?: number; /** It says that one can turn the puck. */ sign?: boolean; /** Its things came by a list, so they have no outputs of their own. */ listed?: true; /** They stand near the reader, and are read from left to right: the drawing has them the other way round. */ backwards?: true }
+export interface MenuMore extends Common { items: string[]; /** What one reads, when that is not the items. */ words?: string[]; chosen: string; /** What a tap does with the choice. */ tap?: 'Choose' | 'Choose or let go'; /** Of round buttons: where their words stand, where the ring begins when that is not the whole one from the top, and its radius when it goes round with the puck. */ at?: 'Inside' | 'Nowhere'; home?: Arc | undefined; ring?: number | undefined; /** Its channel takes the place of an item, not its name. */ number?: boolean; icons?: string[]; pictures?: (string | null)[]; /** Of a round button; of a card. */ d?: number; card?: Card; /** Of a radial menu near an edge: two rows. */ rows?: number; /** Of a carousel: how many cards one sees on each side; near an edge fewer. */ sides?: [number, number]; /** Not all are possible now: these are. */ may?: string[]; /** How wide the line around the front one is, in mm, when that is not the usual one. */ front?: number; /** It says that one can turn the puck. */ sign?: boolean; /** Its things came by a list, so they have no outputs of their own. */ listed?: true; /** They stand near the reader, and are read from left to right: the drawing has them the other way round. */ backwards?: true; /** Some are left out: every item in the order of the author, for a channel takes the place in that. */ all?: string[]; /** Possible at another time: these have a small sign, and which. */ later?: string[]; laterSign?: string }
 /** Of a carousel. `round`: a disc with its picture. */
 export interface Card { w: number; h: number; round?: true }
 export const namesOf = (m: MenuMore): string[] => m.words ?? m.items;
@@ -165,6 +165,8 @@ const BUTTON_GAP = 5, /** The designer says so: it is not wrong, but a hand has 
 export const spotsOf = (t: Pick<Thing, 'w' | 'band' | 'arc' | 'more'>): Spot[] => { const m = more<MenuMore>(t), a = m.home ?? t.arc ?? WHOLE; return once(JSON.stringify(['b', m.items, m.words, m.icons, m.at, m.ring, m.d, t.w, t.band, a, m.rows]), () => (m.rows ? twoRows(m, m.d!, t.w / 2 - t.band!, a) : around(m, m.d!, t.w / 2 - t.band!, a, m.ring))); };
 /** Where the circle of a button stands when the puck is turned by so much on its page, counted from where `spotsOf` says. */
 export function shiftOf(t: Pick<Thing, 'w' | 'band' | 'arc' | 'more'>, i: number, turn: number): Point { const m = more<MenuMore>(t), a = angles(m.items.length, m.home ?? WHOLE)[i]!, p = at(m.ring!, a), q = at(m.ring!, a + turn); return { x: q.x - p.x, y: q.y - p.y }; }
+/** The small second sign stands on the edge of the circle, up on the right, where no word is. */
+export const badgeAt = (s: Spot): { x: number; y: number; r: number } => { const r = Math.max(3.6, s.d * 0.15), k = (s.d / 2 - r * 0.45) * Math.SQRT1_2; return { x: s.cx + k, y: s.cy - k, r }; };
 /** How large the icon is, and how far above the middle of its circle. */
 export const iconAt = (s: Spot): { size: number; up: number } => (s.within ? { size: s.d * WITHIN.icon, up: s.d * WITHIN.up } : { size: s.d * (s.label.lines.length ? 0.56 : 0.62), up: 0 });
 const PLAIN: RingWish = { d: 0, mid: 0, span: 360, turns: false, at: 'Under' };
@@ -210,6 +212,8 @@ export interface CardAt extends Cell { /** 1 in front. */ scale: number; opacity
 const DOTS = 3.2, CARD_IN = INNER + DOTS + 2.5, SMALLER = 0.76;
 /** How large the next one is beside the front one, and how far the one after it stands, in steps. Discs may differ more: they carry no words. */
 const small = (c: Card) => (c.round ? 0.56 : SMALLER), later = (c: Card) => (c.round ? 0.72 : 0.8);
+/** It holds at each card and leans to the next one only near the catch: a hand feels steps. Never past the middle: what looks like the front one is the chosen one. */
+export const caught = (b: number): number => Math.sign(b) * Math.min(1, Math.abs(b)) ** 2.6 * 0.45;
 /** `d`: how many cards away from the front, also between two while the puck turns. */
 export function cardAt(card: Card, inner: number, mid: number, d: number, sides: [number, number], /** Half of all cards: there one leaves on the left and comes in on the right, so nothing is seen. */ turn = Infinity): CardAt {
   const far = Math.abs(d), scale = 1 - (1 - small(card)) * Math.min(1, far) - (card.round ? 0.06 : 0.12) * clamp(far - 1, 0, 1), room = d < 0 ? sides[0] : sides[1];
@@ -245,6 +249,7 @@ export const cardWords = (s: string, card: { w: number; h: number }, picture: bo
 
 const list = (v: Value | undefined) => itemsOf(v).items;
 export const menuMore = (use: string, set: (n: string) => Value | undefined, input: (n: string) => Value | undefined, common: Common): MenuMore => {
-  const things = thingsIn(use, input('Things')), all = things ?? list(set('Items')), items = all.length || things ? all : ['…'], now = input('Chosen'), words = things ? forThings(items, input('Words')).map((w, i) => w ?? items[i]!) : itemWords(items, input('Words')), tap = set('Tap'), may = possibleOf(items, input('Possible'));
-  return { ...common, items, ...(words.some((w, i) => w !== items[i]) && { words }), ...((tap === 'Choose' || tap === 'Choose or let go') && { tap }), chosen: typeof now === 'string' ? now : '', ...(may && may.size < items.length && { may: [...may] }), ...(things && { listed: true as const }) };
+  const things = thingsIn(use, input('Things')), all = things ?? list(set('Items')), every = all.length || things ? all : ['…'], now = input('Chosen'), says = things ? forThings(every, input('Words')).map((w, i) => w ?? every[i]!) : itemWords(every, input('Words')), tap = set('Tap'),
+    asks = Object.fromEntries(['Possible', 'Later'].flatMap(k => { const v = input(k); return v === undefined ? [] : [[k, v]]; })), may = mayOf(every, asks), later = laterOf(every, asks), some = may && set('Not Possible') === 'Left out' && may.size < every.length, items = some ? every.filter(s => may.has(s)) : every, words = some ? says.filter((_, i) => may.has(every[i]!)) : says;
+  return { ...common, items, ...(words.some((w, i) => w !== items[i]) && { words }), ...((tap === 'Choose' || tap === 'Choose or let go') && { tap }), chosen: typeof now === 'string' ? now : '', ...(some && { all: every }), ...(may && !some && may.size < items.length && { may: [...may] }), ...(later.length && { later }), ...(things && { listed: true as const }) };
 };

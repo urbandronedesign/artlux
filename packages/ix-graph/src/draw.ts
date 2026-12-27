@@ -1,6 +1,7 @@
 // The nodes that draw (plans/artlux-interactive/draw.md): the graph gives names, and tells the page flat what each node of a picture has now.
 import { codeScene, DRAW, givesSize, isRef, REF_KINDS, waveAt, wavesOf } from '@artlux/ix-contracts';
 import type { Drawn, Ms, NodeCtx, NodeDef, NodeOut, Picture, PinSpec, Project, Ref, RefKind, Transform, Value } from '@artlux/ix-contracts';
+import { aside } from './aside.ts';
 import { fits, own } from './convert.ts';
 import { held } from './given.ts';
 import type { Held } from './given.ts';
@@ -75,12 +76,12 @@ export function drawCode(use: string): Pick<NodeDef<any>, 'update' | 'live'> {
 
 // ---- what the page is told
 /** What a node had in its frame, by the object that `values` holds for it. In no save: after one, the first frame makes it again. */
-const fed = new WeakMap<Values, Drawn>();
+const fed = aside<Values, Drawn>();
 export const feed = (values: Values, d: Drawn): void => { fed.set(values, d); };
 export const fedOf = (values: Values | undefined): Drawn | null => (values && fed.get(values)) ?? null;
 
 /** The names in the inputs of a node, read once for each change. */
-const needs = new WeakMap<Drawn, string[]>();
+const needs = aside<Drawn, string[]>();
 function names(v: Value | undefined, into: Set<string>, deep = 0): void {
   if (typeof v !== 'object' || v === null || deep > 64) return;
   if (Array.isArray(v)) {

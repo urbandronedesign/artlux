@@ -6,12 +6,13 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
-import type { Drawn, Picture, Project, Value } from '@artlux/ix-contracts';
+import type { Drawn, Edit, Picture, Project, Value } from '@artlux/ix-contracts';
 import { changeProject } from '@artlux/ix-play';
 import { Player } from './player.ts';
+import { small as living, village } from './living.ts';
 import { alone, change, connect, give, visit } from './stage.ts';
 import { n } from '../src/make.ts';
-import { pointed, scaled, sunny } from './yard.ts';
+import { linked, pointed, scaled, sunny, told, roomy } from './yard.ts';
 
 const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('Where shall the pictures go?');
 const lib = fileURLToPath(new URL('../library/', import.meta.url)), frames = join(folder, 'frames'); mkdirSync(frames, { recursive: true });
@@ -61,11 +62,26 @@ shots.push({ title: 'Quiz, other colours', project: give(alone('quiz', { Colour:
 
 /** Yes to a name that a hand has chosen meanwhile. */
 const asks = (p: Player, values: Record<string, Value>): Player => { const q = give(p.project, 'it', values); (p as { project: Project }).project = q; p.now = { ...p.now, play: changeProject(p.now.play, q) }; return p; };
+const edit = (p: Player, edits: Edit[]): Player => { const q = change(p.project, edits); (p as { project: Project }).project = q; p.now = { ...p.now, play: changeProject(p.now.play, q) }; return p; };
+/** The puck to the next name of the ring. */
+const turn = (p: Player): Player => { for (let k = 0; k < 20; k++) { p.angle -= 33 / 20; p.go(20); } return p.go(300); };
 shots.push(
   { title: 'Point at it', project: pointed({ Dark: 0.45 }), play: async (p, shoot) => { p.go(1500); await shoot('one'); asks(p, { Thing: 'Bench' }).go(280); await shoot('on the way'); p.go(1500); await shoot('another one'); asks(p, { Thing: '' }).go(250); await shoot('it goes'); } },
   { title: 'Point at it, outside', project: pointed({ Thing: 'Lantern', Words: 'La lanterne du village', 'Puck At': { x: 0, y: 380 } }), play: async (p, shoot) => { (p as { project: Project }).project = give(p.project, 'camera', { Distance: 640, Pitch: 0.02, 'Target X': 500 }); p.now = { ...p.now, play: changeProject(p.now.play, p.project) }; p.go(2500); await shoot('at the edge'); } },
+  { title: 'Links', project: linked(), play: async (p, shoot) => { p.go(200); await shoot('it comes'); p.go(6000); await shoot('one sure and one maybe'); (p as { project: Project }).project = give(p.project, 'deals', { Who: '' }); p.now = { ...p.now, play: changeProject(p.now.play, p.project) }; p.go(400); await shoot('it goes'); p.go(2500); await shoot('nobody asks'); } },
+  { title: 'Room for the puck', project: roomy({ x: -300, y: -40 }), play: at(0.1, 0.8, 4) },
+  { title: 'Words that make room', project: told(), play: async (p, shoot) => { for (const t of [1, 3, 5, 8]) { p.go(t * 1000 - p.t); await shoot(`${t} s`); } asks(p, { Text: 'La lanterne éclaire le banc toute la nuit', Angle: 90 }).go(1500); await shoot('one, turned'); } },
   { title: 'Day and night', project: sunny(), play: async (p, shoot) => { for (const Hour of [6.2, 7.5, 13, 19.3, 20.2, 23, 3]) { asks(p, { Hour }).go(500); await shoot(`${Hour} h`); } } },
   { title: 'Way through scales', project: scaled(), play: async (p, shoot) => { p.go(500); await shoot('stop 0'); for (const Stop of [1, 2, 3]) { asks(p, { Stop }).go(1500); await shoot(`on the way to ${Stop}`); p.go(2500); await shoot(`stop ${Stop}`); } } },
+  { title: 'Living scales, stops', project: living().scales!, play: async (p, shoot) => { for (const Stop of [1, 2]) { edit(p, [{ do: 'setInput', graph: 'root', id: 'way', name: 'Stop', input: { value: Stop } }]).go(5000); await shoot(`stop ${Stop}`); } } },
+  { title: 'Living clear, off', project: change(living().clear!, [{ do: 'setInput', graph: 'root', id: 'lens', name: 'Blur Clear', input: { value: false } }]), play: at(1) },
+  { title: 'Living village, night', project: village().at(-1)!, puck: true, play: async (p, shoot) => { edit(p, [{ do: 'setSetting', graph: 'root', id: 'clock', name: 'Value', value: 22 }]).go(6000); turn(p).go(6000); await shoot('the Miller'); } },
+  // Drawn image by image: the particles only live in what is drawn. Nobody, then the Miller asks, then the puck is gone.
+  { title: 'Living village, a stream begins', project: village()[4]!, puck: true, play: async (p, shoot) => { p.go(500); await shoot('0 nobody'); turn(p); for (let k = 1; k <= 20; k++) { p.go(200); await shoot(`asked ${k / 5} s`); } p.puck = null; for (let k = 1; k <= 30; k++) { p.go(200); await shoot(`lifted ${k / 5} s`); } } },
+  { title: 'Living village, a wrong name', project: change(village().at(-1)!, [{ do: 'setSetting', graph: 'root', id: 'names', name: 'List', value: 'Farmer, Millar, Baker, Smith' }]), puck: true, play: async (p, shoot) => { p.go(500); for (let k = 0; k < 4; k++) turn(p); p.go(6000); await shoot('the Farmer'); } },
+  // Every patch of docs/INTERACTIVE-LIVING-SCENES.md, and the village after each step.
+  ...Object.entries(living()).filter(([k]) => k !== 'things').map(([k, project]): Shot => ({ title: `Living ${k}`, project, puck: true, play: k === 'actor' ? at(1, 8.5) : k === 'day' ? at(0.2) : at(6) })),
+  ...village().map((project, i): Shot => ({ title: `Living village ${i + 1}`, project, puck: true, play: async (p, shoot) => { p.go(500); if (i > 2) { await shoot('nobody asks'); turn(p).go(6000); } await shoot('asked'); } })),
 );
 
 const { open } = createRequire(import.meta.url)('../../ix-draw/test/window.cjs'), w = await open('index.html');

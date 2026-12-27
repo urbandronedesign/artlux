@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "id": "light-over-all",
+  "name": "Light over all",
+  "graph": {
+    "nodes": {
+      "add": {
+        "name": "Added as light",
+        "use": "artlux/group-2d@1",
+        "at": [952, 328],
+        "in": {
+          "Mix": {
+            "value": "Screen"
+          }
+        }
+      },
+      "any": {
+        "name": "Is there any?",
+        "use": "artlux/threshold@1",
+        "at": [232, 304],
+        "in": {
+          "Limit": {
+            "value": 0.002
+          }
+        }
+      },
+      "in": {
+        "at": [0, 136],
+        "use": "in"
+      },
+      "light": {
+        "name": "Light on black",
+        "use": "artlux/renderer-3d@1",
+        "at": [480, 0],
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It is a picture of its own, black behind it, and it is added to what one sees. So a stream is bright also where all is dark. At 0 it is not drawn.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1184, 376]
+      },
+      "over": {
+        "name": "Light",
+        "use": "artlux/draw-picture@1",
+        "at": [720, 280],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["add", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["any", "Above"], "to": ["light", "Enabled"] },
+      { "from": ["in", "Camera"], "to": ["light", "Camera"] },
+      { "from": ["in", "Light"], "to": ["light", "Scene"] },
+      { "from": ["in", "Shown"], "to": ["any", "Value"] },
+      { "from": ["in", "Shown"], "to": ["over", "Opacity"] },
+      { "from": ["light", "Picture"], "to": ["over", "Picture"] },
+      { "from": ["over", "Layer"], "to": ["add", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Light", "kind": "entity", "about": "What shines." },
+    { "name": "Camera", "kind": "camera", "about": "The same camera as the Renderer3D." },
+    { "name": "Shown", "kind": "number", "value": 1, "about": "How much one sees of it.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The light. Black in it is not seen." }
+  ]
+}

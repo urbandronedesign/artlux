@@ -13,12 +13,14 @@ const PATHS: Record<Exclude<(typeof ICONS)[number], 'None'>, string> = {
 };
 const FULL = ['Play', 'Star', 'Heart'];
 /** The path of a drawing program, in the middle of a field of 24 and as large as it. Null: it is no path. */
-const paths = new Map<string, { d: string; k: number; x: number; y: number; full: boolean } | null>();
+const paths = new Map<string, { shut: string; open: string; k: number; x: number; y: number } | null>();
 function pathOf(d: string) {
   const known = paths.get(d); if (known !== undefined) return known;
   const { outline, wrong } = svg(d), all = outline.map(flatten);
   let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity; for (const p of all) for (let i = 0; i < p.length; i += 2) { l = Math.min(l, p[i]!); r = Math.max(r, p[i]!); t = Math.min(t, p[i + 1]!); b = Math.max(b, p[i + 1]!); }
-  const size = Math.max(r - l, b - t), full = /z/i.test(d), now = wrong || !(size > 0) ? null : { d, k: (full ? 23 : 21) / size, x: (l + r) / 2, y: (t + b) / 2, full };
+  // What the author has closed is a surface, the rest is a line: a clock beside a full moon keeps its hands. A drawing of one kind stays as it was written.
+  const some = (closed: boolean) => outline.flatMap((r, i) => (r.closed === closed ? [all[i]!] : [])).map(p => `M${p.reduce((s, v, i) => s + (i ? i % 2 ? ' ' : 'L' : '') + +v.toFixed(4), '')}${closed ? 'z' : ''}`).join(''), both = outline.some(r => r.closed) && outline.some(r => !r.closed), full = !both && /z/i.test(d);
+  const size = Math.max(r - l, b - t), now = wrong || !(size > 0) ? null : { ...(both ? { shut: some(true), open: some(false) } : full ? { shut: d, open: '' } : { shut: '', open: d }), k: (full ? 23 : 21) / size, x: (l + r) / 2, y: (t + b) / 2 };
   if (paths.size > 500) paths.clear();
   paths.set(d, now); return now;
 }
@@ -31,6 +33,6 @@ export function Icon({ name, size, url }: { name: string; size: number; url?: Ur
   if (name.startsWith('file:')) return <Drawing file={name.slice(5)} size={size * 1.08} url={url} />;
   if (!name.startsWith('path:')) return <Sign name={name} size={size} />;
   const p = pathOf(name.slice(5));
-  return p ? <path className={`sign ${p.full ? 'solid' : ''}`} d={p.d} transform={`scale(${size / 24 * p.k}) translate(${-p.x} ${-p.y})`} strokeWidth={p.full ? undefined : 1.9 / p.k} /> : <Sign name="Close" size={size} />;
+  return p ? <g transform={`scale(${size / 24 * p.k}) translate(${-p.x} ${-p.y})`}>{p.shut && <path className="sign solid" d={p.shut} />}{p.open && <path className="sign" d={p.open} style={{ strokeWidth: 1.9 / p.k }} />}</g> : <Sign name="Close" size={size} />;
 }
 const Sign = ({ name, size }: { name: string; size: number }) => { const d = PATHS[name as keyof typeof PATHS]; return d ? <path className={`sign ${FULL.includes(name) ? 'full' : ''}`} d={d} transform={`scale(${size / 24}) translate(-12 -12)`} /> : null; };

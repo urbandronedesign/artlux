@@ -10,4 +10,4 @@ test('other words, one for each item; where nothing stands, the item itself', ()
 test('which item is meant: its name, before its place', () => {
   for (const [v, is] of [['Wind', 'Wind'], ['wind ', 'Wind'], [2, 'Wind'], ['2', 'Wind'], ['3', '3'], [0, ''], ['', ''], ['Moon', ''], [9, ''], [-1, ''], [undefined, ''], [true, '']] as const) assert.equal(itemFor(L, v as never), is, String(v));
 });
-test('an item that has the name of a newer output keeps it, once', () => { const o = libraryPins('artlux/button-ring@1', { Items: 'Changed\nChosen Number\nC' })!.out.map(p => p.name); assert.deepEqual(o, ['Changed', 'Chosen Number', 'C', 'Chosen', 'Tapped']); });
+test('an item that has the name of a newer output keeps it, once', () => { const o = libraryPins('artlux/button-ring@1', { Items: 'Changed\nChosen Number\nC' })!.out.map(p => p.name); assert.deepEqual(o, ['Changed', 'Chosen Number', 'C', 'Chosen', 'Tapped', 'Later Chosen']); });

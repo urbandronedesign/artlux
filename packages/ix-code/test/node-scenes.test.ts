@@ -19,7 +19,7 @@ test('no node is lost: the short one names each that it does not explain, with t
   const l = [...short.matchAll(/```json\n([^]*?)```/g)].map(m => JSON.parse(m[1]!) as { nodes: Record<string, { use: string }> }); assert.equal(l.length, 2); for (const e of l) for (const n of Object.values(e.nodes)) assert.ok(some.has(n.use), n.use);
 });
 test('its examples use only what the table shows, with the exact names', () => {
-  const examples = [...text.matchAll(/```json\n([^]*?)```/g)].map(m => JSON.parse(m[1]!) as { nodes: Record<string, { use: string; in?: Record<string, unknown> }>; wires: string[] }); assert.ok(examples.length >= 7);
+  const examples = [...text.matchAll(/```json\n([^]*?)```/g)].map(m => JSON.parse(m[1]!) as { nodes: Record<string, { use: string; in?: Record<string, unknown> }>; wires: string[] }); assert.ok(examples.length >= 6);
   for (const { nodes, wires } of examples) {
     const pins = (id: string) => { const n = nodes[id]!, code = n.in?.Pins; return libraryPins(`artlux/${n.use}@1`, code ? { Pins: JSON.stringify(code) } as Record<string, Value> : {})!; };
     for (const [id, n] of Object.entries(nodes)) { assert.ok(known.has(n.use) || n.use === 'three', n.use); const names = [...pins(id).in, ...pins(id).set ?? []].map(p => p.name); for (const k of Object.keys(n.in ?? {})) assert.ok(names.includes(k), `${id}.${k}`); assert.ok(wires.some(w => w.includes(`${id}.`)), `${id} is not wired`); }

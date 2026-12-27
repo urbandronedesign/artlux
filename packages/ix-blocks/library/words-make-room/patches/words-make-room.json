@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "id": "words-make-room",
+  "name": "Words that make room",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1520, 192]
+      },
+      "dark": {
+        "name": "Dark behind",
+        "use": "artlux/stroke@1",
+        "at": [1016, 488],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.050980392156862744,
+              "g": 0.03529411764705882,
+              "r": 0.0196078431372549
+            }
+          },
+          "Opacity": {
+            "value": 0.65
+          }
+        }
+      },
+      "in": {
+        "at": [0, 80],
+        "use": "in"
+      },
+      "ink": {
+        "name": "Letters",
+        "use": "artlux/fill-paint@1",
+        "at": [1016, 632]
+      },
+      "last": {
+        "use": "block:words-stay",
+        "at": [232, 976]
+      },
+      "line": {
+        "name": "As thick as",
+        "use": "artlux/multiply@1",
+        "at": [776, 464],
+        "in": {
+          "B": {
+            "value": 0.28
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "MakeRoom knows how large the words get, and looks round the thing for a free place. They stay there until something comes in the way.",
+          "Width": 300
+        }
+      },
+      "on": {
+        "at": [528, 1008],
+        "name": "Shall one see them?",
+        "use": "artlux/multiply@1"
+      },
+      "out": {
+        "use": "out",
+        "at": [1768, 784]
+      },
+      "place": {
+        "name": "Turned to the reader",
+        "use": "artlux/transform-2d@1",
+        "at": [776, 0]
+      },
+      "room": {
+        "use": "artlux/make-room@1",
+        "at": [528, 592]
+      },
+      "shown": {
+        "name": "Comes and goes",
+        "use": "artlux/glide@1",
+        "at": [776, 192],
+        "in": {
+          "Seconds": {
+            "value": 0.5
+          },
+          "Seconds Back": {
+            "value": 0.6
+          }
+        }
+      },
+      "words": {
+        "name": "Words",
+        "use": "artlux/text-2d@1",
+        "at": [1280, 288],
+        "set": {
+          "Bold": true
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["dark", "Paint"], "to": ["words", "Paint"] },
+      { "from": ["in", "Angle"], "to": ["place", "Rotation"] },
+      { "from": ["in", "Angle"], "to": ["room", "Angle"] },
+      { "from": ["in", "At"], "to": ["room", "At"] },
+      { "from": ["in", "Clear Radius"], "to": ["room", "Clear Radius"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Keep Clear"], "to": ["room", "Keep Clear"] },
+      { "from": ["in", "Letters"], "to": ["line", "A"] },
+      { "from": ["in", "Letters"], "to": ["room", "Size"] },
+      { "from": ["in", "Letters"], "to": ["words", "Size"] },
+      { "from": ["in", "Line"], "to": ["room", "Break"] },
+      { "from": ["in", "Line"], "to": ["words", "Break"] },
+      { "from": ["in", "Radius"], "to": ["room", "Radius"] },
+      { "from": ["in", "Ratio"], "to": ["room", "Ratio"] },
+      { "from": ["in", "Show"], "to": ["on", "B"] },
+      { "from": ["in", "Text"], "to": ["last", "Text"] },
+      { "from": ["ink", "Paint"], "to": ["words", "Paint"] },
+      { "from": ["last", "Is"], "to": ["on", "A"] },
+      { "from": ["last", "Text"], "to": ["room", "Text"] },
+      { "from": ["last", "Text"], "to": ["words", "Text"] },
+      { "from": ["line", "Result"], "to": ["dark", "Width"] },
+      { "from": ["on", "Result"], "to": ["shown", "Target"] },
+      { "from": ["place", "Transform"], "to": ["words", "Transform"] },
+      { "from": ["room", "At"], "to": ["out", "At"] },
+      { "from": ["room", "At"], "to": ["place", "At"] },
+      { "from": ["room", "Free"], "to": ["out", "Free"] },
+      { "from": ["shown", "Value"], "to": ["all", "Opacity"] },
+      { "from": ["words", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Text",
+      "kind": "text",
+      "value": "",
+      "about": "A name, a sentence, or a list with one for each thing. Empty: it goes away softly."
+    },
+    {
+      "name": "At",
+      "kind": "list",
+      "about": "The middle of the thing in the picture, or a list. For a thing in a 3D scene take At of a WorldToScreen."
+    },
+    {
+      "name": "Radius",
+      "kind": "number",
+      "value": 60,
+      "about": "How large the thing is, or its ring: one number, or one for each.",
+      "max": 1000,
+      "min": 0
+    },
+    { "name": "Keep Clear", "kind": "list", "about": "What the words must not cover, such as At of the Puck. Several by a Cons." },
+    {
+      "name": "Clear Radius",
+      "kind": "number",
+      "value": 0,
+      "about": "How large each of these is, with the ring of the puck. 0: it does not count.",
+      "max": 1000,
+      "min": 0
+    },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: the words go away softly.", "more": true },
+    { "name": "Letters", "kind": "number", "value": 30, "about": "How large the letters are.", "max": 200, "min": 0, "more": true },
+    {
+      "name": "Line",
+      "kind": "number",
+      "value": 420,
+      "about": "So wide a line gets at most. 0: all in one line.",
+      "max": 4000,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Angle",
+      "kind": "number",
+      "value": 0,
+      "about": "How far the words are turned, for a reader at another side of the table.",
+      "max": 360,
+      "min": -360,
+      "more": true
+    },
+    {
+      "name": "Ratio",
+      "kind": "number",
+      "value": 1.7778,
+      "about": "Width of the picture through its height, for a screen that is not 16 to 9.",
+      "max": 4,
+      "min": 0.3,
+      "more": true
+    },
+    { "name": "Colour", "kind": "colour", "value": { "b": 1, "g": 1, "r": 1 }, "about": "Of the letters.", "more": true }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The words, dark round the letters. For a Renderer2D, in front of the picture." },
+    { "name": "At", "kind": "list", "about": "The middle of the words." },
+    { "name": "Free", "kind": "switch", "about": "For each: off when there was no free place, and the words cover something." }
+  ]
+}

@@ -39,18 +39,27 @@ export class Card {
   private readonly lies = new Map<Float32Array, { buffer: WebGLBuffer; used: number }>(); private image = 0;
   /** How often it was asked, for tests. */ asked = 0;
 
-  /** Whoever draws tells it which card there is. */
-  on(renderer: THREE.WebGLRenderer | undefined): void { if (renderer && renderer !== this.renderer) { this.dispose(); this.renderer = renderer; } }
+  /** Its program, which the driver still makes. */ private begun: WebGLProgram | null = null;
+
+  /** Whoever draws tells it which card there is: the driver begins at once. */
+  on(renderer: THREE.WebGLRenderer | undefined): void { if (!renderer) return; if (renderer !== this.renderer) { this.dispose(); this.renderer = renderer; } if (CARD.use && !this.made && this.able === null) this.begin(renderer.getContext() as Gl); }
+  /** False: whoever asks the card now waits for the driver, some 100 ms. */
+  get there(): boolean { const gl = this.renderer?.getContext() as Gl | undefined, ext = this.begun && gl && !gl.isContextLost() ? gl.getExtension('KHR_parallel_shader_compile') : null; return !ext || !!gl!.getProgramParameter(this.begun!, ext.COMPLETION_STATUS_KHR); }
   /** Can this card do it? Tried once, with a few copies whose places are known: a driver that counts wrong is not used. */
   get can(): boolean {
     if (!CARD.use || !this.renderer) return false;
     if (this.able === null) { try { this.able = this.trial(); } catch { this.able = false; } if (!this.able) this.free(); }
     return this.able;
   }
-  private make(): Made | null {
-    const r = this.renderer; if (!r) return null; const gl = r.getContext() as Gl; if (gl.isContextLost()) return null; if (this.made) return this.made;
+  private begin(gl: Gl): WebGLProgram | null {
+    if (this.begun || gl.isContextLost()) return this.begun;
     const program = gl.createProgram()!, parts = ([[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, NOTHING]] as const).map(([kind, text]) => { const s = gl.createShader(kind)!; gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(program, s); return s; });
     ['a', 'b', 'c', 'd', 'own'].forEach((n, i) => gl.bindAttribLocation(program, i, n)); gl.transformFeedbackVaryings(program, ['m0', 'm1', 'm2', 'm3'], gl.INTERLEAVED_ATTRIBS); gl.linkProgram(program); for (const s of parts) gl.deleteShader(s);
+    return this.begun = program;
+  }
+  private make(): Made | null {
+    const r = this.renderer; if (!r) return null; const gl = r.getContext() as Gl; if (gl.isContextLost()) return null; if (this.made) return this.made;
+    const program = this.begin(gl); if (!program) return null; this.begun = null;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { const log = gl.getProgramInfoLog(program); gl.deleteProgram(program); if (!gl.isContextLost()) console.warn(`The card cannot place copies: ${log}`); return null; }
     const at: Made['at'] = {}; for (const n of ['outer', 'inner', 'faces', 'look', 'over', 'upright', 'lists', 'every', 'varies', 'lift', 'moves', 'move', 'turns', 'amounts', 'spots']) at[n] = gl.getUniformLocation(program, n);
     return this.made = { gl, program, vao: gl.createVertexArray()!, back: gl.createTransformFeedback()!, at };
@@ -119,7 +128,7 @@ export class Card {
   /** After each image. */
   end(): void { this.image++; if (this.image % 60) return; const gl = this.made?.gl; for (const [a, x] of this.lies) if (this.image - x.used > KEEP) { if (gl && !gl.isContextLost()) gl.deleteBuffer(x.buffer); this.lies.delete(a); } }
   private free(): void { const x = this.made; if (x && !x.gl.isContextLost()) { for (const l of [...this.lies.values(), ...this.streams]) x.gl.deleteBuffer(l.buffer); x.gl.deleteProgram(x.program); x.gl.deleteVertexArray(x.vao); x.gl.deleteTransformFeedback(x.back); } this.lies.clear(); this.streams.length = 0; this.made = null; }
-  dispose(): void { this.free(); this.able = null; }
+  dispose(): void { this.free(); const gl = this.renderer?.getContext(); if (this.begun && gl && !gl.isContextLost()) gl.deleteProgram(this.begun); this.begun = null; this.able = null; }
 }
 
 // ── The same job on the processor ──

@@ -5,14 +5,14 @@ import { playFrame, startPlay, TEST_TABLE, testFeet } from '@artlux/ix-play';
 import type { Played } from '@artlux/ix-play';
 
 export class Player {
-  now: Played; readonly project: Project; t = 0; puck: number | null; angle = 0; hands: Hand[] = []; readonly said = new Set<string>(); step: number; readonly films: Record<string, number>;
+  now: Played; readonly project: Project; t = 0; puck: number | null; angle = 0; hands: Hand[] = []; /** A finger on the table, mm from its corner. */ down: { x: number; y: number } | null = null; readonly said = new Set<string>(); step: number; readonly films: Record<string, number>;
   constructor(project: Project, { puck = false, step = 1000 / 30, films = {} as Record<string, number> } = {}) { this.films = films; this.project = project; this.puck = puck ? 1 : null; this.step = step; this.now = startPlay(project, 0, { table: TEST_TABLE, films }); this.hear(); }
   private hear(): void { for (const x of this.now.out.problems) this.said.add(x.text); }
   /** `ms` more. */
   go(ms: number): this {
     for (const end = this.t + ms; this.t < end - 0.01;) {
       this.t = Math.min(end, this.t + this.step);
-      this.now = playFrame(this.now.play, { t: this.t, touch: this.puck ? testFeet(1, 830, 465, this.angle) : [], hands: this.hands.splice(0), films: this.films });
+      this.now = playFrame(this.now.play, { t: this.t, touch: [...(this.puck ? testFeet(1, 830, 465, this.angle) : []), ...(this.down ? [{ id: 77, ...this.down }] : [])], hands: this.hands.splice(0), films: this.films });
       this.hear();
     }
     return this;

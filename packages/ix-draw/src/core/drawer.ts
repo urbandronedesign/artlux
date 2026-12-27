@@ -142,7 +142,7 @@ class Core implements Drawer {
       all: <T>(refs: Value | undefined) => (Array.isArray(refs) ? refs : refs == null ? [] : [refs]).flatMap(r => { const x = core.get(e, r); return x == null ? [] : [x as T]; }),
       picture: (p, w) => core.read(e, p, !!w?.mips, say),
       image: p => core.forCanvas(e, p, say),
-      pass: (m, into) => core.pass.run(m, into),
+      pass: (m, into) => core.pass.run(m, into), passes: all => core.pass.ready(all), sent: all => core.sender.send(all),
       copy: (from, into) => core.pass.copy(from, into),
       render: (scene, camera, into) => core.whole(scene, camera, into),
       step: (w, h, want) => core.targets.step(w, h, want), done: t => core.targets.done(t),
@@ -195,7 +195,7 @@ class Core implements Drawer {
       return;
     }
     // It is seen from now on, perhaps with a picture that is only half there.
-    if (e.off && !this.hidden && this.sender.busy) this.sender.finish();
+    if (e.off && !this.hidden && this.sender.busy && !this.sender.sky) this.sender.finish();
     e.off = false; e.busy = true;
     try {
       let stale = e.dirty || !e.made || e.pending || e.goes || (typeof m.moves === 'function' ? m.moves(e.input, e.set) : m.moves === true);
@@ -425,7 +425,7 @@ class Core implements Drawer {
     const r = this.r, sm = r.shadowMap, target = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(), test = r.getScissorTest(), v = r.getViewport(new THREE.Vector4()), s = r.getScissor(new THREE.Vector4());
     const was = { autoClear: r.autoClear, toneMapping: r.toneMapping, toneMappingExposure: r.toneMappingExposure, outputColorSpace: r.outputColorSpace, sortObjects: r.sortObjects }, shadow = { enabled: sm.enabled, type: sm.type, autoUpdate: sm.autoUpdate }, reset = r.info.autoReset;
     // Asked twice for the same moment, nothing is made twice; but something that was not ready is looked at again.
-    if (this.news || now.t !== this.now.t || now.seed !== this.now.seed || [...this.all.values()].some(e => e.waits || e.pending)) { this.image++; this.news = false; }
+    if (this.news || now.t !== this.now.t || now.seed !== this.now.seed || [...this.all.values()].some(e => e.waits || e.pending)) { this.image++; this.news = false; this.sender.begin(); }
     this.now = { ...now };
     const began = performance.now();
     r.info.autoReset = false; if (reset) r.info.reset();

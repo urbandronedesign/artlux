@@ -82,6 +82,7 @@ Each part needs a material. Metal bakes black: set *Metallic* to 0 before. Only 
 2. **Tidy up:** take away nodes that go nowhere. That makes the project clear, not faster: they are never on the card. Ask before you take away what one sees.
 3. **One node for all copies**, when several nodes show the same thing: *Many copies*. `look` and `check` count the drawings, and say which nodes to join.
 4. **The heaviest file:** tell the author its name and the size that is enough: "gull.glb: pictures of 512 instead of 2048, 7 MB instead of 112 MB". In the app, propose `{"do":"makeFit","file":"assets/gull.glb","size":512}`: smaller pictures, and the original stays. Elsewhere only the author can do it, so never say it is done. Files are taken out on the page *Content*.
-5. **Still too slow, and the sum is small?** Then it is no matter of files: drawings, triangles, shadows (each lamp with `Shadow` draws all of it once more), second renderers, blur (see "What it costs").
+5. **A scene that is not seen:** put it in a block with an input named *Awake* (switch, on). Off: nothing in it is worked out, its outputs stay, its pictures stay prepared. Wire it from the number that fades the scene in, through a `threshold` (Limit 0.001).
+6. **Still too slow, and the sum is small?** Then it is no matter of files: drawings, triangles, shadows (each lamp with `Shadow` draws all of it once more), second renderers, blur (see "What it costs").
 
 **Your last message holds all of this, and is no announcement of it:** the sum before and now; each file that the author must save again, with its size ("gull.glb: pictures of 512") and the sum after that; files that no node uses.

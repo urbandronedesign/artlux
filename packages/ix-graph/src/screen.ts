@@ -3,6 +3,7 @@
 // image or two later, with its speed and its moment: it is carried on to now, and the ring stays on its fish.
 import { isRef } from '@artlux/ix-contracts';
 import type { Drawn, NodeCtx, NodeOut, Ref, Transform, Value } from '@artlux/ix-contracts';
+import { found } from './actor.ts';
 import { fits } from './convert.ts';
 
 type Values = Record<string, Value>;
@@ -52,7 +53,7 @@ export function toScreen(ctx: NodeCtx, i: Values, camera: Drawn | null, m: Told 
       for (let k = 2; k + EACH <= n.length; k += EACH) put(n[k]! + n[k + 3]! * dt, n[k + 1]! + n[k + 4]! * dt, n[k + 2]! + n[k + 5]! * dt, n[k + 6]! > 0);
       continue;
     }
-    if (v !== null && fits(v, 'transform')) { const o = (v as Transform).m; put(o[12]!, o[13]!, o[14]!); continue; }
+    if (v !== null && fits(v, 'transform')) { const o = (v as Transform).m; put(o[12]!, o[13]!, o[14]!, found(o)); continue; }
     const p = v as { x?: unknown; y?: unknown } | null; if (p && typeof p.x === 'number' && typeof p.y === 'number') put(p.x, 0, p.y);
   }
   return { out: { At: at, Seen: seen, Scale: scale, Distance: away }, ...(told.length && { memory: told }) };

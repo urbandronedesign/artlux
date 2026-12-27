@@ -50,6 +50,13 @@ test('over the edge, one at a time, in and out again', () => {
   const c = moveAcross(q, 'root', 'many', ['circle'], 'out'); assert.ok(!('reason' in c)); const s = ok(q, ...c.edits);
   assert.deepEqual(part(s).outputs, [{ name: 'Transform', kind: 'transform' }]); assert.ok(wire(s, 'root', 'many.Transform', 'circle.Transform')); assert.ok(wire(s, 'root', 'circle.Layer', 'view.Layers')); assert.deepEqual(errors(s), []);
 });
+test('a frame that no node shows is refused, and not gone without a word', () => {
+  const part = { format: 2, id: 'many', name: 'Many', inputs: [], outputs: [], graph: { nodes: {}, wires: [] }, region: { kind: 'each', size: [360, 240] } }, add = { do: 'addPart', as: 'block', part } as never;
+  refused(fish(), add, /Nothing shows the frame "Many": add a node with "block:many"/);
+  assert.ok(ok(fish(), add, { do: 'addNode', graph: 'root', id: 'many', node: n('block:many') }).blocks.many);
+  // Made and taken away again in one step: that is what was asked for.
+  assert.equal(ok(fish(), add, { do: 'removePart', as: 'block', id: 'many' }).blocks.many, undefined);
+});
 test('moved out, a node keeps the value that the edge gave it', () => {
   const { p } = wrapped(), q = ok(p, { do: 'disconnect', graph: 'root', from: ['speed', 'Phase'], to: ['many', 'Input'] }, { do: 'setInput', graph: 'root', id: 'many', name: 'Input', input: { value: 7 } }), r = moveAcross(q, 'root', 'many', ['soft'], 'out'); assert.ok(!('reason' in r));
   assert.deepEqual(ok(q, ...r.edits).root.nodes.soft!.in, { Input: { value: 7 } });

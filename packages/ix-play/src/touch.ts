@@ -22,6 +22,8 @@ export interface Touchable {
   front?: string;
   /** Items that are there and not possible now: a finger does nothing on them. */
   faint?: string[];
+  /** With them: every item, for a channel takes the place in the whole list. */
+  all?: string[];
   /** Its things come by a list. Of a carousel a tap brings one to the front, and in front it fires *Tapped*; a button is chosen, and fires it. */
   listed?: true;
 }
@@ -52,7 +54,7 @@ export function touchable(project: Project, visit: Visit, values: FrameResult['v
     return page === null ? [] : nodesOf(project, r).flatMap(([node, n]): Touchable[] => {
       const items = hasItems(n.use), card = n.use === 'artlux/carousel@1', tap = n.use === 'artlux/carousel@1' ? undefined : n.set?.Tap, writes = own(WRITES as Record<string, ValueKind>, n.use), kind = n.use === 'artlux/button@1' ? 'button' : items ? 'items' : writes ? KIND[writes]! : null, on = n.set?.['On Page'] || page, channel = n.set?.Channel, now = own(values, `${r.id}/${node}`), things = thingsIn(n.use, now?.Things), all = items ? things ?? itemsOf(n.set?.Items).items : [], faint = all.filter(s => !mayTap(all, s, now));
       return kind && on === page && !hides(nodesOf(project, r), values, r.id, node, page) && now?.Enabled !== false ? [{ run: r.id, puck: r.puck!, node, name: (kind === 'button' && typeof now?.Text === 'string' && now.Text) || n.name || LIBRARY[n.use]!.name, kind, ...(kind !== 'button' && typeof channel === 'string' && channel !== '' && { channel }),
-        ...(items && { items: all.filter(s => !faint.includes(s)) }), ...(faint.length && { faint }), ...(things && { listed: true as const }), ...(items && tap === 'Choose or let go' && typeof now?.Chosen === 'string' && now.Chosen !== '' && { again: now.Chosen }), ...(n.use === 'artlux/time-ring@1' && n.set?.Plays !== PLAYS[2] && { items: ['Play'] }), ...(items && !channel && (tap === 'Choose' || tap === 'Choose or let go') && { holds: true as const }), ...(card && typeof now?.Chosen === 'string' && { front: now.Chosen }) }] : [];
+        ...(items && { items: all.filter(s => !faint.includes(s)) }), ...(faint.length && { faint, all }), ...(things && { listed: true as const }), ...(items && tap === 'Choose or let go' && typeof now?.Chosen === 'string' && now.Chosen !== '' && { again: now.Chosen }), ...(n.use === 'artlux/time-ring@1' && n.set?.Plays !== PLAYS[2] && { items: ['Play'] }), ...(items && !channel && (tap === 'Choose' || tap === 'Choose or let go') && { holds: true as const }), ...(card && typeof now?.Chosen === 'string' && { front: now.Chosen }) }] : [];
     });
   });
 }
@@ -80,19 +82,19 @@ export function blockButtons(project: Project, visit: Visit, values: FrameResult
  * false (a toggle), or to this item (a carousel that is turned). A text: it is not possible, and why.
  */
 export function handsOf(project: Project, thing: Touchable, does: { item?: string; to?: Value }): (Hand extends infer H ? (H extends unknown ? Omit<H, 't'> : never) : never)[] | string {
-  const { run, node, puck, kind, items = [] } = thing, c = thing.channel === undefined ? undefined : own(project.channels, thing.channel), press = (pin: string) => ({ kind: 'press' as const, run, node, pin }), turn = (value: Value) => ({ kind: 'turn' as const, channel: thing.channel!, value, puck });
+  const { run, node, puck, kind, items = [], all = items } = thing, c = thing.channel === undefined ? undefined : own(project.channels, thing.channel), press = (pin: string) => ({ kind: 'press' as const, run, node, pin }), turn = (value: Value) => ({ kind: 'turn' as const, channel: thing.channel!, value, puck });
   if (kind === 'button') return [press('Pressed')];
   if (kind === 'items') {
     const item = does.item ?? does.to, list = items.map(i => `"${i}"`).join(', ');
-    if (typeof item === 'string' && thing.faint?.includes(item)) return `"${item}" is faint: it is not possible now`;
+    if (typeof item === 'string' && thing.faint?.includes(item)) return `"${item}" is faint or left out: it is not possible now`;
     if (typeof item !== 'string' || !items.includes(item)) return `${typeof item === 'string' ? `there is no item "${item}"` : 'say which item'}: ${list}`;
-    if (does.item !== undefined && thing.listed && thing.front === undefined) return [press('Tapped'), ...(thing.again === item ? [c ? turn(c.kind === 'number' ? 0 : '') : { kind: 'gave' as const, run, node, values: { Chosen: '' } }] : [c ? turn(itemValue(items, item, c.kind)) : { kind: 'gave' as const, run, node, values: { Chosen: item } }])];
-    if (does.item !== undefined && thing.listed) return thing.front === item ? [press('Tapped')] : [c ? turn(itemValue(items, item, c.kind)) : { kind: 'gave', run, node, values: { Chosen: item } }];
+    if (does.item !== undefined && thing.listed && thing.front === undefined) return [press('Tapped'), ...(thing.again === item ? [c ? turn(c.kind === 'number' ? 0 : '') : { kind: 'gave' as const, run, node, values: { Chosen: '' } }] : [c ? turn(itemValue(all, item, c.kind)) : { kind: 'gave' as const, run, node, values: { Chosen: item } }])];
+    if (does.item !== undefined && thing.listed) return thing.front === item ? [press('Tapped')] : [c ? turn(itemValue(all, item, c.kind)) : { kind: 'gave', run, node, values: { Chosen: item } }];
     if (does.item !== undefined && thing.front !== undefined && thing.front !== item) return `"${thing.front}" is in front: turn it to "${item}" first`;
     if (does.item === undefined && !c) return 'it writes no channel: only the puck turns it';
     // Tapped again it is let go. That is no tap on the item for whoever listens to its event: *Changed* says it.
     if (does.item !== undefined && thing.again === item) return [c ? turn(c.kind === 'number' ? 0 : '') : { kind: 'gave', run, node, values: { Chosen: '' } }];
-    return [...(does.item !== undefined ? [press(item)] : []), ...(c ? [turn(itemValue(items, item, c.kind))] : thing.holds ? [{ kind: 'gave' as const, run, node, values: { Chosen: item } }] : [])];
+    return [...(does.item !== undefined ? [press(item)] : []), ...(c ? [turn(itemValue(all, item, c.kind))] : thing.holds ? [{ kind: 'gave' as const, run, node, values: { Chosen: item } }] : [])];
   }
   // The sign on a time line: a tap lets it run, or stops it.
   if (kind === 'dial' && does.item !== undefined) return items.includes(does.item) ? [{ kind: 'gave', run, node, values: { Chosen: does.item } }] : `there is nothing to tap with the name "${does.item}"`;

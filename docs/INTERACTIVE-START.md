@@ -53,6 +53,37 @@ You can mix them. What the chat makes are ordinary nodes, and you can change eac
 
 For several projects in one day: [a show](INTERACTIVE-SHOW.md), and [a schedule from a list](INTERACTIVE-SCHEDULE.md).
 
+## Several scenes in one project
+
+A house, a room in it, a drawer in the room: one project can go from scene to scene, and the puck stays on the table.
+Each scene is **one block**, and one **Automata** says which one plays. Only that one is computed and drawn.
+
+**Build it.** Make the first scene as always. Then tell the [chat](INTERACTIVE-CHAT.md): *Make a scene of all this, called
+House*. Build the next one, and say it again. By hand: choose its nodes, press Ctrl+G, and let a state play the block. The table, the screens and the pages of the pucks stay on the first page.
+
+**Go from one to the next.** In the Automata, draw an arrow from scene to scene. *Fade* on the arrow makes the change soft:
+0.6 s for a tap, 1.5 s for a walk into the next place. For the way back when nobody is there, wire **Idle** to a word of the
+Automata, and draw an arrow from each scene to the first one.
+
+**The same puck, another meaning.** Choose the page of a puck, and look at **While** in its details. *Always* is there in
+every scene that has no page of its own for this puck. With the name of a scene, the page comes and goes with it.
+
+**Another project as a scene.** Put its folder beside the folder of this project. Then say in the chat: *Bring in the project
+Garden as a scene*. Before you accept, you read what comes:
+
+- Its patches, pages, channels and files come along. The table, the screens and the pucks stay as they are here.
+- A name that is taken here gets a new one, such as *Card 2*, and all that uses it follows.
+- A file that is here already is not copied. Another file with the same name is never written over.
+- The other project itself is only read. One **Undo** takes the scene out again; copied files stay in *Content*.
+- *NOT WIRED* means that it had an output which this project does not have, such as a third screen.
+
+**A large scene that comes late.** What does not play is not loaded. Put the large models of all scenes into one *Renderer*
+on the first page, each with *Enabled* off, and lay its picture over the table with a *DrawPicture* that has *Enabled* off too.
+Then they are loaded from the beginning. All scenes together must fit into the memory of the graphics card.
+
+**Or a show?** Take [several projects and a show](INTERACTIVE-SHOW.md) when the scenes have nothing in common, when other people
+make them, or when the hour decides. Take one project when a puck goes on through the scenes, or when the change must be soft.
+
 ## Make a heavy file light
 
 A picture that is much larger than it is seen makes the piece slow. The size of the file does not say it: a small JPG can
@@ -197,6 +228,11 @@ An icon gets one colour, that of the words on its button. So a drawing with one 
 
 **Only some are possible.** Wire a list of names into *Possible*: the other buttons get faint, and a finger on them does
 nothing. An empty text means that all are possible, an empty list means none. A **RadialMenu** has it too.
+On a **ButtonRing** you can do better, so that no button is dead:
+
+- *Not Possible* on *Left out*: only the buttons that lead somewhere are there, and the ring closes up.
+- *Later* is a second list: what is possible at another time. These buttons get a small sign, *Later Sign*, and can be
+  tapped. *Later Chosen* is the event: say then when it is possible, or change the time.
 
 **The buttons come from a list.** *Things* takes a list, or one name on each line, instead of *Items*: up to 8 on a
 **ButtonRing**, up to 60 cards on a **Carousel**. *Icons* and *Pictures* have one line for each: `name = sign` or
@@ -220,11 +256,13 @@ Smith  |
 - *Glass* puts a half dark disc under the whole ring, and *Disc Colour* is the surface of the thing in front.
 - Rows from a spreadsheet can be pasted. A line that cannot be read is named with its number.
 - **Actions** gives each action a sign, **Pictures** gives each thing a picture.
-- **When** says what is true now, such as `night`. What needs something else is faint.
+- **When** says what is true now, such as `night`. What the thing in front cannot do at all is not there. What it can do at
+  another time has a small clock (*Other Time* is the sign). A tap on it shows the partners too, *Only When* says when,
+  and *Other Time Wanted* is an event: wire it to what changes the time.
 - **Partners**, **From** and **To** are the answer: names, in the order of the table.
 - When nobody has touched it for some *Seconds*, the action ends.
-- Choose the *Puck* of the block in its details, such as *puck 1*. With *every puck*, each answer is a list with one entry
-  for each puck on the table, and a **Text** cannot use the names.
+- Choose the *Puck* of the block in its details, such as *puck 1*. With *every puck*, *Thing* and
+  *Action* have one entry for each puck on the table, and the partners of all pucks stand in one long list.
 
 With your own nodes, use **Relations**. To show all things and also ask for one of them, take two with the same table:
 one gives *Things*, the other is asked with *Who*. **LookUp** makes a place, a text or a colour out of a name: *Keys* has
@@ -232,11 +270,29 @@ the names, *Values* one thing for each.
 
 ### A 3D scene that tells something
 
-Three blocks and two nodes for a scene of your own. The blocks know nothing of its subject.
+Nine blocks and a few nodes for a scene of your own. The blocks know nothing of its subject.
 
 - **Point at it** (shelf *Explore*): a ring round one thing, its name, and a thread from the puck. *Names* and *Places* are
   two lists in the same order, *Thing* is the name to show, and *Camera* is the one of the Renderer. Its *Layer* goes in
   front of the picture of the scene, in a flat Renderer. *Dark* makes all else dark.
+- **Streams between names** (shelf *Explore*): streams of light from one thing to another. *From*, *To*, *Now* and *Class* come
+  from **Relations** or **Things and actions**. A line with the class `maybe` is drawn as loose dots; *Loose* takes another
+  word. *Entity* goes into *Scene*, or into *Light* of the next block.
+- **Light on the partners** (shelf *Explore*): all gets darker but for the thing and its partners, and each partner has a ring
+  and its name. What you wire into *Light* shines over the dark. The names look for a free place. Wire *At* of the
+  **Puck** into *Keep Clear* and set *Clear Radius*: then no name lies under the puck either.
+- **Tap a thing** (shelf *Explore*): the name of the thing that a finger touches, also while things and camera move. *Name*
+  stays when the finger has gone, *Held* does not. Wire *Held* into *Choose* of **Things and actions**: then a second tap
+  on the same thing counts too. A group can be touched as well: its points go into *Shoals* and its name into *Shoal Names*.
+- **Words that make room** (shelf *Explore*): a name or a sentence beside its thing, or one for each of several. They look
+  for a free place: not on another thing, on the puck, on each other or over the edge. They stay there until something
+  comes in the way. *At* is the place in the picture, from a **WorldToScreen**. An empty *Text* lets the words go away softly.
+- **Room for the puck** (shelf *Explore*): the picture goes a little to the side while the thing one looks at would be under
+  the puck. *At* and *Radius* come from **Point at it**, and its *Largest Ring* keeps the ring of a very large thing small
+  enough. Wire *Shift X* through a **FrameDelay** into *Shift X* of the **Camera**.
+- **Who comes next** (shelf *Explore*): other names come into the ring of a puck, such as in the next scale. The same thing
+  stays in front if it is there too. If not, one that it has to do with takes its place. *Thing* comes through a
+  **FrameDelay** with *Kind* List, and *Choose* goes into *Choose* of **Things and actions**.
 - **Day and night** (shelf *Mood*): one *Hour* moves the sun and the moon. *Lights* goes into *Scene* and *Sky* into
   *Background*. *Night* is for lamps and windows, *When* is for *When* of **Things and actions**. For a soft way, wire a
   **Glide** into *Hour*. 25 is 1 at night, so the evening can go on over midnight.
@@ -248,14 +304,23 @@ Three blocks and two nodes for a scene of your own. The blocks know nothing of i
   *There* is on while it stands at its goal: wire it to what it does there. With another place in *To*, it goes on to that one.
   A list in *From* makes many, and *Rhythm* gives each its own pace. They do not step aside for each other: give each its
   own place in *To*. On a *Ground* with *Heights* it goes up and down the hills.
+- **Switch** with the *Kind* Camera cuts from one camera to another.
+- **MakeRoom** (page *2D*) is the node inside *Words that make room*, for labels that you draw yourself.
 - **Decompose** (page *3D*) gives the numbers inside a Transform: X, Y, Z, turns and sizes.
 
 **Always the same side.** *Faces* of the **PuckPage** says where the reader stands. *South* is the lower edge of the table.
-*Nearest side* follows the puck.
+*Nearest side* turns the page to the edge that is nearest when the puck is put down. *Nearest side, not north* leaves out the
+upper edge: take it when nobody can stand there.
+
+**Lifted for a moment.** A puck that comes back within 2 seconds, also somewhere else on the table, goes on as it was: its page,
+what was chosen, its states and its own channels. After about 2.5 seconds it begins anew for the next person. There is
+nothing to set for that. The node *Puck* says at once that the puck is gone, so *Here* and *Lifted* do not wait.
 
 **A card beside the puck.** *Side* of the **Card** says where it stands. Without room there, at an edge or beside the other
 puck, it goes to another side. *Title Letters* and *Text Letters* are the height of a capital letter in mm. *Look* makes it
 light or dark.
+
+Each of these tools step by step, with a whole example: [a living 3D scene](INTERACTIVE-LIVING-SCENES.md).
 
 ### What counts as what
 
@@ -276,7 +341,8 @@ is a setting, and *Off* takes one away. A gesture waits about 0.08 s for more fi
 the other are two. When one finger leaves, the gesture goes on as it was: nothing jumps. Fingers farther apart than
 **Reach** (500 mm) do not belong together, and only one gesture moves a thing at a time.
 
-**Without a touch screen**, use the mouse in the tab **Table**. If the piece has *TouchGesture* or *TouchOrbit*:
+**Without a touch screen**, use the mouse in the tab **Table**. With a picture under the pucks it opens as the whole
+table, because what a puck does often happens far from it; **Follow** goes near the puck. If the piece has *TouchGesture* or *TouchOrbit*:
 
 - **The wheel** is two fingers at the pointer: forward they spread, back they pinch.
 - **The middle button** held is three fingers that move together.
@@ -330,6 +396,7 @@ do not ask for a tap there.
 
 One turn of the puck is the whole way; **Turns** makes it longer. A tap on the sign lets it run by itself, in as many
 **Seconds** as you say, and **Plays** can start it when the puck is put down. Whoever turns the puck takes over at once.
+When something else writes its channel, an *Automata* or a *Channel* with **Write**, that counts, and it stops there.
 A tap on a mark goes there. To show a year instead of the number, wire a text to **Reads**.
 
 ### A model with parts

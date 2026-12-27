@@ -4,7 +4,7 @@ import type { NodeDef, Value } from '@artlux/ix-contracts';
 
 /** Said instead of slowly read at every frame. */
 export const MAX_RELATIONS = 2000;
-interface Row { who: string; does: string; /** The same action as the other one calls it. */ back: string; whom: string; kind: string; when: string[] }
+interface Row { who: string; does: string; /** The same action as the other one calls it. */ back: string; whom: string; kind: string; when: string[]; /** As it is written. */ said: string }
 interface Relations { rows: Row[]; /** By key, as the table writes them, in the order in which they come. */ names: Map<string, string>; actions: Map<string, string>; wrong: string[] }
 
 /** Large and small letters and the spaces around do not count. */
@@ -30,7 +30,7 @@ function read(text: string): Relations {
     const [a = '', b = a, ...more] = does.split('/').map(s => s.trim());
     if (!a || !b || more.length) { bad('has an action that cannot be read: write one name, or two with a / between them'); continue; }
     if (rows.length === MAX_RELATIONS) { bad(`and all after it are left out: ${MAX_RELATIONS} are the most`); break; }
-    rows.push({ who: first(names, who), does: first(actions, a), back: first(actions, b), whom: first(names, whom), kind, when: when.split(',').map(key).filter(Boolean) });
+    rows.push({ who: first(names, who), does: first(actions, a), back: first(actions, b), whom: first(names, whom), kind, when: when.split(',').map(key).filter(Boolean), said: when });
   }
   return { rows, names, actions, wrong };
 }
@@ -51,11 +51,11 @@ export const RELATIONS_CODE: Record<string, Pick<NodeDef, 'update'>> = {
     if (t.names.size) { if (me) not('Who', [me], t.names); not('Action', actions ?? [], t.actions); not('There', there ?? [], t.names); not('Only', only ?? [], t.names); }
     const isThere = (k: string) => !there || there.has(k), here = !!me && isThere(me);
     // One place for each partner, action and way: two lines that differ only in when are one relation.
-    const got = new Map<string, { row: Row; other: string; way: 1 | -1; does: string; now: boolean }>(), can = new Set<string>();
+    const got = new Map<string, { row: Row; other: string; way: 1 | -1; does: string; now: boolean }>(), can = new Set<string>(), could = new Set<string>();
     if (me) for (const row of t.rows) for (const way of [1, -1] as const) {
       if ((way === 1 ? row.who : row.whom) !== me || way === -1 && (row.who === me || side === 'Who does it') || way === 1 && side === 'Done to Who') continue;
       const other = way === 1 ? row.whom : row.who, does = way === 1 ? row.does : row.back, now = here && isThere(other) && (!when || !row.when.length || row.when.some(w => when.has(w)));
-      if (now) can.add(does);
+      if (now) can.add(does); else if (here && isThere(other)) could.add(does);
       if (actions && !actions.has(does) || !now && !stay) continue;
       const at = `${way}|${does}|${other}`, had = got.get(at);
       if (!had || now && !had.now) got.set(at, { row, other, way, does, now });
@@ -63,8 +63,8 @@ export const RELATIONS_CODE: Record<string, Pick<NodeDef, 'update'>> = {
     const l = [...got.values()], name = (k: string) => t.names.get(k)!;
     return {
       out: {
-        Partners: l.map(p => name(p.other)), Way: l.map(p => p.way), From: l.map(p => name(p.row.who)), To: l.map(p => name(p.row.whom)), Does: l.map(p => t.actions.get(p.does)!), Class: l.map(p => p.row.kind), Now: l.map(p => +p.now),
-        Count: l.filter(p => p.now).length, Actions: [...t.actions].filter(([k]) => can.has(k)).map(([, v]) => v), Things: (only ? [...only].filter(k => t.names.has(k)) : [...t.names.keys()]).filter(isThere).map(name),
+        Partners: l.map(p => name(p.other)), Way: l.map(p => p.way), From: l.map(p => name(p.row.who)), To: l.map(p => name(p.row.whom)), Does: l.map(p => t.actions.get(p.does)!), Class: l.map(p => p.row.kind), Now: l.map(p => +p.now), 'Only When': l.map(p => p.row.said),
+        Count: l.filter(p => p.now).length, Actions: [...t.actions].filter(([k]) => can.has(k)).map(([, v]) => v), Later: [...t.actions].filter(([k]) => could.has(k) && !can.has(k)).map(([, v]) => v), Things: (only ? [...only].filter(k => t.names.has(k)) : [...t.names.keys()]).filter(isThere).map(name),
       },
       ...(wrong.length && { problem: some(wrong) }),
     };

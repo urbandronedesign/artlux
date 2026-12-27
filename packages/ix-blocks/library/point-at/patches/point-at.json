@@ -7,24 +7,24 @@
       "all": {
         "name": "The sign",
         "use": "artlux/group-2d@1",
-        "at": [1584, 1120]
+        "at": [1584, 576]
       },
       "here": {
         "use": "block:thing-in-picture",
-        "at": [520, 1152]
+        "at": [520, 728]
       },
       "in": {
-        "at": [0, 0],
+        "at": [0, 2048],
         "use": "in"
       },
       "last": {
         "use": "block:last-asked",
-        "at": [248, 1928]
+        "at": [248, 0]
       },
       "none": {
         "name": "No words?",
         "use": "artlux/equal@1",
-        "at": [520, 1392],
+        "at": [520, 992],
         "in": {
           "B": {
             "value": ""
@@ -51,22 +51,22 @@
         }
       },
       "on": {
-        "at": [520, 1032],
+        "at": [520, 296],
         "name": "Shall one see it?",
         "use": "artlux/multiply@1"
       },
       "out": {
         "use": "out",
-        "at": [1840, 1344]
+        "at": [1848, 368]
       },
       "ring": {
         "use": "block:ring-and-name",
-        "at": [1336, 952]
+        "at": [1336, 1040]
       },
       "shown": {
         "name": "Comes and goes",
         "use": "artlux/glide@1",
-        "at": [752, 1760],
+        "at": [752, 8],
         "in": {
           "Seconds": {
             "value": 0.4
@@ -78,20 +78,20 @@
       },
       "soft": {
         "use": "block:soft-to-next",
-        "at": [1024, 1160]
+        "at": [1024, 336]
       },
       "thread": {
         "use": "block:thread-between",
-        "at": [1336, 736]
+        "at": [1336, 824]
       },
       "veil": {
         "use": "block:veil-with-hole",
-        "at": [1336, 568]
+        "at": [1336, 656]
       },
       "words": {
         "name": "Words or name",
         "use": "artlux/choose@1",
-        "at": [1024, 1416],
+        "at": [1024, 528],
         "set": {
           "Kind": "Text"
         }
@@ -100,6 +100,7 @@
     "wires": [
       { "from": ["all", "Layer"], "to": ["out", "Layer"] },
       { "from": ["here", "At"], "to": ["soft", "Target"] },
+      { "from": ["here", "Radius"], "to": ["out", "Radius"] },
       { "from": ["here", "Radius"], "to": ["ring", "Radius"] },
       { "from": ["here", "Radius"], "to": ["thread", "To Edge"] },
       { "from": ["here", "Radius"], "to": ["veil", "Radius"] },
@@ -108,6 +109,7 @@
       { "from": ["in", "Colour"], "to": ["ring", "Colour"] },
       { "from": ["in", "Colour"], "to": ["thread", "Colour"] },
       { "from": ["in", "Dark"], "to": ["veil", "Dark"] },
+      { "from": ["in", "Largest Ring"], "to": ["here", "Largest"] },
       { "from": ["in", "Letters"], "to": ["ring", "Letters"] },
       { "from": ["in", "Names"], "to": ["last", "Names"] },
       { "from": ["in", "Places"], "to": ["last", "Places"] },
@@ -164,6 +166,15 @@
       "more": true
     },
     {
+      "name": "Largest Ring",
+      "kind": "number",
+      "value": 320,
+      "about": "No ring gets larger than this. With the block Room for the puck: small enough that the ring and the puck stand beside each other.",
+      "max": 1000,
+      "min": 26,
+      "more": true
+    },
+    {
       "name": "Puck Ring",
       "kind": "number",
       "value": 110,
@@ -217,6 +228,7 @@
     { "name": "Layer", "kind": "layer", "about": "For a Renderer2D, in front of the picture of the scene." },
     { "name": "Place", "kind": "transform", "about": "Where the thing is in the scene, for a light or a camera." },
     { "name": "At", "kind": "point", "about": "Where the ring is in the picture." },
+    { "name": "Radius", "kind": "number", "about": "How large the ring is, such as for Radius of the block Room for the puck." },
     { "name": "Seen", "kind": "number", "about": "1 when the thing is in the picture, 0 when it is outside." },
     { "name": "Shown", "kind": "number", "about": "How much one sees of the sign, 0 to 1." }
   ]

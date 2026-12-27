@@ -252,15 +252,16 @@ const CODE: Record<string, Code<any>> = {
   ...LIST_CODE,
   'artlux/preview@1': code({ update: (_, i) => ({ out: { Picture: i.Picture ?? null } }) }),
 
-  'artlux/puck@1': code<{ here: boolean; at: Point; angle: number; turns: number } | null>({
+  'artlux/puck@1': code<{ here: boolean; at: Point; angle: number; turns: number; /** What it had turned when it was lifted, in its own puck UI: that one goes on when the puck comes back. */ before?: number } | null>({
     create: () => null,
     update: (ctx, _, m) => {
       const which = PUCKS.find(p => String(p) === ctx.set.Which) ?? ctx.puck ?? 1, p = ctx.pucks.find(x => x.puck === which), here = p !== undefined, waits = ctx.waiting?.find(x => x.puck === which);
-      const now = p ? { here, at: place(p.at), angle: p.angle, turns: p.turned / 360 } : waits ? { here, at: place(waits.at), angle: waits.angle, turns: 0 } : { ...m ?? { at: { x: 0, y: 0 }, angle: 0, turns: 0 }, here };
-      // Lifted and put down between two images it was always here: only the table knows. In its own puck UI nobody would hear it: that run ends with the puck.
+      const mine = which === ctx.puck, before = !mine || !m ? 0 : here && (!m.here || ctx.placed.includes(which)) ? m.turns : m.before ?? 0;
+      const now = p ? { here, at: place(p.at), angle: p.angle, turns: before + p.turned / 360, ...(before && { before }) } : waits ? { here, at: place(waits.at), angle: waits.angle, turns: 0 } : { ...m ?? { at: { x: 0, y: 0 }, angle: 0, turns: 0 }, here };
+      // Lifted and put down between two images it was always here: only the table knows. In its own puck UI it is silent: that run ends with the puck, or goes on as if nothing had been.
       const was = m?.here ?? here, moved = was && here && m !== null && ctx.placed.includes(which), fire: Fire = [];
-      if (which !== ctx.puck && (was && !here || moved)) fire.push({ pin: 'Lifted' });
-      if (!was && here || moved && which !== ctx.puck) fire.push({ pin: 'Placed' });
+      if (!mine && (was && !here || moved)) fire.push({ pin: 'Lifted' });
+      if (!mine && (!was && here || moved)) fire.push({ pin: 'Placed' });
       // It remembers mm: so the setting may change while the puck is away.
       return { out: { Here: here, At: ctx.set.Units === PICTURE_UNITS ? place(pictureOf(ctx.table).to(now.at)) : now.at, Angle: now.angle, Turns: now.turns, Waiting: waits !== undefined }, memory: now, fire };
     },
@@ -303,7 +304,7 @@ const CODE: Record<string, Code<any>> = {
   'artlux/label@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/picture@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/group@1': code({ live: true, update: () => ({ out: {} }) }),
-  'artlux/puck-page@1': code({ live: true, update: (ctx, i) => { const name = i.Page as string; return { out: { 'Puck UI': { kind: 'page', run: ctx.run, page: name && (ctx.pageNamed(name) ?? (ctx.set.Otherwise as string || name)) } } }; } }),
+  'artlux/puck-page@1': code({ live: true, update: (ctx, i) => { const name = i.Page as string; return ctx.away?.includes(ctx.puck!) ? { out: { 'Puck UI': null } } : { out: { 'Puck UI': { kind: 'page', run: ctx.run, page: name && (ctx.pageNamed(name) ?? (ctx.set.Otherwise as string || name)) } } }; } }),
   ...WIDGET_CODE,
   ...SMALL_CODE,
   ...TOUCHES_CODE,

@@ -4,9 +4,9 @@ For an assistant that is connected to the app (MCP). In a chat without tools the
 
 ## From a picture
 
-One step at a time, each with one `edit`. Look before the next one.
+One step, one `edit`, one look.
 
-1. **Read the picture.** `picture` shows the sketch. Write down: what is in front, in the middle, behind; what moves; what is touched; the words in it. Words with an arrow say what happens, and are not drawn. *Check:* everything in the picture is on your list.
+1. **Read the picture.** `picture` shows the sketch. Write down: what is in front, behind; what moves; what is touched; the words in it. Words with an arrow say what happens, and are not drawn. *Check:* everything in the picture is on your list.
 2. **Plan.** A line for each thing: place, size, which node. The table is 1660 x 930 mm at first, a picture is 1000 units high, so 1 unit is 0.93 mm on it. One thing twice: the same numbers. *Check:* `find` with a few plain words: is there a recipe for the largest part ("shoal", "lake", "lens", "topics", "tree grows")? `addRecipe`, then change its values. A flat drawing with lines and plain colours stays flat: `path` shapes in one `renderer-2d`, drawn after the sketch. Water, light and depth: 3D. Then one `find` with the names of all nodes you need and `"max": 10`: it gives their pins.
 3. **Simple shapes first.** Boxes, balls and flat paths at the right places, in plain colours. *Check:* `see` with `"beside": "sketch.png"` lays the sketch next to it and says in numbers what stands elsewhere. Correct them.
 4. **Camera.** Is the picture seen from the side, and a puck lies in it: level camera, `Y` = `Target Y`, `Angle` 45, `Z` 1207. Then one unit at z = 0 is one of the picture. For more sky or ground use `Shift Y`, do not tilt the camera.
@@ -15,7 +15,7 @@ One step at a time, each with one `edit`. Look before the next one.
 7. **Then movement:** water, wind, a slow camera. Nothing jumps: a `damper` or a `glide` before each value that a visitor changes.
 8. **Then the cost**, and what the person must still give: files, facts, the table's real size.
 
-First build the smallest version that can be tried, and show it. After three rounds say what is still wrong.
+First build the smallest version that works, and show it. After three rounds say what is still wrong.
 
 **Ask the person** only when two readings give two different pieces: is it seen from the side or from above; does a finger or a puck do it; is this place real, so that its facts must be right. Ask all at once, with a proposal. Sizes, colours, names: choose, and say them.
 

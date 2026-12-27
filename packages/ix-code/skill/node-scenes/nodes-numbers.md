@@ -39,12 +39,12 @@
 - `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
 - `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
 - `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
-- `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
+- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
 
 **Lists, Change and take**
 - `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
 - `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
-- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Count, Actions[], Things[]
+- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Only When[], Count, Actions[], Later[], Things[]
 - `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
 
 **Controls, Pucks**

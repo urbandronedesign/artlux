@@ -1,4 +1,5 @@
 export { evaluateFrame, inputsOf, startFrame } from './evaluate.ts';
+export { fitsGiven, GIVEN } from './given.ts';
 export { isLane, laneInputs, lanesIn, partAt, valuesAt } from './regions.ts';
 export type { LaneIndex, LaneView } from './regions.ts';
 export { drawn, nothingDrawn, wantedByRoom } from './draw.ts';

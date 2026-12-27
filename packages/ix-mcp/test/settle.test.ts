@@ -88,6 +88,7 @@ test('a wish is built from nodes: finished blocks stand behind them, and first o
   const p = empty(), t = createTools({ project: () => p, propose: () => ({ ok: true, id: '1' }) } as never), find = async (words: string, max = 3) => (await t.call('find', { words, max })).text, kinds = (s: string) => s.split('\n').filter(l => /^\S.*\[.*\] /.test(l)).map(l => l.startsWith('building block '));
   for (const w of ['add a quiz', 'film with a title', 'slides one after the other', 'menu', 'text on a screen']) { const l = kinds(await find(w)); assert.ok(l.length && !l.includes(true), w); }
   for (const name of blockNames()) assert.ok((await find(`building block ${name}`)).includes(`building block  ${name} `), name);
+  for (const name of ['Streams between names', 'light on the partners', 'Tap a thing', 'Point at it']) assert.match(await find(name), new RegExp(`^building block  ${name} `, 'i'), name);
   const all = await find('finished building blocks'); for (const name of blockNames()) assert.ok(all.includes(`\n${name}: `), name);
   assert.doesNotMatch((await t.call('look', {})).text, /building block/); assert.match((await t.call('find', { words: 'addBlock' })).text, /Example: \{"do":"addBlock"/);
 });

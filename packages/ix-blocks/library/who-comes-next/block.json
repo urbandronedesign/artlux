@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "who-comes-next",
+  "name": "Who comes next",
+  "by": "ArtLux",
+  "main": {
+    "id": "who-comes-next",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Other names come into the ring of a puck: who shall stand in front? The same one, or one that it has to do with. A finger on a thing goes first.",
+    "needs": [],
+    "shelf": "Explore",
+    "tags": ["puck", "ring", "next", "choose", "relations", "story", "scale", "zoom", "follow", "partner", "things and actions"]
+  },
+  "version": 1
+}

@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "words-make-room",
+  "name": "Words that make room",
+  "by": "ArtLux",
+  "main": {
+    "id": "words-make-room",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Names and sentences beside their things. They look for a free place: not on another thing, on the puck, on other words or over the edge.",
+    "needs": [],
+    "shelf": "Explore",
+    "tags": ["label", "labels", "names", "sentence", "caption", "callout", "annotation", "words", "text", "overlap", "placement", "legend", "beside", "free place"]
+  },
+  "version": 1
+}

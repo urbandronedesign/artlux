@@ -4,7 +4,7 @@ import { bornSet } from '@artlux/ix-contracts';
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const wrapped = (v: unknown) => v === null || (isObj(v) && ('value' in v || 'channel' in v));
-const NODE = ['use', 'name', 'at', 'set', 'in', 'puck', 'machine'], IN_GRAPH = new Set(['addNode', 'removeNode', 'moveNode', 'renameNode', 'setPuck', 'setSetting', 'setInput', 'setTracks', 'connect', 'disconnect', 'renameWord']);
+const NODE = ['use', 'name', 'at', 'set', 'in', 'puck', 'during', 'machine'], IN_GRAPH = new Set(['addNode', 'removeNode', 'moveNode', 'renameNode', 'setPuck', 'setSetting', 'setInput', 'setTracks', 'connect', 'disconnect', 'renameWord']);
 /** "day.Film 1", also as `look` writes it: day."Film 1". */
 const end = (v: unknown): unknown => { const m = typeof v === 'string' ? /^([^.\s"]+)\.(?:"(.+)"|(.+))$/s.exec(v) : null; return m ? [m[1], m[2] ?? m[3]] : v; };
 /** Entries, not `o[k] = v`: a key called __proto__ must arrive, to be refused. */

@@ -28,7 +28,7 @@ export type Trash = (path: string) => Promise<void>;
 const PAGES = ['gif', 'avif'], MOST = 20_000, DEEPEST = 24, /** A small project is there at once, whole. */ SOON_MS = 200;
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const says = (e: unknown, what: string): { ok: false; reason: string } => ({ ok: false, reason: e instanceof Stopped ? '' : e instanceof Said ? e.message : `${what}: ${why(e)}.` });
-const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.drawing.includes(end) ? 'drawing' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : ENDS.sky.includes(end) ? 'sky' : null; };
+export const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.drawing.includes(end) ? 'drawing' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : ENDS.sky.includes(end) ? 'sky' : null; };
 const below = (base: string, p: string) => { const w = within(base, p); return w ? `assets/${w.split(sep).join('/')}` : 'assets'; };
 
 // ── names ───────────────────────────────────────────────────────────

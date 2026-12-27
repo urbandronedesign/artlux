@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "id": "in-widths",
+  "name": "For the camera",
+  "graph": {
+    "nodes": {
+      "back": {
+        "name": "The other way",
+        "use": "artlux/multiply@1",
+        "at": [248, 120],
+        "in": {
+          "B": {
+            "value": -1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 56],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The Camera counts in widths of the picture. It shows what is farther right, so the picture goes to the left: the other way round.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [728, 72]
+      },
+      "shift": {
+        "name": "In widths",
+        "use": "artlux/divide@1",
+        "at": [496, 24],
+        "in": {
+          "B": {
+            "value": 1000
+          }
+        }
+      },
+      "wide": {
+        "name": "Width of the picture",
+        "use": "artlux/multiply@1",
+        "at": [248, 0],
+        "in": {
+          "B": {
+            "value": 1000
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["back", "Result"], "to": ["shift", "A"] },
+      { "from": ["in", "Move"], "to": ["back", "A"] },
+      { "from": ["in", "Ratio"], "to": ["wide", "A"] },
+      { "from": ["shift", "Result"], "to": ["out", "Shift X"] },
+      { "from": ["wide", "Result"], "to": ["shift", "B"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Move", "kind": "number", "value": 0, "about": "So far to the right.", "max": 10000, "min": -10000 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 }
+  ],
+  "outputs": [
+    { "name": "Shift X", "kind": "number", "about": "For Shift X of the Camera." }
+  ]
+}

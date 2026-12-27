@@ -110,7 +110,7 @@ const feet = (puck: 1 | 2, x: number, y: number): TouchFrame['points'] => SHAPES
 type Move = Obj;
 type Event = { t: number; text: string };
 function direct(project: Project, script: Move[]) {
-  let { play, out } = startPlay(project, 0, { table: { pucks: [SHAPES[1], SHAPES[2]], keepMs: 990, maxFingers: 4 } });
+  let { play, out } = startPlay(project, 0, { table: { pucks: [SHAPES[1], SHAPES[2]], keepMs: 990, backMs: 1500, maxFingers: 4 } });
   let t = 0, hands: Hand[] = [];
   const touch: Partial<Record<PuckId, TouchFrame['points']>> = {}, events: Event[] = [];
   const note = () => { for (const l of out.log) if (l.kind !== 'leave') events.push({ t: l.t / 1000, text: `${l.kind === 'enter' || l.kind === 'set' ? l.kind : l.kind.toUpperCase()} ${l.text}` }); };

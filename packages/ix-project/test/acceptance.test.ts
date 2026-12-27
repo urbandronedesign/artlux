@@ -218,6 +218,7 @@ const KINDS: Record<Edit['do'], { yes: Edit[]; no: Edit; after?: (q: Project) =>
   setMapping: { yes: [{ do: 'setMapping', id: 'hall', mapping: HALL }], no: { do: 'setMapping', id: 'hall', mapping: { ...HALL, id: 'other' } }, after: q => assert.deepEqual(q.mappings, { hall: HALL }) },
   removeMapping: { yes: [{ do: 'renameNode', graph: 'root', id: 'sea', name: 'N' }, { do: 'setMapping', id: 'hall', mapping: HALL }, { do: 'removeMapping', id: 'hall' }], no: { do: 'removeMapping', id: 'hall' }, after: q => assert.ok(!('mappings' in q)) },
   useMapping: { yes: [{ do: 'setOutput', id: 'wall', output: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } }, { do: 'setMapping', id: 'hall', mapping: HALL }, { do: 'useMapping', id: 'hall', on: { a: 'wall' } }], no: { do: 'useMapping', id: 'hall' }, after: q => { const o = q.room.outputs.wall!; assert.ok(o.kind === 'screen' && o.width === 1280); assert.deepEqual(q.room.mapped, { id: 'hall', on: { a: 'wall' } }); } },
+  renameProject: { yes: [{ do: 'renameProject', name: ' Evening ' }], no: { do: 'renameProject', name: ' ' }, after: q => assert.equal(q.name, 'Evening') },
   removeOutput: { yes: [{ do: 'removeNode', graph: 'root', id: 'strip' }, { do: 'removeOutput', id: 'lamp' }], no: { do: 'removeOutput', id: 'lamp' }, after: q => assert.equal(q.room.outputs.lamp, undefined) },
 };
 for (const [kind, c] of Object.entries(KINDS)) test(`edit ${kind}: accepted once, refused once`, () => {

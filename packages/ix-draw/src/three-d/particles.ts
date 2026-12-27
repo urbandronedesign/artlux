@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { Seats } from './crowd.ts';
 import type { Rock } from './flock.ts';
-import type { Points } from './points.ts';
+import { found, type Points } from './points.ts';
 import type { Place } from './spots.ts';
 
 export const STEP = 1 / 60, MOST_STEPS = 4, GAP = 0.5, WARM = 24, MOST_PLACES = 16, MOST_BORN = 16_384, MOST_KINDS = 15;
@@ -43,6 +43,10 @@ uniform int comes, flees, rocks; uniform vec4 come[${MOST_PLACES}], flee[${MOST_
 const float TAU = 6.283185307179586;
 float lasts(float n) { return life * (1.0 + vary * (dice(1u, n).x * 2.0 - 1.0)); }
 vec3 read(sampler2D t, int i) { return texelFetch(t, ivec2(i % ${WIDE}, i / ${WIDE}), 0).xyz; }
+bool here(sampler2D t, int i) { return texelFetch(t, ivec2(i % ${WIDE}, i / ${WIDE}), 0).w > 0.5; }
+/** Both ends of a stream are places. */
+bool open(sampler2D t, ivec2 many, ivec2 mine) { return mine.x < many.x && mine.y < many.y && here(t, mine.x * 2) && here(t, (many.x + mine.y) * 2); }
+ivec2 pair() { int k = int(slot % uint(max(max(ends.x, ends.y), 1))); return ivec2(k % max(ends.x, 1), k % max(ends.y, 1)); }
 vec3 ball(vec3 d) { float z = d.x * 2.0 - 1.0, a = d.y * TAU, r = sqrt(max(0.0, 1.0 - z * z)); return vec3(r * cos(a), z, r * sin(a)); }
 /** The way of a stream. Its ends are those of this moment, or those of the moment before; which of them stays the same for a life. */
 vec3 along(sampler2D t, ivec2 many, ivec2 mine, float u) {
@@ -52,7 +56,7 @@ vec3 along(sampler2D t, ivec2 many, ivec2 mine, float u) {
 vec3 beside(float u, float n) { vec3 d = dice(3u, n); return ball(d) * pow(d.z, 0.3333) * wide * (0.15 + 0.85 * sin(3.14159265 * clamp(u, 0.0, 1.0))); }
 void born(float u, float n, out vec3 p, out vec3 v) {
   vec3 a = dice(4u, n), b = dice(5u, n), up = vec3(0.0, 1.0, 0.0); v = vec3(0.0);
-  if (stream) { int k = int(slot % uint(max(max(ends.x, ends.y), 1))); ivec2 mine = ivec2(k % max(ends.x, 1), k % max(ends.y, 1)); v = vec3(mine, 0.0); p = along(now, ends.xy, mine, u) + beside(u, n); return; }
+  if (stream) { ivec2 mine = pair(); v = vec3(mine, 0.0); p = along(now, ends.xy, mine, u) + beside(u, n); return; }
   if (ends.x > 0) { int i = min(int(a.x * float(ends.x)), ends.x - 1) * 2; p = read(now, i); up = read(now, i + 1); }
   else p = mid + (a * 2.0 - 1.0) * room;
   vec3 x = normalize(abs(up.y) < 0.9 ? cross(up, vec3(0.0, 1.0, 0.0)) : cross(up, vec3(1.0, 0.0, 0.0))), z = cross(x, up);
@@ -86,11 +90,11 @@ vec3 outside(vec3 p) {
 vec3 carried(vec3 p, vec3 v, out bool near) { vec3 u = drift; if (noise > 0.0) u += curl(p) * noise; if (p.y <= ground) u = vec3(0.0, u.y, 0.0); return aside(p, v + u + called(p, near)); }
 void main() {
   gl_Position = vec4(0.0); gl_PointSize = 1.0; slot = uint(gl_VertexID); t2 = vec4(0.0);
-  vec3 p = s0.xyz, v = s1.xyz; float over = s1.w < 0.5 ? ${IDLE}.0 : s0.w, n = s1.w, d = dt; bool pooled = gl_VertexID >= first, may = !pooled && gl_VertexID < count, fresh = false;
+  vec3 p = s0.xyz, v = s1.xyz; float over = s1.w < 0.5 ? ${IDLE}.0 : s0.w, n = s1.w, d = dt; bool pooled = gl_VertexID >= first, can = !stream || open(now, ends.xy, pair()), may = can && !pooled && gl_VertexID < count, fresh = false;
   if (mode == 1) { if (may) { n = 1.0; over = 0.0; born(0.0, n, p, v); } t0 = vec4(p, over); t1 = vec4(v, n); return; }
   float lives = lasts(n), before = over;
   if (mode == 2) { d = dice(6u, 0.0).x * lives * 0.9999 / ${WARM}.0; over += over < 0.0 ? 0.0 : d / lives; }
-  else if (pooled && ((gl_VertexID - first - burst.x + pool) % pool) < burst.y) { n += 1.0; over = 0.0; fresh = true; }
+  else if (pooled && can && ((gl_VertexID - first - burst.x + pool) % pool) < burst.y) { n += 1.0; over = 0.0; fresh = true; }
   else if (over < -100.0) { if (may) { n += 1.0; over = -dice(7u, n).x; } }
   else {
     over += d / lives;
@@ -105,10 +109,10 @@ void main() {
   if (stream) {
     ivec2 mine = ivec2(v.xy + 0.5);
     // Its end is no longer there: it drifts on a little and goes.
-    if (mine.x >= ends.x || mine.y >= ends.y) { q = p + s2.xyz * d; over = max(over, 1.0 - max(fade_, 0.02)); near = false; }
+    if (!open(now, ends.xy, mine)) { q = p + s2.xyz * d; over = max(over, 1.0 - max(fade_, 0.02)); near = false; }
     else {
       // What pushed it out of its way is forgotten, the sooner the nearer it comes to the end.
-      float then = clamp(over - d / lives, 0.0, 1.0); bool known = mine.x < ends.z && mine.y < ends.w; vec3 off = p - (known ? along(was, ends.zw, mine, then) : along(now, ends.xy, mine, then)) - beside(then, n); float left = max(1.0 - over, 0.0) * lives;
+      float then = clamp(over - d / lives, 0.0, 1.0); bool known = open(was, ends.zw, mine); vec3 off = p - (known ? along(was, ends.zw, mine, then) : along(now, ends.xy, mine, then)) - beside(then, n); float left = max(1.0 - over, 0.0) * lives;
       q = along(now, ends.xy, mine, min(over, 1.0)) + beside(over, n) + off * exp(-d * (1.5 + 3.0 / (left + 0.05))) + carried(p, vec3(0.0), near) * d * smoothstep(0.0, 0.5, left);
     }
   // From the middle of the step: straight steps would carry it out of each whirl, and they would gather between them.
@@ -135,7 +139,7 @@ void main() {
 /** All that is told to it, as it is in this image. */
 export interface World {
   count: number; life: number; vary: number; seed: number; mid: readonly [number, number, number]; /** Half of each side. */ room: readonly [number, number, number]; stays: boolean;
-  /** Null: nothing is wired. */ from: Points | null; to: Points | null; wide: number; bow: number;
+  /** Null: nothing is wired. Without a place in it: wired, and nobody is there, so none is born. */ from: Points | null; to: Points | null; wide: number; bow: number;
   speed: number; /** Radians. */ cone: number; drift: readonly [number, number, number]; gravity: number; turbulence: number; scale: number;
   come: readonly Place[]; pull: number; vanish: boolean; flee: readonly Place[]; push: number; reach: number; rocks: readonly Rock[]; ground: number;
   fade: number; density: number; endSize: number; spread: number; /** How large one is, to know when it has arrived. */ size: number;
@@ -176,8 +180,13 @@ export class Flow {
 }
 
 /** Places as the card reads them: where, and which way is out of the surface. */
+/** Is there a place where one can be born? A stream needs both ends of a pair. */
+function born({ from, to }: World): boolean {
+  if (!from) return !to; const a = Math.min(MOST_BORN, from.count), b = to ? Math.min(MOST_BORN, to.count) : 1; if (!a || !b) return false;
+  for (let k = 0; k < Math.max(a, to ? b : 0); k++) if (found(from.m, k % a) && (!to || found(to.m, k % b))) return true;
+  return false;
+}
 interface Ends { t: THREE.DataTexture; from: Points | null; to: Points | null; a: number; b: number }
-const NOWHERE: Points = { is: 'points', count: 0, m: new Float32Array(0), ids: new Uint32Array(0), tint: null, on: [] };
 const V = new THREE.Vector3(), CORNERS = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3), QUAD = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
 
 /** Those of one node. */
@@ -209,15 +218,16 @@ export class Swarm {
   /** The places it is born at and goes to. As long as they are the same objects nothing is sent. */
   private laid(w: World): void {
     const [now, was] = this.ends; if (now && now.from === w.from && now.to === w.to) { if (this.used) this.went = false; return; }
-    const from = w.from ?? NOWHERE, to = w.to ?? NOWHERE, a = Math.min(MOST_BORN, from.count), b = Math.min(MOST_BORN, to.count), high = Math.max(1, Math.ceil((a + b) * 2 / WIDE)), over = !!now && !this.used; let next = over ? now : was;
+    // In a stream each keeps its number: who belongs to the third pair stays there. Else only those that are found count.
+    const stream = !!w.from && !!w.to, at = (p: Points | null): number[] => { const l: number[] = []; for (let i = 0, n = Math.min(MOST_BORN, p?.count ?? 0); i < n; i++) if (stream || found(p!.m, i)) l.push(i); return l; }, ones = [at(w.from), at(w.to)] as const, a = ones[0].length, b = ones[1].length, high = Math.max(1, Math.ceil((a + b) * 2 / WIDE)), over = !!now && !this.used; let next = over ? now : was;
     if (!next || next.t.image.height !== high) { next?.t.dispose(); const t = new THREE.DataTexture(new Float32Array(WIDE * high * 4), WIDE, high, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; next = { t, from: null, to: null, a: 0, b: 0 }; }
-    const o = next.t.image.data as unknown as Float32Array; let k = 0; for (const [p, n] of [[from, a], [to, b]] as const) { const m = p.m; for (let i = 0; i < n; i++, k += 8) { const j = i * 16; o[k] = m[j + 12]!; o[k + 1] = m[j + 13]!; o[k + 2] = m[j + 14]!; const l = Math.hypot(m[j + 4]!, m[j + 5]!, m[j + 6]!) || 1; o[k + 4] = m[j + 4]! / l; o[k + 5] = m[j + 5]! / l; o[k + 6] = m[j + 6]! / l; } }
+    const o = next.t.image.data as unknown as Float32Array; let k = 0; for (const [p, l] of [[w.from, ones[0]], [w.to, ones[1]]] as const) for (const i of l) { const m = p!.m, j = i * 16; o[k + 3] = +found(m, i); o[k] = m[j + 12]!; o[k + 1] = m[j + 13]!; o[k + 2] = m[j + 14]!; const long = Math.hypot(m[j + 4]!, m[j + 5]!, m[j + 6]!) || 1; o[k + 4] = m[j + 4]! / long; o[k + 5] = m[j + 5]! / long; o[k + 6] = m[j + 6]! / long; k += 8; }
     next.t.needsUpdate = true; Object.assign(next, { from: w.from, to: w.to, a, b }); this.ends = over ? [next, was] : [next, now]; this.used = false;
     this.went = !!this.ends[1];
   }
   /** On to this image. `dt`: seconds since the last. `burst`: so many are born at once. */
   go(w: World, dt: number, burst: number, pool: number): void {
-    this.world = w; const stream = !!w.to && !!w.from, count = (w.from && !w.from.count) || (w.to && (!w.to.count || !w.from)) ? 0 : w.count;
+    this.world = w; const stream = !!w.to && !!w.from, none = !born(w), count = none ? 0 : w.count; if (none) burst = 0;
     if (w.seed !== this.seed || stream !== this.stream) { this.seed = w.seed; this.stream = stream; this.warm = true; this.rest = this.bursting = 0; this.tick = 0; this.boxes.now.makeEmpty(); this.boxes.before.makeEmpty(); }
     this.grow(Math.max(count, 1), burst > 0 ? pool : 0); this.laid(w);
     const longest = w.life * (1 + w.vary), span = dt > GAP ? STEP : dt; this.rest += span; let steps = Math.floor(this.rest / STEP + 1e-6); if (steps > MOST_STEPS) { steps = MOST_STEPS; this.rest = 0; } else this.rest = Math.max(0, this.rest - steps * STEP);
@@ -250,7 +260,7 @@ export class Swarm {
   /** Where they can be. Never too small; the places of those that were born before count as long as one of them may live. */
   private around(w: World, stream: boolean, longest: number, span: number): void {
     const b = this.boxes, now = new THREE.Box3(), drift = Math.hypot(...w.drift), called = (w.come.length ? w.pull : 0) + (w.flee.length ? w.push : 0);
-    const put = (p: Points | null) => { if (!p) return; const m = p.m; for (let k = 0, n = Math.min(MOST_BORN, p.count); k < n; k++) now.expandByPoint(V.set(m[k * 16 + 12]!, m[k * 16 + 13]!, m[k * 16 + 14]!)); };
+    const put = (p: Points | null) => { if (!p) return; const m = p.m; for (let k = 0, n = Math.min(MOST_BORN, p.count); k < n; k++) if (found(m, k)) now.expandByPoint(V.set(m[k * 16 + 12]!, m[k * 16 + 13]!, m[k * 16 + 14]!)); };
     if (stream) { put(w.from); put(w.to); if (!now.isEmpty()) { const l = now.getSize(V).length(); now.expandByScalar(w.wide + (w.turbulence * 3 + drift + called) / 1.5); now.max.y += Math.max(0, w.bow) * l; now.min.y += Math.min(0, w.bow) * l; } }
     else {
       if (w.from) { put(w.from); if (!now.isEmpty()) now.expandByScalar(w.wide); } else now.set(new THREE.Vector3(...w.mid).sub(V.set(...w.room)), new THREE.Vector3(...w.mid).add(V.set(...w.room)));

@@ -1,0 +1,134 @@
+{
+  "format": 1,
+  "id": "name-under-finger",
+  "name": "The name under the finger",
+  "graph": {
+    "nodes": {
+      "any": {
+        "name": "On a thing?",
+        "use": "artlux/threshold@1",
+        "at": [248, 424],
+        "in": {
+          "Limit": {
+            "value": -0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 328],
+        "use": "in"
+      },
+      "is": {
+        "name": "One is there",
+        "use": "artlux/threshold@1",
+        "at": [760, 616],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        }
+      },
+      "lines": {
+        "name": "One on each line",
+        "use": "artlux/separate@1",
+        "at": [248, 592]
+      },
+      "name": {
+        "name": "Name of the thing",
+        "use": "artlux/get-slice@1",
+        "at": [512, 0],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A thing counts before a shoal: it stands still, and the shoal swims past it.",
+          "Width": 300
+        }
+      },
+      "or": {
+        "name": "Shoal, or none",
+        "use": "artlux/choose@1",
+        "at": [760, 400],
+        "in": {
+          "Input 1": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1248, 472]
+      },
+      "says": {
+        "name": "Thing first",
+        "use": "artlux/choose@1",
+        "at": [1008, 288],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "sum": {
+        "name": "Is there any?",
+        "use": "artlux/add@1",
+        "at": [512, 336]
+      },
+      "swims": {
+        "name": "Name of the shoal",
+        "use": "artlux/get-slice@1",
+        "at": [512, 168],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "which": {
+        "name": "Which shoal?",
+        "use": "artlux/look-up@1",
+        "at": [248, 736],
+        "in": {
+          "Look For": {
+            "value": "yes"
+          }
+        },
+        "set": {
+          "Kind": "Number"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["any", "Above"], "to": ["says", "Which"] },
+      { "from": ["any", "Above"], "to": ["sum", "A"] },
+      { "from": ["in", "Hits"], "to": ["which", "Keys"] },
+      { "from": ["in", "Names"], "to": ["lines", "Text"] },
+      { "from": ["in", "Place"], "to": ["any", "Value"] },
+      { "from": ["in", "Place"], "to": ["name", "Index"] },
+      { "from": ["in", "Shoal Names"], "to": ["swims", "List"] },
+      { "from": ["is", "Above"], "to": ["out", "Is"] },
+      { "from": ["lines", "Parts"], "to": ["name", "List"] },
+      { "from": ["name", "Value"], "to": ["says", "Input 2"] },
+      { "from": ["or", "Output"], "to": ["says", "Input 1"] },
+      { "from": ["says", "Output"], "to": ["out", "Name"] },
+      { "from": ["sum", "Result"], "to": ["is", "Value"] },
+      { "from": ["swims", "Value"], "to": ["or", "Input 2"] },
+      { "from": ["which", "Found"], "to": ["or", "Which"] },
+      { "from": ["which", "Found"], "to": ["sum", "B"] },
+      { "from": ["which", "Index"], "to": ["swims", "Index"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Place", "kind": "number", "value": -1, "about": "The number of the thing that is touched. -1: none.", "max": 100, "min": -1 },
+    { "name": "Names", "kind": "text", "value": "", "about": "The names of all things, one on each line or as a list." },
+    { "name": "Hits", "kind": "list", "about": "For each shoal: yes when it is touched." },
+    { "name": "Shoal Names", "kind": "list", "about": "The names of the shoals." }
+  ],
+  "outputs": [
+    { "name": "Name", "kind": "text", "about": "The one under the finger. Empty: none." },
+    { "name": "Is", "kind": "switch", "about": "On while there is one." }
+  ]
+}

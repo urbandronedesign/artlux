@@ -2,7 +2,7 @@
 // The browser would paint it as one picture, of one size, and would run what is in it.
 import type { Colour, Value } from '@artlux/ix-contracts';
 import { partOf, type SvgArt, type SvgGroup, type SvgPaint, type SvgShape, type SvgThing } from '@artlux/ix-contracts/svg';
-import type { Ctx, Maker } from '../api.ts';
+import { forWire, type Ctx, type Maker } from '../api.ts';
 import { apply, colours, css, cut, grown, grows, inverse, joined, number, numbers, seen, slice, stand, times, type Box, type Mat } from './flat.ts';
 import { Leaf, type Pen } from './layer.ts';
 import { stamp, WHITE_FILL } from './paint.ts';
@@ -144,7 +144,7 @@ export const svgFile: Maker<Drawing> = {
     if (!art) { l.art = l.shown = null; l.stamps.clear(); return; }
     const name = typeof i['Part Name'] === 'string' ? i['Part Name'].trim() : '', share = number(i.Part, 1, 0, 1);
     if (art.cannot.length) ctx.problem(`Not all of this drawing can be drawn. Missing: ${art.cannot.join('; ')}.`);
-    const S = numbers(i.Size, 0, 0), scale = (k: number): number => slice(S, k) > 0 ? slice(S, k) / art.height : 1, first = scale(0) || 1; if (l.art !== art) ctx.out('Names', art.names.slice(0, 500)); ctx.out('Width', art.width * first); ctx.out('Height', art.height * first);
+    const S = numbers(i.Size, 0, 0), scale = (k: number): number => slice(S, k) > 0 ? slice(S, k) / art.height : 1, first = scale(0) || 1; if (l.art !== art) ctx.out('Names', forWire(art.names)); ctx.out('Width', art.width * first); ctx.out('Height', art.height * first);
     if (l.art !== art || l.part !== name || l.share !== share) { l.stamps.clear(); const whole = name ? partOf(art.root, name) : art.root; l.shown = whole && (share < 1 ? begun(whole, share) : whole); Object.assign(l, { art, part: name, share }); }
     const v = l.shown; if (!v) { ctx.problem(`This drawing has no part "${name.slice(0, 80)}". ${art.names.length ? `It has: ${art.names.slice(0, 20).map(n => `"${n}"`).join(', ')}${art.names.length > 20 ? ` and ${art.names.length - 20} more` : ''}.` : 'Its parts have no names. Give them names in the drawing program.'}`); return; }
     const box = boxOf(v); l.count = copies(ctx, i, pins); ctx.copies(l.count); if (!box) { l.count = 0; return; }

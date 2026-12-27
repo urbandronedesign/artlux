@@ -61,6 +61,16 @@ const numbers = {
     // A finger pushes it aside, and it still arrives.
     const pushed = { ...w, flee: [at(0, 150)], push: 400, reach: 200 }; play(s, pushed, 4); l = living(s); const arrives = dist(l.filter(p => p.over > 0.99), 300, 100), hole = l.filter(p => Math.hypot(p.x, p.y - 150, p.z) < 30).length, box = s.box, out = l.filter(p => !box.containsPoint(new THREE.Vector3(p.x, p.y, p.z))).length; s.dispose(); return { a: round(a), b: round(b), top: round(top), moved: round(moved), beside: round(beside), leap: round(leap), jump: round(jump), arrives: round(arrives), hole, out };
   },
+  /** An end that is not there: that pair has no stream, and the others keep their number. Wired and nobody there: none is born, also not by a burst. */
+  ends() {
+    const lost = (p: Points, k: number): Points => { const m = p.m.slice(); m.fill(0, k * 16, k * 16 + 15); return { ...p, m }; }, A = spots([[-300, 0, 0], [-300, 200, 0], [-300, -200, 0]]), B = spots([[300, 0, 0], [300, 200, 0], [300, -200, 0]]), rows = (l: One[]) => [0, 200, -200].map(y => l.filter(p => Math.abs(p.y - y) < 30).length);
+    const { s, w } = start({ from: A, to: B, wide: 10, bow: 0, count: 900, life: 1, vary: 0, stays: false }); play(s, w, 2); const all = rows(living(s)), was = new Map(living(s).map(p => [p.k, p.y]));
+    play(s, { ...w, to: lost(B, 1) }, 0.1); const fading = rows(living(s))[1]!; play(s, { ...w, to: lost(B, 1) }, 1.5); const l = living(s), one = rows(l), else_ = l.length - one.reduce((a, b) => a + b, 0), moved = l.filter(p => Math.abs(p.y - was.get(p.k)!) > 30).length; play(s, w, 1.5); const back = rows(living(s));
+    const after = (more: Partial<World>, burst = 0) => { const x = start({ ...w, ...more }); play(x.s, x.w, 0.5, undefined, burst); const n = living(x.s).length; x.s.dispose(); return n; }, no = spots([]);
+    const none = [after({ from: no, to: null }, 50), after({ from: no, to: no }, 50), after({ to: no }, 50), after({ from: null, to: no }, 50), after({ from: lost(spots([[0, 0, 0]]), 0), to: null }, 50), after({ from: lost(spots([[0, 0, 0]]), 0), to: spots([[9, 0, 0]]) }, 50)];
+    const f = start({ ...w, from: lost(A, 1), to: null, speed: 0 }); play(f.s, f.w, 1); const plain = rows(living(f.s)); f.s.dispose(); play(s, { ...w, to: no }, 0.02); const leave = living(s).length; play(s, { ...w, to: no }, 1.5); const gone = living(s).length; s.dispose();
+    return { all, fading, one, else_, moved, back, none, plain, leave, gone };
+  },
   /** The same again after a reload, and another one with another Seed. */
   same() { const go = (seed: number) => { const { s, w } = start({ seed, turbulence: 60, speed: 20 }), a = s.read(0); play(s, w, 2); const b = s.read(0); s.dispose(); return [a, b]; }, x = go(3), y = go(3), z = go(4), d = (a: Float32Array, b: Float32Array) => a.reduce((n, v, i) => n + +(v !== b[i]), 0) / a.length; return { first: d(x[0]!, y[0]!), later: d(x[1]!, y[1]!), other: round(d(x[0]!, z[0]!)) }; },
   /** How many are born in each tenth of a second: after a gap, with another Life, with another Count. */
@@ -147,6 +157,8 @@ const pictures = {
     }
     const last = rows.at(-1)!.find(r => r[0] === key(f)) as number[], s = said(); forget(x); forget(w); forget(lonely); return { answers, many, off: round(off / many), late: round(late / many), oldest: round(oldest), flock: (last.length - 2) / 7, other, said: s };
   },
+  /** Through the node: nothing wired is dust, wired with nothing is empty, and nobody complains. */
+  async wired() { const see = async (from: Value, to: Value) => { const r = await look(scene([ps({ Count: 3000, Size: 10, From: from, To: to })], { Camera: cam(), ...W })); return { seen: bright(r.i), said: r.said }; }, zero = tr(0, 0, 0, 0); (zero as unknown as { m: number[] }).m[15] = 1; return { dust: await see(null, null), one: await see([tr(-300)], [tr(300)]), called: await (async () => { const r = async (come: Value) => bright((await look(scene([ps({ Count: 3000, Size: 10, 'Come To': come, Pull: 400, Reach: 900, 'Size Z': 0, Turbulence: 0 })], { Camera: cam(), ...W }), 3000, 120)).i, 0.45, 0.55, 0.4, 0.6); return [await r([]), await r([zero]), await r([tr(0)])]; })(), none: [await see([], null), await see([], []), await see([tr(-300)], []), await see([zero], [tr(300)]), await see([], [tr(300)])] }; },
   async decides() { FLOW.use = false; const x = scene([ps({ Count: 50 })], { Camera: cam(), ...W }), r = await look(x); FLOW.use = true; return { said: r.said }; },
 };
 const wireOf = (x: Node) => ({ kind: 'ref', of: 'points', run: x.run, node: x.node });

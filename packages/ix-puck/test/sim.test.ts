@@ -28,7 +28,7 @@ test('a puck is found where it stands and as it is turned, also with trembling f
 test('lost feet are not a lifted puck; lifted is', () => {
   const t = table(); t.sim.move(1, 300, 400); t.run(500); const run = t.visit.pucks[1]!.run; t.sim.lose(1); t.run(300);
   assert.equal(t.poses()[0]!.state, 'lost'); t.run(700); assert.equal(t.poses()[0]!.state, 'here'); assert.equal(t.visit.pucks[1]!.run, run, 'the same page, never closed');
-  t.sim.put(1, false); t.run(1500); assert.equal(t.visit.pucks[1]!.here, false);
+  t.sim.put(1, false); t.run(1500); assert.deepEqual(t.poses(), []); assert.equal(t.visit.pucks[1]!.run, run, 'it may come back'); t.run(1500); assert.equal(t.visit.pucks[1]!.here, false);
 });
 test('four fingers, and one that stays', () => {
   const t = table(), ids = [100, 200, 300, 400, 500].map(x => t.sim.finger({ x, y: 100 }, x === 200)); assert.equal(ids[4], null); t.run(200); assert.equal(t.sim.points.length, 4);

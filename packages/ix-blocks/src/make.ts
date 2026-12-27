@@ -1,7 +1,7 @@
 // How a block is written down: what stands in its graph, column by column, and the wires. The places come from here, so all of them look alike:
 // left to right, no wire behind a node. (The help of ix-help is drawn by the same rule.)
-import { FORMAT, libraryPins, partPins, writeTracks } from '@artlux/ix-contracts';
-import type { Arrow, BlockCard, Channel, Colour, Graph, GraphNode, Id, Machine, Part, Pin, Pins, Sheet, Track, Value } from '@artlux/ix-contracts';
+import { FORMAT, libraryPins, PART_FORMAT, partPins, REGION_LEAST, REGION_PAD, writeTracks } from '@artlux/ix-contracts';
+import type { Arrow, BlockCard, Channel, Colour, Graph, GraphNode, Id, Machine, Part, Pin, Pins, RegionKind, Sheet, Track, Value } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -23,6 +23,9 @@ export const yes = (name: string, value: boolean, about: string, more: Extra = {
 /** An event, or something from outside: it has no first value. */
 export const comes = (name: string, kind: Pin['kind'], about: string, more: Extra = {}): Pin => ({ name, kind, about, ...more });
 export const gives = (name: string, kind: Pin['kind'], about: string): Pin => ({ name, kind, about });
+
+/** An input of a frame that is cut up: one item for each run. */
+export const each = (p: Pin): Pin => ({ ...p, edge: 'split' });
 
 /** One track with one clip, as long as the Timeline. The first track lies in front. */
 export const tracks = (length: number, ...inputs: string[]): Record<string, Value> => ({ Length: length, Tracks: writeTracks({ inputs, tracks: inputs.map((i): Track => ({ id: i.toLowerCase(), name: i, kind: 'pictures', clips: [{ id: `${i.toLowerCase()}1`, in: i, start: 0, length }] })) }) });
@@ -113,11 +116,25 @@ function placed({ columns, notes = [] }: Drawing, w: Graph['wires'], edge: Pins)
   return nodes;
 }
 
+/** ForEach or Repeat: what is inside begins at its corner, and the pins stand on its edge. */
+function framed(p: Part, kind: RegionKind): Part {
+  let made: { nodes: Graph['nodes']; size: [number, number] } | undefined;
+  const all = () => {
+    if (made) return made;
+    const l = Object.entries(p.graph.nodes), own = l.filter(([, x]) => x.use !== 'in' && x.use !== 'out'), least = (i: 0 | 1) => Math.min(...own.map(([, x]) => x.at[i])), x0 = least(0), y0 = least(1), w = p.graph.wires;
+    const ends = own.map(([id, x]) => { const note = x.use === 'artlux/note@1', s = note ? { w: NOTE, h: 96 } : size(x, new Set(w.filter(l => l.to[0] === id).map(l => l.to[1])), new Set(w.filter(l => l.from[0] === id).map(l => l.from[1])), { in: [], out: [] }); return [x.at[0] - x0 + s.w, x.at[1] - y0 + s.h] as const; });
+    const wide = Math.max(REGION_LEAST[0], ...ends.map(e => e[0] + 2 * REGION_PAD)), high = Math.max(REGION_LEAST[1], ...ends.map(e => e[1] + 2 * REGION_PAD));
+    return made = { size: [wide, high], nodes: Object.fromEntries(l.map(([id, x]) => [id, { ...x, at: x.use === 'in' ? [-216, 0] : x.use === 'out' ? [wide + 48, 0] : [x.at[0] - x0 + REGION_PAD, x.at[1] - y0 + REGION_PAD] }])) };
+  };
+  return { ...p, graph: { get nodes() { return all().nodes; }, wires: p.graph.wires }, region: { kind, get size() { return all().size; } } };
+}
+
 // ── parts and blocks ────────────────────────────────────────────────
 /** `as`: a puck UI, else a block. `IN` and `OUT` stand in the first and the last column by themselves. */
-export function part(id: Id, name: string, inputs: Pin[], outputs: Pin[], { columns, ...d }: Drawing, as: 'block' | 'puck' = 'block'): Part {
+export function part(id: Id, name: string, inputs: Pin[], outputs: Pin[], { columns, ...d }: Drawing, as: 'block' | 'puck' = 'block', frame?: RegionKind): Part {
   if (PARTS.has(`${as}:${id}`)) throw new Error(`Two patches are named ${id}`);
-  const p: Part = { format: FORMAT, id, name, inputs, outputs, graph: graph({ ...d, columns: [{ in: { use: 'in' } }, ...columns, { out: { use: 'out' } }] }, { in: inputs, out: outputs }) };
+  const edge = { in: inputs, out: outputs }, inside = graph({ ...d, columns: [{ in: { use: 'in' } }, ...columns, { out: { use: 'out' } }] }, frame ? { ...edge, in: [...inputs, { name: 'Index', kind: 'number' }] } : edge);
+  const p: Part = frame ? framed({ format: PART_FORMAT, id, name, inputs, outputs, graph: inside }, frame) : { format: FORMAT, id, name, inputs, outputs, graph: inside };
   PARTS.set(`${as}:${id}`, p); INSIDE.set(p, columns.flatMap(c => Object.values(c).map(x => x.use)));
   return p;
 }
@@ -125,7 +142,7 @@ export function part(id: Id, name: string, inputs: Pin[], outputs: Pin[], { colu
 export const uses = (p: Part, values: Record<string, Value> = {}, name?: string): Bare => ({ use: `block:${p.id}`, ...(name && { name }), ...held(values) });
 
 /** What is not version 1 any more. */
-const VERSIONS: Record<Id, number> = { attract: 2, film: 2, slides: 2, object: 2, quiz: 2, 'text-that-fades': 2 };
+const VERSIONS: Record<Id, number> = { attract: 2, film: 2, slides: 2, object: 2, quiz: 2, 'text-that-fades': 2, 'things-and-actions': 2 };
 /** A block of the library, with all the patches it stands on. `channels`: by the ids that its patches name. Each copy in a project gets its own. */
 export interface Built { card: BlockCard; blocks: Record<Id, Part>; pucks: Record<Id, Part> }
 export function block(main: Part, sheet: Sheet, example: Record<string, Value> = {}, as: 'block' | 'puck' = 'block', channels?: Record<Id, Channel>): Built {

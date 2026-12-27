@@ -20,3 +20,8 @@ void main() {
   m.onBeforeRender = (_r, _s, camera) => { m.matrixWorld.copyPosition(camera.matrixWorld); };
   m.matrixWorldAutoUpdate = false; return m;
 }
+/** A twin of the box on which three.js draws one sky behind a scene (WebGLBackground there). That one asks for its shader in the middle of a picture; this one is never drawn, and asks for the same before. */
+export function backdrop(): THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial> {
+  const l = THREE.ShaderLib.backgroundCube!, g = new THREE.BoxGeometry(1, 1, 1), m = new THREE.ShaderMaterial({ name: 'BackgroundCubeMaterial', uniforms: THREE.UniformsUtils.clone(l.uniforms), vertexShader: l.vertexShader, fragmentShader: l.fragmentShader, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false });
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); Object.defineProperty(m, 'envMap', { get() { return (this as THREE.ShaderMaterial).uniforms.envMap!.value as unknown; } }); return new THREE.Mesh(g, m);
+}

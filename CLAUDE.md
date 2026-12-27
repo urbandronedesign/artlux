@@ -50,6 +50,7 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | **ArtLux Interactive: start here — the first ten minutes, the words, from the desk to the room** | [docs/INTERACTIVE-START.md](docs/INTERACTIVE-START.md) |
 | **ArtLux Interactive: every node — inputs, outputs, start values, what goes into what (generated)** | [docs/INTERACTIVE-NODES.md](docs/INTERACTIVE-NODES.md) |
 | **ArtLux Interactive: make your own node — blocks, three.js code, shaders** | [docs/INTERACTIVE-YOUR-NODES.md](docs/INTERACTIVE-YOUR-NODES.md) |
+| **ArtLux Interactive: a living 3D scene — particles, characters, links between things, day and night** | [docs/INTERACTIVE-LIVING-SCENES.md](docs/INTERACTIVE-LIVING-SCENES.md) |
 | **ArtLux Interactive: slices — one picture cut into parts, on one or several projectors** | [docs/INTERACTIVE-SLICES.md](docs/INTERACTIVE-SLICES.md) |
 | **ArtLux Interactive: the chat — say what you want, look at the proposal, accept it** | [docs/INTERACTIVE-CHAT.md](docs/INTERACTIVE-CHAT.md) |
 | **ArtLux Interactive: a schedule from a list — what to write, what it asks, what it cannot say** | [docs/INTERACTIVE-SCHEDULE.md](docs/INTERACTIVE-SCHEDULE.md) |

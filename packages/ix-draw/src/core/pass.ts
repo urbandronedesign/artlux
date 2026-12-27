@@ -25,11 +25,23 @@ export class Passes {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
     this.scene.matrixWorldAutoUpdate = false;
   }
-  run(m: THREE.Material, into: THREE.WebGLRenderTarget | null): void {
+  run(m: THREE.Material, into: THREE.WebGLRenderTarget | null, mesh: THREE.Mesh | null = null): void {
     const r = this.renderer, was = r.getRenderTarget(), auto = r.autoClear;
-    this.mesh.material = m; r.autoClear = false;
+    (mesh ?? this.mesh).material = m; r.autoClear = false;
     if (into !== was || into) r.setRenderTarget(into);
-    try { r.render(this.scene, this.eye); } finally { r.setRenderTarget(was); r.autoClear = auto; }
+    try { r.render(mesh ?? this.scene, this.eye); } finally { r.setRenderTarget(was); r.autoClear = auto; }
+  }
+  private readonly there = new WeakSet<THREE.Material>(); private readonly asked = new WeakSet<THREE.Material>(); private readonly spot = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  /** Are the programs of these there? The driver makes them beside us, all at once; who draws with one before that waits for it, often half a second. Asked with the mesh that draws them: for another one, three.js makes another program.
+   *  It finishes one when it is drawn with for the first time, in some 30 ms: so each is drawn once where nobody looks, one in each image. `mesh`: another one that draws them, by itself. */
+  ready(all: readonly THREE.Material[], mesh: THREE.Mesh | null = null): boolean {
+    const r = this.renderer, by = mesh ?? this.mesh, scene = mesh ?? this.scene; let ok = true, drawn = false;
+    for (const m of mesh ? all : [...all, this.plain]) {
+      if (this.there.has(m)) continue;
+      if (!this.asked.has(m)) { this.asked.add(m); const was = r.getRenderTarget(); by.material = m; r.setRenderTarget(this.spot); try { r.compile(scene, this.eye); } finally { r.setRenderTarget(was); } }
+      if ((r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true) { if (drawn) ok = false; else { drawn = true; this.run(m, this.spot, mesh); this.there.add(m); } } else ok = false;
+    }
+    return ok;
   }
   copy(from: THREE.Texture, into: THREE.WebGLRenderTarget | null): void { this.plain.uniforms.map!.value = from; this.run(this.plain, into); this.plain.uniforms.map!.value = null; }
   take(from: THREE.Texture, into: THREE.WebGLRenderTarget): void {
@@ -49,5 +61,5 @@ export class Passes {
     const r = this.renderer, was = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha();
     r.setRenderTarget(into); r.setClearColor(0, 0); r.clear(true, true, true); r.setClearColor(c, a); r.setRenderTarget(was);
   }
-  dispose(): void { this.mesh.geometry.dispose(); this.plain.dispose(); this.taken.dispose(); this.laid.dispose(); }
+  dispose(): void { this.spot.dispose(); this.mesh.geometry.dispose(); this.plain.dispose(); this.taken.dispose(); this.laid.dispose(); }
 }

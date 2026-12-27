@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "id": "last-list",
+  "name": "The last list",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "is": {
+        "name": "Any?",
+        "use": "artlux/threshold@1",
+        "at": [472, 328],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        }
+      },
+      "many": {
+        "name": "How many",
+        "use": "artlux/get-slice@1",
+        "at": [240, 88],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "When nobody asks any more, the names are gone at once, but the sign shall go softly. So the last ones are kept.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "name": "The last one",
+        "use": "artlux/choose@1",
+        "at": [720, 24],
+        "set": {
+          "Kind": "List"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [960, 352]
+      },
+      "was": {
+        "name": "One image before",
+        "use": "artlux/framedelay@1",
+        "at": [240, 256],
+        "set": {
+          "Kind": "List"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "List"], "to": ["now", "Input 2"] },
+      { "from": ["in", "Names"], "to": ["many", "List"] },
+      { "from": ["is", "Above"], "to": ["now", "Which"] },
+      { "from": ["is", "Above"], "to": ["out", "Is"] },
+      { "from": ["many", "Count"], "to": ["is", "Value"] },
+      { "from": ["now", "Output"], "to": ["out", "List"] },
+      { "from": ["now", "Output"], "to": ["was", "Input"] },
+      { "from": ["was", "Output"], "to": ["now", "Input 1"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "list", "about": "The names one asks for. Nothing: nobody asks." },
+    { "name": "List", "kind": "list", "about": "What is kept: the names, or what goes with them." }
+  ],
+  "outputs": [
+    { "name": "List", "kind": "list", "about": "The same. While there is nothing: what was there before." },
+    { "name": "Is", "kind": "switch", "about": "On while there is something." }
+  ]
+}

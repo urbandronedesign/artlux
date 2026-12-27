@@ -59,3 +59,9 @@ test('a long table is read once, and its end is said', () => {
   const Table = Array.from({ length: MAX_RELATIONS + 5 }, (_, k) => `A | sees | B${k}`).join('\n'), p = asks({ Who: 'A', Table });
   assert.equal(p.Count, MAX_RELATIONS); assert.ok(p.says[0].includes(`line ${MAX_RELATIONS + 1} and all after`), p.says[0]);
 });
+test('Later: what one can do at another time only; a partner that is away makes nothing possible', () => {
+  const at = (Who: string, i: In = {}) => { const r = asks({ Who, When: 'day', ...i }, { 'Not Now': 'Keep the place' }); return [r.Actions, r.Later]; };
+  assert.deepEqual(at('Tug'), [[], ['pulls']]); assert.deepEqual(at('Pilot'), [['guides'], []], 'one that is possible now is not for later'); assert.deepEqual(at('Tanker'), [['is loaded by'], ['is guided by', 'is pulled by']]);
+  assert.deepEqual(at('Tug', { There: ['Tug'] }), [[], []]); assert.deepEqual(at('Tug', { There: ['Tanker'] }), [[], []]); assert.deepEqual(at('Tug', { When: '' }), [['pulls'], []]);
+  assert.deepEqual(asks({ Who: 'Pilot', When: 'day' }, { 'Not Now': 'Keep the place' })['Only When'], ['day, fog', 'night', '']);
+});

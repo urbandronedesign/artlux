@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { readSvg, svgText } from '@artlux/ix-contracts/svg';
 import { readHdr } from './hdr.ts';
+import { wholeOf } from './size.ts';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 
 export type As = 'gltf' | 'sky' | 'svg' | 'text' | 'bytes' | 'font' | 'letters';
@@ -85,7 +86,7 @@ async function gltf(bytes: ArrayBuffer) {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
   // A model never asks the network.
   const manager = new THREE.LoadingManager(); manager.setURLModifier(u => { if (!/^(blob|data):/.test(u)) throw new Error('This model asks for something outside its file.'); return u; });
-  const model = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, ''); for (const s of model.scenes) floats(s); return model;
+  const model = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, ''); for (const s of model.scenes) floats(s); return Object.assign(model, { whole: wholeOf(model.scene) });
 }
 /** Whole numbers that a shader reads as they are (the bones of a skin, mostly) become fractions. Direct3D cannot read them so, and Chromium then writes the shader a second time, in the middle of the first image that shows it: 30 ms for each. */
 export function floats(root: THREE.Object3D): void {

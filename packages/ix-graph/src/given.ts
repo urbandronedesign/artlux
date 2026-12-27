@@ -1,5 +1,5 @@
 // What the code of a scene gives (`out('Height', 3)`), held until it says otherwise or its run ends.
-import { convert, own } from './convert.ts';
+import { convert, fits, own } from './convert.ts';
 import { DRAW, fitsPin, layerPins, THREE_CODE } from '@artlux/ix-contracts';
 import type { NodeCtx, NodeOut, PinSpec, Value } from '@artlux/ix-contracts';
 
@@ -8,6 +8,15 @@ export const LAYER = 'artlux/layer@1';
 const isPlainPin = (p: PinSpec): boolean => ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list'].includes(p.kind);
 /** The nodes whose outputs may come from a page: own code, and things a finger can touch. */
 export const GIVEN: ReadonlySet<string> = new Set([THREE_CODE, LAYER, ...Object.entries(DRAW).filter(([, d]) => d.out.some(isPlainPin)).map(([use]) => use)]);
+
+/** So long is a list that a page gives at most, and so long a text in it. */
+export const MOST_GIVEN = 1000, MOST_LETTERS = 1000;
+/** Is what the page gives of the kind of this output? A `many` pin takes a list only, and each entry is looked at. ix-scene asks it at its door, and here it is asked again: one rule, or a value would pass one and be lost at the other. */
+export function fitsGiven(v: unknown, pin: PinSpec): v is Value {
+  const one = (x: unknown): boolean => (pin.kind === 'transform' ? fits(x, 'transform') : fitsPin(x, pin));
+  // Array.from: a hole in the list is an entry too.
+  return pin.many ? Array.isArray(v) && v.length <= MOST_GIVEN && Array.from(v).every(x => one(x) && (typeof x !== 'string' || x.length <= MOST_LETTERS)) : one(v);
+}
 
 /** `wrong`: said until that pin gets a good value, or its code is another one. */
 export interface Held { out: Record<string, Value>; wrong: Record<string, string>; code: number; space: Value }
@@ -31,16 +40,16 @@ export function held(ctx: NodeCtx, pins: PinSpec[], m: Held | undefined, broken 
   if (ctx.gave) {
     const out = new Map(Object.entries(now?.out ?? {})), wrong = new Map(Object.entries(now?.wrong ?? {}));
     for (const [name, v] of Object.entries(ctx.gave)) {
-      const pin = pins.find(p => p.name === name), good = pin && fitsPin(v, pin) ? convert(v, pin) : undefined;
+      const pin = pins.find(p => p.name === name), good = pin && fitsGiven(v, pin) ? convert(v, pin) : undefined;
       if (good !== undefined && typeof good !== 'symbol') { out.set(name, good); wrong.delete(name); }
-      else if (!broken && wrong.size < MOST_WRONG) wrong.set(name, pin ? `the code gave "${name}" something that is not a ${pin.kind}, or is too long` : `the code gives "${name}", which is not an output of this node`);
+      else if (!broken && wrong.size < MOST_WRONG) wrong.set(name, pin ? `the code gave "${name}" something that is not a ${pin.many ? 'list of ' : ''}${pin.kind}, or is too long` : `the code gives "${name}", which is not an output of this node`);
     }
     now = { out: Object.fromEntries(out), wrong: Object.fromEntries(wrong), code, space };
   }
   // An edit may have taken a pin away, or given it other limits: what it holds follows, for good.
   if (now && !broken) {
     const out: Record<string, Value> = {}; let other = false;
-    for (const [k, v] of Object.entries(now.out)) { const p = pins.find(p => p.name === k), c = p && fitsPin(v, p) ? convert(v, p) : undefined; if (c === undefined || typeof c === 'symbol') { other = true; continue; } if (c !== v) other = true; Object.defineProperty(out, k, { value: c, enumerable: true, configurable: true, writable: true }); }
+    for (const [k, v] of Object.entries(now.out)) { const p = pins.find(p => p.name === k), c = p && fitsGiven(v, p) ? convert(v, p) : undefined; if (c === undefined || typeof c === 'symbol') { other = true; continue; } if (c !== v) other = true; Object.defineProperty(out, k, { value: c, enumerable: true, configurable: true, writable: true }); }
     if (other) now = { ...now, out };
   }
   const problem = now && Object.values(now.wrong).join('; ');

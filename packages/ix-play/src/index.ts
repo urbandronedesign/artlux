@@ -12,6 +12,7 @@ export type { BlockButton, Touchable } from './touch.ts';
 
 export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; show?: ShowFacts; av?: AvFacts; /** Only at the start: which chance this visit has. The app gives a new number each time; without one every start is the same, which a test and a preview want. */ chance?: number }
 /** A value: every function gives a new one. The app reads `visit` (which runs a button may name, which states are active) and, after a restore, `t`: its clock goes on from there. */
+interface Brief { id: number; x: number; y: number; more: boolean }
 export interface Play {
   readonly project: Project;
   readonly visit: Visit;
@@ -22,6 +23,10 @@ export interface Play {
   readonly table: ReturnType<typeof startTable>;
   /** Fingers that a button or a puck has, until they lift. */
   readonly taken?: readonly number[];
+  /** Fingers that lifted in the image they came in, or in the next: the graph sees each for two images, for an event is heard one image after it and must find what it tells of. `more`: one image more; else its lift is told now. Not saved. */
+  readonly brief?: readonly Brief[];
+  /** Fingers that came in the last image. */
+  readonly came?: readonly number[];
   readonly frame: FrameState;
   /** Given by the last steps, for the next frame. */
   readonly orders: Order[];
@@ -33,6 +38,8 @@ export interface Play {
   readonly waiting: { pucks: PuckId[]; from: Ms | null };
   /** Where the nodes saw the pucks last. */
   readonly pucks: PuckPose[];
+  /** Pucks that were lifted, since when. Their puck UIs wait for them: the visit has not heard of it. Not saved: after a restart a puck that is not there is waited for anyway. */
+  readonly away: Partial<Record<PuckId, Ms>>;
   /** What a puck had turned before a restart: the new table counts from 0 again. Forgotten when it is lifted. */
   readonly turned: Partial<Record<PuckId, number>>;
   /** Not saved: after a restore a trouble that goes on is said once more. */
@@ -48,10 +55,12 @@ export interface Played { play: Play; out: PlayOut }
 
 /** After a restart the table needs this long to say again which points are fingers (it holds a new one for 60 ms, and slow images come late). */
 const RESUME_MS = 200;
+/** Farther than this from where it was lost, a hand has carried it. */
+const CARRIED_MM = 150;
 const NO_PUCKS: TableSettings = { pucks: [], keepMs: 1000, maxFingers: 4 };
 const make = (project: Project, visit: Visit, frame: FrameState, orders: Order[], o: PlayOptions): Play => {
   const settings = o.table ?? NO_PUCKS;
-  return { project, visit, t: Math.max(visit.now, frame.t), registry: o.registry ?? library, settings, table: startTable(settings), frame, orders, edited: false, waiting: { pucks: [], from: null }, pucks: [], turned: {}, said: { lines: new Map(), values: new Map() } };
+  return { project, visit, t: Math.max(visit.now, frame.t), registry: o.registry ?? library, settings, table: startTable(settings), frame, orders, edited: false, waiting: { pucks: [], from: null }, pucks: [], away: {}, turned: {}, said: { lines: new Map(), values: new Map() } };
 };
 
 /** The first frame is computed at once, so the room is right from the first moment. */
@@ -183,18 +192,27 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
 
   // 1. The table, so that the graph sees the pucks where they are now.
   const points = input.touch.map(p => ({ ...p })), table = attempt('The table', () => stepTable(settings, play.table, { t, points }), { state: play.table, pucks: [], events: [] });
-  const taken = [...new Set([...play.taken ?? [], ...input.hands.flatMap(h => h.kind === 'taken' ? [h.finger] : [])])].filter(id => table.state.touches.some(q => q.id === id) || input.screens?.points.some(q => q.id === id));
+  const taken = [...new Set([...play.taken ?? [], ...input.hands.flatMap(h => h.kind === 'taken' ? [h.finger] : [])])].filter(id => table.state.touches.some(q => q.id === id) || play.brief?.some(b => b.id === id) || input.screens?.points.some(q => q.id === id));
   const { pucks, waiting } = reconcile(play, restored === true, table.pucks.map(p => p.puck), table.events, t);
-  const placed = pucks.filter(p => p.is === 'placed').map(p => p.puck), ups = table.events.flatMap(e => e.kind === 'finger' && e.phase === 'up' ? [e.id] : []).concat(input.screens?.ups ?? []), resumed = waiting.from !== null && t - waiting.from <= RESUME_MS;
+  const { heard: soon, away } = patience(play, pucks, table.pucks.length, t), lifted = PUCKS.filter(p => away[p] !== undefined);
+  const placed = pucks.filter(p => p.is === 'placed').map(p => p.puck), came = table.events.flatMap(e => e.kind === 'finger' && e.phase === 'down' ? [e.id] : []),
+    short = table.events.flatMap((e): Brief[] => e.kind === 'finger' && e.phase === 'up' && (came.includes(e.id) || play.came?.includes(e.id)) ? [{ id: e.id, x: e.at.x, y: e.at.y, more: came.includes(e.id) }] : []),
+    brief = [...short, ...(play.brief ?? []).filter(b => b.more && !table.state.touches.some(q => q.id === b.id)).map(b => ({ ...b, more: false }))],
+    ups = table.events.flatMap(e => e.kind === 'finger' && e.phase === 'up' && !short.some(b => b.id === e.id) ? [e.id] : []).concat((play.brief ?? []).flatMap(b => b.more ? [] : [b.id])).concat(input.screens?.ups ?? []), resumed = waiting.from !== null && t - waiting.from <= RESUME_MS;
   // For the nodes, a puck the new table has not seen yet is lost, not gone: or each restart would lift it and place it again.
   const turned = Object.fromEntries(table.pucks.flatMap((p): [PuckId, number][] => {
     const was = play.waiting.pucks.includes(p.puck) ? play.pucks.find(x => x.puck === p.puck) : undefined, by = was ? ((p.angle - was.angle) % 360 + 540) % 360 - 180 : 0;   // the short way round
     const before = was ? was.turned + by - p.turned : placed.includes(p.puck) ? 0 : play.turned[p.puck] ?? 0;   // carried elsewhere in one image: a new placement counts from 0
     return before ? [[p.puck, before]] : [];
   })) as Play['turned'];
-  const poses = [...table.pucks.map(p => turned[p.puck] ? { ...p, turned: p.turned + turned[p.puck]! } : p), ...play.pucks.filter(p => waiting.pucks.includes(p.puck)).map(p => ({ ...p, state: 'lost' as const }))].sort((a, b) => a.puck - b.puck);
-  // Fingers only: the feet of a puck are no hand. One that came and went between two images is there for this one, so that a quick tap is seen.
-  const fingers = [...new Map([...table.state.touches.filter(p => p.role === 'finger').map(p => [p.id, p.at] as const), ...table.events.flatMap(e => e.kind === 'finger' && e.phase === 'down' ? [[e.id, e.at] as const] : [])])].map(([id, at]) => { const since = table.events.find(e => e.kind === 'finger' && e.phase === 'down' && e.id === id && e.since !== undefined) as { since?: Ms } | undefined; return { id, x: at.x, y: at.y, ...(since && { since: since.since! }) }; });
+  // The table takes one that it finds again soon for the same placement, also half a metre away: so it says no word, and only the way tells.
+  const again = ({ puck, at, state }: PuckPose): Ms | undefined => {
+    const was = play.pucks.find(q => q.puck === puck);
+    return placed.includes(puck) ? (soon.some(i => i.puck === puck) ? undefined : t) : was?.state === 'lost' && state === 'here' && Math.hypot(at.x - was.at.x, at.y - was.at.y) > CARRIED_MM ? t : was?.back;
+  };
+  const poses = [...table.pucks.map(p => { const by = turned[p.puck], back = again(p); return by || back !== undefined ? { ...p, ...(by && { turned: p.turned + by }), ...(back !== undefined && { back }) } : p; }), ...play.pucks.filter(p => waiting.pucks.includes(p.puck)).map(p => ({ ...p, state: 'lost' as const }))].sort((a, b) => a.puck - b.puck);
+  // Fingers only: the feet of a puck are no hand. One that is gone at once is there for two images, so that a quick tap is seen, and what it touched is still there when that is heard.
+  const fingers = [...new Map([...brief.map(b => [b.id, { x: b.x, y: b.y }] as const), ...table.state.touches.filter(p => p.role === 'finger').map(p => [p.id, p.at] as const), ...table.events.flatMap(e => e.kind === 'finger' && e.phase === 'down' ? [[e.id, e.at] as const] : [])])].map(([id, at]) => { const since = table.events.find(e => e.kind === 'finger' && e.phase === 'down' && e.id === id && e.since !== undefined) as { since?: Ms } | undefined; return { id, x: at.x, y: at.y, ...(since && { since: since.since! }) }; });
 
   // 2. The document changed since the last frame. Before the graph: a node must never be computed for a visit that does not fit its document.
   let visit = play.visit, orders = play.orders;
@@ -223,8 +241,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.show && { show: input.show }) }), still);
-  for (const v of Object.values(frame.values)) Object.freeze(v);      // they are also what the next frame remembers: who reads them must not write in them
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.show && { show: input.show }) }), still);
   Object.freeze(frame.values);
 
   lanes = frame.values;
@@ -233,7 +250,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   // Joined, never `push(...list)`: after a long sleep a step may say more than one call can take.
   const fired: PlayOut['fired'] = [];
   const send = (i: Input) => { if (i.kind === 'fired') fired.push({ t: i.t, run: i.run, node: i.node, pin: i.pin }); attempt(`The input ${i.kind}`, () => { const r = step(project, visit, i); visit = r.visit; next = next.concat(r.orders); log = log.concat(r.log); }, undefined); };
-  for (const part of inOrder(project, visit.now, t, frame.inputs, pucks, input.hands)) {
+  for (const part of inOrder(project, visit.now, t, frame.inputs, soon, input.hands)) {
     if (part.newVisit !== null) send({ t: part.newVisit, kind: 'newVisit' });
     log = log.concat(part.lost);
     for (const i of part.inputs) if (i.kind === 'head' || i.kind === 'gave') next = next.concat(i); else send(i as Input);
@@ -244,7 +261,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
 
   const room = attempt('The room', () => evaluateRoom(project, frame.values, t), { t, screens: {}, strips: {}, problems: [] }), few = news(play.said, log, t, visit.visit !== seen.visit), told = full ? whole(play.said, few.said, log) : few;
   return {
-    play: { ...play, visit, t, table: table.state, taken, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, turned, said: told.said },
+    play: { ...play, visit, t, table: table.state, taken, brief, came, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, away, turned, said: told.said },
     failed,
     out: { values: frame.values, visit: seen, room, pucks: poses, ...(table.waiting && { waiting: table.waiting }), touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, ...(frame.show && { show: frame.show }), problems: [...said, ...frame.problems, ...room.problems] },
   };
@@ -260,6 +277,24 @@ function reconcile({ waiting, settings }: Play, restored: boolean, seen: PuckId[
   const pucks: PuckIn[] = gone.map(puck => ({ t, kind: 'puck', puck, is: 'lifted' }));
   for (const e of events) if (e.kind !== 'finger' && !wait.includes(e.puck)) pucks.push({ t, kind: 'puck', puck: e.puck, is: e.kind });
   return { pucks, waiting: { pucks: wait.filter(p => !seen.includes(p) && !gone.includes(p)), from } };
+}
+
+/**
+ * A puck that comes back soon was not away for its puck UI: the visit hears nothing, so everything there is as it was. A choice, a place in its states and a film
+ * need nothing on the patch for that. It is held back for the visit only: the node *Puck* says at once that nothing lies there.
+ * `here`: so many lie there now. One that waits gives its place to another puck, or three of them would play.
+ */
+function patience({ away: was, settings: { backMs = 0, atOnce = Infinity } }: Play, pucks: PuckIn[], here: number, t: Ms): { heard: PuckIn[]; away: Play['away'] } {
+  const heard: PuckIn[] = [], away = { ...was }, end = (puck: PuckId) => { delete away[puck]; heard.push({ t, kind: 'puck', puck, is: 'lifted' }); };
+  for (const i of pucks) {
+    if (i.is === 'lifted' && backMs > 0) away[i.puck] = i.t;
+    else if (i.is === 'placed' && away[i.puck] !== undefined) delete away[i.puck];
+    else heard.push(i);
+  }
+  const left = PUCKS.filter(p => away[p] !== undefined).sort((a, b) => away[a]! - away[b]!);
+  for (const [k, p] of left.entries()) if (t - away[p]! >= backMs || here + left.length - k > atOnce) end(p);
+  // Who goes makes room first.
+  return { heard: heard.sort((a, b) => Number(a.is === 'placed') - Number(b.is === 'placed')), away };
 }
 
 const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0, RANK = { writes: 0, puck: 1, fired: 2, go: 3, head: 4, gave: 5 };

@@ -25,6 +25,8 @@ const LISTED: readonly PinKind[] = ['number', 'colour', 'point', 'text', 'switch
 /** The pins of a block carry one value or a list of them, so copies go in and out: nothing to choose, nothing in the file. A puck UI gives one value for each puck, so its outputs do not. */
 export const partPins = (use: string, side: 'in' | 'out', pins: readonly Pin[]): PinSpec[] => pins.map(p => ({ name: p.name, kind: p.kind, ...(p.value !== undefined && { value: p.value }), ...(p.min !== undefined && { min: p.min }), ...(p.max !== undefined && { max: p.max }), ...(p.unit !== undefined && { unit: p.unit }), ...(p.choices && { choices: p.choices }), ...(p.about !== undefined && { about: p.about }), ...(p.more && { optional: true as const }), ...(LISTED.includes(p.kind) && (side === 'in' || use.startsWith('block:')) && { also: ['list'] }) }));
 
+/** An input switch of a block with this name is its own: while it is off, nothing in the block is worked out. Time stands still in there, and its outputs stay what they were. */
+export const AWAKE = 'Awake';
 /** A block or a puck UI: a graph with an edge. One file each, so two people rarely touch the same file. */
 export interface Part {
   format: number;
@@ -59,6 +61,8 @@ export interface GraphNode {
   at: [number, number];
   /** For a `puck:` node: which puck has this UI. Absent: every puck. */
   puck?: PuckId;
+  /** For a `puck:` node: a block of the same graph. The puck has this UI only while that block plays, and then it goes before the others. So a puck means something else in each scene. Absent: always. */
+  during?: Id;
   /** Chosen once by the author. Changing one starts the node again, unless its NodeDef is `live`. */
   set?: Record<string, Value>;
   /** What an input is when no wire arrives: a value, or a channel. */

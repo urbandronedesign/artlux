@@ -21,6 +21,10 @@ test('nothing wired, a number that is none, flat places, a Group around it', () 
   const v = film(project({ s: given('world-to-screen', {}), r: n('renderer-3d') }), [1])[0]!.v; assert.deepEqual([v.At, v.Seen, v.Scale, v.Distance], [[], [], [], []]);
   const w = film(project({ c: given('camera', { Y: 0, Z: 1000, Angle: 90 }), s: given('world-to-screen', { Points: [place(100, 0, 0), { x: 200, y: 0 }], Transform: { kind: 'transform', m: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 10, 20, 0, 1] } }), r: n('renderer-3d') }, 'c.Camera > s.Camera'), [1])[0]!.v; close(w.At[0].x, 105); close(w.At[0].y, -10); close(w.At[1].x, 205);
 });
+test('a place without a size, as LookUp gives it for a name that nobody has, is not seen, and keeps its row', () => {
+  const lost: Value = { kind: 'transform', m: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, v = film(project({ s: given('world-to-screen', { Points: [place(0, 0, 0), lost, place(9, 0, 0)] }), r: n('renderer-3d') }), [1])[0]!.v;
+  assert.deepEqual(v.Seen, [true, false, true]);
+});
 test('places that only the page knows: it is told of the node while its Flock is in a picture, and what comes back late is carried on to now', () => {
   const p = project({ f: n('flock'), b: n('sphere'), k: n('copy-to-points'), s: given('world-to-screen', { Count: 2 }), c: given('camera', { Y: 0, Z: 1000, Angle: 90 }), r: n('renderer-3d'), other: given('world-to-screen', {}), alone: n('flock') }, 'f.Points > k.Points; b.Entity > k.Entities; k.Entity > r.Scene; f.Points > s.Points; c.Camera > s.Camera; alone.Points > other.Points');
   const f = film(p, [1000, 1017, 1033, 5000], { 1017: [gave([['0/f', 1000, 100, 0, 0, 600, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]])] });

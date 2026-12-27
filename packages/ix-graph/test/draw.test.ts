@@ -31,6 +31,14 @@ test('Burst of a ParticleSystem reaches the page as a number with its moment, so
   assert.deepEqual(f.map(x => x.f.values['0/p']!.Bursts), [0, 1, 1, 3, 3]); assert.deepEqual(f.map(x => x.changed.find(c => c.node === 'p')?.in['#burst']), [[0, 0], [1, 100], undefined, [3, 300], undefined]);
 });
 
+test('From and To of a ParticleSystem: nothing wired is null, wired and nobody there is an empty list, and nobody complains', () => {
+  const all = (wires: string, more = {}) => { const f = film(project({ p: n('particle-system'), q: n('particle-system'), t: n('transform-3d'), nobody: n('look-up', { in: { 'Look For': { value: [] } } }), quiet: n('sample-hold', { set: { Kind: 'Transform' } }), crab: n('look-up', { in: { Keys: { value: 'Rock' }, 'Look For': { value: 'Crab' } } }), r: n('renderer-3d'), ...more }, `p.Entity > r.Scene${wires}`), [0, 100], { keys: ['0/r'] }), i = f.at(-1)!.all.get('0/p')!.in; assert.deepEqual(f.at(-1)!.f.problems, [], wires); return [i.From, i.To]; };
+  assert.deepEqual(all(''), [null, null]);
+  assert.deepEqual(all('; nobody.Value > p.From; nobody.Value > p.To'), [[], []]); assert.deepEqual(all('; t.Transform > p.From; nobody.Value > p.To').map(l => [l].flat().length), [1, 0]);
+  assert.deepEqual(all('; nobody.Value > p.From; quiet.Output > p.From'), [[], null], 'two wires with nothing'); assert.deepEqual(all('; quiet.Output > p.From; quiet.Output > p.To'), [[], []], 'a node that says nothing yet');
+  const x = [all('; t.Transform > crab.Values; crab.Value > p.From')[0]].flat() as unknown as { m: number[] }[]; assert.equal(x.length, 1); assert.ok(x[0]!.m.slice(0, 11).every(v => v === 0), 'not found: a place without a size, which the page leaves out');
+});
+
 test('Reset of a Flock reaches the page as a number, because it hears no events, and the number stays when nothing happens', () => {
   const told = play(project({ f: given('flock', { Count: 9 }) }), visit(), [0, 100, 200, 300, 400], { orders: [event(100, 0, 'f', 'Reset'), event(300, 0, 'f', 'Reset')] }).frames.map(x => x.values['0/f']!.Restarts);
   assert.deepEqual(told, [0, 1, 1, 2, 2]);

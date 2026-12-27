@@ -1,5 +1,5 @@
 // How one looks at the designer. Never saved in the project; the host may keep it on this PC, and then it may be older than this program.
-import type { Id, Point } from '@artlux/ix-contracts';
+import type { Id, Point, Project } from '@artlux/ix-contracts';
 
 /** A place to try. `other`: the second puck, when one wants it there too. */
 export interface Stand { at: Point; other: Point | null }
@@ -18,3 +18,5 @@ export function viewOf(kept: Partial<DesignView> | null | undefined): DesignView
   return { part: typeof v.part === 'string' ? v.part : null, page: typeof v.page === 'string' ? v.page : null, zoom: typeof v.zoom === 'number' && v.zoom > 0 && v.zoom < 100 ? v.zoom : null, try: v.try === true,
     locked: Array.isArray(v.locked) ? v.locked.filter(l => typeof l === 'string') : [], stand: s && spot(s.at) ? { at: s.at, other: spot(s.other) ? s.other : null } : null };
 }
+/** A picture lies under the pucks. What a puck does there happens far from it, so one sees the whole table until one asks for more; without one the page of the puck is all there is, and it opens near it. */
+export const hasScene = (p: Project): boolean => p.root.wires.some(w => w.to[1] === 'Background' && !!p.root.nodes[w.to[0]]?.use.startsWith('artlux/table@'));

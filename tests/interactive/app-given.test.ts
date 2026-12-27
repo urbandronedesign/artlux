@@ -1,7 +1,7 @@
 // Files that a person gives in the chat, on real small files in a folder of their own: found, named, tried from where they lie, copied with Accept.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -14,7 +14,7 @@ import { probe } from '../../packages/ix-engine/src/index.ts';
 import { apart } from '../../packages/ix-mcp/src/index.ts';
 import { createCheck } from '../../packages/ix-chat/src/index.ts';
 import { playFrame, startPlay } from '../../packages/ix-play/src/index.ts';
-import { createHistory, did, undo } from '../../packages/ix-project/src/index.ts';
+import { createHistory, did, saveProject, undo } from '../../packages/ix-project/src/index.ts';
 import { createAssets } from '../../src/interactive/main/assets.ts';
 import { createAssistant } from '../../src/interactive/main/assistant.ts';
 import type { Inside } from '../../src/interactive/main/assistant.ts';
@@ -106,6 +106,17 @@ test('the model sees the name and never the path; Accept copies, renames, and is
   b.back(); assert.ok(!b.files(b.h.now).includes('assets/old.png'));
   // The old name still works, as the model may write it again.
   const again = await b.call('edit', film('assets/tide.png')); assert.equal(b.sent.length, 2, again); await b.desk.accept(b.sent[1]!); assert.ok(b.files(b.h.now).includes('assets/old.png'));
+});
+test('another project comes in: read beside this one, nothing copied before Accept, then one step of undo', async () => {
+  const p = await place({ 'project/assets/tide.png': png(1), 'project/assets/same.png': png(7), 'other/assets/tide.png': png(2), 'other/assets/twin.png': png(7), 'other/assets/new.png': png(3) }), b = await bench(p), other = autumn();
+  for (const [i, f] of ['tide', 'twin', 'new', 'gone'].entries()) other.root.nodes[`own${i}`] = { use: 'artlux/image-file@1', at: [i * 200, 900], set: { File: `assets/${f}.png` } };
+  for (const [f, s] of Object.entries(saveProject(other))) { await mkdir(join(p.base, 'other', f, '..'), { recursive: true }); await writeFile(join(p.base, 'other', f), s); }
+  const edits = [{ do: 'makeScene', name: 'Here' }, { do: 'bringProject', project: 'other', name: 'There' }], said = await b.call('edit', { why: 'A second scene', edits }); assert.equal(b.sent.length, 1, said); assert.match(said, /tide-2\.png/); assert.ok(!said.includes(p.base));
+  const w = b.desk.of(1)!; assert.deepEqual(w.given.sort(), ['assets/new.png', 'assets/tide-2.png', 'assets/twin.png']); assert.ok(w.missing.includes('assets/gone.png')); assert.deepEqual((await readdir(join(p.root, 'assets'))).sort(), ['same.png', 'tide.png']); assert.deepEqual(b.given.list(1), []); assert.equal(b.h.past.length, 0);
+  await b.desk.accept(b.sent[0]!); assert.deepEqual(b.is, ['accepted'], b.desk.trouble(b.sent[0]!) ?? b.desk.note ?? ''); assert.equal(b.h.past.length, 1);
+  // What is here under another name is used from there, as with every file that comes in.
+  const l = b.files(b.h.now); assert.ok(l.includes('assets/tide-2.png') && l.includes('assets/new.png') && l.includes('assets/same.png') && !l.includes('assets/twin.png')); assert.deepEqual((await readdir(join(p.root, 'assets'))).sort(), ['new.png', 'same.png', 'tide-2.png', 'tide.png']); assert.ok((await readFile(join(p.root, 'assets/tide.png'))).equals(png(1)));
+  assert.equal(b.h.now.root.nodes.scenes!.machine && Object.keys(b.h.now.root.nodes.scenes!.machine.states).length, 2); b.back(); assert.equal(b.h.now.root.nodes.scenes, undefined);
 });
 test('a file that nobody gave stays missing', async () => {
   const p = await place({ 'secret place/tide.png': png(5) }), b = await bench(p); await b.call('edit', film('assets/tide.png')); assert.equal(b.sent.length, 0);

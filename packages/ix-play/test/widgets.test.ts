@@ -140,3 +140,10 @@ test('a ButtonRing by a list: each can be tapped and is let go, Tapped says so, 
   assert.deepEqual([s.thing!.items, s.thing!.faint], [['Look', 'Meet'], ['Hear']]); assert.deepEqual([s.do({ item: 'Meet' }).says.Chosen, s.says['Chosen Number']], ['Meet', 3]); assert.equal(s.do({ item: 'Meet' }).says.Chosen, '');
   s.do({ item: 'Look' }); lists(s, 'Hear, Meet'); assert.equal(s.says.Chosen, '', 'it is not there any more'); lists(s, ''); assert.deepEqual(s.thing!.items, []);
 });
+test('Later: it can be tapped and says so; Left out is dead, and the channel still gets the place in the whole list', () => {
+  const later = (ch: Channel | null, set: Record<string, Value> = {}) => { const p = wired('button-ring', 'Possible', 'Two', { ...ITEMS, Tap: 'Choose or let go', 'Not Possible': 'Left out', ...set }, ch, { in: { Later: { value: 'Two\nFour' } } }); p.pucks.menu!.graph.wires.push({ from: ['w', 'Later Chosen'], to: ['out', 'Start'] }); return new Seat(p); };
+  const s = later(null), was = JSON.stringify(s.at()); assert.deepEqual([s.thing!.items, s.thing!.faint], [['Two', 'Four'], ['One', 'Three']]);
+  s.do({ item: 'Two' }); assert.equal(s.says.Chosen, 'Two'); s.wait(100); assert.equal(JSON.stringify(s.at()), was, 'possible now: nothing is said'); s.do({ item: 'Four' }); assert.equal(s.says.Chosen, 'Four'); s.wait(100); assert.notEqual(JSON.stringify(s.at()), was, 'possible later: it says so');
+  lists(s, 'Two, Four'); assert.equal(s.says.Chosen, 'Four', 'the time has changed, and it stays chosen');
+  const c = later(CH('number', 0, { min: 0, max: 4 })); c.do({ item: 'Four' }); c.wait(100); assert.deepEqual([c.says.Chosen, c.pick], ['Four', 4]);
+});

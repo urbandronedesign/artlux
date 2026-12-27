@@ -53,7 +53,9 @@ function measured(project: Project, graph: Graph, page: string, now: (node: Id) 
 }
 
 // ── which way a page faces ──────────────────────────────────────────
-export type Faces = 'Nearest side' | keyof typeof COMPASS | 'As placed' | 'Turns with the puck';
+/** It travels with the project. The sides one switches off beside the simulated table stay on that PC. */
+const NOT_NORTH = 'Nearest side, not north';
+export type Faces = 'Nearest side' | typeof NOT_NORTH | keyof typeof COMPASS | 'As placed' | 'Turns with the puck';
 /** For a reader who stands at that side. */
 const TOWARDS: Record<Side, number> = { bottom: 0, left: 90, top: 180, right: 270 };
 /** Always the same side, as on a map. */
@@ -62,9 +64,11 @@ export function nearestSide(at: Point, table: Table, sides: readonly Side[] = SI
   const away: Record<Side, number> = { bottom: table.h - at.y, top: at.y, left: at.x, right: table.w - at.x };
   return SIDES.filter(s => sides.includes(s)).reduce<Side>((a, b) => (away[b] < away[a] ? b : a), SIDES.find(s => sides.includes(s)) ?? 'bottom');
 }
+/** Where a reader of this page may stand. */
+export const sidesFor = (faces: Faces, sides: readonly Side[] = SIDES): readonly Side[] => (faces === NOT_NORTH ? sides.filter(s => s !== 'top') : sides);
 /** `side`: chosen when the puck landed; it does not change while the puck slides. */
-export const pageAngle = (faces: Faces, pose: Pick<PuckPose, 'angle' | 'turned'>, side: Side): number => (faces === 'Turns with the puck' ? pose.angle : faces === 'As placed' ? pose.angle - pose.turned : TOWARDS[faces === 'Nearest side' ? side : COMPASS[faces]]);
-export const facesOf = (v: Value | undefined): Faces => (v === 'As placed' || v === 'Turns with the puck' || typeof v === 'string' && Object.hasOwn(COMPASS, v) ? v as Faces : 'Nearest side');
+export const pageAngle = (faces: Faces, pose: Pick<PuckPose, 'angle' | 'turned'>, side: Side): number => (faces === 'Turns with the puck' ? pose.angle : faces === 'As placed' ? pose.angle - pose.turned : TOWARDS[faces === 'Nearest side' || faces === NOT_NORTH ? side : COMPASS[faces]]);
+export const facesOf = (v: Value | undefined): Faces => (v === NOT_NORTH || v === 'As placed' || v === 'Turns with the puck' || typeof v === 'string' && Object.hasOwn(COMPASS, v) ? v as Faces : 'Nearest side');
 export const pageNode = (graph: Graph): Id | undefined => Object.keys(graph.nodes).sort(cmp).find(id => graph.nodes[id]!.use === PAGE);
 /** A dial that the puck turns must stay readable while it is turned: then the page never turns with the puck. */
 export const facesOn = (graph: Graph): Faces => { const f = facesOf(graph.nodes[pageNode(graph) ?? '']?.set?.Faces); return f === 'Turns with the puck' && Object.values(graph.nodes).some(n => n.use === 'artlux/dial@1' && n.set?.['Turned By'] === 'The puck') ? 'As placed' : f; };

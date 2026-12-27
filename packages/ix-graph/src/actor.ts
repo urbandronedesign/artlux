@@ -13,7 +13,7 @@ const RAD = Math.PI / 180, fine = (v: number): number => (Number.isFinite(v) ? M
 const near = (d: number): number => d - 360 * Math.round(d / 360);
 const matrix = (v: Value | undefined): readonly number[] | null => { const m = (v as Transform | null | undefined)?.m; return m && m.length === 16 ? m : null; };
 /** Size 0 is what LookUp gives for a name that is not there. A thing that is only flat has a place. */
-const found = (m: readonly number[]): boolean => { for (let j = 0; j < 11; j++) if (Math.abs(m[j]!) > 1e-9) return true; return false; };
+export const found = (m: readonly number[]): boolean => { for (let j = 0; j < 11; j++) if (Math.abs(m[j]!) > 1e-9) return true; return false; };
 
 // ── Decompose ──
 const DEG = ['Rotate X', 'Rotate Y', 'Rotate Z'], SIZE = ['Scale X', 'Scale Y', 'Scale Z'], round = (v: number): number => { const r = Math.round(v * 1e6) / 1e6; return (r === -180 ? 180 : r) + 0; };

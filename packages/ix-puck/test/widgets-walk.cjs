@@ -58,6 +58,12 @@ async function touch(b) {
     const p = await part('w', 'Three'), q = await part('w', 'One'); await t('touchStart', p); await a.wait(40); await t('touchMove', q); await a.wait(40); await t('touchEnd'); await a.wait(100); assert.equal(await ch('pick'), 'One', 'pulled away: nothing');
   });
   await step('eight round buttons', async () => { const l = [...'ABCDEFGH']; await only(a, { w: node('button-ring', 'M', { Items: l.join('\n'), Channel: 'pick' }) }); await a.wait(300); for (const i of l) { await tap(await part('w', i)); assert.equal(await ch('pick'), i); } });
+  await step('no dead button: what is never possible is not there, and what is possible at another time has a sign and can be tapped', async () => {
+    await only(a, { w: node('button-ring', 'M', { Items: 'Eat\nSleep\nFly', Tap: 'Choose or let go', 'Not Possible': 'Left out' }, { in: { Possible: { value: 'Eat' }, Later: { value: 'Sleep' } } }) }); await a.wait(400);
+    const there = await a.page.evaluate(() => [...document.querySelectorAll('[data-puck="1"]:not(.leaves) [data-node="w"] [data-part]')].map(e => e.dataset.part).filter(x => ['Eat', 'Sleep', 'Fly'].includes(x))); assert.deepEqual([...new Set(there)].sort(), ['Eat', 'Sleep']);
+    assert.equal(await a.page.evaluate(() => document.querySelectorAll('[data-puck="1"]:not(.leaves) [data-node="w"] .badgesign').length), 1);
+    for (const i of ['Sleep', 'Eat', 'Sleep']) { await tap(await part('w', i)); assert.equal(await said('w', 'Chosen'), i); } if (shots) await a.shot(path.join(shots, 'no-dead-button.png'));
+  });
   await step('topics: one stays chosen without a channel, the same again lets it go, and the other puck never hears of it', async () => {
     const at = (puck, item) => a.at(`[data-puck="${puck}"]:not(.leaves) [data-node="w"] [data-part="${item}"] .hit`), of = puck => a.page.evaluate(puck => { const { values, visit } = window.demo.out, k = Object.keys(values).find(k => k.endsWith('/w') && visit.runs[Number(k.split('/')[0])]?.puck === puck); return k && values[k].Chosen; }, puck);
     const set = { Items: 'Fish\nPlants\nWind', 'Icon Path 1': 'M2 12h20', 'Icon 2': 'Star', 'Icon 3': 'Map', Tap: 'Choose or let go' }; await a.button('Whole table'); await a.wait(300);
@@ -90,6 +96,12 @@ async function touch(b) {
     assert.deepEqual(await seen(), ['Boat 1', 'Boat 2', 'Boat 23', 'Boat 24', 'Boat 3']); for (const i of ['Boat 3', 'Boat 2', 'Boat 24']) { await tap(await spot(i)); assert.equal(await said('w', 'Chosen'), i); await a.wait(700); assert.equal((await seen()).length, 5); }
     for (let i = 1; i <= 17; i++) { await a.page.evaluate(i => window.demo.sim.turn(1, -2 * i), i); await a.wait(20); } await a.wait(300); assert.equal(await said('w', 'Chosen'), 'Boat 1'); await sim(s => s.turn(1, 0)); await a.wait(200);
     await a.button('Follow'); await a.wait(500); if (shots) await a.shot(path.join(shots, 'things-in-a-ring.png'));
+  });
+  await step('the card in front is the chosen one at every angle: its buttons speak of the one that is seen', async () => {
+    await only(a, { w: node('carousel', 'M', { Look: 'Round', Span: 150 }, { in: { Things: { value: 'One\nTwo\nThree\nFour\nFive\nSix' } } }) }); await sim(s => s.turn(1, 0)); await a.wait(400);
+    const front = () => a.page.evaluate(() => [...document.querySelectorAll('[data-puck="1"]:not(.leaves) [data-node="w"] .item.front')].map(e => e.dataset.part).join()), names = new Set();
+    for (let d = 0; d <= 70; d += 5) { await a.page.evaluate(d => window.demo.sim.turn(1, d), d); await a.wait(450); const f = await front(); assert.equal(f, await said('w', 'Chosen'), `${d}°`); names.add(f); }
+    assert.equal(names.size, 3); await sim(s => s.turn(1, 0)); await a.wait(300);
   });
   await step('a time line: a tap on a mark, a finger along it, Play, and the puck takes over', async () => {
     await only(a, { w: node('time-ring', 'Years', { Channel: 'years', Seconds: 6 }, { in: { Marks: { value: '0 Empty\n12 One year\n24 Two years\n60 Five years' } } }) }, { years: { kind: 'number', start: 0, min: 0, max: 60 } }); await sim(s => s.turn(1, 0)); await a.wait(400);

@@ -1,6 +1,6 @@
 // The widgets of a puck UI that have something to compute (contracts/widgets.ts). Their drawing and the finger are the app's; turning the puck
 // is here, so a replay, the real table and Claude's simulated visit all get the same steps.
-import { itemAt, itemFor, itemsOf, itemValue, marksOf, possibleOf, thingsIn } from '@artlux/ix-contracts';
+import { itemAt, itemFor, itemsOf, itemValue, laterOf, marksOf, mayOf, thingsIn } from '@artlux/ix-contracts';
 import type { Mark, NodeCtx, NodeDef, NodeOut, Value } from '@artlux/ix-contracts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
@@ -26,7 +26,7 @@ interface Choice { at: string | null; asked: string }
 const choose = code<Choice>({
   live: true, create: () => ({ at: null, asked: '' }),
   update: (ctx, i, m): NodeOut<Choice> => {
-    const things = thingsIn('artlux/button-ring@1', i.Things), items = things ?? itemsOf(ctx.set.Items).items, channel = text(ctx.set.Channel), now = read(ctx), asked = JSON.stringify(i.Choose ?? ''), may = possibleOf(items, i.Possible), can = (s: string) => !may || !s || may.has(s);
+    const things = thingsIn('artlux/button-ring@1', i.Things), items = things ?? itemsOf(ctx.set.Items).items, channel = text(ctx.set.Channel), now = read(ctx), asked = JSON.stringify(i.Choose ?? ''), may = mayOf(items, i), can = (s: string) => !may || !s || may.has(s);
     let at = channel ? itemAt(items, now) : itemFor(items, m.at);
     // A finger, by way of the page. With a channel it has written there, and nothing is kept twice.
     if (!channel && typeof ctx.gave?.Chosen === 'string' && can(ctx.gave.Chosen)) at = itemAt(items, ctx.gave.Chosen);
@@ -39,7 +39,7 @@ const choose = code<Choice>({
     const out: Record<string, Value> = { Chosen: at };
     if (things || !items.includes('Chosen Number')) out['Chosen Number'] = items.indexOf(at) + 1;
     return { out, memory: { at, asked }, ...(channel && at !== was && { write: [{ channel, value: at ? itemValue(items, at, typeof now === 'number' ? 'number' : 'text') : typeof now === 'number' ? 0 : '' }] }),
-      ...(m.at !== null && at !== m.at && (things || !items.includes('Changed')) && { fire: [{ pin: 'Changed' }] }) };
+      ...(m.at !== null && at !== m.at && { fire: ['Changed', ...(laterOf(items, i).includes(at) ? ['Later Chosen'] : [])].filter(pin => things || !items.includes(pin)).map(pin => ({ pin })) }) };
   },
 });
 
@@ -63,7 +63,7 @@ const timeRing = code<Line>({
   live: true, create: () => ({ from: null, way: 0, value: null, over: 0, playing: false, laid: false }),
   update: (ctx, i, m): NodeOut<Line> => {
     const [min, max] = limits(ctx), channel = text(ctx.set.Channel), now = Math.min(max, Math.max(min, channel ? num(read(ctx), min) : m.value ?? min)), marks = marksOf(i.Marks, min, max), size = WHOLE * Math.max(0.25, num(ctx.set.Turns, 1)), plays = ctx.set.Plays;
-    const other = m.value === null || Math.abs(now - m.value) > 1e-9 * (max - min), t = turning(ctx, i, m.from, size); let { over, laid } = m, way = other ? now : m.way, playing = m.playing && !other && t.from !== null, by = (t.steps + t.between) * size, from = t.from === null ? null : t.from + t.between * size;
+    const other = m.value === null || Math.abs(now - m.value) > 1e-9 * (max - min), t = turning(ctx, i, m.from, size); let { over } = m, laid = m.laid && ctx.pucks.some(p => p.puck === ctx.puck), way = other ? now : m.way, playing = m.playing && !other && t.from !== null, by = (t.steps + t.between) * size, from = t.from === null ? null : t.from + t.between * size;
     if (playing && Math.abs(by) > TAKES) playing = false; else if (playing || Math.abs(by) < STILL) { by = 0; from = t.from === null ? null : m.from ?? from; }
     const start = () => { playing = true; if (way >= max) way = min; from = ctx.pucks.find(p => p.puck === ctx.puck)?.turned ?? from; by = 0; };
     if (t.from !== null && ctx.gave?.Chosen === 'Play' && plays !== 'Never') { if (playing) playing = false; else start(); }
@@ -80,7 +80,7 @@ const timeRing = code<Line>({
     const last = (v: number) => marks.reduce((k, x, j) => (x.at <= v + 1e-9 * (max - min) ? j : k), -1), at = last(to), was = m.value === null ? at : last(m.value);
     // Backwards the mark is reached when it stands on it, or has gone past it.
     const back = m.value !== null && to < m.value ? marks.findIndex(x => x.at >= to - 1e-9 * (max - min) && x.at < m.value! - 1e-9 * (max - min)) : -1, met = back >= 0 ? back : at > was ? at : -1;
-    return { out: { Value: to, Mark: marks[at]?.word ?? '', 'Mark Number': at + 1, Playing: playing, Between: over / PAST }, memory: { from, way, value: to, over, playing, laid }, ...(channel && to !== now && { write: [{ channel, value: to }] }), ...(met >= 0 && { fire: [{ pin: 'Reached', data: marks[met]!.word }] }) };
+    return { out: { Value: to, Mark: marks[at]?.word ?? '', 'Mark Number': at + 1, Playing: playing, Between: over / PAST }, memory: { from, way, value: to, over, playing, laid }, ...(channel && to !== now && { write: [{ channel, value: to, ...((playing || by === 0) && { yields: true as const }) }] }), ...(met >= 0 && { fire: [{ pin: 'Reached', data: marks[met]!.word }] }) };
   },
 });
 

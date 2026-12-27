@@ -1,7 +1,7 @@
 // Which pages are on the table in this image. Asked 60 times a second, so an answer that has not changed is the same object: nothing is then drawn again.
 import type { FrameResult, Id, Project, PuckId, PuckPose, RunId, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage } from '@artlux/ix-play';
-import { facesOn, nearestSide, pageAngle, pageColour, pageGlass, pageNode, pageStyle, SIDES, thingsOf } from './layout.ts';
+import { facesOn, nearestSide, pageAngle, pageColour, pageGlass, pageNode, pageStyle, SIDES, sidesFor, thingsOf } from './layout.ts';
 import type { Faces, Side, Table, Thing } from './layout.ts';
 import { inside, isRing } from './arrange.ts';
 import { together } from './pair.ts';
@@ -45,7 +45,7 @@ export function createShown() {
   interface Lies { ref: { x: number; y: number; angle: number }; since: number; carried: boolean; /** Where the page was last arranged for. */ at: { x: number; y: number }; angle: number; /** When that was while it was carried, and how many things stood off the table even so: no place helps those. */ fled: number; off: number | null }
   interface Kept { project: Project; page: string; bare: Thing[]; out: Shown }
   let kept = new Map<RunId, Kept>(), list: Shown[] = [], placed: { key: string; bare: Thing[][]; out: Placed[] } | null = null, count = 0;
-  const sides = new Map<RunId, Side>(), lies = new Map<RunId, Lies>();
+  const sides = new Map<RunId, Side>(), /** The moment its puck came back, if it was away. */ came = new Map<RunId, number | undefined>(), lies = new Map<RunId, Lies>();
   return (project: Project, f: Frame | null, table: Table, where: readonly Side[] = SIDES, { t = count * 1000 / 60, held, still, only }: Asked = {}): Shown[] => {
     count++;
     const next: { run: RunId; same: boolean; bare: Thing[]; content: string; lie: Lies; now: Omit<Shown, 'things' | 'waits'> }[] = [];
@@ -54,8 +54,11 @@ export function createShown() {
       if (only !== undefined && (part !== only || next.length)) continue;
       const page = pose && graph ? shownPage(project, f!.visit, f!.values, run) : null;
       if (!pose || !graph || page === null) continue;
-      if (!sides.has(run.id) || !where.includes(sides.get(run.id)!)) sides.set(run.id, nearestSide(pose.at, table, where));
-      const side = sides.get(run.id)!, faces = facesOn(graph), now = (id: Id): Record<string, Value> | undefined => f!.values[`${run.id}/${id}`], was = kept.get(run.id), angle = pageAngle(faces, pose, side);
+      // It was lifted, and put down again at another side perhaps. Who looks now and then has never seen it away.
+      if (came.get(run.id) !== pose.back) { sides.delete(run.id); lies.delete(run.id); came.set(run.id, pose.back); }
+      const faces = facesOn(graph), may = sidesFor(faces, where);
+      if (!sides.has(run.id) || may.length && !may.includes(sides.get(run.id)!)) sides.set(run.id, nearestSide(pose.at, table, may));
+      const side = sides.get(run.id)!, now = (id: Id): Record<string, Value> | undefined => f!.values[`${run.id}/${id}`], was = kept.get(run.id), angle = pageAngle(faces, pose, side);
       // Only what the page shows: the value of a dial moves all the time, and moves nothing else.
       const glass = pageGlass(graph, now(pageNode(graph) ?? '')?.Glass), content = JSON.stringify([page, glass, Object.keys(graph.nodes).map(id => { const v = now(id); return v && 'Show' in v ? shapeOf(v) : 0; })]), same = !!was && was.project === project && was.page === content;
       const bare = same ? was.bare : thingsOf(project, graph, page, now).filter(t => !t.hidden), ref = { x: pose.at.x, y: pose.at.y, angle }, spot = { at: { x: ref.x, y: ref.y }, angle };
@@ -72,7 +75,7 @@ export function createShown() {
       }
       next.push({ run: run.id, same, bare, content, lie, now: { run: run.id, puck: run.puck!, part, page, faces, side, colour: pageColour(graph), style: pageStyle(graph), glass } });
     }
-    for (const id of sides.keys()) if (!f?.visit.runs[id]) sides.delete(id);
+    for (const id of sides.keys()) if (!f?.visit.runs[id]) { sides.delete(id); came.delete(id); }
     // A page that is not shown for a moment lies where it lay.
     for (const id of lies.keys()) if (!f?.visit.runs[id]) lies.delete(id);
     const key = JSON.stringify([table.w, table.h, next.map(n => [n.run, n.lie.at, n.lie.angle])]);

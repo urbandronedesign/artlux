@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "light-on-partners",
+  "name": "Light on the partners",
+  "by": "ArtLux",
+  "main": {
+    "id": "light-on-partners",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "All gets darker but for one thing and its partners. Each partner has a ring and its name, and streams shine over the dark.",
+    "needs": [],
+    "shelf": "Explore",
+    "tags": ["relations", "partners", "names", "labels", "highlight", "veil", "dark", "focus", "rings", "3d", "network", "spotlight"]
+  },
+  "version": 1
+}

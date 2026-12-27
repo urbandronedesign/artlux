@@ -17,6 +17,7 @@
   /* The front one has a surface of its own: the others stand back, so one looks at it first. */
   &.lifted .item { .inner { opacity: 0.6; transition: opacity 160ms; } &:not(.front) .rim { stroke: none; } &.front { .inner { opacity: 1; } .plate { fill: var(--pick); } .words:not(.own) { fill: var(--on-pick); } } }
   .turnsign { fill: none; stroke: var(--line); stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: ixp-turn 2.4s ease-in-out infinite; }
+  .badgesign { .plate { stroke: var(--line); stroke-width: 0.6; } .sign:not(.solid) { stroke-width: 2.4px; } }
   /* Not possible now: still read, so one knows that it exists. */
   .item.faint { opacity: 0.3; filter: saturate(0.3); }
   /* Under a finger, at once: the table answers the hand, whatever the piece does afterwards. */

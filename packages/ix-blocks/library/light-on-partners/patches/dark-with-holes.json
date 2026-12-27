@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "id": "dark-with-holes",
+  "name": "Dark, with holes",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All of the picture",
+        "use": "artlux/rectangle@1",
+        "at": [504, 0],
+        "in": {
+          "Height": {
+            "value": 1100
+          },
+          "Width": {
+            "value": 4100
+          }
+        }
+      },
+      "both": {
+        "name": "Holes",
+        "use": "artlux/group-2d@1",
+        "at": [504, 216]
+      },
+      "cut": {
+        "name": "With holes",
+        "use": "artlux/mask-2d@1",
+        "at": [744, 144],
+        "in": {
+          "Invert": {
+            "value": true
+          }
+        }
+      },
+      "in": {
+        "at": [0, 120],
+        "use": "in"
+      },
+      "more": {
+        "name": "Other holes",
+        "use": "artlux/circle@1",
+        "at": [256, 288]
+      },
+      "night": {
+        "name": "Dark",
+        "use": "artlux/fill-paint@1",
+        "at": [256, 0],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.0392156862745098,
+              "g": 0.023529411764705882,
+              "r": 0.00784313725490196
+            }
+          }
+        }
+      },
+      "one": {
+        "name": "First hole",
+        "use": "artlux/circle@1",
+        "at": [256, 120]
+      },
+      "out": {
+        "use": "out",
+        "at": [976, 216]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["cut", "Layers"] },
+      { "from": ["both", "Layer"], "to": ["cut", "Mask"] },
+      { "from": ["cut", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["in", "At"], "to": ["one", "At"] },
+      { "from": ["in", "Dark"], "to": ["night", "Opacity"] },
+      { "from": ["in", "Others"], "to": ["more", "At"] },
+      { "from": ["in", "Radii"], "to": ["more", "Radius"] },
+      { "from": ["in", "Radius"], "to": ["one", "Radius"] },
+      { "from": ["more", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["night", "Paint"], "to": ["all", "Paint"] },
+      { "from": ["one", "Layer"], "to": ["both", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Dark", "kind": "number", "value": 0.5, "about": "How dark it is around.", "max": 1, "min": 0 },
+    { "name": "At", "kind": "point", "about": "The middle of the first hole." },
+    { "name": "Radius", "kind": "number", "value": 100, "about": "Of the first hole.", "max": 1000, "min": 0 },
+    { "name": "Others", "kind": "list", "about": "The middles of the others." },
+    { "name": "Radii", "kind": "number", "value": 100, "about": "One for each of the others.", "max": 1000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Dark, with round holes." }
+  ]
+}

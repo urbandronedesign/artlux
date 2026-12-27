@@ -85,6 +85,8 @@ test('Switch: the first is 0, it goes round over those that are used, and gives 
   assert.deepEqual([0, 1, 2, 3, -1, 1.9].map(w => s(w, l)), ['a', 'b', 'c', 'a', 'c', 'b']); assert.equal(s(1, { 'Input 1': 'a', 'Input 4': 'd' }), ''); assert.equal(s(3, { 'Input 1': 'a', 'Input 4': 'd' }), 'd'); assert.equal(s(5), ''); assert.equal(now('choose').Output, null);
   const p = project({ x: n('fill', { in: vals({ Colour: { r: 1, g: 0, b: 0 } }) }), y: n('fill'), a: n('choose', { in: vals({ Which: 1 }) }) }, 'x.Picture > a.Input 1; y.Picture > a.Input 2'), v = play(p, visit(), [16]).last.values; assert.deepEqual(v['0/a']!.Output, v['0/y']!.Picture);
   assert.deepEqual(out(fed('choose', { 'Input 1': '1, 2' }, {}, { Kind: 'List' }), 'Output')[0], [1, 2]);
+  const eye = play(project({ far: n('camera'), near: n('orbit-camera'), a: n('choose', { in: vals({ Which: 1 }), set: { Kind: 'Camera' } }), view: n('renderer-3d') }, 'far.Camera > a.Input 1; near.Camera > a.Input 2; a.Output > view.Camera'), visit(), [0]);
+  assert.deepEqual([(eye.last.values['0/a']!.Output as { of: string; node: string }).of, (eye.last.values['0/a']!.Output as { node: string }).node, eye.problems], ['camera', 'near', []]);
   assert.equal(play(project({ v: n('video-file', { set: { File: 'assets/a.mp4' } }), a: n('choose', { set: { Kind: 'Film' } }) }, 'v.Film > a.Input 1'), visit(), [16]).last.values['0/a']!.Output, 'assets/a.mp4');
 });
 test('Route is the Switch of before: an old project goes on', () => { const p = project({ x: n('fill'), a: n('switch', { in: vals({ Which: 1 }) }) }, 'x.Picture > a.In'), v = play(p, visit(), [16]).last.values['0/a']!; assert.equal(v.Left, null); assert.ok(v.Right); });

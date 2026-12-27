@@ -10,7 +10,7 @@ import type { DrawProps, Face, Finger, Hold, Url, Values } from '../face.tsx';
 import { LINE, textWidth, wrap } from '../text.ts';
 import type { Lines } from '../text.ts';
 import { Icon } from './icons.tsx';
-import { cardAt, cardInner, dotsAt, cardLetters, cardWords, CORNER, iconAt, inRound, INNER, more, namesOf, PLATE, shiftOf, SLICE_GAP, slicesOf, spotsOf } from './items.ts';
+import { badgeAt, cardAt, cardInner, dotsAt, cardLetters, cardWords, caught, CORNER, iconAt, inRound, INNER, more, namesOf, PLATE, shiftOf, SLICE_GAP, slicesOf, spotsOf } from './items.ts';
 import type { Common, Label, MenuMore } from './items.ts';
 import { ARC_VALUE, arcTrack, arcWords, inOpening, shownValue, SIGN_MM, timeWords } from './measure.ts';
 import type { ArcMore, ArcTextMore, BadgesMore, CardMore, MeterMore, PadMore, StepsMore, TimeMore, ToggleMore } from './measure.ts';
@@ -53,25 +53,26 @@ const choose = (g: Finger): Hold | null => { const s = g.part; return s && free(
   g.press(more<MenuMore>(g.t).listed ? 'Tapped' : s); send(g, s);
 } } : null; };
 /** A faint one is dead under the finger. */
-const free = (g: Finger, item: string): boolean => mayTap(more<MenuMore>(g.t).items, item, g.now);
+const free = (g: Finger, item: string): boolean => { const m = more<MenuMore>(g.t); return mayTap(m.all ?? m.items, item, g.now); };
 const faint = (t: Thing, item: string) => (more<MenuMore>(t).may?.includes(item) ?? true ? '' : 'faint');
 /** '' = none. */
-const send = (g: Finger, item: string) => { const { channel } = g.t, m = more<MenuMore>(g.t); if (channel !== undefined) g.set(channel, item ? itemValue(m.backwards ? [...m.items].reverse() : m.items, item, m.number ? 'number' : 'text') : m.number ? 0 : ''); else if (m.tap || m.listed) g.keep(item); };
+const send = (g: Finger, item: string) => { const { channel } = g.t, m = more<MenuMore>(g.t); if (channel !== undefined) g.set(channel, item ? itemValue(m.all ?? m.items, item, m.number ? 'number' : 'text') : m.number ? 0 : ''); else if (m.tap || m.listed) g.keep(item); };
 const lit = (e: SVGGElement, t: Thing, values: Values) => { const now = typeof values.Chosen === 'string' ? values.Chosen : ''; for (const g of e.querySelectorAll('[data-part]')) g.classList.toggle('chosen', now !== '' && (g as SVGElement).dataset.part === now); };
 const chosen = (p: DrawProps, item: string) => ((p.values?.Chosen ?? more<MenuMore>(p.t).chosen) === item ? 'chosen' : '');
 
 const Radial = (p: DrawProps) => <Skin p={p} name="radial">{slicesOf(p.t).map(s => { const d = sector(s, SLICE_GAP, CORNER); return <g key={s.item} data-part={s.item} className={`item ${chosen(p, s.item)} ${faint(p.t, s.item)}`}><Face_ d={d} /><Named label={s.label} /><path className="hit" d={sector(s, 0, 0.2)} /></g>; })}</Skin>;
 /** Those that go round with the puck: only their places move, the words stay upright. */
 const turnRing = (e: SVGGElement, t: Thing, values: Values) => { lit(e, t, values); if (!t.turns) { if (e.dataset.turned) { delete e.dataset.turned; for (const g of e.querySelectorAll('[data-part]')) g.removeAttribute('transform'); } return; } e.dataset.turned = '1'; const by = num(values[TURN]); e.querySelectorAll('[data-part]').forEach((g, i) => { const to = move(shiftOf(t, i, by)); if (g.getAttribute('transform') !== to) g.setAttribute('transform', to); }); };
+/** It says: not now, at another time. */
+const Badge = ({ at: { x, y, r }, name, url }: { at: { x: number; y: number; r: number }; name: string; url: DrawProps['url'] }) => <g className="badgesign"><Face_ d={disc(x, y, r)} /><g className="ink" transform={move({ x, y })}><Icon name={name} size={r * 1.45} url={url} /></g></g>;
 const Buttons = (p: DrawProps) => <Skin p={p} name="buttons">{spotsOf(p.t).map(s => <g key={s.item} data-part={s.item} className={`item ${chosen(p, s.item)} ${faint(p.t, s.item)}`}>
   <Face_ d={disc(s.cx, s.cy, s.d / 2)} />{s.icon === 'None' ? <Named label={s.label} /> : <><g className="ink" transform={move({ x: s.cx, y: s.cy - iconAt(s).up })}><Icon name={s.icon} size={iconAt(s).size} url={p.url} /></g>{s.within ? <Named label={s.label} /> : s.label.lines.length > 0 && <Tagged l={s.label} x={s.label.x} y={s.label.y} />}</>}
+  {more<MenuMore>(p.t).later?.includes(s.item) && <Badge at={badgeAt(s)} name={more<MenuMore>(p.t).laterSign!} url={p.url} />}
   <rect className="hit" x={s.x - s.w / 2} y={s.y - s.h / 2} width={s.w} height={s.h} rx={2} /></g>)}</Skin>;
 
 /** Where the cards are drawn now. Only for the eye: they glide to where they belong, also when somebody else chose another one. Lost, they are there at once. */
 const glides = new WeakMap<Element, { at: number; items: string }>();
 const wrapped = (d: number, n: number) => (n < 3 ? d : ((d + n / 2) % n + n) % n - n / 2);
-/** It holds at each card and jumps to the next one only near the catch: a hand feels steps. */
-const caught = (b: number) => Math.sign(b) * Math.abs(b) ** 2.6;
 function layCards(e: Element, t: Thing, pos: number) {
   const m = more<MenuMore>(t), n = m.items.length, mid = t.arc?.mid ?? 0, inner = cardInner(t), cards = [...e.querySelectorAll<SVGGElement>('[data-part]')], order: [number, SVGGElement][] = [];
   cards.forEach((g, i) => {
@@ -139,7 +140,7 @@ const arcFace: Face = {
 
 const STEP_VALUE = 12.5;
 const notch = (t: Thing, i: number) => { const m = more<StepsMore>(t); return m.from + i / (m.steps - 1) * (m.to - m.from); };
-const stepAt = (t: Thing, values: Values | undefined) => clamp(part(num(values?.Value, t.min), t) * (more<StepsMore>(t).steps - 1) + caught(num(values?.Between)) * 0.9, 0, more<StepsMore>(t).steps - 1);
+const stepAt = (t: Thing, values: Values | undefined) => clamp(part(num(values?.Value, t.min), t) * (more<StepsMore>(t).steps - 1) + caught(num(values?.Between)), 0, more<StepsMore>(t).steps - 1);
 /** Notches at whole numbers are read as whole numbers. */
 const stepValue = (v: number, t: Thing) => { const one = (t.max! - t.min!) / (more<StepsMore>(t).steps - 1); return Number.isInteger(one) && Number.isInteger(t.min) ? shownValue(Math.round(v), { ...t, max: t.max! < t.min! + 2 ? t.min! + 2 : t.max! }) : shownValue(v, t); };
 function StepRing(p: DrawProps) {

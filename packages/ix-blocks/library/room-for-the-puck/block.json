@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "room-for-the-puck",
+  "name": "Room for the puck",
+  "by": "ArtLux",
+  "main": {
+    "id": "room-for-the-puck",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Moves the picture a little to the side while the thing one looks at would be under the puck. When the puck goes away, the picture goes back.",
+    "needs": ["puck"],
+    "shelf": "Explore",
+    "tags": ["puck", "cover", "covered", "hidden", "under the puck", "camera", "shift", "avoid", "free", "beside", "table"]
+  },
+  "version": 1
+}

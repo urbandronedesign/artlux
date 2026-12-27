@@ -35,6 +35,8 @@ const things: PinSpec = { name: 'Things', kind: 'text', value: '', also: ['list'
 const other = (name: string, tags: string[], about: string, pins: Pins) => ({ name, category: 'Interface', place: 'puck' as const, tags, about, ...pins, set: [page, within, ...pins.set!] });
 const look: PinSpec = { name: 'Look', kind: 'choice', value: 'Ring', choices: ['Ring', 'Round'] };
 
+/** Of a ButtonRing: a button that leads nowhere now is seen and dead, or it is not there. */
+export const NOT_POSSIBLE = ['Faint', 'Left out'] as const;
 /** Where the word of a button with an icon stands. One without an icon always has its word. */
 export const WORDS_AT = ['Under', 'Inside', 'Nowhere'] as const;
 /** Seen by the reader. The side is a wish: where there is no room, it goes to another one. */
@@ -46,7 +48,7 @@ export const PLAYS = ['By a tap', 'When it is put down', 'Never'] as const;
 export const WIDGETS = {
   'artlux/radial-menu@1': pick('RadialMenu', ['radial', 'circular', 'pie', 'slices', 'ring', 'segments'], 'A menu around the puck, cut into slices. A tap on a slice chooses it.', [n('Span', 360, { min: 60, max: 360, ...degrees }), tap], held, choosing),
   'artlux/button-ring@1': pick('ButtonRing', ['radial', 'circular', 'round buttons', 'icons', 'ring', 'svg', 'radio', 'select', 'tabs'], 'Round buttons on a ring around the puck, each with an icon and a word. A tap chooses one.',
-    [tap, n('Button Size', 0, { min: 0, max: 80, ...mm, ...seldom }), n('Angle', 0, { min: -360, max: 360, ...degrees, ...seldom }), n('Span', 360, { min: 30, max: 360, ...degrees, ...seldom }), { name: 'Turn With Puck', kind: 'switch', value: false, ...seldom }, { name: 'Words At', kind: 'choice', value: 'Under', choices: [...WORDS_AT], ...seldom }, rim], [...held, tapped], [...choosing, things, { name: 'Icons', kind: 'text', value: '', also: ['list'], lines: true, ...seldom }]),
+    [tap, n('Button Size', 0, { min: 0, max: 80, ...mm, ...seldom }), n('Angle', 0, { min: -360, max: 360, ...degrees, ...seldom }), n('Span', 360, { min: 30, max: 360, ...degrees, ...seldom }), { name: 'Turn With Puck', kind: 'switch', value: false, ...seldom }, { name: 'Words At', kind: 'choice', value: 'Under', choices: [...WORDS_AT], ...seldom }, rim, { name: 'Not Possible', kind: 'choice', value: 'Faint', choices: [...NOT_POSSIBLE], ...seldom }], [...held, tapped, { name: 'Later Chosen', kind: 'event', ...seldom }], [...choosing, { name: 'Later', kind: 'text', value: '', also: ['list'], lines: true, ...seldom }, { name: 'Later Sign', kind: 'text', value: 'Clock', ...seldom }, things, { name: 'Icons', kind: 'text', value: '', also: ['list'], lines: true, ...seldom }]),
   'artlux/carousel@1': pick('Carousel', ['turn', 'cards', 'gallery', 'browse', 'slides', 'pictures', 'wheel'], 'Cards around the puck. Turning the puck brings the next card to the front and chooses it. A tap on the front card fires its event.',
     [{ name: 'Look', kind: 'choice', value: 'Cards', choices: [...CARD_LOOKS], ...seldom }, n('Card Size', 0, { min: 0, max: 200, ...mm, ...seldom }), n('Angle', 0, { min: -360, max: 360, ...degrees, ...seldom }), n('Span', 0, { min: 0, max: 360, ...degrees, ...seldom }), rim], [n('Between', 0, { min: -1, max: 1, ...seldom }), ...held, tapped],
     [things, { name: 'Pictures', kind: 'text', value: '', also: ['list'], lines: true, ...seldom }, { name: 'Turn Sign', kind: 'switch', value: false, ...seldom }, ...surfaces, { name: 'Choose', kind: 'text', value: '', also: ['number'], ...seldom }]),
@@ -120,10 +122,14 @@ const linesOf = (v: Value | undefined): string[] => (Array.isArray(v) ? v : [v])
 const said = (v: Value | undefined): boolean => Array.isArray(v) || typeof v === 'string' && v.trim() !== '';
 /** Which items are possible now, by *Possible*. Null: nobody said, so all are. For the logic, the drawing, the finger and the simulated finger alike. */
 export const possibleOf = (items: readonly string[], v: Value | undefined): Set<string> | null => (said(v) ? new Set(linesOf(v).map(s => itemFor(items, s)).filter(Boolean)) : null);
+/** What a hand may take: what is possible now, and what is possible at another time. Null: all. */
+export const mayOf = (items: readonly string[], now: Readonly<Record<string, Value>> | undefined): Set<string> | null => { const may = possibleOf(items, now?.Possible); if (may) for (const s of laterOf(items, now)) may.add(s); return may; };
+/** Those of *Later* that are not possible already. */
+export const laterOf = (items: readonly string[], now: Readonly<Record<string, Value>> | undefined): string[] => { const later = now?.Later === undefined ? null : possibleOf(items, now.Later), may = later && possibleOf(items, now?.Possible); return later ? items.filter(s => later.has(s) && !may?.has(s)) : []; };
 /** The things that come by a list, each name once. A line `name = picture` is the thing of that name: so one text can go to *Things* and to *Icons*. Null: none came, so its Items count. */
 export const thingsIn = (use: string, v: Value | undefined): string[] | null => { const most = use === 'artlux/carousel@1' ? MAX_THINGS : use === 'artlux/button-ring@1' ? MAX_ITEMS : 0; return most && said(v) ? [...new Set(linesOf(v).map(s => s.split('=')[0]!.trim()).filter(Boolean))].slice(0, most) : null; };
 /** May a finger tap it now? The real finger (ix-puck) and the simulated one (ix-play) both ask here, so they never differ. `now`: the values of the node in the last image. */
-export const mayTap = (items: readonly string[], item: string, now: Readonly<Record<string, Value>> | undefined): boolean => items.includes(item) && (possibleOf(items, now?.Possible)?.has(item) ?? true);
+export const mayTap = (items: readonly string[], item: string, now: Readonly<Record<string, Value>> | undefined): boolean => items.includes(item) && (mayOf(items, now)?.has(item) ?? true);
 /** Pictures or words for things that come and go: `name = picture` belongs to that name wherever it stands, and a line without = to the thing at its place. */
 export function forThings(things: readonly string[], v: Value | undefined): (string | null)[] {
   const all = (Array.isArray(v) ? v : [v]).flatMap(s => (typeof s === 'string' ? s.split(/\r?\n/) : [])).map(s => s.trim()), by = new Map<string, string>(), low = (s: string) => s.trim().toLowerCase();

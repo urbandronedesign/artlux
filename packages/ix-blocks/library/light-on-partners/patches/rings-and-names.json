@@ -1,0 +1,188 @@
+{
+  "format": 1,
+  "id": "rings-and-names",
+  "name": "Rings and names",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1784, 1168]
+      },
+      "clear": {
+        "name": "Keep clear",
+        "use": "artlux/cons@1",
+        "at": [496, 360]
+      },
+      "dark": {
+        "name": "Dark behind",
+        "use": "artlux/stroke@1",
+        "at": [744, 1520],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.050980392156862744,
+              "g": 0.03529411764705882,
+              "r": 0.0196078431372549
+            }
+          },
+          "Opacity": {
+            "value": 0.6
+          },
+          "Width": {
+            "value": 8
+          }
+        }
+      },
+      "each": {
+        "use": "block:radius-for-each",
+        "at": [240, 1024]
+      },
+      "full": {
+        "name": "Small when not now",
+        "use": "artlux/map-range@1",
+        "at": [496, 1144],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0.6
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "ink": {
+        "name": "White",
+        "use": "artlux/fill-paint@1",
+        "at": [744, 2064],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 1,
+              "g": 1,
+              "r": 1
+            }
+          }
+        }
+      },
+      "line": {
+        "name": "Line",
+        "use": "artlux/stroke@1",
+        "at": [744, 1920],
+        "in": {
+          "Width": {
+            "value": 2.5
+          }
+        }
+      },
+      "near": {
+        "use": "artlux/make-room@1",
+        "at": [1256, 288]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A name is not on another ring, on the thing, on the puck or on another name. MakeRoom looks for the place.",
+          "Width": 300
+        }
+      },
+      "only": {
+        "name": "Only those one sees",
+        "use": "artlux/multiply@1",
+        "at": [984, 1392]
+      },
+      "out": {
+        "use": "out",
+        "at": [2016, 1240]
+      },
+      "radii": {
+        "name": "As large",
+        "use": "artlux/cons@1",
+        "at": [496, 480]
+      },
+      "ring": {
+        "name": "Rings",
+        "use": "artlux/circle@1",
+        "at": [1536, 1064]
+      },
+      "size": {
+        "name": "Letters",
+        "use": "artlux/multiply@1",
+        "at": [744, 1136]
+      },
+      "words": {
+        "name": "Names",
+        "use": "artlux/text-2d@1",
+        "at": [1536, 1360],
+        "set": {
+          "Bold": true
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["clear", "List"], "to": ["near", "Keep Clear"] },
+      { "from": ["dark", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["dark", "Paint"], "to": ["words", "Paint"] },
+      { "from": ["each", "Radii"], "to": ["radii", "Input"] },
+      { "from": ["full", "Output"], "to": ["size", "A"] },
+      { "from": ["in", "At"], "to": ["near", "At"] },
+      { "from": ["in", "At"], "to": ["ring", "At"] },
+      { "from": ["in", "Clear Radius"], "to": ["each", "Radius"] },
+      { "from": ["in", "Colour"], "to": ["line", "Colour"] },
+      { "from": ["in", "Keep Clear"], "to": ["clear", "Input"] },
+      { "from": ["in", "Keep Clear"], "to": ["each", "Places"] },
+      { "from": ["in", "Letters"], "to": ["size", "B"] },
+      { "from": ["in", "Names"], "to": ["near", "Text"] },
+      { "from": ["in", "Names"], "to": ["words", "Text"] },
+      { "from": ["in", "Now"], "to": ["full", "Input"] },
+      { "from": ["in", "Radius"], "to": ["near", "Radius"] },
+      { "from": ["in", "Radius"], "to": ["ring", "Radius"] },
+      { "from": ["in", "Ratio"], "to": ["near", "Ratio"] },
+      { "from": ["in", "Seen"], "to": ["only", "B"] },
+      { "from": ["in", "Shown"], "to": ["all", "Opacity"] },
+      { "from": ["in", "Thing At"], "to": ["clear", "Input"] },
+      { "from": ["in", "Thing Radius"], "to": ["radii", "Input"] },
+      { "from": ["ink", "Paint"], "to": ["words", "Paint"] },
+      { "from": ["line", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["near", "At"], "to": ["words", "At"] },
+      { "from": ["only", "Result"], "to": ["near", "Size"] },
+      { "from": ["only", "Result"], "to": ["words", "Size"] },
+      { "from": ["radii", "List"], "to": ["near", "Clear Radius"] },
+      { "from": ["ring", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["size", "Result"], "to": ["only", "A"] },
+      { "from": ["words", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "text", "value": "", "about": "One for each." },
+    { "name": "At", "kind": "list", "about": "Their middles." },
+    { "name": "Radius", "kind": "number", "value": 100, "about": "One for each.", "max": 1000, "min": 0 },
+    { "name": "Now", "kind": "number", "value": 1, "about": "For each: 0 makes it small.", "max": 1, "min": 0 },
+    { "name": "Seen", "kind": "list", "about": "For each: on when it is in the picture." },
+    { "name": "Letters", "kind": "number", "value": 28, "about": "How large the letters are.", "max": 200, "min": 0 },
+    { "name": "Shown", "kind": "number", "value": 1, "about": "How much one sees of them.", "max": 1, "min": 0 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Thing At", "kind": "point", "about": "The middle of the thing itself." },
+    { "name": "Thing Radius", "kind": "number", "value": 0, "about": "How large it is.", "max": 1000, "min": 0 },
+    { "name": "Keep Clear", "kind": "list", "about": "What else no name may cover." },
+    { "name": "Clear Radius", "kind": "number", "value": 0, "about": "How large each of these is.", "max": 1000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The rings and the names." }
+  ]
+}

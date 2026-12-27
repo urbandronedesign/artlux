@@ -15,6 +15,9 @@ export { aKind, fileTitle, graphAt, graphs, machines, nodeName, playedNodes, spl
 export type { GraphRef } from './core.ts';
 export { freshId, clipFiles, copyNodes, pasteNodes, extractBlock } from './clip.ts';
 export type { Clip } from './clip.ts';
+// Several scenes in one project, and another project as one of them.
+export { bringProject, makeScene, scenesOf } from './scenes.ts';
+export type { BringOptions, Brought, MadeScene } from './scenes.ts';
 // Building blocks: taken from a library, compared, brought up to date, kept.
 export { ANOTHER, isExamplePath, isTaken, keepBlock, lacking, makeOwn, printOf, putBack, statusOf, takeBlock, updateBlock, usesOf } from './blocks.ts';
 export type { BlockStatus, Changed, KeepFields, Kept, Lack, LibraryLike, Lost, No, TakeTo } from './blocks.ts';

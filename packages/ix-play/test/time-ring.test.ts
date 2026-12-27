@@ -66,3 +66,10 @@ test('each mark says once that it is reached, forwards and back', () => {
 test('without a channel it keeps its place itself; after a restart it goes on', () => {
   const s = new Seat(piece({}, false)); s.sweep(36); near(s.v, 6, 0.4); const v = s.v; s.restore(); s.wait(1200); assert.equal(s.v, v); s.sweep(36); near(s.v, 12, 0.1);
 });
+test('while it runs by itself, another node that writes its channel wins, and it stops there', () => {
+  const p = piece({ Plays: 'When it is put down', Seconds: 20 }); p.channels.go = { name: 'go', kind: 'switch', start: false, of: 'table', write: 'all' };
+  p.root.nodes.go = { use: 'artlux/threshold@1', at: [0, 1200], in: { Value: { channel: 'go' } } }; p.root.nodes.to = { use: 'artlux/channel@1', at: [200, 1200], set: { Channel: 'pick' }, in: { Value: { value: 24 } } }; p.root.wires.push({ from: ['go', 'Goes Above'], to: ['to', 'Write'] });
+  const s = new Seat(p, 1500); assert.ok(s.says.Playing && s.pick > 1 && s.pick < 10, String(s.pick));
+  s.hands.push({ kind: 'set', t: s.t, channel: 'go', value: true } as never); s.wait(100); assert.equal(s.pick, 24); assert.equal(s.says.Playing, false); s.wait(1000); assert.equal(s.pick, 24); assert.equal(s.v, 24);
+  s.tap(); s.wait(1000); assert.ok(s.says.Playing && s.pick > 25, 'Play goes on from there');
+});

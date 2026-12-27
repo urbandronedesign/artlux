@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import type { Machine, NodeDef, Picture, Project, Registry, Value, Visit } from '@artlux/ix-contracts';
+import { aside } from '../src/aside.ts';
 import { evaluateFrame, registry, startFrame } from '../src/index.ts';
 import { at, chan, event, n, near, part, pin, play, project, random, rate, run, shuffle, visit, wires } from './help.ts';
 
@@ -60,6 +61,11 @@ test('this puck is the one of the nearest run above', () => {
   const b = part('b', [], [], { d: n('dial', { set: { Channel: 'z' } }) }), m = part('m', [], [], { b: n('block:b') });
   const p = project({ u: n('puck:m') }, '', { pucks: { m }, blocks: { b }, channels: { z: chan({ of: 'puck' }) } });
   assert.equal(play(p, visit([run(1, 'puck:m', 'u', { puck: 2 }), run(2, 'block:b', 'b', { parent: 1 })], { pucks: { 2: { here: true, run: 1, channels: { z: 4 } } } }), [1]).last.values['2/d']!.Value, 4);
+});
+
+test('a puck UI for every puck: a value of each is a list, and their lists are one long list', () => {
+  const m = part('m', [], [pin('One', 'number'), pin('All', 'list')], { out: n('out', { in: { One: { value: 5 }, All: { value: ['a', 'b'] } } }) }), p = project({ u: n('puck:m'), k: n('format-text') }, '', { pucks: { m } }), there = (...pucks: (1 | 2)[]) => play(p, visit(pucks.map(k => run(k + 4, 'puck:m', 'u', { puck: k })), { pucks: Object.fromEntries(pucks.map(k => [k, { here: true, run: k + 4, channels: {} }])) as never }), [1]).last.values['0/u']!;
+  assert.deepEqual([there(1, 2).One, there(1, 2).All], [[5, 5], ['a', 'b', 'a', 'b']]); assert.deepEqual([there(1).One, there(1).All, there().All], [[5], ['a', 'b'], []]);
 });
 
 test('conversions on a wire', () => {
@@ -324,4 +330,35 @@ test('two outputs of one node arrive in the order of its pins, and a loop throug
   assert.deepEqual((play(p, visit([run(1, 'block:b', 'b')]), [1], { reg: TAKES }).last.values['0/t']!.Got as Value[])[0], [grey(0.2), grey(0.7)]);
   const g = n('group2'), reg: Registry = { ...TAKES, ...def('artlux/group2@1', { in: [{ name: 'C', kind: 'colour', many: true, value: null }], out: [{ name: 'X', kind: 'colour' }], update: () => ({ out: { X: grey(1) } }) }) };
   assert.match(play(project({ a: n('group2', { at: [0, 0] }), g: { ...g, at: [0, 50] } }, 'a.X > g.C; g.X > g.C'), visit(), [1], { reg }).problems.map(x => x.text).join(), /wait for each other: g/);
+});
+test('what rests is not asked again, and gives what it would have given: a run that goes on is the run that comes out of a file', () => {
+  const inner = part('i', [pin('X')], [pin('Y'), pin('Z')], { a: n('add', { in: { B: { value: 1 } } }), d: n('damper'), late: n('framedelay') }, 'in.X > a.A; a.Result > out.Y; a.Result > d.Input; d.Output > late.Input; late.Output > out.Z');
+  const outer = part('o', [pin('X')], [pin('Y'), pin('Z')], { i: n('block:i'), m: n('multiply', { in: { B: { value: 3 } } }) }, 'in.X > i.X; i.Y > m.A; m.Result > out.Y; i.Z > out.Z');
+  const p = project({ c: n('multiply', { in: { A: { channel: 'c' }, B: { value: 2 } } }), o: n('block:o'), s: n('subtract', { in: { B: { value: 1 } } }) }, 'c.Result > o.X; o.Y > s.A', { blocks: { i: inner, o: outer }, channels: { c: chan() } });
+  const v = (t: number) => visit([run(1, 'block:o', 'o'), run(2, 'block:i', 'i', { parent: 1 })], { channels: { c: t < 300 ? 1 : t < 700 ? 5 : 1 } }), go = play(p, v, rate(60, 6000)), file = play(p, v, rate(60, 6000), { save: true });
+  go.frames.forEach((f, i) => { assert.deepEqual(f.values, file.frames[i]!.values); assert.deepEqual(f.state, file.frames[i]!.state); });
+  assert.equal(go.last.values['0/s']!.Result, 8);
+  const [a, b] = play(p, v, rate(60, 20000)).frames.slice(-2); for (const k in b!.values) assert.equal(b!.values[k], a!.values[k], `${k} is the same object: who draws it sees at once that nothing is new`);
+});
+test('Awake: a block that is off holds all it has, time stands still in it, and it still hears', () => {
+  const inside = part('i', [], [pin('N')], { w: n('lfo'), }, 'w.Wave > out.N');
+  const b = part('b', [{ ...pin('Awake', 'switch'), value: true }, pin('Go', 'event')], [pin('W'), pin('N'), pin('Count')], { w: n('stopwatch'), i: n('block:i'), c: n('counter') }, 'w.Time > out.W; i.N > out.N; in.start > w.Start; in.Go > c.Up; c.Value > out.Count');
+  const p = project({ b: n('block:b', { in: { Awake: { channel: 'on' } } }), x: n('lfo') }, '', { blocks: { b, i: inside }, channels: { on: chan({ kind: 'switch', start: true }) } });
+  const v = (t: number) => visit([run(1, 'block:b', 'b'), run(2, 'block:i', 'i', { parent: 1 })], { channels: { on: t <= 1000 || t > 3000 } });
+  const orders = [event(1, 1, 'w', 'Start'), event(2000, 1, 'c', 'Up')], times = rate(50, 4000), go = play(p, v, times, { orders }), at = (t: number) => go.frames[times.findIndex(x => x >= t - 1e-6)]!;
+  assert.deepEqual(go.problems, []);
+  const a = at(1000), late = at(1900), end = at(3000);
+  for (const k in a.values) if (!k.startsWith('0/')) { assert.equal(late.values[k], a.values[k], k); assert.deepEqual(late.state.memory[k], a.state.memory[k], k); }
+  assert.equal(late.values['0/b'], a.values['0/b']); assert.notDeepEqual(late.values['0/x'], a.values['0/x'], 'what is outside goes on');
+  assert.equal(end.values['0/b']!.Count, 1, 'an event is not lost'); assert.equal(end.values['0/b']!.W, a.values['0/b']!.W); assert.deepEqual(end.values['2/w'], a.values['2/w']);
+  near(at(4000).values['0/b']!.W, (a.values['0/b']!.W as number) + 1, 0.021);
+  assert.deepEqual(Object.keys(at(4000).values).sort(), Object.keys(at(20).values).sort());
+  // It begins switched off: once it is worked out, so there is something to hold.
+  const off = play(p, visit([run(1, 'block:b', 'b'), run(2, 'block:i', 'i', { parent: 1 })], { channels: { on: false } }), [10, 20, 30]).frames; assert.equal(typeof off[0]!.values['2/w']!.Wave, 'number'); assert.equal(off[2]!.values['2/w'], off[0]!.values['2/w']);
+});
+test('what is kept beside an object is in no copy, no save and no comparison, also of a frozen one', () => {
+  const beside = aside<object, string>(), other = aside<object, number>(), a = { x: 1 }, b = Object.freeze({ x: 1 });
+  assert.equal(beside.get(a), undefined); beside.set(a, 'a'); beside.set(b, 'b'); other.set(a, 7); beside.set(a, 'again');
+  assert.deepEqual([beside.get(a), beside.get(b), other.get(a), other.get(b)], ['again', 'b', 7, undefined]); assert.equal(beside.get(Object.freeze(a)), 'again');
+  assert.equal(beside.get({ ...a }), undefined); assert.equal(beside.get(structuredClone(a)), undefined); assert.equal(JSON.stringify(a), '{"x":1}'); assert.deepEqual(a, b); assert.deepEqual(Reflect.ownKeys(a), ['x']);
 });

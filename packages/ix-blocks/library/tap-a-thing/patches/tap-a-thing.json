@@ -1,0 +1,190 @@
+{
+  "format": 1,
+  "id": "tap-a-thing",
+  "name": "Tap a thing",
+  "graph": {
+    "nodes": {
+      "fingers": {
+        "name": "Fingers",
+        "use": "artlux/touches@1",
+        "at": [264, 312],
+        "set": {
+          "Units": "Picture"
+        }
+      },
+      "hit": {
+        "name": "Under the finger",
+        "use": "artlux/hit-zone@1",
+        "at": [568, 480],
+        "in": {
+          "Margin": {
+            "value": 0
+          }
+        }
+      },
+      "in": {
+        "at": [0, 912],
+        "use": "in"
+      },
+      "last": {
+        "name": "The last one",
+        "use": "artlux/choose@1",
+        "at": [1304, 152],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "lines": {
+        "name": "Names of the shoals",
+        "use": "artlux/separate@1",
+        "at": [264, 528]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Where two things lie over each other, the first one in Names counts.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Name stays when the finger has gone. Held does not.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "use": "block:name-under-finger",
+        "at": [816, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [1552, 392]
+      },
+      "shoals": {
+        "use": "block:shoal-under-finger",
+        "at": [568, 840]
+      },
+      "tapped": {
+        "name": "A finger comes",
+        "use": "artlux/threshold@1",
+        "at": [1056, 264],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        }
+      },
+      "was": {
+        "name": "One image before",
+        "use": "artlux/framedelay@1",
+        "at": [1056, 432],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "where": {
+        "use": "block:places-for-a-finger",
+        "at": [264, 72]
+      }
+    },
+    "wires": [
+      { "from": ["fingers", "Points"], "to": ["hit", "Points"] },
+      { "from": ["fingers", "Points"], "to": ["shoals", "Fingers"] },
+      { "from": ["hit", "Zone"], "to": ["now", "Place"] },
+      { "from": ["in", "Camera"], "to": ["shoals", "Camera"] },
+      { "from": ["in", "Camera"], "to": ["where", "Camera"] },
+      { "from": ["in", "Least"], "to": ["shoals", "Least"] },
+      { "from": ["in", "Least"], "to": ["where", "Least"] },
+      { "from": ["in", "Names"], "to": ["now", "Names"] },
+      { "from": ["in", "Places"], "to": ["where", "Places"] },
+      { "from": ["in", "Ratio"], "to": ["shoals", "Ratio"] },
+      { "from": ["in", "Ratio"], "to": ["where", "Ratio"] },
+      { "from": ["in", "Shoal Names"], "to": ["lines", "Text"] },
+      { "from": ["in", "Shoal Size"], "to": ["shoals", "Size"] },
+      { "from": ["in", "Shoals"], "to": ["shoals", "Shoals"] },
+      { "from": ["in", "Show"], "to": ["hit", "Here"] },
+      { "from": ["in", "Show"], "to": ["shoals", "Show"] },
+      { "from": ["in", "Size"], "to": ["where", "Size"] },
+      { "from": ["last", "Output"], "to": ["out", "Name"] },
+      { "from": ["last", "Output"], "to": ["was", "Input"] },
+      { "from": ["lines", "Parts"], "to": ["now", "Shoal Names"] },
+      { "from": ["lines", "Parts"], "to": ["shoals", "Name"] },
+      { "from": ["lines", "Parts"], "to": ["shoals", "Names"] },
+      { "from": ["now", "Is"], "to": ["last", "Which"] },
+      { "from": ["now", "Is"], "to": ["tapped", "Value"] },
+      { "from": ["now", "Name"], "to": ["last", "Input 2"] },
+      { "from": ["now", "Name"], "to": ["out", "Held"] },
+      { "from": ["shoals", "Hit"], "to": ["now", "Hits"] },
+      { "from": ["tapped", "Goes Above"], "to": ["out", "Tapped"] },
+      { "from": ["was", "Output"], "to": ["last", "Input 1"] },
+      { "from": ["where", "At"], "to": ["hit", "Zone At"] },
+      { "from": ["where", "Width"], "to": ["hit", "Width"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Names",
+      "kind": "text",
+      "value": "",
+      "about": "The names of all things, one on each line or as a list. A name may come more than once, for a thing with several places."
+    },
+    { "name": "Places", "kind": "transform", "about": "Where each is, in the same order: from a Transform3D, or a list. They may move." },
+    { "name": "Camera", "kind": "camera", "about": "The same camera as the Renderer3D." },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 200,
+      "about": "How large the things are in the scene: one number, or a list with one for each.",
+      "max": 100000,
+      "min": 1,
+      "more": true
+    },
+    {
+      "name": "Least",
+      "kind": "number",
+      "value": 90,
+      "about": "So wide is the place for a finger at least. The picture is 1000 high.",
+      "max": 1000,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Ratio",
+      "kind": "number",
+      "value": 1.7778,
+      "about": "Width of the picture through its height, for a screen that is not 16 to 9.",
+      "max": 4,
+      "min": 0.3,
+      "more": true
+    },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: no finger counts, such as while another scene is there.", "more": true },
+    {
+      "name": "Shoals",
+      "kind": "list",
+      "about": "Points of a Flock, a Scatter or a ParticleSystem. Several by a Cons. A finger on any one of it counts.",
+      "more": true
+    },
+    { "name": "Shoal Names", "kind": "text", "value": "", "about": "A name for each of Shoals, one on each line.", "more": true },
+    {
+      "name": "Shoal Size",
+      "kind": "number",
+      "value": 60,
+      "about": "How large one of a shoal is in the scene.",
+      "max": 100000,
+      "min": 1,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Name", "kind": "text", "about": "The one that was touched last. Empty: none yet." },
+    { "name": "Tapped", "kind": "event", "about": "A finger has come on a thing." },
+    {
+      "name": "Held",
+      "kind": "text",
+      "about": "The one under the finger now. Empty: no finger. For Choose of the block Things and actions: so a second tap on the same thing counts too."
+    }
+  ]
+}

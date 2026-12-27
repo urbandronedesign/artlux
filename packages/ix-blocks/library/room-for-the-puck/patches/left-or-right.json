@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "id": "left-or-right",
+  "name": "Left or right",
+  "graph": {
+    "nodes": {
+      "can": {
+        "name": "Room right",
+        "use": "artlux/not@1",
+        "at": [984, 568]
+      },
+      "full": {
+        "name": "No room left",
+        "use": "artlux/threshold@1",
+        "at": [504, 336]
+      },
+      "goes": {
+        "name": "To the right",
+        "use": "artlux/and@1",
+        "at": [1224, 64]
+      },
+      "here": {
+        "name": "Now at the right?",
+        "use": "artlux/subtract@1",
+        "at": [504, 88]
+      },
+      "in": {
+        "at": [0, 696],
+        "use": "in"
+      },
+      "is": {
+        "name": "It is right of it",
+        "use": "artlux/threshold@1",
+        "at": [736, 16],
+        "in": {
+          "Limit": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It goes to the side where it is already, so it does not go to and fro. Where the edge is too near, it takes the other side.",
+          "Width": 300
+        }
+      },
+      "or": {
+        "name": "Better right",
+        "use": "artlux/or@1",
+        "at": [984, 88]
+      },
+      "out": {
+        "use": "out",
+        "at": [1704, 232]
+      },
+      "out_": {
+        "name": "How far left",
+        "use": "artlux/multiply@1",
+        "at": [240, 120],
+        "in": {
+          "B": {
+            "value": -1
+          }
+        }
+      },
+      "puck": {
+        "use": "artlux/point-split@1",
+        "at": [240, 0]
+      },
+      "wide": {
+        "name": "No room right",
+        "use": "artlux/threshold@1",
+        "at": [504, 720]
+      },
+      "x": {
+        "name": "Where",
+        "use": "artlux/choose@1",
+        "at": [1472, 88],
+        "set": {
+          "Kind": "Number"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["can", "Output"], "to": ["goes", "Input"] },
+      { "from": ["full", "Above"], "to": ["or", "Input"] },
+      { "from": ["goes", "Output"], "to": ["x", "Which"] },
+      { "from": ["here", "Result"], "to": ["is", "Value"] },
+      { "from": ["in", "Edge"], "to": ["full", "Limit"] },
+      { "from": ["in", "Edge"], "to": ["wide", "Limit"] },
+      { "from": ["in", "Left"], "to": ["out_", "A"] },
+      { "from": ["in", "Left"], "to": ["x", "Input 1"] },
+      { "from": ["in", "Puck At"], "to": ["puck", "Point"] },
+      { "from": ["in", "Right"], "to": ["wide", "Value"] },
+      { "from": ["in", "Right"], "to": ["x", "Input 2"] },
+      { "from": ["in", "X"], "to": ["here", "A"] },
+      { "from": ["is", "Above"], "to": ["or", "Input"] },
+      { "from": ["or", "Output"], "to": ["goes", "Input"] },
+      { "from": ["out_", "Result"], "to": ["full", "Value"] },
+      { "from": ["puck", "X"], "to": ["here", "B"] },
+      { "from": ["wide", "Above"], "to": ["can", "Input"] },
+      { "from": ["x", "Output"], "to": ["out", "X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Left", "kind": "number", "value": 0, "about": "The free place at the left.", "max": 10000, "min": -10000 },
+    { "name": "Right", "kind": "number", "value": 0, "about": "The free place at the right.", "max": 10000, "min": -10000 },
+    { "name": "X", "kind": "number", "value": 0, "about": "Where the thing is now.", "max": 10000, "min": -10000 },
+    { "name": "Puck At", "kind": "point", "about": "The middle of the puck." },
+    { "name": "Edge", "kind": "number", "value": 800, "about": "It must not go farther out.", "max": 10000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "X", "kind": "number", "about": "Where it goes." }
+  ]
+}

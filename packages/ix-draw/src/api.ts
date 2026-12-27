@@ -36,6 +36,10 @@ export interface Ctx {
   image(p: Value | undefined): { image: CanvasImageSource; x: number; y: number; width: number; height: number } | null;
   /** Draws a rectangle over the whole target with this material (uv 0 to 1, v up; `position` is already in clip space). No depth, no blending unless the material asks. */
   pass(material: THREE.Material, into: THREE.WebGLRenderTarget | null): void;
+  /** Can `pass` draw with all of these without waiting for the driver? It begins to make those that are not there. */
+  passes(all: readonly THREE.Material[]): boolean;
+  /** Are these large textures on the card? A piece of them is sent in each image: until then `wait`. */
+  sent(all: Iterable<THREE.Texture>): boolean;
   /** Copies a texture, pixel by pixel as it is, into a target. For a canvas: a CanvasTexture with `premultiplyAlpha = true` and NoColorSpace. */
   copy(from: THREE.Texture, into: THREE.WebGLRenderTarget): void;
   /** Draws a whole three.js scene of somebody else as on a canvas: antialiased, coded for the screen. */
@@ -171,5 +175,9 @@ export interface DrawerIn {
   /** What one picture of this node cost the graphics card, in ms, some images later, for each drawing: with the author's own view open that is twice. The core itself stops what is too heavy (never for its first picture alone). A number given back counts instead: so a test can pretend. */
   cost?(key: Key, ms: number): number | void;
 }
+/** Names for an output. One that is no name any more would keep all others from the graph (ix-graph, given.ts). */
+export const forWire = (names: readonly string[]): string[] => names.filter(n => n.length <= 200).slice(0, 500);
+/** What *WorldToScreen* tells the graph on `#places`: at most so many places of each cloud of points, and so many clouds. ix-scene lets no more through. */
+export const MOST_TOLD = 64, MOST_CLOUDS = 64;
 /** After the key of a renderer: as the author sees it in the window. */
 export const VIEW = '#view';

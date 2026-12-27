@@ -89,7 +89,7 @@ const use = must(v => {
   return (kind !== 'block' && kind !== 'puck') || isId(part);
 }, 'what the node is');
 export const node: Shape = obj({
-  use, at: at2, 'name?': str, 'puck?': oneOf(...PUCKS), 'set?': record(any, pinName), 'in?': record(inputValue, pinName), 'machine?': machine,
+  use, at: at2, 'name?': str, 'puck?': oneOf(...PUCKS), 'during?': id, 'set?': record(any, pinName), 'in?': record(inputValue, pinName), 'machine?': machine,
 });
 export const graph: Shape = obj({ nodes: record(node), wires: list(obj({ from: pinRef, to: pinRef })) });
 

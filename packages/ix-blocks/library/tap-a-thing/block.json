@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "tap-a-thing",
+  "name": "Tap a thing",
+  "by": "ArtLux",
+  "main": {
+    "id": "tap-a-thing",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Which thing of a 3D scene did a finger touch? It says the name. The things may move, and so may the camera. A shoal can be touched too.",
+    "needs": ["touch"],
+    "shelf": "Explore",
+    "tags": ["touch", "tap", "finger", "pick", "select", "name", "choose", "3d", "click", "hit", "shoal", "flock", "swarm"]
+  },
+  "version": 1
+}

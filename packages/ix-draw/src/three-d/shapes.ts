@@ -205,13 +205,13 @@ export class Things {
       make: () => ({ ...this.start(), of: null, root: null, mixer: null, plays: null, whole: 1, flipped: new Map(), own: new Map(), names: new Map() }),
       free: s => { letGo(s); s.shape.parts = []; },
       update: (ctx, s, i) => {
-        const g = ctx.file<GLTF>(i.File, 'gltf');
+        const g = ctx.file<GLTF & { /** Its longest side (core/size.ts). */ whole: number }>(i.File, 'gltf');
         s.shape.stamp = stamp(); s.shape.shadow = i.Shadow !== false;
         if (!g) { s.shape.parts = []; letGo(s); return; }
         if (s.of !== g) {
           letGo(s); s.of = g; s.root = copySkeleton(g.scene); restOf(s.root, g.scene); s.names = namesIn<object>(s.root); s.mixer = g.animations.length ? new THREE.AnimationMixer(s.root) : null;
           s.root.updateMatrixWorld(true);
-          const size = new THREE.Box3().setFromObject(s.root).getSize(new THREE.Vector3()); s.whole = Math.max(size.x, size.y, size.z) || 1;
+          s.whole = g.whole;
         }
         const want = typeof i.Animation === 'string' ? i.Animation : '', clip = g.animations.find(a => a.name === want) ?? (want ? undefined : g.animations[0]);
         if (want && !clip) ctx.problem(g.animations.length ? `This model has no movement "${want}". It has: ${g.animations.map(a => a.name).join(', ')}.` : 'This model does not move.');

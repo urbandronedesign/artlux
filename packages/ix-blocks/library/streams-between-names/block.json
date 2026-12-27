@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "streams-between-names",
+  "name": "Streams between names",
+  "by": "ArtLux",
+  "main": {
+    "id": "streams-between-names",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Streams of light from one thing of a 3D scene to another, by their names. They come and go softly, and follow things that move.",
+    "needs": [],
+    "shelf": "Explore",
+    "tags": ["stream", "flow", "particles", "relations", "network", "links", "food web", "who does what", "connection", "3d", "arrow", "exchange"]
+  },
+  "version": 1
+}

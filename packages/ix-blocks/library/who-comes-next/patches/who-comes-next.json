@@ -1,0 +1,184 @@
+{
+  "format": 1,
+  "id": "who-comes-next",
+  "name": "Who comes next",
+  "graph": {
+    "nodes": {
+      "ask": {
+        "name": "Whom does it know?",
+        "use": "artlux/relations@1",
+        "at": [1224, 512]
+      },
+      "finger": {
+        "name": "A finger?",
+        "use": "artlux/look-up@1",
+        "at": [248, 376],
+        "set": {
+          "Kind": "Number"
+        }
+      },
+      "first": {
+        "name": "The first of them",
+        "use": "artlux/get-slice@1",
+        "at": [1456, 512],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "holds": {
+        "name": "It says it",
+        "use": "artlux/mono-flop@1",
+        "at": [728, 328]
+      },
+      "in": {
+        "at": [0, 736],
+        "use": "in"
+      },
+      "next": {
+        "name": "It, or one it knows",
+        "use": "artlux/choose@1",
+        "at": [1704, 0],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The scene goes to another place, and other names come into the ring. The one before stays when it is there too. If not, one that it has to do with takes its place, so the story goes on.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "A change is heard one image later. So it asks who was in front some images ago: by then somebody else may be.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "name": "Only for a while",
+        "use": "artlux/choose@1",
+        "at": [1944, 272],
+        "in": {
+          "Input 1": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "one": {
+        "name": "One image before",
+        "use": "artlux/framedelay@1",
+        "at": [248, 256],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2432, 72]
+      },
+      "ring": {
+        "name": "Another ring",
+        "use": "artlux/changed@1",
+        "at": [248, 160]
+      },
+      "same": {
+        "name": "Is it here too?",
+        "use": "artlux/look-up@1",
+        "at": [976, 1088],
+        "set": {
+          "Kind": "Number"
+        }
+      },
+      "says": {
+        "name": "A finger goes first",
+        "use": "artlux/choose@1",
+        "at": [2192, 160],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "there": {
+        "name": "It and the ring",
+        "use": "artlux/cons@1",
+        "at": [976, 648]
+      },
+      "two": {
+        "name": "Two images before",
+        "use": "artlux/framedelay@1",
+        "at": [480, 568],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "was": {
+        "name": "Who it was",
+        "use": "artlux/sample-hold@1",
+        "at": [728, 184],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["ask", "Partners"], "to": ["first", "List"] },
+      { "from": ["finger", "Found"], "to": ["says", "Which"] },
+      { "from": ["first", "Value"], "to": ["next", "Input 1"] },
+      { "from": ["holds", "On"], "to": ["now", "Which"] },
+      { "from": ["in", "In Ring"], "to": ["ring", "Input"] },
+      { "from": ["in", "In Ring"], "to": ["same", "Keys"] },
+      { "from": ["in", "In Ring"], "to": ["there", "Input"] },
+      { "from": ["in", "Seconds"], "to": ["holds", "Seconds"] },
+      { "from": ["in", "Table"], "to": ["ask", "Table"] },
+      { "from": ["in", "Tapped"], "to": ["finger", "Keys"] },
+      { "from": ["in", "Tapped"], "to": ["finger", "Look For"] },
+      { "from": ["in", "Tapped"], "to": ["says", "Input 2"] },
+      { "from": ["in", "Thing"], "to": ["one", "Input"] },
+      { "from": ["next", "Output"], "to": ["now", "Input 2"] },
+      { "from": ["next", "Output"], "to": ["out", "Next"] },
+      { "from": ["now", "Output"], "to": ["says", "Input 1"] },
+      { "from": ["one", "Output"], "to": ["two", "Input"] },
+      { "from": ["ring", "Changed"], "to": ["holds", "Start"] },
+      { "from": ["ring", "Changed"], "to": ["was", "Sample"] },
+      { "from": ["same", "Found"], "to": ["next", "Which"] },
+      { "from": ["says", "Output"], "to": ["out", "Choose"] },
+      { "from": ["there", "List"], "to": ["ask", "There"] },
+      { "from": ["two", "Output"], "to": ["was", "Input"] },
+      { "from": ["was", "Output"], "to": ["ask", "Who"] },
+      { "from": ["was", "Output"], "to": ["next", "Input 2"] },
+      { "from": ["was", "Output"], "to": ["same", "Look For"] },
+      { "from": ["was", "Output"], "to": ["there", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Table", "kind": "text", "value": "", "about": "The table of Relations: who | action | whom." },
+    {
+      "name": "Thing",
+      "kind": "text",
+      "value": "",
+      "about": "The one in front now: Thing of Things and actions, through a FrameDelay with Kind List."
+    },
+    { "name": "In Ring", "kind": "list", "about": "The names that stand in the ring now. When another list comes, it looks for the next one." },
+    { "name": "Tapped", "kind": "text", "value": "", "about": "The name that a finger holds: Held of Tap a thing. It goes first." },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 1.5,
+      "about": "So long it says the name. After that the hand is free.",
+      "max": 60,
+      "min": 0.1,
+      "more": true,
+      "unit": "s"
+    }
+  ],
+  "outputs": [
+    { "name": "Choose", "kind": "text", "about": "For Choose of Things and actions. Empty: the hand chooses." },
+    { "name": "Next", "kind": "text", "about": "Who it was the last time. Empty: nobody it knows is in the new ring." }
+  ]
+}

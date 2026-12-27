@@ -2,6 +2,7 @@
 // A run of a frame is here called a LANE. It is no run of the visit: only this package knows it. What evaluates a node is evaluate.ts, for lanes and blocks alike.
 import { MAX_COPIES, MAX_DEPTH, THREE_CODE } from '@artlux/ix-contracts';
 import type { Ms, RunId, Value } from '@artlux/ix-contracts';
+import { aside } from './aside.ts';
 import type { GraphIx, NodeIx } from './graphs.ts';
 
 type Values = Record<string, Value>;
@@ -20,7 +21,7 @@ export interface Had { use: string; in: Values; set: Values; quiet: boolean; n?:
 export interface LaneView { id: RunId; index: number; count: number; key?: string; ix: GraphIx; values: Values[]; had: (Had | undefined)[] }
 export interface LaneIndex { lanes: Map<RunId, LaneView>; /** By `<run>/<node>` of the frame, in their order. */ frames: Map<string, RunId[]>; /** What fired in them in this image, for who shows it. Not all of a flood. */ fired: { run: RunId; node: string; pin: string }[] }
 export const MAX_SHOWN = 1000;
-const indexes = new WeakMap<object, LaneIndex>();
+const indexes = aside<object, LaneIndex>();
 export const keepLanes = (values: object, ix: LaneIndex): void => { indexes.set(values, ix); };
 /** The lanes behind the `values` that `evaluateFrame` gave, in this program: a copy knows none. */
 export const lanesIn = (values: object): LaneIndex | undefined => indexes.get(values);

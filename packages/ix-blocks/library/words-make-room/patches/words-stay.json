@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "words-stay",
+  "name": "The last words",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "is": {
+        "name": "Any?",
+        "use": "artlux/threshold@1",
+        "at": [472, 304],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        }
+      },
+      "lines": {
+        "name": "How many",
+        "use": "artlux/separate@1",
+        "at": [240, 80]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "When there are no words any more, the last ones stay in their place until nobody sees them.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "name": "The last ones",
+        "use": "artlux/choose@1",
+        "at": [720, 48],
+        "set": {
+          "Kind": "List"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [960, 328]
+      },
+      "was": {
+        "name": "One image before",
+        "use": "artlux/framedelay@1",
+        "at": [240, 224],
+        "set": {
+          "Kind": "List"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Text"], "to": ["lines", "Text"] },
+      { "from": ["in", "Text"], "to": ["now", "Input 2"] },
+      { "from": ["is", "Above"], "to": ["now", "Which"] },
+      { "from": ["is", "Above"], "to": ["out", "Is"] },
+      { "from": ["lines", "Count"], "to": ["is", "Value"] },
+      { "from": ["now", "Output"], "to": ["out", "Text"] },
+      { "from": ["now", "Output"], "to": ["was", "Input"] },
+      { "from": ["was", "Output"], "to": ["now", "Input 1"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Text", "kind": "text", "value": "", "about": "The words now, or a list." }
+  ],
+  "outputs": [
+    { "name": "Text", "kind": "list", "about": "The same. While there are none: those of before." },
+    { "name": "Is", "kind": "switch", "about": "On while there are words." }
+  ]
+}

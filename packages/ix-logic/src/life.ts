@@ -114,9 +114,11 @@ export function reread(d: Draft): void {
   }
 }
 
-/** The UI of this puck: the node made for it, else the one for every puck. A PuckRun holds one run, so one node wins, by id. */
+/** The UI of this puck: that of the scene that plays now, else one that is always there; and of those the node made for it, else the one for every puck. A PuckRun holds one run, so one node wins, by id. */
 export function puckNode(d: Draft, puck: PuckId): Id | undefined {
-  const g = d.ix.graphs.get('root')!, of = (p: PuckId | undefined) => g.pucks.filter(n => (g.nodes.get(n)!.puck ?? undefined) === p), mine = of(puck), all = mine.length ? mine : of(undefined);
+  const g = d.ix.graphs.get('root')!, playing = g.during ? new Set(Object.values(d.v.runs).filter(r => r.parent === 0).map(r => r.node)) : null;
+  const of = (p: PuckId | undefined, scene: boolean) => g.pucks.filter(n => { const x = g.nodes.get(n)!; return (x.puck ?? undefined) === p && (x.during !== undefined) === scene && (!scene || playing!.has(x.during!)); });
+  const all = [of(puck, true), of(undefined, true), of(puck, false), of(undefined, false)].find(l => l.length) ?? [];
   for (const n of all.slice(1)) say(d, 'refused', `${nodeName(d, 0, n)} is not started: puck ${puck} already has ${nodeName(d, 0, all[0]!)}`);
   return all[0];
 }
@@ -124,6 +126,21 @@ export function startPuck(d: Draft, puck: PuckId): void {
   const n = puckNode(d, puck);
   // The run must find its channels: they are set before it starts.
   if (n !== undefined) d.v.pucks[puck] = { ...d.v.pucks[puck]!, run: startRun(d, 0, n, { puck }) };
+}
+
+/** Another scene plays: each puck gets the UI that it has there. What a puck itself has chosen (its channels) stays. True: one was changed. */
+export function reseat(d: Draft): boolean {
+  if (!d.ix.graphs.get('root')!.during) return false;
+  let moved = false;
+  for (const puck of PUCKS) {
+    const p = d.v.pucks[puck]; if (!p?.here) continue;
+    const was = p.run === null ? undefined : d.v.runs[p.run]?.node;
+    if (was === puckNode(d, puck)) continue;
+    if (p.run !== null) stopRuns(d, [p.run]);
+    d.v.pucks[puck] = { ...d.v.pucks[puck]!, run: null };
+    startPuck(d, puck); moved = true;
+  }
+  return moved;
 }
 
 /** The document changed under the visit: what still has a meaning goes on. */

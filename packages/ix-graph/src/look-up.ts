@@ -30,12 +30,13 @@ function ask(names: Names, look: Value | undefined): Asked {
 export const LOOK_UP_CODE: Record<string, Pick<NodeDef, 'update'>> = {
   'artlux/look-up@1': { update: (ctx, i) => {
     // Points of a Flock or a ParticleSystem are places too, and only the page knows them: they go through as they are.
-    const names = namesOf(i.Keys), a = ask(names, i['Look For']), l = i.Values as Value[], kind = kindOf(ctx.set, 'transform') as keyof typeof NONE, none = NONE[kind] as Value, wrong = a.wrong ? [a.wrong] : [];
+    const names = namesOf(i.Keys), a = ask(names, i['Look For']), l = i.Values as Value[], kind = kindOf(ctx.set, 'transform') as keyof typeof NONE, none = NONE[kind] as Value, wrong = a.wrong && l.length ? [a.wrong] : [];   // Without Values the question is "is it there?", and no is an answer.
     let bad = false; const short: string[] = [];
     const Value = a.index.map((k, n) => {
       if (k < 0) return none;
       if (k >= l.length) { short.push(a.names[n]!.trim()); return none; }
-      const v = convert(l[k]!, { name: 'Value', kind, value: none, ...(kind === 'transform' && { also: ['points' as const] }) }); if (v === BAD || Array.isArray(v)) { bad = true; return none; } return v;
+      // A Cons makes a list of one out of Points: they are still one thing.
+      const it = l[k]!, v = convert(Array.isArray(it) && it.length === 1 ? it[0]! : it, { name: 'Value', kind, value: none, ...(kind === 'transform' && { also: ['points' as const] }) }); if (v === BAD || Array.isArray(v)) { bad = true; return none; } return v;
     });
     // Without any Values it only counts places in Keys.
     const Found = short.length && l.length ? made(a.index.map(k => +(k >= 0 && k < l.length)), 'number') : found(a.index);

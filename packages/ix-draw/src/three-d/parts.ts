@@ -1,7 +1,7 @@
 // ModelParts: the parts of a model, by their names: which one a finger has tapped, which one is shown, and where it is.
 import * as THREE from 'three';
 import { HAND, type Point, type Value } from '@artlux/ix-contracts';
-import type { Ctx, Maker, Surface } from '../api.ts';
+import { forWire, type Ctx, type Maker, type Surface } from '../api.ts';
 import { num, tint } from '../core/copies.ts';
 import { isObject, light, stamp, times, type Entity, type Part3, type Shape, type Touchable } from './entity.ts';
 import type { Hears } from './fingers.ts';
@@ -117,7 +117,7 @@ export function modelParts(_things: Things): Maker<State> {
       };
       s.e.kids = kids.map(k => twin(k, false)); s.made = made; s.e.on = on ? s.picker : null; if (!on) s.picker.drop(); s.e.stamp = stamp();
       for (const [of, l] of s.looks) if (!used.has(of) && s.looks.size > 64) { s.looks.delete(of); void l; }
-      const names = listOf(all), told = names.join('\0'); if (told !== s.names && names.length) { s.names = told; ctx.out('Parts', names.slice(0, 500)); }
+      const names = listOf(all), told = names.join('\0'); if (told !== s.names && names.length) { s.names = told; ctx.out('Parts', forWire(names)); }
       if (some && !found && names.length) ctx.problem(`This model has no part "${c.part}". It has: ${names.slice(0, 12).join(', ')}${names.length > 12 ? '…' : ''}.`);
       // Somebody asks where another part is, or the one that is shown has moved.
       const asked = `${c.which} ${c.part}`, place = found ? placeOf(kids, c) : [], moved = found && place.some((v, k) => Math.abs(v - (s.place[k] ?? NaN)) > Math.max(1, place[3]! * 0.02));

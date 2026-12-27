@@ -12,6 +12,8 @@ import { BODIES } from './swim.ts';
 
 interface State { flock: Flock; points: Points | null; /** The last image, in ms. */ at: number; begun: number; told: Float64Array; /** How bright each is, −1 to 1. */ shade: Float32Array; seed: number }
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v)), round = (v: number): number => Math.round(v * 20) / 20;
+/** First steps in one image, for all flocks together: about 4 ms. */
+const WORK = 12_000, turn = { t: NaN, at: 0, left: 0 };
 /** How long the members of a flock are, when they do not bend. */
 const long = new WeakMap<Points, number>(), M = new THREE.Matrix3(), MOST_ROCKS = 64;
 
@@ -45,6 +47,8 @@ export const flock: Maker<State> = {
       together: n('Together', 0.5, 0, 1), apart: n('Apart', 0.5, 0, 1), same: n('Same Way', 0.5, 0, 1), spread: n('Size Spread', 0.2, 0, 0.9), seed: n('Seed', 0),
       come: placesOf(ctx, i['Come To'], come) as Place3[], flee: placesOf(ctx, i['Flee From'], 1) as Place3[], reach: n('Reach', 250, 1), rocks: rocksOf(ctx, i.Obstacles, i.Radius), others: othersOf(ctx, i.Others, length),
     };
+    if (turn.t !== ctx.now.t || performance.now() - turn.at > 8) Object.assign(turn, { t: ctx.now.t, at: performance.now(), left: WORK });
+    if (!s.flock.ready(w, turn)) { s.at = NaN; ctx.wait(); return; }
     s.flock.go(w, Number.isNaN(s.at) ? 0 : (ctx.now.t - s.at) / 1000); s.at = ctx.now.t;
     const f = s.flock, all = f.n, bright = n('Shade Spread', 0.15, 0, 1); if (s.told.length < all * TOLD) s.told = new Float64Array(Math.ceil(all * 1.25) * TOLD); f.give(w, s.told);
     if (s.shade.length < all || s.seed !== w.seed) { s.seed = w.seed; s.shade = new Float32Array(Math.ceil(all * 1.25)); for (let k = 0; k < s.shade.length; k++) { begin(w.seed + 0x5ade, k); s.shade[k] = next() * 2 - 1; } }

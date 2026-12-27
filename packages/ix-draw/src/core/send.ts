@@ -36,6 +36,8 @@ export class Sender {
   /** Something was sent in this image: shaders and first drawings wait for the next. */
   get used(): boolean { return this.left < EACH; }
   get busy(): THREE.Texture | null { return this.going?.t ?? null; }
+  /** What is under way is a sky: who draws with one asks first whether it is there, so nobody must finish it. */
+  get sky(): boolean { const t = this.going?.t as THREE.DataTexture | undefined; return !!t?.isDataTexture && t.type === THREE.HalfFloatType; }
   private step(): boolean {
     const g = this.going!, { t } = g, r = this.r, gl = r.getContext() as WebGL2RenderingContext, p = r.properties.get(t) as { __webglTexture?: WebGLTexture }, { w, h } = sizeOf(t);
     // It was thrown away meanwhile.

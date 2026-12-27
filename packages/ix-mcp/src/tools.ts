@@ -5,6 +5,7 @@ import { checkProject, graphs } from '@artlux/ix-project';
 import { codesOf, plain, reordered, unplugged } from './border.ts';
 import { markOf, pngOf, saidOf, sceneOf, useOf, writing } from './code.ts';
 import type { CodeArgs, Tried, TryScene, WriteArgs } from './code.ts';
+import { Other, withOthers } from './scenes.ts';
 import { did, DOS, lostWires, manual, MAX_EDITS, NO_CODE, prepare, SHORT, SUGAR } from './edit.ts';
 import type { Prepared } from './edit.ts';
 import type { Content } from './content.ts';
@@ -53,7 +54,7 @@ const any = (description?: string): Schema => (description ? { description } : {
 const FIELDS: Record<string, Schema> = {
   do: { type: 'string', enum: [...DOS, ...SUGAR] }, id: any('of the node, state, arrow …'), name: any('of a pin, setting, block …'), graph: any('left out: "root"'), use: any('addNode'), in: open('addNode: {"Pin": value}'), set: open('addNode: {"Setting": value}'), node: any(), input: any('setInput: the value'), value: any('setSetting'),
   from: any('"node.Pin"'), to: any('"node.Pin"'), play: any(), machine: open('the Automata', { graph: any(), node: any() }), state: open('addState'), arrow: open('addArrow', { id: any(), from: any(), to: any(), when: open('one of word, after, block, value'), if: open('') }), change: open('changeArrow, changeState'), before: any(),
-  as: any('"block" or "puck"'), part: open('addPart'), nodes: any('makeBlock, makeForEach: [ids]'), split: any(), out: any(), carry: any(), count: any(), key: any(), things: any('makePuck'), file: any('makeFit'), size: any(), inputs: any(), outputs: any(), side: any('addPin: "in" or "out"'), kind: any(), tracks: any(), sheet: any(), puck: any(), channel: open('setChannel'), output: any('setOutput: {"kind", "name" …}'),
+  as: any('"block" or "puck"'), part: open('addPart'), nodes: any('makeBlock, makeForEach: [ids]'), split: any(), out: any(), carry: any(), count: any(), key: any(), things: any('makePuck'), project: any('bringProject'), block: any(), during: any('makePuck, setPuck'), file: any('makeFit'), size: any(), inputs: any(), outputs: any(), side: any('addPin: "in" or "out"'), kind: any(), tracks: any(), sheet: any(), puck: any(), channel: open('setChannel'), output: any('setOutput: {"kind", "name" …}'),
 };
 const EDITS: Schema = { type: 'array', items: { type: 'object', properties: FIELDS, required: ['do'], additionalProperties: true }, minItems: 1, maxItems: MAX_EDITS, description: SHORT };
 /** The second time without the words: a small model reads all of it before it begins. */
@@ -223,7 +224,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const ran = new Map<string, boolean>();
   /** Tried on the piece; if that fails and a proposal waits, on top of it: a second thought about what is not there yet belongs to it, and the author sees both as one. */
   async function tried(p: Project, edits: unknown[], code: boolean, at?: Given): Promise<{ made: Prepared; edits: unknown[]; on: string | null; /** The waiting proposal that this one replaces. */ instead?: string }> {
-    await fits(edits);
+    edits = await withOthers(edits, host, refuse); await fits(edits);
     const w = await draft(p), a = w && anew(w.edits, edits);
     if (w && a!.whole) return { made: prepare(p, edits, at, code), edits, on: null, instead: w.why };
     if (w && a) {
@@ -234,7 +235,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       let fault: Refusal | null = null;
       for (const { l, skip } of ways) try {
         const made = prepare(p, l, at, code || skip === 0, skip);
-        if (!code) { const had = new Set([p, w.made].flatMap(q => [...codesOf(q).values()].map(c => c.code))); for (const c of codesOf(made.project).values()) if (!had.has(c.code)) refuse(`${line(c.id, 60)}: ${NO_CODE}`); }
+        if (!code) { const had = new Set([p, w.made, ...l.flatMap(e => { const o = (e as { project?: unknown } | null)?.project; return o instanceof Other ? [o.project] : []; })].flatMap(q => [...codesOf(q).values()].map(c => c.code))); for (const c of codesOf(made.project).values()) if (!had.has(c.code)) refuse(`${line(c.id, 60)}: ${NO_CODE}`); }
         return { made, edits: l, on: w.why };
       } catch (x) { if (!(x instanceof Refusal)) throw x; fault ??= x; }
       // The numbers are those of the list that was sent.

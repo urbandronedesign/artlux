@@ -1,0 +1,143 @@
+{
+  "format": 1,
+  "id": "clear-of-the-puck",
+  "name": "Beside the puck",
+  "graph": {
+    "nodes": {
+      "deep": {
+        "name": "How far under it",
+        "use": "artlux/subtract@1",
+        "at": [1744, 280]
+      },
+      "far": {
+        "use": "artlux/absolute@1",
+        "at": [752, 776]
+      },
+      "high": {
+        "name": "Squared",
+        "use": "artlux/multiply@1",
+        "at": [752, 184]
+      },
+      "in": {
+        "at": [0, 232],
+        "use": "in"
+      },
+      "is": {
+        "name": "Under it?",
+        "use": "artlux/threshold@1",
+        "at": [1984, 296],
+        "in": {
+          "Limit": {
+            "value": 0
+          }
+        }
+      },
+      "left": {
+        "name": "Left",
+        "use": "artlux/subtract@1",
+        "at": [1744, 0]
+      },
+      "long": {
+        "name": "Reach squared",
+        "use": "artlux/multiply@1",
+        "at": [248, 304]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The puck and the thing are two circles. How far to the side it must go comes from how much higher or lower it is: the rule of Pythagoras.",
+          "Width": 300
+        }
+      },
+      "off": {
+        "name": "To the side",
+        "use": "artlux/subtract@1",
+        "at": [504, 256]
+      },
+      "out": {
+        "use": "out",
+        "at": [2232, 144]
+      },
+      "puck": {
+        "use": "artlux/point-split@1",
+        "at": [248, 64]
+      },
+      "rest": {
+        "name": "What is left",
+        "use": "artlux/subtract@1",
+        "at": [1000, 280]
+      },
+      "right": {
+        "name": "Right",
+        "use": "artlux/add@1",
+        "at": [1744, 120]
+      },
+      "room": {
+        "name": "Room it needs",
+        "use": "artlux/power@1",
+        "at": [1472, 232],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "some": {
+        "name": "Not below 0",
+        "use": "artlux/map-range@1",
+        "at": [1240, 312],
+        "in": {
+          "In Max": {
+            "value": 100000000
+          },
+          "Out Max": {
+            "value": 100000000
+          }
+        }
+      },
+      "up": {
+        "name": "Up or down",
+        "use": "artlux/subtract@1",
+        "at": [504, 136]
+      }
+    },
+    "wires": [
+      { "from": ["deep", "Result"], "to": ["is", "Value"] },
+      { "from": ["far", "Output"], "to": ["deep", "B"] },
+      { "from": ["high", "Result"], "to": ["rest", "B"] },
+      { "from": ["in", "Puck At"], "to": ["puck", "Point"] },
+      { "from": ["in", "Reach"], "to": ["long", "A"] },
+      { "from": ["in", "Reach"], "to": ["long", "B"] },
+      { "from": ["in", "X"], "to": ["off", "A"] },
+      { "from": ["in", "Y"], "to": ["up", "A"] },
+      { "from": ["is", "Above"], "to": ["out", "Under"] },
+      { "from": ["left", "Result"], "to": ["out", "Left"] },
+      { "from": ["long", "Result"], "to": ["rest", "A"] },
+      { "from": ["off", "Result"], "to": ["far", "Input"] },
+      { "from": ["puck", "X"], "to": ["left", "A"] },
+      { "from": ["puck", "X"], "to": ["off", "B"] },
+      { "from": ["puck", "X"], "to": ["right", "A"] },
+      { "from": ["puck", "Y"], "to": ["up", "B"] },
+      { "from": ["rest", "Result"], "to": ["some", "Input"] },
+      { "from": ["right", "Result"], "to": ["out", "Right"] },
+      { "from": ["room", "Result"], "to": ["deep", "A"] },
+      { "from": ["room", "Result"], "to": ["left", "B"] },
+      { "from": ["room", "Result"], "to": ["right", "B"] },
+      { "from": ["some", "Output"], "to": ["room", "A"] },
+      { "from": ["up", "Result"], "to": ["high", "A"] },
+      { "from": ["up", "Result"], "to": ["high", "B"] }
+    ]
+  },
+  "inputs": [
+    { "name": "X", "kind": "number", "value": 0, "about": "Where the thing would be.", "max": 10000, "min": -10000 },
+    { "name": "Y", "kind": "number", "value": 0, "about": "How high or low it is.", "max": 10000, "min": -10000 },
+    { "name": "Puck At", "kind": "point", "about": "The middle of the puck." },
+    { "name": "Reach", "kind": "number", "value": 200, "about": "So far from the puck its middle must be.", "max": 10000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Left", "kind": "number", "about": "X of the nearest free place at the left." },
+    { "name": "Right", "kind": "number", "about": "And at the right." },
+    { "name": "Under", "kind": "switch", "about": "On when it would be under the puck." }
+  ]
+}

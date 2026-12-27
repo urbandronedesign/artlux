@@ -106,3 +106,13 @@ One value from far to near, such as town, house, ant, without a cut.
 - **Cost:** once, while one works. In the show it is a small picture, not a model.
 - **Why this form:** a live model in each round of the ring would cost a picture for each, all the time, for something that does not move. A node would do the same work at each start.
 - **For:** the pieces of a museum · the parts of a machine · the cast of a puppet play.
+
+## 8. Several scenes in one project
+
+Built: `makeScene` and `bringProject` (packages/ix-project/src/scenes.ts), as edits of the MCP and in the chat of the app. `during` on a puck UI ("While" in its details). Recipe "Several scenes in one project".
+
+- **Next step, a button in the app:** Library, "Bring in a project…": choose a folder, then the same card as for a proposal of the chat (what comes, what gets another name, which files are copied), then *Accept*. The reading (`given.other` in main) and the copying are there. What is missing: the dialog, the button, and a proposal that comes from the person and not from an assistant.
+- **Next step, ready by itself:** what the arrows of the present scene lead to could be loaded beforehand by the player. Today the author keeps the large models in a store that is switched off. Measured in the software renderer (packages/ix-draw/test/ahead-real.cjs): with the store the next scene is whole in its first image, without it a small model came after 6 images.
+- **Next step, names that make room:** *Light on the partners* sets each name under its ring. Things that stand close together have names that lie over each other. The scene that this came from has a patch that looks for a free place for each name; as a node it would be of use for every label in 3D.
+- **Next step, a block that sleeps and stays prepared:** a scene that is not seen is not drawn, but its values are still calculated (one large scene: about 1.5 to 2 ms for each image). A state that plays the block would stop that, but then its prepared models are let go. Wanted: a switch on the block that stops its calculation and keeps what is loaded.
+- **For:** a tour through a building · the chapters of a story · from the city to the workshop.

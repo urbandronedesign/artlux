@@ -5,7 +5,8 @@ import type { Project } from '@artlux/ix-contracts';
 import { thingsOf } from '../src/layout.ts';
 import { forDrawing, previewOf } from '../src/preview.ts';
 import { createShown } from '../src/shown.ts';
-import { pageGlass } from '../src/layout.ts';
+import { pageAngle, pageGlass } from '../src/layout.ts';
+import { autumn } from '@artlux/ix-contracts/fixtures';
 import { withNodes } from './help.ts';
 
 /** The table itself: the puck lies there for half a second. Written apart from `previewOf`, so that both would have to be wrong. */
@@ -67,4 +68,21 @@ test('a button whose words come over a wire, and there are none: not drawn; the 
   };
   assert.deepEqual([drawn('Deux'), drawn('')], [['Deux', 'One', 'Three'], ['One', 'Three']]);
   const p = says(''), here = previewOf(p, 'menu', 'Menu'); assert.equal(here.b!.Show, false); assert.ok(thingsOf(p, m.graph, 'Menu', forDrawing(here)).some(t => t.node === 'b' && !t.hidden));
+});
+
+test('Faces: the nearest side, also when the puck comes back elsewhere while its page waits; and never from the north', () => {
+  const T = { w: 1660, h: 930 }, upright = (faces: string, places: [number, number][], gap = 0, where?: ('bottom' | 'left' | 'right' | 'top')[]) => {
+    const p = structuredClone(autumn()); p.pucks.menu!.graph.nodes.page!.set = { Faces: faces }; const shown = createShown(), out_: number[] = []; let t = 0, { play, out } = startPlay(p, 0, { table: TEST_TABLE });
+    const run = (ms: number, touch: ReturnType<typeof testFeet>) => { for (const end = t + ms; t < end;) { t += 16; ({ play, out } = playFrame(play, { t, touch, hands: [] })); shown(p, out, T, where); } };
+    for (const [x, y] of places) { run(500, testFeet(1, x, y)); const s = shown(p, out, T, where)[0]!; out_.push(pageAngle(s.faces, out.pucks[0]!, s.side)); if (gap) run(gap, []); }
+    return out_;
+  };
+  const south: [number, number] = [830, 800], west: [number, number] = [150, 465], east: [number, number] = [1510, 465], north: [number, number] = [830, 100], corner: [number, number] = [400, 60];
+  for (const gap of [300, 1200, 2800]) {
+    assert.deepEqual(upright('Nearest side', [south, west, east, north], gap), [0, 90, 270, 180], `${gap}`);
+    assert.deepEqual(upright('Nearest side, not north', [south, west, east, north, corner], gap), [0, 90, 270, 0, 90], `${gap}`);
+  }
+  for (const gap of [400, 900, 1200]) assert.deepEqual(upright('Nearest side', [[300, 750], [100, 400]], gap), [0, 90], `near, ${gap}`);
+  assert.deepEqual(upright('Nearest side', [[300, 750], [100, 400]]), [0, 0], 'slid there: it stays');
+  assert.deepEqual(upright('Nearest side, not north', [north, west], 1200, ['top']), [0, 0], 'only there stands somebody: the south');
 });

@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "things-in-picture",
+  "name": "Their places in the picture",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 192],
+        "use": "in"
+      },
+      "large": {
+        "name": "As large as it",
+        "use": "artlux/multiply@1",
+        "at": [496, 160]
+      },
+      "most": {
+        "name": "So large then",
+        "use": "artlux/divide@1",
+        "at": [496, 280],
+        "in": {
+          "B": {
+            "value": 0.6
+          }
+        }
+      },
+      "only": {
+        "name": "Only those one sees",
+        "use": "artlux/multiply@1",
+        "at": [984, 88]
+      },
+      "out": {
+        "use": "out",
+        "at": [1232, 0]
+      },
+      "ring": {
+        "name": "Radius",
+        "use": "artlux/map-range@1",
+        "at": [744, 288],
+        "in": {
+          "In Max": {
+            "value": 533
+          },
+          "In Min": {
+            "value": 44
+          },
+          "Out Max": {
+            "value": 320
+          },
+          "Out Min": {
+            "value": 26
+          }
+        }
+      },
+      "seen": {
+        "use": "artlux/world-to-screen@1",
+        "at": [248, 16]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Camera"], "to": ["seen", "Camera"] },
+      { "from": ["in", "Largest"], "to": ["most", "A"] },
+      { "from": ["in", "Largest"], "to": ["ring", "Out Max"] },
+      { "from": ["in", "Places"], "to": ["seen", "Points"] },
+      { "from": ["in", "Ratio"], "to": ["seen", "Ratio"] },
+      { "from": ["in", "Size"], "to": ["large", "B"] },
+      { "from": ["large", "Result"], "to": ["ring", "Input"] },
+      { "from": ["most", "Result"], "to": ["ring", "In Max"] },
+      { "from": ["only", "Result"], "to": ["out", "Radius"] },
+      { "from": ["ring", "Output"], "to": ["only", "A"] },
+      { "from": ["seen", "At"], "to": ["out", "At"] },
+      { "from": ["seen", "Scale"], "to": ["large", "A"] },
+      { "from": ["seen", "Seen"], "to": ["only", "B"] },
+      { "from": ["seen", "Seen"], "to": ["out", "Seen"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Places", "kind": "transform", "about": "Places in the scene." },
+    { "name": "Camera", "kind": "camera", "about": "The same camera as the Renderer3D." },
+    { "name": "Size", "kind": "number", "value": 200, "about": "How large one is, in the scene.", "max": 100000, "min": 1 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 },
+    { "name": "Largest", "kind": "number", "value": 320, "about": "No ring gets larger.", "max": 1000, "min": 26 }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "list", "about": "Where each is." },
+    { "name": "Seen", "kind": "list", "about": "For each: on when it is in the picture." },
+    { "name": "Radius", "kind": "list", "about": "Of a ring round it. 0 when it is outside." }
+  ]
+}

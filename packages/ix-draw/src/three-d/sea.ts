@@ -244,8 +244,8 @@ export class SeaPass {
   /** The driver makes the shaders beside us; the old picture stays meanwhile. */
   ready(ctx: Ctx, real: boolean): boolean {
     const r = ctx.renderer, l = this.look(real);
-    if (!l.begun) { l.begun = true; const s = new THREE.Scene(), was = r.getRenderTarget(); s.add(new THREE.Mesh(this.mesh.geometry, l.top), new THREE.Mesh(this.mesh.geometry, l.under), new THREE.Mesh(this.mesh.geometry, l.line)); r.setRenderTarget(ctx.step(16, 16, { half: true })); try { r.compile(s, this.eye); } finally { r.setRenderTarget(was); } }
-    return [l.top, l.under, l.line].every(m => (r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true);
+    if (!l.begun) { l.begun = true; const s = new THREE.Scene(), was = r.getRenderTarget(); s.add(new THREE.Mesh(this.mesh.geometry, l.top)); r.setRenderTarget(ctx.step(16, 16, { half: true })); try { r.compile(s, this.eye); } finally { r.setRenderTarget(was); } }
+    return ctx.passes([l.under, l.line, ...real ? this.ripples.steps : []]) && ((r.properties.get(l.top) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true);
   }
   run(ctx: Ctx, s: Sea, from: THREE.Texture, deep: THREE.Texture, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, w: number, h: number, day: Day, smooth: (t: THREE.Texture) => THREE.Texture): THREE.Texture {
     const u = this.both, r = ctx.renderer, { top, under, line } = this.look(s.real);

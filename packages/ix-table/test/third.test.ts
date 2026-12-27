@@ -28,7 +28,7 @@ function table(how: 'late' | 'early' = 'late', seed = 1, s = set, state: TableSt
 }
 
 test('two pucks are what they were: same settings, and nothing about waiting', () => {
-  assert.deepEqual(Object.keys(tableSettings(1, 2, 10)), ['pucks', 'keepMs', 'maxFingers']); assert.equal(tableSettings(1, 2, 10).pucks.length, 2);
+  assert.deepEqual(Object.keys(tableSettings(1, 2, 10)), ['pucks', 'keepMs', 'backMs', 'maxFingers']); assert.equal(tableSettings(1, 2, 10).pucks.length, 2);
   const k = table('late', 1, tableSettings(3, 8, 10)); k.rest([...A, ...B], 400); assert.deepEqual(k.pucks(), ['placed 1', 'placed 2']); assert.deepEqual(Object.keys(k.last), ['state', 'pucks', 'events']); assert.deepEqual(Object.keys(k.last.state), ['t', 'touches', 'taps', 'forming', 'pucks']);
 });
 

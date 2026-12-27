@@ -1,0 +1,105 @@
+{
+  "format": 2,
+  "id": "shoal-under-finger",
+  "name": "Each shoal",
+  "graph": {
+    "nodes": {
+      "any": {
+        "name": "Any?",
+        "use": "artlux/threshold@1",
+        "at": [1008, 144],
+        "in": {
+          "Limit": {
+            "value": -0.5
+          }
+        }
+      },
+      "hit": {
+        "name": "Is one under it?",
+        "use": "artlux/hit-zone@1",
+        "at": [776, 720],
+        "in": {
+          "Margin": {
+            "value": 0
+          }
+        }
+      },
+      "in": {
+        "at": [-216, 0],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [24, 24],
+        "set": {
+          "Text": "A finger on any one of a shoal is a finger on the shoal. At most 64 of each are looked at.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1480, 0]
+      },
+      "own": {
+        "name": "Its points",
+        "use": "artlux/look-up@1",
+        "at": [272, 552]
+      },
+      "says": {
+        "name": "Yes or no",
+        "use": "artlux/choose@1",
+        "at": [1240, 144],
+        "in": {
+          "Input 1": {
+            "value": "no"
+          },
+          "Input 2": {
+            "value": "yes"
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "where": {
+        "use": "block:places-for-a-finger",
+        "at": [528, 792]
+      }
+    },
+    "wires": [
+      { "from": ["any", "Above"], "to": ["says", "Which"] },
+      { "from": ["hit", "Zone"], "to": ["any", "Value"] },
+      { "from": ["in", "Camera"], "to": ["where", "Camera"] },
+      { "from": ["in", "Fingers"], "to": ["hit", "Points"] },
+      { "from": ["in", "Least"], "to": ["where", "Least"] },
+      { "from": ["in", "Name"], "to": ["own", "Look For"] },
+      { "from": ["in", "Names"], "to": ["own", "Keys"] },
+      { "from": ["in", "Ratio"], "to": ["where", "Ratio"] },
+      { "from": ["in", "Shoals"], "to": ["own", "Values"] },
+      { "from": ["in", "Show"], "to": ["hit", "Here"] },
+      { "from": ["in", "Size"], "to": ["where", "Size"] },
+      { "from": ["own", "Value"], "to": ["where", "Places"] },
+      { "from": ["says", "Output"], "to": ["out", "Hit"] },
+      { "from": ["where", "At"], "to": ["hit", "Zone At"] },
+      { "from": ["where", "Width"], "to": ["hit", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Name", "kind": "text", "value": "", "about": "Of this shoal.", "edge": "split" },
+    { "name": "Names", "kind": "list", "about": "Of all shoals." },
+    { "name": "Shoals", "kind": "list", "about": "The points of each." },
+    { "name": "Fingers", "kind": "list", "about": "Where the fingers are in the picture." },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: no finger counts." },
+    { "name": "Camera", "kind": "camera", "about": "The same camera as the Renderer3D." },
+    { "name": "Size", "kind": "number", "value": 60, "about": "How large one of it is, in the scene.", "max": 100000, "min": 1 },
+    { "name": "Least", "kind": "number", "value": 90, "about": "So wide at least.", "max": 1000, "min": 0 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 }
+  ],
+  "outputs": [
+    { "name": "Hit", "kind": "text", "about": "yes when a finger is on one of it, else no." }
+  ],
+  "region": {
+    "kind": "each",
+    "size": [1432, 1032]
+  }
+}

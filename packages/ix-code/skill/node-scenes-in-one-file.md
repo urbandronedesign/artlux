@@ -201,6 +201,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `point-split` Point*=0,0 → X, Y. The X and the Y of a point, or of each point of a list
 - `heading` Points*=0,0, Smooth=0.15 s (0 to 10), Looks=Right/Down/Left/Up, Upright=true → Transform, Angle. Turns each thing so that it looks where it goes
 - `push-away` Points*=0,0, Places<points>, Radius*=120, Strength=1, Soft=0.5 → Points, Angle, Near. Points make room for a puck or a finger, and come back behind it
+- `make-room` At*=0,0, Radius*=50, Text*="", Size*=30, Break=0, Keep Clear*=0,0, Clear Radius*=0, Angle=0°, Ratio=1.7777777777777777, Time=0.4 s → At, Free, Width, Height
 - `sample-path` SVG Path="M-100 0 C-50 -10…", Part*=0, Loop=true, Closed=false, Transform<transform> → Points, Angle, Length
 
 **Shaders, Sources** → Picture. All have: Size=As the screen/Own
@@ -263,12 +264,12 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
 - `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
 - `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
-- `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
+- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
 
 **Lists, Change and take**
 - `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
 - `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
-- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Count, Actions[], Things[]
+- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Only When[], Count, Actions[], Later[], Things[]
 - `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
 
 **Controls, Pucks**
@@ -283,13 +284,31 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `table` Background<picture>, 3D Scene<pictures>, Puck UI<pictures>, Output="" → nothing
 <!-- end of nodes -->
 
+## Their words, and what does it
+
+| They say | Take |
+|---|---|
+| snow, dust, smoke, sparks, plankton, a stream from one to another | `particle-system` |
+| a name, a ring or a line at a thing in 3D | `world-to-screen`; ready: "Point at it" |
+| a finger touches a thing in 3D | "Tap a thing" |
+| labels that do not lie on each other or under the puck | `make-room`; ready: "Words that make room", "Room for the puck" |
+| a sentence for each thing and action | `recipes-words.md` |
+| it goes there, stands, comes back | `actor` |
+| who eats, needs, pays whom | `relations`; ready: "Things and actions" (puck), "Streams between names", "Light on the partners" |
+| the place or price that belongs to a name | `look-up` |
+| where a moving thing is, as numbers | `decompose` |
+| a text cut into a list | `separate` |
+| sun, moon, evening | "Day and night" |
+| zoom from a valley to a cell | "Way through scales" |
+| see-through things stay sharp in a blur (not `glass-material`) | `Blur Clear` of `effects` |
+| slow, too heavy, large files | "Make it fit" on the page Content (MCP: makeFit) |
+| several scenes, chapters, two projects in one | `recipes-scenes.md` |
+
+Names in "" are blocks of the Library: `ready-blocks.md` says how they go together. A pasted scene cannot bring them.
+
 ## Models and pictures from outside
 
-- In the memory the pictures weigh: width x height x 5.3 bytes on the graphics card, however small the jpg is.
-- As large as it is seen: a gull of 300 px needs a picture of 512 (1.4 MB), not of 2048 (22 MB).
-- **One shape many times is one node**: lists on its `transform-3d`, the colours as a list on `Colour` of one material, or `copy-to-points`. Never 40 nodes. One sheet for a family; below 300 MB for a normal piece.
-- What appears later is wired from the beginning, with `Enabled` off or `Opacity` 0: the app makes it ready beforehand.
-- Say these sizes when you ask for a model. How, for Blender too, light and full models, and what to do when it is too heavy: `assets.md`.
+Before you ask for a model or a picture, and when a piece is slow: `assets.md`. **One shape many times is one node**, never 40. A picture of 2048 weighs 22 MB on the card, however small its jpg is: say the size you want.
 
 ## A second example: 2D, a poster with words
 
@@ -363,9 +382,13 @@ The fish swim by themselves; puck 1 pushes them away.
 - Fish, birds or small lights in a group: `flock`, its `Points` into `copy-to-points`. One of them is `Length` long, so give a `model-file` the same `Size`; its nose looks along +X. One `flock` for each kind. `Come To` gathers them, `Flee From` frightens them, `Others` takes the `Points` of another kind.
 - Dust, snow, bubbles, sparks, or a stream from one thing to another: `particle-system`, never hundreds of copies. Read `recipes-particles.md`.
 - One that goes somewhere, does something and comes back (animal, person, robot, boat): `actor`, never two `glide`. `From` = home, `To` = goal, `Go` = switch; its `Transform` goes into the thing. `Looks` = the side of the model that is its front. `Speed` 2 creeps, 2000 darts. `There` starts what it does there. Lists make many: each needs its own `To`, or they stand in one another.
+
+## Names in 3D
+
 - X, Y, Z of a 3D transform: `decompose`. A text with lines or commas as a list: `separate`.
-- Blocks for a 3D scene, in the library: "Point at it" (ring, name and thread to one thing), "Day and night" (one hour moves sun, moon and sky), "Way through scales" (a camera from the large to the small).
-- From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Who has to do with whom: `relations`; its `Partners` go into `Look For`.
+- Ready blocks for names, a finger and a puck in a 3D scene: `ready-blocks.md`.
+- From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Nothing in `Values`: it only asks if a name is there, `Found` 1 or 0. Who has to do with whom: `relations`; its `Partners` go into `Look For`.
+- Two cameras, one after the other: `choose` with Kind "Camera"; `Which` cuts from one to the other. A soft way is one camera whose numbers move.
 - A word, a line or a ring on something of a 3D scene: `world-to-screen` with the same `Points` or transform and the same `Camera` as the `renderer-3d`; `At` into the shape of a `renderer-2d` that has the 3D picture below. `Scale` times the size of the thing is the size of the ring.
 
 ## Drawings from a drawing program
@@ -448,39 +471,6 @@ The person chooses the film in the node `film`: you cannot know their files. A f
   ] }
 ```
 
-### Points on a ring that follow a number
-
-`level` is the number: change its `Input` from 0 to 1, or wire any number into it.
-
-```json
-{ "scene": "Ring that follows a number",
-  "nodes": {
-    "level": { "use": "damper", "in": { "Input": 0.6, "Time": 0.8 } },
-    "wide":  { "use": "map-range", "in": { "Out Min": 120, "Out Max": 420 } },
-    "thick": { "use": "map-range", "in": { "Out Min": 10, "Out Max": 45 } },
-    "warm":  { "use": "value-to-colour", "in": { "Colours": 3, "Colour 1": "#2a6bff", "Colour 2": "#ffd23f", "Colour 3": "#ff5a36" } },
-    "turn":  { "use": "lfo", "in": { "Speed": 0.05 } },
-    "ring":  { "use": "circular-spread", "in": { "Count": 48 } },
-    "paint": { "use": "fill-paint" },
-    "dots":  { "use": "points" },
-    "sheet": { "use": "renderer-2d", "in": { "Background": "#0b1026", "Transparent": false } },
-    "look":  { "use": "preview" }
-  },
-  "wires": [
-    "level.Output -> wide.Input",
-    "level.Output -> thick.Input",
-    "level.Output -> warm.Value",
-    "wide.Output -> ring.Radius",
-    "turn.Phase -> ring.Phase",
-    "ring.Points -> dots.Points",
-    "thick.Output -> dots.Size",
-    "warm.Colour -> paint.Colour",
-    "paint.Paint -> dots.Paint",
-    "dots.Layer -> sheet.Layers",
-    "sheet.Picture -> look.Picture"
-  ] }
-```
-
 ## Your own code between the nodes
 
 When no node can draw it, use `three` (→ `Picture`) and say its pins in `Pins`. Do not write the code in this JSON: it is written with the skill *threejs-node*, with **the same pins**, and pasted into the node afterwards (double-click on it). Tell the person that. A picture computed for each pixel is the node `shader`: leave it empty, and wire only its `Picture`; its inputs come with its code, from the skill *shader-node*.
@@ -558,7 +548,8 @@ For a family: "all six birds use the same picture of 1024 x 1024". For a hero th
 2. **Tidy up:** take away nodes that go nowhere. That makes the project clear, not faster: they are never on the card. Ask before you take away what one sees.
 3. **One node for all copies**, when several nodes show the same thing: *Many copies*. `look` and `check` count the drawings, and say which nodes to join.
 4. **The heaviest file:** tell the author its name and the size that is enough: "gull.glb: pictures of 512 instead of 2048, 7 MB instead of 112 MB". In the app, propose `{"do":"makeFit","file":"assets/gull.glb","size":512}`: smaller pictures, and the original stays. Elsewhere only the author can do it, so never say it is done. Files are taken out on the page *Content*.
-5. **Still too slow, and the sum is small?** Then it is no matter of files: drawings, triangles, shadows (each lamp with `Shadow` draws all of it once more), second renderers, blur (see "What it costs").
+5. **A scene that is not seen:** put it in a block with an input named *Awake* (switch, on). Off: nothing in it is worked out, its outputs stay, its pictures stay prepared. Wire it from the number that fades the scene in, through a `threshold` (Limit 0.001).
+6. **Still too slow, and the sum is small?** Then it is no matter of files: drawings, triangles, shadows (each lamp with `Shadow` draws all of it once more), second renderers, blur (see "What it costs").
 
 **Your last message holds all of this, and is no announcement of it:** the sum before and now; each file that the author must save again, with its size ("gull.glb: pictures of 512") and the sum after that; files that no node uses.
 

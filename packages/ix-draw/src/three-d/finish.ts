@@ -103,6 +103,11 @@ void main() {
     this.image++;
   }
   private set(m: THREE.ShaderMaterial, from: THREE.Texture, w: number, h: number, more: Record<string, unknown> = {}): THREE.ShaderMaterial { const u = m.uniforms; u.map!.value = from; (u.px!.value as THREE.Vector2).set(1 / w, 1 / h); for (const [k, v] of Object.entries(more)) u[k]!.value = v; return m; }
+  /** Are all the shaders there that `run` will want? All are asked for, so the driver makes them beside each other. */
+  ready(ctx: Ctx, look: Look, room: THREE.WebGLRenderTarget, sea: Sea | null, dots: boolean): boolean {
+    const l: THREE.Material[] = [this.last]; if (!room.samples || sea) l.push(this.edge); if (look.shade > 0) l.push(...this.shade.steps); if (look.blur > 0) l.push(this.lens); if (look.bloom > 0) l.push(this.bright, this.down, this.up);
+    const all = [ctx.passes(l), !sea || this.water.ready(ctx, sea.real), !dots || this.dots.ready(ctx)]; return all.every(Boolean);
+  }
   run(ctx: Ctx, room: THREE.WebGLRenderTarget, look: Look, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, focus: number, into: THREE.WebGLRenderTarget, sea: Sea | null = null, day: Day | null = null, clouds: { all: readonly Hanging[]; fog: THREE.Fog | null; exposure: number } | null = null, clear: THREE.Texture | null = null): void {
     const w = into.width, h = into.height;
     let from = room.texture;

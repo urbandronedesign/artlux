@@ -44,9 +44,13 @@ The fish swim by themselves; puck 1 pushes them away.
 - Fish, birds or small lights in a group: `flock`, its `Points` into `copy-to-points`. One of them is `Length` long, so give a `model-file` the same `Size`; its nose looks along +X. One `flock` for each kind. `Come To` gathers them, `Flee From` frightens them, `Others` takes the `Points` of another kind.
 - Dust, snow, bubbles, sparks, or a stream from one thing to another: `particle-system`, never hundreds of copies. Read `recipes-particles.md`.
 - One that goes somewhere, does something and comes back (animal, person, robot, boat): `actor`, never two `glide`. `From` = home, `To` = goal, `Go` = switch; its `Transform` goes into the thing. `Looks` = the side of the model that is its front. `Speed` 2 creeps, 2000 darts. `There` starts what it does there. Lists make many: each needs its own `To`, or they stand in one another.
+
+## Names in 3D
+
 - X, Y, Z of a 3D transform: `decompose`. A text with lines or commas as a list: `separate`.
-- Blocks for a 3D scene, in the library: "Point at it" (ring, name and thread to one thing), "Day and night" (one hour moves sun, moon and sky), "Way through scales" (a camera from the large to the small).
-- From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Who has to do with whom: `relations`; its `Partners` go into `Look For`.
+- Ready blocks for names, a finger and a puck in a 3D scene: `ready-blocks.md`.
+- From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Nothing in `Values`: it only asks if a name is there, `Found` 1 or 0. Who has to do with whom: `relations`; its `Partners` go into `Look For`.
+- Two cameras, one after the other: `choose` with Kind "Camera"; `Which` cuts from one to the other. A soft way is one camera whose numbers move.
 - A word, a line or a ring on something of a 3D scene: `world-to-screen` with the same `Points` or transform and the same `Camera` as the `renderer-3d`; `At` into the shape of a `renderer-2d` that has the 3D picture below. `Scale` times the size of the thing is the size of the ring.
 
 ## Drawings from a drawing program

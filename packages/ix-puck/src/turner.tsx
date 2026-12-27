@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { Point, Project, PuckId } from '@artlux/ix-contracts';
 import { Disc } from './disc.tsx';
-import { facesOn, nearestSide, pageAngle, pageNode, PUCK_MM } from './layout.ts';
+import { facesOn, nearestSide, pageAngle, pageNode, PUCK_MM, sidesFor } from './layout.ts';
 import type { Feed } from './shown.ts';
 import type { Sim } from './sim.ts';
 
@@ -20,7 +20,7 @@ export function Turner({ project, part, puck, feed, sim, at, scale }: { project:
       if (!graph || !pose || !disc.current) return;
       const faces = facesOn(graph), table = sim?.table ?? { w: 1660, h: 930 };
       // The page stands upright here, however it lies on the table. One that turns with its puck shows the way it has gone.
-      const a = faces === 'Turns with the puck' ? pose.turned : pose.angle - pageAngle(faces, pose, nearestSide(pose.at, table, sim?.sides));
+      const a = faces === 'Turns with the puck' ? pose.turned : pose.angle - pageAngle(faces, pose, nearestSide(pose.at, table, sidesFor(faces, sim?.sides)));
       disc.current.setAttribute('transform', `rotate(${a.toFixed(2)})`);
     };
     show();

@@ -12,6 +12,7 @@ import type { Feed } from './shown.ts';
 import { FINGERS } from './sim.ts';
 import { WHEEL_DEGREES } from './turner.tsx';
 import type { Sim } from './sim.ts';
+import { hasScene } from './view.ts';
 import { Faults, loseFeet, Printed, Tape } from './tools.tsx';
 
 export interface PuckTableProps { project: Project; sim: Sim; feed: Feed; /** Where the browser finds a picture of the project. */ url?: Url | undefined;
@@ -59,7 +60,8 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
   const [glides, setGlides] = useState(false);
   useEffect(() => { if (!size.w || glides) return; const w = room.current!.ownerDocument.defaultView!, t = w.setTimeout(() => setGlides(true), 100); return () => w.clearTimeout(t); }, [size.w, glides]);
   const air = framed ? 0 : size.w < 420 ? 18 : 30, fits = Math.max(0.02, Math.min((size.w - 2 * air) / table.w, (size.h - 2 * air) / table.h)), /** The table is not in the hands of the mouse: a kept visit is played, or somebody touches the real one. */ replays = sim.speed !== null || sim.real;
-  const look: Look = chosen ?? (asked === 'whole' || (framed && asked !== 'follow') ? { is: 'whole' } : { is: 'follow', scale: null });
+  const scene = useMemo(() => hasScene(project), [project]);
+  const look: Look = chosen ?? (asked === 'whole' || (framed && asked !== 'follow') || (asked === undefined && !framed && scene) ? { is: 'whole' } : { is: 'follow', scale: null });
   const scale = look.is === 'whole' ? fits : Math.max(fits, Math.min(MOST, look.scale ?? Math.min(LIFE, Math.min(size.w, size.h) / PAGE_MM)));
   const mm = (e: { clientX: number; clientY: number }) => { const r = glass.current!.getBoundingClientRect(), s = now.current.scale; return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s }; };
   const poses = replays ? [...feed.now?.pucks ?? [], ...feed.now?.waiting ?? []] : null;

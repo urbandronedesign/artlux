@@ -1,0 +1,240 @@
+{
+  "format": 1,
+  "id": "light-on-partners",
+  "name": "Light on the partners",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All of it",
+        "use": "artlux/group-2d@1",
+        "at": [1704, 624]
+      },
+      "at": {
+        "name": "Where it is",
+        "use": "artlux/get-slice@1",
+        "at": [848, 72],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "dark": {
+        "use": "block:dark-with-holes",
+        "at": [1448, 328]
+      },
+      "here": {
+        "name": "The thing",
+        "use": "block:things-in-picture",
+        "at": [592, 520]
+      },
+      "in": {
+        "at": [0, 1048],
+        "use": "in"
+      },
+      "last": {
+        "use": "block:last-asked",
+        "at": [280, 0]
+      },
+      "light": {
+        "use": "block:light-over-all",
+        "at": [1448, 712]
+      },
+      "much": {
+        "name": "How dark now",
+        "use": "artlux/multiply@1",
+        "at": [1096, 1240]
+      },
+      "names": {
+        "use": "block:rings-and-names",
+        "at": [1448, 880]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The sign for the thing itself comes from the block Point at it.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Each of the three fades by itself. Faded as one, the black behind the light would cover the scene.",
+          "Width": 300
+        }
+      },
+      "on": {
+        "at": [592, 1384],
+        "name": "Shall one see it?",
+        "use": "artlux/multiply@1"
+      },
+      "out": {
+        "use": "out",
+        "at": [1960, 512]
+      },
+      "radius": {
+        "name": "How large",
+        "use": "artlux/get-slice@1",
+        "at": [848, 240]
+      },
+      "shown": {
+        "name": "Comes and goes",
+        "use": "artlux/glide@1",
+        "at": [848, 408],
+        "in": {
+          "Seconds": {
+            "value": 0.6
+          },
+          "Seconds Back": {
+            "value": 0.8
+          }
+        }
+      },
+      "them": {
+        "name": "The partners",
+        "use": "block:things-in-picture",
+        "at": [592, 784]
+      },
+      "who": {
+        "use": "block:those-asked",
+        "at": [280, 240]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["at", "Value"], "to": ["dark", "At"] },
+      { "from": ["at", "Value"], "to": ["names", "Thing At"] },
+      { "from": ["dark", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["here", "At"], "to": ["at", "List"] },
+      { "from": ["here", "Radius"], "to": ["radius", "List"] },
+      { "from": ["in", "Camera"], "to": ["here", "Camera"] },
+      { "from": ["in", "Camera"], "to": ["light", "Camera"] },
+      { "from": ["in", "Camera"], "to": ["them", "Camera"] },
+      { "from": ["in", "Clear Radius"], "to": ["names", "Clear Radius"] },
+      { "from": ["in", "Colour"], "to": ["names", "Colour"] },
+      { "from": ["in", "Dark"], "to": ["much", "A"] },
+      { "from": ["in", "Keep Clear"], "to": ["names", "Keep Clear"] },
+      { "from": ["in", "Largest Ring"], "to": ["here", "Largest"] },
+      { "from": ["in", "Largest Ring"], "to": ["them", "Largest"] },
+      { "from": ["in", "Letters"], "to": ["names", "Letters"] },
+      { "from": ["in", "Light"], "to": ["light", "Light"] },
+      { "from": ["in", "Names"], "to": ["last", "Names"] },
+      { "from": ["in", "Names"], "to": ["who", "Names"] },
+      { "from": ["in", "Now"], "to": ["who", "Now"] },
+      { "from": ["in", "Partners"], "to": ["who", "Partners"] },
+      { "from": ["in", "Places"], "to": ["last", "Places"] },
+      { "from": ["in", "Places"], "to": ["who", "Places"] },
+      { "from": ["in", "Ratio"], "to": ["here", "Ratio"] },
+      { "from": ["in", "Ratio"], "to": ["names", "Ratio"] },
+      { "from": ["in", "Ratio"], "to": ["them", "Ratio"] },
+      { "from": ["in", "Show"], "to": ["on", "B"] },
+      { "from": ["in", "Size"], "to": ["here", "Size"] },
+      { "from": ["in", "Size"], "to": ["them", "Size"] },
+      { "from": ["in", "Thing"], "to": ["last", "Thing"] },
+      { "from": ["last", "Place"], "to": ["here", "Places"] },
+      { "from": ["light", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["much", "Result"], "to": ["dark", "Dark"] },
+      { "from": ["names", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["on", "Result"], "to": ["shown", "Target"] },
+      { "from": ["radius", "Value"], "to": ["dark", "Radius"] },
+      { "from": ["radius", "Value"], "to": ["names", "Thing Radius"] },
+      { "from": ["shown", "Value"], "to": ["light", "Shown"] },
+      { "from": ["shown", "Value"], "to": ["much", "B"] },
+      { "from": ["shown", "Value"], "to": ["names", "Shown"] },
+      { "from": ["shown", "Value"], "to": ["out", "Shown"] },
+      { "from": ["them", "At"], "to": ["dark", "Others"] },
+      { "from": ["them", "At"], "to": ["names", "At"] },
+      { "from": ["them", "At"], "to": ["out", "At"] },
+      { "from": ["them", "Radius"], "to": ["dark", "Radii"] },
+      { "from": ["them", "Radius"], "to": ["names", "Radius"] },
+      { "from": ["them", "Seen"], "to": ["names", "Seen"] },
+      { "from": ["who", "Is"], "to": ["on", "A"] },
+      { "from": ["who", "Names"], "to": ["names", "Names"] },
+      { "from": ["who", "Now"], "to": ["names", "Now"] },
+      { "from": ["who", "Places"], "to": ["them", "Places"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "text", "value": "", "about": "The names of all things, one on each line or as a list." },
+    { "name": "Places", "kind": "transform", "about": "Where each is, in the same order: from a Transform3D, or a list. They may move." },
+    {
+      "name": "Thing",
+      "kind": "text",
+      "value": "",
+      "about": "The one that asks: Thing of the block Things and actions. It stays bright, without a ring."
+    },
+    { "name": "Partners", "kind": "list", "about": "The names of its partners. Nothing: all of it goes." },
+    { "name": "Camera", "kind": "camera", "about": "The same camera as the Renderer3D." },
+    {
+      "name": "Now",
+      "kind": "number",
+      "value": 1,
+      "about": "For each partner: 1 it counts now, 0 its name is small. Now of Relations.",
+      "max": 1,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Light",
+      "kind": "entity",
+      "about": "What shines over the dark, such as Entity of the block Streams between names.",
+      "more": true
+    },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: it goes. Wire Here of the Puck.", "more": true },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 200,
+      "about": "How large the things are in the scene. The rings get smaller when they go away.",
+      "max": 100000,
+      "min": 1,
+      "more": true
+    },
+    {
+      "name": "Largest Ring",
+      "kind": "number",
+      "value": 320,
+      "about": "No ring gets larger than this. With the block Room for the puck: small enough that the ring and the puck stand beside each other.",
+      "max": 1000,
+      "min": 26,
+      "more": true
+    },
+    { "name": "Dark", "kind": "number", "value": 0.5, "about": "How dark all else gets. 0: not at all.", "max": 1, "min": 0, "more": true },
+    { "name": "Letters", "kind": "number", "value": 28, "about": "How large the names are. 0: none.", "max": 200, "min": 0, "more": true },
+    { "name": "Keep Clear", "kind": "list", "about": "What the names must not cover, such as At of the Puck.", "more": true },
+    {
+      "name": "Clear Radius",
+      "kind": "number",
+      "value": 0,
+      "about": "How large each of these is, with the ring of the puck. 0: it does not count.",
+      "max": 1000,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Ratio",
+      "kind": "number",
+      "value": 1.7778,
+      "about": "Width of the picture through its height, for a screen that is not 16 to 9.",
+      "max": 4,
+      "min": 0.3,
+      "more": true
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "For a Renderer2D, in front of the picture of the scene." },
+    { "name": "At", "kind": "list", "about": "Where the partners are in the picture." },
+    { "name": "Shown", "kind": "number", "about": "How much one sees of it, 0 to 1." }
+  ]
+}

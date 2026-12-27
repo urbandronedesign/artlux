@@ -1,8 +1,9 @@
 // What the link of the table and that of the studio have in common: files for the page, live pictures for it, what its code may say, and code that never ends. The side of the app; no Electron.
-import { lanesIn, partAt } from '@artlux/ix-graph';
+import { fitsGiven, lanesIn, partAt } from '@artlux/ix-graph';
 import type { LaneIndex } from '@artlux/ix-graph';
-import { DRAW, fitsPin, hasItems, LIBRARY, libraryPins, MAX_SIDE, THREE_CODE } from '@artlux/ix-contracts';
+import { DRAW, hasItems, LIBRARY, libraryPins, MAX_SIDE, THREE_CODE } from '@artlux/ix-contracts';
 import type { GraphNode, Id, PinSpec, Point, Project, RunId, Value, Visit } from '@artlux/ix-contracts';
+import { MOST_CLOUDS, MOST_TOLD } from '@artlux/ix-draw/api';
 import type { Finger } from '@artlux/ix-draw/api';
 import { pinsOf, signOf } from './code.ts';
 import type { CodeText } from './code.ts';
@@ -90,12 +91,22 @@ export function goodButton(project: Project, visit: Visit, h: { run?: unknown; n
   const pins = n && libraryPins(n.use, n.set ?? {});
   return !!pins && LIBRARY[n.use]?.category === 'Interface' && pins.out.some(p => p.name === h.pin && p.kind === 'event') && (h.data === undefined || plain(h.data, left));
 }
+/**
+ * Where the points are that only the page knows, for *WorldToScreen* (ix-draw, to-screen.ts → ix-graph, screen.ts). No pin of anybody, so it is known here by its name, for that one node:
+ * for each cloud `[<run>/<node>, moment, x, y, z, speed x, y, z, is it there (0 or 1), …]`. One fault, and nothing of it counts.
+ */
+const PLACES = '#places', TO_SCREEN = 'artlux/world-to-screen@1', EACH = 7;
+const goodPlaces = (v: unknown): boolean => Array.isArray(v) && v.length <= MOST_CLOUDS && v.every((l: unknown) => Array.isArray(l) && l.length >= 2 && l.length <= 2 + MOST_TOLD * EACH && (l.length - 2) % EACH === 0
+  && typeof l[0] === 'string' && l[0].length <= 300 && /^\d+\/./.test(l[0])
+  // Not larger than a clock: the graph counts on with them, and out of what is almost endless it would make NaN.
+  && Array.from(l).every((x: unknown, k) => k === 0 || typeof x === 'number' && Math.abs(x) <= 1e15 && (k < 2 || (k - 1) % EACH !== 0 || x === 0 || x === 1)));
 /** Does this node have this output, and is the value one of it? The page runs code of the project and could say anything. What does not fit is left out. */
 export function goodGave(project: Project, visit: Runs, h: { run?: unknown; node?: unknown; values?: unknown }, left: Budget = budget()): Record<string, Value> | null {
   const { values } = h, n = nodeOf(project, visit, h.run, h.node), says = n && saysOf(n);
   if (!says || typeof values !== 'object' || !values) return null;
   const out: Record<string, Value> = {};
-  for (const p of says.out) { const v = own(values as Record<string, unknown>, p.name); if (v !== undefined && fitsPin(v, p) && plain(v, left)) out[p.name] = v; }
+  for (const p of says.out) { const v = own(values as Record<string, unknown>, p.name); if (v !== undefined && fitsGiven(v, p) && plain(v, left)) out[p.name] = v; }
+  if (n.use === TO_SCREEN) { const v = own(values as Record<string, unknown>, PLACES); if (v !== undefined && goodPlaces(v) && plain(v, left)) out[PLACES] = v; }
   return Object.keys(out).length ? out : null;
 }
 

@@ -76,6 +76,18 @@ export function clipFiles(clip: Clip, pins: PinsOf = libraryPins): string[] {
   return [...found].sort();
 }
 
+/** The same nodes with other names for their files, in the places that `clipFiles` knows. */
+export function refiled(clip: Clip, to: ReadonlyMap<string, string>, pins: PinsOf = libraryPins): Clip {
+  if (!to.size) return clip;
+  const file = (v: Value | undefined) => (typeof v === 'string' ? to.get(v) ?? v : v) as Value, node = (n: GraphNode): GraphNode => {
+    const spec = pins(n.use, n.set ?? {}) as { in: PinSpec[]; set?: PinSpec[] } | null, set = { ...n.set }, own = splitUse(n.use)[0] === 'block';
+    for (const s of spec?.set ?? []) if (s.name in set && (s.kind === 'content' || isFontPin(n.use, s.name))) set[s.name] = file(set[s.name]);
+    return { ...n, ...(n.set && { set }), ...(n.in && { in: Object.fromEntries(Object.entries(n.in).map(([k, v]) => [k, 'value' in v && (own || spec?.in.find(i => i.name === k)?.kind === 'content') ? { value: file(v.value) } : v])) }) };
+  };
+  const nodes = (l: Record<string, GraphNode>) => Object.fromEntries(Object.entries(l).map(([k, n]) => [k, node(n)])), parts = (l: Record<string, Part>) => Object.fromEntries(Object.entries(l).map(([k, p]) => [k, { ...p, graph: { ...p.graph, nodes: nodes(p.graph.nodes) } }]));
+  return { ...clip, nodes: nodes(clip.nodes), ...(clip.more && { more: { ...clip.more, blocks: parts(clip.more.blocks), pucks: parts(clip.more.pucks), channels: Object.fromEntries(Object.entries(clip.more.channels).map(([k, c]) => [k, c.kind === 'content' ? { ...c, start: file(c.start) } : c])) } }) };
+}
+
 export function fresh(taken: Set<string>, base: string): string {
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
@@ -104,7 +116,7 @@ export const freshName = (taken: string[], base: string): string => { let s = ba
 /** For a block of a library: the id and the name that one part must have, and the channels of this project that take the place of those of the clip. */
 export interface Fixed { part?: { key: 'blocks' | 'pucks'; id: string; as: string; name: string }; channels?: Map<string, string> }
 /** Makes in `project` what the clip needs. In another project all of it is new, whatever has the same name there. */
-export function bring(project: Project, clip: Clip, here: string | undefined, places: readonly string[], fixed: Fixed = {}): { edits: Edit[]; project: Project; clip: Clip } {
+export function bring(project: Project, clip: Clip, here: string | undefined, places: readonly string[], fixed: Fixed = {}): { edits: Edit[]; project: Project; clip: Clip; /** The new id of each, by the old one. */ map: { blocks: Map<string, string>; pucks: Map<string, string>; channels: Map<string, string>; outputs: Map<string, string> } } {
   // Asked again here, for only what the nodes really need, and in the order in which it can be made.
   const more = needs(clip.more!, Object.values(clip.nodes)), same = here !== undefined && clip.from === here, edits: Edit[] = [];
   const map = { blocks: new Map<string, string>(), pucks: new Map<string, string>(), channels: new Map(fixed.channels), outputs: new Map<string, string>() };
@@ -144,13 +156,13 @@ export function bring(project: Project, clip: Clip, here: string | undefined, pl
     const next = renamed(n, names), was = typeof n.set?.Output === 'string' ? get(more.outputs, n.set.Output) : undefined, is = typeof next.set?.Output === 'string' ? get(p.room.outputs, next.set.Output) : undefined;
     // A node that is called as its output stays so.
     nodes[id] = was && is && n.name === was.name ? { ...next, name: is.name } : next;
-    if (!same && splitUse(n.use)[0] === 'puck') { const { puck, ...rest } = nodes[id]!, now = freePuck(pages, puck); pages.push(now); nodes[id] = { ...rest, ...(now !== undefined && { puck: now }) }; }
+    if (!same && splitUse(n.use)[0] === 'puck' && n.during === undefined) { const { puck, ...rest } = nodes[id]!, now = freePuck(pages, puck); pages.push(now); nodes[id] = { ...rest, ...(now !== undefined && { puck: now }) }; }
   }
-  return { edits, project: p, clip: { nodes, wires: clip.wires } };
+  return { edits, project: p, clip: { nodes, wires: clip.wires }, map };
 }
 /** A puck has one page. The one that comes in takes a puck that has none of its own yet: puck 2, then puck 1, then the third to choose from. */
 const freePuck = (taken: GraphNode['puck'][], wish: GraphNode['puck']): GraphNode['puck'] => ([wish, 2, 1, 3, undefined] as const).find(p => !taken.includes(p)) ?? wish;
-const pagesOf = (p: Project) => Object.values(p.root.nodes).filter(n => splitUse(n.use)[0] === 'puck').map(n => n.puck);
+const pagesOf = (p: Project) => Object.values(p.root.nodes).filter(n => splitUse(n.use)[0] === 'puck' && n.during === undefined).map(n => n.puck);
 /** Nodes that only stand in a puck UI, pasted on the first page: they get a puck UI around them. */
 function inPuck(project: Project, clip: Clip, offset: [number, number], pins: PinsOf): Edit[] {
   const id = freshId(Object.keys(project.pucks), 'ui'), name = freshName(Object.values(project.pucks).map(x => x.name), 'PuckUI'), at = Object.values(clip.nodes).map(n => n.at), left = Math.min(...at.map(a => a[0])), top = Math.min(...at.map(a => a[1]));
@@ -189,8 +201,8 @@ export function pasteNodes(project: Project, graphPath: string, clip: Clip, offs
     for (const id of ids) map.set(id, fresh(taken, id));
     const nodes: Record<string, GraphNode> = {};
     for (const id of ids) {
-      const n = clip.nodes[id]!;
-      nodes[map.get(id)!] = { ...n, at: [n.at[0] + offset[0], n.at[1] + offset[1]], ...(n.machine ? { machine: repoint(n.machine, map) } : {}) };
+      const { during, ...n } = clip.nodes[id]!, scene = during === undefined ? undefined : map.get(during) ?? (get(graph.nodes, during) && !clip.more ? during : undefined);
+      nodes[map.get(id)!] = { ...n, ...(scene !== undefined && { during: scene }), at: [n.at[0] + offset[0], n.at[1] + offset[1]], ...(n.machine ? { machine: repoint(n.machine, map) } : {}) };
     }
     // An Automata after the blocks it plays: a state may only play a node that is already there.
     const added = Object.keys(nodes).sort((a, b) => Number(!!nodes[a]!.machine) - Number(!!nodes[b]!.machine));

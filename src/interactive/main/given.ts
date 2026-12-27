@@ -6,11 +6,12 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, join, parse, posix, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ContentItem, Done } from '@artlux/ix-contracts';
+import { namesFor } from '@artlux/ix-files';
 import { probe } from '@artlux/ix-engine';
 import type { Given } from '../preload/given.ts';
 import { code, namesake, partsOf, Said, within } from './bring.ts';
 import type { Bring } from './bring.ts';
-import { bringAll, found } from './content.ts';
+import { bringAll, found, kindOf } from './content.ts';
 import type { Found } from './content.ts';
 import { factsOf, modelOf, skyOf, svgOf } from './facts.ts';
 import type { Facts } from './facts.ts';
@@ -21,7 +22,7 @@ import { bringReferences } from './references.ts';
 
 /** For more than that there is the page Content. */
 const MOST = 100, SESSIONS = 8, /** A picture for the eyes of a model is read whole. */ BIG = 100e6;
-interface Kept { is: Given; /** On this PC. Of a scene its scene.json. */ from: string; to: string; stamp: string; item: ContentItem; /** Its name since it was copied. */ now: string | null; /** It went with a message. Before that no model knows of it, and nothing plays it. */ sent: boolean }
+interface Kept { is: Given; /** On this PC. Of a scene its scene.json. */ from: string; to: string; stamp: string; item: ContentItem; /** Its name since it was copied. */ now: string | null; /** It went with a message. Before that no model knows of it, and nothing plays it. */ sent: boolean; /** Of another project that may come in: nobody gave it in the chat, so it stands in no list. */ came?: true }
 
 /** Null: no whole path of this PC. A name of the network (\\server\…) is never even looked at: Windows would send the login of the person there. */
 export function pathIn(text: string, windows = process.platform === 'win32', home = homedir()): { path: string } | { reason: string } {
@@ -61,7 +62,7 @@ async function leadsAway(path: string): Promise<boolean> {
 const told = (f: Facts): string => [f.ms !== undefined && mb(f.ms), f.width && f.height && `${f.width} × ${f.height}`, f.inside].filter(Boolean).join(' · ');
 
 export function createGiven(o: { /** The folder of the project of this session; null: it has none, or another one is open. */ root: (session: number) => string | null; free?: Bring['free'] }) {
-  const all = new Map<number, Map<string, Kept>>();
+  const all = new Map<number, Map<string, Kept>>(), lacks = new Map<number, Set<string>>();
   let ids = 0;
   const of = (session: number): Map<string, Kept> => { let m = all.get(session); if (!m) { all.set(session, m = new Map()); while (all.size > SESSIONS) all.delete(all.keys().next().value!); } return m; };
   /** A name that nobody has: no file of the project, and nothing else that was given. */
@@ -82,7 +83,7 @@ export function createGiven(o: { /** The folder of the project of this session; 
         if (!is) throw new Said(`"${name}" is not there. Is the path right?`);
         const l = await found([p.path], 'assets', () => {}), m = of(session), given: Given[] = [];
         if (!l.all.length) throw new Said(`"${name}" cannot be used: only films, images, SVG drawings, sounds, 3D models, 3D scenes and fonts, or a folder with some of them.`);
-        if (l.all.length + m.size > MOST) throw new Said(`These are ${l.all.length} files, and ${MOST} at most can be given here. Bring them on the page Content.`);
+        if (l.all.length + [...m.values()].filter(k => !k.came).length > MOST) throw new Said(`These are ${l.all.length} files, and ${MOST} at most can be given here. Bring them on the page Content.`);
         for (const f of l.all) {
           const s = await stat(f.from), stamp = `${s.size}/${s.mtimeMs}`, had = [...m.values()].find(k => k.from === f.from && k.now === null);
           if (had?.stamp === stamp) { given.push(had.is); continue; }
@@ -97,15 +98,32 @@ export function createGiven(o: { /** The folder of the project of this session; 
       } catch (e) { return { ok: false, reason: e instanceof Said ? e.message : `"${name}" cannot be read (${code(e) ?? 'unknown'}).` }; }
     },
     /** Those that wait. One that was copied stands on the page Content. */
-    list: (session: number): Given[] => [...all.get(session)?.values() ?? []].filter(k => k.now === null).map(k => k.is),
+    list: (session: number): Given[] => [...all.get(session)?.values() ?? []].filter(k => k.now === null && !k.came).map(k => k.is),
     /** The same as the page Content would list them: for the model. */
-    items: (session: number): ContentItem[] => [...all.get(session)?.values() ?? []].filter(k => k.now === null && k.sent).map(k => k.item),
+    items: (session: number): ContentItem[] => [...all.get(session)?.values() ?? []].filter(k => k.now === null && k.sent && !k.came).map(k => k.item),
     /** The picture itself, for the window: it makes the small copy that a model may see. */
     async read(session: number, id: string): Promise<Uint8Array | null> {
       const k = [...all.get(session)?.values() ?? []].find(x => x.is.id === id);
       if (k?.is.kind !== 'image' || k.is.size > BIG) return null;
       try { return await leadsAway(k.from) ? null : await readFile(k.from); } catch { return null; }
     },
+    /** The files of another project, by the names that they would have here. They are copied like those of the chat, when the person accepts. */
+    async other(session: number, from: string, files: readonly string[]): Promise<{ names: Record<string, string>; missing: string[] }> {
+      const root = o.root(session), m = of(session); if (root === null) throw new Said('This project has no folder yet. Save it first.');
+      // Waiting ones of the same project are asked again: its files may be others by now.
+      for (const [k, x] of m) if (x.came && within(from, x.from) !== null) m.delete(k);
+      const r = await namesFor(from, realpathSync(root), files, f => [...m.keys()].some(k => k.toLowerCase() === f.toLowerCase()));
+      for (const [file, here] of Object.entries(r.names)) {
+        if (await namesake(join(root, ...here.split('/')))) continue;
+        const at = join(from, ...file.split('/')), s = await stat(at), scene = s.isDirectory(), kind = scene ? 'scene' : kindOf(file); if (!kind) { r.missing.push(file); continue; }
+        const size = scene ? (await partsOf(at)).reduce((n, x) => n + x.size, 0) : s.size;
+        m.set(here, { is: { id: `g${++ids}`, file: here, name: basename(file), kind, size }, from: scene ? join(at, 'scene.json') : at, to: dirname(here).replaceAll('\\', '/'), stamp: '', item: { file: here, kind, size, modified: s.mtimeMs }, now: null, sent: true, came: true });
+      }
+      lacks.set(session, new Set([...lacks.get(session) ?? [], ...r.missing])); return r;
+    },
+    /** Another project names it, and has it not. */
+    lacked: (session: number, file: string): boolean => lacks.get(session)?.has(file) ?? false,
+    came: (session: number, file: string): boolean => entry(session, file)?.came === true,
     /** They go with a message now. */
     send(session: number, ids: readonly string[]): void { for (const k of all.get(session)?.values() ?? []) if (ids.includes(k.is.id)) k.sent = true; },
     drop(session: number, id: string): void { const m = all.get(session); for (const [k, x] of m ?? []) if (x.is.id === id) m!.delete(k); },
@@ -150,7 +168,7 @@ export function createGiven(o: { /** The folder of the project of this session; 
       const r = await bringReferences({ root, paths: [k.from], signal, progress: () => {}, ...(o.free && { free: o.free }) });
       return r.ok ? { ok: true, file: r.files[0]! } : { ok: false, reason: hidden(r.reason, k.from) || 'Stopped.' };
     },
-    forget(session: number): void { all.delete(session); },
+    forget(session: number): void { all.delete(session); lacks.delete(session); },
   };
   return me;
 }

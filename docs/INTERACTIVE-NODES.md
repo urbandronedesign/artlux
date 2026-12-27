@@ -7,6 +7,9 @@ one has [its own page](SHADER-NODES.md).
 **In the app, click a node and press F1.** A small patch opens. It runs, and you can change everything in it. Your own
 project stays as it is. The button **Read** shows the text of this page beside the patch.
 
+You want a 3D scene that lives, with streams, people who walk, day and night? See
+[the tools for it, one by one](INTERACTIVE-LIVING-SCENES.md), and a village that uses them all.
+
 No node does what you want? Make one: [Make your own node](INTERACTIVE-YOUR-NODES.md).
 
 ## How to read this page
@@ -101,6 +104,19 @@ A **list** is many values on one wire. It makes many things without many nodes.
   value. So 2 colours on 7 boxes go: first, second, first, second…
 - **Where the table says only "number"**, the input takes one value. *GetSlice* picks one of a list.
 - *LinearSpread*, *RandomSpread*, *GridSpread* and *CircularSpread* make lists. *Cons* makes one list of several wires.
+
+## Let a block sleep: Awake
+
+A scene that nobody sees still works: its fish swim, its lists are made. That costs time in every image. Put the scene in
+a block, and give the block an input with the name **Awake**, of the kind *switch*, with the value *on*. While something
+switches it off, **nothing in the block is worked out**.
+
+- Its outputs stay what they were, and time stands still inside. Switched on again, it goes on from there.
+- Its pictures stay prepared, so it comes back at once.
+- An event that arrives is still heard.
+- Sound and films are only told nothing new: stop them yourself, before you switch the block off.
+- Switch it on a moment **before** one sees it, and off when it has gone completely. The number that fades it in is right
+  for that: a *Threshold* with the limit 0.001 gives the switch.
 
 ## Run nodes many times: ForEach and Repeat
 
@@ -218,6 +234,8 @@ With *Blur* in **Effects**, what is far from the focus is soft. A clear thing, s
 what lies behind it. Switch on *Blur Clear* (under *More*), and it counts as a thing of its own. What you see through it is
 then as sharp as the thing itself. Leave it off when a large clear thing stands before all others.
 
+A thing with a **GlassMaterial** does not need it: glass always counts as a thing of its own.
+
 ## An eye above the picture
 
 A camera that looks down at a thing bends it: upright lines lean, and a flat front is no longer flat. *Shift X* and
@@ -276,7 +294,7 @@ All the logic: states and arrows. One state is active.
 
 ### Switch
 
-Chooses one of several inputs and gives it on: which film, which picture, which colour. Which says the number of it, and 0 is the first. Kind says what they are.
+Chooses one of several inputs and gives it on: which film, which picture, which colour, which camera. Which says the number of it, and 0 is the first. Kind says what they are.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -292,7 +310,7 @@ Chooses one of several inputs and gives it on: which film, which picture, which 
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Kind** | choice | Picture | Picture, Film, Number, Text, Switch, Colour, Point, List, Transform, Layer, Entity | What it chooses from. Film is the file, for a Timeline. |
+| **Kind** | choice | Picture | Picture, Film, Number, Text, Switch, Colour, Point, List, Transform, Layer, Entity, Camera | What it chooses from. Film is the file, for a Timeline. Camera: from where a Renderer looks. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -302,7 +320,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Every 4 seconds another film comes, never the same twice in a row. Remove the wire on Which: now it is always the first one.
 
-Also found by: select, choose, multiplexer, one of several, pick picture, alternative, choice, input selector.
+Also found by: select, choose, multiplexer, one of several, pick picture, alternative, choice, input selector, change camera, other view.
 
 ### Route
 
@@ -1918,8 +1936,8 @@ Many small things that are born, drift and go: dust, snow, plankton, bubbles, sp
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **From** | transform, point or points, or a list; several wires | nothing |  | Where they are born: transforms, or Points of a Scatter or a Flock. Nothing wired: everywhere in their space. |
-| **To** | transform, point or points, or a list; several wires | nothing |  | Where they go: then they are a stream from From to here. Both ends may move. |
+| **From** | transform, point or points, or a list; several wires | nothing |  | Where they are born: places, or Points. Nothing wired: everywhere in their space. Wired and empty: nowhere. |
+| **To** | transform, point or points, or a list; several wires | nothing |  | Where they go: then they are a stream from From to here. Both ends may move. An end that is missing: no stream. |
 | **Count** | number | 500 | 0 to 100000 | How many there are at a time. A change lets some appear or go, slowly. |
 | **Life** | number | 8 s | 0.05 to 3600 s | How long one of them lives. |
 | **Burst** | event |  |  | So many more are born at once, for a splash or sparks. |
@@ -2353,7 +2371,7 @@ Tells where a place of a 3D scene is in the picture, so that a ring, a line or a
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **At** | point, or a list | Where they are in the picture, in units from its middle. For At of a Circle, or of any 2D shape. |
-| **Seen** | switch, or a list | On: before the camera and inside the picture. It does not know if something stands in front. |
+| **Seen** | switch, or a list | On: inside the picture, also behind something. Off for a name that LookUp did not find. |
 | **Scale** | number, or a list | How large one unit of the scene is there. Multiply it by a size, and a ring fits around its fish. |
 | **Distance** (More) | number, or a list | How far from the camera they are. |
 
@@ -2380,7 +2398,7 @@ Changes the finished picture of a Renderer: light as on a film, bright things gl
 | **Warmth** (More) | number | 0 | -1 to 1 | 1 is warm like the evening, -1 is cold. 0 changes nothing. |
 | **Shade** (More) | number | 0 | 0 to 1 | How dark it gets where things come close to each other. 0 is none. |
 | **Shade Size** (More) | number | 60 | 1 or more | How far this shade reaches. |
-| **Blur Clear** (More) | switch | off |  | On: a clear thing at the focus is sharp. Off: it is as blurred as what lies behind it. |
+| **Blur Clear** (More) | switch | off |  | On: a thing with Opacity below 1 is sharp at the focus. Off: it is as blurred as what lies behind it. Not for glass. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2512,7 +2530,7 @@ Shapes and words on a flat sheet.
 - **Shapes:** Rectangle, Circle, Arc, Line, Polygon, Star, Points, Path, SVGFile, Text, DrawPicture
 - **Group:** Group, Mask, Touchable
 - **Paint:** Fill, Stroke, GradientPaint, Soft
-- **Place:** Transform (SRT), Point (Join), Point (Split), Distance, Heading, PushAway, SamplePath
+- **Place:** Transform (SRT), Point (Join), Point (Split), Distance, Heading, PushAway, MakeRoom, SamplePath
 
 ### Renderer [2D]
 
@@ -3050,6 +3068,34 @@ Points make room for a puck or a finger, and come back behind it. Each point sta
 **Try this (F1):** Watch the dots make room for the large one. Then set Strength to -1: now they come to it.
 
 Also found by: push, push away, repel, repulsion, avoid, attract, attractor, magnet, force, force field, make room, keep out, obstacle, step aside, swerve, away from finger, displace points, separate, separation, clearance, scare, scatter from finger, flee, shy, bubble around.
+
+### MakeRoom
+
+Finds a free place for words beside their thing: not on another thing, not on other words, not over the edge. They stay where they are until something comes in the way.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **At** | point, or a list | 0, 0 |  | Where its middle stands. 0, 0 is the middle of the sheet; 1000 units are its height. |
+| **Radius** | number, or a list | 50 | 0 or more | How large the thing is, or the ring round it. |
+| **Text** | text, or a list | empty |  | The words. Wire the same to a Text2D. Empty: nothing to place. |
+| **Size** | number, or a list | 30 | 0 or more | How large the letters are, as Size of the Text2D. |
+| **Break** (More) | number | 0 | 0 or more | How wide a line may get, as Break of the Text2D. 0: one line. |
+| **Keep Clear** | point, or a list | 0, 0 |  | What else the words must not cover, such as At of a Puck. |
+| **Clear Radius** | number, or a list | 0 | 0 or more | How large each of these is. 0: it does not count. |
+| **Angle** (More) | number | 0° |  | How far the words are turned, for a reader at another side of the table. |
+| **Ratio** (More) | number | 1.778 | 0 or more | Width of the picture through its height. |
+| **Time** (More) | number | 0.4 s | 0 s or more | How long they take to another place. 0: at once. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **At** | point, or a list | The middle of the words. Wire it to At of the Text2D. |
+| **Free** (More) | switch, or a list | Off when there is no free place near it. Then it has the best one there is. |
+| **Width** (More) | number, or a list | About how wide the words are. |
+| **Height** (More) | number, or a list | About how high they are. |
+
+**Try this (F1):** Watch the names while the large disc moves about: each name goes to a free side. Click MakeRoom and set Radius to 120.
+
+Also found by: label, labels, label placement, names beside, callout, caption, avoid overlap, words overlap, overlapping text, keep apart, annotation, legend, free place.
 
 ### SamplePath
 
@@ -4316,7 +4362,7 @@ Also found by: many, copies, ring, round, around, points, polar, circlespread, c
 
 ### Cons
 
-Makes one list of all that arrives, in the order of the wires.
+Makes one list of all that arrives. What stands highest on the canvas comes first.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -4450,8 +4496,10 @@ A table of who does what to whom, and the answer for one of them: the partners, 
 | **Does** (More) | list | For each partner: the action, as Who calls it. |
 | **Class** (More) | list | For each partner: the class of the line, such as proven. |
 | **Now** (More) | list | For each partner: 1 when it is possible now, 0 when not. The 0 comes only with Keep the place. |
+| **Only When** (More) | list | For each partner: when it is possible, as the table says it. Empty: always. |
 | **Count** | number | How many partners are possible now. |
 | **Actions** | list | What is possible for Who now. Wire it to Possible of a ButtonRing. Nothing possible: an empty list. |
+| **Later** (More) | list | What Who can do too, but at another time than When. Wire it to Later of a ButtonRing. |
 | **Things** | list | All names that are there, each once, in the order of the table. |
 
 **Try this (F1):** Tap the table with one finger. Another person of the village comes, and below stand all who have something to do with them.
@@ -4476,7 +4524,7 @@ From a name to what belongs to it: its place, its text, its colour. Keys has the
 | --- | --- | --- |
 | **Value** | transform or points, or a list | What belongs to it, one for each name in Look For. Not found: 0, an empty text, or a Transform of size 0. |
 | **Index** | number, or a list | Its place in Keys: 0 is the first. -1: not found. |
-| **Found** | number, or a list | 1: found, 0: not. Each name keeps its place in the list, so nothing slides. |
+| **Found** | number, or a list | 1: found, 0: not. Each name keeps its place. With nothing in Values it only asks whether a name is there. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
@@ -4808,6 +4856,8 @@ It stands only inside a puck UI.
 | **Choose** (More) | text or number | empty | The logic chooses an item, or its number. 0 or empty: none. It counts when it changes, so a finger may choose after it. |
 | **Let Go** (More) | event |  | Chooses none. |
 | **Possible** (More) | text, or a list | empty | The items that are possible now, by name. The others are faint and cannot be tapped. Empty: all. An empty list: none. |
+| **Later** (More) | text, or a list | empty | Those possible at another time, as Later of Relations. They get a small sign and can be tapped. |
+| **Later Sign** (More) | text | Clock | The small sign of those in Later: Clock or another sign of Icon 1, a file, or an SVG path. |
 | **Things** (More) | text, or a list | empty | The names of the buttons, as a list from a wire, 8 at most, instead of Items. Near the reader they stand from left to right. |
 | **Icons** (More) | text, or a list | empty | For Things, one on each line: name = Play, or a file, or an SVG path. The signs are those of Icon 1. |
 
@@ -4825,6 +4875,7 @@ It stands only inside a puck UI.
 | **Turn With Puck** (More) | switch | off |  | On: the buttons go round with the puck, and their words stay upright. At the edge of the table they stand still. |
 | **Words At** (More) | choice | Under | Under, Inside, Nowhere | Where the word stands on a button with an icon. Nowhere: only the icon. |
 | **Rim** (More) | number | 0 mm | 0 to 6 mm | How thick the line around each button is, in the Colour. 0: as the Style has it. |
+| **Not Possible** (More) | choice | Faint | Faint, Left out | Faint: it is seen and dead. Left out: only buttons that lead somewhere are there. |
 | **Icon 1** | choice | None | None, Play, Pause, Film, Picture, Music, Question, Info, Map, Clock, Star, Heart, Home, Back, Next, Check, Close, Book, Globe, Light, Speech, Person | The sign on this button. None: its name. |
 | **Icon File 1** (More) | content | nothing |  | An SVG drawing of the project in place of the sign. It gets the colour of the button; only its shape counts. |
 | **Icon Path 1** (More) | text | empty |  | The text of an SVG path in place of the sign. Closed shapes are filled, open lines are drawn. |
@@ -4844,6 +4895,7 @@ It stands only inside a puck UI.
 | **Chosen Number** (More) | number | Its place in the list, 1 for the first. 0: none is chosen. |
 | **Changed** (More) | event | Fires when another one is chosen, or none, whoever did it. |
 | **Tapped** (More) | event | With Things: fires when a button is tapped, before Chosen changes. The buttons of Items have an output each. |
+| **Later Chosen** (More) | event | Fires when one of Later is chosen: the piece can say when, or change the time. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
@@ -5282,7 +5334,7 @@ It stands only inside a puck UI.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Faces** | choice | Nearest side | Nearest side, South, West, North, East, As placed, Turns with the puck | Where the reader stands. South is the lower edge of the table. With the puck: not together with a Dial that the puck turns. |
+| **Faces** | choice | Nearest side | Nearest side, Nearest side, not north, South, West, North, East, As placed, Turns with the puck | Where the reader stands. South: the lower edge. Nearest side: as the puck comes down. With the puck: without a Dial. |
 | **Colour** | colour | white |  | The colour of everything on the page that has no colour of its own. |
 | **Style** | choice | Line | Line, Solid, Glass, Soft | How everything on the page is drawn. |
 | **Otherwise** (More) | text | empty |  | The page for a name that is not there. Empty: nothing is shown. |
@@ -5385,7 +5437,7 @@ It stands on the first page of the project, not inside a block.
 
 **Try this (F1):** Compare the two strips. Then click the strip Film and pull the two round handles: its lights read another place.
 
-Also found by: output, light, dmx, led, film, sample, ambilight, artnet, art-net, sacn, lamps, leds, neopixel.
+Also found by: output, light, light strip, dmx, led, film, sample, ambilight, artnet, art-net, sacn, lamps, leds, neopixel.
 
 ### Preview
 

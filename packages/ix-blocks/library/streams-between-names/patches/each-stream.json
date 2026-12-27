@@ -1,0 +1,197 @@
+{
+  "format": 2,
+  "id": "each-stream",
+  "name": "Each stream",
+  "graph": {
+    "nodes": {
+      "both": {
+        "use": "artlux/group-3d@1",
+        "at": [1144, 1528]
+      },
+      "dots": {
+        "name": "Loose dots",
+        "use": "artlux/particle-system@1",
+        "at": [904, 1048],
+        "in": {
+          "Life Spread": {
+            "value": 0.3
+          },
+          "Opacity": {
+            "value": 0.8
+          },
+          "Size Spread": {
+            "value": 0.4
+          },
+          "Softness": {
+            "value": 0.1
+          }
+        }
+      },
+      "few": {
+        "name": "A few",
+        "use": "artlux/multiply@1",
+        "at": [520, 1416],
+        "in": {
+          "B": {
+            "value": 0.08
+          }
+        }
+      },
+      "full": {
+        "name": "Full stream",
+        "use": "artlux/particle-system@1",
+        "at": [904, 440],
+        "in": {
+          "Life Spread": {
+            "value": 0.3
+          },
+          "Opacity": {
+            "value": 0.8
+          },
+          "Size Spread": {
+            "value": 0.8
+          },
+          "Softness": {
+            "value": 0.85
+          }
+        }
+      },
+      "in": {
+        "at": [-216, 0],
+        "use": "in"
+      },
+      "large": {
+        "name": "Larger",
+        "use": "artlux/multiply@1",
+        "at": [520, 1536],
+        "in": {
+          "B": {
+            "value": 2.6
+          }
+        }
+      },
+      "loose": {
+        "name": "Is it a loose one?",
+        "use": "artlux/equal@1",
+        "at": [272, 1640],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [24, 24],
+        "set": {
+          "Text": "It runs once for each pair, and each has its own memory: so one stream can fade while the others go on.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [348, 24],
+        "set": {
+          "Text": "Only one of the two kinds is there. The other one is switched off and costs nothing.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1384, 0]
+      },
+      "seed": {
+        "name": "Other dots for each",
+        "use": "artlux/add@1",
+        "at": [272, 2800],
+        "in": {
+          "B": {
+            "value": 3
+          }
+        }
+      },
+      "soft": {
+        "name": "Comes and goes",
+        "use": "artlux/damper@1",
+        "at": [272, 2680],
+        "in": {
+          "Time": {
+            "value": 0.6
+          }
+        }
+      },
+      "sure": {
+        "name": "A full one",
+        "use": "artlux/not@1",
+        "at": [520, 1320]
+      }
+    },
+    "wires": [
+      { "from": ["both", "Entity"], "to": ["out", "Entity"] },
+      { "from": ["dots", "Entity"], "to": ["both", "Entities"] },
+      { "from": ["few", "Result"], "to": ["dots", "Count"] },
+      { "from": ["full", "Entity"], "to": ["both", "Entities"] },
+      { "from": ["in", "Bow"], "to": ["dots", "Bow"] },
+      { "from": ["in", "Bow"], "to": ["full", "Bow"] },
+      { "from": ["in", "Class"], "to": ["loose", "A"] },
+      { "from": ["in", "Colour"], "to": ["dots", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["full", "Colour"] },
+      { "from": ["in", "Dots"], "to": ["few", "A"] },
+      { "from": ["in", "Dots"], "to": ["full", "Count"] },
+      { "from": ["in", "From"], "to": ["dots", "From"] },
+      { "from": ["in", "From"], "to": ["full", "From"] },
+      { "from": ["in", "Go Round"], "to": ["dots", "Obstacles"] },
+      { "from": ["in", "Go Round"], "to": ["full", "Obstacles"] },
+      { "from": ["in", "Index"], "to": ["seed", "A"] },
+      { "from": ["in", "Loose"], "to": ["loose", "B"] },
+      { "from": ["in", "On"], "to": ["soft", "Input"] },
+      { "from": ["in", "Round Radius"], "to": ["dots", "Radius"] },
+      { "from": ["in", "Round Radius"], "to": ["full", "Radius"] },
+      { "from": ["in", "Seconds"], "to": ["dots", "Life"] },
+      { "from": ["in", "Seconds"], "to": ["full", "Life"] },
+      { "from": ["in", "Size"], "to": ["full", "Size"] },
+      { "from": ["in", "Size"], "to": ["large", "A"] },
+      { "from": ["in", "To"], "to": ["dots", "To"] },
+      { "from": ["in", "To"], "to": ["full", "To"] },
+      { "from": ["in", "Width"], "to": ["dots", "Width"] },
+      { "from": ["in", "Width"], "to": ["full", "Width"] },
+      { "from": ["large", "Result"], "to": ["dots", "Size"] },
+      { "from": ["loose", "Result"], "to": ["dots", "Enabled"] },
+      { "from": ["loose", "Result"], "to": ["sure", "Input"] },
+      { "from": ["seed", "Result"], "to": ["dots", "Seed"] },
+      { "from": ["seed", "Result"], "to": ["full", "Seed"] },
+      { "from": ["soft", "Output"], "to": ["dots", "Density"] },
+      { "from": ["soft", "Output"], "to": ["full", "Density"] },
+      { "from": ["sure", "Output"], "to": ["full", "Enabled"] }
+    ]
+  },
+  "inputs": [
+    { "name": "From", "kind": "transform", "about": "Where it begins.", "edge": "split" },
+    { "name": "To", "kind": "transform", "about": "Where it ends.", "edge": "split" },
+    { "name": "On", "kind": "number", "value": 1, "about": "1: it flows. 0: it goes softly.", "edge": "split", "max": 1, "min": 0 },
+    { "name": "Class", "kind": "text", "value": "", "about": "What the table says about it.", "edge": "split" },
+    { "name": "Loose", "kind": "text", "value": "maybe", "about": "This class is drawn as loose dots." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.7686274509803922,
+        "g": 0.9098039215686274,
+        "r": 0.6627450980392157
+      },
+      "about": "Of the dots."
+    },
+    { "name": "Dots", "kind": "number", "value": 400, "about": "How many in one stream.", "max": 20000, "min": 0 },
+    { "name": "Size", "kind": "number", "value": 6, "about": "Of one dot.", "max": 10000, "min": 0 },
+    { "name": "Width", "kind": "number", "value": 40, "about": "How wide it is in the middle.", "max": 100000, "min": 0 },
+    { "name": "Bow", "kind": "number", "value": 0.2, "about": "How high it goes.", "max": 4, "min": -4 },
+    { "name": "Seconds", "kind": "number", "value": 6, "about": "From one end to the other.", "max": 600, "min": 0.05 },
+    { "name": "Go Round", "kind": "transform", "about": "What it goes around." },
+    { "name": "Round Radius", "kind": "number", "value": 100, "about": "How thick that is.", "max": 100000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Entity", "kind": "entity", "about": "The dots." }
+  ],
+  "region": {
+    "kind": "each",
+    "size": [1336, 2920]
+  }
+}

@@ -5,12 +5,12 @@ import type { Point, Value } from '@artlux/ix-contracts';
 import type { Ctx, Finger, Key, Maker, Part, Send, Surface, View } from '../api.ts';
 import { num, tint } from '../core/copies.ts';
 import { picturesOf } from '../core/send.ts';
-import { Air } from './air.ts';
+import { Air, MIXED, type Needs } from './air.ts';
 import { Card } from './card.ts';
 import { around, orbit, PLAIN, usualEye } from './around.ts';
 import { lowAt } from '../core/hdr.ts';
 import { isObject, light, one, stamp, type Entity, type Eye, type Look, type Particles, type Shape } from './entity.ts';
-import { dome } from './dome.ts';
+import { backdrop, dome } from './dome.ts';
 import { finger3, type Held } from './fingers.ts';
 import { flock } from './flock-points.ts';
 import { movePoints } from './moves.ts';
@@ -25,12 +25,12 @@ import { sea, type Day } from './sea.ts';
 import { copyToPoints, pins, scatter, withPoints, type Points } from './points.ts';
 import { gridParts, gridSurfaces, Things } from './shapes.ts';
 import { toScreen } from './to-screen.ts';
-import { inPicture, middleOf, offAxis, point, sides, Stage } from './stage.ts';
+import { inPicture, middleOf, noPicture, offAxis, point, sides, Stage } from './stage.ts';
 import { colourMaterial, EMPTY, glassMaterial, pbrMaterial, ready, tones } from './surface.ts';
 
 type Camera = THREE.PerspectiveCamera | THREE.OrthographicCamera;
 /** What the renderer shows when it is asked: its scene, its cameras, what it was told. */
-interface Scene3 { stage: Stage; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; /** Two skies at once, behind the scene. */ dome: ReturnType<typeof dome>; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; edges: Edges; signs: string; helpers: Helpers | null; fingers: Map<number, Held>; /** Every *TouchPlaces* that heard of a finger here: it hears of its end too, wherever it stands then. */ grounds: Set<Ground>; key: Key; size: { width: number; height: number }; /** What a look from a side was made to hold. */ framed?: THREE.Box3;
+interface Scene3 { stage: Stage; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; /** Two skies at once, behind the scene. */ dome: ReturnType<typeof dome>; /** One sky behind the scene, for its shader. */ back: ReturnType<typeof backdrop>; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; edges: Edges; signs: string; /** What draws the shadows of its things, and for which shaders it was made. */ shades: { sign: string; all: THREE.Material[] }; helpers: Helpers | null; fingers: Map<number, Held>; /** Every *TouchPlaces* that heard of a finger here: it hears of its end too, wherever it stands then. */ grounds: Set<Ground>; key: Key; size: { width: number; height: number }; /** What a look from a side was made to hold. */ framed?: THREE.Box3;
   /** What three.js draws behind glass into: one for each scene, and it never frees them. */ behind: Set<THREE.WebGLRenderTarget>;
   /** What comes into it later, by name: it hangs beside the scene, unseen, so that its shaders and shapes stay on the card. */ later: Map<string, Later> }
 /** `at`: how many of its meshes were sent. `sign`: for which lamps and materials its shaders were asked. */
@@ -39,8 +39,11 @@ const BEHIND = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.Fron
 /** What three.js will draw the shadow of this one with (getDepthMaterial there). It asks for that shader only in the middle of a picture, and then all waits for it. */
 function deepOf(m: THREE.Mesh): THREE.Material {
   const own = m.customDepthMaterial, d = (own ?? new THREE.MeshDepthMaterial()) as THREE.MeshDepthMaterial, of = m.material as THREE.MeshStandardMaterial;
-  d.side = of.shadowSide ?? BEHIND[of.side]; d.alphaMap = of.alphaMap ?? null; d.alphaTest = of.alphaToCoverage ? 0.5 : of.alphaTest; d.map = of.map ?? null; d.displacementMap = of.displacementMap ?? null; if (!own) d.userData.mine = true; return d;
+  d.side = of.shadowSide ?? BEHIND[of.side]; d.alphaMap = of.alphaMap ?? null; d.alphaTest = of.alphaToCoverage ? 0.5 : of.alphaTest; d.map = of.map ?? null; d.displacementMap = of.displacementMap ?? null; if (!own) { noPicture(d); d.userData.mine = true; } return d;
 }
+const drop = (l: THREE.Material[]): void => { for (const m of l) if (m.userData.mine) m.dispose(); };
+/** The driver still makes one of its shaders. All of them: what is clear and has two sides has two, and one that draws several shadows has more. */
+const waits = (r: THREE.WebGLRenderer, m: THREE.Material): boolean => [...(r.properties.get(m) as { programs?: Map<string, { isReady(): boolean }> }).programs?.values() ?? []].some(p => !p.isReady());
 interface Shot { eye: Eye; look: Look; colour: THREE.Color; opacity: number; edges?: Edges; view: View | null; still: boolean }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -53,9 +56,9 @@ export function threeD(): Part {
   const start = (): Scene3 => {
     const sun = new THREE.DirectionalLight(0xffffff, 2.4), stage = new Stage(false, card), both = dome();
     sun.castShadow = true; stage.scene.add(sun, sun.target, both);
-    const s: Scene3 = { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, dome: both, all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, edges: 'Automatic', signs: '', helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set(), later: new Map() }; scenes.add(s); return s;
+    const s: Scene3 = { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, dome: both, back: backdrop(), all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, edges: 'Automatic', signs: '', shades: { sign: '', all: [] }, helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set(), later: new Map() }; scenes.add(s); return s;
   };
-  const end = (s: Scene3): void => { for (const g of s.grounds) { g.leave(s.key); g.leave(`${s.key}#view`); } for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.dome.geometry.dispose(); s.dome.material.dispose(); s.stage.dispose(); for (const t of s.behind) t.dispose(); for (const l of s.later.values()) l.stage?.dispose(); s.later.clear(); scenes.delete(s); };
+  const end = (s: Scene3): void => { for (const g of s.grounds) { g.leave(s.key); g.leave(`${s.key}#view`); } for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.dome.geometry.dispose(); s.dome.material.dispose(); s.back.geometry.dispose(); s.back.material.dispose(); drop(s.shades.all); s.stage.dispose(); for (const t of s.behind) t.dispose(); for (const l of s.later.values()) l.stage?.dispose(); s.later.clear(); scenes.delete(s); };
 
   /** Which camera, for a picture of this shape. It sees from close before it to behind the last thing. */
   function aim(s: Scene3, eye: Eye, view: View | null, w: number, h: number): Camera {
@@ -108,15 +111,26 @@ export function threeD(): Part {
     const mix = sky?.mixed, two = mix && air.mix(ctx.renderer, sky, mix);
     return { way: way.normalize(), sun: sun ? sun.color.clone().multiplyScalar(sun.intensity / Math.PI) : new THREE.Color(0), second: two ? { around: two.b, turn: THREE.MathUtils.degToRad(mix.b.turn), share: mix.share } : null, around: two ? two.a : sky?.picture ? air.take(ctx.renderer, sky.picture, true, sky.background && !sky.blur).light.texture : null, turn: THREE.MathUtils.degToRad(sky?.turn ?? 0), power: sky?.intensity ?? 1, exposure, haze: s.stage.scene.fog as THREE.Fog | null };
   }
+  /** What throws a shadow, when a lamp here lets it. A point lamp has other shaders for that, and they are not asked for beforehand. */
+  const throwers = (s: Scene3, ...all: Stage[]): THREE.Mesh[] => ![s.sun, ...all.flatMap(g => g.lamps.map(l => l.light))].some(l => l.visible && l.castShadow && !(l as THREE.PointLight).isPointLight) ? [] : all.at(-1)!.root.children.filter(o => { const m = o as THREE.Mesh; return m.isMesh && m.visible && m.castShadow && !Array.isArray(m.material); }) as THREE.Mesh[];
   /** True: every shader is there. The driver makes them beside us, and the old picture stays meanwhile. */
   function shaders(ctx: Ctx, s: Scene3, camera: Camera, room: THREE.WebGLRenderTarget): boolean {
-    const sign = s.stage.sign() + (s.dome.visible ? ' two skies' : '');
+    const sign = s.stage.sign() + (s.dome.visible ? ' two skies' : '') + (s.stage.scene.background ? ' sky' : '');
     if (sign === s.signs) return true;
     const r = ctx.renderer, was = r.getRenderTarget(), shine = s.stage.shine(), own = s.stage.materials().map(m => m.userData as { again?(scene: unknown, shine: string): boolean; takes?(program: unknown, scene: unknown, shine: string): boolean });
     // A material that this scene refused is tried again when other lamps shine: it is there in the next image.
     if (own.filter(o => o.again?.(s, shine)).length) return false;
     r.setRenderTarget(room);
-    /* three.js makes shaders for what is not seen too: the dome of a scene without two skies would be made for nothing, and thrown away half made. */ const { dome } = s, up = dome.visible ? null : dome.parent; if (up) dome.removeFromParent(); try { r.compile(s.stage.scene, camera); } finally { r.setRenderTarget(was); if (up) up.add(dome); }
+    /* three.js makes shaders for what is not seen too: the dome of a scene without two skies would be made for nothing, and thrown away half made. */ const { dome } = s, up = dome.visible ? null : dome.parent; if (up) dome.removeFromParent(); const sky = s.stage.scene.background as THREE.Texture | null, { back } = s; if (sky) { back.material.uniforms.envMap!.value = sky; s.stage.scene.add(back); }
+    try { r.compile(s.stage.scene, camera); } finally { r.setRenderTarget(was); if (up) up.add(dome); if (sky) { back.removeFromParent(); back.material.uniforms.envMap!.value = null; } }
+    if (s.shades.sign !== sign) {
+      // three.js takes other materials for the shadows, and would ask for their shaders in the middle of the picture. They stay until there are others: only so the shaders do.
+      const old = s.shades.all, own = throwers(s, s.stage), was2 = own.map(m => m.material); s.shades = { sign, all: own.map(deepOf) };
+      r.setRenderTarget(ctx.step(16, 16)); try { own.forEach((m, k) => { m.material = s.shades.all[k]!; /* One by one: the whole scene here would get shaders for this other target too. */ r.compile(m, camera, s.stage.scene); }); } finally { r.setRenderTarget(was); own.forEach((m, k) => { m.material = was2[k]!; }); }
+      drop(old); // Only now: what both use is not made twice.
+    }
+    if (s.shades.all.some(m => waits(r, m))) return false;
+    if (sky && (r.properties.get(back.material) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() === false) return false;
     for (const m of s.stage.materials()) { const p = (r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram; if (p && !p.isReady()) return false; }
     if (s.dome.visible && (r.properties.get(s.dome.material) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() === false) return false;
     // A material of an author that does not go together with this scene: it is told, and gives its old surface for the next image. The old picture stays until then.
@@ -140,12 +154,14 @@ export function threeD(): Part {
   }
   function shoot(ctx: Ctx, s: Scene3, o: Shot, into: THREE.WebGLRenderTarget): void {
     const r = ctx.renderer, w = into.width, h = into.height, { scene } = s.stage, /* Below 0: no curve now, it comes at the end. */ exposure = o.look.film ? -Math.max(1e-6, o.look.exposure) : o.look.exposure;
-    s.size = { width: w, height: h };
+    s.size = { width: w, height: h }; if (!o.still && !card.there) { ctx.wait(); return; }
     s.stage.hints = !!o.view || o.still;
     s.stage.hang(s.all);
     if (o.view?.from) o = { ...o, eye: elsewhere(s, o.view.from, !!o.view.held, w / h) };
     for (const { text, of } of s.stage.said) ctx.problem(text, undefined, of);
     const room = finish.room(w, h, o.look.blur > 0 || o.look.shade > 0 || !!s.stage.sea || dotted(s.stage).length > 0, s.stage.sea && o.edges !== 'Best' ? 'Fast' /* The water is drawn after the samples are gone: the edges in it need the pass anyway. */ : o.edges);
+    // The light around first: without it nobody knows which shaders the things need.
+    if (!o.still && !air.ready(r, s.stage.sky, s.stage.lamps.some(l => !!l.of.picture), ctx.sent)) { ctx.wait(); return; }
     enlighten(ctx, s, o.eye, w / h, o.look.exposure, o.look.film);
     if (o.view?.helpers) (s.helpers ??= new Helpers(things)).show(s.stage, o.view.camera ? o.eye : null, w / h); else if (s.helpers) s.helpers.root.visible = false;
     const camera = aim(s, o.eye, o.view, w, h);
@@ -154,26 +170,34 @@ export function threeD(): Part {
     const sharp = o.look.blur > 0 && o.look.clear, was = { target: r.getRenderTarget(), tone: r.toneMapping, exposure: r.toneMappingExposure, colour: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha() };
     r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = exposure;
     try {
-      if (!o.still && (!shaders(ctx, s, camera, room) || s.stage.sea && !finish.water.ready(ctx, s.stage.sea.real) || !allReady(ctx, s.stage) || sharp && !clear.ready(r, scene, camera, w, h))) { ctx.wait(); return; }
+      if (!o.still && [shaders(ctx, s, camera, room), allReady(ctx, s.stage), finish.ready(ctx, o.look, room, s.stage.sea, dotted(s.stage).length > 0), !sharp || clear.ready(r, scene, camera, w, h)].includes(false)) { ctx.wait(); return; }
       EMPTY.value = o.opacity < 1; r.setClearColor(o.colour, o.opacity); r.setRenderTarget(room); glass(r, s.behind, () => r.render(scene, camera));
     } finally { r.toneMapping = was.tone; r.toneMappingExposure = was.exposure; r.setClearColor(was.colour, was.alpha); r.setRenderTarget(was.target); }
     const glassy = sharp ? clear.run(r, scene, camera, w, h) : null;
     finish.run(ctx, room, o.look, camera, o.eye.at.distanceTo(o.eye.to), into, s.stage.sea, s.stage.sea && day(ctx, s, exposure), clouds(s.stage, exposure), glassy);
   }
+  /** What all scenes that live have around them, also what was made ready for later. */
+  const needs = (): Needs => {
+    const skies = new Set<THREE.Texture>(), wide = new Set<number>();
+    for (const s of scenes) for (const { sky } of [s.stage, ...[...s.later.values()].flatMap(l => l.stage ?? [])]) if (sky?.mixed) { wide.add(MIXED); for (const x of sky.mixed.all) skies.add(x.picture.texture); } else if (sky?.picture) { wide.add(sky.picture.width); skies.add(sky.picture.texture); }
+    return { skies, wide };
+  };
   const clouds = (s: Stage, exposure: number) => { const all = dotted(s); return all.length ? { all, fog: s.scene.fog as THREE.Fog | null, exposure } : null; };
   /** The dots of all particles have one shader; each node has its own programs to begin with. */
-  const allReady = (ctx: Ctx, s: Stage): boolean => s.clouds.every(c => c.of.ready) && (!dotted(s).length || finish.dots.ready(ctx));
+  const allReady = (ctx: Ctx, s: Stage): boolean => s.clouds.every(c => c.of.ready);
 
   /** Draws what is not seen yet into a picture that nobody looks at, some of its meshes in each image. */
   /** Shaders that something was drawn with. */ const drawn = new WeakSet<object>();
-  const undeep = (l: Later): void => { for (const m of l.deep) if (m.userData.mine) m.dispose(); l.deep = []; };
+  const undeep = (l: Later): void => { drop(l.deep); l.deep = []; };
   function ahead(ctx: Ctx, s: Scene3, i: Record<string, Value>, things: unknown[] | null, name: string, send: Send): boolean | 'wait' {
     const r = ctx.renderer, all = things ? (things as Entity[]).filter(e => isObject(e) || typeof e?.is === 'string') : s.all; let l = s.later.get(name);
     if (!l) { l = { stage: things && new Stage(false, card), at: 0, asked: 0, sign: '', seen: false, deep: [], cast: false }; s.later.set(name, l); if (l.stage) { l.stage.scene.visible = false; s.stage.scene.add(l.stage.scene); } }
+    if (!card.there) return 'wait';
     const stage = l.stage ?? s.stage, was = l.sign; stage.hang(all);
-    const sky = stage.sky, skies = sky?.mixed ? sky.mixed.all.map(x => x.picture) : sky?.picture ? [sky.picture] : [], materials = stage.materials().flatMap(m => [m]);
+    const materials = stage.materials().flatMap(m => [m]);
     for (const h of stage.root.children) for (const m of [(h as THREE.Mesh).customDepthMaterial, (h as THREE.Mesh).customDistanceMaterial]) if (m) materials.push(m);
-    if (!send(new Set([...air.wants(skies), ...picturesOf(materials)]))) return false;
+    if (!send(new Set([...air.wants(stage.sky), ...picturesOf(materials)]))) return false;
+    if (!air.ready(r, stage.sky ?? s.stage.sky, stage.lamps.some(l => !!l.of.picture), l => send(l))) return 'wait';
     // Its own air lies over that of the scene, as it will.
     const main = s.stage, air0 = { sky: main.sky, mist: main.mist, lit: main.lit, soft: main.soft }, fog = main.scene.fog, seen = main.root.visible;
     if (l.stage) { main.sky = stage.sky ?? main.sky; main.lit ||= stage.lit; if (stage.mist) { main.mist = stage.mist; main.scene.fog = stage.scene.fog; } main.root.visible = false; stage.scene.visible = true; }
@@ -184,7 +208,7 @@ export function threeD(): Part {
       enlighten(ctx, s, eye, w / h, s.look.exposure, s.look.film); if (l.stage) { stage.shadows(middleOf(eye, w / h)); }
       const camera = aim(s, eye, null, w, h); stage.arrange(camera);
       r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = s.look.film ? -Math.max(1e-6, s.look.exposure) : s.look.exposure; r.setRenderTarget(room);
-      l.sign = `${main.shine()} ${stage.sign()}`; const throwing = meshes.filter(m => m.castShadow && !Array.isArray(m.material));
+      l.sign = `${main.shine()} ${stage.sign()}`; const throwing = throwers(s, main, stage);
       if (l.sign !== was) {
         l.at = l.asked = 0; l.cast = false; undeep(l); l.deep = throwing.map(deepOf);
       }
@@ -194,8 +218,8 @@ export function threeD(): Part {
         const m = throwing[l.asked - own.length]; if (!m) { r.compile(own[l.asked]!, camera, main.scene); continue; }
         const before = m.material; m.material = l.deep[l.asked - own.length]!; r.setRenderTarget(ctx.step(16, 16)); try { r.compile(m, camera, main.scene); } finally { m.material = before; r.setRenderTarget(room); }
       }
-      if ([...stage.materials(), ...l.deep].some(m => [...(r.properties.get(m) as { programs?: Map<string, { isReady(): boolean }> }).programs?.values() ?? []].some(p => !p.isReady()))) return 'wait'; // All of them: what is clear and has two sides has two, and one that draws several shadows has more.
-      const sea = stage.sea ?? main.sea; if (sea && !finish.water.ready(ctx, sea.real) || !allReady(ctx, stage)) return 'wait';
+      if ([...stage.materials(), ...l.deep].some(m => waits(r, m))) return 'wait';
+      const sea = stage.sea ?? main.sea; if ([finish.ready(ctx, s.look, room, sea, dotted(stage).length > 0), allReady(ctx, stage)].includes(false)) return 'wait';
       if (l.at < meshes.length) {
         // The driver finishes a shader when it is drawn with for the first time, in some 30 ms: one new one in an image, and that of the shadow in the next.
         const from = l.at, using = (m: THREE.Material): object | undefined => (r.properties.get(m) as { currentProgram?: object }).currentProgram; let bytes = 0, to = from, fresh = 0;
@@ -285,7 +309,7 @@ export function threeD(): Part {
       const t = [...tables.values()].find(x => x.stage.has(o)); if (t && kind === 'down') over.set(finger, t.stage);
       const on = over.get(finger); if (on) for (const g of on.grounds.keys()) g.finger(TABLE, kind, finger, at, down(on, g)); if (kind === 'up' || kind === 'cancel') over.delete(finger);
       return finger3(touched, kind, finger, at, () => t?.stage.hit(o, instance) ?? null, HAND.slack); },
-    end(keep) { finish.end(); clear.end(); air.end(keep ? new Set([...scenes].flatMap(s => (s.stage.sky?.mixed ? s.stage.sky.mixed.all.map(x => x.picture.texture) : s.stage.sky?.picture ? [s.stage.sky.picture.texture] : []))) : null); card.end(); },
+    end(keep) { finish.end(); clear.end(); air.end(needs(), keep); card.end(); },
     dispose() {
       for (const t of tables.values()) t.stage.dispose(); tables.clear(); touched.clear(); over.clear();
       if (alone) end(alone); ground?.parts[0]!.surface.material.dispose(); mark?.material.dispose(); alone = ground = ball = mark = null;

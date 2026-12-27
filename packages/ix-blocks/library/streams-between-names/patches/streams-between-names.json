@@ -1,0 +1,193 @@
+{
+  "format": 1,
+  "id": "streams-between-names",
+  "name": "Streams between names",
+  "graph": {
+    "nodes": {
+      "a": {
+        "name": "Begins at",
+        "use": "artlux/look-up@1",
+        "at": [536, 880]
+      },
+      "all": {
+        "name": "All streams",
+        "use": "artlux/group-3d@1",
+        "at": [1808, 744]
+      },
+      "b": {
+        "name": "Ends at",
+        "use": "artlux/look-up@1",
+        "at": [536, 1096]
+      },
+      "can": {
+        "name": "Now",
+        "use": "block:last-list",
+        "at": [272, 520]
+      },
+      "class": {
+        "name": "Which class",
+        "use": "block:last-list",
+        "at": [272, 336]
+      },
+      "count": {
+        "name": "How many",
+        "use": "artlux/sum@1",
+        "at": [1272, 1192]
+      },
+      "from": {
+        "name": "From whom",
+        "use": "block:last-list",
+        "at": [272, 0]
+      },
+      "in": {
+        "at": [0, 1320],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A name that is not in Names has no place. Its stream is not drawn, and the others keep their places.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "name": "And possible now",
+        "use": "artlux/multiply@1",
+        "at": [1024, 448]
+      },
+      "on": {
+        "at": [1272, 1040],
+        "name": "It flows",
+        "use": "artlux/multiply@1"
+      },
+      "out": {
+        "use": "out",
+        "at": [2048, 792]
+      },
+      "shown": {
+        "name": "Shall one see them?",
+        "use": "artlux/multiply@1",
+        "at": [784, 552]
+      },
+      "streams": {
+        "use": "block:each-stream",
+        "at": [1576, 656]
+      },
+      "there": {
+        "name": "Both are there",
+        "use": "artlux/multiply@1",
+        "at": [784, 384]
+      },
+      "to": {
+        "name": "To whom",
+        "use": "block:last-list",
+        "at": [272, 168]
+      }
+    },
+    "wires": [
+      { "from": ["a", "Found"], "to": ["there", "A"] },
+      { "from": ["a", "Value"], "to": ["streams", "From"] },
+      { "from": ["all", "Entity"], "to": ["out", "Entity"] },
+      { "from": ["b", "Found"], "to": ["there", "B"] },
+      { "from": ["b", "Value"], "to": ["streams", "To"] },
+      { "from": ["can", "List"], "to": ["now", "B"] },
+      { "from": ["class", "List"], "to": ["streams", "Class"] },
+      { "from": ["count", "Sum"], "to": ["out", "Streams"] },
+      { "from": ["from", "Is"], "to": ["shown", "A"] },
+      { "from": ["from", "List"], "to": ["a", "Look For"] },
+      { "from": ["in", "Bow"], "to": ["streams", "Bow"] },
+      { "from": ["in", "Class"], "to": ["class", "List"] },
+      { "from": ["in", "Colour"], "to": ["streams", "Colour"] },
+      { "from": ["in", "Count"], "to": ["streams", "Dots"] },
+      { "from": ["in", "From"], "to": ["can", "Names"] },
+      { "from": ["in", "From"], "to": ["class", "Names"] },
+      { "from": ["in", "From"], "to": ["from", "List"] },
+      { "from": ["in", "From"], "to": ["from", "Names"] },
+      { "from": ["in", "From"], "to": ["to", "Names"] },
+      { "from": ["in", "Go Round"], "to": ["streams", "Go Round"] },
+      { "from": ["in", "Loose"], "to": ["streams", "Loose"] },
+      { "from": ["in", "Names"], "to": ["a", "Keys"] },
+      { "from": ["in", "Names"], "to": ["b", "Keys"] },
+      { "from": ["in", "Now"], "to": ["can", "List"] },
+      { "from": ["in", "Places"], "to": ["a", "Values"] },
+      { "from": ["in", "Places"], "to": ["b", "Values"] },
+      { "from": ["in", "Round Radius"], "to": ["streams", "Round Radius"] },
+      { "from": ["in", "Seconds"], "to": ["streams", "Seconds"] },
+      { "from": ["in", "Show"], "to": ["shown", "B"] },
+      { "from": ["in", "Size"], "to": ["streams", "Size"] },
+      { "from": ["in", "To"], "to": ["to", "List"] },
+      { "from": ["in", "Width"], "to": ["streams", "Width"] },
+      { "from": ["now", "Result"], "to": ["on", "A"] },
+      { "from": ["on", "Result"], "to": ["count", "Input"] },
+      { "from": ["on", "Result"], "to": ["streams", "On"] },
+      { "from": ["shown", "Result"], "to": ["on", "B"] },
+      { "from": ["streams", "Entity"], "to": ["all", "Entities"] },
+      { "from": ["there", "Result"], "to": ["now", "A"] },
+      { "from": ["to", "List"], "to": ["b", "Look For"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "text", "value": "", "about": "The names of all things, one on each line or as a list." },
+    { "name": "Places", "kind": "transform", "about": "Where each is, in the same order: from a Transform3D, or a list. They may move." },
+    {
+      "name": "From",
+      "kind": "list",
+      "about": "For each stream, the name where it begins: From of Relations, or of the block Things and actions."
+    },
+    { "name": "To", "kind": "list", "about": "For each stream, the name where it ends." },
+    { "name": "Now", "kind": "number", "value": 1, "about": "For each stream: 1 it flows, 0 it fades. Now of Relations.", "max": 1, "min": 0 },
+    { "name": "Class", "kind": "list", "about": "For each stream, what the table says of it: Class of Relations.", "more": true },
+    {
+      "name": "Loose",
+      "kind": "text",
+      "value": "maybe",
+      "about": "A stream with this word in Class is drawn as loose dots, not as a full stream.",
+      "more": true
+    },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: all streams fade.", "more": true },
+    { "name": "Count", "kind": "number", "value": 400, "about": "How many dots one stream has.", "max": 20000, "min": 0, "more": true },
+    { "name": "Size", "kind": "number", "value": 6, "about": "How large a dot is in the scene.", "max": 10000, "min": 0, "more": true },
+    { "name": "Width", "kind": "number", "value": 40, "about": "How wide a stream is in its middle.", "max": 100000, "min": 0, "more": true },
+    {
+      "name": "Bow",
+      "kind": "number",
+      "value": 0.2,
+      "about": "How high it goes up on its way. 0: straight.",
+      "max": 4,
+      "min": -4,
+      "more": true
+    },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 6,
+      "about": "How long a dot is on its way.",
+      "max": 600,
+      "min": 0.05,
+      "more": true,
+      "unit": "s"
+    },
+    { "name": "Go Round", "kind": "transform", "about": "A thing that the streams go around, such as At of a Puck as a place.", "more": true },
+    { "name": "Round Radius", "kind": "number", "value": 100, "about": "How thick that thing is.", "max": 100000, "min": 0, "more": true },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Entity",
+      "kind": "entity",
+      "about": "All streams: for Scene of the Renderer3D, or for Light of the block Light on the partners."
+    },
+    { "name": "Streams", "kind": "number", "about": "How many flow now." }
+  ]
+}

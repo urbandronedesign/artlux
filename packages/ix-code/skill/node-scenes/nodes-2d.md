@@ -35,4 +35,5 @@
 - `point-split` Point*=0,0 → X, Y. The X and the Y of a point, or of each point of a list
 - `heading` Points*=0,0, Smooth=0.15 s (0 to 10), Looks=Right/Down/Left/Up, Upright=true → Transform, Angle. Turns each thing so that it looks where it goes
 - `push-away` Points*=0,0, Places<points>, Radius*=120, Strength=1, Soft=0.5 → Points, Angle, Near. Points make room for a puck or a finger, and come back behind it
+- `make-room` At*=0,0, Radius*=50, Text*="", Size*=30, Break=0, Keep Clear*=0,0, Clear Radius*=0, Angle=0°, Ratio=1.7777777777777777, Time=0.4 s → At, Free, Width, Height
 - `sample-path` SVG Path="M-100 0 C-50 -10…", Part*=0, Loop=true, Closed=false, Transform<transform> → Points, Angle, Length

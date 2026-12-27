@@ -159,7 +159,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
 - `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
 - `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
-- `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
+- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
 
 **Outputs**
 - `preview` Picture<picture> → Picture. Shows a picture on the canvas before it goes to a screen
@@ -168,7 +168,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
 - `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, puck, touches
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, world-to-screen, decompose
-- `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, sample-path
+- `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
@@ -178,18 +178,39 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `recipes-many.md`: a tree that grows with a puck; a forest, and a camera with two places
 - `recipes-meadow.md`: a meadow of flowers made of several parts, each with its own colour, in the wind
 - `recipes-puck.md`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others
+- `recipes-words.md`: a sentence for each thing and what it does, beside the puck
 - `recipes-light.md`: morning to night with a dial; light as in a photo
+- `recipes-scenes.md`: a house, a room, a drawer: several scenes in one project
+- `ready-blocks.md`: blocks of the library for names, a finger and a puck in a 3D scene
 - `from-picture.md`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models
 - `assets.md`: light files: how large pictures and models may be, how to ask for them, many copies, light and full models, baking in Blender, what to do when it is too heavy
 <!-- end of nodes -->
 
+## Their words, and what does it
+
+| They say | Take |
+|---|---|
+| snow, dust, smoke, sparks, plankton, a stream from one to another | `particle-system` |
+| a name, a ring or a line at a thing in 3D | `world-to-screen`; ready: "Point at it" |
+| a finger touches a thing in 3D | "Tap a thing" |
+| labels that do not lie on each other or under the puck | `make-room`; ready: "Words that make room", "Room for the puck" |
+| a sentence for each thing and action | `recipes-words.md` |
+| it goes there, stands, comes back | `actor` |
+| who eats, needs, pays whom | `relations`; ready: "Things and actions" (puck), "Streams between names", "Light on the partners" |
+| the place or price that belongs to a name | `look-up` |
+| where a moving thing is, as numbers | `decompose` |
+| a text cut into a list | `separate` |
+| sun, moon, evening | "Day and night" |
+| zoom from a valley to a cell | "Way through scales" |
+| see-through things stay sharp in a blur (not `glass-material`) | `Blur Clear` of `effects` |
+| slow, too heavy, large files | "Make it fit" on the page Content (MCP: makeFit) |
+| several scenes, chapters, two projects in one | `recipes-scenes.md` |
+
+Names in "" are blocks of the Library: `ready-blocks.md` says how they go together. A pasted scene cannot bring them.
+
 ## Models and pictures from outside
 
-- In the memory the pictures weigh: width x height x 5.3 bytes on the graphics card, however small the jpg is.
-- As large as it is seen: a gull of 300 px needs a picture of 512 (1.4 MB), not of 2048 (22 MB).
-- **One shape many times is one node**: lists on its `transform-3d`, the colours as a list on `Colour` of one material, or `copy-to-points`. Never 40 nodes. One sheet for a family; below 300 MB for a normal piece.
-- What appears later is wired from the beginning, with `Enabled` off or `Opacity` 0: the app makes it ready beforehand.
-- Say these sizes when you ask for a model. How, for Blender too, light and full models, and what to do when it is too heavy: `assets.md`.
+Before you ask for a model or a picture, and when a piece is slow: `assets.md`. **One shape many times is one node**, never 40. A picture of 2048 weighs 22 MB on the card, however small its jpg is: say the size you want.
 
 ## A second example: 2D, a poster with words
 

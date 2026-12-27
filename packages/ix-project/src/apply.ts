@@ -24,13 +24,13 @@ function take<T>(value: T, is: shape.Shape, what: string, old?: unknown): T {
 
 /** The fields of each edit, so that a typing mistake is never silently left out. */
 const FIELDS: Record<Edit['do'], string[]> = {
-  addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], moveNode: ['graph', 'id', 'at'], renameNode: ['graph', 'id', 'name'], setPuck: ['graph', 'id', 'puck'],
+  addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], moveNode: ['graph', 'id', 'at'], renameNode: ['graph', 'id', 'name'], setPuck: ['graph', 'id', 'puck', 'during'],
   setSetting: ['graph', 'id', 'name', 'value'], setInput: ['graph', 'id', 'name', 'input'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
   addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'], setRegion: ['id', 'change'],
   renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], renamePiece: ['output', 'from', 'to'],
-  setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'],
+  setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'], renameProject: ['name'],
 };
 const onlyFields = (v: unknown, known: string[]) => {
   const typo = Object.keys((v ?? {}) as object).find(k => !known.includes(k));
@@ -453,7 +453,9 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const players = sorted(g.nodes).filter(id => id !== e.id && g.nodes[id]!.machine)
         .flatMap(id => allStates(g.nodes[id]!.machine!).filter(s => s.play === e.id).map(s => `"${s.name}" of "${label(p, e.graph, id)}"`));
       if (players.length) no(`"${name}" is played by the state ${list(players)}`);
-      return withGraph(p, e.graph, { ...g, nodes: without(g.nodes, e.id), wires: g.wires.filter(w => w.from[0] !== e.id && w.to[0] !== e.id) });
+      // A puck UI that came and went with it stays, and is then always there.
+      const rest = Object.fromEntries(Object.entries(without(g.nodes, e.id)).map(([k, n]) => [k, n.during === e.id ? put(n, 'during', null) : n]));
+      return withGraph(p, e.graph, { ...g, nodes: rest, wires: g.wires.filter(w => w.from[0] !== e.id && w.to[0] !== e.id) });
     }
     case 'moveNode': {
       const node = nodeOf(p, e.graph, e.id), at = take(e.at, (v, k) => shape.node({ use: 'x', at: v }, k), 'place');
@@ -468,7 +470,9 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const node = nodeOf(p, e.graph, e.id);
       if (splitUse(node.use)[0] !== 'puck') no(`"${label(p, e.graph, e.id)}" is not a puck UI`);
       if (e.puck !== null && !PUCKS.includes(e.puck)) no('There are puck 1, puck 2 and puck 3');
-      return (node.puck ?? null) === e.puck ? p : withNode(p, e.graph, e.id, put(node, 'puck', e.puck));
+      if (typeof e.during === 'string') { const with_ = get(graphOf(p, e.graph).nodes, e.during); if (!with_ || splitUse(with_.use)[0] !== 'block' || regionOf(p, with_.use)) no(`A puck UI comes and goes with a block that stands beside it, and ${show(e.during)} is none`); }
+      const next = e.during === undefined ? node : put(node, 'during', e.during);
+      return (node.puck ?? null) === e.puck && node.during === next.during ? p : withNode(p, e.graph, e.id, put(next, 'puck', e.puck));
     }
     case 'setSetting': {
       const node = nodeOf(p, e.graph, e.id), name = label(p, e.graph, e.id);
@@ -672,6 +676,11 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       for (const { path, id } of screensOn(p, e.id)) note(had, p, path, id, pins);
       return { ...p, room: { ...p.room, outputs: { ...p.room.outputs, [e.id]: take(e.output, shape.output, 'output', get(p.room.outputs, e.id)) } } };
     }
+    case 'renameProject': {
+      const name = typeof e.name === 'string' ? e.name.trim() : '';
+      if (!name || name.length > 200) no('A project needs a name of 1 to 200 letters');
+      return p.name === name ? p : { ...p, name };
+    }
     case 'removeOutput': {
       const out = get(p.room.outputs, e.id) ?? no(`There is no output "${e.id}"`);
       const uses = nodeUses(p, n => n.set?.Output === e.id);
@@ -749,6 +758,9 @@ export const applyEdits: ApplyEdits = (project, edits, pins) => {
   const gone = new Set<string>();
   try {
     if (hasRegions(p)) p = settleFrames(project, p, gone);
+    // A frame is what its node shows. One that was just made and has none would be gone without a word.
+    const lost = edits.findIndex((e, i) => e.do === 'addPart' && e.as === 'block' && gone.has(e.part.id) && !edits.slice(i).some(x => x.do === 'removeNode' || x.do === 'removePart')), f = lost < 0 ? null : (edits[lost] as { part: Part }).part;
+    if (f) return { ok: false, index: lost, reason: `Nothing shows the frame "${f.name}": add a node with "block:${f.id}" in the same step` };
     // Marks on the edge mean nothing without a frame; a puck UI is none.
     for (const l of ['blocks', 'pucks'] as const) if (p[l] !== project[l]) for (const x of Object.values(p[l])) if (x !== get(project[l], x.id) && (l === 'pucks' || !x.region)) { const bad = l === 'pucks' && x.region ? `"${x.name}" is a puck UI: it cannot be a frame` : regionBad(x); if (bad && bad !== (get(project[l], x.id) && regionBad(project[l][x.id]!))) no(bad); }
   } catch (e) { return { ok: false, index: edits.length - 1, reason: (e as Error).message }; }

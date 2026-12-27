@@ -31,19 +31,25 @@ const drift = (t: number, a: number, b: number): number => 0.6 * Math.sin(TAU * 
 
 export class Flock {
   /** How many are there, also those that are just leaving. */ n = 0; /** Shares of all, 0 to 1. */ scared = 0; arrived = 0;
-  private a = new Float64Array(0); private was = new Float64Array(0); private steps = 0; private left = 0; private seed: number | null = null;
+  private a = new Float64Array(0); private was = new Float64Array(0); private steps = 0; private left = 0; private seed: number | null = null; /** Steps still to go before it is seen, and the world as it was when it began. */ private due = 0; private first: World | null = null;
   // The grid of the neighbours: who is in which cell, sorted. Kept, so that no step makes anything new.
   private all = new Float64Array(0); private cell = new Int32Array(0); private from = new Int32Array(0); private row = new Int32Array(0);
 
   /** `dt`: seconds since the image before. True: something moved. */
   go(w: World, dt: number): boolean {
-    if (this.seed !== w.seed) this.start(w);
+    this.ready(w, { left: Infinity });
     const t = this.left + Math.min(Math.max(0, dt), LONGEST), many = Math.floor(t / STEP + 1e-6); for (let k = 0; k < many; k++) this.step(w); this.left = Math.max(0, t - many * STEP); return dt > 0;
   }
   again(): void { this.seed = null; }
   private start(w: World): void {
     this.seed = w.seed; this.n = 0; this.steps = 0; this.left = 0; this.scared = this.arrived = 0; this.add(w, 1);
-    for (let k = Math.min(AHEAD, Math.floor(AHEAD_WORK / Math.max(1, w.count))); k > 0; k--) this.step(w);
+    this.due = Math.min(AHEAD, Math.floor(AHEAD_WORK / Math.max(1, w.count))); this.first = w;
+  }
+  /** Does its first steps, but no more than `work` (members times steps): all at once they take longer than an image. True: it can be seen. However they are cut, it comes to stand at the same places. */
+  ready(w: World, work: { left: number }): boolean {
+    if (this.seed !== w.seed) this.start(w);
+    for (const each = Math.max(1, this.first?.count ?? 1); this.due > 0 && work.left > 0; work.left -= each) { this.due--; this.step(this.first!); }
+    if (this.due > 0) return false; this.first = null; return true;
   }
   /** Member `k` depends on the seed alone: more of them change nothing for those that are there. */
   private add(w: World, live: number): void {

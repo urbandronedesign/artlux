@@ -3,7 +3,7 @@ import { BUILT as BLOCKS, LIBRARY_FILE } from '@artlux/ix-blocks';
 import { answer, exact, LIBRARY, moreWords, PUCKS, REGION_RUNS, scoreWord, SHELVES, simple, libraryPins, WHOLE } from '@artlux/ix-contracts';
 import { HELP, helpOf } from '@artlux/ix-help';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
-import { graphAt, takeBlock } from '@artlux/ix-project';
+import { freshId, graphAt, takeBlock } from '@artlux/ix-project';
 import { brief } from './brief.ts';
 import { example, others, pinText } from './outline.ts';
 import { SCENES } from './skills.ts';
@@ -108,15 +108,18 @@ const RECIPES: Thing[] = [
 function free(p: Project, add: unknown, taken = new Set<string>()): unknown {
   let text = JSON.stringify(add); const makes = (e: { do: string }) => e.do.startsWith('make') || e.do === 'addBlock';
   for (const e of ([add].flat() as { do: string; as?: 'block' | 'puck'; id?: string; graph?: string; part?: { id: string } }[]).filter(e => e.do !== 'connect' && (!makes(e) || e.id))) {
-    const there = e.do === 'setChannel' ? p.channels : e.do === 'addPart' ? p[`${e.as!}s`] : makes(e) ? { ...p.blocks, ...p.root.nodes } : graphAt(p, e.graph!)?.nodes ?? {}, old = e.part?.id ?? e.id!;
+    const there = e.do === 'setChannel' ? p.channels : e.do === 'addPart' ? p[`${e.as!}s`] : makes(e) ? { ...p.blocks, ...p.root.nodes } : e.graph === undefined ? {} : graphAt(p, e.graph)?.nodes ?? {}, old = e.part?.id ?? e.id!;
     let n = 1;
     for (let k = old; Object.hasOwn(there, k) || taken.has(k); k = `${old}${n}`) n++;
     if (n < 2) continue;
     text = text.replaceAll(`"id":"${old}"`, `"id":"${old}${n}"`).replace(`"game/${old}"`, `"game/${old}${n}"`);
-    if (e.do === 'addNode' || makes(e)) text = text.replaceAll(`["${old}",`, `["${old}${n}",`).replaceAll(`["${old}"]`, `["${old}${n}"]`).replaceAll(`"${old}.`, `"${old}${n}.`).replaceAll(`"play":"${old}"`, `"play":"${old}${n}"`);   // its wires
+    if (e.do === 'addNode' || makes(e)) text = text.replaceAll(`["${old}",`, `["${old}${n}",`).replaceAll(`["${old}"]`, `["${old}${n}"]`).replaceAll(`"${old}.`, `"${old}${n}.`).replaceAll(`"play":"${old}"`, `"play":"${old}${n}"`).replaceAll(`"during":"${old}"`, `"during":"${old}${n}"`);   // its wires
+    if (e.do === 'makeScene') text = text.replaceAll(`"from":"${old}"`, `"from":"${old}${n}"`).replaceAll(`"to":"${old}"`, `"to":"${old}${n}"`);
     if (e.part || e.do === 'makePuck') text = text.replaceAll(`:${old}"`, `:${old}${n}"`);
   }
-  return JSON.parse(text);
+  // The Automata that is there gets more arrows.
+  const out = JSON.parse(text), l = [out].flat() as { do: string; machine?: { graph: string; node: string }; arrow?: { id: string } }[]; for (const e of l) if (e.do === 'addArrow' && e.arrow && e.machine) { const has = graphAt(p, e.machine.graph ?? 'root')?.nodes[e.machine.node]?.machine?.arrows.map(a => a.id) ?? []; e.arrow.id = freshId(has, e.arrow.id); }
+  return out;
 }
 
 /** A recipe by its name, or by words that fit one best. `taken`: ids that the edits before it chose. Null: none fits, or two fit as well. */
@@ -215,7 +218,7 @@ export function search(p: Project, asked: string, max: number, shorter = false):
   const told = answer(asked), honest = told !== null && !things.some(t => !t.foreign && list.some(w => score(w, t) >= WHOLE && answer(w) !== null)) ? told : null;
   if (honest && list.every(w => answer(w) !== null)) return `Nothing fits these words. ${honest} ${all}`;
   // The exact word, as the list of all names has it: "artlux/path@1", "path@1", "transform-2d", or "cons" alone. It wins over whatever is only like it.
-  const said = asked.split(/[\s,;"'()]+/).filter(Boolean), exactly = said.flatMap(w => (said.length === 1 || /^artlux\/|^(block|puck):|@\d+$|\w-\w/.test(w) ? things.filter(t => t.use === w || t.use === `artlux/${w}` || t.use === `artlux/${w}@1` || t.use === `artlux/${w.replace(/^artlux\//, '')}@1`).slice(0, 1) : [])), missing = said.filter(w => /^artlux\/|@\d+$/.test(w) && !things.some(t => t.use === w || t.use === `artlux/${w}` || t.use === `artlux/${w.replace(/^artlux\//, '')}@1`));
+  const said = asked.split(/[\s,;"'()]+/).filter(Boolean), exactly = [/* A finished block by its whole name, when that is more than one word: "Film" asks for a node. */ ...things.filter(t => said.length > 1 && READY.includes(t) && simple(t.name).trim() === simple(asked).trim()), ...said.flatMap(w => (said.length === 1 || /^artlux\/|^(block|puck):|@\d+$|\w-\w/.test(w) ? things.filter(t => t.use === w || t.use === `artlux/${w}` || t.use === `artlux/${w}@1` || t.use === `artlux/${w.replace(/^artlux\//, '')}@1`).slice(0, 1) : []))], missing = said.filter(w => /^artlux\/|@\d+$/.test(w) && !things.some(t => t.use === w || t.use === `artlux/${w}` || t.use === `artlux/${w.replace(/^artlux\//, '')}@1`));
   const found = things.map((t, i) => ({ t, i, s: scores.reduce((n, l) => n + l[i]!, 0) + (list.length > 1 ? 2 * exact(list.join(' '), { key: t.use, name: t.name, where: '', tags: t.tags, about: '' }) : 0) })).filter(x => x.s > 0 || exactly.includes(x.t)).sort((a, b) => Number(exactly.includes(b.t)) - Number(exactly.includes(a.t)) || exactly.indexOf(a.t) - exactly.indexOf(b.t) || (READY.includes(a.t) !== READY.includes(b.t) ? behind(a.t) - behind(b.t) : b.s - a.s || a.i - b.i));
   if (!found.length) return `Nothing fits these words. ${all}`;
   if (exactly.length > max && !shorter) max = Math.min(10, exactly.length);

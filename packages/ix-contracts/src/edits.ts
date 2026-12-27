@@ -16,7 +16,7 @@ export type Edit =
   | { do: 'moveNode'; graph: GraphPath; id: Id; at: [number, number] }
   | { do: 'renameNode'; graph: GraphPath; id: Id; name: string }
   /** null: every puck. */
-  | { do: 'setPuck'; graph: GraphPath; id: Id; puck: PuckId | null }
+  | { do: 'setPuck'; graph: GraphPath; id: Id; puck: PuckId | null; /** The block with which it comes and goes. null: always there. Absent: as it was. */ during?: Id | null }
   | { do: 'setSetting'; graph: GraphPath; id: Id; name: string; value: Value }
   /** null puts back the default. A wire on that input is removed. */
   | { do: 'setInput'; graph: GraphPath; id: Id; name: string; input: InputValue | null }
@@ -53,6 +53,8 @@ export type Edit =
   /** A mapping that is kept by name, whole: a new one, or in the place of the one with this id. */
   | { do: 'setMapping'; id: Id; mapping: SavedMapping }
   | { do: 'removeMapping'; id: Id }
+  /** The name that is shown and written into the file. The folder keeps its own; *Save As* takes the name of the new folder. */
+  | { do: 'renameProject'; name: string }
   /** It is put on the screens. `on`: which of its screens on which one here; absent: by name. A wire to an input that is no more goes. */
   | { do: 'useMapping'; id: Id; on?: Record<Id, Id> };
 

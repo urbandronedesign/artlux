@@ -7,7 +7,7 @@
       "answer": {
         "name": "Partners",
         "use": "artlux/relations@1",
-        "at": [2032, 872],
+        "at": [2048, 960],
         "set": {
           "Not Now": "Keep the place"
         }
@@ -15,7 +15,7 @@
       "any": {
         "name": "Is one chosen?",
         "use": "artlux/threshold@1",
-        "at": [1528, 1984],
+        "at": [1544, 2112],
         "in": {
           "Limit": {
             "value": 0.5
@@ -25,13 +25,13 @@
       "can": {
         "name": "What it can do",
         "use": "artlux/relations@1",
-        "at": [1016, 1040],
+        "at": [1016, 1168],
         "set": {}
       },
       "cards": {
         "name": "Things",
         "use": "artlux/carousel@1",
-        "at": [512, 1312],
+        "at": [512, 1448],
         "set": {
           "Card Size": 58,
           "Look": "Round",
@@ -43,7 +43,7 @@
       "front": {
         "name": "In front",
         "use": "artlux/choose@1",
-        "at": [768, 2672],
+        "at": [768, 2712],
         "in": {
           "Input 1": {
             "value": ""
@@ -56,7 +56,7 @@
       "hand": {
         "name": "A hand was here",
         "use": "artlux/counter@1",
-        "at": [768, 1888],
+        "at": [768, 1736],
         "in": {
           "Max": {
             "value": 1
@@ -64,19 +64,19 @@
         }
       },
       "in": {
-        "at": [0, 328],
+        "at": [0, 456],
         "use": "in"
       },
       "names": {
         "name": "Names",
         "use": "artlux/relations@1",
-        "at": [248, 1336],
+        "at": [248, 1472],
         "set": {}
       },
       "new": {
         "name": "Nobody yet",
         "use": "artlux/not@1",
-        "at": [768, 2168]
+        "at": [768, 2024]
       },
       "note1": {
         "use": "artlux/note@1",
@@ -106,17 +106,25 @@
         "use": "artlux/note@1",
         "at": [972, -120],
         "set": {
+          "Text": "There is no dead button. What the one in front cannot do at all is left out. What it can do at another time has a small sign, and a tap still shows its partners.",
+          "Width": 300
+        }
+      },
+      "note5": {
+        "use": "artlux/note@1",
+        "at": [1296, -120],
+        "set": {
           "Text": "The arc with two arrows says: turn me. It goes at the first turn or tap, and comes again for the next hand that puts the puck down.",
           "Width": 300
         }
       },
       "out": {
         "use": "out",
-        "at": [2304, 1576]
+        "at": [2336, 1768]
       },
       "page": {
         "use": "artlux/puck-page@1",
-        "at": [2032, 1280],
+        "at": [2048, 1392],
         "in": {
           "Page": {
             "value": "Page"
@@ -133,15 +141,16 @@
       "rest": {
         "name": "No hand for long",
         "use": "artlux/mono-flop@1",
-        "at": [1528, 1816]
+        "at": [1544, 1944]
       },
       "ring": {
         "name": "Actions",
         "use": "artlux/button-ring@1",
-        "at": [1272, 0],
+        "at": [1288, 0],
         "set": {
           "Angle": 180,
           "Button Size": 46,
+          "Not Possible": "Left out",
           "On Page": "Page",
           "Rim": 1.2,
           "Span": 200,
@@ -152,7 +161,7 @@
       "who": {
         "name": "Who is asked",
         "use": "artlux/choose@1",
-        "at": [1768, 1528],
+        "at": [1784, 1672],
         "in": {
           "Input 1": {
             "value": ""
@@ -167,10 +176,12 @@
       { "from": ["answer", "Class"], "to": ["out", "Class"] },
       { "from": ["answer", "From"], "to": ["out", "From"] },
       { "from": ["answer", "Now"], "to": ["out", "Now"] },
+      { "from": ["answer", "Only When"], "to": ["out", "Only When"] },
       { "from": ["answer", "Partners"], "to": ["out", "Partners"] },
       { "from": ["answer", "To"], "to": ["out", "To"] },
       { "from": ["any", "Above"], "to": ["who", "Which"] },
       { "from": ["can", "Actions"], "to": ["ring", "Possible"] },
+      { "from": ["can", "Later"], "to": ["ring", "Later"] },
       { "from": ["cards", "Changed"], "to": ["hand", "Up"] },
       { "from": ["cards", "Changed"], "to": ["rest", "Start"] },
       { "from": ["cards", "Chosen"], "to": ["front", "Input 2"] },
@@ -187,6 +198,7 @@
       { "from": ["in", "Disc Colour"], "to": ["cards", "Chosen Colour"] },
       { "from": ["in", "Glass"], "to": ["page", "Glass"] },
       { "from": ["in", "In Ring"], "to": ["names", "Only"] },
+      { "from": ["in", "Other Time"], "to": ["ring", "Later Sign"] },
       { "from": ["in", "Pictures"], "to": ["cards", "Pictures"] },
       { "from": ["in", "Seconds"], "to": ["rest", "Seconds"] },
       { "from": ["in", "Table"], "to": ["answer", "Table"] },
@@ -206,6 +218,7 @@
       { "from": ["ring", "Chosen"], "to": ["answer", "Action"] },
       { "from": ["ring", "Chosen"], "to": ["out", "Action"] },
       { "from": ["ring", "Chosen Number"], "to": ["any", "Value"] },
+      { "from": ["ring", "Later Chosen"], "to": ["out", "Other Time Wanted"] },
       { "from": ["ring", "Tapped"], "to": ["rest", "Start"] },
       { "from": ["who", "Output"], "to": ["answer", "Who"] }
     ]
@@ -233,7 +246,7 @@
       "name": "When",
       "kind": "text",
       "value": "",
-      "about": "What is true now, such as night. What needs something else is faint. Empty: all counts."
+      "about": "What is true now, such as night. What needs something else has a small sign, and its partners get 0 in Now. Empty: all counts."
     },
     { "name": "There", "kind": "text", "value": "", "about": "The names that are in the picture now, as a list. Empty: all." },
     {
@@ -255,6 +268,13 @@
       "kind": "text",
       "value": "",
       "about": "Brings this one to the front: the name that a finger has touched in the picture.",
+      "more": true
+    },
+    {
+      "name": "Other Time",
+      "kind": "text",
+      "value": "Clock",
+      "about": "The small sign of an action that is possible at another time: Clock or another sign, a file, or an SVG path.",
       "more": true
     },
     {
@@ -297,6 +317,12 @@
     { "name": "To", "kind": "list", "about": "For each partner: to whom it is done." },
     { "name": "Class", "kind": "list", "about": "For each partner: the class in the table." },
     { "name": "Now", "kind": "list", "about": "For each partner: 1 when it is possible now, else 0." },
+    { "name": "Only When", "kind": "list", "about": "For each partner: when it is possible, as the table says it. Empty: always." },
+    {
+      "name": "Other Time Wanted",
+      "kind": "event",
+      "about": "An action is chosen that is possible at another time. Say when, or change the time."
+    },
     { "name": "Puck UI", "kind": "picture", "about": "For the Table." }
   ]
 }

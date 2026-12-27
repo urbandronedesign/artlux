@@ -328,6 +328,10 @@ const SAYS: Record<string, string> = {
     Span: How much of the circle it takes. 360 is the whole circle.`,
   'button-ring': `${ITEMS}${CHOOSING}
     Things: The names of the buttons, as a list from a wire, 8 at most, instead of Items. Near the reader they stand from left to right.
+    Later: Those possible at another time, as Later of Relations. They get a small sign and can be tapped.
+    Later Sign: The small sign of those in Later: Clock or another sign of Icon 1, a file, or an SVG path.
+    Not Possible: Faint: it is seen and dead. Left out: only buttons that lead somewhere are there.
+    > Later Chosen: Fires when one of Later is chosen: the piece can say when, or change the time.
     Icons: For Things, one on each line: name = Play, or a file, or an SVG path. The signs are those of Icon 1.
     > Tapped: With Things: fires when a button is tapped, before Chosen changes. The buttons of Items have an output each.
     Button Size: How wide one button is. 0 is the usual size, about 29.
@@ -425,7 +429,7 @@ const SAYS: Record<string, string> = {
   'puck-page': `
     Page: The name of the page to show. Empty: nothing is shown.
     Glass: A half dark disc under the whole page, so far from the middle. It grows when a ring needs more room. 0: none.
-    Faces: Where the reader stands. South is the lower edge of the table. With the puck: not together with a Dial that the puck turns.
+    Faces: Where the reader stands. South: the lower edge. Nearest side: as the puck comes down. With the puck: without a Dial.
     Colour: The colour of everything on the page that has no colour of its own.
     Style: How everything on the page is drawn.
     Otherwise: The page for a name that is not there. Empty: nothing is shown.
@@ -623,8 +627,8 @@ const SAYS: Record<string, string> = {
     > Arrived: How many of them are at the place that calls them, from 0 to 1.
     > Restarts: How often Reset came.`,
   'particle-system': `
-    From: Where they are born: transforms, or Points of a Scatter or a Flock. Nothing wired: everywhere in their space.
-    To: Where they go: then they are a stream from From to here. Both ends may move.
+    From: Where they are born: places, or Points. Nothing wired: everywhere in their space. Wired and empty: nowhere.
+    To: Where they go: then they are a stream from From to here. Both ends may move. An end that is missing: no stream.
     Count: How many there are at a time. A change lets some appear or go, slowly.
     Life: How long one of them lives.
     Burst: So many more are born at once, for a splash or sparks.
@@ -683,7 +687,7 @@ const SAYS: Record<string, string> = {
     Transform: Where the Group around these things stands, if they lie in one.
     Count: How many points of a Flock, a Scatter or a ParticleSystem are followed. Transforms: always all.
     > At: Where they are in the picture, in units from its middle. For At of a Circle, or of any 2D shape.
-    > Seen: On: before the camera and inside the picture. It does not know if something stands in front.
+    > Seen: On: inside the picture, also behind something. Off for a name that LookUp did not find.
     > Scale: How large one unit of the scene is there. Multiply it by a size, and a ring fits around its fish.
     > Distance: How far from the camera they are.`,
   'touch-places': `
@@ -837,7 +841,7 @@ const SAYS: Record<string, string> = {
     Warmth: 1 is warm like the evening, -1 is cold. 0 changes nothing.
     Shade: How dark it gets where things come close to each other. 0 is none.
     Shade Size: How far this shade reaches.
-    Blur Clear: On: a clear thing at the focus is sharp. Off: it is as blurred as what lies behind it.
+    Blur Clear: On: a thing with Opacity below 1 is sharp at the focus. Off: it is as blurred as what lies behind it. Not for glass.
     > Effects: For the input Effects of a Renderer.`,
 
   'renderer-2d': `${RENDERER}
