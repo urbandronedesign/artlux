@@ -12953,19 +12953,20 @@ check(
 check(
   'ArtLux Interactive has a release of its own and can never stand in for Show or Calibrator',
   'Owner 2026-12-26: its own version, tag (interactive-v…) and workflow. Every installed Show asks GitHub for the latest ' +
-  'release, so one normal release of Interactive would end the updates of all of them: always a pre-release. It carries no ' +
-  'DLSS (no licence, no credit there) and takes no updates.',
+  'release, so one normal release of Interactive would end the updates of all of them: always a pre-release. It takes no ' +
+  'updates. NVIDIA DLSS (owner 2026-12-27) as in Show: only in an rc for Windows, pinned, with its licence and its credit.',
   () => {
     const { execFileSync } = require('node:child_process'), bad = [], text = (f) => raw(f).replace(/\r\n/g, '\n');
     const c = JSON.parse(execFileSync(process.execPath, ['scripts/package-app.cjs', 'interactive', '--config-only', '--stdout'], { cwd: ROOT, encoding: 'utf8' })), show = JSON.parse(raw('package.json')).build;
     for (const k of ['appId', 'productName', 'artifactName']) if (c[k] === show[k] || !/interactive/i.test(c[k])) bad.push(`its ${k} is ${c[k]}`);
     if (c.publish !== null) bad.push('it has an update feed (publish must be null)');
     if (c.extraMetadata.version !== JSON.parse(raw('src/interactive/version.json')).version) bad.push('it is not packaged with the version of src/interactive/version.json');
-    if (/nvngx|dlss/i.test(JSON.stringify(c))) bad.push('its config names NVIDIA DLSS');
+    if (/nvngx|dlss/i.test(JSON.stringify(c))) bad.push('its config names NVIDIA DLSS without ARTLUX_RELEASE_DLSS');
     if (JSON.stringify([c.mac.extraResources, c.linux.extraResources]).includes('artlux-engine')) bad.push('it ships the native engine off Windows');
     const pi = raw('scripts/package-interactive.cjs'), ci = text('.github/workflows/interactive.yml'), show_ = text('.github/workflows/build.yml');
-    if (!pi.includes("includes('NVSDK_NGX')") || !pi.includes("ARTLUX_ENGINE_DLSS: '0'")) bad.push('package-interactive.cjs no longer keeps DLSS out');
-    if (!/ARTLUX_ENGINE_DLSS: '0'/.test(ci) || /fetch:dlss|ARTLUX_RELEASE_DLSS/.test(ci)) bad.push('interactive.yml must build the engine without DLSS');
+    if (!pi.includes("if (DLSS && !(WINDOWS && /-rc\\.\\d+$/.test(version)))") || !pi.includes("includes('NVSDK_NGX')") || !pi.includes("require('./fetch-dlss.cjs').FILES") || !pi.includes('the licence of NVIDIA DLSS is missing') || !pi.includes("ARTLUX_DLSS: DLSS ? '1' : '0'")) bad.push('package-interactive.cjs: DLSS only in an rc for Windows, pinned, with its licence and its credit');
+    if (!/ARTLUX_RELEASE_DLSS: \$\{\{ matrix\.os == 'windows-latest' && startsWith\(github\.ref, 'refs\/tags\/interactive-v'\) && contains\(github\.ref, '-rc\.'\) && '1' \|\| '' \}\}/.test(ci) || !/ARTLUX_ENGINE_DLSS: \$\{\{ env\.ARTLUX_RELEASE_DLSS == '1' && '1' \|\| '0' \}\}/.test(ci)) bad.push('interactive.yml: DLSS only at a tag of an rc, on Windows');
+    if ((raw('src/interactive/renderer/start.tsx').match(/<Credit \/>/g) ?? []).length !== 2 || !/LICENSE_DLSS && </.test(raw('src/interactive/renderer/start.tsx')) || !/LICENSE_DLSS/.test(raw('src/interactive/main/menu.ts'))) bad.push('Interactive no longer credits NVIDIA DLSS on its start page and in About');
     if (/package-app\.cjs interactive|feat\/interactive|ArtLux-Interactive-/.test(show_)) bad.push('build.yml: Interactive is in the release of Show again');
     if (!/\n    tags:\n      - 'interactive-v\*'\n    branches:\n/.test(ci)) bad.push('interactive.yml: only a tag interactive-v… may publish');
     // Each step that gives something away, and the release job, only at the tag.

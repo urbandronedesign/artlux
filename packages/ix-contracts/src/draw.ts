@@ -57,7 +57,7 @@ const thing = (...own: PinSpec[]): PinSpec[] => [move3, ...own, ref('Material', 
 const lamp = (...own: PinSpec[]): PinSpec[] => [...own, col('Colour', 1), num('Intensity', 1, more0), on];
 const spot = [num('X', 200), num('Y', 600), num('Z', 400)], aim = [num('Target X', 0, late), num('Target Y', 0, late), num('Target Z', 0, late)];
 add('3D', 'Renderer', [
-  ['renderer-3d', 'Renderer', 'render scene window preview texture view camera rootscene', 'Makes a picture of a 3D scene. The node shows it, and a double-click opens it larger. Without a lamp it brings its own light.', [ref('Scene', 'entity', { many: true }), ref('Camera', 'camera'), ref('Effects', 'effects'), col('Background', 0, 0, 0, { also: [] }), one('Opacity', 1, { ...share, ...late }), on], [...out('picture'), ...sides], [...size, pick('Edges', ['Automatic', 'Fast', 'Best'], late)]],
+  ['renderer-3d', 'Renderer', 'render scene window preview texture view camera rootscene', 'Makes a picture of a 3D scene. The node shows it, and a double-click opens it larger. Without a lamp it brings its own light.', [ref('Scene', 'entity', { many: true }), ref('Camera', 'camera'), ref('Effects', 'effects'), col('Background', 0, 0, 0, { also: [] }), one('Opacity', 1, { ...share, ...late }), on], [...out('picture'), ...sides], [...size, pick('Edges', ['Automatic', 'Fast', 'Best'], late), pick('Resolution', ['Automatic', 'Full'], late)]],
 ]);
 add('3D', 'Shapes', [
   ['box', 'Box', 'cube shape mesh', 'A box, in a 3D scene.', thing(num('Size X', 200, more0), num('Size Y', 200, more0), num('Size Z', 200, more0), num('Round', 0, { ...more0, ...late })), out('entity')],

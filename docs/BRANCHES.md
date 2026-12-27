@@ -167,7 +167,10 @@ To release it:
   a normal release of Interactive would end their updates. The Launcher tells the two apart by the version.
 - The number never goes back: the Launcher offers only a higher one. It began at 0.40.0, above the 0.39.0-rc.10 that
   came with Show.
-- It never carries **DLSS**: `package-interactive.cjs` refuses an engine that links it.
+- **DLSS in an rc for Windows only** (owner, 2026-12-27), by the rules of Show below: the pinned files, NVIDIA's licence
+  beside them, and its credit on the start page and in *Help ▸ About*. `package-interactive.cjs` checks it, and refuses
+  DLSS for a finished version. It works only in the engine's 3D window, which Interactive does not open today (three.js
+  draws the table), so it changes no picture yet.
 - It takes no updates by itself. `interactive.yml` in the release is for the Launcher only.
 - The native engine is in the Windows package alone.
 - To try the workflow without a tag, push to `feat/interactive`, or `gh workflow run interactive.yml --ref feat/interactive`.
@@ -176,7 +179,7 @@ To release it:
 
 - **NDI, on every Windows build.** CI installs the NDI 6 SDK from NDI's own server and refuses an installer that is
   not signed by Vizrt. Before this, every published engine refused NDI shows and left them to the app.
-- **DLSS, on an rc tag only** (`v*-rc.N`, which sets `ARTLUX_RELEASE_DLSS`). The files come from NVIDIA's public
+- **DLSS, on an rc tag only** (`v*-rc.N` or `interactive-v*-rc.N`, which sets `ARTLUX_RELEASE_DLSS`). The files come from NVIDIA's public
   DLSS SDK release (`npm run fetch:dlss`), pinned and hash-checked. They are the same bytes a local ArtLux Dev ships.
   An rc package must carry NVIDIA's licence beside the DLLs (`resources/engine/NVIDIA-DLSS-LICENSE.txt`), and its
   splash and About box credit NVIDIA DLSS, as that licence asks. `package-app.cjs` checks all three.

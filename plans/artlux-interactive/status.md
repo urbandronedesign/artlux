@@ -1,5 +1,7 @@
 # Where we are
 
+> **2026-12-27: 0.40.0-rc.1**, the first release of its own ([own-release.md](own-release.md)), with NVIDIA DLSS in the Windows package. New since the last one: particles, actors, things in relation, water; the chat rehearses a piece with several visitors ([mcp.md](mcp.md), 8c); scenes arrive in small steps; a slow card gets a smaller 3D picture by itself (*Resolution*). **The chat, judged blind:** the new tools make no better pieces than the old ones (good: 1 of 18 each), so whole experiences from the chat are not reached. **Open:** the second judging, after three more repairs; the automatic resolution on a real small card; a real table, pucks, projector and lamps.
+
 > **2026-12-25, night.** Read first: [the record of the evening](../2026-12-25-interactive-evening-session-record.md). New, reviewed and repaired: the context *Mapping* with slices of any shape and saved mappings; the **show control** with its page for phones and for the browser of the PC; the **chat**, which finds the language model by itself; a **schedule from a list**; *Dial* turned by the puck; buttons inside a block on the table; 40 big tasks that measure the chat.
 > **Later that night** (sections 7 and 8 of the record): the chat bar with the list of all models, files by path, and sketches that the model looks at ([chat-composer.md](chat-composer.md), C1 to C3). Next there: voice, decided by the owner about 2027-01-01.
 > **The chat builds well step by step, not yet a whole experience in one go** (hidden tasks, first answer: 2 of 8 right).

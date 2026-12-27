@@ -58,7 +58,7 @@ The Launcher comes first: 0.1.6 does not know the new tag, and would say for eve
 |---|---|
 | Interactive becomes GitHub's "latest", and Show looks for its update there | always a pre-release, `make_latest: false`, and a rule that checks both |
 | Show's installer is taken for Interactive, or the other way round | the file names stay `ArtLux-Interactive-*`; the Launcher checks the name before it installs |
-| DLSS gets into Interactive | the check in `package-interactive.cjs` stays as it is |
+| DLSS in a finished version, or without its licence | since 2026-12-27 (owner) an rc for Windows carries it, as Show does; `package-interactive.cjs` checks the files, the licence and the credit, and refuses it for a finished version |
 | Shared code (engine, addons) is changed for Interactive and never tried in Show | the next `v…` tag builds it; the check of `dev` does too, after a merge |
 
 ## The owner decides

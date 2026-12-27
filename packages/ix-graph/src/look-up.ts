@@ -12,7 +12,8 @@ type Names = { at: Map<string, number>; count: number };
 interface Asked { names: string[]; index: number[]; wrong: string }
 /** By the list itself, which stays the same object as long as nobody makes it anew; a text by its letters. */
 const lists = new WeakMap<object, Names>(), texts = new Map<string, Names>(), asked = new WeakMap<Names, { of: Value; got: Asked }>();
-const lines = (v: Value | undefined): string[] => (typeof v === 'string' ? (v.trim() ? v.split(/\r?\n/) : []) : words(v));
+/** Names as they are written: a list, or one on each line. */
+export const lines = (v: Value | undefined): string[] => (typeof v === 'string' ? (v.trim() ? v.split(/\r?\n/) : []) : words(v));
 function namesOf(v: Value | undefined): Names {
   const own = typeof v === 'object' && v !== null, had = own ? lists.get(v) : texts.get(String(v)); if (had) return had;
   const l = lines(v), at = new Map<string, number>(); l.forEach((s, k) => { const n = key(s); if (n && !at.has(n)) at.set(n, k); });

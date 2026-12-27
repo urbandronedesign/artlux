@@ -41,7 +41,7 @@ interface Room { /** The name of this talk: its proposals grow, those of another
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v), MAX_WORDS = 8000, MAX_KEY = 500, MAX_LINES = 400, MAX_CHATS = 20, MAX_SHOWN = 20_000, MAX_PICTURE = 4e6, /** What the notice says. Another number: it is read again. 2: pictures that the person shows go there. */ NOTICE = 2;
 /** What a tool is for the person who waits. */
-const STEPS: Record<string, string> = { look: 'Looks at the piece', find: 'Looks for blocks', check: 'Checks the piece', simulate: 'Plays a visit on a copy', see: 'Looks at the screens', now: 'Looks at the visit', content: 'Looks at the content', try_code: 'Tries some code', edit: 'Writes a proposal', write_code: 'Writes a proposal', show: 'Looks at the show', propose_show: 'Writes a schedule', picture: 'Looks at a picture', trace: 'Traces a drawing' };
+const STEPS: Record<string, string> = { look: 'Looks at the piece', find: 'Looks for blocks', check: 'Checks the piece', simulate: 'Plays a visit on a copy', rehearse: 'Rehearses: visitors come, play and leave', see: 'Looks at the screens', now: 'Looks at the visit', content: 'Looks at the content', try_code: 'Tries some code', edit: 'Writes a proposal', write_code: 'Writes a proposal', show: 'Looks at the show', propose_show: 'Writes a schedule', picture: 'Looks at a picture', trace: 'Traces a drawing' };
 const LIMIT = { steps: 'I have tried many things and stopped, so that this does not go on for ever.', time: 'This took too long, so I stopped.', length: 'This became too long, so I stopped.', same: 'I was going round in circles, so I stopped.' }, AGAIN = ' Say it in smaller steps, or in other words.';
 const claudeName = (id: string) => CLAUDE_MODELS.find(m => m.id === id)?.name ?? id;
 
@@ -200,6 +200,7 @@ export function createChat(o: ChatOptions) {
       end = await with_.say(`${before}${about(files.filter(f => f.goes))}${built(sketches, blind)}${seen(see, blind)}${news.length ? `[ArtLux: ${news.join('; ')}.]\n` : ''}${words}${r.lines.filter(l => l.who === 'me').length > 1 ? '\n[ArtLux: answer in the language of these words, whatever was spoken before.]' : ''}`, { signal: mine.stop.signal,
         onText: t => { if (line?.who !== 'model') { if (!t.trim()) return; line = add(r, { who: 'model', text: '' }); } if (line.who === 'model' && line.text.length < MAX_SHOWN) { line.text += t; if (line.text.length >= MAX_SHOWN) line.text = `${line.text.slice(0, MAX_SHOWN)}…`; } changed(); },
         onDrop: () => { if (line?.who === 'model') { r.lines = r.lines.filter(l => l !== line); line = null; changed(); } },
+        onSoon: () => { add(r, { who: 'note', text: 'This is a long wish, so I finish now. What is on the card stays there; the rest can be your next message.' }); line = null; changed(); },
         onTool: t => { const what = STEPS[t] ?? 'Works on it'; if (line?.who !== 'did') line = add(r, { who: 'did', steps: [] }); if (line.who === 'did' && line.steps.at(-1) !== what) line.steps.push(what); changed(); } }, pictures);
     } catch (e) {
       const t = e instanceof Trouble ? e : new Trouble('odd', why(e));

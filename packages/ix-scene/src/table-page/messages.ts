@@ -35,6 +35,8 @@ export type ToPage =
       strict: boolean;
       /** So many bytes on the graphics card may be filled with what is not seen yet. Absent: `USUAL_BYTES`. */
       memory?: number;
+      /** The 3D may be drawn smaller where the card is too slow. */
+      fit?: true;
       /** For pictures of single moments: a page of a puck does not glide to its place, it stands there. */
       still?: true;
       /** What `drawn.ending` said last, from the save of the visit: blocks that had ended and were still fading out. */
@@ -56,6 +58,8 @@ export type ToPage =
   | { kind: 'changed'; files: string[] }
   /** Say all outputs of the scenes once more: this page is believed only from now on. */
   | { kind: 'tell' }
+  /** For the rehearsal of a copy: what lies there, and how much of it is seen. The page answers `things`. */
+  | { kind: 'things' }
   /** The newest picture of a live source that was asked for with `live`; the page answers `got`, and only then comes the next. */
   | LiveSaid
   /** The answer to `read` and `list`. Null, with the reason in plain words: not there. */
@@ -104,6 +108,8 @@ export type FromPage =
    * said it, on the clock of the page (`performance.now()`), so a tap between two images keeps its real length.
    */
   | { kind: 'touch'; session: number; /** How many points the glass can see at once, if it says so. */ sees?: number; at: number; points: (Point & { id: number; /** Of a mouse at the desk. */ mouse?: true })[] }
+  /** `list`: as `thingsOf` gives it. */
+  | { kind: 'things'; session: number; list: unknown }
   /** The live sources that stand on inputs of the scenes now. */
   | { kind: 'live'; session: number; want: LiveName[] }
   | ({ kind: 'got'; session: number } & LiveName)

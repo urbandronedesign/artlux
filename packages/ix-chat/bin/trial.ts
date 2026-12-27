@@ -10,7 +10,7 @@ import { hostname, userInfo } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { apart, createTools } from '@artlux/ix-mcp';
+import { apart, createTools, rehearseApart } from '@artlux/ix-mcp';
 import type { Host } from '@artlux/ix-mcp';
 import { applyEdits, checkProject } from '@artlux/ix-project';
 import { addressOf, CLAUDE_MODELS, CLAUDE_URL, createCheck, createTalk, listModels, SYSTEM, Trouble, wordsOf } from '../src/index.ts';
@@ -21,7 +21,7 @@ import type { Wish } from './wishes.ts';
 export interface Result { /** 1 to 3; 0: never right. */ at: number; seconds: number; why: string; /** Seconds until the first piece of words, and until the first proposal that fitted. */ first?: number; proposal?: number; log?: Said[] }
 /** One message of the person: what came back, for the eye of a person. */
 export interface Said { say: string; words: string; end: string; tools: string[]; refused: string[]; edits: unknown }
-const simulate = apart(new URL('../../ix-mcp/src/worker.ts', import.meta.url)), check = createCheck(simulate);
+const worker = new URL('../../ix-mcp/src/worker.ts', import.meta.url), simulate = apart(worker), rehearse = rehearseApart(worker), check = createCheck(simulate);
 
 /** One wish in a chat of its own, with the same tools, checks and limits as in the app. */
 export async function tryWish(model: Model, wish: Wish, o: { limits?: Partial<Limits>; onText?: (t: string) => void; onTool?: (name: string) => void; signal?: AbortSignal } = {}): Promise<Result> {
@@ -36,7 +36,7 @@ export async function tryWish(model: Model, wish: Wish, o: { limits?: Partial<Li
       const bad = await check(on, r.project, missing); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` };
       made = r.project; edited = edits; proposal ??= since(); return { ok: true, id: `p${++n}` };
     } } as Host;
-  const tools = createTools(host, { simulate }), talk = createTalk({ model, system: SYSTEM, tools: async () => tools, ...(o.limits && { limits: o.limits }) }), done = (at: number, why: string): Result => ({ at, seconds: Math.round((performance.now() - start) / 1000), why, ...(first !== undefined && { first }), ...(proposal !== undefined && { proposal }), log });
+  const tools = createTools(host, { simulate, rehearse }), talk = createTalk({ model, system: SYSTEM, tools: async () => tools, ...(o.limits && { limits: o.limits }) }), done = (at: number, why: string): Result => ({ at, seconds: Math.round((performance.now() - start) / 1000), why, ...(first !== undefined && { first }), ...(proposal !== undefined && { proposal }), log });
   let why = '';
   for (let at = 1; at <= 3; at++) {
     words = ''; edited = null; refused = [];

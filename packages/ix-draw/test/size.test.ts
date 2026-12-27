@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { skinBox, wholeOf } from '../src/core/size.ts';
+import { measured, skinBox, wholeOf } from '../src/core/size.ts';
 
 /** A cylinder with bones that are bent, moved and scaled, hung in a node that is turned as well. */
 function bent(form = false): THREE.Group {
@@ -18,4 +18,11 @@ test('the box of a model with bones is that of three.js, and so is its longest s
   const a = bent(), m = a.children[0] as THREE.SkinnedMesh; m.computeBoundingBox(); assert.deepEqual(skinBox(m), m.boundingBox); assert.ok(m.boundingBox!.max.y > m.boundingBox!.min.y);
   for (const make of [() => bent(), () => bent(true), () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 5, 2)), bent()); return g; }]) { const s = new THREE.Box3().setFromObject(make()).getSize(new THREE.Vector3()); assert.equal(wholeOf(make()), Math.max(s.x, s.y, s.z)); }
   assert.equal(wholeOf(new THREE.Group()), 1);
+});
+test('a large model with bones is measured in several steps, and comes to the same', () => {
+  const g = new THREE.Group(), all = Array.from({ length: 8 }, () => bent()); g.add(...all); let steps = 0; const it = measured(g); let x = it.next(); for (; !x.done; x = it.next()) steps++;
+  assert.ok(steps >= 8, String(steps)); const h = new THREE.Group(); h.add(...Array.from({ length: 8 }, () => bent())); assert.equal(x.value, wholeOf(h));
+  // One mesh of more corners than a step has.
+  const m = bent().children[0] as THREE.SkinnedMesh, one = m.geometry, n = one.attributes.position!.count, k = Math.ceil(5000 / n), many = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(one.attributes)) { const l: number[] = []; for (let r = 0; r < k; r++) l.push(...a.array); many.setAttribute(name, name === 'skinIndex' ? new THREE.Uint16BufferAttribute(l, a.itemSize) : new THREE.Float32BufferAttribute(l, a.itemSize)); }
+  const small = skinBox(m).clone(); m.geometry = many; assert.deepEqual(skinBox(m), small);
 });

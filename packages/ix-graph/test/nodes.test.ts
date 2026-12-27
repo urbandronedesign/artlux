@@ -365,6 +365,10 @@ test('Idle: once, at its exact time; a hand starts it again, what lies still doe
   const move = (x: (t: number) => number, turned: (t: number) => number) => all(rate(60, 3000), { pucks: t => [pose(1, x(t), 0, turned(t))] }).fired.map(f => Math.round(f.t));
   assert.deepEqual(move(t => Math.sin(t) * 1.4, t => Math.cos(t) * 1.4), [1000], 'trembling is nobody'); assert.deepEqual(move(t => t / 200, () => 0), [], 'slowly is somebody'); assert.deepEqual(move(() => 0, t => t / 200), [], 'turning too');
 });
+test('Idle: Busy holds the time while a film plays, the whole time follows, and it wakes nobody', () => {
+  const p = project({ a: n('idle', { set: { Seconds: 1 }, in: { Busy: { channel: 'c' } } }) }, '', { channels: { c: chan({ kind: 'switch', start: false }) } }), go = (busy: (t: number) => boolean) => play(p, t => visit([], { channels: { c: busy(t) } }), rate(50, 6000)).fired.map(f => [f.pin, Math.round(f.t / 50)]);
+  assert.deepEqual(go(t => t > 500 && t < 3000), [['Goes Idle', 80]], 'one second after the film'); assert.deepEqual(go(() => true), []); assert.deepEqual(go(t => t > 2000), [['Goes Idle', 20]], 'the film of the rest wakes nobody');
+});
 test('Idle: after a restart the same bag has another number, and is nobody', () => {
   const p = one('idle', { set: { Seconds: 1 } }), bag = (id: number, x = 3) => [{ id, x, y: 3 }], go = (late: (t: number) => FrameIn['touches'], pucks?: (t: number) => PuckPose[]) => play(p, visit(), rate(60, 4000), { touches: t => t < 2000 ? bag(7) : t < 2070 ? [] : late(t), said: t => ({ resumed: t >= 2000 && t < 2200 }), ...(pucks && { pucks }) });
   assert.deepEqual(go(() => bag(1)).fired.map(f => f.t), [1000]); assert.deepEqual(go(() => []).fired.map(f => f.t), [1000], 'taken away meanwhile');

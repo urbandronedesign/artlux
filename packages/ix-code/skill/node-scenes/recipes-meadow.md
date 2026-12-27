@@ -58,3 +58,43 @@ One flower is a `group-3d`: stem, grass, petals and a middle, all built around 0
     "eye.Camera -> view.Camera", "view.Picture -> table.Background"
   ] }
 ```
+
+## Rows of one thing made of parts, each in its own colour
+Words: rows row shelf shelves rack wall collection many same thing things objects pots jars bottles glasses boxes books cups each own colour colours different parts lid body filled stand standing market shop
+
+**One list of places carries all parts.** `places` gives a list; `stand` makes a Transform of each; every part has a `transform-3d` of its own with `stand` on `Transform In`, and only says how far it is from there. So each part has as many copies as there are places, and a list on `Colour` gives each its own: that is what a `group-3d` or `copy-to-points` cannot do. Another thing, such as jars or lamps: change the shapes, their heights and `Translate Y`; glass is a `glass-material` or `Opacity` 0.35 around a smaller solid inside. More of them: `Columns`, `Rows`, and `Count` of `heights` for the boards. Not in rows: a `random-spread` into `Translate X` and one with another `Seed` into `Translate Z` of `stand`.
+
+```json
+{ "scene": "Rows of one thing made of parts, each in its own colour",
+  "nodes": {
+    "table": { "use": "table" },
+    "places": { "use": "grid-spread", "name": "Places in rows", "in": {"Columns": 8, "Rows": 3, "Width": 1500, "Height": 840} },
+    "stand": { "use": "transform-3d", "name": "Where each one stands" },
+    "potat": { "use": "transform-3d", "in": {"Translate Y": -60} },
+    "rimat": { "use": "transform-3d", "in": {"Translate Y": -18} },
+    "plantat": { "use": "transform-3d", "in": {"Translate Y": 28, "Scale Y": [1.15, 0.9, 1.3]} },
+    "clay": { "use": "pbr-material", "name": "Colours of the pots", "in": {"Colour": ["#d9573f", "#e8a33d", "#4f9d69", "#3f7fc0", "#8a5fb5"], "Roughness": 0.45} },
+    "leaf": { "use": "pbr-material", "name": "Greens", "in": {"Colour": ["#5d9c3f", "#7fb04a", "#3f7f45"], "Roughness": 0.9} },
+    "pot": { "use": "cylinder", "name": "Pot", "in": {"Radius": 34, "Top": 46, "Height": 80} },
+    "rim": { "use": "cylinder", "name": "Rim", "in": {"Radius": 52, "Top": 52, "Height": 16} },
+    "plant": { "use": "sphere", "name": "Plant", "in": {"Radius": 44} },
+    "heights": { "use": "linear-spread", "name": "Heights of the boards", "in": {"Count": 3, "Width": 840, "Centre": -110} },
+    "boardat": { "use": "transform-3d" },
+    "wood": { "use": "pbr-material", "in": {"Colour": "#9a6b42", "Roughness": 0.7} },
+    "board": { "use": "box", "name": "Boards", "in": {"Size X": 1640, "Size Y": 20, "Size Z": 170} },
+    "backat": { "use": "transform-3d", "in": {"Translate Z": -100} },
+    "paint": { "use": "pbr-material", "in": {"Colour": "#d8cbb4", "Roughness": 0.95} },
+    "back": { "use": "box", "name": "Wall", "in": {"Size X": 4000, "Size Y": 3000, "Size Z": 20} },
+    "sun": { "use": "directional-light", "in": {"X": -500, "Y": 700, "Z": 900, "Intensity": 2.4, "Colour": "#fff1dc"} },
+    "sky": { "use": "ambient-light", "in": {"Intensity": 0.9} },
+    "eye": { "use": "camera", "in": {"Y": 60, "Z": 1230} },
+    "view": { "use": "renderer-3d", "in": {"Background": "#d8cbb4"} }
+  },
+  "wires": [
+    "places.X -> stand.Translate X", "places.Y -> stand.Translate Y", "stand.Transform -> potat.Transform In", "stand.Transform -> rimat.Transform In", "stand.Transform -> plantat.Transform In",
+    "potat.Transform -> pot.Transform", "rimat.Transform -> rim.Transform", "plantat.Transform -> plant.Transform", "clay.Material -> pot.Material", "clay.Material -> rim.Material", "leaf.Material -> plant.Material",
+    "heights.Values -> boardat.Translate Y", "boardat.Transform -> board.Transform", "wood.Material -> board.Material", "backat.Transform -> back.Transform", "paint.Material -> back.Material",
+    "back.Entity -> view.Scene", "board.Entity -> view.Scene", "pot.Entity -> view.Scene", "rim.Entity -> view.Scene", "plant.Entity -> view.Scene", "sun.Entity -> view.Scene", "sky.Entity -> view.Scene",
+    "eye.Camera -> view.Camera", "view.Picture -> table.Background"
+  ] }
+```

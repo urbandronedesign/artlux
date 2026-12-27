@@ -3,6 +3,7 @@ import type { Graph, GraphNode, Id, Project, Weight } from '@artlux/ix-contracts
 import { cardText, LIBRARY } from '@artlux/ix-contracts';
 import type { Drawn } from './code.ts';
 import { graphs } from '@artlux/ix-project';
+import { alike as joinable } from './one.ts';
 import { plural, quote, some } from './text.ts';
 
 /** Above these a line says why. Signs to look at, no measured limits. */
@@ -95,7 +96,9 @@ export function costLines(p: Project, weights: Record<string, Weight>, brief = f
     const { l, calls } = worst, x = l[0]!, mats = new Set(l.map(y => y.material)).size, how = x.why === 'moves' ? 'The model moves by itself, so each node is a drawing. One node with a list on its Transform is one, but then all its copies move in step'
       : x.why === 'clear' ? 'They are clear (Opacity below 1), and such things are never joined. One node with lists on its Transform is one drawing'
         : `${mats > 1 ? 'They have different materials. ' : ''}Use ONE node instead: lists on its transform-3d${mats > 1 ? ', and the colours as a list on the Colour of one material' : ''}; or copy-to-points. That is ${plural(x.pieces, 'drawing')}`;
-    out.push(`MANY SINGLE NODES: ${l.length} nodes show ${called(x)} (${some(l.map(y => y.name), 3)}): ${calls} drawings. ${how}. More: find "scene many copies".`);
+    // A group that one edit can join. Asked of the first ones only: each question tries all others.
+    let joins: { y: Thing; n: number } | null = null; if (x.why !== 'moves') for (const y of l.slice(0, 3)) { const n = joinable(p, y.path, y.id).length; if (n >= HIGH.alike) { joins = { y, n }; break; } }
+    out.push(`MANY SINGLE NODES: ${l.length} nodes show ${called(x)} (${some(l.map(y => y.name), 3)}): ${calls} drawings. ${joins ? `One edit makes one node of ${joins.n} of them, each copy with its own place, size and colour as it is now: {"do":"makeOne"${joins.y.path === 'root' ? '' : `,"graph":${JSON.stringify(joins.y.path)}`},"nodes":[${JSON.stringify(joins.y.id)}],"name":"<what they are>"}. ` : ''}${how}. More: find "scene many copies".`);
   }
   if (full.triangles > HIGH.triangles) { const x = full.l.reduce((a, b) => (b.triangles > a.triangles ? b : a)); out.push(`MANY TRIANGLES: most are ${called(x)}, ${x.name}: ${round(x.triangles / x.copies)} each, ${round(x.copies)} ${x.copies === 1 ? 'copy' : 'copies'}. ${x.file ? 'Only the author can save a lighter model; you can show fewer copies' : 'Take fewer copies, or a lower Detail'}.`); }
   if (!worst && top.calls > HIGH.calls) out.push('MANY DRAWINGS: things of the same shape and the same material are drawn together, so share materials, and take one node with lists for many copies.');

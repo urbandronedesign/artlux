@@ -6,6 +6,7 @@ import type { Look, Sea } from './entity.ts';
 import { Dots, type Hanging } from './particle-dots.ts';
 import { Shade } from './shade.ts';
 import { SeaPass, type Day } from './sea.ts';
+import { DICE, Enlarge } from './enlarge.ts';
 
 const HEAD = 'varying vec2 vUv; uniform sampler2D map; uniform vec2 px;', LEVELS = 6, WHITE = new THREE.Vector3();
 /** The light of the picture, warmer or colder, and as bright as before. */
@@ -64,9 +65,9 @@ void main() {
   vec4 o = textureLod(map, vUv + over, 0.0); float p = (1.0 - much) / max(1.0, film + max(c.r, max(c.g, c.b))), q = much / max(1.0, film + max(o.r, max(o.g, o.b)));
   gl_FragColor = vec4((c.rgb * p + o.rgb * q) / (p + q), mix(c.a, o.a, much));
 }`, { map: { value: null }, px: { value: new THREE.Vector2() }, film: { value: 0 } });
-  private readonly shade = new Shade();
-  private readonly last = pass(`${HEAD} ${CODING} ${FILM} uniform sampler2D glow; uniform vec3 white; uniform bool film; uniform float bloom, vignette, grain, contrast, saturation, seed;
-float dice(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  private readonly shade = new Shade(); private readonly enlarge = new Enlarge();
+  private readonly last = pass(`${HEAD} ${CODING} ${FILM} uniform sampler2D glow; uniform vec3 white; uniform bool film; uniform float bloom, vignette, grain, contrast, saturation, seed, noise;
+${DICE}
 void main() {
   vec4 c = texture2D(map, vUv);
   if (bloom > 0.0) { vec3 g = texture2D(glow, vUv).rgb * bloom; c.rgb += g; c.a = max(c.a, min(1.0, max(g.r, max(g.g, g.b)))); }
@@ -79,13 +80,14 @@ void main() {
   vec2 m = (vUv - 0.5) * 1.4142; x *= 1.0 - vignette * smoothstep(0.35, 1.05, length(m));
   if (grain > 0.0) x += (dice(gl_FragCoord.xy + seed) - 0.5) * grain * 0.35 * (1.0 - 0.5 * dot(x, vec3(0.333)));
   // Less than half a step: a plain colour stays what it is, and a soft light has no rings.
-  x += (dice(gl_FragCoord.xy) - 0.5) * 0.9 / 255.0;
+  x += (dice(gl_FragCoord.xy) - 0.5) * noise / 255.0;
   x = clamp(x, 0.0, 1.0); gl_FragColor = vec4(x * c.a, c.a);
-}`, { map: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, white: { value: new THREE.Vector3(1, 1, 1) }, film: { value: false }, bloom: { value: 0 }, vignette: { value: 0 }, grain: { value: 0 }, contrast: { value: 1 }, saturation: { value: 1 }, seed: { value: 0 } });
+}`, { map: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, white: { value: new THREE.Vector3(1, 1, 1) }, film: { value: false }, bloom: { value: 0 }, vignette: { value: 0 }, grain: { value: 0 }, contrast: { value: 1 }, saturation: { value: 1 }, seed: { value: 0 }, noise: { value: 0.9 } });
 
-  /** Four samples for each pixel, as `edges` wants it. 4K with them is 460 MB, and much to do for a small card: there a pass smooths the edges, unless the author asks for the best. */
-  room(w: number, h: number, deep: boolean, edges: Edges = 'Automatic'): THREE.WebGLRenderTarget {
-    const samples = edges === 'Best' || edges !== 'Fast' && w * h <= 4.5e6 ? 4 : 0, key = `${w}x${h}${deep}${samples}`, now = performance.now();
+  /** `whole`: the pixels of the picture that comes of it. The samples go by them: a 4K picture that is drawn smaller for a small card must not get four samples for that.
+   *  Four samples for each pixel, as `edges` wants it. 4K with them is 460 MB, and much to do for a small card: there a pass smooths the edges, unless the author asks for the best. */
+  room(w: number, h: number, deep: boolean, edges: Edges = 'Automatic', whole = w * h): THREE.WebGLRenderTarget {
+    const samples = edges === 'Best' || edges !== 'Fast' && whole <= 4.5e6 ? 4 : 0, key = `${w}x${h}${deep}${samples}`, now = performance.now();
     let r = this.rooms.get(key);
     if (!r) {
       const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, samples, ...(deep && { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }) });
@@ -105,11 +107,12 @@ void main() {
   private set(m: THREE.ShaderMaterial, from: THREE.Texture, w: number, h: number, more: Record<string, unknown> = {}): THREE.ShaderMaterial { const u = m.uniforms; u.map!.value = from; (u.px!.value as THREE.Vector2).set(1 / w, 1 / h); for (const [k, v] of Object.entries(more)) u[k]!.value = v; return m; }
   /** Are all the shaders there that `run` will want? All are asked for, so the driver makes them beside each other. */
   ready(ctx: Ctx, look: Look, room: THREE.WebGLRenderTarget, sea: Sea | null, dots: boolean): boolean {
-    const l: THREE.Material[] = [this.last]; if (!room.samples || sea) l.push(this.edge); if (look.shade > 0) l.push(...this.shade.steps); if (look.blur > 0) l.push(this.lens); if (look.bloom > 0) l.push(this.bright, this.down, this.up);
+    const l: THREE.Material[] = [this.last]; if (ctx.smaller) l.push(...this.enlarge.steps); /* Before they are needed: then the driver would hold up the picture. */ if (!room.samples || sea) l.push(this.edge); if (look.shade > 0) l.push(...this.shade.steps); if (look.blur > 0) l.push(this.lens); if (look.bloom > 0) l.push(this.bright, this.down, this.up);
     const all = [ctx.passes(l), !sea || this.water.ready(ctx, sea.real), !dots || this.dots.ready(ctx)]; return all.every(Boolean);
   }
   run(ctx: Ctx, room: THREE.WebGLRenderTarget, look: Look, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, focus: number, into: THREE.WebGLRenderTarget, sea: Sea | null = null, day: Day | null = null, clouds: { all: readonly Hanging[]; fog: THREE.Fog | null; exposure: number } | null = null, clear: THREE.Texture | null = null): void {
-    const w = into.width, h = into.height;
+    // The room may be smaller than the picture: then all is done at its size, and enlarged at the end.
+    const w = room.width, h = room.height, small = w !== into.width || h !== into.height;
     let from = room.texture;
     const smooth = (x: THREE.Texture) => { const t = ctx.step(w, h, { half: true }); ctx.pass(this.set(this.edge, x, w, h, { film: +look.film }), t); return t.texture; };
     // Before the water: its depth is the one of the things in it.
@@ -126,14 +129,16 @@ void main() {
     let glow: THREE.Texture | null = null;
     if (look.bloom > 0) {
       // The same size of glow at every resolution.
-      const top = Math.min(h, 1080) / 2, k = top / h, steps = [ctx.step(w * k, top, { half: true })];
-      ctx.pass(this.set(this.bright, from, w * k, top, { from: look.from }), steps[0]!);
+      const top = Math.min(into.height, 1080) / 2, wide = into.width * top / into.height, steps = [ctx.step(wide, top, { half: true })];
+      ctx.pass(this.set(this.bright, from, wide, top, { from: look.from }), steps[0]!);
       for (let i = 1; i < LEVELS; i++) { const p = steps[i - 1]!, t = ctx.step(Math.max(2, p.width / 2), Math.max(2, p.height / 2), { half: true }); ctx.pass(this.set(this.down, p.texture, p.width, p.height), t); steps.push(t); }
       for (let i = LEVELS - 1; i > 0; i--) { const p = steps[i]!; ctx.pass(this.set(this.up, p.texture, p.width, p.height, { much: 1 }), steps[i - 1]!); }
       glow = steps[0]!.texture;
     }
-    ctx.pass(this.set(this.last, from, w, h, { glow, bloom: look.bloom * 0.35, vignette: look.vignette, grain: look.grain, contrast: look.contrast, saturation: look.saturation, film: look.film, white: warm(look.warmth, WHITE), seed: (ctx.now.seed * 7.13 + Math.floor(ctx.now.t / 40) * 17.7) % 4096 }), into);
+    const seed = (ctx.now.seed * 7.13 + Math.floor(ctx.now.t / 40) * 17.7) % 4096, end = small ? ctx.step(w, h, { half: true }) : into;
+    ctx.pass(this.set(this.last, from, w, h, { glow, bloom: look.bloom * 0.35, vignette: look.vignette, grain: small ? 0 : look.grain, noise: small ? 0 : 0.9, contrast: look.contrast, saturation: look.saturation, film: look.film, white: warm(look.warmth, WHITE), seed }), end);
+    if (small) this.enlarge.run(ctx, end.texture, into, look.grain, seed);
     for (const m of [this.edge, this.lens, this.bright, this.down, this.up, this.last]) for (const u of ['map', 'deep', 'clear', 'glow']) if (m.uniforms[u]) m.uniforms[u].value = null;
   }
-  dispose(): void { for (const r of this.rooms.values()) { r.t.depthTexture?.dispose(); r.t.dispose(); } this.rooms.clear(); this.water.dispose(); this.dots.dispose(); this.shade.dispose(); for (const m of [this.edge, this.bright, this.down, this.up, this.lens, this.last]) m.dispose(); }
+  dispose(): void { for (const r of this.rooms.values()) { r.t.depthTexture?.dispose(); r.t.dispose(); } this.rooms.clear(); this.water.dispose(); this.dots.dispose(); this.shade.dispose(); this.enlarge.dispose(); for (const m of [this.edge, this.bright, this.down, this.up, this.lens, this.last]) m.dispose(); }
 }

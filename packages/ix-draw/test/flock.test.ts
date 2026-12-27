@@ -83,9 +83,9 @@ test('it makes room for the others that it knows of', () => {
 // ── The node ──
 const part = threeD(), at = (x: number, y = 0, z = 0, s = 1) => ({ kind: 'transform' as const, m: [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x, y, z, 1] });
 function node<T>(use: string, more: Record<string, unknown> = {}) {
-  const m = part.makers.find(m => m.use === `artlux/${use}@1`)!, out: Record<string, Value> = {}, said: string[] = [], now = { t: 0, dt: 16, seed: 1 };
-  const ctx = { now, run: 0, node: use, problem: (t: string) => said.push(t), wait() {}, goOn() {}, copies() {}, own: (x: unknown) => x, all: (v: unknown) => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(x => x != null), get: (v: unknown) => v ?? null, picture: () => null, file: () => null, out: (k: string, v: Value) => { out[k] = v; }, emit() {} } as unknown as Ctx;
-  const input = { ...Object.fromEntries(DRAW[m.use]!.in.map(p => [p.name, p.value])), ...more } as Record<string, Value>, state = m.make(ctx, input), set = (i: Record<string, unknown> = {}, ms = 1000 / 60) => { now.t += ms; Object.assign(input, i); m.update(ctx, state, { ...input }); return m.gives(state) as T; };
+  const m = part.makers.find(m => m.use === `artlux/${use}@1`)!, out: Record<string, Value> = {}, said: string[] = [], now = { t: 0, dt: 16, seed: 1 }; let waits = false;
+  const ctx = { now, run: 0, node: use, problem: (t: string) => said.push(t), wait() { waits = true; }, goOn() {}, copies() {}, own: (x: unknown) => x, all: (v: unknown) => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(x => x != null), get: (v: unknown) => v ?? null, picture: () => null, file: () => null, out: (k: string, v: Value) => { out[k] = v; }, emit() {} } as unknown as Ctx;
+  const input = { ...Object.fromEntries(DRAW[m.use]!.in.map(p => [p.name, p.value])), ...more } as Record<string, Value>, state = m.make(ctx, input), set = (i: Record<string, unknown> = {}, ms = 1000 / 60) => { now.t += ms; Object.assign(input, i); /* As the drawer: what is not ready is asked again. */ do { waits = false; m.update(ctx, state, { ...input }); if (waits) now.t += 1e-6; } while (waits); return m.gives(state) as T; };
   return { it: set(), set, out, said, moves: m.moves };
 }
 test('its points go into CopyToPoints as those of a Scatter do, with their sizes, and tell each copy how it swims', () => {
@@ -113,4 +113,14 @@ test('its first steps can be cut into pieces: it comes to stand at the same plac
   const w = { ...usual, count: 300, seed: 5 }, whole = new Flock(), cut = new Flock(), told = (f: Flock) => { const o = new Float64Array(f.n * TOLD); f.give(w, o); return o; }; whole.go(w, 0);
   let images = 1; for (; !cut.ready({ ...w, speed: images === 1 ? w.speed : 1 }, { left: 3000 }); images++) assert.ok(images < 50); assert.equal(images, 6); cut.go(w, 0); assert.deepEqual(told(cut), told(whole));
   for (const f of [whole, cut]) for (let k = 0; k < 30; k++) f.go(w, 1 / 60); assert.deepEqual(told(cut), told(whole)); assert.equal(cut.ready(w, { left: 0 }), true);
+});
+test('several flocks that begin in one image share its time, by the clock, also when a step takes long', () => {
+  // A clock on which each step takes 2 ms, as in code that runs for the first time.
+  const real = performance.now, proto = Flock.prototype as unknown as { step(w: World): void }, step = proto.step; let t = 1e6, steps = 0; performance.now = () => t; proto.step = function (this: Flock, w) { t += 2; steps++; step.call(this, w); };
+  try {
+    const now = { t: 5000, dt: 16, seed: 1 }, maker = threeD().makers.find(m => m.use === 'artlux/flock@1')!, input = Object.fromEntries(DRAW[maker.use]!.in.map(p => [p.name, p.value])) as Record<string, Value>; let waits = 0;
+    const ctx = { now, run: 0, node: 'f', problem() {}, wait() { waits++; }, goOn() {}, copies() {}, own: (x: unknown) => x, all: () => [], get: () => null, out() {}, emit() {}, set: {} } as unknown as Ctx, all = [1, 2, 3].map(Seed => ({ s: maker.make(ctx, input), i: { ...input, Count: 200, Seed } }));
+    let images = 0, most = 0; do { waits = 0; const a = steps; for (const f of all) maker.update(ctx, f.s, f.i); most = Math.max(most, steps - a); now.t += 16; t += 10; images++; } while (waits && images < 500);
+    assert.ok(images < 500 && images > 60, String(images)); assert.ok(most <= 3, `${most} steps in one image`);
+  } finally { performance.now = real; proto.step = step; }
 });

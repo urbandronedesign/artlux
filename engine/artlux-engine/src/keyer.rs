@@ -940,7 +940,7 @@ impl Keyer {
 mod tests {
     use super::*;
 
-    fn gpu() -> Option<crate::Gpu> { crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }).ok() }
+    fn gpu() -> Option<crate::Gpu> { crate::Gpu::open(crate::test_policy()).ok() }
 
     fn upload(gpu: &crate::Gpu, w: u32, h: u32, rgba: &[u8]) -> wgpu::Texture {
         let t = tex(&gpu.device, "test plate", w, h, 1, wgpu::TextureFormat::Rgba8Unorm);

@@ -1,6 +1,7 @@
 // What a wire may turn into what (build.md §5). Used for wires, constants, settings, and to check what a node gives.
 import { isRef, MAX_COPIES, REF_KINDS } from '@artlux/ix-contracts';
 import type { Colour, PinKind, PinSpec, Point, RefKind, Value } from '@artlux/ix-contracts';
+import { aside } from './aside.ts';
 
 /** Not null: null is a value, "nothing arrives". */
 export const BAD = Symbol('bad');
@@ -12,7 +13,13 @@ const isTransform = (v: unknown): boolean => obj(v) && v.kind === 'transform' &&
 /** Names are free text: a pin called `constructor` must not find the one every object has. */
 export const own = <T>(o: Record<string, T> | undefined, k: string): T | undefined => o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;
 
-const known = new WeakSet<object>();
+/** What we know of a value: that it passed `plain`, the kind of all its items, and what was made of it. */
+interface Mark { ok?: true; of?: PinKind; cut?: Value[]; by?: Map<PinSpec, Value[] | typeof BAD> }
+const PLAIN: Mark = Object.freeze({ ok: true });
+// Written before the freeze. Hundreds of them come in each image: in a WeakSet they stopped the picture for up to 150 ms, each time it was built anew.
+const known = aside<object, Mark>();
+/** Its own mark: most share one. */
+const markOf = (l: object): Mark => { let m = known.get(l); if (!m || m === PLAIN) known.set(l, m = { ...m }); return m; };
 /**
  * True for plain JSON without NaN or infinity: anything else would be another value after a save, and the restored visit would have another future.
  * What passes is frozen, all the way down: one value goes to many nodes, and lives in the visit and in the document. Once per object,
@@ -21,11 +28,11 @@ const known = new WeakSet<object>();
 export function plain(v: unknown): boolean {
   if (typeof v === 'number') return Number.isFinite(v);
   if (typeof v !== 'object') return typeof v === 'string' || typeof v === 'boolean';
-  if (v === null || known.has(v)) return true;
+  if (v === null || known.get(v)?.ok) return true;
   if (!Array.isArray(v)) { const p: unknown = Object.getPrototypeOf(v); if (p !== null && Object.getPrototypeOf(p) !== null) return false; }   // a Map, a class
   if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) if (!plain(v[i])) return false; }
   else for (const k in v) if (!plain((v as Record<string, unknown>)[k])) return false;
-  known.add(Object.freeze(v));
+  known.set(v, PLAIN); Object.freeze(v);
   return true;
 }
 
@@ -53,22 +60,19 @@ function to(v: Value, kind: PinKind): Value | typeof BAD {
   return BAD;
 }
 
-const ofOne = new WeakMap<object, PinKind>();
 /** Is every item of this list known to be of that kind? */
-export const allOf = (l: object, kind: PinKind): boolean => ofOne.get(l) === kind;
+export const allOf = (l: object, kind: PinKind): boolean => known.get(l)?.of === kind;
 /** For a long list that our own code has just made of one kind, all of it finite: nobody looks at 10,000 items again on each wire. Its items are not frozen one by one. */
-export function made<T extends Value[]>(l: T, kind: PinKind): T { known.add(Object.freeze(l)); ofOne.set(l, kind); return l; }
+export function made<T extends Value[]>(l: T, kind: PinKind): T { const m = markOf(l); m.ok = true; m.of = kind; return Object.freeze(l) as T; }
 
 /** May a list arrive here as a list? */
 export const takesList = (pin: PinSpec): boolean => pin.kind === 'list' || pin.many === true || pin.also?.includes('list') === true;
-const cuts = new WeakMap<object, Value[]>(), sliced = new WeakMap<object, Map<PinSpec, Value[] | typeof BAD>>();
 /** The first MAX_COPIES of a list: the same object for the same list. */
-export function cut(l: Value[]): Value[] { let c = cuts.get(l); if (!c) cuts.set(l, c = l.slice(0, MAX_COPIES)); return c; }
+export function cut(l: Value[]): Value[] { return markOf(l).cut ??= l.slice(0, MAX_COPIES); }
 /** Each item as the pin wants it, with its limits. Once for a list and a pin; and the list itself when nothing had to change, so a long one is shared by all who read it. */
 function slices(l: Value[], pin: PinSpec): Value[] | typeof BAD {
   if (allOf(l, pin.kind) && pin.min === undefined && pin.max === undefined) return l;
-  let by = sliced.get(l);
-  if (!by) sliced.set(l, by = new Map());
+  const by = markOf(l).by ??= new Map();
   const known = by.get(pin);
   if (known !== undefined) return known;
   const one: PinSpec = { ...pin, many: undefined, also: pin.also?.filter(k => k !== 'list') };

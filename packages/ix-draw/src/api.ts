@@ -32,6 +32,7 @@ export interface Ctx {
   picture(p: Value | undefined, o?: { /** It is seen small or at an angle (3D): with mipmaps. */ mips?: true }): Texture | null;
   /** A finger on a picture that this node shows, in units from the middle of that picture. True at `down`: something in it can be touched. It keeps what it came down on. */
   tap?(p: Value | undefined, at: Point, kind: Finger, finger: number): boolean;
+  /** In `update`: a file or an image that was asked for is still being opened. The node is not ready, and `update` runs again. */ readonly coming: boolean;
   /** The same picture for a Canvas 2D: `g.drawImage(i.image, i.x, i.y, i.width, i.height, …)`. Use it at once: the next call may paint over it. */
   image(p: Value | undefined): { image: CanvasImageSource; x: number; y: number; width: number; height: number } | null;
   /** Draws a rectangle over the whole target with this material (uv 0 to 1, v up; `position` is already in clip space). No depth, no blending unless the material asks. */
@@ -60,6 +61,8 @@ export interface Ctx {
   goOn(): void;
   /** How many copies it draws, for the numbers in the window. */
   copies(n: number): void;
+  /** How large to draw now, 1 down to 0.5 of each side, so that a small card keeps up (core/fit.ts): for a 3D picture, which enlarges the result itself to the size of `into`. `why`: this one has to stay whole, in a few words for its author. Null: this page draws everything whole. */
+  readonly smaller: ((why: string | null) => number) | null;
   /** In `draw`: the author's own view that is drawn now, instead of the camera of the patch. */
   view: View | null;
   /** What is wrong with this node, in plain words, with the line of its code when there is one. It is forgotten before each update (or draw, when said there), so say it again as long as it is so. `of`: what another node gave, when that one is wrong: then it stands there. */
@@ -150,7 +153,8 @@ export interface Drawer {
   /** What is not as it should be yet: a file that is read, a shader that is made. */
   waiting(): Key[];
   said(): { problems: { key: Key; text: string; line?: number }[]; outs: { key: Key; pin: string; value: Value }[]; events: { key: Key; pin: string; data?: Value }[] };
-  stats(): { nodes: number; copies: number; calls: number; triangles: number; ms: number; gpu: number | null; textures: number; geometries: number; /** On the graphics card, all together. */ bytes: number; /** Something that is not seen yet is still made ready. */ preparing: boolean };
+  stats(): { nodes: number; copies: number; calls: number; triangles: number; ms: number; gpu: number | null; textures: number; geometries: number; /** On the graphics card, all together. */ bytes: number; /** Something that is not seen yet is still made ready. */ preparing: boolean;
+    /** 3D pictures that are not drawn as usual: how large, of each side, or why this one stays whole while the card is too slow. */ sizes: Record<Key, number | string> };
   dispose(): void;
 }
 
@@ -168,8 +172,10 @@ export interface DrawerIn {
   busy?(key: Key): void;
   /** A reason not to run this node: asked before each update and each draw. Its last picture stays, and the text is said, until this gives null again. */
   aside?(key: Key, input: Record<string, Value>): string | null;
-  /** For who plays a piece: what is wired and switched off is made ready beforehand, and stays, as long as no more than so many bytes lie on the card. Without this it goes some seconds after it was seen. */
+  /** For who plays a piece: what is wired and switched off is made ready beforehand, and stays, as long as no more than so many bytes lie on the card; what is begun by then is finished, up to a sixth more. Without this it goes some seconds after it was seen. */
   prepare?: { bytes: number };
+  /** For who shows a piece live: on a card that is too slow the 3D pictures are drawn smaller and enlarged (core/fit.ts). Without this everything is drawn whole, as for a saved picture or a test. A function says the size itself, for who measures; null leaves it to us. */
+  fit?: true | (() => number | null);
   /** The canvas of the renderer is seen by nobody: it may be made larger to hand a picture to Canvas 2D. */
   ownCanvas?: boolean;
   /** What one picture of this node cost the graphics card, in ms, some images later, for each drawing: with the author's own view open that is twice. The core itself stops what is too heavy (never for its first picture alone). A number given back counts instead: so a test can pretend. */

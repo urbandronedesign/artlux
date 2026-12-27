@@ -7,6 +7,7 @@ import { hiddenIn, isCode, isOff, madeOf } from './ahead.ts';
 import { Bytes } from './bytes.ts';
 import { num } from './copies.ts';
 import { Files, type As } from './files.ts';
+import { Fit } from './fit.ts';
 import { Passes } from './pass.ts';
 import { colourOf, isPicture, leavesOf, matrixOf, mixed, partsOf, placeOf, share, STEPS, THROUGH, under, VISIBLE, type Size, type Through } from './picture.ts';
 import { Sender } from './send.ts';
@@ -31,6 +32,7 @@ interface Entry {
   said: Said[]; saidDraw: Said[]; drawing: boolean; /** It reads its own picture. */ self: boolean; other: THREE.WebGLRenderTarget | null; asked: number; outs: Map<string, string>;
   /** When it was told something new itself, or a file of it was; and when the author's view moved. */ told: number; looked: number; /** The page does not want it drawn now. */ aside: boolean;
   guards: { out: Guard; view: Guard }; /** Its size, for one image. */ size: Size | null; sized: number;
+  /** How large its last picture was drawn, when that can be less than whole; and why it cannot. */ scale: number; can: boolean; whole: string | null;
 }
 /** A picture that is no node: a film taken in, or a mix. */
 interface Shown extends Texture { target: THREE.WebGLRenderTarget; touched: number; used: number; seen: number; p?: Picture; /** Of a mix: its pictures, each with when it changed. */ of?: unknown[] }
@@ -39,7 +41,9 @@ interface Shown extends Texture { target: THREE.WebGLRenderTarget; touched: numb
 const FAR_TOO_HEAVY = 1000, TOO_HEAVY = 250, NO_ANSWER = 400;
 /** Nodes after each other. More would fill the memory of the program that walks through them. */
 /** So many things are made ready beside each other. */
-const BESIDE = 6;
+const BESIDE = 6; /** So many files of one such thing may be on their way. */ const FILES = 4;
+/** So long an opening piece waits for its flat layers at most. */ const FIRST_MS = 1000;
+/** Times the room that `prepare` gives: until there what is begun is finished, and nothing goes. */ const OVER = 1.15;
 const DEEPEST = 256, TOO_DEEP = `Too many nodes after each other: only the last ${DEEPEST} are drawn.`;
 const KEEP_MS = 10_000, SWEEP_MS = 1000, DEEP = 12, MANY = 64;
 const words = (e: unknown) => e instanceof Error ? e.message : String(e), side = (v: number) => Math.min(4096, Math.max(16, Math.round(v))), quiet: Say = () => {};
@@ -88,19 +92,22 @@ class Core implements Drawer {
   private lost = false; private swept = 0; private inside = false;
   private readonly numbers = { calls: 0, triangles: 0, ms: 0, gpu: null as number | null };
   /** What was measured in one image, piece by piece, each for the node that drew it; the answer comes some images later. */
-  private asked: { q: WebGLQuery; e: Entry | null; view: boolean }[] = []; private askedAt = 0; private askedClock = 0; private programs = -1; private measures = false; private who: Entry | null = null; private whoView = false;
+  private asked: { q: WebGLQuery; e: Entry | null; view: boolean; /** Spent on what is made ready beforehand. */ side: boolean }[] = []; private side = false; private askedAt = 0; private askedClock = 0; private programs = -1; private measures = false; private who: Entry | null = null; private whoView = false;
   /** The card has not even finished that image: nothing more is given to it by those who drew it. */ private drowns = false;
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
   private readonly flat = new THREE.WebGLRenderTarget(1, 1, { samples: 4, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
 
   private flatUsed = 0;
   private bytes: Bytes; private sender: Sender;
+  /** Chooses how large the 3D pictures are. Of the image that is made now: its moment, our processor, whether nothing new was made or sent in it, and whether a picture was drawn that can be smaller. */
+  private readonly fit: Fit | null; private moment = NaN; private spent = 0; private calm = true; /** Nothing was made ready beforehand in it: that costs time too, but the card tells it apart. */ private even = true; private drew = false; /** Of the image that the card is asked about. */ private askedCalm = false; /** Behind the last image: has the card come there? */ private end: WebGLSync | null = null;
 
   constructor(o: DrawerIn, parts: Part[]) {
     this.o = o; this.r = o.renderer; this.parts = parts;
     for (const m of [...parts.flatMap(p => p.makers), ...o.makers ?? []]) this.makers.set(m.use, m);
     this.pass = new Passes(this.r);
     this.files = new Files(o.read, id => { this.news = true; this.saved(id); });
+    this.fit = o.fit ? new Fit() : null;
     this.bytes = Bytes.of(this.gl); this.sender = new Sender(this.r);
     this.ext = this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     // three.js then writes the same shaders as for a canvas: coded for the screen.
@@ -108,9 +115,10 @@ class Core implements Drawer {
     this.r.domElement.addEventListener('webglcontextlost', this.gone);
     this.r.domElement.addEventListener('webglcontextrestored', this.back);
   }
+  private get scale(): number { const f = this.o.fit; return (typeof f === 'function' ? f() : null) ?? this.fit?.scale ?? 1; }
   private get gl(): WebGL2RenderingContext { return this.r.getContext() as WebGL2RenderingContext; }
   /** The nodes are still known: all is made again when the card is back. */
-  private readonly gone = () => { this.lost = true; this.asked = []; this.measures = this.drowns = false; this.empty(); this.bytes.empty(); };
+  private readonly gone = () => { this.lost = true; this.asked = []; this.end = null; this.measures = this.drowns = false; this.empty(); this.bytes.empty(); };
   private readonly back = () => { this.lost = false; this.news = true; this.ext = this.gl.getExtension('EXT_disjoint_timer_query_webgl2'); };
   private empty(): void {
     for (const e of this.all.values()) this.free(e);
@@ -118,12 +126,13 @@ class Core implements Drawer {
     for (const m of [this.leaves, this.mixes, this.looks] as Map<unknown, Shown>[]) m.clear();
     for (const p of this.parts) p.dispose?.();
     this.sender.dispose(); this.plan = null; this.ready.clear(); this.held2.clear(); this.shape = true;
-    this.files.dispose(); this.targets.dispose(); this.pass.dispose(); this.flat.dispose(); this.pass = new Passes(this.r);
+    this.fit?.forget(); this.files.dispose(); this.targets.dispose(); this.pass.dispose(); this.flat.dispose(); this.pass = new Passes(this.r);
   }
 
   // ── What there is ──
   tell(changed: Drawn[], gone: Key[]): void {
     for (const k of gone) { const e = this.all.get(k); if (e) { this.free(e); this.all.delete(k); this.views.delete(k); this.shape = true; } }
+    if (!this.all.size) { this.firstTill = NaN; this.first.clear(); this.fit?.forget(); } // Another piece opens.
     for (const d of changed) {
       const key = `${d.run}/${d.node}`, was = this.all.get(key);
       this.news = true;
@@ -134,7 +143,7 @@ class Core implements Drawer {
     }
   }
   private entry(key: Key, d: Drawn): Entry {
-    const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1 };
+    const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1, scale: 1, can: false, whole: null };
     const core = this, say = (text: string, line?: number, of?: object) => { if (core.hidden && !e.drawing) { e.dirty = true; return; } const l = e.drawing ? e.saidDraw : e.said, own = of && core.givers.get(of); if (!l.some(s => s.text === text && s.line === line && s.key === own)) l.push({ text, ...(line !== undefined && { line }), ...(own && { key: own }) }); };
     e.ctx = {
       three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get now() { return core.now; },
@@ -146,10 +155,12 @@ class Core implements Drawer {
       copy: (from, into) => core.pass.copy(from, into),
       render: (scene, camera, into) => core.whole(scene, camera, into),
       step: (w, h, want) => core.targets.step(w, h, want), done: t => core.targets.done(t),
+      get coming() { return e.pending; },
+      smaller: !this.fit ? null : why => { if (e.ctx.view) return 1; e.whole = why; e.can = why === null; if (e.can) this.drew = true; return e.scale = e.can ? this.scale : 1; },
       file: <T>(path: Value | undefined, as: As) => {
         const ours = as === 'letters' || as === 'font';
         if (typeof path !== 'string' && !ours || path === '' && !ours) return null;
-        const p = typeof path === 'string' ? path : '', h = core.files.ask(p, as); e.files.add(core.files.id(p, as));
+        const p = typeof path === 'string' ? path : '', h = core.files.ask(p, as, !!core.hidden); e.files.add(core.files.id(p, as));
         if (h.wrong) say(h.wrong); if (h.coming) e.pending = true;
         return h.value as T | null;
       },
@@ -222,7 +233,7 @@ class Core implements Drawer {
   /** What is wrong with it was said in the update, and is still there: so it is not said again. */
   private again(r: Read): { given: unknown; touched: number } {
     if (r.key !== undefined) { const d = this.all.get(r.key); if (!d || this.deep >= DEEPEST) return { given: null, touched: 0 }; this.below(() => this.settle(d)); return d; }
-    const t = this.see(r.p!, r.slot!, !!r.mips, quiet); this.far = false;
+    const before = this.opens, t = this.see(r.p!, r.slot!, !!r.mips, quiet); this.far = false; this.opens = before;
     return { given: t, touched: this.stamp(t) };
   }
   private below<T>(f: () => T): T { this.deep++; try { return f(); } finally { this.deep--; } }
@@ -244,8 +255,9 @@ class Core implements Drawer {
   private read(e: Entry, p: Value | undefined, mips: boolean, say: Say): Texture | null {
     if (!isPicture(p)) return null;
     if (p.kind === 'scene' && `${p.run}/${p.node}` === e.key) e.self = true;
-    const slot = this.slot(e, p); this.far = false;
+    const slot = this.slot(e, p), before = this.opens; this.far = this.opens = false;
     const t = this.see(p, slot, mips, say); if (this.far) { this.far = false; say(TOO_DEEP); }
+    if (this.opens) e.pending = true; this.opens = before;
     this.note(e, { p, slot, mips, given: t }, this.stamp(t));
     return t;
   }
@@ -292,7 +304,7 @@ class Core implements Drawer {
     // In a ring of wires: that of the image before.
     if (!m?.draw || e.drawing || e.busy) return e.picture;
     const { w, h } = this.size(e), mips = e.mips && !view, was = view ? e.view : e.picture, old = was && was.width === w && was.height === h && targetOf(was)!.texture.generateMipmaps === mips ? was : null;
-    if (old && !e.waits && !e.aside && (view ? e.drawnView : e.drawn) >= e.touched && !(e.self && !view && e.drawnImage !== this.image)) return old;
+    if (old && !e.waits && !e.aside && (view ? e.drawnView : e.drawn) >= e.touched && !(e.self && !view && e.drawnImage !== this.image) && !(e.can && !view && e.scale < this.scale)) return old; // A still picture gets whole again as soon as it can.
     if (!e.off && this.stopped(e, !!view) && was) return was;
     let into = targetOf(old);
     // It reads what it writes: two targets by turns.
@@ -326,14 +338,15 @@ class Core implements Drawer {
     this.r.state.bindTexture(gl.TEXTURE_2D, id); gl.generateMipmap(gl.TEXTURE_2D); this.r.state.unbindTexture();
   }
   /** Any picture value, ready to be read. */
+  private opens = false; // An image that `see` looked for is still on its way: who reads it is not ready.
   private see(p: Picture, slot: string, mips: boolean, say: Say): Texture | null {
     if (p.kind === 'scene') { const e = this.all.get(`${p.run}/${p.node}`); if (e?.maker?.draw) { if (mips) e.mips = true; return this.bring(e); } }
     if (mixed(p)) return this.mix(p, slot, mips, say);
-    const from = this.leaf(p, say);
-    if (!from) return null;
+    let wrong = false; const from = this.leaf(p, x => { wrong = true; say(x); });
+    if (!from) { if (p.kind === 'image' && !wrong) this.opens = true; return null; }
     let s = this.leaves.get(from.texture);
     // For later: a piece in each image.
-    if (this.hidden && p.kind === 'image' && s?.seen !== from.texture.version && !this.sender.send([from.texture])) return null;
+    if (this.hidden && p.kind === 'image' && s?.seen !== from.texture.version && !this.sender.send([from.texture])) { this.opens = true; return null; }
     if (s && (s.width !== from.width || s.height !== from.height || mips && !s.target.texture.generateMipmaps)) { this.targets.give(s.target); this.leaves.delete(from.texture); s = undefined; }
     if (!s) {
       const target = this.targets.take(from.width, from.height, { mips });
@@ -431,19 +444,24 @@ class Core implements Drawer {
     r.info.autoReset = false; if (reset) r.info.reset();
     const calls = r.info.render.calls, tris = r.info.render.triangles;
     Object.assign(r, { autoClear: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: 1, outputColorSpace: THREE.SRGBColorSpace, sortObjects: true }); sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = true;
-    this.time();
+    if (this.fit) { if (now.t !== this.moment) { this.fit.image(began, this.spent, this.calm && this.even, this.drew, !!this.ext, this.still()); this.moment = now.t; this.spent = 0; this.calm = this.even = true; this.drew = false; } if (this.sender.busy) this.calm = false; }
+    const programs = this.fit ? this.made() : 0; this.time();
     try { const got = f(); this.watch(); if (this.o.prepare) this.ahead(performance.now() - began); return got; } finally {
+      if (this.fit) { this.calm &&= !this.sender.used && programs === this.made() && ![...this.all.values()].some(e => (e.waits || e.pending) && e.image === this.image); if (this.measures) this.askedCalm = this.calm; }
       if (this.measures) { this.gl.endQuery(this.ext!.TIME_ELAPSED_EXT); this.askedClock = this.clock; if (this.programs !== this.made()) this.programs = -1; } this.measures = false;
       for (const p of this.parts) p.end?.(!!this.o.prepare); this.targets.end(); if (this.graves.length) for (const m of this.graves.splice(0)) this.bury(m);
       Object.assign(r, was); Object.assign(sm, shadow); r.setClearColor(c, a); r.setRenderTarget(target); r.setViewport(v); r.setScissor(s); r.setScissorTest(test);
       this.numbers.calls = r.info.render.calls - calls; this.numbers.triangles = r.info.render.triangles - tris; r.info.autoReset = reset;
-      this.numbers.ms = performance.now() - began; this.sweep();
+      if (this.fit) { this.gl.deleteSync(this.end); this.end = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0); this.gl.flush(); }
+      this.numbers.ms = performance.now() - began; this.spent += this.numbers.ms; this.sweep();
     }
   }
   /** Who only looks on, once those that it looks at stand where they are in this image. */
   private watch(): void {
     for (const e of this.all.values()) if (e.maker?.watches && e.image !== this.image && Object.values(e.input).some(v => [v].flat(2).some(r => isRef(r) && this.all.get(`${r.run}/${r.node}`)?.image === this.image))) this.alone(e, () => this.settle(e));
   }
+  /** The card has not finished the last image yet. */
+  private still(): boolean { return !!this.end && this.gl.getSyncParameter(this.end, this.gl.SYNC_STATUS) !== this.gl.SIGNALED; }
   private time(): void {
     const gl = this.gl, x = this.ext;
     if (!x) return;
@@ -458,18 +476,18 @@ class Core implements Drawer {
   }
   /** The number of the newest program: a card that still loads one looks slow, and that says nothing about the next picture. */
   private made(): number { return (this.r.info.programs as { id: number }[]).at(-1)?.id ?? 0; }
-  private begin(e: Entry | null, view: boolean): void { const q = this.gl.createQuery(); this.measures = !!q; if (q) { this.gl.beginQuery(this.ext!.TIME_ELAPSED_EXT, q); this.asked.push({ q, e, view }); } }
+  private begin(e: Entry | null, view: boolean): void { const q = this.gl.createQuery(); this.measures = !!q; if (q) { this.gl.beginQuery(this.ext!.TIME_ELAPSED_EXT, q); this.asked.push({ q, e, view, side: this.side }); } }
   /** What is drawn from here on is for this node. */
   private turn(e: Entry | null, view: boolean): void { this.who = e; this.whoView = view; if (!this.measures || this.asked.length > 400) return; this.gl.endQuery(this.ext!.TIME_ELAPSED_EXT); this.begin(e, view); }
   private answers(good: boolean): void {
-    const gl = this.gl, by = new Map<Entry, { out?: number; view?: number }>(); let all = 0;
-    for (const { q, e, view } of this.asked.splice(0)) { if (good) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; all += ms; if (e) { const x = by.get(e) ?? {}, k = view ? 'view' : 'out'; x[k] = (x[k] ?? 0) + ms; by.set(e, x); } } gl.deleteQuery(q); }
+    const gl = this.gl, by = new Map<Entry, { out?: number; view?: number }>(); let all = 0, side = 0;
+    for (const { q, e, view, side: s } of this.asked.splice(0)) { if (good) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; all += ms; if (s) side += ms; if (e) { const x = by.get(e) ?? {}, k = view ? 'view' : 'out'; x[k] = (x[k] ?? 0) + ms; by.set(e, x); } } gl.deleteQuery(q); }
     if (!good) return;
-    this.numbers.gpu = all;
+    this.numbers.gpu = all; let mine = 0;
     // Each drawing by itself: with the author's window open a node is drawn twice, and that alone is no reason to stop it.
     for (const [e, times] of by) for (const k of ['out', 'view'] as const) {
       const real = times[k]; if (real === undefined) continue;
-      const ms = this.o.cost?.(e.key, real) ?? real, g = e.guards[k];
+      const ms = this.o.cost?.(e.key, real) ?? real, g = e.guards[k]; all += ms - real; if (k === 'out' && e.can) mine += ms;
       if (!(k === 'view' ? e.view : e.picture) || g.heavy) continue;
       // The first picture of a node, or one with new shaders, only makes us look again.
       if (this.programs < 0 || !g.measured) { g.measured = true; g.slow = ms > TOO_HEAVY && this.programs >= 0; continue; }
@@ -478,6 +496,7 @@ class Core implements Drawer {
           text: `Too heavy: the graphics card needed ${ms < 1000 ? `${Math.round(ms / 10) * 10} ms` : `${(ms / 1000).toFixed(1)} s`} for one picture. Its last picture stays. It is tried again when an input changes: fewer copies, less detail or a smaller picture help.` };
       } else if (!(g.slow = ms > TOO_HEAVY)) g.tries = 0;
     }
+    if (this.programs >= 0 && this.askedCalm) this.fit?.card(this.askedAt, all - side, mine);
   }
   /** Not drawn now: the page does not want it; it was too heavy, and nothing changed since; or the card is still busy with its last picture. */
   private stopped(e: Entry, view: boolean): boolean {
@@ -509,7 +528,7 @@ class Core implements Drawer {
       else if (e.picture && old(e.asked) && !e.self) { for (const p of [e.picture, e.view]) this.targets.give(targetOf(p)); e.picture = e.view = null; e.drawn = e.drawnView = 0; }
       if (keep) for (const k in e.input) { const v = e.input[k]; if (isPicture(v)) for (const p of leavesOf(v)) if (p.kind === 'image') { const l = this.leaf(p, quiet), s = l && this.leaves.get(l.texture); if (s) s.used = t; } }
     }
-    if (keep && this.bytes.all > keep.bytes) for (const e of [...this.all.values()].filter(e => e.made && old(e.asked)).sort((a, b) => a.asked - b.asked)) { this.free(e); this.keepFiles(); if (this.bytes.all <= keep.bytes) break; }
+    if (keep && this.bytes.all > keep.bytes * OVER) for (const e of [...this.all.values()].filter(e => e.made && old(e.asked)).sort((a, b) => a.asked - b.asked)) { this.free(e); this.keepFiles(); if (this.bytes.all <= keep.bytes * OVER) break; }
     for (const e of this.all.values()) for (const f of e.files) files.add(f);
     for (const m of [this.leaves, this.mixes, this.looks] as Map<unknown, Shown>[]) for (const [k, s] of m) if (old(s.used)) { m.delete(k); this.targets.give(s.target); }
     this.files.keep(files); this.targets.sweep(); if (this.flat.width > 1 && old(this.flatUsed)) this.flat.setSize(1, 1);
@@ -522,26 +541,30 @@ class Core implements Drawer {
   /** Ready, by who shows it and what: with all that belongs to it. */ private readonly ready = new Map<string, { root: Entry; of: Set<Entry> }>();
   /** Nodes came, went or were let go: there may be something to make ready. */ private shape = true;
   private plan: Generator<void> | null = null; private rests = 0;
+  /** The flat layers that are one switch away when a piece opens: the driver stands still for 30 to 50 ms when each is drawn for the first time. So they count as not ready, and that happens behind the loading picture; but nobody waits longer for it than this. */
+  private readonly first = new Map<string, Key>(); private firstTill = NaN;
   private ahead(ms: number): void {
     // First what is seen. On a slow PC only sometimes.
-    this.rests++; if (this.drowns || ms > 10 && this.rests % 6 || !this.plan && (!this.shape || this.rests % 30 && !this.room())) return;
+    this.rests++; if (this.drowns || ms > 10 && this.rests % 6 && !Number.isNaN(this.firstTill) || !this.plan && (!this.shape || this.rests % 30 && !this.room())) return;
     if ([...this.all.values()].some(e => (e.waits || e.pending) && e.image === this.image)) return;
     if (!this.plan) { this.shape = false; this.plan = this.steps(); }
-    this.turn(null, false); this.sender.begin();
-    try { if (this.plan.next().done) this.plan = null; } catch { this.plan = null; this.deep = 0; this.r.setRenderTarget(null); }
+    this.even = false; this.side = true; this.turn(null, false); this.sender.begin();
+    try { if (this.plan.next().done) this.plan = null; } catch { this.plan = null; this.deep = 0; this.r.setRenderTarget(null); } finally { this.side = false; }
   }
-  private room(): boolean { const free = this.bytes.all < this.o.prepare!.bytes; if (!free) this.shape = true; return free; }
+  /** What is begun may go a little further: half ready it only takes room. */
+  private room(begun = false): boolean { const free = this.bytes.all < this.o.prepare!.bytes * (begun ? OVER : 1); if (!free) this.shape = true; return free; }
   private *steps(): Generator<void> {
     // One switch away from being seen comes before two: what is off in a picture that is off itself can wait.
     const jobs: Generator<'wait' | void>[] = [], later: Generator<'wait' | void>[] = [], roots = [...this.all.values()].filter(e => e.maker?.ahead).sort((a, b) => +isOff(a) - +isOff(b));
     for (const root of roots) for (const top of [...(isOff(root) ? [null] : []), ...hiddenIn(this.all, root)]) {
-      const name = `${root.key} ${top?.key ?? ''}`; if (!this.ready.has(name)) (top && isOff(root) ? later : jobs).push(this.job(root, top, name));
+      const name = `${root.key} ${top?.key ?? ''}`; if (this.ready.has(name)) continue; if (Number.isNaN(this.firstTill) && top && !isOff(root) && root.maker!.use === 'artlux/renderer-2d@1') this.first.set(name, root.key); (top && isOff(root) ? later : jobs).push(this.job(root, top, name));
     }
+    if (Number.isNaN(this.firstTill)) this.firstTill = performance.now() + FIRST_MS; else this.first.clear();
     jobs.push(...later);
     // The driver makes a large shader for seconds, and several beside each other: who waits for it lets the next one begin.
     for (const open: Generator<'wait' | void>[] = []; open.length || jobs.length;) {
-      while (open.length < BESIDE && jobs.length) open.push(jobs.shift()!);
-      if (!this.room()) return;
+      while (open.length < BESIDE && jobs.length && this.room()) open.push(jobs.shift()!);
+      if (!open.length) return;
       const g = open.shift()!, n = g.next(); if (!n.done) { if (n.value === 'wait') open.push(g); else open.unshift(g); }
       yield;
     }
@@ -549,11 +572,17 @@ class Core implements Drawer {
     for (const e of [...this.all.values()]) for (const k in e.input) { const v = e.input[k]; if (!isPicture(v) || !e.maker?.draw) continue; for (const p of leavesOf(v)) if (p.kind === 'image') { let l = this.leaf(p, quiet); for (let n = 0; !l && n < 300; n++) { yield; l = this.leaf(p, quiet); } if (l && !this.leaves.has(l.texture) && this.room()) { this.see(p, '', false, quiet); yield; } } }
   }
   /** One thing that is not seen, ready with all that belongs to it: a little in each image. `wait`: nothing to do until a file or a shader is there. */
-  private *job(root: Entry, top: Entry | null, name: string): Generator<'wait' | void> {
+  private *job(root: Entry, top: Entry | null, name: string): Generator<'wait' | void> { yield* this.bit(root, top, name); this.first.delete(name); }
+  private *bit(root: Entry, top: Entry | null, name: string): Generator<'wait' | void> {
     const of = new Set(madeOf(this.all, top ?? root, !!top)); of.add(root); if (root !== top) for (const e of isOff(root) ? madeOf(this.all, root, false) : []) of.add(e);
-    for (const e of [...of]) for (;;) { if (!this.room()) return; const t = performance.now(); if (this.quietly(of, () => this.settle(e)).has(e)) { yield 'wait'; continue; } if (performance.now() - t > 1) yield; break; }
+    // Some files are on their way at once. One after the other, a scene of forty models waited for forty rounds.
+    for (let left = [...of]; left.length;) {
+      const late: Entry[] = []; let k = 0;
+      while (k < left.length && late.length < FILES) { if (!this.room(true)) return; const e = left[k++]!, t = performance.now(); if (this.quietly(of, () => this.settle(e)).has(e)) late.push(e); if (performance.now() - t > 1) break; }
+      const waits = late.length === FILES || k === left.length && late.length > 0; left = [...late, ...left.slice(k)]; if (left.length) yield waits ? 'wait' : undefined;
+    }
     for (;;) {
-      if (this.all.get(root.key) !== root || top && this.all.get(top.key) !== top || !this.room()) break;
+      if (this.all.get(root.key) !== root || top && this.all.get(top.key) !== top || !this.room(true)) break;
       let done = false as boolean | 'wait'; const wait = this.quietly(of, () => {
         this.settle(root); if (top) this.settle(top); if (!root.made) { done = true; return; }
         const m = root.maker!;
@@ -724,7 +753,7 @@ class Core implements Drawer {
   changed(files: readonly string[]): void { this.news = true; for (const id of this.files.changed(files)) this.saved(id); }
   private saved(id: string): void { for (const e of this.all.values()) if (e.files.has(id)) { e.dirty = true; e.told = ++this.clock; } }
   /** One that was stopped is not waited for: a shader that was tried when it was stopped would hold up everybody who waits. */
-  waiting(): Key[] { return [...this.all.values()].filter(e => (e.waits || e.pending) && !e.guards.out.heavy && !e.guards.view.heavy).map(e => e.key); }
+  waiting(): Key[] { const l = [...this.all.values()].filter(e => (e.waits || e.pending) && !e.guards.out.heavy && !e.guards.view.heavy).map(e => e.key); return this.first.size && performance.now() < this.firstTill ? [...new Set([...l, ...this.first.values()])] : l; }
   said(): ReturnType<Drawer['said']> {
     const outs = this.outs, events = this.events; this.outs = []; this.events = [];
     return { outs, events, problems: [...this.all.values()].flatMap(e => {
@@ -734,7 +763,7 @@ class Core implements Drawer {
       return l.map(s => ({ key: e.key, ...s }));
     }) };
   }
-  stats(): ReturnType<Drawer['stats']> { let nodes = 0, copies = 0; for (const e of this.all.values()) if (e.made) { nodes++; copies += e.copies; } return { nodes, copies, ...this.numbers, textures: this.r.info.memory.textures, geometries: this.r.info.memory.geometries, bytes: this.bytes.all, preparing: !!this.o.prepare && (this.shape || !!this.plan) && this.bytes.all < this.o.prepare.bytes }; }
+  stats(): ReturnType<Drawer['stats']> { let nodes = 0, copies = 0; const sizes: Record<Key, number | string> = {}; for (const e of this.all.values()) if (e.made) { nodes++; copies += e.copies; if (e.off || !this.fit) continue; if (e.can && e.scale < 1) sizes[e.key] = e.scale; else if (e.whole && (this.fit.stuck || this.scale < 1)) sizes[e.key] = e.whole; } return { nodes, copies, sizes, ...this.numbers, textures: this.r.info.memory.textures, geometries: this.r.info.memory.geometries, bytes: this.bytes.all, preparing: !!this.o.prepare && (!!this.plan || this.shape && this.bytes.all < this.o.prepare.bytes) }; }
   dispose(): void {
     this.r.domElement.removeEventListener('webglcontextlost', this.gone); this.r.domElement.removeEventListener('webglcontextrestored', this.back);
     this.empty(); this.all.clear(); this.views.clear(); this.pass.dispose();

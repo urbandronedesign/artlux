@@ -6,6 +6,7 @@ import { pinsOfNode } from '@artlux/ix-project';
 import { CODES, digest, hasCode } from './outline.ts';
 import type { Eye } from './eyes.ts';
 import { find } from './say.ts';
+import type { Listed } from './drawn.ts';
 import type { Move } from './simulate.ts';
 import { id, line, middle, only, plural, quote, refuse, value } from './text.ts';
 
@@ -14,9 +15,9 @@ export interface TryScene extends CodeScene { /** The node it is for: `artlux/th
 export interface Tried { /** It started and drew for the whole time of the test, without a fault. */ ok: boolean; problems: { text: string; line?: number }[]; /** A small picture of it, as the bytes of a PNG. */ png?: Uint8Array; /** What its outputs held at the end. */ outputs?: Record<string, Value> }
 /** From whoever has such a page. It plays the scene for 2 s with the first values, then each input at its two ends: the answer says so. It ends by itself, also when the code never does. */
 /** What a page that draws has seen of a visit on a copy. Its words are data: code of the piece runs in it. */
-export interface Seen { /** As `simulate` says it. */ text: string; /** Each picture in numbers. */ says: string[]; /** Faults of code, and what could not be drawn. */ problems: string[]; /** All pictures on one sheet, or the one that was asked for. */ png?: Uint8Array; width?: number; height?: number; /** Counted up to a second before the end, by the page that draws the 3D scenes and pictures: all renderers and shadows together. */ drawn?: Drawn; refused?: string }
+export interface Seen { /** As `simulate` says it. */ text: string; /** Each picture in numbers. */ says: string[]; /** Faults of code, and what could not be drawn. */ problems: string[]; /** All pictures on one sheet, or the one that was asked for. */ png?: Uint8Array; width?: number; height?: number; /** Counted up to a second before the end, by the page that draws the 3D scenes and pictures: all renderers and shadows together. */ drawn?: Drawn; refused?: string; /** With `things`: what lay on the table at each look. */ listed?: Listed[] }
 export interface Drawn { calls: number; triangles: number; /** On the graphics card, all of it. */ bytes?: number }
-export type See = (visit: { project: Project; script: Move[]; maxMs: number; /** One output, large or close. Absent: all of them, small. */ eye?: Eye }, signal?: AbortSignal) => Promise<Seen>;
+export type See = (visit: { project: Project; script: Move[]; maxMs: number; /** One output, large or close. Absent: all of them, small. */ eye?: Eye; /** No pictures, only the things on the table (drawn.ts). */ things?: boolean }, signal?: AbortSignal) => Promise<Seen>;
 export type TryCode = (scene: TryScene, signal?: AbortSignal) => Promise<Tried>;
 
 export interface CodeArgs { /** A key of CODES. Left out: seen from the code. */ as?: string; code: string; inputs?: unknown[]; outputs?: unknown[]; events?: unknown[]; space?: string; width?: number; height?: number }
@@ -86,6 +87,19 @@ export function sceneOf(a: CodeArgs): TryScene {
 
 /** The edits for it: a new node, or other settings of one that is there. */
 export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string; fresh: boolean; scene: TryScene } {
+  // Small models fill in every field: an empty one says nothing, and "node": "table" beside a new name is where the picture goes.
+  a = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== '' || k === 'code')) as unknown as WriteArgs;
+  const last = (s: string | undefined) => s?.split('.')[0]!.split('/').at(-1)!.toLowerCase(), goal = (s: string | undefined) => (/^(the )?(touch ?)?table$/.test(last(s) ?? '') ? 'table' : /^(the )?(screen|wall)$/.test(last(s) ?? '') ? 'screen' : undefined);
+  if (a.node !== undefined && a.name !== undefined && goal(a.node) && !hasCode(p.root.nodes[last(a.node)!]?.use ?? '')) { const { node, ...rest } = a; a = { ...rest, to: a.to ?? node }; }
+  // A thing for the table is seen nowhere else.
+  if (a.node === undefined && a.to === undefined && (a.graph ?? 'root') === 'root' && !Object.values(p.root.nodes).some(n => n.name === a.name) && useOf(a) === THREE_CODE && space(taken(a, THREE_CODE).space, '3D') === 'Table') a = { ...a, to: 'table' };
+  const aim = (a.graph ?? 'root') === 'root' && !Object.hasOwn(p.root.nodes, last(a.to) ?? '') ? goal(a.to) : undefined;
+  if (aim) {
+    const use = `artlux/${aim}@1`, there = Object.keys(p.root.nodes).filter(k => p.root.nodes[k]!.use === use), pinned = a.to!.includes('.') ? a.to!.slice(a.to!.indexOf('.')) : '';
+    if (there.length === 1) a = { ...a, to: there[0]! + pinned };
+    // The first thing in an empty piece brings the table or the screen with it, as a recipe does.
+    else if (!there.length && !Object.hasOwn(p.root.nodes, aim)) { const node = { use }, w = writing({ ...p, root: { ...p.root, nodes: { ...p.root.nodes, [aim]: node as GraphNode } } }, { ...a, to: aim + pinned }); return { ...w, edits: [{ do: 'addNode', graph: 'root', id: aim, node }, ...w.edits] }; }
+  }
   const where = find(p, a.graph ?? 'root');
   if (where.id !== undefined) refuse(`"graph" is a node here: ${id(a.graph!)}. Write "root" or "block:<id>".`);
   const named = Object.keys(where.graph.nodes).filter(k => hasCode(where.graph.nodes[k]!.use)).map(k => ({ id: k, name: where.graph.nodes[k]!.name ?? LIBRARY[where.graph.nodes[k]!.use]!.name }));

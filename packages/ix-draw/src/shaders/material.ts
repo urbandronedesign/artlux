@@ -8,6 +8,7 @@ import type { Ctx, Maker, Surface } from '../api.ts';
 import { bare, BIAS, build, explain, TEXTURES } from './code.ts';
 import type { Built, Fault } from './code.ts';
 import { BASE } from './lib.ts';
+import { inPixels } from '../core/pass.ts';
 import { hidden, inputName, shown } from './names.ts';
 import { HEAD, nothing } from './pass.ts';
 import type { Input, Uniforms } from './pass.ts';
@@ -69,7 +70,7 @@ function refusal(gl: WebGL2RenderingContext, p: Pick<Program, 'program' | 'verte
 
 function make(ctx: Ctx, s: State, b: Built, code: string): One {
   const T = ctx.three, see = b.sets.has('opacity'), m = new T.MeshStandardMaterial({ transparent: see, side: see ? T.DoubleSide : T.FrontSide, flatShading: b.push === 'uv' }), o: One = { surface: { material: m }, built: b, u: { ixm_time: { value: 0 } }, code }, key = `ix-own-${++version}`;
-  m.onBeforeCompile = put(b, o.u, 'surface') as typeof m.onBeforeCompile; m.customProgramCacheKey = () => key;
+  m.userData.pixels = inPixels(b.body); m.onBeforeCompile = put(b, o.u, 'surface') as typeof m.onBeforeCompile; m.customProgramCacheKey = () => key;
   if (b.push) for (const [name, d] of [['depth', new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })], ['distance', new T.MeshDistanceMaterial()]] as const) { d.onBeforeCompile = put(b, o.u, 'shadow') as typeof d.onBeforeCompile; d.customProgramCacheKey = () => `${key}-${name}`; o.surface[name] = d; }
   // Together with the lights of a scene it can still be too much, for example with many pictures: the scene asks here.
   m.userData.takes = (p: Program, scene: unknown, shine: string): boolean => {

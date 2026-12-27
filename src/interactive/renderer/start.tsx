@@ -3,6 +3,10 @@ import { useEffect, useState } from 'react';
 import type { Lost, Recent } from '../preload/bridge.ts';
 import { TEMPLATES } from '@artlux/ix-help';
 import type { Template } from '@artlux/ix-help';
+import { LICENSE_DLSS } from '../../../shared/credits.ts';
+
+/** What a licence wants to be seen while the app starts, and here. Null when the package does not carry it. */
+const Credit = () => LICENSE_DLSS && <p className="credit">{LICENSE_DLSS}</p>;
 
 /** "today 14:32", "yesterday 9:05", else the date: that is how one remembers. */
 export function when(at: number, now = Date.now()): string {
@@ -17,6 +21,7 @@ export function Starting({ what = 'Starting…', stuck = null }: { what?: string
   return <main className="start" role="status"><h1>ArtLux Interactive</h1>
     {stuck !== null ? <><p>The app cannot begin: {stuck}</p><p>Your work is safe: what was not saved is kept.</p><div className="row"><button className="big main" onClick={() => window.ix.loadAgain()}>Try again</button></div></>
       : <><p>{what}</p>{long && <p>This takes longer than usual. Perhaps the project of last time stands on a disk or a network that does not answer.</p>}</>}
+    <Credit />
   </main>;
 }
 export function LostCard({ lost, onRecover, onDiscard }: { lost: Lost; onRecover: () => void; onDiscard: () => void }) {
@@ -41,5 +46,6 @@ export function Start({ onShow, recent, onNew, onTemplate, onOpen, onExample, on
     <h2>Recent projects</h2>
     {recent.length ? <ul>{recent.map(r => <li key={r.path}><button className="go" onClick={() => onRecent(r.path)}><b>{r.name}</b><span className="path" title={r.path}>{r.path}</span><i>{when(r.at)}</i></button><button className="x" title="Remove it from this list. The project stays on the disk." aria-label={`Remove ${r.name} from this list`} onClick={() => onForget(r.path)}>✕</button></li>)}</ul>
       : <p className="none">The projects you open or save are listed here.</p>}
+    <Credit />
   </main>;
 }

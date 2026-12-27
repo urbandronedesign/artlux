@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MAX_COPIES, type Point } from '@artlux/ix-contracts';
 import type { Finger, Surface } from '../api.ts';
 import { FROM, MOST_ASKED, told, type Card, type Job, type OnCard } from './card.ts';
+import { inPixels } from '../core/pass.ts';
 import { boxOf, roomOf } from './crowd.ts';
 import { byDepth, thingOf, touch } from './crowd-touch.ts';
 import { isObject, light, stamp, times, type Copies, type Entity, type Eye, type Fill, type Lamp, type Lamps, type Mist, type Part3, type Particles, type Sea, type Shape, type Sky } from './entity.ts';
@@ -510,9 +511,25 @@ export class Stage {
   /** What decides which shaders are needed, in one text. */
   sign(): string {
     let s = this.shine();
-    for (const h of this.hung.values()) { const p = h.members[0]!.part, m = p.surface.material as THREE.Material & { id: number; version: number }; s += `,${m.id}.${m.version}${h.mesh.instanceColor ? 'c' : ''}${p.skin ? 's' : ''}${p.forms ? 'f' : ''}${p.geometry.attributes.tangent ? 't' : ''}${h.mesh.castShadow ? 'd' : ''}`; }
+    for (const h of this.hung.values()) { const p = h.members[0]!.part, m = p.surface.material as THREE.Material & { id: number; version: number }; s += `,${m.id}.${m.version - (turned.get(m) ?? 0)}${h.mesh.instanceColor ? 'c' : ''}${p.skin ? 's' : ''}${p.forms ? 'f' : ''}${p.geometry.attributes.tangent ? 't' : ''}${h.mesh.castShadow ? 'd' : ''}`; }
     for (const o of this.guests.keys()) s += `,g${o.id}`;
     return s;
+  }
+  /** Draws, or asks for shaders. What three.js counts on a material while it does so is no change of ours. */
+  steady<T>(draw: () => T): T {
+    const l: [THREE.Material, number][] = []; for (const h of this.hung.values()) { const m = h.members[0]!.part.surface.material as THREE.Material; if (m.side === THREE.DoubleSide && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0)) l.push([m, m.version]); }
+    try { return draw(); } finally { for (const [m, was] of new Map(l)) if (m.version !== was) turned.set(m, (turned.get(m) ?? 0) + m.version - was); }
+  }
+  /** What in it counts in pixels of its own: drawn smaller and enlarged, it would look coarser. Null: nothing. */
+  coarse(): string | null {
+    let why: string | null = null;
+    this.root.traverseVisible(o => {
+      const x = o as THREE.Mesh & { isPoints?: true; isLine?: true; isLineSegments2?: true }; if (why || !x.material) return;
+      const all = [x.material].flat();
+      why = x.isPoints ? 'own code draws points' : x.isLine || x.isLineSegments2 ? 'own code draws lines' : all.some(m => (m as THREE.MeshBasicMaterial).wireframe) ? 'a Wireframe has thin lines'
+        : all.some(m => { const s = m as THREE.ShaderMaterial; return s.userData.pixels || s.isShaderMaterial && inPixels(`${s.vertexShader}${s.fragmentShader}`); }) ? 'own code counts pixels' : null;
+    });
+    return why;
   }
   materials(): THREE.Material[] { const s = new Set<THREE.Material>(); this.root.traverse(o => { for (const m of [(o as THREE.Mesh).material].flat()) if (m) s.add(m); }); return [...s]; }
   dispose(): void {
@@ -522,6 +539,8 @@ export class Stage {
     this.hung.clear(); this.members.clear(); this.last.length = 0; this.clouds.length = 0; this.lights.clear(); this.joints.clear(); this.guests.clear(); this.guestHolds.clear(); this.lamps.length = 0; this.scene.clear();
   }
 }
+/** What one sees through and has two sides is drawn twice, and three.js counts each time as a change of the material. Taken as ours, all shaders were asked for again in every image, and nothing was ever made ready. */
+const turned = new WeakMap<THREE.Material, number>();
 /** What the things around a copy tell it: with points in points the numbers go on, and the colours lie over each other. */
 function along(over: Carried | null, count: number, ids: Uint32Array | null, tint: Float32Array | null, most = 1): { nums: Uint32Array | null; tint: Float32Array | null } {
   const many = over?.count ?? 1; if (many === 1 && !over?.nums && !over?.tint) return { nums: ids, tint };

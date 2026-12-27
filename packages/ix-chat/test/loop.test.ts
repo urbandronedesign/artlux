@@ -8,7 +8,7 @@ import { createTools } from '@artlux/ix-mcp';
 import type { Tools } from '@artlux/ix-mcp';
 import { canSee, createTalk, listModels, SYSTEM, Trouble } from '../src/index.ts';
 import type { Limits, Model, Turn } from '../src/index.ts';
-import { fitted } from '../src/loop.ts';
+import { fitted, LIMITS } from '../src/loop.ts';
 import { falseModel, told } from './false-model.ts';
 import type { Answer, Asked } from './false-model.ts';
 
@@ -128,6 +128,28 @@ test('after large work it looks once more before its last words, and only once',
   const many = { why: 'x', edits: [{ do: 'addRecipe', name: 'A film on a screen' }] }, s = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'edit', args: many }] } : { text: `words ${n}` })); let words = '';
   assert.deepEqual(await s.talk.say('a film', { onText: t => { words += t; }, onDrop: () => { words = ''; } }), { end: 'done' }); assert.equal(words, 'words 2'); assert.equal(s.m.asked.length, 3); assert.match(told(s.m.asked[2]!), /piece by piece/); s.m.stop();
   const small = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'done' })); await small.talk.say('a name'); assert.equal(small.m.asked.length, 2, 'one small edit stays quick'); small.m.stop();
+});
+/** Tools whose rehearsal says what the test wants, each time it is played. */
+const playing = (says: (n: number) => string, wait = 0) => { const d = desk(), asked: any[] = []; return { asked, tools: { list: d.tools.list, call: async (name: string, args: any, signal?: AbortSignal) => { if (name === 'check' && args.visits) { asked.push(args); if (wait) await new Promise(ok => setTimeout(ok, wait)); return { text: `Piece x\n${says(asked.length)}`, isError: false }; } return d.tools.call(name, args, signal); } } as Tools }; }, LARGER = { why: 'x', edits: [{ do: 'addRecipe', name: 'A film on a screen' }] };
+const FAULTY = 'REHEARSED: 1 fault. Played.\nFaults, to be repaired:\n- the puck is dead.\nNOT TRIED: real hands.', FINE = 'REHEARSED: no fault found. Played.\nNOT TRIED: real hands.';
+test('done rests on the rehearsal: it is given back with the wish, played again after a repair, and no more when it is clean', async () => {
+  const x = playing(n => (n === 1 ? FAULTY : FINE)), used: string[] = [], s = await set('openai', (_, n) => (n === 0 || n === 2 ? { calls: [{ name: 'edit', args: n ? { ...LARGER, why: 'y' } : LARGER }] } : { text: `words ${n}` }), { tools: x.tools }); let words = '';
+  assert.deepEqual(await s.talk.say('a film for two people', { onText: t => { words += t; }, onDrop: () => { words = ''; }, onTool: t => used.push(t) }), { end: 'done' });
+  assert.equal(words, 'words 3'); assert.equal(x.asked.length, 2); assert.equal(x.asked[0].wish, 'a film for two people'); assert.equal(used.filter(t => t === 'rehearse').length, 2);
+  assert.match(told(s.m.asked[2]!), /the puck is dead[^]*NOT TRIED: real hands[^]*Repair each fault[^]*nobody has tried yet/); s.m.stop();
+});
+test('a fault that stays is played three times at most, and the last words must name it', async () => {
+  const x = playing(() => FAULTY), s = await set('openai', (_, n) => (n % 2 === 0 ? { calls: [{ name: 'edit', args: { ...LARGER, why: `y${n}` } }] } : { text: `words ${n}` }), { tools: x.tools });
+  assert.equal((await s.talk.say('a film')).end, 'done'); assert.equal(x.asked.length, 3); assert.ok(s.m.asked.some(a => /no time to repair more[^]*what is still wrong/.test(told(a)))); s.m.stop();
+});
+test('the time of the rehearsal is not that of the model, and Stop works in the middle of it', async () => {
+  const x = playing(() => FINE, 500), answer = (_: Asked, n: number) => (n === 0 ? { calls: [{ name: 'edit', args: LARGER }] } : { text: 'words' }), s = await set('openai', answer, { tools: x.tools, limits: { ms: 1500 } }), late = await set('openai', (a, n) => (n === 2 ? { text: 'a b c d e f', slow: 150 } : answer(a, n)), { tools: playing(() => FINE, 900).tools, limits: { ms: 1500 } });
+  assert.deepEqual(await s.talk.say('a film'), { end: 'done' }); assert.deepEqual(await late.talk.say('a film'), { end: 'done' }); s.m.stop(); late.m.stop();
+  const y = await set('openai', answer, { tools: playing(() => FINE, 400).tools }), stop = new AbortController(); setTimeout(() => stop.abort(), 200); assert.deepEqual(await y.talk.say('a film', { signal: stop.signal, onTool: () => {} }), { end: 'stopped' }); y.m.stop();
+});
+test('sixty steps for one message; before the last ones the person is told too, and what is done stays', async () => {
+  assert.equal(LIMITS.steps, 60); let soon = 0; const s = await set('openai', (a, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { calls: [{ name: 'find', args: { words: `thing ${n}` } }] }), { limits: { steps: 9 } });
+  assert.deepEqual(await s.talk.say('x', { onSoon: () => { soon++; } }), { end: 'limit', what: 'steps' }); assert.equal(soon, 1); assert.equal(s.proposals.length, 1); s.m.stop();
 });
 test('a screen that the person calls by a name is looked for before the last word, once', async () => {
   const s = await set('openai', (a, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'Done.' })); let dropped = 0;

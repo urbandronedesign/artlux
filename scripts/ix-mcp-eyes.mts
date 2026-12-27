@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { newPiece, openFolder } from '../packages/ix-mcp/bin/folder.ts';
 import { overStdio } from '../packages/ix-mcp/bin/stdio.ts';
-import { apart, createTools } from '../packages/ix-mcp/src/index.ts';
+import { apart, createTools, rehearseApart, withoutPaths } from '../packages/ix-mcp/src/index.ts';
 import type { Host, Pictured, Seen } from '../packages/ix-mcp/src/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url)), repo = join(here, '..'), need = createRequire(import.meta.url);
@@ -33,7 +33,7 @@ export function openEyes(root: string): { see: NonNullable<Host['see']>; picture
     try {
       const c = await (starting ??= start().catch(e => { starting = null; throw e; })), id = ++ids;
       return await new Promise(yes => { waits.set(id, yes); signal?.addEventListener('abort', () => c.connected && c.send({ id, stop: true }), { once: true }); c.send({ id, ask: what }); });
-    } catch (e) { return none(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { return none(withoutPaths(e instanceof Error ? e.message : String(e))); }
   };
   return {
     see: ask, picture: (picture, s) => ask({ picture }, s),
@@ -49,6 +49,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const host = openFolder(at), eyes = openEyes(at); await host.project();
     // What a build says must not stand between the messages.
     console.log = console.info = console.warn = (...a) => { process.stderr.write(`${a.join(' ')}\n`); };
-    overStdio(createTools({ ...host, see: eyes.see, picture: eyes.picture }, { simulate: apart(new URL('../packages/ix-mcp/src/worker.ts', import.meta.url)) }), eyes.end);
+    overStdio(createTools({ ...host, see: eyes.see, picture: eyes.picture }, { simulate: apart(new URL('../packages/ix-mcp/src/worker.ts', import.meta.url)), rehearse: rehearseApart(new URL('../packages/ix-mcp/src/worker.ts', import.meta.url)) }), eyes.end);
   } catch (e) { stop(`"${folder}": ${(e as Error).message}`); }
 }

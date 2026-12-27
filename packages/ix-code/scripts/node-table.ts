@@ -79,6 +79,8 @@ export const skillNow = (text = read(SKILL)): string => between(text, `${nodeTab
 ${others()}
 - \`more.md\`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
+**A story, a quiz, a game, several visitors:** \`experience.md\` first (needs the app).
+
 **Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
 - \`recipes-water.md\`: a lake cut open with a puck that dives; a shoal that flees from a finger
 - \`recipes-particles.md\`: snow, dust or plankton; a stream from one thing to another, faded in and out

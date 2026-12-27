@@ -28,7 +28,7 @@ First build the smallest version that works, and show it. After three rounds say
 - **True to size.** Say how large one unit is, and keep it: a wave, a fish and a person beside each other show each mistake.
 - **Letters on a table:** capitals of a title 8 mm and more, of a text 5 mm and more (`Title Letters`, `Text Letters`); on a wall 1 cm for each 2.5 m of distance. White on dark, or dark on light; under words on a picture a calm plate.
 - **Few words:** a title of three words, a text of two short sentences. More goes behind a tap.
-- **People stand all around a table.** What is to be read turns with the puck or with its reader (`Faces` of a page). One big title has only one right side: ask which one, or have none.
+- **People stand south, west and east of a table, never north.** What is to be read turns with the puck or with its reader (`Faces` "Nearest side, not north", as `makePuck` sets it). One big title has only one right side: south.
 - **Something always lives**, also with nobody there; and it says without words what to do: a ring, a slow pulse where the puck goes.
 
 ## Honest content
@@ -54,9 +54,9 @@ First build the smallest version that works, and show it. After three rounds say
 | it jumps when the puck is put down | the value goes through a `damper`; start where the puck is |
 | the card goes over the edge, or "LOOKS WRONG" about a puck UI | all around one puck is at most 420 mm wide: `Button Size` 40, `Size` of the card 155, `Side` "Below" |
 | a puck text is empty before the first tap | give it a first text: `Input 1` of `choose` |
-| a held finger cannot be tried: a visit knows only a tap | put a `transform-3d` in its place in the `edits` of `see`, and say that nobody has tried it with a real finger |
-| own code for what a node can do | nodes first: the person can change them |
-| "It is done" after a green check | a check says nothing about the look: `see` |
+| a finger that stays or moves, or two people at once | in a visit `{"down": "ana", "at": [800, 400]}`, `{"move": "ana", "at": [900, 400], "within": 1}`, `{"up": "ana"}`: each finger has a name |
+| thirty single nodes that no recipe shows | a recipe that fits, or one node of own code with an input for each thing one may want to change |
+| "It is done" after a green check | `check` with `"visits": true` plays visitors; it says nothing about the look: `see` |
 
 Not at all: a picture of the finished piece as background with nothing behind it; two drawings of the same scene; the sketch itself in the piece; a text baked into a picture.
 

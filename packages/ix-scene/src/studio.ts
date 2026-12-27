@@ -68,7 +68,7 @@ export class Studio extends SceneHost {
   private render: (scene: THREE.Scene, camera: THREE.Camera, glow: Glow | null) => void = () => {};
   private finish: Finish | null = null;
 
-  constructor(canvas: HTMLCanvasElement, files: SceneFiles, o: { strict?: boolean; /** The name of a code, or `<run>/<node>`. */ busy?: Busy } = {}) {
+  constructor(canvas: HTMLCanvasElement, files: SceneFiles, o: { strict?: boolean; /** The name of a code, or `<run>/<node>`. */ busy?: Busy; /** The 3D may be drawn smaller where the card is too slow. */ fit?: true } = {}) {
     super(canvas, files, { ...o, clear: true });
     this.lender = new Lender(this.pictures);
     const maker: Maker<Node> = {
@@ -80,7 +80,7 @@ export class Studio extends SceneHost {
       tap: (ctx, n, _, at, kind, finger) => this.finger(ctx, n, at, kind, finger),
       free: n => { freeCopies(n.copies); n.holder.removeFromParent(); n.holder.clear(); if (this.nodes.get(n.key) === n) this.nodes.delete(n.key); },
     };
-    this.drawer = createDrawer({ renderer: this.renderer, makers: [maker], ownCanvas: true, leaf: (p, _, say) => this.pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.endless.has(key)) this.runsNow(key); } });
+    this.drawer = createDrawer({ renderer: this.renderer, makers: [maker], ownCanvas: true, ...(o.fit && { fit: true }), leaf: (p, _, say) => this.pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.endless.has(key)) this.runsNow(key); } });
   }
 
   // ── What there is ──

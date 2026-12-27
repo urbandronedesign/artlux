@@ -13,6 +13,7 @@
 //!   artlux-engine --encode-selftest <out.mp4> [--size WxH] [--fps F] [--frames N]   the MP4 encoder, round-tripped (E6a)
 //!   artlux-engine --mp4-compare <bake.mp4> <ref.mp4> [--start S]   a bake frame by frame against its source (E6a)
 //!   artlux-engine --serve                     ArtLux main's child: hello / ping / pong / quit on stdio (E1a)
+//!   artlux-engine --serve --software          the same on the software adapter, or refused (exit 2): never the card (tests)
 //!   artlux-engine --splat-bench <f.ply|f.splat|synth:N> [--size WxH] [--frames N] [--keybits 32|16] [--flip] [--png out]   splats project / sort / draw timed (G0)
 //!   artlux-engine --splat-build <in> <out.alsplat>   any splat file (.ply .splat .spz .sog .glb .lcc .lcc2 .rad, lod-meta.json, tileset.json) → the 3D view's cache (G1)
 //!   artlux-engine --info                      every adapter the native API offers, best first
@@ -94,7 +95,7 @@ fn main() -> ExitCode {
             let spec = artlux_engine::shader::Spec {
                 source: s["source"].as_str().unwrap_or("").into(),
                 inputs: s["inputs"].as_array().into_iter().flatten().map(|x| (x["name"].as_str().unwrap_or("").into(), x["glsl"].as_str().unwrap_or("float").into())).collect(),
-                last_frame: s["lastFrame"].as_bool().unwrap_or(false), w, h, hold: false,
+                last_frame: s["lastFrame"].as_bool().unwrap_or(false), w, h, hold: false, still: false,
             };
             let mut r = match artlux_engine::shader::Runner::new(&gpu, &spec) { Ok(r) => r, Err(e) => { println!("FAIL {k} {e}"); continue; } };
             // Each input at its DEFAULT, as the app draws an untouched shader.
@@ -629,7 +630,7 @@ fn main() -> ExitCode {
     }
     if has("--serve") {
         // E1a: ArtLux main's child (src/main/engineHost.ts) — hello / ping / pong / quit on stdio.
-        return artlux_engine::serve::run(AdapterPolicy { allow_software: has("--allow-software"), force_software: false });
+        return artlux_engine::serve::run(AdapterPolicy { allow_software: has("--allow-software"), force_software: has("--software") });
     }
     if let Some(i) = args.iter().position(|a| a == "--write-goldens") {
         let dir = std::path::PathBuf::from(args.get(i + 1).map(String::as_str).unwrap_or("tests/golden"));

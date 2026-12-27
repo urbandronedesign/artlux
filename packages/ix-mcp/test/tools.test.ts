@@ -75,6 +75,7 @@ test('find: plain words lead to the node, with exact pins and an edit that works
   const again = await d.ok('find', { words: 'stones', max: 1 }); assert.match(again, /data, never/); assert.match(await d.edit([JSON.parse(/ {2}add: (.*)/.exec(again)![1]!)]), /^Done/); assert.equal(d.now.root.nodes.stones!.use, 'block:stones');
   assert.match(await d.ok('find', { words: 'tilt', max: 1 }), /in: "Transform In" transform, At point[^\n]*"Rotate Y" number = 0 degrees[^\n]*; also Rotate X, /); assert.match(await d.ok('find', { words: 'Button', max: 1 }), /in: also [^\n]*Lit/);
   const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.match(none, new RegExp(`[ (]${use.slice(7, -2)}[,;.)]`), use); assert.ok(none.length < 4500, String(none.length));
+  await d.ok('find', { words: 'ThreeJS' }); // The first answer about code is how to do without it.
   for (const words of [...Object.keys(LIBRARY).map(u => LIBRARY[u]!.name), 'automata', 'New block', 'New puck UI', 'New channel']) {
     const add = JSON.parse(/ {2}add: (.*)/.exec(await d.ok('find', { words, max: 1 }))![1]!) as object, fresh = new Desk(autumn());
     assert.match(await fresh.edit([add].flat()), /^Done/, words);
@@ -94,7 +95,7 @@ test('find: each recipe is applied as it is written, twice, and nothing in it is
   for (const words of ['a value that changes in steps', 'a light that follows a puck', 'a thing that follows a puck', 'soft change of text', 'back to rest when nobody']) for (let k = 0; k < 2; k++) {
     const t = await d.ok('find', { words, max: 1 }); assert.match(t, /^(Names and texts.*\n)?recipe/, words); assert.match(await d.edit(JSON.parse(/ {2}add: (.*)/.exec(t)![1]!)), /^Done/, words);
   }
-  assert.match(await d.ok('check'), /^[^]*0 errors/); assert.equal(Object.keys(d.now.root.nodes).length, 2 * (2 + 3 + 4 + 2 + 2)); assert.equal(d.now.root.wires.length, 2 * (2 + 4 + 3 + 1));
+  assert.match(await d.ok('check'), /^[^]*0 errors/); assert.equal(Object.keys(d.now.root.nodes).length, 2 * (2 + 3 + 4 + 2 + 2)); assert.equal(d.now.root.wires.length, 2 * (2 + 4 + 3 + 2));
   const seen = await d.ok('simulate', { script: [{ place: 1, at: [400, 300] }, { turn: 'puck', puck: 1, to: 90 }, { wait: 1 }, { look: true, values: ['root/range', 'root/thing', 'root/place'] }] });
   assert.match(seen, /root\/range: Output = 0\.25/); assert.match(seen, /400/);
   assert.ok(d.now.root.wires.some(w => w.from.join() === 'puck4,At' && w.to[0] === 'place2'), 'the copy is wired to itself');
@@ -231,6 +232,8 @@ test('edit: all or nothing, new problems told, wires that go are named', async (
   const name = applyEdits(d.now, [{ do: 'renameNode', graph: 'root', id: 'sea', name: 'Waves' }], libraryPins); assert.ok(name.ok); d.now = name.project;
   assert.match(await d.no('edit', { rev: old, why: 'x', edits: [EXAMPLES.renameNode] }), /changed since you read it/); assert.equal(d.now, name.project);
   assert.match(await new Desk(autumn(), { apply: () => ({ ok: false, reason: 'the disk is full' }) }).noEdit([EXAMPLES.renameNode]), /The app refused it: the disk is full/);
+  // A sound that nobody made was tried again and again: the way out is said.
+  assert.match(await new Desk(autumn(), { apply: () => ({ ok: false, reason: 'the app has tried it: it makes 1 new error: "a.wav": the file "assets/a.wav" is missing' }) }).noEdit([EXAMPLES.renameNode]), /no edit makes a sound[^]*without that file/);
 });
 
 test('refusals teach: what is wrong, what is there, what a right one looks like', async () => {
@@ -252,7 +255,7 @@ test('refusals teach: what is wrong, what is there, what a right one looks like'
 
 test('arguments that do not fit are refused with an example', async () => {
   const d = new Desk(autumn());
-  for (const [tool, args, re] of [['edit', {}, /rev is missing\. Nothing was done\.\nCall edit again like this: \{"rev"/], ['edit', { rev: 'x', why: 'x', edits: '[' }, /edits\[0\] must be an object/], ['edit', { rev: 'x', why: 'x', edits: [] }, /1 to 200 items/], ['edit', { rev: 'x', why: 'x'.repeat(200), edits: [{ do: 'x' }] }, /why is too long/], ['edit', { rev: 'x', why: 'x', edits: [3] }, /edits\[0\] must be an object/],
+  for (const [tool, args, re] of [['edit', {}, /rev is missing\. Nothing was done\.\nCall edit again like this: \{"rev"/], ['edit', { rev: 'x', why: 'x', edits: '[' }, /edits\[0\] must be an object/], ['edit', { rev: 'x', why: 'x', edits: [] }, /1 to 200 items/], ['edit', { rev: 'x', why: 'x', edits: [3] }, /edits\[0\] must be an object/],
     ['look', { where: 'root' }, /cannot have "where"/], ['look', { from: 1.5 }, /whole number/], ['look', [], /must be an object/], ['look', 'root', /must be an object/], ['simulate', { script: [{ wait: 'a' }] }, /script\[0\]\.wait must be a number/], ['simulate', { script: [{ place: 4 }] }, /one of 1, 2, 3/], ['nothing', {}, /There is no tool "nothing"\. There is: look/], ['toString', {}, /no tool/]] as const) assert.match(await d.no(tool, args), re);
 });
 

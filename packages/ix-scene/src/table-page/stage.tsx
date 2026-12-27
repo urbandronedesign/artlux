@@ -36,7 +36,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
   own(canvas); own(pages); box.append(canvas, pages); own(box); room.prepend(box);
   for (const e of [document.documentElement, document.head, document.body, room, box]) only(e);
   const host = start.scenes ? new SceneHost(canvas, files, { strict: start.strict, busy: (file, guess) => say({ kind: 'busy', file, ...(guess && { guess }) }) }) : null;
-  const unfold = createWhole(), guests = host && new Guests(host.renderer, host.pictures, files, file => host.runsNow(file), start.memory), opened = performance.now();
+  const unfold = createWhole(), guests = host && new Guests(host.renderer, host.pictures, files, file => host.runsNow(file), start.memory, start.fit), opened = performance.now();
   if (host) { host.aside = new Map(start.aside); host.held = new Set(start.held); host.receive(guests!); }
   // It comes back by itself within a moment, or a scene has pushed ours out of the browser: then only a new page has one again.
   let gone: ReturnType<typeof setTimeout> | undefined;
@@ -168,6 +168,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     },
     live(m: LiveSaid) { host?.pictures.hear(m); say({ kind: 'got', from: m.from, source: m.source }); },
     tell() { host?.tell(); },
+    things() { say({ kind: 'things', list: host?.things() ?? null }); },
     let(aside: [string, string][]) { host?.let(new Map(aside)); },
     get table() { return table; },
     /** Its last picture stays; it draws, hears and says nothing any more. */

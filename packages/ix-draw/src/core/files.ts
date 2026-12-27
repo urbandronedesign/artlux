@@ -3,12 +3,15 @@
 import * as THREE from 'three';
 import { readSvg, svgText } from '@artlux/ix-contracts/svg';
 import { readHdr } from './hdr.ts';
-import { wholeOf } from './size.ts';
+import { measured } from './size.ts';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
+import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 
 export type As = 'gltf' | 'sky' | 'svg' | 'text' | 'bytes' | 'font' | 'letters';
 type Pixels = THREE.Texture['source'];
-interface Held { value: unknown; wrong: string | null; coming: boolean; free?: () => void }
+interface Held { value: unknown; wrong: string | null; coming: boolean; free?: () => void; /** Nobody sees it yet: it is opened in small steps, one after the other with all that are. */ later: boolean }
+/** After a step with a file of half a MB the next one waits so many ms, after a small one less; so long one step may take. */
+const APART = 10, HALF_MB = 5e5, STEP_MS = 3;
 const short = (p: string) => p.slice(p.lastIndexOf('/') + 1), words = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 /** The name of a font of the project is a number: two files may differ only in a sign that a name cannot have, and a font that was saved again is another one. */
@@ -19,20 +22,27 @@ export class Files {
   private readonly arrived: (id: string) => void;
   constructor(read: ((path: string) => Promise<Uint8Array>) | undefined, arrived: (id: string) => void) { this.read = read; this.arrived = arrived; }
   id(path: string, as: As): string { return `${as} ${path}`; }
-  ask(path: string, as: As): Held {
+  /** `later`: only to have it ready. Asked for once without, it is opened without a stop. */
+  ask(path: string, as: As, later = false): Held {
     const id = this.id(path, as);
     let h = this.all.get(id);
     if (!h) {
-      const made: Held = h = { value: null, wrong: null, coming: true };
+      const made: Held = h = { value: null, wrong: null, coming: true, later };
       this.all.set(id, h);
       this.open(path, as, made).then(v => { made.value = v; }, e => { made.wrong = path ? `${short(path)}: ${words(e)}` : words(e); }).finally(() => { made.coming = false; if (this.all.get(id) === made) this.arrived(id); else made.free?.(); });
-    }
+    } else if (h.later && !later) { h.later = false; const mine = this.line.filter(x => x.h === h); this.line = this.line.filter(x => x.h !== h); for (const x of mine) x.go(); }
     return h;
   }
+  // Four models at once, each with its bones and pictures, met between the same two images and took 25 ms of them.
+  private line: { h: Held; bytes: number; go: () => void }[] = []; private clock: ReturnType<typeof setTimeout> | undefined; private free = -Infinity;
+  private turn(h: Held, bytes = 0): Promise<void> | undefined { return h.later ? new Promise(go => { this.line.push({ h, bytes, go }); this.clock ??= setTimeout(this.next, Math.max(0, this.free - performance.now())); }) : undefined; }
+  private readonly next = (): void => { this.clock = undefined; const x = this.line.shift(); if (!x) return; const rest = Math.max(3, APART * Math.min(1, x.bytes / HALF_MB)); this.free = performance.now() + rest; x.go(); if (this.line.length) this.clock = setTimeout(this.next, rest); };
+  private async slowly<T>(work: Generator<void, T>, h: Held): Promise<T> { for (let t = performance.now(); ;) { const x = work.next(); if (x.done) return x.value; if (h.later && performance.now() - t > STEP_MS) { await this.turn(h, HALF_MB); t = performance.now(); } } }
   private async open(path: string, as: As, h: Held): Promise<unknown> {
     if (as === 'letters' && !path) return ourFont();
     if (as === 'font' && !path) return ourFaces();
     if (!this.read) throw new Error('No files can be read here.');
+    await this.turn(h);
     const bytes = await this.read(path), whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     if (as === 'bytes') return bytes;
     if (as === 'svg') return readSvg(svgText(bytes));
@@ -45,7 +55,8 @@ export class Files {
       return f;
     }
     if (as === 'sky') { const s = await readHdr(whole); h.free = () => s.picture.texture.dispose(); return s; }
-    const g = await gltf(whole), mine = this.share(g);
+    const size = whole.byteLength; await this.turn(h, size); const model = await gltf(whole); await this.turn(h, size); for (const s of model.scenes) await this.slowly(fractions(s), h);
+    const g = Object.assign(model, { whole: await this.slowly(measured(model.scene), h) }), mine = this.share(g);
     h.free = () => { letGo(g.scenes); for (const k of mine) { const x = this.same.get(k); if (x && !--x.users) { this.same.delete(k); (x.source.data as { close?: () => void } | null)?.close?.(); } } };
     return g;
   }
@@ -72,7 +83,7 @@ export class Files {
   /** Only these are still used. Our font stays: it is small. */
   keep(used: Set<string>): void { for (const id of [...this.all.keys()]) if (!used.has(id) && id !== 'letters ' && id !== 'font ') this.drop(id); }
   private drop(id: string): void { const h = this.all.get(id)!; this.all.delete(id); if (!h.coming) h.free?.(); }
-  dispose(): void { for (const id of [...this.all.keys()]) this.drop(id); }
+  dispose(): void { clearTimeout(this.clock); for (const id of [...this.all.keys()]) this.drop(id); }
 }
 
 async function gltf(bytes: ArrayBuffer) {
@@ -86,17 +97,32 @@ async function gltf(bytes: ArrayBuffer) {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
   // A model never asks the network.
   const manager = new THREE.LoadingManager(); manager.setURLModifier(u => { if (!/^(blob|data):/.test(u)) throw new Error('This model asks for something outside its file.'); return u; });
-  const model = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, ''); for (const s of model.scenes) floats(s); return Object.assign(model, { whole: wholeOf(model.scene) });
+  return new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).register(direct()).parseAsync(bytes, '');
 }
+/** three.js gives each picture in a model an address (`URL.createObjectURL`) and fetches it from there. The page stands still until the browser has noted that address: 0.2 s when it is busy, in the middle of a flight. So the bytes are opened as they lie there, with the same settings. `beside`: the files that the model names, already read. */
+export const direct = (beside?: ReadonlyMap<string, Uint8Array<ArrayBuffer>>) => (p: GLTFParser): { name: string } => {
+  const q = p as unknown as { json: { buffers?: { uri?: string }[]; images: { uri?: string; bufferView?: number; mimeType?: string; extras?: unknown }[] }; sourceCache: Record<number, Promise<THREE.Texture>>; loadImageSource(n: number, l: THREE.Loader): Promise<THREE.Texture>; loadBuffer(n: number): Promise<ArrayBuffer>; getDependency(kind: string, n: number): Promise<ArrayBuffer> }, usual = q.loadImageSource, buffer = q.loadBuffer;
+  q.loadBuffer = n => { const b = beside?.get(q.json.buffers?.[n]?.uri ?? ''); return b ? Promise.resolve(b.buffer) : buffer.call(p, n); };
+  q.loadImageSource = (n, l) => {
+    const image = q.json.images[n]!, had = q.sourceCache[n], how = l as THREE.ImageBitmapLoader & { options: ImageBitmapOptions }, near = image.bufferView === undefined ? beside?.get(image.uri ?? '') : undefined; if (had || !near && (image.bufferView === undefined || !how.isImageBitmapLoader)) return usual.call(p, n, l);
+    const type = image.mimeType ?? (/\.jpe?g$/i.test(image.uri ?? '') ? 'image/jpeg' : /\.webp$/i.test(image.uri ?? '') ? 'image/webp' : 'image/png');
+    return q.sourceCache[n] = (near ? Promise.resolve(near.buffer) : q.getDependency('bufferView', image.bufferView!)).then(b => createImageBitmap(new Blob([b], { type }), { ...how.options, colorSpaceConversion: 'none' })).then(b => {
+      const t = new THREE.Texture(b); t.needsUpdate = true; if (typeof image.extras === 'object') Object.assign(t.userData, image.extras); t.userData.mimeType = type; return t;
+    }, e => { console.error('A picture in a model could not be opened.'); throw e; });
+  };
+  return { name: 'ix-direct' };
+};
 /** Whole numbers that a shader reads as they are (the bones of a skin, mostly) become fractions. Direct3D cannot read them so, and Chromium then writes the shader a second time, in the middle of the first image that shows it: 30 ms for each. */
-export function floats(root: THREE.Object3D): void {
-  root.traverse(o => {
-    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (!g?.attributes) return;
+export function floats(root: THREE.Object3D): void { for (const _ of fractions(root)); }
+function* fractions(root: THREE.Object3D): Generator<void> {
+  const all: THREE.Object3D[] = []; root.traverse(o => { all.push(o); });
+  for (const o of all) {
+    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (!g?.attributes) continue;
     for (const [name, a] of Object.entries(g.attributes)) {
       const from = (a as THREE.InterleavedBufferAttribute).data?.array ?? a.array; if (a.normalized || from instanceof Float32Array || !ArrayBuffer.isView(from)) continue;
-      const to = new THREE.BufferAttribute(new Float32Array(a.count * a.itemSize), a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) to.setComponent(i, k, a.getComponent(i, k)); g.setAttribute(name, to);
+      const to = new THREE.BufferAttribute(new Float32Array(a.count * a.itemSize), a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) to.setComponent(i, k, a.getComponent(i, k)); g.setAttribute(name, to); yield;
     }
-  });
+  }
 }
 /** The bytes of a picture in one short text: two sums that go different ways, and the length. */
 function printOf(b: Uint8Array): string {

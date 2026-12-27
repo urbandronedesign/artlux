@@ -1,0 +1,266 @@
+// The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
+// It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
+import { PUCKS, pucksOf } from '@artlux/ix-contracts';
+import type { Hand, Id, PlayOut, Project, PuckId, Value, Visit } from '@artlux/ix-contracts';
+import { shownPage, touchable } from '@artlux/ix-play';
+import type { Touchable } from '@artlux/ix-play';
+import { graphAt, graphs, machines, nodeName } from '@artlux/ix-project';
+import { loose } from './loose.ts';
+import { hasCode } from './outline.ts';
+import { people, uisOf } from './people.ts';
+import { uses } from './say.ts';
+import { simulate } from './simulate.ts';
+import type { Act, Eyes, Move } from './simulate.ts';
+import { line, plural, quote, some, value } from './text.ts';
+import { puckOf } from './visit.ts';
+
+export interface RehearseOptions { /** The words of the person: what they asked for is a fault when it is missing, the rest a hint. */ wish?: string; signal?: AbortSignal; maxMs: number; now: () => number }
+/** The same wherever it is computed. */
+export type Rehearse = (p: Project, o: Omit<RehearseOptions, 'now'>) => Promise<Found>;
+export interface Found { faults: string[]; hints: string[]; tried: string[]; untried: string[]; words: string[]; /** A question of the plan, asked once. */ plan?: string }
+
+const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
+/** In the languages of our authors. Only used to tell a fault from a hint. */
+const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet)[^.!?]{0,80}(turn|rotat|dreh|tourn)/i,
+  RETURNS = /\b(nobody|no one|niemand|personne)\b|(back to the start|start(s)? (again|over)|returns? to|von vorn|zurück zum anfang|recommence|revient au d[ée]but)/i,
+  SPEAKS = /(words?|says?|tells?|names?|texts?|cards?|mots?|dit|carte|worte?|sagt|karte)\b/i, SEVERAL = /\b(visitors|everybody|everyone|together|people|persons|family|group|players|besucher|alle|gemeinsam|zusammen|leute|visiteurs|ensemble|tous|personnes|famille)\b/i,
+  /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
+  ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+
+/** What one sees and what holds at one moment, by names that are the same in every visit. */
+interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
+interface Played { shots: Shot[]; acts: Act[]; enters: { t: number; key: string; at: string }[]; stopped: boolean; end: Shot | undefined }
+
+const near = (a: Value | undefined, b: Value | undefined, deep = 0): boolean => {
+  if (a === b) return true;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= STAYS * Math.max(1, Math.abs(a), Math.abs(b));
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || deep > 8) return false;
+  const k = Object.keys(a); return k.length === Object.keys(b).length && k.every(x => near((a as never)[x], (b as never)[x], deep + 1));
+};
+function namer(v: Visit): (run: number) => string {
+  const seen = new Map<string, number>(), names = new Map<number, string>();
+  for (const r of Object.values(v.runs).sort((a, b) => a.id - b.id)) { const k = puckOf(v, r), base = `${r.part}${k ? `#${k}` : ''}`, n = seen.get(base) ?? 0; seen.set(base, n + 1); names.set(r.id, n ? `${base}~${n}` : base); }
+  return run => names.get(run) ?? (run === 0 ? 'root' : `run${run}`);
+}
+/** What arrives on an input now. */
+function arrives(p: Project, out: PlayOut, run: { id: number; part: string }, node: Id, name: string): { is: Value | undefined; live: boolean } {
+  const g = graphAt(p, run.part), n = g?.nodes[node], w = g?.wires.find(w => w.to[0] === node && w.to[1] === name), i = n?.in?.[name];
+  if (w) return { is: own(own(out.values, `${run.id}/${w.from[0]}`), w.from[1]), live: true };
+  if (i && 'channel' in i) { const c = p.channels[i.channel], k = i.puck ?? puckOf(out.visit, out.visit.runs[run.id]) ?? 1; return { is: c && (own(c.of === 'puck' ? out.visit.pucks[k]?.channels : out.visit.channels, i.channel) ?? c.start), live: true }; }
+  return { is: i && 'value' in i ? i.value : undefined, live: false };
+}
+function shotOf(p: Project, out: PlayOut, t: number): Shot {
+  const v = out.visit, name = namer(v), s: Shot = { t, states: new Map(), channels: new Map(), words: new Map(), values: new Map(), pages: new Map(), things: touchable(p, v, out.values), visit: v };
+  for (const [k, m] of Object.entries(v.machines)) { const [r, ...rest] = k.split('/'); s.states.set(`${name(Number(r))}/${rest.join('/')}`, m.at); }
+  for (const [k, c] of Object.entries(p.channels)) if (c.of === 'table') s.channels.set(k, own(v.channels, k) ?? c.start); else for (const n of PUCKS) if (v.pucks[n]?.here) s.channels.set(`${k}#${n}`, own(v.pucks[n]!.channels, k) ?? c.start);
+  for (const r of Object.values(v.runs)) if (r.puck) { const u = shownPage(p, v, out.values, r); if (u !== null) s.pages.set(r.puck, u); }
+  for (const r of Object.values(v.runs)) for (const [i, n] of Object.entries(graphAt(p, r.part)?.nodes ?? {})) {
+    const at = `${name(r.id)}/${i}`, x = own(out.values, `${r.id}/${i}`);
+    if (x && !SENSES.test(n.use)) for (const [q, y] of Object.entries(x)) s.values.set(`${at}.${q}`, y);
+    if (TEXTS[n.use] && x?.Show !== false && (!n.set?.['On Page'] || n.set['On Page'] === s.pages.get(r.puck!) || !r.puck)) for (const q of TEXTS[n.use]!) { const y = arrives(p, out, r, i, q); if (y.live && typeof y.is === 'string') s.words.set(`${at}${q === 'Text' ? '' : `.${q}`}`, y.is); }
+  }
+  return s;
+}
+
+/** All that is not the same. `but`: names that say nothing, such as the dial that was turned itself. */
+function differs(a: Shot, b: Shot, but: (key: string) => boolean = () => false): string[] {
+  const l: string[] = [], both = <T>(x: Map<string, T>, y: Map<string, T>, same: (p: T | undefined, q: T | undefined) => boolean, as: (k: string) => string) => { for (const k of new Set([...x.keys(), ...y.keys()])) if (!same(x.get(k), y.get(k)) && !but(as(k))) l.push(as(k)); };
+  both(a.states, b.states, (p, q) => p === q, k => `state ${k}`); both(a.channels, b.channels, near, k => `channel ${k}`); both(a.words, b.words, (p, q) => p === q, k => `words ${k}`); both(a.values, b.values, near, k => k);
+  return l;
+}
+
+export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
+  const found: Found = { faults: [], hints: [], tried: [], untried: [], words: [] }, began = o.now(), wish = o.wish ?? '', left = () => o.maxMs - (o.now() - began), over = () => o.signal?.aborted === true || left() < 200;
+  const fault = (t: string) => { if (!found.faults.includes(t)) found.faults.push(t); }, hint = (t: string) => { if (!found.hints.includes(t)) found.hints.push(t); }, not = (t: string) => { if (!found.untried.includes(t)) found.untried.push(t); };
+  const codes = graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => hasCode(n.use)).map(([i, n]) => ({ at: `${path}/${i}`, name: nodeName(p, n, i), code: String(n.set?.Code ?? ''), use: n.use })));
+  const seenWords = new Map<string, Set<string>>(), heardWords = (s: Shot): Shot => { for (const [k, w] of s.words) { const q = k.replace(/#\d|~\d+/g, ''); (seenWords.get(q) ?? seenWords.set(q, new Set()).get(q)!).add(w); } return s; };
+  const play = async (script: Move[], more?: (out: PlayOut, t: number) => Move | null): Promise<Played> => {
+    const r: Played = { shots: [], acts: [], enters: [], stopped: false, end: undefined }; let last: Visit['machines'] | null = null, was = new Map<string, string>();
+    const eyes: Eyes = { hands: (): Hand[] => [], async image(_, out, t) { if (out.visit.machines === last) return; last = out.visit.machines; const name = namer(out.visit), now = new Map<string, string>(); for (const [k, m] of Object.entries(out.visit.machines)) { const [q, ...rest] = k.split('/'), key = `${name(Number(q))}/${rest.join('/')}`; now.set(key, m.at); if (was.get(key) !== m.at) r.enters.push({ t, key, at: m.at }); } was = now; }, async look(_, out, t) { r.shots.push(heardWords(shotOf(p, out, t))); } };
+    if (over()) { r.stopped = true; return r; }
+    const text = await simulate(p, script, { eyes, acts: r.acts, ...(more && { more }), ...(o.signal && { signal: o.signal }), maxMs: Math.min(left(), 20_000), now: o.now }); for (const a of r.acts) if (a.answered) answered.add(a.what.replace(/ to .*$/, '')); r.stopped = / s: STOPPED: /.test(text); r.end = r.shots.at(-1); if (r.stopped) not('some visits took too long to compute, and were cut short'); return r;
+  };
+  const say = (v: Value | undefined) => value(v as never, 40), L: Move = { look: true }, label = (t: Touchable, item?: string) => `${quote(item ?? t.name, 40)}${item === undefined ? '' : ` of ${quote(t.name, 40)}`}`;
+  /** Everything a hand can do on it. */
+  const doings = (s: Shot, t: Touchable): { key: string; move: Move; says: string; widget: string }[] => {
+    const r = s.visit.runs[t.run]!, at = `${r.part}/${t.node}`, base = { widget: `${r.part}#${t.puck}/${t.node}` }, n = graphAt(p, r.part)?.nodes[t.node], c = t.channel === undefined ? undefined : p.channels[t.channel], num = (v: unknown, or: number) => (typeof v === 'number' ? v : or), lo = num(n?.set?.Min, num(c?.min, 0)), hi = num(n?.set?.Max, num(c?.max, 1)), now = t.channel === undefined ? undefined : s.channels.get(c?.of === 'puck' ? `${t.channel}#${t.puck}` : t.channel);
+    if (t.kind === 'button') return [{ ...base, key: at, move: { press: at, puck: t.puck }, says: `pressing ${label(t)}` }];
+    if (t.kind === 'toggle') return t.channel ? [{ ...base, key: at, move: { turn: at, to: now !== true, puck: t.puck }, says: `switching ${label(t)}` }] : [];
+    if (t.kind === 'items' && t.front !== undefined) return [{ ...base, key: `${at}/front`, move: { press: `${at}/${t.front}`, puck: t.puck }, says: `pressing ${label(t, t.front)}` }];
+    if (t.kind === 'items') return (t.items ?? []).slice(0, 12).map(i => ({ ...base, key: `${at}/${i}`, move: { press: `${at}/${i}`, puck: t.puck }, says: `pressing ${label(t, i)}` }));
+    if (t.kind === 'pad') return t.channel ? [{ ...base, key: at, move: { turn: at, to: { x: 0.9, y: 0.1 }, puck: t.puck }, says: `moving on ${label(t)}` }] : [];
+    return t.channel && hi > lo ? [{ ...base, key: at, move: { turn: at, to: typeof now === 'number' && now > (lo + hi) / 2 ? lo : hi, puck: t.puck }, says: `moving ${label(t)}` }] : [];
+  };
+  const unread = new Set(Object.keys(p.channels).filter(k => { const u = uses(p, k); return !u.reads.length; })), silent = (widget: string) => (k: string) => k.startsWith(`${widget}.`) || k.startsWith('channel ') && unread.has(k.slice(8).replace(/#\d$/, ''));
+  const put = (k: PuckId, at?: [number, number]): Move => ({ place: k, ...(at && { at }) }), uis = uisOf(p), all = pucksOf(p), codeSees = codes.some(c => /\bpucks\b/.test(c.code)), usesPucks = uis.length > 0 || codeSees || graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === 'artlux/puck@1'));
+
+  // 0. The buttons play well in every visit, but no wire takes them to a table.
+  for (const u of uis) if (u.graph === 'root' && p.pucks[u.part.slice(5)]?.outputs.some(o => o.name === 'Puck UI') && !p.root.wires.some(w => w.from[0] === u.id && w.from[1] === 'Puck UI')) {
+    const t = Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.use === 'artlux/table@1'); fault(`Nobody sees ${quote(u.name, 60)}: its Puck UI goes to no table. ${JSON.stringify([...(t ? [] : [{ do: 'addNode', id: 'table', use: 'artlux/table@1' }]), { do: 'connect', from: `${u.id}.Puck UI`, to: `${t ?? 'table'}.Puck UI` }])}`);
+  }
+  // 1. At rest.
+  const rest = await play([{ wait: 2 }, L, { wait: 60 }, L]);
+  const start = rest.shots[0]; if (!start) { not('anything: the piece is too heavy to be played here'); return found; }
+  const moving = new Set(rest.shots[1] ? [...differs(start, rest.shots[1])] : []);
+
+  // 2. Each puck, and each thing around it.
+  const alive = new Map<PuckId, 'yes' | 'no' | 'code'>(), turns = new Map<PuckId, string[]>(), first = new Map<PuckId, Shot>(), dead: { key: string; move: Move; says: string; widget: string }[] = [], good = new Set<string>(), never: { key: string; says: string; k: PuckId }[] = [], answered = new Set<string>(); let things = 0;
+  const steps = (deg: number) => Math.max(1, Math.ceil(Math.abs(deg) / 8)) + 1, still = (deg: number): Move => ({ wait: steps(deg) * (1000 / 30) / 1000 });
+  for (const k of usesPucks ? all : []) {
+    if (over()) { not(`puck ${k}`); continue; }
+    const there = await play([put(k), { wait: 1 }, L, { wait: 1 }, L]), none = await play([{ wait: there.shots[0] ? (there.shots[0].t - 1000 / 30) / 1000 : 1.2 }, L]), a = there.shots[0], b = none.shots[0]; if (!a || !b) continue;
+    first.set(k, a); const shows = a.pages.has(k) || differs(a, b).length > 0; alive.set(k, shows ? 'yes' : codeSees ? 'code' : 'no');
+    if (!shows && !codeSees) continue;
+    // Turned, against one that lies still for just as long.
+    const by = [300, -120], heard = new Set<string>(); let compared = false;
+    for (const d of by) { const x = await play([put(k), { wait: 1 }, { turn: 'puck', puck: k, to: d }, L, { wait: 1.5 }, L]), y = await play([put(k), { wait: 1 }, still(d), L, { wait: 1.5 }, L]); for (const [i, s] of x.shots.entries()) if (y.shots[i]) { compared = true; for (const q of differs(s, y.shots[i]!, q => silent('-')(q))) heard.add(q); } }
+    if (compared) turns.set(k, [...heard]);
+    const same = [...first].some(([q, s]) => q < k && s.pages.get(q) === a.pages.get(k) && uis.some(u => u.pucks.includes(q) && u.pucks.includes(k)));
+    if (!same) for (const t of a.things.filter(t => t.puck === k)) for (const d of doings(a, t)) {
+      if (over()) { not('some of the buttons'); break; }
+      things++; const x = await play([put(k), { wait: 1 }, d.move, { wait: 0.1 }, L, { wait: 0.6 }, L, { wait: 1.5 }, L]), y = await play([put(k), { wait: 1 + 2 / 30 }, { wait: 0.1 }, L, { wait: 0.6 }, L, { wait: 1.5 }, L]);
+      if (x.shots.length < 3 || y.shots.length < 3) continue;
+      if (x.shots.some((s, i) => differs(s, y.shots[i]!, silent(d.widget)).length)) good.add(d.key); else dead.push(d);
+    }
+    // A choice that is chosen already changes nothing: tried once more behind another one.
+    for (const d of dead.splice(0)) {
+      const other = [...good].find(g => g !== d.key && g.startsWith(`${d.key.split('/').slice(0, 2).join('/')}/`)), pre = other ? [{ press: other, puck: k }, { wait: 1 }] : [];
+      if (other) { const x = await play([put(k), { wait: 1 }, ...pre, d.move, { wait: 0.7 }, L]), y = await play([put(k), { wait: 1 }, ...pre, { wait: 2 / 30 }, { wait: 0.7 }, L]); if (x.end && y.end && differs(x.end, y.end, silent(d.widget)).length) { good.add(d.key); continue; } }
+      never.push({ ...d, k });
+    }
+  }
+  const fingerOnly = [...loose(p)].filter(([k]) => k.startsWith('finger ')).map(([k, t]) => ({ part: k.slice(7), text: t }));
+  for (const [k, h] of turns) {
+    const mine = uis.filter(u => u.pucks.includes(k)), f = fingerOnly.find(f => mine.some(u => u.part === f.part)), fix = f ? /(Then .*)$/.exec(f.text)?.[1] ?? '' : '';
+    if (h.length) continue;
+    if (codeSees) { not(`what your own code does when puck ${k} is turned`); continue; }
+    if ([...turns.values()].some(l => l.length)) hint(`Turning puck ${k} changes nothing, turning the other one does. A node Puck looks at one puck only: a second one with "Which": "${k}", or a dial with "Turned By": "The puck" in a puck UI for both.`);
+    else if (TURNS.test(wish)) fault(`Turning puck ${k} changes nothing, and the author asked for that${f ? `: only a finger moves its dial. ${fix.replace(/^Then /, 'Repair: ')}` : '. Take a dial with "set": {"Turned By": "The puck"}, or the Turns of a node Puck.'}`);
+    else if (f) hint(`Turning puck ${k} changes nothing, only a finger moves its dial. ${fix.replace(/^Then /, 'If the puck should turn it: ')}`);
+  }
+  if (usesPucks) for (const [k, l] of alive) if (l === 'no' && k === 1 && ![...alive.values()].includes('yes')) fault(`Puck ${k} is put down, and nothing appears.`);
+
+  const bare = (key: string) => key.replace(/#\d|~\d+/g, '').split('/'), nameOf = (key: string, s: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return quote(m?.states[s]?.name ?? s, 40); }, roots = (key: string) => !key.startsWith('puck:') && key.split('/').length === 2, firstOf = (key: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return m?.first; };
+
+  // 3. Words: at the ends of every number, and after a jump.
+  const numbers: { says: string; k: PuckId; to(v: number): Move; at(v: number): string; channel: string | undefined }[] = [];
+  for (const [k, a] of first) {
+    if (k > 1 && uis.some(u => u.pucks.length > 1 && u.pucks.includes(k))) continue;
+    if (turns.get(k)?.length) { const d = a.things.find(t => t.puck === k && t.kind === 'dial'); numbers.push({ says: `puck ${k} turned`, k, to: v => ({ turn: 'puck', puck: k, to: Math.round(-330 + 660 * v) }), at: v => (v === 0 ? 'far to the left' : v === 1 ? 'far to the right' : 'a little'), channel: d?.channel }); }
+    else for (const t of a.things.filter(t => t.puck === k && t.kind === 'dial' && t.channel)) { const r = a.visit.runs[t.run]!, n = graphAt(p, r.part)!.nodes[t.node]!, c = p.channels[t.channel!]!, num = (v: unknown, or: number) => (typeof v === 'number' ? v : or), lo = num(n.set?.Min, num(c.min, 0)), hi = num(n.set?.Max, num(c.max, 1)); if (hi > lo) numbers.push({ says: `${label(t)}`, k, to: v => ({ turn: `${r.part}/${t.node}`, to: lo + (hi - lo) * v, puck: k }), at: v => `at ${say(lo + (hi - lo) * v)}`, channel: t.channel }); }
+  }
+  const stuck = [...loose(p)].filter(([k]) => k.startsWith('stuck '));
+  for (const n of numbers.slice(0, 4)) {
+    if (over()) { not('words at the ends of every dial'); break; }
+    const ends: [string, Shot][] = [];
+    for (const v of [0, 0.5, 1]) { const x = await play([put(n.k), { wait: 1 }, ...(v === 0.5 ? [] : [n.to(v)]), { wait: 2 }, L]); if (x.end) { ends.push([v === 0.5 ? 'untouched' : n.at(v), x.end]); } }
+    const keys = new Set(ends.flatMap(([, s]) => [...s.words.keys()]));
+    for (const w of keys) { const says = ends.map(([a, s]) => [a, s.words.get(w) ?? '(gone)'] as const); if (new Set(says.map(x => x[1])).size > 1) { found.words.push(`${n.says}: ${w} ${says.map(([a, t]) => `${a} ${quote(t, 60)}`).join(', ')}`); if (says[0]![1] === says[2]![1]) hint(`${w} says ${quote(says[0]![1], 60)} at both ends of ${n.says}, and something else between. Right for an hour or a wheel; for weak to strong one end is wrong.`); } }
+    // The same number must give the same words, whichever way it was reached: in one go, in small steps, or from the other end.
+    ways: for (const v of [1, 0]) {
+      const steps = Array.from({ length: 10 }, (_, i) => 0.5 + (v - 0.5) * (i + 1) / 10), quick0 = await play([put(n.k), { wait: 1 }, n.to(v), L]), spent = (quick0.end?.t ?? 0) / 1000;
+      for (const [how, way] of [['in small steps', steps.flatMap(q => [n.to(q), { wait: 0.3 }])], ['from the other end', [n.to(1 - v), { wait: 1.5 }, n.to(v)]]] as const) {
+        const slow = await play([put(n.k), { wait: 1 }, ...way, { wait: 1.5 }, L]); if (!slow.end) continue;
+        const quick = await play([put(n.k), { wait: Math.max(1, 1 + slow.end.t / 1000 - spent - 1.5) }, n.to(v), { wait: 1.5 }, L]); if (!quick.end) continue;
+        const bad = [...slow.end.words].filter(([k, w]) => quick.end!.words.get(k) !== undefined && quick.end!.words.get(k) !== w), st = [...slow.end.states].filter(([k, s]) => quick.end!.states.get(k) !== s);
+        if (!bad.length && !st.length) continue;
+        const fix = stuck.find(([k]) => st.some(([s]) => k.includes(` ${bare(s).slice(0, 2).join('/')}/`)))?.[1], what = bad.length ? bad.slice(0, 2).map(([k, w]) => `the words ${k} say ${quote(quick.end!.words.get(k), 60)} after one quick turn, and ${quote(w, 60)} ${how}`).join('; ') : st.slice(0, 2).map(([k, s]) => `${k} is in ${nameOf(k, quick.end!.states.get(k) ?? '')} after one quick turn, and in ${nameOf(k, s)} ${how}`).join('; ');
+        if (fix) fault(`${n.says}, ${n.at(v)}: ${what}. ${/Give each .*/.exec(fix)?.[0] ?? fix}`); else hint(`${n.says}, ${n.at(v)}: ${what}. Is that meant?`);
+        break ways;
+      }
+    }
+  }
+  // 4. The people: alone, two together, one who is silent, late, one who leaves, nobody. Everyone does what they have not done yet.
+  const acting = [...first.keys()].filter(k => k < 3 && alive.get(k) === 'yes'), many = SEVERAL.test(wish);
+  type Do = { t: number; go: (s: Shot) => Move | null };
+  /** `once`: each thing one time, then only looks. */ const person = (k: PuckId, once = false) => { const done = new Map<string, number>(); let far = 0; return (s: Shot): Move | null => { const l = s.things.filter(t => t.puck === k).flatMap(t => doings(s, t)); if (turns.get(k)?.length && s.visit.pucks[k]?.here) l.push({ key: 'turn', move: { turn: 'puck', puck: k, to: (far + 1) % 4 * 100 }, says: '', widget: '' }); if (!l.length) return null; if (once) { l.splice(0, l.length, ...l.filter(x => !done.has(x.key))); if (!l.length) return null; } const d = l.reduce((a, b) => ((done.get(b.key) ?? 0) < (done.get(a.key) ?? 0) ? b : a)); done.set(d.key, (done.get(d.key) ?? 0) + 1); if (d.key === 'turn') far++; return d.move; }; };
+  const scene = (list: Do[], end: number) => { const q = [...list].sort((a, b) => a.t - b.t); let done = false; return play([], (out, t) => { for (;;) { const n = q[0]; if (!n) { if (t < end * 1000 - 40) return { wait: (end * 1000 - t) / 1000 }; if (done) return null; done = true; return L; } if (n.t * 1000 > t + 40) return { wait: (n.t * 1000 - t) / 1000 }; q.shift(); const m = n.go(heardWords(shotOf(p, out, t))); if (m) return m; } }); };
+  const at = (t: number, go: Do['go'] | Move): Do => ({ t, go: typeof go === 'function' ? go : () => go }), every = (from: number, to: number, by: number, go: Do['go']): Do[] => Array.from({ length: Math.max(0, Math.floor((to - from) / by)) }, (_, i) => at(from + i * by, go));
+  const arrowsOf = (key: string) => { const [part, node] = bare(key); return graphAt(p, part!)?.nodes[node!]?.machine?.arrows ?? []; };
+  /** One that only says whether a puck is there. */ const counts = (key: string) => { const [part, node] = bare(key), w = graphAt(p, part!)?.wires.filter(w => w.to[0] === node) ?? []; return w.length > 0 && w.every(w => graphAt(p, part!)!.nodes[w.from[0]]?.use === 'artlux/puck@1') && arrowsOf(key).every(a => !('value' in a.when)); };
+  const been = (x: Played) => new Set(x.enters.filter(e => roots(e.key)).map(e => `${e.key} ${e.at}`));
+  const idles = Object.values(p.root.nodes).filter(n => n.use === 'artlux/idle@1').map(n => (typeof n.set?.Seconds === 'number' ? n.set.Seconds : 60)), rests = Math.min(240, Math.max(75, ...idles.map(s => s + 15)));
+  if (acting.length) {
+    const [a, b] = acting as [PuckId, PuckId | undefined];
+    const alone = await scene([at(0.2, put(a)), ...every(1.5, 60, 2, person(a))], 61), own1 = been(alone);
+    const last = alone.acts.slice(-6); if (alone.acts.length > 8 && last.every(x => x.answered === false)) hint(`One person alone: after ${Math.round((alone.acts.findLast(x => x.answered !== false)?.t ?? 0) / 1000)} s nothing answers any more, though they go on.`);
+    if (b !== undefined) {
+      const two = await scene([at(0.2, put(a)), at(0.4, put(b)), ...every(2, 60, 4, person(a)), ...every(2.4, 60, 4, person(b))], 61);
+      for (const e of two.enters.filter(e => roots(e.key))) { const next = two.enters.find(x => x.key === e.key && x.t > e.t && x.t - e.t < 900), by = next && two.acts.find(x => Math.abs(x.t - next.t) < 150), was = two.acts.find(x => Math.abs(x.t - e.t) < 150); if (next && by && was && by.who !== was.who && arrowsOf(e.key).some(a => a.from === e.at && a.to === next.at && 'word' in a.when)) { const t = `Two people act 0.4 s apart: the act of the second leaves ${nameOf(e.key, e.at)}, which came only through the first, before anybody could see it (${e.key}). Give each puck its own answer: recipe "Everybody answers".`; if (many) fault(t); else hint(t); break; } }
+      const more = [...been(two)].filter(s => { const [k, x] = s.split(' ') as [string, string]; return !own1.has(s) && !counts(k) && /* A step on the way to what one person sees as well is no loss. */ !arrowsOf(k).some(a => a.from === x && a.to !== firstOf(k) && own1.has(`${k} ${a.to}`) && !arrowsOf(k).some(c => c.from === a.to && c.to === x)); }); if (more.length && been(two).size > 2) hint(`One person alone never came to ${some(more.map(s => nameOf(s.split(' ')[0]!, s.split(' ')[1]!)), 3)} in a minute, two people did. Somebody who is alone needs a way too.`);
+      const q1 = person(a, true), q2 = person(a, true), acts = (q: Do['go']) => [2, 3.5, 5, 6.5, 8].map(t => at(t, q)), quiet = await scene([at(0.2, put(a)), at(0.4, put(b)), ...acts(q1)], 45), sole = await scene([at(0.2, put(a)), ...acts(q2)], 45), held = quiet.enters.filter(e => roots(e.key)).at(-1), missed = [...been(sole)].filter(s => !been(quiet).has(s));
+      if (missed.length && held && held.t < 12_000 && held.at !== firstOf(held.key)) { const t = `One of two people does nothing: the piece stays in ${nameOf(held.key, held.at)} for more than 30 s, and the other waits. One person alone comes to ${nameOf(missed[0]!.split(' ')[0]!, missed[0]!.split(' ')[1]!)}. Beside the arrow with "every" put one with {"after": 20000}.`; if (many) fault(t); else hint(t); }
+      const back = (with1: Played, without: Played, or?: Shot) => (with1.end && without.end ? [...without.end.states].filter(([k, s]) => (roots(k) || k.includes(`#${a}`)) && with1.end!.states.has(k) && with1.end!.states.get(k) !== s && [firstOf(k), or?.states.get(k)].includes(with1.end!.states.get(k))) : []), goes = (l: [string, string][]) => l.slice(0, 2).map(([k, s]) => `${k} goes back from ${nameOf(k, s)} to where it was`).join('; ');
+      const soon = () => { const q = person(a); return [at(0.2, put(a)), at(2, q), at(4, q)]; }, lost = back(await scene([...soon(), at(10, put(b))], 11.5), await scene(soon(), 11.5)); if (lost.length) hint(`Somebody comes late with puck ${b}: ${goes(lost)}, so the first person loses what they had.`);
+      const both = () => [at(0.2, put(a)), at(0.4, put(b)), at(3, person(a)), at(3.4, person(b))], gone = back(await scene([...both(), at(6, { lift: b })], 11), await scene(both(), 11), first.get(a)); if (gone.length) hint(`One of two lifts the puck: ${goes(gone)} within 5 s, and the other begins again. Wait 10 s before it ends: they may only look at the puck.`);
+      // The same thing in two hands.
+      const shared = new Set(first.get(a)!.things.filter(t => t.puck === a && t.channel && p.channels[t.channel]?.of === 'table' && t.kind !== 'items').map(t => t.channel!)), too = first.get(b)!.things.filter(t => t.puck === b && t.channel && shared.has(t.channel)); if (too.length) hint(`Both pucks change the same ${some([...new Set(too.map(t => quote(p.channels[t.channel!]!.name, 40)))], 3)}: the last hand wins. Right for one thing that all share; else a channel with "of": "puck".`);
+      found.tried.push('one person alone, two together, one who is silent, one who comes late, one who leaves');
+    } else found.tried.push('one person alone');
+    // Everybody leaves in the middle.
+    let kept = false, home = true;
+    for (const n of [1, 2, 3, 5]) {
+      if (kept || over()) break;
+      const q = person(a), T = 2 * n + 3, empty = await scene([at(0.2, put(a)), ...(b === undefined ? [] : [at(0.4, put(b))]), ...Array.from({ length: n }, (_, i) => at(2 + 2 * i, q)), ...(b === undefined ? [] : [at(2 * n + 0.4, person(b))]), ...[a, b].flatMap((k, i) => (k === undefined ? [] : [at(T + i * 0.1, { lift: k })])), at(T + rests, L), at(T + rests + 1, put(a))], T + rests + 2.2), calm = empty.shots[0], again = empty.end;
+      if (!calm) { home = false; continue; }
+      const st = [...calm.states].filter(([k, s]) => start.states.has(k) && start.states.get(k) !== s && !moving.has(`state ${k}`) && firstOf(k) !== s), ch = [...calm.channels].filter(([k, v]) => start.channels.has(k) && !near(start.channels.get(k), v) && !moving.has(`channel ${k}`) && !unread.has(k)).filter(([k], _, l) => p.channels[k]!.write !== 'logic' || l.every(([k]) => p.channels[k]!.write === 'logic'));
+      if (st.length || ch.length) { kept = true; const t = `Everybody left after ${plural(n, 'act')}, and ${Math.round(rests)} s later the next visitor still meets what the last one left: ${some([...st.map(([k, s]) => `${k} is in ${nameOf(k, s)}`), ...ch.map(([k, v]) => `${quote(p.channels[k]!.name, 40)} is ${say(v)}, at the start ${say(p.channels[k]!.start)}`)], 4)}. Recipe: "Back to rest when nobody is there".`; if (RETURNS.test(wish) || /* A story for several people that stays in its middle; a menu may keep what was chosen. */ many && st.some(([k]) => arrowsOf(k).some(a => 'after' in a.when))) fault(t); else hint(`${t} A scene may stay as it is.`); }
+      const pg = first.get(a)?.pages.get(a); if (again && pg !== undefined && again.pages.get(a) !== pg) { kept = true; fault(`Somebody comes with puck ${a} after a rest: it shows ${quote(again.pages.get(a) ?? 'nothing', 40)}, and ${quote(pg, 40)} for the first visitor.`); }
+    }
+    if (!kept && home && !over()) found.tried.push(`everybody leaves in the middle: after ${Math.round(rests)} s it is as at the start`);
+    // The puck was left lying there, and somebody else comes to it.
+    if (idles.length) { const q = person(a), r = person(a), then = await scene([at(0.2, put(a)), at(2, q), at(4, q), at(4 + rests, r), at(6 + rests, r)], 7 + rests), end = then.acts.slice(-2); if (end.length === 2 && end.every(x => x.answered === false) && then.acts[0]?.answered === true) fault(`The puck was left lying there, the piece went to rest, and now nothing it can do is answered: ${end.map(x => x.what).join(', ')}. Lead out of the rest with "Goes Active" of Idle.`); }
+  }
+  // Dead at the start, and used later: that is no fault, only a button that shows itself too early.
+  const mute = (key: string) => { const c = graphAt(p, key.slice(0, key.indexOf('/')))?.nodes[key.split('/')[1]!]?.set?.Channel; return typeof c === 'string' && unread.has(c); }, later = never.filter(d => /* a value that nobody reads is no answer, whenever it comes */ !mute(d.key) && (answered.has(`press ${d.key}`) || answered.has(`turn ${d.key}`) || awaited(p, d.key))); for (const d of never) if (!later.includes(d)) fault(`${d.says[0]!.toUpperCase()}${d.says.slice(1)} (puck ${d.k}) changes nothing. ${deadWhy(p, d.key)}`);
+  if (later.length) hint(`${some(later.map(d => d.says.replace(/^\w+ /, '')), 4)}: at the start ${later.length === 1 ? 'it answers' : 'they answer'} nothing, only later. A visitor who begins there thinks that it is broken: hide ${later.length === 1 ? 'it' : 'them'} until then (input Show), or let every one of them begin.`);
+  // Words that a wire or a channel brings, and that are the same whatever was done.
+  const live = new Set<string>(); for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) for (const q of TEXTS[n.use] ?? []) if (graph.wires.some(w => w.to[0] === i && w.to[1] === q) || n.in?.[q] && 'channel' in n.in[q]!) { const at = `${path}/${i}${q === 'Text' ? '' : `.${q}`}`; if (madeByCode(p, path, i, q)) { if (seenWords.has(at)) not(`the words of ${at}: your own code makes them`); } else live.add(at); }
+  // A line that is longer than its picture: both ends are cut, on the wall where everybody reads. Also the texts that no visit came to.
+  for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) if (n.use === 'artlux/text-2d@1' && !graph.wires.some(w => w.to[0] === i && ['Transform', 'Size', 'Break', 'At'].includes(w.to[1]))) {
+    const v = (k: string) => { const x = n.in?.[k]; return !x ? undefined : 'value' in x ? x.value : null; }, size = v('Size') ?? 80, from = n.in?.Text, c = from && 'channel' in from ? from.channel : undefined; if (v('Size') === null || v('Break') || v('Transform') !== undefined || typeof size !== 'number') continue;
+    const all = [...seenWords.get(`${path}/${i}`) ?? [], ...(c === undefined ? [] : graphs(p).flatMap(g => Object.values(g.graph.nodes)).flatMap(m => (m.machine ? machines(m.machine).flatMap(x => Object.values(x.machine.states).flatMap(s => s.sets ?? [])) : [])).flatMap(s => (s.channel === c && 'to' in s && typeof s.to === 'string' ? [s.to] : [])))], long = all.flatMap(t => t.split('\n')).reduce((a, b) => (b.length > a.length ? b : a), '');
+    if (long.length * size * LETTER > WIDE) fault(`The line ${quote(long, 80)} of ${path}/${i} is wider than its picture, and both ends are cut. ${JSON.stringify({ do: 'setInput', graph: path, id: i, name: 'Break', input: { value: 1500 } })}: then it goes on in a second line.`);
+  }
+  if (numbers.length || good.size > 1) for (const [k, l] of seenWords) if (live.has(k) && l.size === 1) { const t = `The words of ${k} are always ${quote([...l][0], 60)}, whatever is turned or pressed: ${wordsWhy(p, k)}`; if (SPEAKS.test(wish)) fault(t); else hint(t); }
+  for (const x of people(p)) if (x.key.startsWith('alone')) { if (!ONE.test(wish) || BOTH.test(wish) || many) found.plan = x.text; } else if (/^(twice|asleep|beginning)/.test(x.key) && !(x.key.startsWith('twice') && [...found.faults, ...found.hints].some(t => t.startsWith('Two people act')))) hint(x.text);
+  if (ENDS.test(wish) && !graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.machine)) && !codes.length) hint('The author speaks of an end or a result, and nothing here has states that could come to one.');
+
+  // 5. What nobody has tried.
+  const felt = graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => /^artlux\/(touch-3d|touch-2d|touches|touch-gesture|touch-orbit)@/.test(n.use)).map(([i]) => `${path}/${i}`)), byHand = codes.filter(c => /\b(tap|finger)\s*\(|userData\.touch/.test(c.code));
+  if (felt.length || byHand.length) not(`a finger on things of the picture (${some([...felt, ...byHand.map(c => c.at)], 4)})`);
+  if (codes.length) not(`what is seen of your own code (${some(codes.map(c => c.name), 3)})`);
+  if (all.length > 2) not('three pucks on one table'); if (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => /^artlux\/(audio|video-in|ndi|spout|local-time|osc)/.test(n.use)))) not('sound, cameras, live pictures and other times of the day');
+  not('more than two people, real hands and a real table');
+  if (things) found.tried.push(`${plural(things, 'button or dial', 'buttons and dials')} one by one`); if (turns.size) found.tried.push('each puck put down and turned');
+  return found;
+}
+/** Both halves in few lines: a small model reads the first ones. `drawn` null: no page that draws was there. */
+export function told(f: Found, drawn: (Pick<Found, 'faults' | 'hints' | 'tried' | 'untried'> & { did: boolean }) | null): string {
+  const faults = [...f.faults, ...drawn?.faults ?? []], hints = [...f.hints, ...drawn?.hints ?? []], tried = [...f.tried, ...drawn?.tried ?? []], cut = (l: string[], n: number) => [...l.slice(0, n).map(x => `- ${line(x, 700)}`), ...(l.length > n ? [`- … ${l.length - n} more`] : [])], untried = [...f.untried.filter(x => !(drawn?.did && drawn.tried.length && x.startsWith('a finger on things of the picture'))), ...drawn?.untried ?? []];
+  return [`REHEARSED: ${faults.length ? plural(faults.length, 'fault') : 'no fault found'}. Played on a copy: ${tried.join('; ') || 'nobody at the table'}.`, ...(faults.length ? ['Faults, to be repaired:', ...cut(faults, 6)] : []), ...(hints.length ? ['Perhaps meant so (no faults; change them only when the author wants it otherwise):', ...cut(hints, 5)] : []), ...(f.words.length ? ['Words that change. Do they fit?', ...cut(f.words, 4)] : []), ...(f.plan ? [`One question of the plan: ${f.plan}`] : []), `NOT TRIED: ${untried.map(x => line(x, 200)).join('; ')}.`].join('\n');
+}
+/** Does own code make these words? Followed back through wires and channels. */
+function madeByCode(p: Project, path: string, node: string, name: string, deep = 0): boolean {
+  if (deep > 12) return false; const g = graphAt(p, path), w = g?.wires.find(w => w.to[0] === node && w.to[1] === name), i = g?.nodes[node]?.in?.[name];
+  if (w) { const n = g!.nodes[w.from[0]]; return !!n && (hasCode(n.use) || [...Object.keys(n.in ?? {}), ...g!.wires.filter(x => x.to[0] === w.from[0]).map(x => x.to[1])].some(q => madeByCode(p, path, w.from[0], q, deep + 1))); }
+  if (i && 'channel' in i) return graphs(p).some(({ path: q, graph }) => Object.entries(graph.nodes).some(([k, n]) => n.use === 'artlux/channel@1' && n.set?.Channel === i.channel && madeByCode(p, q, k, 'Value', deep + 1)));
+  return false;
+}
+function wordsWhy(p: Project, at: string): string {
+  const [path, rest] = [at.slice(0, at.indexOf('/')), at.slice(at.indexOf('/') + 1)], [node, pin = 'Text'] = rest.split('.'), i = graphAt(p, path)?.nodes[node!]?.in?.[pin];
+  if (i && 'channel' in i && !uses(p, i.channel).writes.length) return `nothing writes the channel ${quote(p.channels[i.channel]?.name ?? i.channel, 40)}. Write it with a node Channel (setting Channel ${JSON.stringify(i.channel)}, the words into its Value), or let the states of an Automata set it.`;
+  return 'nothing that moves reaches the node that chooses them. Follow the wires back from there: an input that should follow the number has none.';
+}
+/** The likely reason, as the loose ends know it. */
+/** An arrow waits for the word of this button, in a state that no visit came to: "Play again" at the end of a long quiz. */
+function awaited(p: Project, key: string): boolean {
+  const cut = key.indexOf('/'), path = key.slice(0, cut), g = graphAt(p, path), node = key.slice(cut + 1).split('/')[0]!; if (!g) return false;
+  const hears = (h: typeof g, to: readonly [string, string]) => { const m = h.nodes[to[0]]?.machine; return !!m && machines(m).some(x => x.machine.arrows.some(a => 'word' in a.when && a.when.word === to[1])); };
+  return g.wires.some(w => w.from[0] === node && (hears(g, w.to) || w.to[0] === 'out' && Object.entries(p.root.nodes).some(([i, n]) => n.use === path && p.root.wires.some(r => r.from[0] === i && r.from[1] === w.to[1] && hears(p.root, r.to)))));
+}
+function deadWhy(p: Project, key: string): string {
+  const [part, node] = [key.slice(0, key.indexOf('/')), key.split('/')[1]!], l = loose(p); for (const [k, t] of l) if (k.startsWith(`event ${part}/${node}`) || k.startsWith('unread ')) return t;
+  return 'Wire its event to a word that the Automata waits for, or let something read its channel.';
+}

@@ -50,7 +50,7 @@ export interface EngineOptions {
   /** Where each screen opens, in real pixels of the desktop. A screen that is not here opens NO window: it is only computed. */
   displays?: Record<Id, Place>;
   artnetPort?: number;
-  /** Most frames per second sent to the lamps. */
+  /** While nothing new comes, the last light is said again so many times a second. No limit: new light goes out at once. */
   lampFps?: number;
   /** The engine does not say when a film has its first image. For this long after it appears, what was there before stays under it. */
   settleMs?: Ms;
@@ -108,8 +108,8 @@ const LONG: Ms = 10_000;
 const KEEP: Ms = 10_000;
 const SETTLE: Ms = 3000, MAX_UNDER = 8, SLOTS = 8, OPAQUE = 0.95, BLACK = [0, 0, 0];
 // A plain colour is a shader of one pixel whose colour comes with each tick. The engine compiles one when a source appears, on
-// the thread that draws, so a few are made at the start and lent out: a new colour then costs nothing.
-const FILL = { kind: 'shader', source: 'vec4 shaderColor(vec2 uv) { return vec4(ixColour.rgb, 1.0); }', inputs: [{ name: 'ixColour', glsl: 'vec4' }], lastFrame: false, w: 1, h: 1 };
+// the thread that draws, so a few are made at the start and lent out: a new colour then costs nothing. `still`: it is drawn again only when its colour changes.
+const FILL = { kind: 'shader', source: 'vec4 shaderColor(vec2 uv) { return vec4(ixColour.rgb, 1.0); }', inputs: [{ name: 'ixColour', glsl: 'vec4' }], lastFrame: false, still: true, w: 1, h: 1 };
 /** The largest picture the graphics device is opened for. One pixel more and the engine dies, again at each start. */
 export const LARGEST = 8192;
 const byName = <T>(r: Record<string, T>): [string, T][] => Object.entries(r).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

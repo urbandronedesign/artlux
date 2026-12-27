@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import type { BrowserWindow, Session } from 'electron';
 import { kindOf, READ_MOST } from './given.ts';
+import { readThings } from '../things-read.ts';
+import type { Thing } from '../things-read.ts';
 import { readTried } from './say.ts';
 import type { Tried, TryScene } from './say.ts';
 
@@ -175,13 +177,15 @@ export function createTry(o: TryOptions) {
 }
 
 /** What came back from a page that has played a visit and looked at the screens. `png`: all pictures on one sheet. */
-export interface Seen { text: string; says: string[]; problems: string[]; png?: Uint8Array; /** Of that picture, in pixels. */ width?: number; height?: number; /** Counted in the last second by the page that draws: all renderers and shadows together, and the bytes on the graphics card. */ drawn?: { calls: number; triangles: number; bytes?: number }; /** It was not played, and why. */ refused?: string }
+export interface Seen { text: string; says: string[]; problems: string[]; png?: Uint8Array; /** Of that picture, in pixels. */ width?: number; height?: number; /** Counted in the last second by the page that draws: all renderers and shadows together, and the bytes on the graphics card. */ drawn?: { calls: number; triangles: number; bytes?: number }; /** It was not played, and why. */ refused?: string; /** What lay on the table at each look, when that was asked for. */ listed?: Listed[] }
+export interface Listed { t: number; things: Thing[]; cut: boolean; /** So many fingers were taken by a thing since the look before. */ taken: number; /** Events of own code since then: "node.Pin". */ said: string[] }
 /** Nothing of the page is believed: its code may have written the answer. */
 export function readSeen(x: unknown, png: unknown): Seen {
   const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>, words = (v: unknown, n: number, l: number) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string').slice(0, n).map(s => s.slice(0, l)) : []);
   const bytes = typeof png === 'string' && png.length < 4e6 ? new Uint8Array(Buffer.from(png, 'base64')) : null;
   const d = (typeof o.drawn === 'object' && o.drawn !== null ? o.drawn : {}) as Record<string, unknown>, count = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-  return { text: typeof o.text === 'string' ? o.text.slice(0, 40_000) : '', says: words(o.says, 40, 60_000), problems: words(o.problems, 20, 400), ...(bytes?.length && { png: bytes, ...(Number.isInteger(o.width) && Number.isInteger(o.height) && { width: o.width as number, height: o.height as number }) }), ...(count(d.calls) && count(d.triangles) && { drawn: { calls: d.calls, triangles: d.triangles, ...(count(d.bytes) && { bytes: d.bytes }) } }), ...(typeof o.refused === 'string' && { refused: o.refused.slice(0, 4000) }) };
+  const listed = (Array.isArray(o.listed) ? o.listed as Record<string, unknown>[] : []).slice(0, 60).map(l => ({ t: count(l?.t) ? l.t : 0, ...readThings(l), taken: count(l?.taken) ? l.taken : 0, said: words(l?.said, 40, 200) }));
+  return { ...(listed.length && { listed }), text: typeof o.text === 'string' ? o.text.slice(0, 40_000) : '', says: words(o.says, 40, 60_000), problems: words(o.problems, 20, 400), ...(bytes?.length && { png: bytes, ...(Number.isInteger(o.width) && Number.isInteger(o.height) && { width: o.width as number, height: o.height as number }) }), ...(count(d.calls) && count(d.triangles) && { drawn: { calls: d.calls, triangles: d.triangles, ...(count(d.bytes) && { bytes: d.bytes }) } }), ...(typeof o.refused === 'string' && { refused: o.refused.slice(0, 4000) }) };
 }
 /** The page that looks (src/interactive/look): a whole piece with its code, on a copy. `scene`: { project, script, maxMs }, with `eye` one output large or close; or { picture }: one file of the project, without any code. */
 export function createLook(o: TryOptions) {

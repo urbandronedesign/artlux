@@ -62,7 +62,7 @@ export function drawsIn(p: Project): boolean {
 
 export function createStudioSide(who: Who, o: { files: LinkFiles; table: () => boolean; hands: (l: Untimed[]) => void; problems: (p: readonly Problem[]) => void }): StudioSide {
   let on = false, measure: Measure | null = null, sheeted = false, drew = false, off: ReturnType<typeof setTimeout> | undefined;
-  const link = createStudioLink({ files: o.files, hands: o.hands, problems: o.problems, table: o.table, alone: () => sheeted, live: liveLook, drawn: d => { drew = true; if (d.measure) measure = d.measure; if (sheeted) window.ix.studioDrew(who, d.sheet); }, dead: () => window.ix.studioDead(who) });
+  const link = createStudioLink({ files: o.files, /* The pictures of the help are little. */ ...(who !== 'help' && { fit: true }), hands: o.hands, problems: o.problems, table: o.table, alone: () => sheeted, live: liveLook, drawn: d => { drew = true; if (d.measure) measure = d.measure; if (sheeted) window.ix.studioDrew(who, d.sheet); }, dead: () => window.ix.studioDead(who) });
   if (!heard) { heard = true; window.ix.onStudio(n => hearing.get(n.who)?.(n.what)); window.ix.onSheet(n => sheets.get(n.who)?.(n.sheet)); }
   hearing.set(who, what => {
     if (what === 'lost') { drew = false; link.lost(); return; }

@@ -46,7 +46,7 @@ export class Guests {
   private under: Picture | null = null;
   private flat: Texture | null = null;
 
-  constructor(renderer: THREE.WebGLRenderer, pictures: Pictures, files: SceneFiles, busy: (what: string) => void, memory = USUAL_BYTES) {
+  constructor(renderer: THREE.WebGLRenderer, pictures: Pictures, files: SceneFiles, busy: (what: string) => void, memory = USUAL_BYTES, fit?: true) {
     this.lender = new Lender(pictures);
     const maker = (use: string): Maker<Node> => ({
       use, moves: true,
@@ -77,7 +77,7 @@ export class Guests {
     });
     const flat: Maker<null> = { use: TABLE, pictures: ['Background'], moves: true, make: () => null, update: () => {}, gives: () => null, draw(ctx, _, input, into) { const t = ctx.picture(input.Background); if (t) ctx.copy(t.texture, into); else { renderer.setRenderTarget(into); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.setRenderTarget(null); } } };
     // Of a thousand boxes none can hang for ever: to say each one would cost more than to draw it.
-    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER), flat], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), prepare: { bytes: memory }, busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
+    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER), flat], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), prepare: { bytes: memory }, ...(fit && { fit }), busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
   }
   told(changed: readonly Drawn[], gone: readonly string[]): void {
     for (const k of gone) this.drawn.delete(k);
@@ -132,7 +132,7 @@ export class Guests {
       touched: this.down.flatMap(d => { const k = d.key ?? on; return k === undefined ? [] : [{ id: d.id, ...splitKey(k) }]; }), waiting: this.drawer.waiting(),
     };
   }
-  card(): { bytes: number; preparing: boolean } { const { bytes, preparing } = this.drawer.stats(); return { bytes, preparing }; }
+  card(): { bytes: number; preparing: boolean; sizes: Record<string, number | string> } { const { bytes, preparing, sizes } = this.drawer.stats(); return { bytes, preparing, sizes }; }
   changed(files: readonly string[]): void { this.drawer.changed(files); }
   dispose(): void { this.drawer.dispose(); this.lender.dispose(); this.root.removeFromParent(); }
 }

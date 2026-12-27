@@ -14,7 +14,7 @@ export interface Look { size(s: LookSize): void; /** Nobody looks any more. The 
 export interface Orbit { yaw: number; pitch: number; distance: number; target: [number, number, number]; angle: number }
 /** The author's own view of a 3D Renderer. Without `camera` the one of the patch stays. */
 export interface LookView { camera?: { /** Where the camera stands and looks: its own matrix in the world. */ matrix: Transform; angle: number; orbit: Orbit }; /** Axis and grid. */ helpers: boolean }
-export interface LookStats { /** Images of this picture in the last second. */ fps: number; /** For one image, in ms. */ ms: number; copies?: number; triangles?: number; calls?: number; /** On the graphics card for the whole table, not for this picture alone. */ bytes?: number }
+export interface LookStats { /** Images of this picture in the last second. */ fps: number; /** For one image, in ms. */ ms: number; copies?: number; triangles?: number; calls?: number; /** On the graphics card for the whole table, not for this picture alone. */ bytes?: number; /** A 3D picture that is drawn smaller now: how much of each side (0.7). Or why it stays full, where a smaller one would help. Absent: full. */ drawn?: number | string }
 export interface Hold { move(at: { x: number; y: number }): void; up(at: { x: number; y: number } | null): void }
 export interface LooksSide {
   /** Draws into this canvas until it is closed. The side sets its `width` and `height` itself, when it draws, so nothing flashes; it fills all of it, without bars. */

@@ -292,6 +292,7 @@ const SAYS: Record<string, string> = {
     > Lifted: Fires when the puck is taken away.
     > Waiting: On while this puck lies there as the third one. It plays as soon as another one is lifted.`,
   idle: `
+    Busy: While it is on, the time does not begin, such as during a film. Afterwards all of it counts. It wakes nobody.
     Seconds: How long nobody must touch the table or move a puck.
     > Active: On while somebody uses the table.
     > Since: The time since somebody used it.
@@ -503,7 +504,8 @@ const SAYS: Record<string, string> = {
     Effects: What is done to the finished picture, from the node Effects.
     Background: The colour behind everything.
     Opacity: How solid the background is. At 0 one sees through it.
-    Edges: How smooth the edges are. Best costs a lot in 4K. Fast is for a small computer. Automatic: best in Full HD, fast in 4K.`,
+    Edges: How smooth the edges are. Best costs a lot in 4K. Fast is for a small computer. Automatic: best in Full HD, fast in 4K.
+    Resolution: Automatic: on a slow graphics card the scene is drawn smaller and enlarged. Full: never.`,
   box: `
     Size X: How wide it is.
     Size Y: How high it is.

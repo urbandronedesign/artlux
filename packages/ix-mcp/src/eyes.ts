@@ -1,7 +1,7 @@
 // Looking large, close, and beside a sketch: what the tools `see`, `picture` and `trace` ask of a page that draws, and in which units they speak. The page is src/interactive/look; here is no window.
 // One measure everywhere: that of the assistant. A screen: 0, 0 is its middle, its height is 1000, x to the right, y down. The table: millimetres from its top left corner. A picture of the project: as a screen.
 import { REFERENCES } from '@artlux/ix-contracts';
-import type { Id, Project } from '@artlux/ix-contracts';
+import type { Id, Project, PuckId } from '@artlux/ix-contracts';
 import { find, outputNames } from './say.ts';
 import { among, id, only, quote, refuse } from './text.ts';
 import type { Schema } from './text.ts';
@@ -44,7 +44,7 @@ export const SEE: Record<string, Schema> = {
   pucks: { type: 'boolean', description: 'for the table: also draw the pucks that lie on it, as grey discs of 70 mm with their number. No picture has them otherwise' },
   besidePart: box('with beside: only this part of the sketch counts, for a photo with a margin. In its own units: 0, 0 is its middle, its height is 1000'),
 };
-export interface SeeArgs { width?: number; output?: string; part?: Box; around?: string; space?: number; beside?: string; mark?: Beside['mark']; fit?: Fit; besidePart?: Box; camera?: string; things?: boolean; pucks?: boolean }
+export interface SeeArgs { width?: number; output?: string; part?: Box; around?: string; space?: number; beside?: string; mark?: Beside['mark']; fit?: Fit; besidePart?: Box; camera?: string; things?: boolean; pucks?: boolean; script?: unknown }
 function cameraOf(p: Project, text: string): Camera {
   const [, where = '', of] = /^\s*(.*?)(?:\s+of\s+(\S.*?))?\s*$/s.exec(text)!, side = SIDES.find(s => s === where.toLowerCase()), num = String.raw`(-?\d+(?:\.\d+)?)`, sep = String.raw`[\s,]+`, m = new RegExp(`^${num}${sep}${num}${sep}${num}(?:\\s+to\\s+${num}${sep}${num}${sep}${num})?$`).exec(where), v = m?.slice(1).map(x => Math.min(1e6, Math.max(-1e6, Number(x ?? 0))));
   if (!side && !v) refuse(`"camera" is one of ${SIDES.join(', ')}, or a place such as "400 300 1200 to 0 100 0", not ${quote(text, 80)}. Nothing was played.`);
@@ -72,14 +72,23 @@ export function eyeOf(p: Project, a: SeeArgs, sketches: readonly Reference[], kn
   if (!close && a.beside === undefined && a.output === undefined && a.camera === undefined && !a.things && !a.pucks && (a.width ?? SMALL) === SMALL) return null;
   if (!all.length) refuse('The piece has no screen and no table yet, so there is nothing to see. Nothing was played.');
   const word = a.output, output = word === undefined ? (all.length === 1 ? all[0]!.id : refuse(`Say "output": which one? ${all.slice(0, 12).map(o => `${id(o.id)} ${quote(o.name, 40)}`).join(', ')}. Nothing was played.`)) : only(word, all) ?? (/^table$/i.test(word) ? all.find(o => p.room.outputs[o.id]!.kind === 'table')?.id : undefined) ?? refuse(`There is no output ${quote(word)} to look at. ${among('output', word, all)}. Nothing was played.`);
-  let around: Eye['around'];
-  if (a.around !== undefined) { const f = find(p, a.around); if (!f.node || f.id === undefined) refuse(`"around" needs a node, such as "root/boat", and ${quote(a.around)} is none. Nothing was played.`); around = { graph: f.path, node: f.id!, space: a.space ?? 0.25 }; }
+  let around: Eye['around'], part = a.part;
+  if (a.around !== undefined) { const f = find(p, a.around); if (!f.node || f.id === undefined) refuse(`"around" needs a node, such as "root/boat", and ${quote(a.around)} is none. Nothing was played.`); const page = f.path.startsWith('puck:') ? f.path : f.path === 'root' && f.node!.use.startsWith('puck:') ? f.node!.use : null; if (page) part = atPuck(p, page, output, a.script); else around = { graph: f.path, node: f.id!, space: a.space ?? 0.25 }; }
   if (a.pucks && p.room.outputs[output]!.kind !== 'table') refuse('"pucks" is for the table: "output": "table". Nothing was played.');
   const camera = a.camera === undefined ? undefined : cameraOf(p, a.camera);
   // Through another camera the picture has the shape of its Renderer: the page finds the height.
-  return { output, width: a.width ?? SMALL, ...(camera && { camera }), ...(a.things && { things: true as const }), ...(a.pucks && { pucks: true as const }), ...(a.part && { part: camera ? { ...a.part, height: a.part.height ?? 0 } : whole(a.part, p, output) }), ...(around && { around }), ...(a.beside !== undefined && { beside: { file: fileNamed(a.beside, sketches, known), fit: a.fit ?? 'whole', mark: a.mark ?? 'none', ...(a.besidePart && { part: a.besidePart }) } }) };
+  return { output, width: a.width ?? SMALL, ...(camera && { camera }), ...(a.things && { things: true as const }), ...(a.pucks && { pucks: true as const }), ...(part && { part: camera ? { ...part, height: part.height ?? 0 } : whole(part, p, output) }), ...(around && { around }), ...(a.beside !== undefined && { beside: { file: fileNamed(a.beside, sketches, known), fit: a.fit ?? 'whole', mark: a.mark ?? 'none', ...(a.besidePart && { part: a.besidePart }) } }) };
 }
-/** A part without a height has the shape of the picture. */
-function whole(b: Box, p: Project, output: Id): Box { const o = p.room.outputs[output]!, k = o.kind === 'screen' ? o.height / o.width : o.kind === 'table' ? o.heightMm / o.widthMm : 9 / 16; return { ...b, height: b.height ?? b.width * k }; }
+/** What stands around a puck is drawn by the table, where the puck lies: a node of its page is no thing in the picture. */
+function atPuck(p: Project, page: string, output: Id, script: unknown): Box {
+  const o = p.room.outputs[output]!; if (o.kind !== 'table') refuse(`${quote(page)} is seen on the table only: "output": "table". Nothing was played.`);
+  const nr = Object.values(p.root.nodes).find(n => n.use === page)?.puck, l = (Array.isArray(script) ? script : []) as { place?: PuckId; at?: [number, number]; lift?: PuckId }[], down = l.findLast(m => m?.place !== undefined && (nr === undefined || m.place === nr));
+  if (!down) refuse(`${quote(page)} is seen only while its puck lies on the table: begin the script with {"place": ${nr ?? 1}}. Nothing was played.`);
+  const [x, y] = placeOfPuck(o as { widthMm: number; heightMm: number }, down!.place!, down!.at); return { x, y, width: 620, height: 400 };
+}
+/** Where a puck is laid down when nobody says it. */
+export const placeOfPuck = (t: { widthMm: number; heightMm: number } | undefined, k: PuckId, at?: [number, number]): [number, number] => at ?? [(t?.widthMm ?? 1660) * [0.3, 0.7, 0.5][k - 1]!, (t?.heightMm ?? 930) * (k === 3 ? 0.7 : 0.5)];
+/** A part without a height has the shape of the picture. On the table places count from the corner; below 0 they can only be meant from the middle, as in a scene. */
+function whole(b: Box, p: Project, output: Id): Box { const o = p.room.outputs[output]!; if (o.kind === 'table' && (b.x < 0 || b.y < 0) && Math.abs(b.x) <= o.widthMm / 2 && Math.abs(b.y) <= o.heightMm / 2) b = { ...b, x: b.x + o.widthMm / 2, y: b.y + o.heightMm / 2 }; const k = o.kind === 'screen' ? o.height / o.width : o.kind === 'table' ? o.heightMm / o.widthMm : 9 / 16; return { ...b, height: b.height ?? b.width * k }; }
 /** What an answer with a picture says about its price, so that a small model does not fill its context without knowing. */
 export const priced = (png: Uint8Array | undefined, width: number, height: number): string => (png ? `The picture: ${width} x ${height} pixels, about ${Math.round(width * height / 750 / 10) * 10 || 10} tokens, ${Math.round(png.length / 1000)} KB.` : '');

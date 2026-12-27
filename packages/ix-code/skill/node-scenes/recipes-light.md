@@ -47,7 +47,7 @@ First, with the app connected, what stands around the puck:
 
 ```json
 [
-  {"do":"makePuck","id":"light","puck":1,"name":"Light","things":[{"use":"dial","name":"Hour","channel":"hour","min":5,"max":23,"start":10,"Turned By":"The puck","unit":"h","Decimals":"0"}]}
+  {"do":"makePuck","id":"light","name":"Light","things":[{"use":"dial","name":"Hour","channel":"hour","min":5,"max":23,"start":10,"Turned By":"The puck","unit":"h","Decimals":"0"}]}
 ]
 ```
 
@@ -94,5 +94,46 @@ Then the scene:
     "red.Material -> cap.Material", "housplace.Transform -> hous.Transform", "stone.Material -> hous.Material", "ground.Entity -> view.Scene",
     "tower.Entity -> view.Scene", "cap.Entity -> view.Scene", "hous.Entity -> view.Scene", "sun.Entity -> view.Scene", "sky.Entity -> view.Scene",
     "lamp.Entity -> view.Scene", "haze.Entity -> view.Scene", "eye.Camera -> view.Camera", "view.Picture -> table.Background"
+  ] }
+```
+
+## Many lights at night that sway in the wind
+Words: lights light night lamps lamp lanterns lantern glow glowing shine dark evening square street poles pole hang hanging sway swing wind paper warm windows candles festival bulbs
+
+**What glows needs no lamp each:** `Glow` of its material and `Bloom` of `effects` are the light that one sees; a few `point-light` colour the ground. Never one lamp for each: more than six are slow. `corner` turns on top of the pole, and the lantern hangs from it with its own `Transform In`: so it swings, and does not spin around its middle. The `Shift` list lets each one go its own way. `spotx` and `spotz` throw them about; another `Seed` is another square. At night the sky is dark blue, not black.
+
+```json
+{ "scene": "Many lights at night that sway in the wind",
+  "nodes": {
+    "table": { "use": "table" },
+    "spotx": { "use": "random-spread", "name": "Left and right", "in": {"Count": 34, "Width": 2000, "Seed": 3} },
+    "spotz": { "use": "linear-spread", "name": "Near and far", "in": {"Count": 34, "Width": 1500, "Centre": -250} },
+    "foot": { "use": "transform-3d", "name": "Where each pole stands" },
+    "poleat": { "use": "transform-3d", "in": {"Translate Y": 130} },
+    "shifts": { "use": "random-spread", "in": {"Count": 34, "Width": 1, "Seed": 8} },
+    "wind": { "use": "lfo", "name": "Wind", "in": {"Speed": 0.25} },
+    "lean": { "use": "map-range", "name": "How far they swing", "in": {"Out Min": -14, "Out Max": 14} },
+    "corner": { "use": "transform-3d", "name": "Top of the pole", "in": {"Translate Y": 260} },
+    "hang": { "use": "transform-3d", "name": "Hangs below", "in": {"Translate Y": -48, "Scale Y": 1.2} },
+    "iron": { "use": "pbr-material", "in": {"Colour": "#4a4038", "Roughness": 0.8} },
+    "pole": { "use": "cylinder", "name": "Pole", "in": {"Radius": 5, "Top": 4, "Height": 260} },
+    "paper": { "use": "pbr-material", "name": "Colours of the lanterns", "in": {"Colour": ["#ffb04a", "#ff7a3c", "#ffd36b", "#f2553d"], "Glow": ["#ff9a30", "#f0602a", "#ffc04a", "#d8402c"], "Roughness": 0.9} },
+    "lantern": { "use": "sphere", "name": "Lantern", "in": {"Radius": 40} },
+    "stone": { "use": "pbr-material", "in": {"Colour": "#59637a", "Roughness": 0.95} },
+    "ground": { "use": "plane", "in": {"Width": 40000, "Height": 40000} },
+    "warm1": { "use": "point-light", "in": {"X": -420, "Y": 480, "Z": 100, "Radius": 1500, "Colour": "#ffa050", "Intensity": 0.8} },
+    "warm2": { "use": "point-light", "in": {"X": 480, "Y": 480, "Z": -200, "Radius": 1500, "Colour": "#ff8a45", "Intensity": 0.8} },
+    "moon": { "use": "directional-light", "in": {"X": 500, "Y": 900, "Z": 300, "Intensity": 0.9, "Colour": "#8fb0ff"} },
+    "sky": { "use": "ambient-light", "in": {"Sky": "#3a4c80", "Ground": "#20242e", "Intensity": 0.9} },
+    "haze": { "use": "fog", "in": {"Colour": "#131c38", "Near": 1300, "Far": 4200} },
+    "eye": { "use": "camera", "in": {"Y": 560, "Z": 1180, "Target Y": 110, "Target Z": -80} },
+    "shine": { "use": "effects", "in": {"Bloom": 0.5, "Bloom From": 0.55} },
+    "view": { "use": "renderer-3d", "in": {"Background": "#131c38"} }
+  },
+  "wires": [
+    "spotx.Values -> foot.Translate X", "spotz.Values -> foot.Translate Z", "foot.Transform -> poleat.Transform In", "foot.Transform -> corner.Transform In", "corner.Transform -> hang.Transform In",
+    "shifts.Values -> wind.Shift", "wind.Wave -> lean.Input", "lean.Output -> corner.Rotate Z", "poleat.Transform -> pole.Transform", "hang.Transform -> lantern.Transform", "iron.Material -> pole.Material", "paper.Material -> lantern.Material", "stone.Material -> ground.Material",
+    "ground.Entity -> view.Scene", "pole.Entity -> view.Scene", "lantern.Entity -> view.Scene", "warm1.Entity -> view.Scene", "warm2.Entity -> view.Scene", "moon.Entity -> view.Scene", "sky.Entity -> view.Scene", "haze.Entity -> view.Scene",
+    "eye.Camera -> view.Camera", "shine.Effects -> view.Effects", "view.Picture -> table.Background"
   ] }
 ```

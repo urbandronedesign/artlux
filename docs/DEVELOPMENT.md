@@ -174,7 +174,7 @@ tick <ms>: <stage> <ms> · …` prints any single tick over 40 ms WHOLE, with th
 come from different ticks). `sources` is split by kind (`src.mp4`, `src.vp`, `comp`, …). **Coasting** (`engine/artlux-engine/src/coast.rs`,
 2026-12-21): when the app's ticks stop for two intervals (≥ 34 ms) the render thread draws the last real tick itself,
 its times advanced at their own rates, for up to 5 s and never during a bake — every episode is one log line,
-`the app's ticks paused N ms — M frame(s) drawn on the engine's own clock`, and `tick.coast` counts them. An editor
+`the app's ticks paused N ms — M frame(s) drawn on the engine's own clock`, and `tick.coast` counts them. For ArtLux Interactive (`filmReady` in the document) the films stand meanwhile, so the wall is never ahead of the page. An editor
 pause (a first 3D view, a shader compile) therefore no longer reaches the wire; test it by watching that line. On an adapter with timestamp queries (the RTX
 box; not WARP) the 3D view's line also carries the GPU's OWN time per pass — `gpu.shadow`, `gpu.gbuffer`,
 `gpu.light`, `gpu.forward` (or `gpu.scene` on the forward path), `gpu.ao`, `gpu.post`, `gpu.smaa`, `gpu.frame`

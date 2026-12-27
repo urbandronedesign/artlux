@@ -38,17 +38,23 @@
 | `see` | plays a visit on a copy and gives **pictures** of the screens and the table, small. On wish one output larger (`width`, up to 1568 pixels), close (`part` in the units of the piece, or `around` a node, really drawn at that size), `beside` a sketch with the differences in numbers (`fit`, `mark`, `besidePart`), a 3D scene from another `camera`, the names of the `things` that are seen, and the `pucks` as grey discs. Only when the program has such a page | no |
 | `picture` | a picture, drawing, film or sketch of the project, small, or a part of it larger, with its main colours | no |
 | `trace` | SVG paths of the clear areas of a drawing, for *Path*. It says when drawing anew is better | no |
-| `check` | every error and warning, with its place | no |
+| `check` | every error and warning, with its place. With `visits: true` (and the `wish`), the rehearsal of §5b | no |
 | `simulate` | plays a `script` of moves on a copy, from a fresh start; with `edits`, tries them without keeping them | no |
 | `now` | what is true in the piece that runs, and what each arrow waits for. Only when the program runs a piece | no |
 
 On a project folder (§9) there is `undo` instead of `try_code` and `now`: it takes back the last change of the assistant, only if nobody has changed anything since.
 
-**Nodes first.** 3D, 2D and shaders are made of nodes ([draw.md](draw.md)); code is only for what no node can do. The texts say so, and `find` puts a recipe first: *3D scene*, *2D drawing*, *chain of shaders*, *a film on a screen*. Eight whole scenes come from the skill node-scenes (`recipes-….md`): `bin/skills.ts` makes their edits, `find` lists their nodes instead of writing them out, and `scenes.test.ts` tries each. *Scene from a picture* gives the way from a sketch in steps.
+**A recipe first, else one node of own code with inputs** (owner, 2026-12-27, §11). The texts and the skills say the same, and `find` puts a recipe first: *3D scene*, *2D drawing*, *chain of shaders*, *a film on a screen*. Eight whole scenes come from the skill node-scenes (`recipes-….md`): `bin/skills.ts` makes their edits, `find` lists their nodes instead of writing them out, and `scenes.test.ts` tries each. *Scene from a picture* gives the way from a sketch in steps.
 
 **Weight is a hint, never a refusal.** `host.weigh` (`weighFiles` of ix-files) reads the heads of glb, png, jpg and webp files, no card needed. An `edit` says it for each new file, `look` and `check` say the sum, `look at assets` the five heaviest, what is too large for how large it is seen (`packages/ix-mcp/src/weight.ts`), and what nobody shows. How large a thing is seen is only worked out from plain numbers; where a wire decides, no verdict is given. The formula and the words are in `ix-contracts/src/weight.ts`, also for the real count in ix-draw.
 
 **`makeFit` gives a file smaller pictures.** It stands for the edits that name the light one (`assets/gull (512).glb`) at every use; the name alone says its original and its size (`ix-content/src/fit.ts`). `host.canFit` says that the app can make the file; without it the edit is refused, and the words say that only the author can. The window makes the file when the author accepts, before the edits are applied, as one step of undo. Until then every read of that name gives the original (`main/assets.ts`), and `weigh` gives what it will cost.
+
+**`makeOne` joins nodes that are alike.** `{"do":"makeOne","nodes":["f0"],"name":"Flowers"}`: this node and all that are like it (same kind, same settings, wires to the same place) become one node. What is different in them (place, size, colour) becomes a list, also in the Transform and the material before it, in the order in which they stood on the canvas. What others need too stays (`packages/ix-mcp/src/one.ts`). The line MANY SINGLE NODES gives this edit ready to use.
+
+**What looks wrong comes with its way out.** When a page of a puck is too large, or a word on it is cut, the refusal has the smallest step that puts it right, computed with all other changes in it (`intoRoom` in `pucks.ts`). It is tried on the real layout, so it does fit.
+
+**Loose ends.** A new shape, layer, material or transform that no wire leaves is named in the answer, with the `connect` that shows it (`loose.ts`).
 
 **What 3D costs to draw.** `look` and `check` say in one line how many drawings and triangles one image has, counted from the nodes and not measured (`packages/ix-mcp/src/cost.ts`), and only when something is high the largest reason with what to do: many single nodes of one shape, many triangles, many drawings. An `edit` says it when it became high by it, `see` too. The rules for what is drawn together are those of `stage.ts` in ix-draw: when they change there, change them here. `see` also takes the real numbers (`drawn` in its answer: calls, triangles, bytes) from a page that gives them; ours does not yet.
 
@@ -119,6 +125,10 @@ What is above is the contract. A small model loses count of so many brackets, so
 | `"Sea quiz"` as the name of a building block | the one block whose name is a word in it |
 | the same building block with the same content once more, without an id | nothing to do; with other content it is a second one |
 | edits that name what was only tried with `see` or `simulate` | with what was tried before them |
+| a correction, after a change that was refused as LOOKS WRONG | together with that change: all of it was kept aside |
+| `write_code` with `"to": "table"` or `"screen"` in a piece without one | the node Table or Screen comes along |
+| a `part` below 0 on the table | counted from its middle, as in a scene |
+| `around` a node of a puck UI | the part of the table around that puck |
 
 - **A piece is built from nodes** (decided 2026-12-26). The finished blocks of the library come only when the person asks for one, or when it is in the piece already: `look` and the examples do not name them, and in `find` they stand behind the nodes that fit, unless the words are "building block …".
 - **A building block is filled in one edit:** `{"do": "addBlock", "name": …, "in": {its texts, values, films, pictures}}`. The answer says what is not filled yet. `find` tells their inputs with kind and value. All of it is read from `ix-blocks`: no name stands in the tools.
@@ -139,7 +149,9 @@ An error says **which edit, what, and what there is**: *Edit 1 of 1 (removeNode)
 |---|---|
 | `wait` | seconds |
 | `place`, `lift` | puck 1 or 2 on the table, or away |
-| `press`, `turn` with `to` | a button, an item of a menu (`puck:menu/choices/Films`); a dial, slider, toggle, pad; `puck` when both show it |
+| `tap` with `hold` | a finger at a place in mm. With `hold` it stays down for so many seconds while the next moves go on, so that `look` shows what it does |
+| `down`, `move`, `up` with `finger` | a finger with a name. Several can be on the table at once, beside both pucks |
+| `press`, `turn` with `to` | a button, an item of a menu (`puck:menu/choices/Films`); a dial, slider, toggle, pad; `puck` when both show it. It is a finger at that thing, so Idle hears it |
 | `until` with `within` | plays until a state is entered |
 | `look` with `values` | what table, screens and strips show now; outputs of some nodes |
 | `set` with `to`, `go` | what the author can do: a channel, a state |
@@ -149,6 +161,7 @@ An error says **which edit, what, and what there is**: *Edit 1 of 1 (removeNode)
 - **It is much faster than real time**, and nothing leaves it: no lamp, no projector.
 - **A hand can only touch what the table shows.** The other moves say *NOT POSSIBLE*, and why.
 - **The answer** gives each state entered, each channel written, all that was refused or not heard, each with its place between brackets; at the end, what each arrow waits for, with its condition TRUE or FALSE now.
+- **One line for each person** at the end: what they did, and what of it was answered.
 - **It proves the logic, not the piece.** Whether two hands fit around the ring is seen on the real table.
 
 ## 6. One vocabulary
@@ -204,6 +217,86 @@ The last run:
 | code was written without reading the rules | `write_code` tries first; the first fault brings the rules |
 
 **Still weak:** requests that need thinking about the logic of the piece. And it says *it is on the wall now* when it is only proposed.
+
+## 5b. The rehearsal before "done"
+
+`check` with `{"visits": true}`. Played by the program, never by the model, each visit on a fresh copy, and compared with the same visit in which nobody acts: what moves by itself is no answer.
+
+| Visit | It asks |
+|---|---|
+| each puck put down and turned; each button, dial and thing touched | does anything answer? |
+| each number at both ends, in one go and in small steps | do the words fit, and are they the same either way? |
+| one person alone, for a minute | does it go on for them? |
+| two together, 0.4 s apart | does one end or hide what the other did? |
+| one who does nothing, one who comes late, one who leaves | does the piece wait for ever? |
+| everybody leaves, then somebody comes back; also with the puck left on the table | is it as for the first visitor, and does it wake up? |
+
+- **With a page that draws**, fingers go to the things of the 3D table too, and it says what is covered, seen from above (`ix-scene/src/things.ts`, `ix-mcp/src/drawn.ts`). Without one, it says that this was not tried.
+- **Fault or hint.** A fault is something that never works, or that the wish asked for in words. All else is a hint: a lone scene needs no beginning, no way home and no second puck. That puck 2 has nothing is asked once, as a question of the plan, and never to who asked for one puck.
+- **NOT TRIED** is always there. More than two people, real hands and a real table are always in it.
+- **In our chat it is no choice of the model.** After a larger change the loop (`ix-chat/src/loop.ts`) plays it before the last words, gives the model the result, and plays it again after repairs, three times at most. The last words must name what nobody has tried. The time of the rehearsal does not count as that of the model.
+- **Measured without the farm** on 170 finished projects, 2026-12-27: no false fault, looked at one by one. The limits were set with the same projects.
+
+## 8c. A model of the farm
+
+2026-12-27, the model that the approved farm machine offers, one question at a time, about 100 runs through our own chat loop. Only made-up wishes, all for one visitor. "Old" is the code of that morning.
+
+**Four wishes that were not used for the repairs before their runs**, each twice with the old and twice with the new code. The same visit was played on all 16 results, and somebody who did not know which code had made them judged the pictures:
+
+| What a visitor gets | Old | New |
+|---|---|---|
+| good: it is understood, and all that was wished works | 1 | 3 |
+| works in part | 6 | 4 |
+| not usable | 1 | 1 |
+| finished before the step limit | 7 of 8 | 7 of 8 |
+| calls / refused / tokens in, all eight | 261 / 36 / 7.8 million | 231 / 22 / 6.0 million |
+
+A small step, and eight runs are few. The best and the worst windmill both came from the new code. Two of the four wishes ran before the last repairs of the table below (dial and words); run again with them, the windmill was finished once, and broken off once at 44 calls.
+
+Where one of the new recipes fits (rows of jars or lanterns, a flock, things with words and lines), the gain is larger, and the result is most often made of nodes that the author can change by hand. Those recipes were made for exactly these wishes, so that is no proof for others.
+
+| What went wrong | What we changed |
+|---|---|
+| **We pushed the model to nodes first.** Wishes without a recipe then ended at the step limit (3 of 8 runs; none of 8 with the old code) | taken back: a recipe if one makes most of it, else ONE node of own code with inputs |
+| "It works", but turning the puck did nothing: the dial listened to a finger only | told as a loose end, with the edit that repairs it |
+| words that follow a number stayed behind: an arrow leaves when its condition *becomes* true, and a quick turn jumps over a step | told as a loose end and by `simulate`, with `"already": true` |
+| a finger that stays on a 3D thing did nothing in `simulate`, which cannot feel it, and nobody said so | said, also with `hold` |
+| a Touchable that is in no scene | told |
+| sound files that do not exist, asked for again and again | the refusal says that no edit makes a sound: leave it out, and tell the author |
+| a correction after LOOKS WRONG lost the other edits | the good ones wait, and the wrong ones are named |
+| a button alone in the root; a screen renamed before it was there; a reason that was too long | explained, done, cut |
+
+**Still weak**
+
+- The model says "I checked it" also when it did not try the thing it speaks of. Our own visit found it, the model's did not.
+- Long wishes came near the step limit of our chat (then 40 questions, 60 since 2026-12-27), and the same wish differs strongly from run to run.
+- **Several people** were not tried by any of these runs. That is what §5b is for.
+
+**Nine wishes for several people, 2026-12-27.** Five of the narration review, two for one visitor, two fresh ones; each twice with the old and twice with the new code, at most 60 steps. The tools played the same five plays on every result. Three judges who did not know the code looked at the pictures.
+
+| What a visitor gets | Old (18) | New (18) | New, first repairs (9) |
+|---|---|---|---|
+| good | 1 | 1 | 1 |
+| works in part | 9 | 8 | 4 |
+| not usable | 8 | 9 | 4 |
+| finished without a stop | 12 | 11 | 9 |
+| questions / seconds for each wish | 40 / 90 | 47 / 136 | 41 / 123 |
+
+**The new code did not make better pieces, and it cost more.** The rehearsal said "no fault" to pieces that the judges called not usable. What it did not see, and what we changed after the judging (the effect on the judges is not measured yet):
+
+| What the judges saw | What we changed |
+|---|---|
+| in 10 of 45 pieces the buttons of a puck went to no table, so nobody saw them | a table is made, and the rehearsal calls it a fault |
+| long lines cut at both edges of the wall, also from our own recipes | the recipes break their lines, and the rehearsal calls it a fault |
+| a story that stays where the last visitor left it | a fault when the wish speaks of several people, else a hint as before |
+| code that breaks only at a tap, a wall that stays black | the rehearsal reads the complaints of the page (faults) and asks about a black wall (a hint). On 87 finished pieces: 2 faults and 3 black walls, none of them false |
+| nothing says at rest what to do; the second puck gets nothing | open |
+
+More steps came from an old bug (waiting code was taken for new code and refused, 41 times in 13 runs: repaired) and from one call in each answer: the brief now asks for several.
+
+What the model wrote as its own code, a list for later nodes and recipes: market with stalls, lighthouse with storm and ships, windmill with hill and clouds, cave with lantern and animals, knitted scarf, bridge over a river, orchestra, campfire.
+
+What the farm could change stands in [llmonlan.md](llmonlan.md).
 
 ## 9. How an assistant reaches the piece
 
@@ -288,3 +381,6 @@ Taken 2026-12-24. **Changed 2026-12-25** by the owner, who wants any assistant t
 | 3. The door | **HTTP on this PC with a key** |
 | 4. Does it come back on after a restart of the app? | **no: off at each start**, one click to put it on. *Open with the app* for who wants it |
 | 5. Undo of an older change by the assistant, under your own later ones ([ui.md](ui.md) allows it) | **not in the first version**: Ctrl+Z goes back step by step |
+| 6. Who may change the picture that everybody shares (2026-12-27) | **together, or 20 s**: small effects at once, for anyone; the story goes on when all who are there have acted, or after 20 seconds. A default: the assistant uses it and says so, and each piece may choose otherwise |
+| 7. No recipe fits (2026-12-27) | **code for now**: one node of own code, with inputs that can be changed, while we add recipes and blocks made of nodes |
+| 8. Steps for one message of the chat (2026-12-27) | **60**. The person can stop at any time; near the end the chat says so, and keeps what is done |

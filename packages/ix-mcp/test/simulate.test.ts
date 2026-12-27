@@ -26,6 +26,16 @@ test('two pucks: each has its page; a hand on one is not heard by the other', as
   has(t, 'puck 1: puck:menu shows page "Menu"', 'puck 2: puck:menu shows page "Light"', '2 copies are running, this is the one of puck 1');
   assert.ok(!/## at the end[\s\S]*puck 2:/.test(t), t);
 });
+test('several fingers live side by side, each with its name; a press is a finger too, so Idle does not say that nobody is there', async () => {
+  const p = empty(); p.root.nodes = { touches: { use: 'artlux/touches@1', at: [0, 0] }, idle: { use: 'artlux/idle@1', at: [0, 0], set: { Seconds: 60 } } } as never; p.room.outputs = { table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } } as never;
+  const d = new Desk(p), run = (script: object[]) => d.ok('simulate', { script });
+  const t = await run([{ down: 'ana', at: [300, 300] }, { tap: [900, 300], hold: 2, who: 'ben' }, { wait: 1 }, { look: true }, { move: 'ana', at: [400, 500], within: 1 }, { wait: 1 }, { look: true }, { up: 'ana' }, { wait: 0.2 }, { look: true }]);
+  has(t, 'the finger of ana comes down at 300, 300', 'the finger of ben at 900, 300', 'fingers on the table: ana at 300, 300, one at 900, 300', 'fingers on the table: ana at 400, 500\n'); assert.equal(t.match(/fingers on the table/g)!.length, 2, t);
+  assert.match(await d.no('simulate', { script: [{ up: 'ana' }] }), /no finger "ana" is down/); assert.match(await d.no('simulate', { script: [{ down: 'ana' }] }), /say where/);
+  await d.edit([{ do: 'makePuck', name: 'Lamp', things: [{ use: 'button', name: 'Hello' }] }]);
+  const b = Object.keys(d.now.pucks)[0]!, node = Object.keys(d.now.pucks[b]!.graph.nodes).find(k => d.now.pucks[b]!.graph.nodes[k]!.use === 'artlux/button@1')!, idle = async (moves: object[]) => /Active = false/.test(await run([{ place: 1 }, ...moves, { look: true, values: ['root/idle'] }]));
+  assert.equal(await idle([{ wait: 70 }]), true); assert.equal(await idle(Array.from({ length: 8 }, () => [{ wait: 10 }, { press: `puck:${b}/${node}` }]).flat()), false);
+});
 test('a script is read whole before it starts', async () => {
   const d = new Desk(autumn());
   for (const [move, re] of [[{}, /Move 2: it needs one of wait/], [{ set: 'hour', turn: 'puck:menu/hour', to: 1 }, /two moves/], [{ wait: 1, puck: 1 }, /"puck" does not go with wait/], [{ press: 'puck:menu/hour' }, /is not a button or an item of a menu\. Use \{"turn".*Here: puck:menu\/back/], [{ press: 'puck:menu/strat' }, /Do you mean start/], [{ turn: 'puck:menu/hour' }, /say the new value/], [{ turn: 'puck:menu/start', to: 1 }, /is not a thing that is turned or set\. Here: puck:menu\/hour/], [{ until: 'root/logic' }, /is not a state/], [{ go: 'root/logic/Quizz' }, /Do you mean quiz/], [{ set: 'houre', to: 1 }, /Do you mean hour/], [{ look: true, values: ['root'] }, /is a graph/], [{ wait: 600 }, /600 s at most/]] as const)
@@ -51,10 +61,10 @@ test('the recipe of a story: the words follow the answers, points are counted, a
   const press = (x: string) => ({ press: `puck:answers/ring/${x}` }), t = await d.ok('simulate', { script: [{ place: 1 }, press('Start'), press('B'), { wait: 0.3 }, press('A'), { wait: 0.3 }, { look: true, values: ['root/number'] }, { wait: 11 }, { look: true, values: ['root/number'] }] });
   assert.match(t, /enter Plot: Result[^]*Points: 2[^]*enter Plot: Welcome[^]*Points: 0/); assert.match(t, /set lamp\/colour|lampcolour/); assert.match(await d.ok('check'), /\n0 errors|No problem/);
 });
-test('the recipe for two people: it waits for both pucks, and a lifted one ends the game wherever it was; loose words are understood', async () => {
+test('the recipe for two people: it waits for both pucks, and a puck that is gone for 10 s ends the game wherever it was; loose words are understood', async () => {
   const d = new Desk(empty()); await d.edit([{ do: 'addRecipe', name: 'Two people: it waits until both pucks are there' }, { do: 'addNode', id: 'count', use: 'artlux/format-number@1' }, { do: 'setChannel', id: 'n', channel: { name: 'game/n', kind: 'number', start: 3 } }, { do: 'connect', from: 'game/n', to: 'count.Value' }, { do: 'setInput', id: 'sheet', name: 'Background colour', input: { value: { r: 1, g: 0, b: 0 } } }]);
   assert.deepEqual(d.now.root.nodes.count!.in!.Value, { channel: 'n' }); assert.ok(d.now.root.nodes.sheet!.in!.Background);
-  const t = await d.ok('simulate', { script: [{ place: 1 }, { wait: 1 }, { place: 2 }, { wait: 4 }, { lift: 1 }, { wait: 1 }] }); assert.match(t, /message = "Ready\?"[^]*message = "Go!"[^]*message = "Put down both pucks"/);
+  const t = await d.ok('simulate', { script: [{ place: 1 }, { wait: 1 }, { place: 2 }, { wait: 4 }, { lift: 1 }, { wait: 5 }, { place: 1 }, { wait: 1 }, { lift: 1 }, { wait: 11 }] }); assert.match(t, /message = "Ready\?"[^]*message = "Go!"[^]*message = "Try it alone[^"]*"/); assert.equal(t.match(/"Go!"/g)!.length, 1, 'one who picks it up to look at it does not end the game');
 });
 test('own code: a finger on the table, its events fired by hand, and the puck itself turned', async () => {
   const d = new Desk(empty()); await d.edit([{ do: 'addRecipe', name: 'A light that follows a puck' }]);

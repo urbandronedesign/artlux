@@ -139,7 +139,7 @@ const ANSWERS: [words: string, say: string][] = [
   ['syphon', 'Syphon is not there yet. NDIReceiver works on Windows and on a Mac.'],
   ['csv, json, xml, spreadsheet, excel, filereader, read file, database', 'No node reads a table of data yet. Short lists: Cons.'],
   ['expression, formula, script, eval', 'No node takes a formula. Join small ones, such as * and +, or write code in a ThreeJS or a Shader.'],
-  ['sort, reverse, max, min, minmax, average, mean, reduce, queue, ringbuffer, zip, resample, nearest, closest', 'No node does this with a list yet. One thing out of a list: GetSlice. All added up: Sum. The average: Sum divided by Count, both from the node Sum.'],
+  ['sort, reverse, max, min, minmax, average, mean, reduce, queue, ringbuffer, zip, resample', 'No node does this with a list yet. One thing out of a list: GetSlice. All added up: Sum. The average: Sum divided by Count, both from the node Sum.'],
   ['uppercase, lowercase, substring, split text, replace', 'No node changes the letters of a text yet. Words and values into one text: FormatText.'],
   ['typewriter, letter by letter', 'No node writes a text letter by letter yet. A soft change of words: Transition.'],
   ['slideshow, gallery', 'There is a ready block for this: Slides, in the Library.'],

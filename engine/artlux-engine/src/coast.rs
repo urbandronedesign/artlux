@@ -12,6 +12,10 @@
 //! holds at its last value, as the app's own canvas would. A jump between the last two ticks (a seek) is not a rate: it
 //! holds. Never during a bake (the bake owns the clock), never past COAST_MAX (an app that stopped for that long is not
 //! pausing — main's own checks decide what happens then).
+//!
+//! A host whose own pages show the same moment beside the wall (runtime.rs `films_wait`) gets the FILMS held instead: it
+//! names a film's time with each image, and that time stands while its page does. Played on here, the wall was an image
+//! ahead of the page, and the next tick sent the decoder back for it: wall and lights stood 20–46 ms for each pause.
 
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -42,8 +46,9 @@ fn advanced(last: &Value, prev: Option<&Value>, dt: f64, el: f64, unit: f64) -> 
 }
 
 /// The tick to draw `now`: `last` (the last real tick, received at `last_at`) with every time advanced by the time since,
-/// at the rate it moved from `prev` (the real tick before it). Marked `coast: true`.
-pub fn tick(prev: Option<(Instant, &Value)>, last: (Instant, &Value), now: Instant) -> Value {
+/// at the rate it moved from `prev` (the real tick before it). Marked `coast: true`. `films_wait`: no film goes past the
+/// moment that `last` names.
+pub fn tick(prev: Option<(Instant, &Value)>, last: (Instant, &Value), now: Instant, films_wait: bool) -> Value {
     let (last_at, lv) = last;
     let el = now.saturating_duration_since(last_at).as_secs_f64();
     let pv = prev.map(|(_, v)| v);
@@ -62,6 +67,7 @@ pub fn tick(prev: Option<(Instant, &Value)>, last: (Instant, &Value), now: Insta
         if let Some(x) = advanced(&lv[k], pv.map(|p| &p[k]), dt, el, unit) { o.insert(k.into(), x); }
     }
     for (k, unit) in MAPS {
+        if films_wait { break; }
         let Some(m) = lv[k].as_object() else { continue };
         let mut nm = serde_json::Map::new();
         for (sid, x) in m { nm.insert(sid.clone(), advanced(x, pv.map(|p| &p[k][sid]), dt, el, unit).unwrap_or_else(|| x.clone())); }
@@ -86,7 +92,7 @@ mod tests {
         let prev = json!({"t": 10.0, "ph": 5.0, "fm": 1000.0, "mp4": {"a": 2_000_000, "b": 7_000_000}, "times": {"c": 1.0}, "tp": {"x": 1}, "lights": {"k": [1, 2]}});
         let last = json!({"t": 10.1, "ph": 5.1, "fm": 1100.0, "mp4": {"a": 2_100_000, "b": 7_000_000}, "times": {"c": 1.05}, "tp": {"x": 1}, "lights": {"k": [1, 2]}});
         let at1 = t0 + Duration::from_millis(100);
-        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(200));
+        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(200), false);
         assert!((v["t"].as_f64().unwrap() - 10.3).abs() < 1e-9);
         assert!((v["ph"].as_f64().unwrap() - 5.3).abs() < 1e-9);
         assert_eq!(v["mp4"]["a"].as_i64(), Some(2_300_000));
@@ -104,10 +110,21 @@ mod tests {
         let prev = json!({"fm": 1000.0, "ph": 5.0, "times": {"c": 2.0}});
         let last = json!({"fm": 1016.7, "ph": 5.0167, "times": {"c": 2.0167}});
         let at1 = t0 + Duration::from_millis(8);
-        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(200));
+        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(200), false);
         assert!((v["ph"].as_f64().unwrap() - 5.2167).abs() < 1e-3, "ph {}", v["ph"]);
         assert!((v["times"]["c"].as_f64().unwrap() - 2.2167).abs() < 1e-3);
         assert!((v["fm"].as_f64().unwrap() - 1216.7).abs() < 1e-3);
+    }
+
+    #[test]
+    fn films_wait_for_the_host_that_asks_it() {
+        let t0 = Instant::now();
+        let prev = json!({"t": 10.0, "fm": 1000.0, "mp4": {"a": 2_000_000}, "hapc": {"b": 1_000}, "times": {"a": 2.0}});
+        let last = json!({"t": 10.1, "fm": 1100.0, "mp4": {"a": 2_100_000}, "hapc": {"b": 101_000}, "times": {"a": 2.1}});
+        let at1 = t0 + Duration::from_millis(100);
+        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(200), true);
+        for k in ["mp4", "hapc", "times"] { assert_eq!(v[k], last[k], "{k}"); }
+        assert!((v["t"].as_f64().unwrap() - 10.3).abs() < 1e-9, "the rest goes on");
     }
 
     #[test]
@@ -116,7 +133,7 @@ mod tests {
         let prev = json!({"ph": 5.0, "mp4": {"a": 0}});
         let last = json!({"ph": 65.0, "mp4": {"a": 60_000_000}});   // a seek of a minute between two frames
         let at1 = t0 + Duration::from_millis(16);
-        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(100));
+        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(100), false);
         assert_eq!(v["ph"].as_f64(), Some(65.0));
         assert_eq!(v["mp4"]["a"].as_i64(), Some(60_000_000));
     }
@@ -125,7 +142,7 @@ mod tests {
     fn no_previous_tick_holds_everything() {
         let t0 = Instant::now();
         let last = json!({"t": 1.0, "mp4": {"a": 5}});
-        let v = tick(None, (t0, &last), t0 + Duration::from_millis(500));
+        let v = tick(None, (t0, &last), t0 + Duration::from_millis(500), false);
         assert_eq!(v["t"].as_f64(), Some(1.0));
         assert_eq!(v["mp4"]["a"].as_i64(), Some(5));
     }

@@ -250,7 +250,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     handle(&mut rt, first, &mut tick, &mut dropped);
                     while let Ok(m) = rx.try_recv() { handle(&mut rt, m, &mut tick, &mut dropped); }
                 } else if let Some((at, last)) = &real {
-                    tick = Some(crate::coast::tick(real_prev.as_ref().map(|(a, v)| (*a, v)), (*at, last), std::time::Instant::now()));
+                    tick = Some(crate::coast::tick(real_prev.as_ref().map(|(a, v)| (*a, v)), (*at, last), std::time::Instant::now(), rt.films_wait()));
                     coasting += 1;
                     crate::prof::add("tick.coast", Duration::ZERO);
                 }
@@ -263,7 +263,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                             if coasting > 0 {
                                 // How right the coasting was: its playhead for NOW against the app's (+ = coasted ahead,
                                 // which the app's tick then steps back). Within a frame or so is right (coast.rs rate).
-                                let pred = crate::coast::tick(real_prev.as_ref().map(|(a, v)| (*a, v)), (*at, &real.as_ref().unwrap().1), now);
+                                let pred = crate::coast::tick(real_prev.as_ref().map(|(a, v)| (*a, v)), (*at, &real.as_ref().unwrap().1), now, rt.films_wait());
                                 let off = match (pred["ph"].as_f64(), t["ph"].as_f64()) { (Some(c), Some(a)) => format!(", the coasted playhead {:+.0} ms from the app's", (c - a) * 1e3), _ => String::new() };
                                 eprintln!("artlux-engine: the app's ticks paused {:.0} ms — {coasting} frame(s) drawn on the engine's own clock meanwhile{off}", gap * 1e3);
                                 coasting = 0;

@@ -1449,6 +1449,7 @@ Makes a picture of a 3D scene. The node shows it, and a double-click opens it la
 | **Width** | number | 1920 px | 16 to 4096 px | How many pixels it is wide, when Size is Own. |
 | **Height** | number | 1080 px | 16 to 4096 px | How many pixels it is high, when Size is Own. |
 | **Edges** (More) | choice | Automatic | Automatic, Fast, Best | How smooth the edges are. Best costs a lot in 4K. Fast is for a small computer. Automatic: best in Full HD, fast in 4K. |
+| **Resolution** (More) | choice | Automatic | Automatic, Full | Automatic: on a slow graphics card the scene is drawn smaller and enlarged. Full: never. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -4264,7 +4265,7 @@ Also found by: turing, coral, growth, organic, gray, scott, pattern, source.
 Many at once: a list on a pin makes copies.
 
 - LinearSpread, RandomSpread, GridSpread, CircularSpread, Cons
-- **Change and take:** Randomizer, GetSlice, Sum, RandomItem, Relations, LookUp
+- **Change and take:** Randomizer, GetSlice, Sum, RandomItem, Relations, LookUp, Nearest
 - **Run many times:** ForEach, Repeat
 
 ### LinearSpread
@@ -4532,6 +4533,30 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 Also found by: look up, lookup, index of, indexof, find item, find in list, dictionary, map, hash, key value, by name, name to place, search list, contains.
 
+### Nearest
+
+On which thing the puck stands: the nearest of several places, and its name. The name goes into LookUp or Relations.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **At** | point, or a list | 0, 0 |  | Whose neighbour is wanted: At of a Puck, or Points of Touches. With a list there is one answer for each. |
+| **Places** | point, or a list | 0, 0 |  | The middle of each thing, as a list, in the same measure as At: a Renderer2D needs Units on Picture at the puck. |
+| **Names** | text, or a list | empty |  | The names of the things in the same order, as a list, or one on each line. |
+| **Reach** | number | 100 | 0 or more | Farther away nothing is near. 0: the nearest one always counts. |
+| **Enabled** | switch | on |  | Off: nothing is near. Wire Here of the Puck, for its place stays when it is lifted. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Name** | text, or a list | The name of the nearest thing. Empty: none is near. |
+| **Index** | number, or a list | Its number: 0 is the first. -1: none. |
+| **Place** | point, or a list | Where the nearest thing is. None: the place of At. |
+| **Distance** | number, or a list | How far away it is. |
+| **Found** | number, or a list | 1: something is near, 0: nothing. |
+
+**Try this (F1):** The small dot goes about. When it comes near a person, their name stands in the middle. Click Nearest and set Reach to 0.
+
+Also found by: closest, near, which one, puck on a thing, stands on, station, spot, hotspot, zone, places on the table, map, snap to.
+
 ### ForEach
 
 Runs what is inside once for each item of a list. Each run has its own memory: 20 fish have 20 Dampers. For copies that differ only in place, size or colour, a list on a pin is far cheaper. With several nodes chosen it goes around them.
@@ -4744,7 +4769,11 @@ Also found by: zone, area, inside, region, is it there, on the map, place, senso
 
 ### Idle
 
-Tells when nobody has used the table for some time. Use it to go back to the start. A finger or a puck that lies still does not count as use.
+Tells when nobody has used the table for some time. Use it to go back to the start. A finger or a puck that lies still does not count as use: while a film plays or somebody reads, hold the time with Busy.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Busy** | switch | off | While it is on, the time does not begin, such as during a film. Afterwards all of it counts. It wakes nobody. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |

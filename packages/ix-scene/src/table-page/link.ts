@@ -14,13 +14,17 @@ import { dialsOf, lean, scenesOf, slim, wantedByTable, writesOf } from './read.t
 import { codesOf, signOf } from '../code.ts';
 import type { CodeText } from '../code.ts';
 import { budget, plain } from '../file.ts';
+import { readThings } from '../things-read.ts';
 import { answerFile, createFeeder, createRare, createSuspects, goodButton, goodGave, goodPress, grownSet, shadeless, HANDS, HANDS_BUDGET, readNames, readProblems, runsOf } from '../link-parts.ts';
 import type { CodeLook, LinkFiles, LiveLook, Runs } from '../link-parts.ts';
 
 export { HELLO, PORT } from './messages.ts';
 export type { FromPage, Image, Taken, ToPage } from './messages.ts';
 export type { CodeLook, LinkFiles, LiveLook } from '../link-parts.ts';
+export type { Thing } from '../things-read.ts';
 export interface LinkOptions {
+  /** The 3D may be drawn smaller where the card is too slow (*Resolution* of the 3D Renderer). Only for what plays: a picture that is kept is always full. */
+  fit?: true;
   files: LinkFiles;
   /** So many bytes on the graphics card may be filled with what is not seen yet. */
   memory?: () => number | undefined;
@@ -82,6 +86,7 @@ export function createTableLink(o: LinkOptions) {
   /** Hands that no visitor made. */
   let odd: SceneProblem | null = null;
   const dials = new Map<string, number>();
+  let listed: ((x: ReturnType<typeof readThings> | null) => void) | null = null;
   /** The nodes that draw for the table, and what of them the page has not heard. */
   let state: DrawnState = nothingDrawn();
   const news = new Map<string, Drawn>(), gone = new Set<string>(), less = createLess();
@@ -109,7 +114,7 @@ export function createTableLink(o: LinkOptions) {
   const begin = () => {
     if (!port || !begun) return;
     letGo(); session++; n = drawn = 0; open = true; ready = heard = false; silent = 0; told = false; ahead = Infinity; busy = ran = null; well = steady = 0; mayAgain = false; waiting = []; feeder.clear();
-    const memory = o.memory?.() ?? undefined; post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...(memory !== undefined && { memory }), ...begun });
+    const memory = o.memory?.() ?? undefined; post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...(memory !== undefined && { memory }), ...(o.fit && { fit: true }), ...begun });
     // Fingers of before are not there any more: nobody would lift them.
     if (project) project.sent = false;
     // Nor does it know any node.
@@ -149,6 +154,7 @@ export function createTableLink(o: LinkOptions) {
     else if (m.kind === 'card') { lost(false, 'card'); o.dead?.(); }
     else if (m.kind === 'again') { if (mayAgain) reload(); else { lost(); o.dead?.(); } }
     else if (m.kind === 'hands') { const left = budget(HANDS_BUDGET), l = Array.isArray(m.hands) ? m.hands.slice(0, HANDS).filter(h => allowed(h, left)) : []; if (l.length) { if (l.some(h => h.kind !== 'gave')) touched = now(); o.hands(l); } }
+    else if (m.kind === 'things') listed?.(readThings(m.list));
     else if (m.kind === 'live') feeder.want(m.want);
     else if (m.kind === 'got') feeder.got(m);
     else if (m.kind === 'finger') o.finger?.(m);
@@ -244,6 +250,8 @@ export function createTableLink(o: LinkOptions) {
     changed(files: string[]) { tries = 0; trying = false; suspects.saved(files); if (!scenes) backOn(); else if (suspects.looking && files.some(f => [...codes.keys()].some(c => f.startsWith(`${c}/`)))) { suspects.keep(codes); if (open) reload(); } else if (open) { mayAgain = true; post({ kind: 'changed', files }); } },
     /** The hands of this page count only from now on: its scenes say all their outputs once more. */
     tell() { if (open) post({ kind: 'tell' }); },
+    /** What lies on the table in the last image, and how much of it is seen. Null: the page did not answer. */
+    things(ms = 6000): Promise<ReturnType<typeof readThings> | null> { if (!open) return Promise.resolve(null); listed?.(null); return new Promise(q => { const end = setTimeout(() => listed?.(null), ms); listed = x => { clearTimeout(end); listed = null; q(x); }; post({ kind: 'things' }); }); },
     /** Nobody sees the table (hidden, or covered): nothing is drawn for it, and its silence is no fault. Afterwards the newest image is sent at once. */
     pause(on: boolean) { if (paused === on) return; paused = on; silent = 0; looked = now(); if (!on) flush(); },
     get paused() { return paused; },

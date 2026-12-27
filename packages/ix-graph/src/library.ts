@@ -270,7 +270,7 @@ const CODE: Record<string, Code<any>> = {
   // `seen`: each finger and puck at the last place that counted.
   'artlux/idle@1': code<{ last: Ms; done: boolean; seen: Record<string, Point & { turned: number }> | null }>({
     create: ctx => ({ last: ctx.t - ctx.dt, done: false, seen: null }),
-    update: (ctx, _, m) => {
+    update: (ctx, i, m) => {
       const length = num(ctx.set.Seconds) * 1000, fire: Fire = [], seen: Record<string, Point & { turned: number }> = {};
       let { last, done } = m, used = false;
       // After a restart the table finds the fingers again, one with a new number: what lay there is not somebody who comes, or goes.
@@ -283,6 +283,8 @@ const CODE: Record<string, Code<any>> = {
       for (const p of ctx.touches) look(`${p.id}`, p, 0, ctx.resumed);
       if (m.seen && Object.keys(m.seen).some(k => !Object.hasOwn(seen, k) && !ctx.resumed)) used = true;
       if (!m.seen) used = false;   // what lay there before is not somebody who comes
+      // A film plays, or somebody reads: the time begins when that is over. It wakes nobody: the film of the rest itself may hold it.
+      if (i.Busy === true && !done) last = ctx.t;
       // Used in the very image in which the time is over: somebody is there, so nothing is said.
       if (!done && last + length <= ctx.t && !(used && last + length === ctx.t)) { fire.push({ pin: 'Goes Idle', t: last + length }); done = true; }
       if (used) { if (done) fire.push({ pin: 'Goes Active' }); last = ctx.t; done = false; }

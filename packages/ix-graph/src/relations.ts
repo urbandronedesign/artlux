@@ -28,7 +28,7 @@ function read(text: string): Relations {
     if (!who || !does || !whom) { bad(`has no ${!who ? 'who' : !does ? 'action' : 'whom'}: write who | action | whom`); continue; }
     if (f.length > 5) { bad('has more than 5 parts: who | action | whom | class | when'); continue; }
     const [a = '', b = a, ...more] = does.split('/').map(s => s.trim());
-    if (!a || !b || more.length) { bad('has an action that cannot be read: write one name, or two with a / between them'); continue; }
+    if (!a || !b || more.length) { bad(`has an action that cannot be read, "${does.slice(0, 60)}": write one name, or two with one / between them, one for each side, such as eats / is eaten by`); continue; }
     if (rows.length === MAX_RELATIONS) { bad(`and all after it are left out: ${MAX_RELATIONS} are the most`); break; }
     rows.push({ who: first(names, who), does: first(actions, a), back: first(actions, b), whom: first(names, whom), kind, when: when.split(',').map(key).filter(Boolean), said: when });
   }

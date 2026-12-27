@@ -23,7 +23,7 @@ export function tones(): void {
 
 const chunk = (name: keyof typeof THREE.ShaderChunk) => `#include <${name}>`;
 /** Repeated without a seam: the size of the pixel is taken before the picture begins again. */
-const again = (map: string, uv: string) => `textureGrad(${map}, fract(${uv} * ixRepeat), dFdx(${uv} * ixRepeat), dFdy(${uv} * ixRepeat))`;
+const again = (map: string, uv: string) => `textureGrad(${map}, fract(${uv} * ixRepeat), dFdx(${uv} * ixRepeat) * ixFine.y, dFdy(${uv} * ixRepeat) * ixFine.y)`;
 const MAP = `#ifdef USE_MAP
   vec4 ixT = ${again('map', 'vMapUv')};
   vec3 ixS = ixT.a > 0.0 ? sRGBTransferEOTF(vec4(min(ixT.rgb / ixT.a, 1.0), 1.0)).rgb : vec3(0.0);
@@ -37,11 +37,14 @@ const seen = (name: 'normal_fragment_maps' | 'roughnessmap_fragment' | 'metalnes
 
 /** Behind glass three.js puts a half white wherever the picture is empty. It is taken away again. */
 export const EMPTY = { value: false };
-const behind = THREE.ShaderChunk.transmission_pars_fragment.replace('return textureBicubic( transmissionSamplerMap, fragCoord.xy, lod );', 'vec4 ixB = textureBicubic( transmissionSamplerMap, fragCoord.xy, lod ); if (ixEmpty) { float c = clamp(ixB.a * 2.0 - 1.0, 0.0, 1.0); ixB = vec4(max(ixB.rgb - 0.5 * (1.0 - c), 0.0), c); } return ixB;');
+/** A picture that is drawn smaller and enlarged (core/fit.ts): `x` how large, of each side, for what counts in pixels; `y` for its textures, half way between the detail of the small picture and that of the whole one, because all of it would glitter. */
+export const FINE = { value: new THREE.Vector2(1, 1) };
+export const fine = (scale: number): void => { FINE.value.set(scale, Math.sqrt(scale)); };
+const behind = THREE.ShaderChunk.transmission_pars_fragment.replace('return textureBicubic( transmissionSamplerMap, fragCoord.xy, lod );', 'lod = max( 0.0, lod - log2( ixFine.x ) * ( applyIorToRoughness( roughness, ior ) - 1.0 ) ); vec4 ixB = textureBicubic( transmissionSamplerMap, fragCoord.xy, lod ); if (ixEmpty) { float c = clamp(ixB.a * 2.0 - 1.0, 0.0, 1.0); ixB = vec4(max(ixB.rgb - 0.5 * (1.0 - c), 0.0), c); } return ixB;');
 
 function patch(this: THREE.Material, s: THREE.WebGLProgramParametersWithUniforms): void {
   s.uniforms.ixRepeat = (this.userData as { repeat: THREE.IUniform }).repeat;
-  s.uniforms.ixEmpty = EMPTY;
+  s.uniforms.ixEmpty = EMPTY; s.uniforms.ixFine = FINE;
   s.vertexShader = s.vertexShader.replace('void main() {', `#ifdef IX_EACH
 attribute vec4 ixEach; attribute vec3 ixGlow; varying vec4 ixvEach; varying vec3 ixvGlow;
 #endif
@@ -49,7 +52,8 @@ void main() {
 #ifdef IX_EACH
   ixvEach = ixEach; ixvGlow = ixGlow;
 #endif`);
-  s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float ixRepeat;
+  s.fragmentShader = `uniform vec2 ixFine;
+${s.fragmentShader}`.replace('void main() {', `uniform float ixRepeat;
 #ifdef IX_EACH
 varying vec4 ixvEach; varying vec3 ixvGlow;
 #endif
@@ -116,6 +120,9 @@ export const colourMaterial: Maker<Surface> = {
 export const pbrMaterial: Maker<Surface> = {
   use: 'artlux/pbr-material@1', make: ctx => ({ material: ctx.own(ready(new THREE.MeshStandardMaterial())) }), gives: s => s,
   update(ctx: Ctx, s, i) {
+    const [map, normal, rougher, metals, shade] = ['Picture', 'Normal Map', 'Roughness Map', 'Metalness Map', 'Shade Map'].map(k => ctx.picture(i[k], { mips: true })) as (Texture | null)[];
+    // Until its pictures are open it stays as it was, and at first it is not there, as a model whose file is not there yet: never for a moment in its plain colour.
+    if (ctx.coming) { s.none ??= true; return; }
     const m = s.material as THREE.MeshStandardMaterial, metal = numbers(i.Metalness, 0), rough = numbers(i.Roughness, 0.5), glow = colours(i.Glow, BLACK), much = numbers(i['Glow Amount'], 1);
     common(m, s, i, GREY);
     m.metalness = metal ? 1 : unit(num(i.Metalness, 0, 0)); m.roughness = rough ? 1 : unit(num(i.Roughness, 0, 0.5));
@@ -124,7 +131,7 @@ export const pbrMaterial: Maker<Surface> = {
     if (metal || rough || list) s.each = { ...s.each, ...(metal && { metalness: metal.map(unit) }), ...(rough && { roughness: rough.map(unit) }), ...(list && { glow: list }) };
     define(m, 'IX_EACH', !!(s.each && (s.each.opacity || metal || rough || list)));
     set(m, 'side', i['Both Sides'] === true ? THREE.DoubleSide : THREE.FrontSide);
-    put(m, 'map', ctx.picture(i.Picture, { mips: true })); put(m, 'normalMap', ctx.picture(i['Normal Map'], { mips: true })); put(m, 'roughnessMap', ctx.picture(i['Roughness Map'], { mips: true })); put(m, 'metalnessMap', ctx.picture(i['Metalness Map'], { mips: true })); put(m, 'aoMap', ctx.picture(i['Shade Map'], { mips: true }));
+    put(m, 'map', map!); put(m, 'normalMap', normal!); put(m, 'roughnessMap', rougher!); put(m, 'metalnessMap', metals!); put(m, 'aoMap', shade!);
     m.normalScale.setScalar(Math.max(0, num(i.Relief, 0, 1)));
     (m.userData.repeat as THREE.IUniform).value = Math.max(0.01, num(i.Repeat, 0, 1));
   },

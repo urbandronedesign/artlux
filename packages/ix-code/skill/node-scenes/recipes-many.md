@@ -12,7 +12,7 @@ First, with the app connected, what stands around the puck:
 
 ```json
 [
-  {"do":"makePuck","id":"years","puck":1,"name":"Years","things":[{"use":"time-ring","name":"Years","channel":"years","min":0,"max":40,"start":12,"in":{"Marks":"0 Seed\n10 Young tree\n40 Old tree"}}]}
+  {"do":"makePuck","id":"years","name":"Years","things":[{"use":"time-ring","name":"Years","channel":"years","min":0,"max":40,"start":12,"in":{"Marks":"0 Seed\n10 Young tree\n40 Old tree"}}]}
 ]
 ```
 

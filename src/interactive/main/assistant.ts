@@ -9,7 +9,7 @@ import { chmod } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { apart, createTools } from '@artlux/ix-mcp';
+import { apart, createTools, rehearseApart } from '@artlux/ix-mcp';
 import type { Host, LookAt, See, ShowDesk, ShowProposal, Tools, TryCode } from '@artlux/ix-mcp';
 import type { ShowAnswer, ShowAsk } from '@artlux/ix-show';
 import { plain } from '@artlux/ix-mcp/border';
@@ -232,7 +232,7 @@ export function createAssistant(o: AssistantOptions) {
       ...(o.show && { show: { read: async () => await o.show!()?.read() ?? null, propose: proposeShow } }),
       notices() { const l = news; news = []; return l; },
     };
-    const me: Desk = { session, tools: createTools(host, { simulate: apart(o.worker) }), last: null };
+    const me: Desk = { session, tools: createTools(host, { simulate: apart(o.worker), rehearse: rehearseApart(o.worker) }), last: null };
     return me;
   }
   let current = desk(null, []);

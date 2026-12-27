@@ -35,6 +35,8 @@ export interface Running {
   readonly says: { bad: boolean; text: string } | null;
   /** What lies on the graphics card for the table. 0: not known yet. */
   readonly bytes: number;
+  /** 3D pictures that the page of the table draws smaller now, or why not: by `<run>/<node>`, first of the one in the room. */
+  readonly sizes: Readonly<Record<string, number | string>>;
   hand(h: Untimed): void;
   change(project: Project): void;
   /** A file has another name now. What the visit remembers of it goes on under the new one: a channel may hold it, and a film that fades out. */
@@ -100,7 +102,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }), ...showNow(), ...given() }) : startPlay(project, 0, { ...given(), chance: crypto.getRandomValues(new Uint32Array(1))[0]!, table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
   feed.push(out);
   /** Of the 3D scenes. */
-  let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [], bytes = 0;
+  let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [], bytes = 0, sizes: Running['sizes'] = {}, sizesInRoom: Running['sizes'] = {};
   const studio = createStudioSide(sink.who, { files, table: () => link.ready || !!real?.ready, hands: l => { if (!time.held) for (const h of l) sim.hand(h); }, problems: p => { pictures = p; said = ''; } });
   const pressed = createPressed(studio), deaf = onFingers(sink.session, f => { if (!time.held) sim.onScreens(f); });
   /** The page in the room, while there is one. */
@@ -113,17 +115,17 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   const off = sink.door.on(what => {
     // A page that comes late has everything to draw.
     rests = false;
-    if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: time.now(), points: [] }); return; }
+    if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; sizesInRoom = {}; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: time.now(), points: [] }); return; }
     if (!real) {
       // Not strict: wrong names in a scene are for the author, and never for visitors.
-      const it = real = createTableLink({ files, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
+      const it = real = createTableLink({ files, fit: true, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, drawn: d => { if (d.measure && real === it) sizesInRoom = d.measure.sizes ?? {}; }, dead: () => sink.door.dead() });
       it.start({ points: 'glass', strict: false, ending: link.ending }); glass(out);
     }
     const c = new MessageChannel();
     real.connect(c.port1); sink.door.port(c.port2);
   });
   // What a page says is played in the next image, like a hand here.
-  const link = createTableLink({ files, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; if (d.measure) bytes = d.measure.bytes; }, dead: () => { stopped = performance.now(); void reload(link); } });
+  const link = createTableLink({ files, fit: true, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; if (d.measure) { bytes = d.measure.bytes; sizes = d.measure.sizes ?? {}; } }, dead: () => { stopped = performance.now(); void reload(link); } });
   const look = () => {
     const bad = scenes.filter(p => p.level === 'error'), next: Running['says'] = bad.length ? { bad: true, text: `${bad[0]!.text}${bad.length > 1 ? ` And ${bad.length - 1} more.` : ''}` } : link.ready ? null : stopped ? { bad: true, text: 'The page of the table stopped, perhaps in a loop that never ends. It is started again.' } : waits.length ? { bad: false, text: 'The 3D scene is being prepared…' } : null;
     if (link.ready) stopped = 0;
@@ -179,7 +181,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   const timer = setInterval(() => { if (performance.now() - shown > 100 || document.hidden) image(false); }, 16);
   next = requestAnimationFrame(draw);
   return {
-    get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, sim, feed, link, studio,
+    get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, get sizes() { return { ...sizes, ...sizesInRoom }; }, sim, feed, link, studio,
     hand: h => sim.hand(h),
     change(p) { play = changeProject(play, p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); },
     rename(p, from, to) { const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); },

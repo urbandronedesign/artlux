@@ -154,7 +154,10 @@ pub fn size_for(budget: f64, aspect: f64) -> (u32, u32) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec { pub source: String, pub inputs: Vec<(String, String)>, pub last_frame: bool, pub w: u32, pub h: u32,
     /// The app's guard disabled this surface (over its frame budget): keep the last picture, draw no more.
-    pub hold: bool }
+    pub hold: bool,
+    /// The host's word that this picture depends on its declared inputs and its size alone, not on time, sound or people:
+    /// it is drawn again only when one of those changes. Never guessed from the text.
+    pub still: bool }
 
 impl Spec {
     pub fn from_json(v: &serde_json::Value) -> Spec {
@@ -165,6 +168,7 @@ impl Spec {
             w: v["w"].as_u64().unwrap_or(1280).clamp(1, 8192) as u32,
             h: v["h"].as_u64().unwrap_or(720).clamp(1, 8192) as u32,
             hold: v["hold"].as_bool().unwrap_or(false),
+            still: v["still"].as_bool().unwrap_or(false) && !v["lastFrame"].as_bool().unwrap_or(false),
         }
     }
     fn inputs(&self) -> Vec<Input> { self.inputs.iter().map(|(n, g)| Input { name: n.clone(), glsl: g.clone() }).collect() }
@@ -201,6 +205,8 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub struct Runner {
     spec: Spec,
+    /// What a `still` picture was last drawn from.
+    drawn: Option<(u32, u32, serde_json::Value)>,
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     ubuf: wgpu::Buffer,
@@ -249,16 +255,20 @@ impl Runner {
             dimension: wgpu::TextureDimension::D2, format: FORMAT, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
         gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &blank, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All }, &[0, 0, 0, 0],
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
-        Ok(Runner { spec: spec.clone(), pipeline, layout, ubuf, palette: pt.create_view(&Default::default()), pal_samp, last_samp, rows: rows as i32, hist: None, flip: None, blank: blank.create_view(&Default::default()) })
+        Ok(Runner { spec: spec.clone(), drawn: None, pipeline, layout, ubuf, palette: pt.create_view(&Default::default()), pal_samp, last_samp, rows: rows as i32, hist: None, flip: None, blank: blank.create_view(&Default::default()) })
     }
 
     /// Is this runner still the one for `spec`? A new text / input list / feedback flag recompiles; a new
     /// SIZE does not — it only reallocates the output (and the history, as the app's canvas does).
     pub fn fits(&self, spec: &Spec) -> bool { self.spec.source == spec.source && self.spec.inputs == spec.inputs && self.spec.last_frame == spec.last_frame }
 
+    /// Is the last picture of this runner also the one for `spec` with these inputs?
+    pub fn stands(&self, spec: &Spec, u: &serde_json::Value) -> bool { spec.still && self.fits(spec) && self.drawn.as_ref().is_some_and(|(w, h, ins)| (*w, *h) == (spec.w, spec.h) && *ins == u["in"]) }
+
     /// One frame at show time `t` with the host's uniforms `u` (shaderContext.nativeUniforms). Returns the
     /// picture's texture: w × h, row 0 at the top, premultiplied.
     pub fn render(&mut self, gpu: &crate::Gpu, w: u32, h: u32, t: f64, u: &serde_json::Value) -> wgpu::Texture {
+        self.drawn = Some((w, h, u["in"].clone()));
         let d = &gpu.device;
         // ── the block (`build`), std140, every member a 16-byte slot ──
         let f = |k: &str, n: usize| -> Vec<f32> { let mut v: Vec<f32> = u[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect(); v.resize(n, 0.0); v };

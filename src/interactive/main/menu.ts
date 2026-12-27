@@ -1,9 +1,13 @@
-import { Menu } from 'electron';
+import { app, dialog, Menu } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { Command, Recent } from '../preload/bridge.ts';
+import { COPYRIGHT, LICENSE_DLSS } from '../../../shared/credits.ts';
+import { APP_NAME } from './identity.ts';
 import { MAC } from './os.ts';
 
 export interface Can { save: boolean; /** What was not saved is kept, for the project that is open. */ back?: boolean; undo: boolean; redo: boolean }
+/** The licences of all parts lie beside the program (THIRD-PARTY.txt). On a Mac its own About shows the version, and DLSS is never in it. */
+const about = () => { void dialog.showMessageBox({ type: 'info', title: `About ${APP_NAME}`, message: `${APP_NAME} ${app.getVersion()}`, detail: [COPYRIGHT, 'The licences of the works in it: THIRD-PARTY.txt, in the folder "resources" beside the program.', LICENSE_DLSS].filter(Boolean).join('\n\n'), buttons: ['Close'], noLink: true }); };
 /** `&&`: a single `&` in a menu underlines the next letter. */
 const plain = (s: string) => s.replace(/&/g, '&&');
 export function setMenu(can: Can, recent: Recent[], send: (c: Command) => void, clear: () => void): void {
@@ -22,5 +26,6 @@ export function setMenu(can: Can, recent: Recent[], send: (c: Command) => void, 
     ] },
     { label: '&Edit', submenu: [item('undo', 'Undo', 'CmdOrCtrl+Z', can.undo, shown), item('redo', 'Redo', MAC ? 'Cmd+Shift+Z' : 'Ctrl+Y', can.redo, shown), { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, ...MAC ? [{ role: 'selectAll' as const }] : []] },
     { label: '&View', submenu: [{ role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
+    ...MAC ? [] : [{ label: '&Help', submenu: [{ id: 'about', label: `About ${APP_NAME}`, click: about }] }],
   ]));
 }

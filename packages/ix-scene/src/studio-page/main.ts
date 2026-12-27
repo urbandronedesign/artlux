@@ -52,7 +52,7 @@ function begin(m: Extract<ToStudio, { kind: 'start' }>): void {
   studio = null; old?.dispose(); old?.renderer.forceContextLoss(); if (old) { free(old.canvas); old.canvas.remove(); }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
-  studio = new Studio(canvas, files, { strict: m.strict, busy: (file, guess) => say({ kind: 'busy', file, ...(guess && { guess }) }) });
+  studio = new Studio(canvas, files, { strict: m.strict, ...(m.fit && { fit: true }), busy: (file, guess) => say({ kind: 'busy', file, ...(guess && { guess }) }) });
   studio.aside = new Map(m.aside); studio.held = new Set(m.held);
   // Everything would have to be made again, on a card that may still be busy: a new page does that best.
   canvas.addEventListener('webglcontextlost', () => { if (studio?.canvas !== canvas) return; say({ kind: 'card' }); });

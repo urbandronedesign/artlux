@@ -24,6 +24,7 @@ import { Timers } from './table-page/timers.ts';
 import { askedThree, plainly, shortly, Slow } from './plainly.ts';
 import { heightOf, placeOf, puckIn, readTransform, toLayer, viewFrom, type Place } from './place.ts';
 import { Fingers, type Touched } from './touch.ts';
+import { thingsOf } from './things.ts';
 
 // ── What a scene file is given, and gives ──
 export type Emit = (event: string, data?: Value) => void;
@@ -94,6 +95,8 @@ export interface SceneMeasure {
   geometries: number; textures: number; programs: number; calls: number; triangles: number;
   /** On the graphics card, all together; and whether something that is not seen yet is still made ready. */
   bytes: number; preparing: boolean;
+  /** 3D pictures that are not drawn as usual, by `<run>/<node>`: how large, of each side, or why this one stays whole while the card is too slow. */
+  sizes?: Record<string, number | string>;
 }
 export interface SceneOut {
   events: SceneEvent[]; gave: SceneGave[]; problems: SceneProblem[];
@@ -306,6 +309,8 @@ export class SceneHost {
   }
   /** Says all outputs again: whoever listens now has not heard them. */
   tell(): void { for (const l of this.live.values()) l.told.clear(); }
+  /** What somebody sees who looks down now, and what a finger can take (things.ts). */
+  things(ms = 3000) { return thingsOf([...[...this.live.values()].filter(l => this.shown(l) && !l.ended).map(l => ({ run: l.run, node: l.node, group: l.group })), ...(this.guests ? [{ run: null, node: null, group: this.guests.root }] : [])], this.camera, this.table, () => performance.now(), ms); }
   /** All scene files of the project. Everything is loaded, and its shaders made, before the visit needs it: in small steps, so that the page goes on meanwhile; what is no longer in the list is given back. `table`: its size, known before the first image, so that nothing is made twice. */
   async load(files: readonly string[], table?: TableSize): Promise<void> {
     if (table && !this.slots.size) { this.table = { ...table }; this.view = whole(table); this.lens(); }

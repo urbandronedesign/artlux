@@ -20,7 +20,7 @@ test('the same shape and the same material from many nodes are joined; each its 
   const boxes = row(40, i => [[`b${i}`, n('box', { 'Size X': 10 + i })]]), to = Array.from({ length: 40 }, (_, i) => `b${i}.Entity > view.Scene`);
   assert.match(one(scene({ ...boxes, m: n('pbr-material') }, ...to, ...to.map((_, i) => `m.Material > b${i}.Material`))), /about 1 drawing in/);
   const p = scene({ ...boxes, ...row(40, i => [[`m${i}`, n('pbr-material', { Colour: COLOUR(i) })]]) }, ...to, ...to.map((_, i) => `m${i}.Material > b${i}.Material`)), l = costLines(p, {});
-  assert.match(l[0]!, /about 40 drawings/); assert.match(l[1]!, /^MANY SINGLE NODES: 40 nodes show a Box \(root\/b0, root\/b1, root\/b2 … 37 more\): 40 drawings\. They have different materials\. Use ONE node instead: lists on its transform-3d, and the colours as a list on the Colour of one material/);
+  assert.match(l[0]!, /about 40 drawings/); assert.match(l[1]!, /^MANY SINGLE NODES: 40 nodes show a Box \(root\/b0, root\/b1, root\/b2 … 37 more\): 40 drawings\. One edit makes one node of 40 of them.*They have different materials\. Use ONE node instead: lists on its transform-3d, and the colours as a list on the Colour of one material/);
 });
 test('one node with lists is one drawing, also with a colour for each copy; Opacity below 1 and a Flock keep a node apart', () => {
   const l = Array.from({ length: 300 }, (_, i) => i);

@@ -166,11 +166,13 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
 
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
-- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, puck, touches
+- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, nearest, puck, touches
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, world-to-screen, decompose
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
+
+**A story, a quiz, a game, several visitors:** `experience.md` first (needs the app).
 
 **Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
 - `recipes-water.md`: a lake cut open with a puck that dives; a shoal that flees from a finger
@@ -212,33 +214,9 @@ Names in "" are blocks of the Library: `ready-blocks.md` says how they go togeth
 
 Before you ask for a model or a picture, and when a piece is slow: `assets.md`. **One shape many times is one node**, never 40. A picture of 2048 weighs 22 MB on the card, however small its jpg is: say the size you want.
 
-## A second example: 2D, a poster with words
+## Nodes, or your own code?
 
-```json
-{ "scene": "Poster",
-  "nodes": {
-    "evening": { "use": "gradient-paint", "in": { "From": "#ff7a3d", "To": "#2b1055", "Angle": 90 } },
-    "white":   { "use": "fill-paint", "in": { "Colour": "#fff3d6" } },
-    "back":    { "use": "rectangle", "in": { "Width": 1800, "Height": 1000 } },
-    "breath":  { "use": "lfo", "in": { "Speed": 0.15 } },
-    "size":    { "use": "map-range", "in": { "Out Min": 150, "Out Max": 190 } },
-    "sun":     { "use": "circle", "in": { "At": { "x": 0, "y": -120 } } },
-    "title":   { "use": "text-2d", "in": { "Text": "LONG SUMMER", "Size": 110, "Bold": true, "At": { "x": 0, "y": 250 } } },
-    "sheet":   { "use": "renderer-2d" },
-    "look":    { "use": "preview" }
-  },
-  "wires": [
-    "evening.Paint -> back.Paint",
-    "white.Paint -> sun.Paint",
-    "white.Paint -> title.Paint",
-    "breath.Wave -> size.Input",
-    "size.Output -> sun.Radius",
-    "back.Layer -> sheet.Layers",
-    "sun.Layer -> sheet.Layers",
-    "title.Layer -> sheet.Layers",
-    "sheet.Picture -> look.Picture"
-  ] }
-```
+The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic. Never thirty single nodes that no recipe shows.
 
 ## When the person brings their nodes
 
@@ -268,4 +246,5 @@ States, conditions and what happens after what (*Automata*), going to another pr
 - The layers stand in the right order: background first.
 - One thing is large or bright, all else is quieter; two or three colours of one family.
 - No number, name or date that you made up: say which ones the person must check.
+- For visitors: it lives with nobody there; a second person can do something; it is read from south, west or east, never north.
 - Something moves, and the last wire goes into a `preview`.

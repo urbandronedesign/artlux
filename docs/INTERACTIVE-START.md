@@ -63,7 +63,8 @@ House*. Build the next one, and say it again. By hand: choose its nodes, press C
 
 **Go from one to the next.** In the Automata, draw an arrow from scene to scene. *Fade* on the arrow makes the change soft:
 0.6 s for a tap, 1.5 s for a walk into the next place. For the way back when nobody is there, wire **Idle** to a word of the
-Automata, and draw an arrow from each scene to the first one.
+Automata, and draw an arrow from each scene to the first one. A film that is longer than this time must not be cut off: let the
+state that plays it set a channel to on, wire that channel to **Busy** of *Idle*, and let the next state set it to off.
 
 **The same puck, another meaning.** Choose the page of a puck, and look at **While** in its details. *Always* is there in
 every scene that has no page of its own for this puck. With the name of a scene, the page comes and goes with it.
@@ -462,6 +463,24 @@ behind them. Use a picture with hard edges there. A scene has one sea.
 *Edges* on a 3D *Renderer* says how smooth the edges are. **Automatic** gives the best up to about 2500 × 1800 pixels. Above
 that a quick step smooths the finished picture. If thin lines flicker in 4K, choose **Best**: it needs about 460 MB more
 of the graphics card for each size of picture. **Fast** is for a small computer.
+
+### If the graphics card is too slow
+
+*Resolution* on a 3D *Renderer* is **Automatic**: when the card cannot make 60 images a second, the 3D scene is drawn
+smaller, at 85, 70 or 50 % of each side, and enlarged again with sharp edges. Words, buttons and 2D stay at full size, and a
+finger touches the same things. When there is room again for some seconds, the picture grows back. On a card that is
+fast enough nothing changes.
+
+- **What one sees:** at 85 and 70 % hardly anything. At 50 % thin lines and small words *inside* the 3D scene get rough: put
+  words that people must read over the scene, not in it.
+- **Is it happening?** Open the picture larger with a double-click and choose **Speed** (F2): it says for example *drawn at 70 %*.
+- **It says *full size: own code draws points*:** a point, a line or a pixel counted by your own code or by a *Wireframe*
+  would change its size. So that picture is never drawn smaller.
+- **Full** never draws smaller. Choose it for a scene with small words in it, and make the scene lighter instead.
+
+Pictures that you save, and those that the chat looks at, are always drawn at full size. If the computer itself is the slow part
+and not its graphics card, a smaller picture would not help, and the size stays. Some computers do not say how long the graphics card works;
+there the app judges by the images that come late, and takes more time before it tries a larger picture again.
 
 ### Views that are not seen yet
 

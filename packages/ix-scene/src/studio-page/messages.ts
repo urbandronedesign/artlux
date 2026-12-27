@@ -31,7 +31,8 @@ export interface Part { id: string; x: number; y: number; width: number; height:
 export type ToStudio =
   | { kind: 'start'; session: number; /** Wrong names are refused, with the nearest right one: for the author. */ strict: boolean;
       /** Code that must not run (`signOf`), and why. */ aside: [sign: string, why: string][]; /** Names of what waits, while the app looks for the code that stops the page. */ held: string[];
-      /** The page stopped before: make one file after the other, so that the one to blame is known. */ careful: boolean }
+      /** The page stopped before: make one file after the other, so that the one to blame is known. */ careful: boolean;
+      /** The 3D may be drawn smaller where the card is too slow. */ fit?: true }
   /** All of them, also those that do not run now. Each time one has changed. */
   | { kind: 'codes'; codes: [name: string, code: CodeText][] }
   /** Another list than in `start`: what is not in it any more is tried again. */

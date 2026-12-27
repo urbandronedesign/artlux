@@ -150,6 +150,10 @@ impl<K: PartialEq + Clone, T: Clone> PerDevice<K, T> {
     }
 }
 
+/// ARTLUX_ENGINE_SOFTWARE=1: the tests draw with the processor, also on a PC whose card is busy with a show.
+#[cfg(test)]
+pub(crate) fn test_policy() -> AdapterPolicy { AdapterPolicy { allow_software: true, force_software: std::env::var_os("ARTLUX_ENGINE_SOFTWARE").is_some() } }
+
 /// ONE device for the tests that draw, and one test at a time on it: each `Gpu::open` is an instance of its own, whose ids are
 /// equal to the others', so `PerDevice` took one test's device for another's.
 #[cfg(test)]
@@ -157,7 +161,7 @@ pub(crate) fn test_gpu() -> Option<(&'static std::sync::Arc<Gpu>, std::sync::Mut
     static G: std::sync::OnceLock<Option<std::sync::Arc<Gpu>>> = std::sync::OnceLock::new();
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    G.get_or_init(|| Gpu::open(AdapterPolicy { allow_software: true, force_software: false }).ok().map(std::sync::Arc::new)).as_ref().map(|g| (g, one))
+    G.get_or_init(|| Gpu::open(test_policy()).ok().map(std::sync::Arc::new)).as_ref().map(|g| (g, one))
 }
 
 // ── O3-1: WAIT FOR YOUR OWN WORK, NOT THE WHOLE GPU ─────────────────────────────────────────────────────────────

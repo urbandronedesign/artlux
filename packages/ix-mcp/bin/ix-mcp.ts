@@ -2,7 +2,7 @@
 // Claude Code starts this for one project folder:  claude mcp add artlux-piece -- node <…>/packages/ix-mcp/bin/ix-mcp.ts <folder> [--new "Name"]
 // The app, an editor or a second one of these may have the same folder: whoever comes second with a change is refused, and reads again.
 import { basename, resolve } from 'node:path';
-import { apart, createTools } from '../src/index.ts';
+import { apart, createTools, rehearseApart } from '../src/index.ts';
 import { newPiece, openFolder } from './folder.ts';
 import { overStdio } from './stdio.ts';
 
@@ -16,4 +16,4 @@ try {
   await host.project();
 } catch (e) { stop(`"${folder}": ${(e as Error).message}`); }
 
-overStdio(createTools(host!, { simulate: apart(new URL('../src/worker.ts', import.meta.url)) }));
+overStdio(createTools(host!, { simulate: apart(new URL('../src/worker.ts', import.meta.url)), rehearse: rehearseApart(new URL('../src/worker.ts', import.meta.url)) }));

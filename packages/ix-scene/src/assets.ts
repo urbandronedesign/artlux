@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { letters } from '@artlux/ix-draw';
+import { direct, letters } from '@artlux/ix-draw';
 import { importsOf, inside, relink } from './file.ts';
 import { Film, type Screen } from './film.ts';
 
@@ -16,6 +16,13 @@ export interface SceneFiles {
   url?(path: string): string;
 }
 const TYPES: Record<string, string> = { js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm' };
+const typeOf = (name: string): string => TYPES[name.split('.').at(-1)!.toLowerCase()] ?? 'application/octet-stream';
+
+/** For an `<img>`: the picture itself, written as an address. One of `URL.createObjectURL` lets the page stand still until the browser has noted it, 0.2 s when it is busy. It is the same `<img>`, so a drawing or a turned photo looks the same. A very large one takes longer to write than to wait. `free`: when it is no longer shown. */
+export async function pictureUrl(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<{ url: string; free: () => void }> {
+  const b = new Blob([bytes], { type }); if (b.size > 8e6) { const url = URL.createObjectURL(b); return { url, free: () => URL.revokeObjectURL(url) }; }
+  return { url: await new Promise<string>((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result as string); r.onerror = () => no(r.error ?? new Error('It could not be read.')); r.readAsDataURL(b); }), free() {} };
+}
 
 export class Assets {
   private readonly urls: string[] = [];
@@ -53,12 +60,12 @@ export class Assets {
   async bytes(name: string): Promise<Uint8Array<ArrayBuffer>> { return new Uint8Array(await this.files.read(`${this.folder}/${await this.path(name)}`)); }
   async text(name: string): Promise<string> { return new TextDecoder().decode(await this.bytes(name)); }
   async json(name: string): Promise<unknown> { return JSON.parse((await this.text(name)).replace(/^\uFEFF/, '')); }
-  private keep(data: BlobPart, name: string): string { const u = URL.createObjectURL(new Blob([data], { type: TYPES[name.split('.').at(-1)!.toLowerCase()] ?? 'application/octet-stream' })); this.urls.push(u); return u; }
+  private keep(data: BlobPart, name: string): string { const u = URL.createObjectURL(new Blob([data], { type: typeOf(name) })); this.urls.push(u); return u; }
   /** An address for this page: for an image, or the `src` of a film. */
   async url(name: string): Promise<string> { const p = await this.path(name); return this.files.url?.(`${this.folder}/${p}`) ?? this.keep(await this.bytes(p), p); }
   /** `data`: heights, normals or masks. Their numbers are not colours, and must not be changed as colours are. */
   async texture(name: string, { data = false } = {}): Promise<THREE.Texture> {
-    const t = await new THREE.TextureLoader().loadAsync(this.keep(await this.bytes(name), name));
+    const { url, free } = await pictureUrl(await this.bytes(name), typeOf(name)); let t: THREE.Texture; try { t = await new THREE.TextureLoader().loadAsync(url); } finally { free(); }
     t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8;
     this.textures.push(t);
     return t;
@@ -69,16 +76,16 @@ export class Assets {
     try { return await letters(bytes.buffer); } catch { throw new Error(`"${name}" is no font that can be used here. TTF, OTF and WOFF work, WOFF2 does not.`); }
   }
   async gltf(name: string): Promise<GLTF> {
-    const path = await this.path(name), bytes = await this.bytes(path), near = new Map<string, string>(), manager = new THREE.LoadingManager();
+    const path = await this.path(name), bytes = await this.bytes(path), near = new Map<string, Uint8Array<ArrayBuffer>>(), manager = new THREE.LoadingManager();
     // A model points to files beside it: they are read first, because the loader only knows addresses, and tells only the console what it did not find.
     const text = String.fromCharCode(...bytes.subarray(0, 4)) === 'glTF' ? bytes.subarray(20, 20 + new DataView(bytes.buffer).getUint32(12, true)) : bytes;
     const j = JSON.parse(new TextDecoder().decode(text)) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
     for (const { uri } of [...j.buffers ?? [], ...j.images ?? []]) if (uri && !uri.startsWith('data:')) {
       const p = await this.path(decodeURIComponent(uri), path).catch(e => { throw new Error(`The model ${name} needs "${uri}". ${(e as Error).message}`); });
-      near.set(uri, this.keep(await this.bytes(p), p));
+      near.set(uri, await this.bytes(p));
     }
-    manager.setURLModifier(u => { const at = near.get(u) ?? u; if (!/^(blob|data):/.test(at)) throw new Error(`The model ${name} asks for "${u}", which is not in ${this.where}.`); return at; });
-    const g = await new GLTFLoader(manager).parseAsync(bytes.buffer, '');
+    manager.setURLModifier(u => { if (!/^(blob|data):/.test(u)) throw new Error(`The model ${name} asks for "${u}", which is not in ${this.where}.`); return u; });
+    const g = await new GLTFLoader(manager).register(direct(near)).parseAsync(bytes.buffer, '');
     this.models.push(...g.scenes);
     return g;
   }

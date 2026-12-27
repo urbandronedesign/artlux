@@ -4,6 +4,8 @@ import * as THREE from 'three';
 export const PASS_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 export const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, more: THREE.ShaderMaterialParameters = {}): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({ vertexShader: PASS_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, ...more });
+/** Does this shader of an author count the pixels of the picture? */
+export const inPixels = (text: string): boolean => /\bgl_(FragCoord|PointSize)\b/.test(text);
 /** Between what a screen shows and light. */
 export const CODING = `vec3 toLight(vec3 c) { return mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 toScreen(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`;

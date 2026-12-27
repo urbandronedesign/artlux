@@ -57,6 +57,8 @@ export class Sender {
   }
   dispose(): void { this.going = null; }
 }
+/** So many bytes of these are not on the card yet. */
+export const missing = (r: THREE.WebGLRenderer, all: Iterable<THREE.Texture>): number => { let n = 0; for (const t of all) if (t.version && !t.isRenderTargetTexture && !there(r, t)) { const { w, h } = sizeOf(t); n += w * h * 4; } return n; };
 /** The pictures of these materials, each once. */
 export function picturesOf(all: Iterable<THREE.Material>): Set<THREE.Texture> {
   const out = new Set<THREE.Texture>(), put = (v: unknown) => { if ((v as THREE.Texture | null)?.isTexture) out.add(v as THREE.Texture); };

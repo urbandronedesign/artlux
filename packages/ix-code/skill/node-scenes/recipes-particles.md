@@ -70,3 +70,43 @@ Words: stream link connection flow energy food chain relation between from to be
     "stream.Entity -> view.Scene", "sun.Entity -> view.Scene", "sky.Entity -> view.Scene", "eye.Camera -> view.Camera", "view.Picture -> screen.Picture"
   ] }
 ```
+
+## A flock around a tree, and small lights that flee from a finger
+Words: flock birds bird fly flies flying circle circles circling around tree garden dusk evening fireflies firefly glow float floating insects bees butterflies moths swarm particles flee flees finger hand move away touch grass 3d
+
+A 3D scene in which a finger does something: the ground goes through `touch-places`, whose `Places` are where the fingers are **on the ground**. They go into `Flee From` of the `particle-system`; into `Come To` instead, and the lights gather there. `flock` keeps its birds in a flat space around the crown: `Come To` calls them to the tree, `Obstacles` with `Radius` keeps them out of it, so they circle. Another flying thing: another `SVG Path` for `bird`, its nose to the right. At a puck: its `At` into `Points` of `finger`. Try it: `see` with {"tap": [830, 700]}.
+
+```json
+{ "scene": "A flock around a tree, and small lights that flee from a finger",
+  "nodes": {
+    "table": { "use": "table" },
+    "grass": { "use": "pbr-material", "in": {"Colour": "#3f5c44", "Roughness": 1} },
+    "ground": { "use": "plane", "name": "Grass", "in": {"Width": 12000, "Height": 12000} },
+    "finger": { "use": "touch-places", "name": "Fingers on the grass" },
+    "bark": { "use": "pbr-material", "in": {"Colour": "#6b4a35", "Roughness": 0.95} },
+    "stemat": { "use": "transform-3d", "in": {"Translate Y": 150} },
+    "stem": { "use": "cylinder", "name": "Stem", "in": {"Radius": 34, "Top": 20, "Height": 300} },
+    "leaf": { "use": "pbr-material", "in": {"Colour": ["#5b8a4a", "#6c9a50", "#4a7746", "#7aa65a"], "Roughness": 0.95} },
+    "crownat": { "use": "transform-3d", "name": "Balls of leaves", "in": {"Translate X": [0, -105, 110, -45, 60, 0], "Translate Y": [400, 340, 350, 450, 460, 330], "Translate Z": [0, 30, 20, -50, -30, 90]} },
+    "crown": { "use": "sphere", "name": "Leaves", "in": {"Radius": [130, 100, 105, 95, 90, 95]} },
+    "centre": { "use": "transform-3d", "name": "Middle of the flock", "in": {"Translate Y": 420} },
+    "birds": { "use": "flock", "name": "Birds", "in": {"Count": 36, "Length": 46, "Speed": 190, "Body": "Stiff", "Y": 430, "Size X": 1100, "Size Y": 260, "Size Z": 800, "Together": 0.35, "Same Way": 0.8, "Come": 0.35, "Radius": 230} },
+    "flat": { "use": "transform-3d", "in": {"Rotate X": -65} },
+    "feather": { "use": "pbr-material", "in": {"Colour": "#e9eef2", "Glow": "#3a3f48", "Roughness": 0.7} },
+    "bird": { "use": "path-3d", "name": "One bird", "in": {"SVG Path": "M30 0 C22 -5 12 -5 6 -5 C0 -20 -8 -32 -20 -40 C-14 -24 -12 -12 -12 -4 L-30 -8 L-26 0 L-30 8 L-12 4 C-12 12 -14 24 -20 40 C-8 32 0 20 6 5 C12 5 22 5 30 0 Z", "Size": 80, "Depth": 5} },
+    "flying": { "use": "copy-to-points", "in": {"On Foot": false} },
+    "lights": { "use": "particle-system", "name": "Fireflies", "in": {"Count": 420, "Life": 12, "Size": 15, "Colour": ["#ffe27a", "#d8ff7a"], "Opacity": 1, "Blend": "Light", "Speed": 6, "Turbulence": 26, "Y": 60, "Z": 150, "Size X": 1700, "Size Y": 100, "Size Z": 1100, "Push": 300, "Reach": 420} },
+    "moon": { "use": "directional-light", "in": {"X": -600, "Y": 700, "Z": 500, "Intensity": 1.9, "Colour": "#ffc9a0"} },
+    "sky": { "use": "ambient-light", "in": {"Sky": "#8f9fd8", "Ground": "#3a4238", "Intensity": 1} },
+    "haze": { "use": "fog", "in": {"Colour": "#56608f", "Near": 1600, "Far": 5200} },
+    "eye": { "use": "camera", "in": {"Y": 850, "Z": 1180, "Target Y": 210} },
+    "shine": { "use": "effects", "in": {"Bloom": 0.3} },
+    "view": { "use": "renderer-3d", "in": {"Background": "#56608f"} }
+  },
+  "wires": [
+    "grass.Material -> ground.Material", "ground.Entity -> finger.Entities", "finger.Places -> lights.Flee From", "bark.Material -> stem.Material", "stemat.Transform -> stem.Transform", "leaf.Material -> crown.Material", "crownat.Transform -> crown.Transform",
+    "centre.Transform -> birds.Come To", "centre.Transform -> birds.Obstacles", "feather.Material -> bird.Material", "flat.Transform -> bird.Transform", "bird.Entity -> flying.Entities", "birds.Points -> flying.Points",
+    "finger.Entity -> view.Scene", "stem.Entity -> view.Scene", "crown.Entity -> view.Scene", "flying.Entity -> view.Scene", "lights.Entity -> view.Scene", "moon.Entity -> view.Scene", "sky.Entity -> view.Scene", "haze.Entity -> view.Scene",
+    "eye.Camera -> view.Camera", "shine.Effects -> view.Effects", "view.Picture -> table.Background"
+  ] }
+```

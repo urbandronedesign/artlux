@@ -55,3 +55,11 @@ test('layers: the place says the order, in both ways to write it; a part takes i
   assert.match(await d.edit([{ do: 'moveNode', id: 'a', at: [0, -300] }]), /front: a \(at 0, -300\), b \(at 0, 0\)/);
   await d.edit([{ do: 'addPart', as: 'block', part: { id: 'dot', name: 'Dot', outputs: [{ name: 'Layer', kind: 'layer' }], graph: { nodes: { c: { use: 'artlux/circle@1', in: { Radius: 40 } } }, wires: [{ from: 'c.Layer', to: 'out.Layer' }] } } }]); const g = d.now.blocks.dot!.graph; assert.deepEqual(g.wires, [{ from: ['c', 'Layer'], to: ['out', 'Layer'] }]); assert.deepEqual(g.nodes.c!.in, { Radius: { value: 40 } });
 });
+test('around a thing of a puck UI: where the puck lies in this visit; a part below 0 on the table counts from the middle', async () => {
+  const { d, eyes } = desk(); await d.edit([{ do: 'makePuck', puck: 2, name: 'Menu', things: [{ use: 'button-ring', items: ['Sea', 'City'] }] }]); const ring = Object.entries(d.now.pucks.menu!.graph.nodes).find(([, n]) => n.use === 'artlux/button-ring@1')![0];
+  const eye = async (a: object) => { await d.ok('see', { output: 'table', ...a }); return eyes.at(-1)!.part; };
+  assert.deepEqual(await eye({ around: `puck:menu/${ring}`, script: [{ place: 1, at: [1, 1] }, { place: 2, at: [400, 300] }, { wait: 1 }] }), { x: 400, y: 300, width: 620, height: 400 });
+  assert.deepEqual(await eye({ around: 'root/menu', script: [{ place: 2 }] }), { x: 1120, y: 400, width: 620, height: 400 });
+  assert.match(await d.no('see', { output: 'table', around: 'root/menu' }), /begin the script with \{"place": 2\}/); assert.match(await d.no('see', { output: 'wall', around: 'root/menu', script: [{ place: 2 }] }), /on the table only/);
+  assert.deepEqual(await eye({ part: { x: -300, y: -100, width: 200 } }), { x: 500, y: 300, width: 200, height: 100 });
+});

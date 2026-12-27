@@ -5,17 +5,18 @@ import { ask } from './wire.ts';
 import type { AskOptions, Model, Question, Reply, Result, Shown, Turn } from './wire.ts';
 
 export interface Limits {
-  /** Questions to the model for one message of the person. */ steps: number; /** Calls in one answer. */ calls: number;
+  /** Questions to the model for one message of the person (owner, 2026-12-27: 60). */ steps: number; /** Calls in one answer. */ calls: number;
   /** Letters that the model writes for one message, seen or not. */ letters: number; /** For one message, with everything. */ ms: number;
   /** How often a proposal that does not fit goes back to the model. */ returns: number;
   /** The same call with the same answer. */ same: number;
   /** Letters of a whole chat, for a model that says nothing of its length. */ chat: number;
 }
-export const LIMITS: Limits = { steps: 40, calls: 8, letters: 240_000, ms: 300_000, returns: 5, same: 3, chat: 600_000 };
+export const LIMITS: Limits = { steps: 60, calls: 8, letters: 240_000, ms: 300_000, returns: 5, same: 3, chat: 600_000 };
 export interface Hooks extends Pick<AskOptions, 'firstMs' | 'idleMs' | 'maxOut'> {
   signal?: AbortSignal;
   /** A piece of the words of the model. */ onText?: (text: string) => void;
   /** Its last words do not count: it looks at its work once more, and says them again. */ onDrop?: () => void;
+  /** Few answers are left for this message: what is done stays, and it says its last words soon. */ onSoon?: () => void;
   /** It has said something, or nothing, and uses this tool now. */ onTool?: (name: string) => void;
 }
 export type Outcome = { end: 'done' | 'stopped' } | { end: 'limit'; what: 'steps' | 'time' | 'length' | 'same' } | { end: 'failed'; why: string };
@@ -26,7 +27,7 @@ const WRITES = new Set(['edit', 'write_code', 'propose_show']);
 /** What a person would see: from here on it is worth a look before the last word. One small edit is not, and stays quick. */
 const LARGE = 3, large = (name: string, args: unknown) => (name === 'write_code' ? LARGE : name === 'edit' ? (() => { const l = (args as { edits?: unknown } | null)?.edits; return Array.isArray(l) ? l.reduce<number>((n, e) => n + (/^(make|addRecipe|addBlock)/.test(String((e as { do?: unknown } | null)?.do)) ? LARGE : 1), 0) : 0; })() : 0);
 /** So many answers before the end it is told: one that goes on improving would end without a word to the person. */
-const SOON = 6;
+const SOON = 6, /** How often the app plays its visits for one message: the piece as it is, and twice what was repaired. */ PLAYS = 3, /** Not said that it is done by then: the app plays its visits anyway, while there is time to repair. */ EARLY = 12;
 const LEFT_OUT = '(Left out, because the chat is long. Read it again if you need it.)', STOPPED = '(The person stopped this answer.)', LONG = 20_000, /** What a picture takes in the memory of a model, in letters: about 2600 tokens. */ PICTURE = 8000;
 /** A small model that cannot call tools writes the call as text. */
 const written = (all: string, names: string[], text = all.slice(0, 4000)) => /["'](name|tool|function|tool_name)["']\s*:\s*["']([\w.]+)["']/.exec(text)?.[2]?.replace(/^functions?\./, '').toLowerCase() ?? /^\s*(?:```\w*\s*)?<?(?:tool_call|function_call)|^\s*(?:```\w*\s*)?(\w+)\s*\(\s*\{/.exec(text)?.[1] ?? (names.some(n => text.trim() === n) ? text.trim() : undefined);
@@ -58,14 +59,18 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
     // Three letters to a token: German and French are longer than English, and a chat that is cut off in silence by the server is worse than a short one.
     return fitted(turns, o.model.room ? Math.max(6000, (o.model.room - maxOut) * 3 - fixed) : lim.chat);
   };
+  const wishes = () => turns.flatMap(t => (t.who === 'person' && !t.text.startsWith('[ArtLux: before') ? [ownWords(t.text)] : [])).join('\n').slice(-4000), canPlay = (tools: Tools) => tools.list.some(t => t.name === 'check' && t.inputSchema.properties?.visits);
   /** Each call needs its answer, or the next request is refused. */
   const answers = (r: Reply, text: string): Turn => ({ who: 'tools', results: r.calls.map(c => ({ id: c.id, text, isError: true })) });
 
   async function go(text: string, h: Hooks, pictures: Shown[]): Promise<Outcome> {
     const start = now(), begun = turns.length, seen = new Map<string, number>(), maxOut = h.maxOut ?? (o.model.kind === 'claude' ? 32_000 : Math.min(16_000, Math.floor((o.model.room ?? 32_000) / 4)));
-    const clock = AbortSignal.timeout(lim.ms), signal = h.signal ? AbortSignal.any([h.signal, clock]) : clock, over = () => signal.aborted;
+    // The time of the model alone: while the app plays its visits, the clock stands.
+    const clock = new AbortController(); let spare = 0, late = setTimeout(() => clock.abort(), lim.ms);
+    const stopped = async <T>(f: () => Promise<T>): Promise<T> => { const at = now(); clearTimeout(late); try { return await f(); } finally { spare += now() - at; late = setTimeout(() => clock.abort(), Math.max(0, lim.ms - (now() - start - spare))); } };
+    const signal = h.signal ? AbortSignal.any([h.signal, clock.signal]) : clock.signal, over = () => signal.aborted;
     const ended = (): Outcome => (h.signal?.aborted ? { end: 'stopped' } : { end: 'limit', what: 'time' });
-    let letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false, named = false, wrote = false;
+    let letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false, named = false, wrote = false, plays = 0, fresh = false;
     turns.push({ who: 'person', text, ...(pictures.length && { pictures }) });
     try {
       const tools = await o.tools(), names = tools.list.map(t => t.name);
@@ -73,7 +78,7 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
         if (over()) return ended();
         if (step >= lim.steps) return { end: 'limit', what: 'steps' };
         if (letters > lim.letters) return { end: 'limit', what: 'length' };
-        if (now() - start > lim.ms) return { end: 'limit', what: 'time' };
+        if (now() - start - spare > lim.ms) return { end: 'limit', what: 'time' };
         partial = '';
         const r = await put(o.model, { system: o.system, tools: tools.list, turns: sent(tools, maxOut) }, { signal, maxOut, ...(h.firstMs && { firstMs: h.firstMs }), ...(h.idleMs && { idleMs: h.idleMs }), onText: s => { if (over()) return; partial += s; h.onText?.(s); } });
         letters += r.size;
@@ -89,7 +94,20 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
               named = true; const room = await tools.call('look', { at: ['room'] }, signal), low = room.text.toLowerCase(), gone = room.isError ? [] : namesSaid(turns.flatMap(t => { const own = t.who === 'person' ? ownWords(t.text) : ''; return own.startsWith('[ArtLux:') ? [] : [own]; }).join('\n')).filter(n => !low.includes(`"${n.toLowerCase()}`));
               if (gone.length) { h.onDrop?.(); turns.push({ who: 'person', text: `[ArtLux: the person speaks of ${gone.slice(0, 4).map(n => `"${n}"`).join(' and ')}, and no screen or strip in the room has this name, so they will not find it. If it is the name of one, give it with renameOutput, such as {"do":"renameOutput","id":"wall","name":"${gone[0]!}"}. Then say your last words again, in the language of the person, without a word about this.]` }); continue; }
             }
-            if (work < LARGE || checked || step + 4 > lim.steps || now() - start > lim.ms * 0.7) return { end: 'done' };
+            const time = step + 4 <= lim.steps && now() - start - spare <= lim.ms * 0.7;
+            // "Done" rests on what the app has played, not on what the model believes. After a repair it is played again.
+            if (work >= LARGE && fresh && plays < PLAYS && step + 2 <= lim.steps && canPlay(tools)) {
+              const again = plays++ > 0; fresh = false; h.onTool?.('rehearse');
+              const x = await stopped(() => tools.call('check', { visits: true, wish: wishes() }, signal));
+              if (over()) return ended();
+              const faults = /^REHEARSED: \d/m.test(x.text), last = plays >= PLAYS || !time, few = lim.steps - step - 1;
+              if (!x.isError && (!again || faults)) {
+                checked = true; h.onDrop?.();
+                turns.push({ who: 'person', text: `[ArtLux: before the person reads this, the app has played visits of your proposal:\n${x.text.slice(x.text.indexOf('REHEARSED:'), LONG)}\n${!last && few <= 2 * SOON ? `Only ${few} more answers of yours are possible, the last words among them. ` : ''}${last ? 'There is no time to repair more.' : `${faults ? 'Repair each fault with one edit. ' : ''}${again ? '' : `Then take the message above piece by piece: is each thing it says in the proposal, and joined to what must move it?${names.includes('see') && !seenIt ? ' Call see, and look at the pictures.' : ''} Correct what is missing or wrong. `}`}Then say your last words again, in the language of the person and in plain words, without a word about this message. Add ${faults && last ? 'what is still wrong, and ' : ''}one sentence that names what nobody has tried yet, such as real hands on the real table. Never say that you tested more than stands here.]` });
+                continue;
+              }
+            }
+            if (work < LARGE || checked || !time) return { end: 'done' };
             checked = true; h.onDrop?.();
             turns.push({ who: 'person', text: `[ArtLux: before the person reads this, check it. Take the message above piece by piece: is each thing it says in the proposal, and joined to what must move it?${names.includes('see') && !seenIt ? ' Call see, and look at the pictures.' : ''} Correct what is missing or wrong. Then say your last words again, in the language of the person, without a word about this check.]` });
             continue;
@@ -109,13 +127,20 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           const a = c.broken !== undefined ? { text: `The arguments are not JSON, so nothing was done. You sent: ${JSON.stringify(c.broken)}`, isError: true } : await tools.call(c.name, c.args, signal);
           const s = a.text.length > LONG ? { ...a, text: `${a.text.slice(0, LONG)}… cut` } : a;
           results.push({ ...s, id: c.id });
-          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = true; work += large(c.name, c.args); seenIt = false; } }
+          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = fresh = true; work += large(c.name, c.args); seenIt = false; } }
           if (c.name === 'see' && !a.isError) seenIt = true;
           const key = JSON.stringify([c.name, c.broken ?? c.args, a.text]), n = (seen.get(key) ?? 0) + 1;
           seen.set(key, n); same ||= n >= lim.same;
         }
         // Behind the answer of a tool, for some models refuse a message of the person here.
-        if (step === lim.steps - SOON && results.length) { const l = results.at(-1)!; results[results.length - 1] = { ...l, text: `${l.text}\n[ArtLux: only ${SOON - 1} more answers of yours are possible for this message. Repair what is broken with one edit, begin nothing new, and then say your last words to the person: what they see, and what is still missing.]` }; }
+        const behind = (t: string) => { const l = results.at(-1); if (l) results[results.length - 1] = { ...l, text: `${l.text}\n[ArtLux: ${t}]` }; };
+        if (step === lim.steps - EARLY && work >= LARGE && fresh && !plays && !over() && canPlay(tools)) {
+          plays++; fresh = false; h.onTool?.('rehearse'); const x = await stopped(() => tools.call('check', { visits: true, wish: wishes() }, signal));
+          if (!x.isError && !over()) behind(`the app has played visits of your proposal as it is now:\n${x.text.slice(x.text.indexOf('REHEARSED:'), LONG)}\nOnly ${EARLY - 1} more answers of yours are possible. Repair the faults, and begin nothing new.`);
+        }
+        if (step === lim.steps - 2) behind('your next answer is the last one that is possible: only words to the person, no tool. Say what they see, what is still missing, and what nobody has tried.');
+        if (step === lim.steps - SOON) h.onSoon?.();
+        if (step === lim.steps - SOON) behind(`only ${SOON - 1} more answers of yours are possible for this message. Repair what is broken with one edit, begin nothing new, and then say your last words to the person: what they see, and what is still missing.`);
         if (over()) return ended();
         if (failed > lim.returns) return { end: 'failed', why: last.split('\n')[0]!.slice(0, 300) };
         if (same) return { end: 'limit', what: 'same' };
@@ -126,6 +151,7 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
       if (turns.length === begun + 1) turns.pop();
       throw e;
     } finally {
+      clearTimeout(late);
       // The next message comes behind an answer, however short: some models refuse two of the same side.
       if (over() && turns.at(-1)?.who !== 'model') turns.push({ who: 'model', text: partial.trim() ? `${partial.trim()} ${STOPPED}` : STOPPED, calls: [] });
     }

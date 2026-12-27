@@ -1473,6 +1473,9 @@ impl Runtime {
     /// coast.rs: may the render thread draw ticks of its own while the app's pause? Not during a bake (it owns the clock),
     /// not before a document.
     pub fn can_coast(&self) -> bool { self.bake.is_none() && self.doc.is_some() }
+    /// coast.rs: films stand while the host's page does. A host that follows each film by name (`filmReady`) says their
+    /// times itself with every image; the other one has a clock that runs on, and its films run on with it.
+    pub fn films_wait(&self) -> bool { self.say_films }
 
     /// `outputFront`: after the document that opened the output, in the order the host sent them.
     pub fn output_front(&self, m: &Value) {
@@ -2516,6 +2519,9 @@ impl Runtime {
                 }
                 // Held (the app's guard froze it): the last frame stays, as the app's does.
                 Source::Shader(spec) if spec.hold && self.pictures.contains_key(sid) => {}
+                // A plain colour is one of these: drawn in every tick, each made its composites and the lights new as well.
+                // (On a projector directly it has a second picture, at that size: drawn as ever.)
+                Source::Shader(spec) if self.pictures.contains_key(sid) && self.shaders.get(sid).is_some_and(|r| r.stands(spec, &v["shader"][sid])) && !self.projectors.iter().any(|(_, s, _)| s == sid) => {}
                 Source::Shader(spec) => {
                     // Compiled on first use too: a surface shown only by a projector or the 3D view is drawn
                     // without the LED verdict having seen it. A text that will not compile draws nothing.
@@ -3306,6 +3312,60 @@ mod place_tests {
         assert!(at.elapsed().as_secs() >= 3, "not in every tick: {:?}", at.elapsed());
         assert!(rt.films_failed.is_empty() && rt.pictures.contains_key("clip:n") && !rt.films_said.contains_key("clip:n"));
         drop(rt); std::thread::sleep(std::time::Duration::from_millis(300)); for f in [held, ahead] { let _ = std::fs::remove_file(f); }
+    }
+
+    /// A plain colour that the host calls `still` is drawn once, and its composite with it, until the colour or the size is another
+    /// one. A shader without that word is drawn in every tick, as ArtLux Show has it: nobody guesses what it depends on.
+    #[test]
+    fn a_still_colour_is_drawn_once() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let fill = |still: Option<bool>, w: u32| { let mut s = json!({ "kind": "shader", "source": "vec4 shaderColor(vec2 uv) { return vec4(ixColour.rgb, 1.0); }", "inputs": [{ "name": "ixColour", "glsl": "vec4" }], "lastFrame": false, "w": w, "h": 1 }); if let Some(b) = still { s["still"] = json!(b); } s };
+        let of = |rev: u64, s: Value| { let mut d = doc(rev, 4, 4, 1); d["filmReady"] = json!(true); d["sources"]["layer:0"] = s; d };
+        let mut t = 0.0;
+        let mut go = |rt: &mut Runtime, rev: u64, c: [f64; 3]| { t += 0.016; rt.tick(&json!({ "type": "tick", "rev": rev, "t": t, "comp": { "screen:a": { "layer:0": 1 } }, "shader": { "layer:0": { "in": [[c[0], c[1], c[2], 1]] } } })).unwrap(); (rt.gens["layer:0"], rt.gens["screen:a"], shown(rt, 4, 4)[..4].to_vec()) };
+        let (red, blue) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        rt.doc(&of(1, fill(Some(true), 1)));
+        let first = go(&mut rt, 1, red); assert_eq!(first.2, [255, 0, 0, 255]);
+        for _ in 0..5 { assert_eq!(go(&mut rt, 1, red), first); }
+        let other = go(&mut rt, 1, blue); assert!(other.0 != first.0 && other.1 != first.1); assert_eq!(other.2, [0, 0, 255, 255]);
+        assert_eq!(go(&mut rt, 1, blue), other);
+        assert_eq!(go(&mut rt, 1, red).2, first.2, "and back");
+        // The same picture in the next document stands too; another size does not.
+        let last = go(&mut rt, 1, red); rt.doc(&of(2, fill(Some(true), 1))); assert_eq!(go(&mut rt, 2, red).0, last.0);
+        rt.doc(&of(3, fill(Some(true), 2))); let wide = go(&mut rt, 3, red); assert!(wide.0 != last.0); assert_eq!(rt.pictures["layer:0"].w, 2);
+        for (rev, s) in [(4, None), (5, Some(false))] { rt.doc(&of(rev, fill(s, 1))); let a = go(&mut rt, rev, red); let b = go(&mut rt, rev, red); assert!(b.0 != a.0 && b.1 != a.1, "drawn again without that word"); }
+        // With a memory of its last picture it is never still, whatever the host says.
+        let mut s = fill(Some(true), 1); s["lastFrame"] = json!(true); rt.doc(&of(6, s)); let a = go(&mut rt, 6, red); assert!(go(&mut rt, 6, red).0 != a.0);
+    }
+
+    /// The page stands for a moment: the film stands at the image that was asked for last, and then goes on. Played on by the
+    /// engine it was ahead of the page, and the next tick sent the decoder back.
+    #[test]
+    #[ignore]
+    fn a_film_is_never_ahead_of_the_page() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let path = copy_of("loop-avc-640x360.mp4", "waits");
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good()), ("layer:f", film(&path))]);
+        assert!(rt.doc(&d).1);
+        let page = |us: i64| json!({ "type": "tick", "rev": 1, "t": us as f64 / 1e6, "fm": us as f64 / 1e3, "brightness": 1, "mp4": { "layer:f": us }, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } });
+        for _ in 0..200 { rt.tick(&page(0)).unwrap(); if rt.films_said.contains_key("layer:f") { break; } std::thread::sleep(std::time::Duration::from_millis(16)); }
+        assert!(rt.films_said.contains_key("layer:f"));
+        let (mut seen, mut coasted) = (Vec::new(), 0);
+        let mut go = |rt: &mut Runtime, asked: i64, t: &Value| { rt.tick(t).unwrap(); seen.push((asked, (rt.gens["layer:f"] >> 2) as i64)); std::thread::sleep(std::time::Duration::from_millis(16)); };
+        // Its images are a quarter of a second apart: the page stops just before a new one, and comes back still before it.
+        for next in [250_000i64, 500_000, 750_000, 1_000_000] {
+            for us in (next - 120_000..=next - 20_000).step_by(16_667) { go(&mut rt, us, &page(us)); }
+            let (a, b, at) = (page(next - 36_667), page(next - 20_000), std::time::Instant::now());
+            for ms in (35..90).step_by(17) { let t = crate::coast::tick(Some((at, &a)), (at, &b), at + std::time::Duration::from_millis(ms), rt.films_wait()); go(&mut rt, next - 20_000, &t); coasted += 1; }
+            go(&mut rt, next - 5_000, &page(next - 5_000));
+            go(&mut rt, next + 5_000, &page(next + 5_000));
+        }
+        assert!(coasted > 8);
+        for (asked, shown) in &seen { assert!(*shown <= asked + 2, "shown {shown}, asked for {asked}"); }
+        for w in seen.windows(2) { assert!(w[1].1 >= w[0].1, "back from {} to {}", w[0].1, w[1].1); }
+        assert_eq!(seen.last().unwrap().1, 1_000_000, "it went on");
+        drop(rt); std::thread::sleep(std::time::Duration::from_millis(300)); let _ = std::fs::remove_file(path);
     }
 
     /// A film that breaks while it plays: its last picture stays, and it is opened a few times, not in every tick.

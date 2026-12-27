@@ -21,11 +21,15 @@ const projectPages = (): Plugin => {
 /** The films and pictures of the help patches, and the library of building blocks: a part of the app, beside its pages. */
 const ourFiles = (): Plugin => { const copy = () => { rmSync(out('library'), { recursive: true, force: true }); cpSync(resolve(__dirname, 'packages/ix-blocks/library'), out('library'), { recursive: true }); rmSync(out('help'), { recursive: true, force: true }); cpSync(resolve(__dirname, 'packages/ix-help/assets'), out('help/assets'), { recursive: true }); }; return { name: 'our-files', closeBundle: copy, configureServer: copy }; };
 
+/** The credit of NVIDIA DLSS (shared/credits.ts) stands in the app exactly when the package carries it: package-interactive.cjs says so. */
+const define = { __ARTLUX_DLSS__: JSON.stringify(process.env.ARTLUX_DLSS === '1') };
+
 export default defineConfig({
   // `externalizeDeps: false`: the ix-* packages are TypeScript sources, so they must be bundled.
-  main: { build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), hap: here('main/hap.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
+  main: { define, build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), hap: here('main/hap.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
   preload: { build: { outDir: out('preload'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('preload/index.ts'), table: here('preload/table.ts'), studio: here('preload/studio.ts'), output: here('preload/output.ts') } } } },
   renderer: {
+    define,
     root: here('renderer'),
     plugins: [react(), projectPages(), ourFiles()],
     // Without this Vite finds the Tailwind of Show at the root.

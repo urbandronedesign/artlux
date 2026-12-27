@@ -41,7 +41,7 @@ export function states(p: Project, v: Visit): string[] {
     const puck = puckOf(v, f.run), since = v.now - now.since;
     out.push(`${line(f.at, 200)}${puck ? ` (puck ${puck})` : ''} is in ${id(now.at)} ${quote(s.name, 60)} for ${value(since / 1000)} s${s.end ? ' (end)' : ''}`);
     for (const a of f.m.arrows) if (a.from === now.at) {
-      const w = a.when, more = ['after' in w ? (since >= w.after ? 'time is over' : `${value((w.after - since) / 1000)} s left`) : 'block' in w ? (now.blockFinished ? 'it has finished' : 'not finished yet') : 'states' in w ? (now.statesFinished ? 'they have finished' : 'not finished yet') : 'value' in w ? condNow(p, v, w.value, f.run) : '', a.if ? condNow(p, v, a.if, f.run) : ''].filter(Boolean);
+      const w = a.when, more = ['after' in w ? (since >= w.after ? 'time is over' : `${value((w.after - since) / 1000)} s left`) : 'block' in w ? (now.blockFinished ? 'it has finished' : 'not finished yet') : 'states' in w ? (now.statesFinished ? 'they have finished' : 'not finished yet') : 'value' in w ? condNow(p, v, w.value, f.run) + (!w.already && isTrue(p, v, w.value, f.run.id) ? '; it was true before, and only BECOMING true counts: with "already": true in its when it leaves at once' : '') : '', a.if ? condNow(p, v, a.if, f.run) : ''].filter(Boolean);
       out.push(`  ${id(a.id)} -> ${id(a.to)}: ${line(arrowText(a), 1000)}${more.length ? ` [${more.join('; ')}]` : ''}`);
     }
   }

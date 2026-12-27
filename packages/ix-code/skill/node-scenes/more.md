@@ -57,7 +57,7 @@ The fish swim by themselves; puck 1 pushes them away.
 
 - `svg-file` keeps its own colours as long as `Colour` has nothing. `Part Name` shows only the part with that name; `Part` from 0 to 1 draws its lines. `Layer` goes into `Layers` of a `renderer-2d`. The person chooses the file.
 - `path-3d` makes one SVG path into a plate: set `Size`, or it stays where and as large as it was drawn. Many of them: `Entity` into `Entities` of `copy-to-points`.
-- `Edges` of a `renderer-3d`: leave it on Automatic.
+- `Edges` and `Resolution` of a `renderer-3d`: leave them on Automatic. On a slow card the 3D is then drawn smaller by itself, and 2D stays sharp: so words to read go over the scene as 2D, not into it.
 - `camera` also has `Shift X` / `Shift Y` (parts of the picture, start 0, from -2 to 2): the picture moves, the view does not turn. For a high eye that looks level: `Target Y` = `Y`, and `Shift Y` = -`Y` ÷ (0.83 × distance) at `Angle` 45. What stands at the target stays still, what is behind it moves.
 
 ## A still picture that comes to life

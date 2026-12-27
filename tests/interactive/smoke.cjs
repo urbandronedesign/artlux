@@ -20,7 +20,7 @@ const pageOfOutputs = async () => {
 
 (async () => {
   const has = f => fs.existsSync(path.join(resources, f));
-  for (const f of ['app.asar', 'THIRD-PARTY.txt', ...WIN ? ['engine/artlux-engine.exe', 'engine/dxcompiler.dll', 'engine/dxil.dll', 'feeds/ndi.node', 'feeds/spout-preview.node'] : ['addons/output-engine.node', 'addons/hap.node'], ...MAC ? ['feeds/ndi.node', 'feeds/libndi.dylib', 'LICENSES.chromium.html'] : []]) assert.ok(has(f), `not in the package: ${f}`);
+  for (const f of ['app.asar', 'THIRD-PARTY.txt', ...WIN ? ['engine/artlux-engine.exe', 'engine/dxcompiler.dll', 'engine/dxil.dll', 'feeds/ndi.node', 'feeds/spout-preview.node', ...process.env.ARTLUX_RELEASE_DLSS === '1' ? ['engine/nvngx_dlss.dll', 'engine/nvngx_dlssd.dll', 'engine/NVIDIA-DLSS-LICENSE.txt'] : []] : ['addons/output-engine.node', 'addons/hap.node'], ...MAC ? ['feeds/ndi.node', 'feeds/libndi.dylib', 'LICENSES.chromium.html'] : []]) assert.ok(has(f), `not in the package: ${f}`);
   ok('everything is in the package');
   // Only loaded, each in a process of its own: nothing is sent, and nothing is searched for in the network.
   // The addon for NDI needs the runtime, which the installer brings; on a runner the SDK has the same library.

@@ -2,7 +2,7 @@
 import { hasItems, itemsOf, LIBRARY, libraryPins, PUCKS, pucksOf as knownPucks, TAPS, WRITES } from '@artlux/ix-contracts';
 import type { Edit, Project, Value } from '@artlux/ix-contracts';
 import { freshId, graphs } from '@artlux/ix-project';
-import { arrange, doubts, extent, isRing, KINDS, PAGE, thingsOf } from '@artlux/ix-puck/layout';
+import { arrange, doubts, extent, FINGER_MM, isRing, KINDS, PAGE, thingsOf } from '@artlux/ix-puck/layout';
 import { channelNames } from './say.ts';
 import { among, id as word, json, only, quote, some } from './text.ts';
 
@@ -11,7 +11,7 @@ const LIKE: Record<string, string> = { slider: 'arc-slider', 'round slider': 'ar
 const USES = Object.keys(KINDS).filter(u => u !== 'artlux/group@1'), short = (u: string) => u.replace(/^artlux\/|@\d+$/g, ''), pagesIn = (p: Project, id: string): string[] => {
   const l = [...new Set(Object.values(p.pucks[id]!.graph.nodes).filter(n => KINDS[n.use]).map(n => String(n.set?.['On Page'] ?? '')))]; return l.some(Boolean) ? l.filter(Boolean) : [''];
 };
-export const MAKE_PUCK = `{"do":"makePuck","puck":1,"name":"Menu","things":[{"use":"button-ring","items":["Sea","Forest"]},{"use":"arc-slider","name":"Light","channel":"light","min":0,"max":100,"start":50},{"use":"button","name":"Back"}]}`;
+export const MAKE_PUCK = `{"do":"makePuck","name":"Menu","things":[{"use":"button-ring","items":["Sea","Forest"]},{"use":"arc-slider","name":"Light","channel":"light","min":0,"max":100,"start":50},{"use":"button","name":"Back"}]}`;
 
 /** The outline of a drawing as text, and not the name of a sign. */
 const ICON_PATH = /^\s*m\s*[-+.\d]/i;
@@ -33,7 +33,7 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
     const asked = String(t.use ?? t.what ?? t.kind ?? '').trim(), low = short(asked.toLowerCase()), use = only(LIKE[low] ? `artlux/${LIKE[low]}@1` : asked, USES.flatMap(u => [{ id: u, name: LIBRARY[u]!.name }, { id: u, name: short(u) }])) ?? no(among('thing', asked, USES.map(u => ({ id: short(u) })))), spec = LIBRARY[use]!;
     const label = String(t.name ?? t.text ?? (t.items ? 'Choices' : spec.name)).slice(0, 60), set: Loose = { 'On Page': 'Menu', ...t.set }, at = freshId([...Object.keys(nodes), 'page', 'out', 'in'], label.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 24) || 'thing'), inp: Loose = { ...t.in };
     // Beside "set" or in it: only what this thing has.
-    for (const [k, v] of Object.entries(t)) if (!['use', 'what', 'kind', 'name', 'text', 'set', 'in', 'items', 'channel', 'start', 'puck', 'icons', 'words', 'unit'].includes(k)) { const s = only(k, spec.set!.map(y => ({ id: y.name }))), i = only(k, spec.in.map(y => ({ id: y.name }))); if (s) set[s] = v; else if (i) inp[i] = v; else if (!(k === 'min' || k === 'max')) no(`${short(use)} has no ${quote(k)}. It has: ${some(spec.set!.map(y => y.name), 20)}.`); }
+    for (const [k, v] of Object.entries(t)) if (!['use', 'what', 'kind', 'name', 'text', 'set', 'in', 'items', 'channel', 'start', 'of', 'puck', 'icons', 'words', 'unit'].includes(k)) { const s = only(k, spec.set!.map(y => ({ id: y.name }))), i = only(k, spec.in.map(y => ({ id: y.name }))); if (s) set[s] = v; else if (i) inp[i] = v; else if (!(k === 'min' || k === 'max')) no(`${short(use)} has no ${quote(k)}. It has: ${some(spec.set!.map(y => y.name), 20)}.`); }
     if (hasItems(use)) {
       const raw = t.items ?? set.Items, l = itemsOf(Array.isArray(raw) ? raw.map(i => (typeof i === 'object' && i ? i.name ?? i.text : i)).join('\n') : raw); if (raw === undefined || l.wrong) no(`${short(use)}: ${l.wrong ?? '"items" is missing'}, such as "items": ["Sea", "Forest"].`);
       set.Items = l.items.join('\n');
@@ -54,7 +54,7 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
       else {
         const c = freshId([...Object.keys(was.channels), ...edits.filter(e => e.do === 'setChannel').map(e => e.id)], want.normalize('NFD').toLowerCase().replace(/^.*\//, '').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || 'value'), lo = Number(t.min ?? 0), hi = Number(t.max ?? 1);
         const start: Value = kind === 'number' ? Math.min(hi, Math.max(lo, Number(t.start ?? (use === 'artlux/time-ring@1' ? lo : (lo + hi) / 2)))) : kind === 'switch' ? t.start === true : kind === 'point' ? { x: 0.5, y: 0.5 } : typeof t.start === 'string' ? t.start : '';
-        edits.push({ do: 'setChannel', id: c, channel: { name: want, kind: k, start, ...(kind === 'number' && { min: lo, max: hi, ...(t.unit && { unit: t.unit }) }), of: 'table', write: 'all' } }); set.Channel = c;
+        edits.push({ do: 'setChannel', id: c, channel: { name: want, kind: k, start, ...(kind === 'number' && { min: lo, max: hi, ...(t.unit && { unit: t.unit }) }), of: t.of === 'puck' ? 'puck' : 'table', write: 'all' } }); set.Channel = c;
       }
       if (!values.includes(set.Channel)) values.push(set.Channel);
       // The limits are those of the channel; written once more they would only drift apart.
@@ -62,10 +62,10 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
     }
     nodes[at] = { use, name: label, set, ...(Object.keys(inp).length && { in: inp }) };
   }
-  nodes.page = { use: PAGE, in: { Page: { value: 'Menu' } }, ...(x.set && { set: x.set }) }; wires.push({ from: ['page', 'Puck UI'], to: ['out', 'Puck UI'] });
+  nodes.page = { use: PAGE, in: { Page: { value: 'Menu' } }, /* Nobody stands north. */ set: { Faces: 'Nearest side, not north', ...x.set } }; wires.push({ from: ['page', 'Puck UI'], to: ['out', 'Puck UI'] });
   edits.push({ do: 'addPart', as: 'puck', part: { id, name, outputs: [{ name: 'Puck UI', kind: 'picture' }, ...outs], graph: { nodes, wires } } }, { do: 'addNode', graph: 'root', id, node: { use: `puck:${id}`, name, ...(nr && { puck: nr }), ...(during !== undefined && { during }) } });
-  const kept = outs.filter(o => o.kind === 'text'), events = outs.filter(o => o.kind === 'event');
-  return { edits, said: [`Puck UI ${word(id)} for ${nr ? `puck ${nr}` : 'every puck'}.`, ...(kept.length ? [`What is chosen: ${kept.map(o => `${id}.${o.name}`).join(', ')}, a text, empty for none. Wire it to what takes a text. For a condition of an Automata, give the ring a "channel" too.`] : []), ...(events.length ? [`Its events: ${events.map(o => `${id}.${o.name}`).join(', ')}. Connect each one to a word of the Automata, or nothing happens when one presses.`] : []), ...(values.length ? [`It changes the channels ${values.map(word).join(', ')}. To use one, on any input of any node: ${json({ do: 'setInput', graph: 'block:<id>', id: '<node>', name: '<Pin>', input: { channel: values[0] } })}`] : []), ...notes].join(' ') };
+  const ofPuck = (c: string) => (edits.findLast(e => e.do === 'setChannel' && e.id === c)?.channel ?? was.channels[c])?.of === 'puck', kept = outs.filter(o => o.kind === 'text'), events = outs.filter(o => o.kind === 'event');
+  return { edits, said: [`Puck UI ${word(id)} for ${nr ? `puck ${nr}` : 'every puck'}.`, ...(kept.length ? [`What is chosen: ${kept.map(o => `${id}.${o.name}`).join(', ')}, a text, empty for none. Wire it to what takes a text. For a condition of an Automata, give the ring a "channel" too.`] : []), ...(events.length ? [`Its events: ${events.map(o => `${id}.${o.name}`).join(', ')}. Connect each one to a word of the Automata, or nothing happens when one presses.`] : []), ...(values.length ? [`It changes the channels ${values.map(word).join(', ')}. To use one, on any input of any node: ${json({ do: 'setInput', graph: 'block:<id>', id: '<node>', name: '<Pin>', input: { channel: values[0], ...(ofPuck(values[0]!) && { puck: 1 }) } })}${ofPuck(values[0]!) ? ', and "puck": 2 for the other person' : ''}`] : []), ...notes].join(' ') };
 }
 
 /** A channel that a hand changes must be open to hands. Of these edits only: one that the author has closed stays closed, and the check says it. */
@@ -97,17 +97,40 @@ export function noChoice(was: Project, is: Project): string[] {
   const l = (p: Project) => graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([k, n]) => { if (!n.use.startsWith('artlux/')) return []; const pins = libraryPins(n.use, n.set ?? {}); return [...(pins?.set ?? []).map(x => [x, n.set?.[x.name]] as const), ...(pins?.in ?? []).map(x => [x, (n.in?.[x.name] as Loose | undefined)?.value] as const)].flatMap(([x, v]) => (x.kind === 'choice' && x.choices && typeof v === 'string' && !x.choices.includes(v) ? [`${path}/${k}: ${x.name} cannot be ${quote(v, 40)}. It is one of: ${x.choices.slice(0, 40).join(', ')}.`] : [])); }));
   const old = new Set(l(was)); return l(is).filter(t => !old.has(t));
 }
+/** The smallest step that brings a page into its room, and first of all shows each word whole, computed: a model that only hears "too large" or "cut" turns one number after the other, and mostly not the one that counts. */
+function intoRoom(p: Project, id: string, page: string, most: number): string {
+  const g = p.pucks[id]!.graph, at = (l: { id: string; name: string; to: number }[]) => { const nodes = { ...g.nodes }; for (const c of l) nodes[c.id] = { ...nodes[c.id]!, set: { ...nodes[c.id]!.set, [c.name]: c.to } }; return arrange(thingsOf(p, { ...g, nodes }, page)).filter(t => !t.group && !t.hidden); };
+  type Step = { id: string; name: string; was: number; min: number; to: number }; const now = at([]), whole: Step[] = [], cuts = [...new Set(now.filter(t => t.cut).map(t => t.node))];
+  // A word that is cut needs a larger button or a larger plate. Letters are not made smaller for it: they are read from 60 cm.
+  for (const n of cuts) {
+    const pins = libraryPins(g.nodes[n]!.use, g.nodes[n]!.set ?? {})?.set ?? [], pin = pins.find(x => x.name === 'Button Size') ?? pins.find(x => x.name === 'Size'), t = now.find(t => t.node === n)!; if (!pin) return NO_WAY;
+    const was = Number(g.nodes[n]!.set?.[pin.name] ?? 0) || (pin.name === 'Size' ? mm(isRing(t) ? t.w + 2 * t.band! : t.w) : FINGER_MM); let to = mm(was) + 1; const end = Math.min(pin.max ?? 600, Math.max(was * 1.7, was + 40)); while (to <= end && at([...whole, { id: n, name: pin.name, to }]).some(t => t.node === n && t.cut)) to++;
+    if (to > end) return NO_WAY; whole.push({ id: n, name: pin.name, was, min: 0, to });
+  }
+  const first = at(whole), bad = doubts(first).length, fits = (l: ReturnType<typeof at>) => { const e = extent(l); return Math.max(mm(e.w), mm(e.h)) <= most && doubts(l).length <= bad; }; if (whole.length && fits(first)) return said(whole);
+  const all = [...new Set(now.map(t => t.node))].flatMap(n => ['Size', 'Distance', 'Button Size', 'Card Size', 'Text Letters'].flatMap(name => { const pins = libraryPins(g.nodes[n]!.use, g.nodes[n]!.set ?? {})?.set ?? [], was = Number(g.nodes[n]!.set?.[name] ?? pins.find(x => x.name === name)?.value ?? 0); return pins.some(x => x.name === name) && was > 0 ? [{ id: n, name, was, min: pins.find(x => x.name === name)!.min ?? 0 }] : []; })).filter(c => !whole.some(w => w.id === c.id));
+  const step = (c: (typeof all)[number], f: number) => ({ ...c, to: Math.max(c.min, mm(c.was * f)) });
+  for (let f = 0.97; f > 0.6; f -= 0.03) {
+    for (const c of all) { const l = [...whole, step(c, f)]; if (fits(at(l))) return said(l); }
+    for (const [i, c] of all.entries()) for (const d of all.slice(i + 1)) { const l = [...whole, step(c, f), step(d, f)]; if (fits(at(l))) return said(l); }
+  }
+  return whole.length ? NO_WAY : ' Take something away, or put it on a second page.';
+  function said(l: ReturnType<typeof step>[]): string { return ` The smallest step that fits, computed with all your other changes in it: ${l.map(c => json({ do: 'setSetting', graph: `puck:${id}`, id: c.id, name: c.name, value: c.to })).join(', ')} (${l.map(c => `${mm(c.was)} now`).join(', ')}).`; }
+}
+const NO_WAY = ' No size shows every word whole here: take shorter words, fewer things, or a second page. A radial-menu has room for longer words than a button-ring.';
 /** A page as it is drawn, in mm. What lies under the hand or on something else is said first. */
 export function pageLines(p: Project, id: string): string[] {
   const g = p.pucks[id]?.graph; if (!g) return [];
-  const table = Object.values(p.room.outputs).find(o => o.kind === 'table'), short_ = table?.kind === 'table' ? Math.min(table.widthMm, table.heightMm) : 930;
+  const table = Object.values(p.room.outputs).find(o => o.kind === 'table'), short_ = table?.kind === 'table' ? Math.min(table.widthMm, table.heightMm) : 930, /* As it is said: "420 mm, and at most 420" was refused. */ most = mm(short_ * ROOM / 10) * 10;
   return pagesIn(p, id).flatMap(page => {
     const l = arrange(thingsOf(p, g, page)).filter(t => !t.group && !t.hidden), all = extent(l), bad = doubts(l), name = (n: string) => word(n), head = `puck:${id}${page ? `, page ${quote(page, 40)}` : ''}`;
     /** The size of a ring is that of all of it, and is mostly taken for that of one button. */
     const own = (n: string) => { const s = Number(g.nodes[n]?.set?.Size ?? 0), t = l.find(t => t.node === n); if (!t || !isRing(t) || !s) return ''; const free = arrange(thingsOf(p, { ...g, nodes: { ...g.nodes, [n]: { ...g.nodes[n]!, set: { ...g.nodes[n]!.set, Size: 0 } } } }, page)).find(t => t.node === n)!; return ` Its Size is the width of the WHOLE ring in mm, not of one button: 0 gives its own, which is ${mm(free.w + 2 * free.band!)}; larger is ${mm((free.w + 2 * free.band!) * 1.25 / 10) * 10}.`; };
+    // One way out for both faults, or the second step would undo the first.
+    const cut = bad.find(d => l.some(t => t.node === d.node && t.cut) && /cut/.test(d.text)), way = cut ? intoRoom(p, id, page, most) : '';
     if (!l.length) return [`${head}: NOTHING stands there, so one sees nothing around the puck.`];
     return [`${head}, measured: ${l.map(t => (isRing(t) ? `${name(t.node)} a ring around the puck, ${mm(t.w + 2 * t.band!)} mm wide with all that is on it (its Size is that width, ${g.nodes[t.node]?.set?.Size ? 'or 0 for its own)' : `0 now, which is its own; larger is ${mm((t.w + 2 * t.band!) * 1.25 / 10) * 10})`}` : `${name(t.node)} ${mm(t.w)} x ${mm(t.h)} mm${t.kind === 'button' ? ` (${t.h < 28 ? 'Size 22 is usual, 32 is large' : 'large'})` : ''}, ${t.x || t.y ? `${mm(Math.hypot(t.x, t.y))} mm from the middle` : 'on the middle'}`)).join('; ')}. All of it, with the puck, is ${mm(all.w)} x ${mm(all.h)} mm; the puck is 70, the table ${mm(short_)} high.`,
-      ...l.filter(t => t.kind === 'button' && t.h > 60).map(t => `LOOKS WRONG: ${name(t.node)} is ${mm(t.h)} mm high, too large for a button: Size 32 is large enough.`), ...bad.slice(0, 8).map(d => `LOOKS WRONG: ${name(d.node)}: ${d.text}.${own(d.node)}`), ...l.filter(t => { const n = g.nodes[t.node]; return n && NAMED.has(short(n.use)) && !(n.in as Loose | undefined)?.Text && (n.name ?? LIBRARY[n.use]?.name) === LIBRARY[n.use]?.name; }).map(t => `NOT NAMED: ${name(t.node)} has no name of its own, so visitors read "${LIBRARY[g.nodes[t.node]!.use]!.name}" on the table: renameNode, in the language of the person.`), ...(Math.max(all.w, all.h) > short_ * ROOM ? [`LOOKS WRONG: ${head} is too large for this table, where two people stand side by side: ${mm(all.w)} x ${mm(all.h)} mm, and at most ${mm(short_ * ROOM / 10) * 10} mm.`] : [])];
+      ...l.filter(t => t.kind === 'button' && t.h > 60).map(t => `LOOKS WRONG: ${name(t.node)} is ${mm(t.h)} mm high, too large for a button: Size 32 is large enough.`), ...bad.slice(0, 8).map(d => `LOOKS WRONG: ${name(d.node)}: ${d.text}.${own(d.node)}${d === cut ? way : ''}`), ...l.filter(t => { const n = g.nodes[t.node]; return n && NAMED.has(short(n.use)) && !(n.in as Loose | undefined)?.Text && (n.name ?? LIBRARY[n.use]?.name) === LIBRARY[n.use]?.name; }).map(t => `NOT NAMED: ${name(t.node)} has no name of its own, so visitors read "${LIBRARY[g.nodes[t.node]!.use]!.name}" on the table: renameNode, in the language of the person.`), ...(Math.max(mm(all.w), mm(all.h)) > most ? [`LOOKS WRONG: ${head} is too large for this table, where two people stand side by side: ${mm(all.w)} x ${mm(all.h)} mm, and at most ${most} mm.${way && way !== NO_WAY ? ' The step above is enough for that too.' : way ? '' : intoRoom(p, id, page, most)}`] : [])];
   });
 }
 /** Of the puck UIs that these edits touch. */

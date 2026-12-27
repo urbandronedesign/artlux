@@ -12,7 +12,7 @@ import { box, GRAINS, MOST_FORMS, Shapes, THIN, torus, type Grain } from './geom
 import { sheetOf, solid, type Sheet } from './path.ts';
 import { restOf } from './rest.ts';
 import { namesIn } from './names.ts';
-import { define, put, ready, usual } from './surface.ts';
+import { define, FINE, put, ready, usual } from './surface.ts';
 
 type Input = Record<string, Value>;
 /** One form: its name, how it is made, and how a copy is stretched. The coarser the grain, the more copies have the same; the stretching keeps their whole size. */
@@ -283,10 +283,10 @@ const AXES = [0xe5484d, 0x46a758, 0x3e7bfa] as const;
 export function gridSurfaces(own: <T extends { dispose(): void }>(t: T) => T): Surface[] {
   // Lines of the width of a pixel, at every distance; the outer ones fade.
   const grid = own(new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ixFine: FINE },
     vertexShader: 'varying vec2 vAt; varying vec2 vUv; void main() { vUv = position.xz * 2.0; vec4 p = instanceMatrix * vec4(position, 1.0); vAt = position.xz * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); gl_Position = projectionMatrix * modelViewMatrix * p; }',
-    fragmentShader: `varying vec2 vAt; varying vec2 vUv;
-float line(float every, float wide) { vec2 p = vAt / every, d = fwidth(p), g = abs(fract(p - 0.5) - 0.5) / max(d, 1e-6); float near = 1.0 - smoothstep(0.3, 0.9, max(d.x, d.y)); return (1.0 - min(min(g.x, g.y) / wide, 1.0)) * near; }
+    fragmentShader: `varying vec2 vAt; varying vec2 vUv; uniform vec2 ixFine;
+float line(float every, float wide) { vec2 p = vAt / every, d = fwidth(p) * ixFine.x, g = abs(fract(p - 0.5) - 0.5) / max(d, 1e-6); float near = 1.0 - smoothstep(0.3, 0.9, max(d.x, d.y)); return (1.0 - min(min(g.x, g.y) / wide, 1.0)) * near; }
 void main() { float a = max(line(100.0, 1.2) * 0.4, line(500.0, 1.6) * 0.7) * (1.0 - smoothstep(0.75, 1.0, length(vUv))); if (a < 0.004) discard; gl_FragColor = vec4(vec3(0.42, 0.46, 0.54), a);\n#include <colorspace_fragment>\n}`,
   }));
   return [{ material: grid, clear: true }, ...AXES.map(c => ({ material: own(ready(new THREE.MeshBasicMaterial({ color: c }), true)), clear: true }))];

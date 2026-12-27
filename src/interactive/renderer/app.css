@@ -11,7 +11,7 @@ html, body, #root { height: 100%; margin: 0; background: var(--surface-0); color
 .start { height: 100%; box-sizing: border-box; overflow: auto; padding: 12vh max(24px, calc(50% - 336px)) 40px; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .start h1 { font-size: 26px; font-weight: 600; margin: 0 0 22px; } .start .for { margin: -14px 0 22px; font-size: 13px; }
 .start h2, .ask h2 { font-size: 14px; font-weight: 600; margin: 34px 0 8px; }
-.start p { margin: 0 0 8px; color: var(--text-2); } .start p b { color: var(--text-1); font-weight: 600; }
+.start p { margin: 0 0 8px; color: var(--text-2); } .start .credit { margin-top: 40px; font-size: 11px; color: var(--text-3); } .start p b { color: var(--text-1); font-weight: 600; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .big, .start .go, .start .x { font: inherit; font-size: 13px; color: var(--text-1); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 8px 16px; cursor: pointer; }
 .big:hover, .start .go:hover, .start .x:hover { background: var(--surface-3); } .big:active { background: var(--line-2); }

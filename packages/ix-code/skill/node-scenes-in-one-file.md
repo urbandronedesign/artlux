@@ -271,6 +271,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
 - `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Only When[], Count, Actions[], Later[], Things[]
 - `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
+- `nearest` At*=0,0, Places*=0,0, Names*="", Reach=100 → Name, Index, Place, Distance, Found. On which thing the puck stands: the nearest of several places, and its name
 
 **Controls, Pucks**
 - `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Tells where a puck is and how it is turned
@@ -310,33 +311,9 @@ Names in "" are blocks of the Library: `ready-blocks.md` says how they go togeth
 
 Before you ask for a model or a picture, and when a piece is slow: `assets.md`. **One shape many times is one node**, never 40. A picture of 2048 weighs 22 MB on the card, however small its jpg is: say the size you want.
 
-## A second example: 2D, a poster with words
+## Nodes, or your own code?
 
-```json
-{ "scene": "Poster",
-  "nodes": {
-    "evening": { "use": "gradient-paint", "in": { "From": "#ff7a3d", "To": "#2b1055", "Angle": 90 } },
-    "white":   { "use": "fill-paint", "in": { "Colour": "#fff3d6" } },
-    "back":    { "use": "rectangle", "in": { "Width": 1800, "Height": 1000 } },
-    "breath":  { "use": "lfo", "in": { "Speed": 0.15 } },
-    "size":    { "use": "map-range", "in": { "Out Min": 150, "Out Max": 190 } },
-    "sun":     { "use": "circle", "in": { "At": { "x": 0, "y": -120 } } },
-    "title":   { "use": "text-2d", "in": { "Text": "LONG SUMMER", "Size": 110, "Bold": true, "At": { "x": 0, "y": 250 } } },
-    "sheet":   { "use": "renderer-2d" },
-    "look":    { "use": "preview" }
-  },
-  "wires": [
-    "evening.Paint -> back.Paint",
-    "white.Paint -> sun.Paint",
-    "white.Paint -> title.Paint",
-    "breath.Wave -> size.Input",
-    "size.Output -> sun.Radius",
-    "back.Layer -> sheet.Layers",
-    "sun.Layer -> sheet.Layers",
-    "title.Layer -> sheet.Layers",
-    "sheet.Picture -> look.Picture"
-  ] }
-```
+The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic. Never thirty single nodes that no recipe shows.
 
 ## At a puck or a finger
 
@@ -395,7 +372,7 @@ The fish swim by themselves; puck 1 pushes them away.
 
 - `svg-file` keeps its own colours as long as `Colour` has nothing. `Part Name` shows only the part with that name; `Part` from 0 to 1 draws its lines. `Layer` goes into `Layers` of a `renderer-2d`. The person chooses the file.
 - `path-3d` makes one SVG path into a plate: set `Size`, or it stays where and as large as it was drawn. Many of them: `Entity` into `Entities` of `copy-to-points`.
-- `Edges` of a `renderer-3d`: leave it on Automatic.
+- `Edges` and `Resolution` of a `renderer-3d`: leave them on Automatic. On a slow card the 3D is then drawn smaller by itself, and 2D stays sharp: so words to read go over the scene as 2D, not into it.
 - `camera` also has `Shift X` / `Shift Y` (parts of the picture, start 0, from -2 to 2): the picture moves, the view does not turn. For a high eye that looks level: `Target Y` = `Y`, and `Shift Y` = -`Y` ÷ (0.83 × distance) at `Angle` 45. What stands at the target stays still, what is behind it moves.
 
 ## A still picture that comes to life
@@ -546,7 +523,7 @@ For a family: "all six birds use the same picture of 1024 x 1024". For a hero th
 
 1. **Measure.** `look` with `"at": ["assets"]` gives the sum, the five heaviest, what is too large, nodes that go nowhere, and files that no node uses. `check` says the sum. No tools? Ask the person for the width and height of each picture, and use the table above.
 2. **Tidy up:** take away nodes that go nowhere. That makes the project clear, not faster: they are never on the card. Ask before you take away what one sees.
-3. **One node for all copies**, when several nodes show the same thing: *Many copies*. `look` and `check` count the drawings, and say which nodes to join.
+3. **One node for all copies**, when several nodes show the same thing: *Many copies*. `look` and `check` count the drawings, and say which nodes to join (`makeOne`).
 4. **The heaviest file:** tell the author its name and the size that is enough: "gull.glb: pictures of 512 instead of 2048, 7 MB instead of 112 MB". In the app, propose `{"do":"makeFit","file":"assets/gull.glb","size":512}`: smaller pictures, and the original stays. Elsewhere only the author can do it, so never say it is done. Files are taken out on the page *Content*.
 5. **A scene that is not seen:** put it in a block with an input named *Awake* (switch, on). Off: nothing in it is worked out, its outputs stay, its pictures stay prepared. Wire it from the number that fades the scene in, through a `threshold` (Limit 0.001).
 6. **Still too slow, and the sum is small?** Then it is no matter of files: drawings, triangles, shadows (each lamp with `Shadow` draws all of it once more), second renderers, blur (see "What it costs").
@@ -581,4 +558,5 @@ States, conditions and what happens after what (*Automata*), going to another pr
 - The layers stand in the right order: background first.
 - One thing is large or bright, all else is quieter; two or three colours of one family.
 - No number, name or date that you made up: say which ones the person must check.
+- For visitors: it lives with nobody there; a second person can do something; it is read from south, west or east, never north.
 - Something moves, and the last wire goes into a `preview`.

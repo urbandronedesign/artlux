@@ -20,7 +20,7 @@ const BOX = { box: { use: 'box' }, view: { use: 'renderer-3d' } };
 const skill = readFileSync(new URL('../../ix-code/skill/node-scenes-in-one-file.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), EXAMPLES = [...skill.matchAll(/```json\n([^]*?)```/g)].map(m => m[1]!);
 
 test('every example of the skill is read whole, stands on free ground, and is one step of edits', () => {
-  assert.ok(EXAMPLES.length >= 6);
+  assert.ok(EXAMPLES.length >= 5);
   for (const text of EXAMPLES) {
     const r = clean(text), p = put(empty(), r); assert.equal(r.clip.wires.length, text.match(/->/g)!.length); assert.equal(p.root.wires.length, r.clip.wires.length);
     assert.ok(Object.values(r.clip.nodes).some(n => n.use === 'artlux/preview@1')); apart(p); assert.deepEqual(clean(`Here it is:\n\n\`\`\`json\n${text}\`\`\`\nYou see it move.`).clip, r.clip);

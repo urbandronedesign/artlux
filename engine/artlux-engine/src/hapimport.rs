@@ -415,7 +415,7 @@ mod gpu_picture_tests {
     #[test]
     fn hap_picture_on_the_gpu_is_the_old_picture() {
         use super::hap::HapFormat;
-        let Ok(gpu) = crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }) else { eprintln!("no GPU: skipped"); return };
+        let Ok(gpu) = crate::Gpu::open(crate::test_policy()) else { eprintln!("no GPU: skipped"); return };
         if !super::has_bc(&gpu) { eprintln!("no BC textures: skipped"); return; }
         let (w, h) = (96u32, 64u32);
         let mut seed = 0x2545_f491_4f6c_dd1du64;

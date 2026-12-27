@@ -13,6 +13,7 @@ import { areas } from '@artlux/ix-mcp/pixels';
 import { beside, boxText, canvas, frameOf, packed, picture, pictureOf, pixels, shot, shows } from './close.ts';
 import type { Shot, Shown } from './close.ts';
 import { createTableLink, HELLO as TABLE_HELLO, PORT as TABLE_PORT } from '@artlux/ix-scene/table-link';
+import type { Thing } from '@artlux/ix-scene/table-link';
 
 const FROM = 'ix-seen-from', R3 = 'artlux/renderer-3d@1', THREE = 'artlux/three@1', WIDE = 480, MANY = 6, /** Until a scene is looked at, it is drawn so many times smaller. */ REST = 1 / 8, READY_MS = 20_000, HOLD_MS = 20_000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 let read: ReturnType<typeof createGiver> = async () => { throw new Error('Nothing is played yet.'); };
@@ -27,8 +28,8 @@ let whose: (run: number | undefined, part: string | undefined, node: string) => 
 /** What the page that draws has counted, about once a second. */
 let counted: { calls: number; triangles: number; bytes: number } | null = null; const drawn = () => (counted ? { drawn: counted } : {});
 const studio = createStudioLink({ files, hands, table: () => wants, problems, drawn: d => { waiting = d.waiting; if (d.measure) counted = { calls: d.measure.calls, triangles: d.measure.triangles, bytes: d.measure.bytes }; }, dead: () => { fault('The page that draws has stopped: something in it is far too heavy.'); } });
-const table = createTableLink({ files, hands, problems, /* The picture of a ThreeJS under the table is drawn by the other page. */ code: { look: (run, node) => studio.code(run, node), tap: () => {} }, drawn: d => { tableDrawn = { ready: d.ready, waiting: d.waiting }; if (d.measure) tableBytes = d.measure.bytes; }, dead: () => { fault('The page of the table has stopped: something in it is far too heavy.'); } });
-const open = new Set<string>();
+const table = createTableLink({ files, hands, problems, /* The picture of a ThreeJS under the table is drawn by the other page. */ code: { look: (run, node) => studio.code(run, node), tap: () => {} }, finger: f => { if (f.to.on === 'scene') taken.push({ id: f.id, node: f.to.node }); }, drawn: d => { tableDrawn = { ready: d.ready, waiting: d.waiting }; if (d.measure) tableBytes = d.measure.bytes; }, dead: () => { fault('The page of the table has stopped: something in it is far too heavy.'); } });
+const open = new Set<string>(), /** What a thing on the table has taken. */ taken: { id: number; node: string }[] = [];
 for (const [name, hello, port, link] of [['studio', HELLO, PORT, studio], ['table', TABLE_HELLO, TABLE_PORT, table]] as const) {
   const f = document.getElementById(name) as HTMLIFrameElement;
   addEventListener('message', e => { /* Once: the first who asks is our own page, before it has any code. */ if (e.data !== hello || e.source !== f.contentWindow || open.has(name)) return; open.add(name); const c = new MessageChannel(); f.contentWindow!.postMessage(port, '*', [c.port2]); link.connect(c.port1); });
@@ -72,7 +73,7 @@ function disc(g: CanvasRenderingContext2D, name: string, x: number, y: number, r
   g.save(); g.translate(x, y); g.fillStyle = 'rgb(140 140 140 / 0.85)'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r / 20); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.stroke();
   g.save(); g.rotate(turned * Math.PI / 180); g.beginPath(); g.moveTo(0, -r); g.lineTo(0, -r * 0.65); g.stroke(); g.restore(); g.fillStyle = '#fff'; g.font = `${Math.max(9, r)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 0, 0); g.restore();
 }
-async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: Eye }): Promise<unknown> {
+async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: Eye; /** No pictures: what lies on the table at each look, for the rehearsal. */ things?: boolean }): Promise<unknown> {
   if (o.eye?.camera && !o.eye.camera.of && o.project.room.outputs[o.eye.output]?.kind === 'table') {
     // What stands on the table has no camera. In this copy it gets a Renderer of its own.
     const g = o.project.root, id = Object.entries(g.nodes).find(([, n]) => n.use === 'artlux/table@1')?.[0], l = g.wires.filter(w => w.to[0] === id && w.to[1] === '3D Scene');
@@ -226,12 +227,14 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
     if (e.beside) { const q = await picture(e.beside.file); try { const r = beside(c, q, s, e.beside); end = r.c; says.push(...r.says); } finally { q.end(); } } else says.push(measured(c, !!part));
     return { says, png: packed(end), width: end.width, height: end.height };
   };
+  const listed: { t: number; things: Thing[]; cut: boolean; taken: number; said: string[] }[] = []; let heard: string[] = [];
   const eyes: Eyes = {
-    hands: () => said.splice(0),
+    hands: () => { const l = said.splice(0); if (o.things) for (const h of l) if (h.kind === 'press') heard.push(`${h.node}.${h.pin}`); return l; },
     // Not each one: nothing on a screen is lost, and a long wait does not take its whole time.
     async image(_, x, at) { const was = swum(x).map(l => l.n); if (first) { first = false; await ready(x); last = at; return; } /* A finger that comes down or lifts in an image that is not drawn would never have been there. */ if (at - last < step && !x.touches.some(e => e.kind !== 'finger' || e.phase !== 'move')) return; last = at; const began = performance.now(); await draw(x); /* While a picture is on its way here, the page draws no other: the next image would be lost, and the time in it. */ if (swims) await until(() => swum(x).every((l, i) => l.n > (was[i] ?? 0) || !l.image && !!l.why && !/prepared/.test(l.why)), 900); step = performance.now() - began > 40 ? swims ? /* a Flock leaves out what is longer than 0.25 s */ 200 : 250 : 60; },
     async look(_, x, at) {
       await ready(x);
+      if (o.things) { listed.push({ t: at, ...await table.things() ?? { things: [], cut: true }, taken: taken.splice(0).length, said: heard.splice(0) }); return; }
       if (o.eye) { newest = x; if (++nth === total) shown = await large(x, at, o.eye).catch((e: unknown): Shown => ({ says: [], refused: e instanceof Error ? e.message : String(e) })); return; }
       for (const [id, o] of out) {
         if (o.kind !== 'screen' || tiles.length >= MANY) continue;
@@ -240,6 +243,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
     },
   };
   const text = await simulate(p, o.script, { eyes, maxMs: o.maxMs, now: () => performance.now() }).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
+  if (o.things) return { text, listed, problems: [...faults] };
   if (o.eye) return { ...(shown as Shown | null ?? { refused: `${newest ? 'The visit stopped before its last look' : 'The visit stopped before a look'}, so there is no picture.\n${text}` }), text, problems: [...faults], ...drawn() };
   (window as unknown as { tiles: Tile[] }).tiles = tiles;
   return { text, table: wants ? { width: Math.round(size.width * k), height: Math.round(size.height * k) } : null, says: tiles.map(x => `${x.name}: ${x.says}`), problems: [...faults], ...drawn() };

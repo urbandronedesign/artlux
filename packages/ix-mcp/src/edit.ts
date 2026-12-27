@@ -5,6 +5,7 @@ import { applyEdits, freshId, graphAt, graphs, pinsOfNode } from '@artlux/ix-pro
 import { HERE, codesOf, reordered, sending } from './border.ts';
 import { fitPlan, noFit, SIZES } from '@artlux/ix-content/fit';
 import { brief, full } from './brief.ts';
+import { MAKE_ONE, makeOne } from './one.ts';
 import { FRAME_TEXT, FRAME_SHORT, FRAMES, MAKE_FRAME, makeFrame } from './frames.ts';
 import { block, blockExample, blockNames, pinsOfBlock, recipe, recipeNames } from './library.ts';
 import { idFrom, mend } from './mend.ts';
@@ -60,12 +61,14 @@ export const EXAMPLES: { [K in Do]: object } = {
 };
 export const DOS = Object.keys(EXAMPLES) as Do[];
 /** What is written shorter than the contract says it. */
-export const SUGAR = ['addRecipe', 'addBlock', 'addPin', 'makeBlock', 'makeForEach', 'makeRepeat', 'makePuck', 'makeFit', 'makeScene', 'bringProject', 'renameOutput'];
+/** The change that an addBlock stands in. */
+const WIRED = new WeakMap<object, readonly unknown[]>();
+export const SUGAR = ['addRecipe', 'addBlock', 'addPin', 'makeBlock', 'makeForEach', 'makeRepeat', 'makePuck', 'makeOne', 'makeFit', 'makeScene', 'bringProject', 'renameOutput'];
 
 /** What stands in the description of `edit`: the edits that make most of a piece. The others are one question to `find` away, or a small model loses the thread before it begins. */
 export const SHORT = `The changes, done in order. You choose the ids of new things; later edits can use them. Without "graph" an edit is in "root"; for a block or puck UI add "graph": "block:<id>" or "puck:<id>". A pin is "node id.Pin Name". No places: they are found for you. One of each:
 {"do":"addNode","id":"lfo","use":"artlux/lfo@1","name":"Waves","in":{"Speed":0.2}}  (take "use" and the pins from find; an input is a value or {"channel": id}; settings stand in "set": {"File": "assets/sea.mp4"})
-{"do":"addRecipe","name":"A 3D scene on a screen, with nodes"}  (many nodes at once: find gives the names and the ids they make)
+{"do":"addRecipe","name":"A 3D scene on a screen, with nodes"}  (many nodes at once: find gives the names and ids)
 {"do":"connect","from":"lfo.Wave","to":"strip.Colour"}  (disconnect: the same)
 {"do":"setInput","id":"lfo","name":"Speed","input":0.5}
 {"do":"setSetting","id":"sea","name":"File","value":"assets/waves.mp4"}
@@ -77,7 +80,7 @@ export const SHORT = `The changes, done in order. You choose the ids of new thin
 {"do":"addPin","as":"puck","id":"menu","side":"out","name":"Home","kind":"event"}  (then connect it, inside with "graph": "puck:menu" to "out.Home", outside from "menu.Home")
 {"do":"makeBlock","name":"Welcome","nodes":["words","sheet"],"play":true}  (nodes of root become a block, wires and all. play: a state plays it)
 ${FRAME_SHORT}
-${MAKE_PUCK}  (all that stands around one puck, with wires, channels and the Table. use: button, button-ring, radial-menu, carousel, dial (a finger moves along the ring; with "set": {"Turned By": "The puck"} turning the puck does too, one turn from min to max: for "turn the puck to …"), arc-slider (one finger on a ring), step-ring, time-ring (a time line to turn), toggle, xy-pad, label, gauge, card. One makePuck for each puck, 1 to 3; two play at once. A choice writes the chosen WORD into a new "channel".)
+${MAKE_PUCK}  (all around a puck, with wires, channels and the Table. use: button, button-ring, radial-menu, carousel, dial (a finger moves along the ring; with "set": {"Turned By": "The puck"} turning the puck does too, one turn from min to max), arc-slider (one finger on a ring), step-ring, time-ring (a time line to turn), toggle, xy-pad, label, gauge, card. It serves both pucks ("puck": 1: one only). "of": "puck" at a thing: a value of their own for each person. A choice writes the chosen WORD into a new "channel".)
 The others, each explained by find, such as {"words": "setTracks"}: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) setRegion | setChannel removeChannel | setOutput removeOutput renamePiece (one slice) | renameProject | addBlock (a ready block) | makeFit | makeScene bringProject. The code of a ThreeJS node goes with write_code.`;
 /** The whole language, in the pieces that `find` gives. */
 export const GRAMMAR = `One edit is {"do": ..., its fields}. You choose the ids of new things (a letter, then letters, digits, - or _), so later edits of the list can use them.
@@ -111,6 +114,7 @@ export function manual(words: string): string | null {
   if (/^rename ?(output|screen|strip)$/.test(w)) return 'A screen, strip or table gets another name: {"do":"renameOutput","id":"wall","name":"Hall"}. Its number of lights or its size: {"do":"setOutput","id":"strip","output":{"count":60}}; what is left out stays.\nNow call edit with it.';
   if (w === 'makepuck') return `${MAKE_PUCK} makes all that stands around a puck. "things": each has "use" and "name", and its settings beside them (Size, Colour, Place …). A choice has "items". Topics around a puck: {"use": "button-ring", "items": ["Fish", "Wind"], "icons": ["assets/fish.svg", "M3 8h11"], "Tap": "Choose or let go"}: an icon is an .svg of the project, an SVG path, or the name of a sign. "words": other words to read, such as a second language; the items stay. A time line that the puck turns: {"use": "time-ring", "name": "Years", "channel": "years", "min": 0, "max": 60, "in": {"Marks": "0 Start\\n12 One year"}}. Two pucks play at once: a third one that is laid down waits until one is lifted, and the output Waiting of the node Puck says so. What changes a value has "channel", "min", "max", "start": the channel is made. The answer tells the events and channels, and what it looks like in mm.\nNow call edit with it.`;
   if (Object.keys(FRAMES).some(d => d.toLowerCase() === w)) return `${FRAME_TEXT}\n${MAKE_FRAME}\nNow call edit with it.`;
+  if (/^(make ?one|merge( nodes)?|join (nodes|copies))$/.test(w)) return `${MAKE_ONE}\nNow call edit with it.`;
   if (w === 'makeblock') return `${manual('addPart')}\nOr from nodes that stand in root: {"do": "makeBlock", "name": "Welcome", "nodes": ["words", "sheet"], "play": true}`;
   // "modify arrow condition"
   const thing = /\b(change|modify|edit|update|set|write)\b.*\b(arrow|state|condition|transition)s?\b/.exec(w)?.[2];
@@ -141,7 +145,7 @@ function whose(given: unknown[]): unknown[] {
 /** Complete, placed, and tried. Refuses with a lesson. `skip`: so many at the start were taken before, and are not counted when one is named. */
 export function prepare(p: Project, given: unknown[], places: Given = new Map(), code = false, skip = 0): Prepared {
   const calls: string[] = [];
-  given = named(p, whose(rooms(p, given.map(full), calls)));
+  const roomy = rooms(p, given.map(full), calls, skip); skip = roomy.skip; given = named(p, whose(roomy.list));
   // Only the app knows from which library a part was taken.
   const lie = given.slice(skip).findIndex(e => (CLOSED as readonly unknown[]).includes((e as Loose | null)?.do));
   if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
@@ -174,9 +178,11 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     if (r && x!.graph !== undefined && x!.graph !== 'root') refuse(`Edit ${i + 1 - skip}: a recipe goes into root only. In a block, use addNode and connect. Nothing was changed.`);
     if (r) say(i, `Of "${r.name}": ${r.edits.flatMap(n => (n.do === 'addNode' ? [`${n.id} (${LIBRARY[n.node.use]?.name ?? n.node.use})`] : [])).join(', ')}${r.edits.flatMap(n => (n.do === 'connect' && Object.hasOwn(p.root.nodes, n.to[0]) && !r.edits.some(o => o.do === 'addNode' && o.id === n.to[0]) ? [`; its picture goes to your ${word(n.to[0])}`] : [])).join('')}.`);
     // Its own edits may stand for others too: a puck UI, and the output of a Table in a room without one.
-    if (r) { for (const y of r.edits) one(y, i); return; }
+    if (r) { for (const y of r.edits) { if (y.do === 'addBlock') WIRED.set(y, r.edits); one(y, i); } return; }
+    if (x?.do === 'addBlock') WIRED.set(x, given);
     const b = x?.do === 'addBlock' ? ready(p, x, list, i + 1 - skip) : null, k = x?.do === 'makeBlock' ? intoBlock(p, x, list, i + 1 - skip) : null;
     const f = Object.hasOwn(FRAMES, String(x?.do)) ? intoFrame(p, x!, list, i + 1 - skip) : null; if (f) say(i, f.said);
+    const m = x?.do === 'makeOne' ? intoOne(p, x, list, i + 1 - skip) : null; if (m) say(i, m.said);
     const t = x?.do === 'makeFit' ? lighter(p, x, list, i + 1 - skip) : null; if (t) say(i, t.said);
     const c = x?.do === 'makeScene' || x?.do === 'bringProject' ? sceneEdits(soFar(p, list), x, t => refuse(`Edit ${i + 1 - skip} (${x.do}): ${t} Nothing was changed.`)) : null; if (c) say(i, c.said);
     const u = x?.do === 'makePuck' ? puckEdits(p, x, list, i + 1 - skip) : null;
@@ -184,7 +190,7 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     if (k) say(i, k.said);
     if (b) say(i, `Building block "${b.name}": node ${word(b.node)}${b.state ? `, played by the new state ${word(b.state)}; it has these arrows already: ${b.edits.flatMap(y => { const o = y as Loose; return o.do === 'addArrow' ? [`${o.arrow.id} (${o.arrow.from} to ${o.arrow.to})`] : []; }).join(', ') || 'none'}. Change those with changeArrow, and add only what is missing` : ''}.${b.said}`);
     const pins = x?.do === 'addPin' ? onePin(p, x, list, i + 1 - skip) : null;
-    for (const y of (b?.edits ?? k?.edits ?? f?.edits ?? t?.edits ?? c?.edits ?? u?.edits ?? pins ?? [e]) as (Loose | null)[]) { const id = y?.id ?? y?.part?.id; if (typeof id === 'string' && /^(add|setChannel)/.test(String(y!.do))) taken.add(id); list.push(y); from.push(i - skip); }
+    for (const y of (b?.edits ?? k?.edits ?? f?.edits ?? m?.edits ?? t?.edits ?? c?.edits ?? u?.edits ?? pins ?? [e]) as (Loose | null)[]) { const id = y?.id ?? y?.part?.id; if (typeof id === 'string' && /^(add|setChannel)/.test(String(y!.do))) taken.add(id); list.push(y); from.push(i - skip); }
   };
   for (const { e, i } of order) one(e, i);
   // What is drawn around a puck is on the Table, or nobody sees its buttons: forgotten more often than anything else.
@@ -193,7 +199,9 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     const id = use.slice(5), part = (list as (Loose | null)[]).find(x => x?.do === 'addPart' && x.as === 'puck' && x.part?.id === id)?.part ?? (Object.hasOwn(p.pucks, id) ? p.pucks[id] : undefined), pin = (part?.outputs as Loose[] | undefined)?.find?.(o => o?.name === 'Puck UI');
     if (!pin || (list as (Loose | null)[]).some(x => (x?.do === 'connect' || x?.do === 'removeNode') && (x.id === e!.id || (Array.isArray(x.from) ? x.from.join() : String(x.from)) === `${e!.id},Puck UI`))) continue;
     // Also a table that this call makes.
-    const room = { ...p.room, outputs: { ...p.room.outputs, ...Object.fromEntries((list as (Loose | null)[]).flatMap(b => (b?.do === 'setOutput' && b.output ? [[b.id, b.output]] : []))) } }, table = Object.keys(room.outputs).find(k => room.outputs[k]!.kind === 'table'); if (!table) continue;
+    const room = { ...p.room, outputs: { ...p.room.outputs, ...Object.fromEntries((list as (Loose | null)[]).flatMap(b => (b?.do === 'setOutput' && b.output ? [[b.id, b.output]] : []))) } }, there = Object.keys(room.outputs).find(k => room.outputs[k]!.kind === 'table'), table = there ?? freshId(Object.keys(room.outputs), NEW.table!.id);
+    // A room without a table: buttons around a puck were the first thing for it, and nobody saw them.
+    if (!there) { const made = output(Object.values(room.outputs) as Loose[], false, { do: 'setOutput', id: table, output: { ...NEW.table!.output } }); list.push(made); from.push(i - skip); room.outputs[table] = made.output; say(i, NEW.table!.said); }
     const c = { do: 'connect', graph: 'root', from: [e!.id, 'Puck UI'], to: [table, 'Puck UI'] }, s = shown({ ...p, room }, list, given, c); for (const y of s ? [s, c] : [c]) { list.push(y); from.push(i - skip); }
     say(i, `${word(String(e!.id))} had no wire to the Table, so nobody would see it: it is wired now.`);
   }
@@ -289,6 +297,8 @@ function ready(p: Project, x: Loose, before: unknown[], nr: number): Exclude<Ret
   const again = !b.state && names.length ? mine.find(k => (x.id === undefined || k === wish) && has(k)) : undefined;
   if (again !== undefined) return { ...b, node: again, edits: [], said: ' It was there already with the same content, so no second one is made. For a second one, give it an "id" of its own.' };
   if (wish !== undefined && b.node !== wish && mine.includes(wish) && !b.state) refuse(`Edit ${nr}: ${word(wish)} is this building block already. Change it, such as ${json({ do: 'setInput', id: wish, name: names[0] ?? b.inputs[0]?.name, input: '…' })}. For a second one, take another id. Nothing was changed.`);
+  // What a wire of the same change brings is filled too.
+  for (const e of (WIRED.get(x) ?? []) as Loose[]) if (e?.do === 'connect' && e.to) { const [n, ...rest] = Array.isArray(e.to) ? e.to : String(e.to).split('.'); if (n === b.node) names.push(rest.join('.')); }
   const left = b.inputs.filter(i => !names.includes(i.name)), ask = left.find(i => i.kind === 'text') ?? left.find(i => i.kind !== 'event');
   return { ...b, edits: [...b.edits, ...more], said: ask ? ` ${names.length ? 'Not filled yet' : 'To fill it'}: ${pinsOfBlock(left)}. Such as ${json({ do: 'setInput', id: b.node, name: ask.name, input: ask.kind === 'text' ? '…' : ask.value ?? 'assets/sea.jpg' })}.` : '' };
 }
@@ -360,13 +370,27 @@ function intoFrame(p: Project, x: Loose, before: unknown[], nr: number): { edits
   const now = soFar(p, before);
   return makeFrame(now, x, name => freshId([...Object.keys(now.blocks), ...Object.keys(now.pucks), ...graphs(now).flatMap(g => Object.keys(g.graph.nodes))], idFrom(name) ?? 'frame'), t => refuse(`Edit ${nr} (${String(x.do)}): ${t} Nothing was changed.`));
 }
+function intoOne(p: Project, x: Loose, before: unknown[], nr: number): { edits: unknown[]; said: string } {
+  const now = soFar(p, before);
+  return makeOne(now, x, name => freshId([...Object.keys(now.blocks), ...Object.keys(now.pucks), ...graphs(now).flatMap(g => Object.keys(g.graph.nodes))], idFrom(name) ?? 'one'), t => refuse(`Edit ${nr} (makeOne): ${t} Nothing was changed.`));
+}
 /** An edit that was left out. It keeps its place in the list, or a refusal would name the wrong edit. */
 const GONE = {};
 /** The outputs one edit after the other: an edit may say only what is new of one that is there, and two edits may say two things of the same one. */
-function rooms(p: Project, given: unknown[], said: string[]): unknown[] {
+/** One edit can become two, or none: `skip` counts with them, or an old edit is taken for a new one. */
+function rooms(p: Project, given: unknown[], said: string[], skip: number): { list: unknown[]; skip: number } {
   const now = new Map<string, Loose>(Object.entries(p.room.outputs)), find = (x: unknown) => (typeof x !== 'string' ? undefined : now.has(x) ? x : only(x, [...now].map(([id, o]) => ({ id, name: String(o.name) }))));
-  return given.flatMap(g => {
+  const nodeKind = (y: Loose | null) => { const u = y?.do === 'addNode' ? String(y.node?.use ?? y.use) : ''; return SHOWS[only(u, Object.keys(SHOWS).map(id => ({ id, name: LIBRARY[id]!.name }))) ?? u]; };
+  let first = 0;
+  const one = (g: unknown): unknown[] => {
     let x = g as Loose | null;
+    // The output that `into` would make for a Screen in a room without one: made here when another edit speaks of it, such as to give it a name.
+    const shows = nodeKind(x); if (shows && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
+      const id = freshId([...now.keys()], NEW[shows].id), made = output([...now.values()], false, { do: 'setOutput', id, output: { ...NEW[shows].output } });
+      if (given.some(y => /^(renameOutput|setOutput)$/.test(String((y as Loose | null)?.do)) && [(y as Loose).id, (y as Loose).output].includes(id))) { now.set(id, made.output); return [made, x]; }
+    }
+    // A new output without its kind: the node of the same id says it.
+    if (x?.do === 'setOutput' && typeof x.output === 'object' && x.output && x.output.kind === undefined && find(x.id) === undefined) { const k = given.map(y => ((y as Loose | null)?.id === x!.id ? nodeKind(y as Loose) : undefined)).find(Boolean); if (k) x = { ...x, output: { ...NEW[k].output, ...x.output } }; }
     // "Call this screen Hall". Small models take renamePiece for it, whose name says "piece". Without a screen it can be the whole project that is meant.
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined), slice = (o: Loose | undefined, n: unknown) => !!(o?.pieces as Loose[] | undefined)?.some(y => y.name === n);
     if (x?.do === 'renamePiece' && x.output === undefined && typeof x.from === 'string') { const l = [...now].filter(([, o]) => slice(o, x!.from)); if (l.length === 1) x = { ...x, output: l[0]![0] }; }
@@ -391,7 +415,8 @@ function rooms(p: Project, given: unknown[], said: string[]): unknown[] {
     if (had && other !== undefined && other !== had.kind) refuse(`The output "${id}" is a ${had.kind}, and stays one. Make another one: ${json({ do: 'setOutput', output: { kind: other, ...o, name: o.name ?? x.name ?? 'Edge' } })}. Nothing was changed.`);
     if (typeof id === 'string' && r.output) now.set(id, r.output);
     return [r];
-  });
+  };
+  const list = given.flatMap((g, i) => { const l = one(g); if (i < skip) first += l.length; return l; }); return { list, skip: first };
 }
 /** A new output of the room with what the app would give it: a strip goes nowhere until the author says where. */
 function output(others: Loose[], there: boolean, x: Loose): Loose {
@@ -505,10 +530,12 @@ function arrowOf(m: Machine | undefined, id: string, inside: string[] = []): { a
 }
 /** The states that play this block, on all levels. */
 const playing = (m: Machine | undefined, block: string, inside: string[] = []): { id: string; inside: string[] }[] => Object.entries(m?.states ?? {}).flatMap(([id, s]) => [...(s.play === block ? [{ id, inside }] : []), ...(inside.length < 40 ? playing(s.inside, block, [...inside, id]) : [])]);
+/** A block that a state plays has no wires of its own, and its buttons are asked for by a wire most of the time. */
+export const PLAYED = ' A picture of the block leaves by the Automata, by an output of the same name. Of its events only "finished" is heard: an arrow with "when": {"block": "finished"}. For several answers use buttons around a puck: makePuck, and wire its events to the Automata.';
 /** What is there, for each thing the edit names that is not. */
 function options(p: Project, e: Loose, reason: string): string[] {
   const start = /"start" is a reserved name/.test(reason) ? [`"in" already has the event "start", when the block begins: leave it out of the inputs and wire it, as ${json({ do: 'connect', graph: `block:${typeof (e.part?.id ?? e.id) === 'string' ? e.part?.id ?? e.id : 'intro'}`, from: ['in', 'start'], to: ['film', 'Start'] })}.`] : [];
-  const m = typeof e.machine === 'object' && e.machine ? (e.machine as Loose) : null, path = String(m ? m.graph : e.graph), tips: string[] = start;
+  const m = typeof e.machine === 'object' && e.machine ? (e.machine as Loose) : null, path = String(m ? m.graph : e.graph), tips: string[] = [...start, ...(/is played by a state: wire from/.test(reason) ? [PLAYED.trim()] : [])];
   const text = (v: unknown) => (typeof v === 'string' ? v : ''), tell = (what: string, word: unknown, known: Named[]) => { if (typeof word === 'string' && !known.some(k => k.id === word)) tips.push(among(what, word, known)); };
   const g = 'graph' in e || m ? graphAt(p, path) : undefined;
   if (('graph' in e || m) && !g) tell('graph', path, graphNames(p));

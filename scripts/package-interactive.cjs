@@ -20,6 +20,10 @@ const { version } = require(at('src/interactive/version.json'));
 const pkg = require(at('package.json')), base = JSON.parse(JSON.stringify(pkg.build));
 const OUT = process.env.ARTLUX_IX_OUT ?? 'dist/interactive', RELEASE = path.resolve(ROOT, process.env.ARTLUX_IX_RELEASE ?? 'release/interactive');
 const DIR = flags.includes('--dir'), CI = flags.includes('--ci'), WINDOWS = process.platform === 'win32', MAC = process.platform === 'darwin';
+// NVIDIA DLSS (owner 2026-12-27), by the rules of Show (package-app.cjs, docs/BRANCHES.md): only an rc on Windows, the pinned files of NVIDIA's
+// public SDK, with its licence beside them and its credit in the app. A finished version ships without it.
+const DLSS = process.env.ARTLUX_RELEASE_DLSS === '1', DLSS_FILES = ['nvngx_dlss.dll', 'nvngx_dlssd.dll', 'NVIDIA-DLSS-LICENSE.txt'];
+if (DLSS && !(WINDOWS && /-rc\.\d+$/.test(version))) { console.error(`[package] interactive: REFUSED: ARTLUX_RELEASE_DLSS is only for an rc on Windows, this is ${version} on ${process.platform}`); process.exit(1); }
 
 // Everything that is inside the bundle and is not ours. A new dependency that is missing here stops the package (below).
 const NOTICES = { react: 'react', 'react-dom': 'react-dom', scheduler: 'scheduler', three: 'three', '@fontsource/ibm-plex-sans': '@fontsource/ibm-plex-sans', '@fontsource/ibm-plex-mono': '@fontsource/ibm-plex-mono' };
@@ -34,6 +38,7 @@ function notices() {
   if (missing.length) throw new Error(`no notice for ${missing.join(', ')}: add it to NOTICES in scripts/package-interactive.cjs`);
   const parts = Object.entries(NOTICES).map(([name, dir]) => [`${name} ${require(at('node_modules', dir, 'package.json')).version}`, licence(at('node_modules', dir))]);
   parts.push(['Puck-table-POC (recognising the pucks)', fs.readFileSync(at('packages/ix-table/LICENSE-puck-table-poc.txt'), 'utf8').trim()]);
+  parts.push(['AMD FidelityFX Super Resolution 1 (enlarging 3D pictures)', fs.readFileSync(at('packages/ix-draw/LICENSE-fsr1.txt'), 'utf8').trim()]);
   // Its text speaks of both; on macOS only NDI is there, on Linux neither.
   if (WINDOWS || MAC) parts.push(['Live pictures: Spout and NDI', fs.readFileSync(at('native/spout-preview/LICENSES.txt'), 'utf8').trim()]);
   const native = WINDOWS ? [{ manifest: at('engine/artlux-engine/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/ndi/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/spout-preview/Cargo.toml') }]
@@ -61,7 +66,7 @@ const config = {
   files: ['package.json', '!node_modules/**', { from: OUT, to: 'dist/interactive', filter: ['**/*'] }],
   npmRebuild: false,
   extraResources: [{ from: path.join(staged, 'THIRD-PARTY.txt'), to: 'THIRD-PARTY.txt' }],
-  win: { icon: 'src/interactive/main/icon.ico', target: ['nsis'], extraResources: [...['artlux-engine.exe', 'dxcompiler.dll', 'dxil.dll'].map(engine), ...['LICENSE-MS.txt', 'LICENSE-LLVM.txt', 'LICENSE-MIT.txt'].map(dxc), feed('ndi', 'ndi.node'), feed('spout-preview', 'spout-preview.node'),
+  win: { icon: 'src/interactive/main/icon.ico', target: ['nsis'], extraResources: [...['artlux-engine.exe', 'dxcompiler.dll', 'dxil.dll', ...(DLSS ? DLSS_FILES : [])].map(engine), ...['LICENSE-MS.txt', 'LICENSE-LLVM.txt', 'LICENSE-MIT.txt'].map(dxc), feed('ndi', 'ndi.node'), feed('spout-preview', 'spout-preview.node'),
     // For the installer alone (build/installer-interactive.nsh).
     ...(DIR ? [] : [{ from: 'build/vcredist/vc_redist.x64.exe', to: 'vc_redist.x64.exe' }, { from: 'build/ndi/NDI-Runtime.exe', to: 'NDI-Runtime.exe' }])] },
   // For the whole PC, as Show: the two runtimes need an administrator anyway.
@@ -81,11 +86,11 @@ if (flags.includes('--config-only')) { process.stdout.write(JSON.stringify(confi
 const run = (cmd, env = {}) => execSync(cmd, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...env } });
 if (WINDOWS && !DIR && !CI) {
   run('node scripts/fetch-redist.cjs'); run('node scripts/fetch-dxc.cjs');
-  // Never with NVIDIA's DLSS (checked below): only Show's rc builds and ArtLux Dev carry it, with its licence and its credit (docs/BRANCHES.md).
-  if (!flags.includes('--no-engine')) run('node scripts/build-engine.cjs', { ARTLUX_ENGINE_DLSS: '0' });
+  if (DLSS) run('node scripts/fetch-dlss.cjs');
+  if (!flags.includes('--no-engine')) run('node scripts/build-engine.cjs', DLSS ? { ARTLUX_ENGINE_DLSS: '1', NGX_SDK_DIR: at('build/ngx-sdk') } : { ARTLUX_ENGINE_DLSS: '0' });
   run('node scripts/build-feeds.cjs');
 }
-if (!flags.includes('--no-build')) run('node node_modules/electron-vite/bin/electron-vite.js build -c electron.vite.interactive.config.ts -l warn', { ARTLUX_IX_OUT: OUT });
+if (!flags.includes('--no-build')) run('node node_modules/electron-vite/bin/electron-vite.js build -c electron.vite.interactive.config.ts -l warn', { ARTLUX_IX_OUT: OUT, ARTLUX_DLSS: DLSS ? '1' : '0' });
 // npm fetches only the installer of Electron; its licences come with the program.
 if (MAC && !fs.existsSync(at('node_modules/electron/dist/LICENSES.chromium.html'))) run('node node_modules/electron/install.js');
 fs.mkdirSync(staged, { recursive: true });
@@ -96,10 +101,16 @@ fs.writeFileSync(file, JSON.stringify(config, null, 2));
 run(`node scripts/verify-package-resources.cjs --config "${file}"`);
 run(`npx electron-builder --config "${file}" ${DIR ? '--dir ' : ''}--publish never`);
 
-// The package itself, and only one that can be given to others: the two rules of a stable Show without DLSS (package-app.cjs).
+// The package itself, and only one that can be given to others: the rules of Show (package-app.cjs): the official DXC, and DLSS whole or not at all.
 if (WINDOWS && !DIR) {
   const dir = path.join(RELEASE, 'win-unpacked/resources/engine'), { DLL_SHA256 } = require('./fetch-dxc.cjs'), bad = Object.entries(DLL_SHA256).filter(([f, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex') !== h).map(([f]) => `${f} is not the one of Microsoft's release (npm run fetch:dxc, then the engine again)`);
-  if (fs.readFileSync(path.join(dir, 'artlux-engine.exe')).includes('NVSDK_NGX') || fs.readdirSync(dir).some(f => /^nvngx/i.test(f))) bad.push('it carries NVIDIA DLSS (build the engine with ARTLUX_ENGINE_DLSS=0)');
+  const linked = fs.readFileSync(path.join(dir, 'artlux-engine.exe')).includes('NVSDK_NGX');
+  if (!DLSS) { if (linked || fs.readdirSync(dir).some(f => /^nvngx/i.test(f))) bad.push('it carries NVIDIA DLSS (build the engine with ARTLUX_ENGINE_DLSS=0)'); }
+  else {
+    if (!linked) bad.push('its engine was built without DLSS');
+    if (!fs.existsSync(path.join(dir, 'NVIDIA-DLSS-LICENSE.txt'))) bad.push('the licence of NVIDIA DLSS is missing');
+    for (const [, f, h] of require('./fetch-dlss.cjs').FILES.filter(([, f]) => /\.dll$/i.test(f))) { const p = path.join(dir, path.basename(f)); if (!fs.existsSync(p) || crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== h) bad.push(`${path.basename(f)} is missing, or not that of NVIDIA's public SDK`); }
+  }
   if (bad.length) { console.error(`[package] interactive: REFUSED: ${bad.join('; ')}`); process.exit(1); }
   // For the Launcher, which finds and checks an installer by such a file, in the form of electron-builder. The app has no updater, and the name is never latest.yml: that one is Show's.
   const name = `ArtLux-Interactive-${version}-x64.exe`, data = fs.readFileSync(path.join(RELEASE, name)), sha512 = crypto.createHash('sha512').update(data).digest('base64');

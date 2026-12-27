@@ -277,6 +277,19 @@ Seen on 2026-12-25 with the chat of ArtLux Interactive, which finds the servers 
 | The number of places (48) is announced as not verified | Verify it | measured with 5 users only: no queue, 726 tokens a second together |
 | Speech to text is switched off | The owner decides about 2027-01-01 | the microphone in the chat (C4) |
 
+### Requests after the test with a real model on the farm (2026-12-27)
+
+One approved machine, one question at a time, made-up projects only. Our chat built whole pieces through the MCP server. The results are in [mcp.md](mcp.md#8c-a-model-of-the-farm). **Nothing on the farm was changed**; these are wishes, the most useful first.
+
+| Request | Why, as measured |
+|---|---|
+| **Keep the prompt cache on**, and keep one conversation on the same machine | One wish needs 6 to 45 questions, and each sends the whole conversation again: 50,000 to 1.8 million tokens in all. In the runs where we counted it, 69 to 97 % of them came from the cache |
+| **Keep the room at 524,288 tokens**, and announce the real number | No conversation came to the end of it. A smaller room would cut the long ones |
+| Keep `cached_tokens` in the answer (`usage.prompt_tokens_details`) | Without it nobody sees when the cache stops to work |
+| **Tool calls that follow our schema** (guided or strict decoding), where the server can do it | The model invents fields (`input` on `setPuck`, `state` for `change`). Our server corrects many of them, and each other one costs a question |
+| Take `seed` and `temperature` from a request, or announce the values in use | The same wish took 7 calls once and 30 another time. Without a seed nobody can repeat a run |
+| Announce for each model whether it sees pictures | See the table above: the app still has to try |
+
 ## 6. What is proven, and what is not
 
 **Proven**, with the client file of Open WebUI 0.14.3 (`utils/mcp/client.py`) and the Python package `mcp` 2.3.0, against our server without its window: connect, list, every tool, two chats at once, our server restarted between two calls, switched off and on, a wrong key and no key.
@@ -287,5 +300,5 @@ Seen on 2026-12-25 with the chat of ArtLux Interactive, which finds the servers 
 
 - The changes of §2: nobody has made them.
 - LlmOnLan and Open WebUI as whole programs with our app. Only the client file was used, so §4 and §5 were not walked through on a screen.
-- Models of 12B to 26B, and models served by the farm.
+- Models of 12B to 26B, and more than one model of the farm: one was tried, through our chat and not through Open WebUI ([mcp.md](mcp.md#8c-a-model-of-the-farm)).
 - Pictures: `try_code` gives one. If a chat shows it to the model depends on the model and on Open WebUI.

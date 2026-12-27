@@ -19,6 +19,8 @@ export interface LookHere { path: string; node: Id; trail: Id[] }
 export interface Viewer extends LookHere { /** Where it stands; absent: where there is room. */ spot?: Spot | undefined; orbit?: Orbit | undefined; /** Of a flat picture: how it is moved and enlarged. */ flat?: { x: number; y: number; z: number } | undefined; helpers?: boolean; big?: boolean }
 export const idOf = (l: LookHere): string => JSON.stringify([l.trail, l.path, l.node]);
 const MOST = 12;
+/** A 3D picture that is drawn smaller now, or why it is not: else its author would wonder why Automatic does nothing. */
+const drawnText = (d: number | string | undefined): string | false => d !== undefined && (typeof d === 'number' ? `drawn at ${Math.round(d * 100)} %` : `full size: ${d}`);
 
 const list = (api: CanvasApi): Viewer[] => api.view.get().viewers ?? [];
 const change = (api: CanvasApi, id: string, c: Partial<Viewer>) => api.view.set({ viewers: list(api).map(v => (idOf(v) === id ? { ...v, ...c } : v)) });
@@ -50,7 +52,7 @@ function Stage({ v: kept, project, set: keep, onRatio, onSize, numbers }: { v: V
   // The view is that of this window: closed, the picture is again as the patch says.
   useEffect(() => () => { if (key.current) side?.view(key.current, null); key.current = null; }, [side]);
   useEffect(() => { onRatio(ratio); }, [ratio]);
-  useLive(() => { const s = numbers && key.current ? side?.stats(key.current) : null; write(info.current, !numbers ? '' : !s ? '–' : [`${Math.round(s.fps)} images/s`, `${s.ms.toFixed(1)} ms`, s.copies !== undefined && `${s.copies} copies`, s.triangles !== undefined && `${s.triangles.toLocaleString('en')} triangles`, s.bytes !== undefined && `${cardText(s.bytes)} on the graphics card`].filter(Boolean).join(' · ')); });
+  useLive(() => { const s = numbers && key.current ? side?.stats(key.current) : null; write(info.current, !numbers ? '' : !s ? '–' : [`${Math.round(s.fps)} images/s`, `${s.ms.toFixed(1)} ms`, s.copies !== undefined && `${s.copies} copies`, s.triangles !== undefined && `${s.triangles.toLocaleString('en')} triangles`, s.bytes !== undefined && `${cardText(s.bytes)} on the graphics card`, drawnText(s.drawn)].filter(Boolean).join(' · ')); });
   /** Where the camera is now, before the hand moves it. */
   const orbit = (): Orbit => {
     if (now.current.orbit) return now.current.orbit;

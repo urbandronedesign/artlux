@@ -1,5 +1,27 @@
 # Changelog
 
+## ArtLux Interactive 0.40.0-rc.1 — pre-release, for testing
+
+The first release with a number of its own. Show and the Calibrator are not part of it.
+
+- **Living 3D scenes.** Particles, characters that walk and swim, links between named things, water, day and night.
+  See [a living 3D scene](docs/INTERACTIVE-LIVING-SCENES.md).
+- **More nodes and blocks:** touch with several fingers, sound, texture effects, points on a surface, *ForEach* and
+  *Repeat*. See [every node](docs/INTERACTIVE-NODES.md).
+- **The chat rehearses your piece.** After a larger wish it plays a copy with one person, two together, one who leaves
+  and nobody. It finds pucks that do nothing and stories that never go back to the start, and says what nobody has tried.
+- **New recipes for several visitors:** *Several people do one thing together* and *Everybody answers a question*.
+- **One message to the chat has room for 60 steps.** The node *Idle* has an input *Busy*, so that a film is not cut off.
+- **A new scene arrives with shorter stops**, and a film on the wall no longer jumps back.
+- **A slow graphics card gets a smaller 3D picture by itself**, enlarged again with sharp edges. Words and buttons stay at
+  full size. *Resolution* on the 3D *Renderer*: Automatic or Full. Not tested yet on a small card.
+- **NVIDIA DLSS is in the Windows package.** It works in the 3D window of the native engine only, which Interactive does
+  not use yet, so no picture changes.
+- **What the chat makes still needs your hand.** In our own test few of its pieces were ready for visitors as they came.
+  Play each one through, also with two people and with nobody, before you show it.
+- **Not tested yet:** a real table, pucks, projector or lamps; any Mac or Linux PC by hand.
+- **To install it:** Launcher 0.1.7 with *Test builds* chosen, or the installer from the release.
+
 ## v0.39.0-rc.10 — pre-release, for testing
 
 - **ArtLux Interactive, the first test build.** A third app beside Show and the Calibrator, for pieces on a touch

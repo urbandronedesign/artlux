@@ -137,3 +137,5 @@ export function wrong(v: unknown, s: Schema, at = ''): string | null {
   }
   return null;
 }
+/** What a build says names folders of this PC, and a refusal goes to the model: only the file's own name is told. */
+export const withoutPaths = (t: string): string => t.replace(/(?:file:\/\/\/?)?(?:[A-Za-z]:|(?<!\S)\\|(?<![\w.:/\\])(?=[\\/][^\s\\/]+[\\/]))[\\/](?:[^\\/:*?"'<>|\r\n]+[\\/])*/g, '');

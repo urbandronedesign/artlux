@@ -21,6 +21,8 @@ export { HELLO, OUT, PORT } from './messages.ts';
 export type { LinkFiles, LiveLook } from '../link-parts.ts';
 export type { Finger, View, View as AuthorView } from '@artlux/ix-draw/api';
 export interface StudioOptions {
+  /** The 3D may be drawn smaller where the card is too slow (*Resolution* of the 3D Renderer). Only for what plays: a picture that is kept is always full. */
+  fit?: true;
   files: LinkFiles;
   /** Outputs and events of the code, to play in the next image. */
   hands?: (h: Untimed[]) => void;
@@ -128,7 +130,7 @@ export function createStudioLink(o: StudioOptions) {
   const begin = () => {
     if (!port || !begun || now() < until) return;
     session++; n = drawn = 0; open = true; silent = 0; quiet = heard = false; running = null; steady = 0; mayAgain = false; sent = '\n'; sheetSent = sheet === null; resting = false; feeder.clear();
-    post({ kind: 'start', session, strict, aside: suspects.list(), held: suspects.held(codes), careful });
+    post({ kind: 'start', session, strict, aside: suspects.list(), held: suspects.held(codes), careful, ...(o.fit && { fit: true }) });
     // A new page knows nothing: all of it again.
     news.clear(); gone.clear();
     for (const [k, d] of state.all) news.set(k, tell(d));

@@ -13,6 +13,7 @@ what people often do wrong, and what the tool cannot do. At the end, all of them
 | show that something goes from one thing to another | [ParticleSystem](#snow-dust-and-streams) with *From* and *To* |
 | put a word or a ring on a thing that moves | [WorldToScreen](#a-word-that-stays-on-its-thing), or the block [Point at it](#point-at-it) |
 | get the place of a thing from its name | [LookUp](#from-a-name-to-its-place) |
+| know on which thing a puck or a finger is | [Nearest](#on-which-thing-the-puck-stands) |
 | write down who has to do with whom | [Relations](#who-has-to-do-with-whom), or the block [Things and actions](#things-and-actions) |
 | show streams between names, without wiring it yourself | the block [Streams between names](INTERACTIVE-START.md#a-3d-scene-that-tells-something) |
 | light up those who belong together | the block [Light on the partners](INTERACTIVE-START.md#a-3d-scene-that-tells-something) |
@@ -225,6 +226,49 @@ and wire them to all who ask.
 
 **What it cannot do.** It finds whole names only, not a part of one. What is not found is not an error for the thing
 behind it: it gets the size 0 and is not seen.
+
+## On which thing the puck stands
+
+**Nearest** gets the place of a puck and the places of your things. It says which thing is the closest, with its name.
+For example: the puck lies on a town of a map, and the name of the town appears.
+
+On the stage of a [2D] Renderer that goes into *Background* of the table:
+
+```text
+Puck: Puck                     Units Picture
+Names: IOBox                   Kind List, List "Harbour, Market, Station"
+Towns: CircularSpread          Count 3, Radius 300
+Near: Nearest                  Reach 120
+Dots: Circle                   Radius 60
+Says: Text [2D]                Size 60
+
+Puck.At → Near.At
+Puck.Here → Near.Enabled
+Towns.Points → Near.Places
+Names.Output → Near.Names
+Towns.Points → Dots.At
+Near.Name → Says.Text
+Dots.Layer → Sheet.Layers
+Says.Layer → Sheet.Layers
+```
+
+*You see* three dots. Put the puck on one of them: its name stands in the middle. Lift the puck: the name is gone.
+
+*Reach* is how near the puck must be. 0 means: the closest thing always counts, however far it is. *Found* is 1 while
+there is one. For the fingers, wire *Points* of a *Touches* into *At*: then you get one name for each finger.
+
+**What often goes wrong**
+
+- **Always the same thing, or none.** *At* and *Places* must count in the same way. For a picture that is made of nodes, set
+  *Units* of the Puck to *Picture*.
+- **The wrong name.** The names stand in the same order as the places, and there are as many of them. The node says it when
+  the numbers are not the same.
+
+**What it cannot do.** It looks at the middle of each thing, not at its shape. For a long river or a large hall, give it
+several places with the same name.
+
+The name goes on into *Look For* of a *LookUp*, for a sentence, or into *Who* of *Relations*, for its partners. The
+chat has all of it ready: ask for *things on the table with lines and words between them*.
 
 ## Who has to do with whom
 
@@ -858,6 +902,13 @@ By day the Baker sells to the Smith. At night this line sleeps, and the Smith he
 - **Let it snow** at night: a second *ParticleSystem*, with *Night* of *Light* into its *Density*.
 - **Hear it.** *Arrived* of the *Walker* into *Play* of an **AudioPlayer**: a knock at the door.
 - **Go closer.** Put *Way through scales* in the place of *View*: from the square to a house, to its window.
+
+### When people come and go
+
+A village that only answers may stay as the last visitor left it. When it tells a story, it needs a way home. Use the node
+**Idle**: *Goes Idle* says that nobody has touched anything for a while, and leads each state of your Automata back to the
+first one. *Goes Active* says that somebody is there again, also when the puck was never lifted. Wire it to the word that
+begins the story. Then try it with both pucks: let one of them do nothing, and lift the other in the middle.
 
 Is this one part of a larger piece, with an intro and an end? Then make it a block, and
 [let an Automata play it](INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).

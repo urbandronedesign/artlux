@@ -456,7 +456,7 @@ mod tests {
     use super::*;
     use wgpu::util::DeviceExt;
 
-    fn gpu() -> Option<crate::Gpu> { crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }).ok() }
+    fn gpu() -> Option<crate::Gpu> { crate::Gpu::open(crate::test_policy()).ok() }
 
     fn f16_to_f32(h: u16) -> f32 {
         let (s, e, m) = ((h >> 15) as u32, ((h >> 10) & 0x1f) as i32, (h & 0x3ff) as u32);

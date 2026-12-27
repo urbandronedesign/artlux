@@ -3,7 +3,7 @@
 // moved or laid over each other is drawn on a sheet of its own with the 2D canvas, in the same colours and by the same rules as the preview of a screen.
 import * as THREE from 'three';
 import type { Id, Picture, RunId } from '@artlux/ix-contracts';
-import type { SceneFiles } from './assets.ts';
+import { pictureUrl, type SceneFiles } from './assets.ts';
 import { Film, type Screen } from './film.ts';
 
 /** `camera`: only for a *VideoIn*. No picture of the document says so: which camera is open is not for the code of a scene to choose.
@@ -135,15 +135,16 @@ export class Pictures {
     let s = this.stills.get(file);
     if (!s) {
       const e = new Image(), texture = new THREE.Texture(e);
-      let url = '', over = false;
+      let free = () => {}, over = false;
       texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
-      const made: Still = s = { used: 0, texture, image: null, w: 0, h: 0, wrong: null, close() { over = true; texture.dispose(); URL.revokeObjectURL(url); e.src = ''; } };
+      const made: Still = s = { used: 0, texture, image: null, w: 0, h: 0, wrong: null, close() { over = true; texture.dispose(); free(); e.src = ''; } };
       this.stills.set(file, s);
       void this.files.read(file).then(async b => {
         if (over) return;
+        const at = await pictureUrl(new Uint8Array(b), TYPES[file.split('.').at(-1)!.toLowerCase()] ?? ''); if (over) { at.free(); return; } free = at.free;
         // Not `decode()`: in a window that nobody sees it never ends.
         const there = new Promise<void>((yes, no) => { e.onload = () => yes(); e.onerror = () => no(new Error('This is no image a browser can show.')); });
-        e.src = url = URL.createObjectURL(new Blob([new Uint8Array(b)], { type: TYPES[file.split('.').at(-1)!.toLowerCase()] ?? '' }));
+        e.src = at.url;
         await there;
         if (over) return;
         // A drawing (SVG) may say no size.

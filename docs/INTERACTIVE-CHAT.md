@@ -51,11 +51,28 @@ Good first wishes:
 You can begin with an empty project. One wish at a time works best, but a large one is allowed too: it is built part by
 part, and that can take some minutes. Say what a visitor sees or does. You do not need the names of the nodes.
 
-The chat builds what you ask for from nodes, so that every part of it can be changed. If you want one of the finished
-**Building blocks**, name it: *Put in the building block Slides with hills.jpg and sea.jpg, and the words "Two places"*.
-Then it puts that block in, with your texts, films and pictures.
+The chat begins with a ready recipe when one comes near your wish. If none does, it writes the drawing as one node of code,
+with inputs that you can change. Pucks, words, films and the order of things stay nodes, so you can change each of them.
 
-**Stop** ends the answer at once.
+If one of the finished **Building blocks** fits, the chat proposes it in words, and puts it in when you say yes. You can also
+name it: *Put in the building block Slides with hills.jpg and sea.jpg, and the words "Two places"*.
+
+**Stop** ends the answer at once. What is on the card stays there. One message has room for 60 steps; near the end the chat
+says so and finishes, and you ask for the rest in the next message.
+
+### Several visitors
+
+Say who is there, and what each of them does: *"Two people light the garden together, and one alone can do it too"*. When you
+say nothing, the chat takes these, and tells you:
+
+| Question | What it takes |
+| --- | --- |
+| Who changes the picture that everybody shares? | Small effects come at once, for anyone. The story goes on when everybody who is there has acted, or after 20 seconds. |
+| What does somebody do who is alone? | The piece works for one person too. |
+| What happens when nobody is there? | After 60 seconds it goes back to the start, for the next visitor. |
+| Which puck does what? | Both pucks do the same, each for its own person. |
+
+Say it if you want another: *"Only the first puck decides"*, or *"Wait for both, however long it takes"*.
 
 ## Give it a film, a picture or a 3D model
 
@@ -80,7 +97,8 @@ large. You can ask: *Make the pictures of the gull smaller*. It proposes a light
 [Make it fit](INTERACTIVE-START.md#make-a-heavy-file-light).
 
 **Many copies: one node.** For a 3D scene the chat also counts from the nodes how much is drawn in each image. When many
-single nodes show the same thing, it says so, and how to make one node of them. You can ask: *Make this scene smoother*.
+single nodes show the same thing, it can make one node of them in one step. Each copy keeps its place, its size and its
+colour, as lists on that node. You can ask: *Make this scene smoother*, or *Make one node of all these flowers*.
 
 **Another project as a scene.** *Bring in the project Garden as a scene*: its folder lies beside the folder of this project. The
 model then reads that project, and its files are copied when you accept. See
@@ -179,8 +197,8 @@ Three things stay with you:
 - **Facts.** The model may write *(supposed)* behind a number or a date. Check it, and write the right one.
 - **Files.** Your own 3D models (`.glb`), signs (`.svg`) and skies (`.hdr`) are better than anything it can draw. Take only
   files that are yours or free to use (CC0).
-- **The real table.** The model tries one tap, and a puck that is put down and turned. Try two fingers, two people and the
-  speed of the picture on the computer that will play it.
+- **The real table.** The app rehearses with two people, but without hands. Try it with real visitors, and look at the speed
+  of the picture on the computer that will play it.
 
 ## Yes, no, or try it
 
@@ -194,8 +212,14 @@ A proposal comes as a card with a few short lines.
 | **Change it** | Write what should be other: *"larger"*, *"only on the wall"*. The new proposal takes the place of the old one. |
 
 Before you see a proposal, the app has tried it: it plays a short visit, presses the buttons and looks at the screens. If
-something does not work, or things lie on each other, the model hears it and must repair it. That is why a large wish
-takes longer. **Details**, under an answer, shows the technical side. You never need it.
+something does not work, or things lie on each other, the model hears it and must repair it.
+
+After a larger wish the app also **rehearses**, on a copy. One person comes alone, two come together, one does nothing, one
+comes late, one leaves early, and then nobody is there. They turn each puck and touch each button and each thing. When a puck
+is dead, when no table shows its buttons, when a line is too long for the wall, or when a story for several people does not
+go back to its start, the model must repair it. That is why a large wish takes longer.
+At the end the chat says what nobody has tried. The app never tries more than two people, and it has no hands: try your
+piece on the real table. **Details**, under an answer, shows the technical side. You never need it.
 
 If the model stops before all is done, the card holds the part that works. Take it, and ask for the rest.
 

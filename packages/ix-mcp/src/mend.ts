@@ -97,6 +97,8 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     const set: [string, unknown][] = [], ins: [string, unknown][] = [];
     for (const [from, side] of [[n.set, 'set'], [n.in, 'in']] as const) for (const [k, v] of Object.entries(isObj(from) ? from : {})) {
       const asIn = only(k, pins(l.in)), asSet = only(k, pins(l.set)), into = side === 'in' ? (asIn ?? !asSet) : !asSet && asIn;
+      // An empty field for what takes no words, or an empty channel: nothing stands there yet.
+      if (into && (isObj(v) && v.channel === '' || (isObj(v) ? v.value : v) === '' && !['text', undefined].includes(l.in.find(y => y.name === asIn)?.kind))) continue;
       if (into) ins.push([asIn ?? k, input(colour(v, l.in.find(y => y.name === asIn)?.kind))]); else set.push([asSet ?? k, colour(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, l.set?.find(y => y.name === asSet)?.kind)]);
     }
     if (set.length) n.set = Object.fromEntries(set); else delete n.set;

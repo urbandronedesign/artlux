@@ -23,11 +23,17 @@ function scene(w: string, text: string | undefined): string | null {
   const more = all.filter(p => !hit.includes(p)).map(p => `"scene ${plain(p.title)}"`);
   return `${hit.map(p => p.text).join('\n\n')}\n\nMore, with find: ${more.join(', ')}. Pins and values of a node: find with its name.`;
 }
+/** A piece for people who come and go. All of it at once: whoever reads only how it is built has no plan. */
+const PEOPLE = /^(?:how (?:to|do i) )?(?:(?:plan|build|make|design|try|tell) )?(?:an? |the |our |interactive )*(?:experiences?|visitors?|visitor journey|visits?|several (?:people|visitors|persons|users)|(?:many|more|multiple) (?:people|visitors|users)|multi ?users?|stor(?:y|ies)|storytelling|narrati(?:on|ve)|invitations?|invite|exhibits?|scenario|together|everybody|everyone|crowd)(?: for (?:several|many|two|more) (?:people|visitors|persons))?$/;
+function experience(w: string, text: string | undefined): string | null {
+  if (!text || !PEOPLE.test(w)) return null;
+  return `${text.slice(text.indexOf('\n') + 1).trim()}\n\nRecipes, with find: "Several people do one thing together", "Everybody answers a question", "A story with answers and points", "Back to rest when nobody is there".`;
+}
 /** `words`: the name of the node, and what of it is asked. Null: no skill is meant. `next`: the tool that takes the code. */
 export function skill(words: string, next: string, skills: Record<string, string> = SKILLS): string | null {
   // "three objects" is a number, "three" alone is the node.
   const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three(?=(?: node| code| 1)*$)|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
-  if (!m) return scene(w, skills['node-scenes']);
+  if (!m) return experience(w, skills.experience) ?? scene(w, skills['node-scenes']);
   const three = m[2]!.startsWith('three'), name = three ? 'ThreeJS' : /material/.test(m[2]!) ? 'ShaderMaterial' : 'Shader', text = skills[three ? 'threejs-node' : 'shader-node'];
   if (!text) return null;
   const all = parts(text), asked = w.slice(m[0].length).trim(), rest = asked.split(' ').filter(x => x.length > 1 && !/^(in|an|the|or|and|for|from|with|of|how|to|when)$/.test(x)), own = all.filter(p => plain(p.title) === asked), hit = own.length ? own : rest.length ? all.filter(p => rest.some(x => plain(p.title).split(' ').includes(x))) : [];
