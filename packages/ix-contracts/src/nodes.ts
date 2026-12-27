@@ -95,6 +95,8 @@ export interface NodeCtx {
   /** What the table said since the last frame, which `pucks` and `touches` alone cannot tell; see `FrameIn`. */
   ups: number[];
   placed: PuckId[];
+  /** Pucks that lie there and do not play, for two others do. Absent: none. */
+  waiting?: readonly PuckPose[] | undefined;
   resumed: boolean;
   /** The clock on the wall, if the caller has said it. */
   clock?: WallClock;
@@ -128,6 +130,8 @@ export interface FrameIn {
   ups?: number[];
   /** Pucks put down since the last frame. One that was here already was lifted and put down between two frames. */
   placed?: PuckId[];
+  /** Pucks that lie on the table while enough others play. They are in no other list. Absent: none. */
+  waiting?: PuckPose[];
   /** Just after a restart: the table is finding again what lies on it. A finger that appears or goes now did nothing. */
   resumed?: boolean;
   /** Given by the caller, never read by a node: so a visit that is played again is the same. Absent: noon on a Monday, and LocalTime says that nobody told it. */

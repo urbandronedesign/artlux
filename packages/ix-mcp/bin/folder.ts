@@ -5,7 +5,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FORMAT, libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { hasFile, listAssets, listReferences, newFolder, onlySketches, readFolder, why, writeFolder } from '@artlux/ix-files';
+import { hasFile, listAssets, listReferences, newFolder, onlySketches, readFolder, weighFiles, why, writeFolder } from '@artlux/ix-files';
 import type { Files } from '@artlux/ix-files';
 import { applyEdits, openProject, saveProject, takenIn } from '@artlux/ix-project';
 import type { Host, No } from '../src/index.ts';
@@ -107,6 +107,7 @@ export function openFolder(folder: string): Host {
     assets: () => listAssets(root),
     references: () => listReferences(root),
     has: file => hasFile(root, file),
+    weigh: files => weighFiles(root, files),
     notices() { const n = news; news = []; return n; },
   };
 }

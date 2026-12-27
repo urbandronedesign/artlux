@@ -3,10 +3,13 @@
 import * as THREE from 'three';
 import { DRAW, UNITS_PER_MM, isRef, SHADER, SHADER_MATERIAL, THREE_CODE, type Drawn, type Id, type Picture, type Point, type RunId, type Value } from '@artlux/ix-contracts';
 import { VIEW, type Ctx, type Drawer, type DrawerIn, type Finger, type Key, type Maker, type Now, type Part, type Texture, type View } from '../api.ts';
+import { hiddenIn, isCode, isOff, madeOf } from './ahead.ts';
+import { Bytes } from './bytes.ts';
 import { num } from './copies.ts';
 import { Files, type As } from './files.ts';
 import { Passes } from './pass.ts';
 import { colourOf, isPicture, leavesOf, matrixOf, mixed, partsOf, placeOf, share, STEPS, THROUGH, under, VISIBLE, type Size, type Through } from './picture.ts';
+import { Sender } from './send.ts';
 import { Targets } from './targets.ts';
 
 type Input = Record<string, Value>;
@@ -35,6 +38,8 @@ interface Shown extends Texture { target: THREE.WebGLRenderTarget; touched: numb
 /** A picture that takes the card this long (ms) is not drawn again: once, or twice after each other. The driver itself gives up at 2 s, and then every window of this PC stands still. */
 const FAR_TOO_HEAVY = 1000, TOO_HEAVY = 250, NO_ANSWER = 400;
 /** Nodes after each other. More would fill the memory of the program that walks through them. */
+/** So many things are made ready beside each other. */
+const BESIDE = 6;
 const DEEPEST = 256, TOO_DEEP = `Too many nodes after each other: only the last ${DEEPEST} are drawn.`;
 const KEEP_MS = 10_000, SWEEP_MS = 1000, DEEP = 12, MANY = 64;
 const words = (e: unknown) => e instanceof Error ? e.message : String(e), side = (v: number) => Math.min(4096, Math.max(16, Math.round(v))), quiet: Say = () => {};
@@ -89,12 +94,14 @@ class Core implements Drawer {
   private readonly flat = new THREE.WebGLRenderTarget(1, 1, { samples: 4, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
 
   private flatUsed = 0;
+  private bytes: Bytes; private sender: Sender;
 
   constructor(o: DrawerIn, parts: Part[]) {
     this.o = o; this.r = o.renderer; this.parts = parts;
     for (const m of [...parts.flatMap(p => p.makers), ...o.makers ?? []]) this.makers.set(m.use, m);
     this.pass = new Passes(this.r);
     this.files = new Files(o.read, id => { this.news = true; this.saved(id); });
+    this.bytes = Bytes.of(this.gl); this.sender = new Sender(this.r);
     this.ext = this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     // three.js then writes the same shaders as for a canvas: coded for the screen.
     (this.flat as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
@@ -103,30 +110,32 @@ class Core implements Drawer {
   }
   private get gl(): WebGL2RenderingContext { return this.r.getContext() as WebGL2RenderingContext; }
   /** The nodes are still known: all is made again when the card is back. */
-  private readonly gone = () => { this.lost = true; this.asked = []; this.measures = this.drowns = false; this.empty(); };
+  private readonly gone = () => { this.lost = true; this.asked = []; this.measures = this.drowns = false; this.empty(); this.bytes.empty(); };
   private readonly back = () => { this.lost = false; this.news = true; this.ext = this.gl.getExtension('EXT_disjoint_timer_query_webgl2'); };
   private empty(): void {
     for (const e of this.all.values()) this.free(e);
     for (const m of this.graves.splice(0)) m.dispose();
     for (const m of [this.leaves, this.mixes, this.looks] as Map<unknown, Shown>[]) m.clear();
     for (const p of this.parts) p.dispose?.();
+    this.sender.dispose(); this.plan = null; this.ready.clear(); this.held2.clear(); this.shape = true;
     this.files.dispose(); this.targets.dispose(); this.pass.dispose(); this.flat.dispose(); this.pass = new Passes(this.r);
   }
 
   // ── What there is ──
   tell(changed: Drawn[], gone: Key[]): void {
-    for (const k of gone) { const e = this.all.get(k); if (e) { this.free(e); this.all.delete(k); this.views.delete(k); } }
+    for (const k of gone) { const e = this.all.get(k); if (e) { this.free(e); this.all.delete(k); this.views.delete(k); this.shape = true; } }
     for (const d of changed) {
       const key = `${d.run}/${d.node}`, was = this.all.get(key);
       this.news = true;
       if (was && was.maker?.use === d.use && was.since === d.since) { Object.assign(was, both(d)); was.told = ++this.clock; was.ctx.set = was.set; was.dirty = true; continue; }
       if (was) this.free(was);
+      this.shape = true;
       this.all.set(key, this.entry(key, d));
     }
   }
   private entry(key: Key, d: Drawn): Entry {
     const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1 };
-    const core = this, say = (text: string, line?: number, of?: object) => { const l = e.drawing ? e.saidDraw : e.said, own = of && core.givers.get(of); if (!l.some(s => s.text === text && s.line === line && s.key === own)) l.push({ text, ...(line !== undefined && { line }), ...(own && { key: own }) }); };
+    const core = this, say = (text: string, line?: number, of?: object) => { if (core.hidden && !e.drawing) { e.dirty = true; return; } const l = e.drawing ? e.saidDraw : e.said, own = of && core.givers.get(of); if (!l.some(s => s.text === text && s.line === line && s.key === own)) l.push({ text, ...(line !== undefined && { line }), ...(own && { key: own }) }); };
     e.ctx = {
       three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get now() { return core.now; },
       get: <T>(ref: Value | undefined) => core.get(e, ref) as T | null,
@@ -136,7 +145,7 @@ class Core implements Drawer {
       pass: (m, into) => core.pass.run(m, into),
       copy: (from, into) => core.pass.copy(from, into),
       render: (scene, camera, into) => core.whole(scene, camera, into),
-      step: (w, h, want) => core.targets.step(w, h, want),
+      step: (w, h, want) => core.targets.step(w, h, want), done: t => core.targets.done(t),
       file: <T>(path: Value | undefined, as: As) => {
         const ours = as === 'letters' || as === 'font';
         if (typeof path !== 'string' && !ours || path === '' && !ours) return null;
@@ -148,14 +157,15 @@ class Core implements Drawer {
       fresh: () => { for (const t of e.owned.splice(0)) core.bury(t); },
       get hand() { return core.hand; }, tap: (p, at, kind, finger) => core.into(e, p, at, kind, finger),
       wait: () => { if (e.drawing) e.waits = true; else e.pending = true; }, goOn: () => { e.goes = true; }, copies: n => { e.copies = n; }, problem: say,
-      out: (pin, value) => { const j = JSON.stringify(value); if (e.outs.get(pin) !== j) { e.outs.set(pin, j); core.outs.push({ key, pin, value }); } },
-      emit: (pin, data) => { core.events.push({ key, pin, ...(data !== undefined && { data }) }); },
+      out: (pin, value) => { if (core.hidden) return; const j = JSON.stringify(value); if (e.outs.get(pin) !== j) { e.outs.set(pin, j); core.outs.push({ key, pin, value }); } },
+      emit: (pin, data) => { if (!core.hidden) core.events.push({ key, pin, ...(data !== undefined && { data }) }); },
     };
     return e;
   }
   private free(e: Entry): void {
     if (e.made) try { e.maker!.free?.(e.state); } catch { /* It is thrown away. */ }
     for (const t of e.owned.splice(0)) this.bury(t);
+    for (const [name, x] of this.ready) if (x.root === e || x.of.has(e)) { this.ready.delete(name); if (x.root !== e && x.root.made) x.root.maker!.forget?.(x.root.state, name); this.shape = true; } this.held2.delete(e);
     for (const t of [e.picture, e.view]) this.targets.give(targetOf(t)); this.targets.give(e.other);
     Object.assign(e, { made: false, state: undefined, given: null, picture: null, view: null, other: null, dirty: true, image: -1, drawn: 0, drawnView: 0, drawnImage: -1, reads: [], drawReads: [], waits: false, pending: false, goes: false, copies: 0, self: false, aside: false, guards: { out: guard(), view: guard() }, sized: -1 });
     e.files.clear(); this.news = true;
@@ -178,12 +188,14 @@ class Core implements Drawer {
     e.asked = performance.now();
     if (e.image === this.image || e.busy) return;
     const m = e.maker;
-    if (!m) { e.image = this.image; return; }
-    if (e.input.Enabled === false && !m.offToo) {
+    if (!m || this.hidden && isCode(e)) { e.image = this.image; return; }
+    if (isOff(e) && !this.hidden?.has(e)) {
       e.image = this.image; e.dirty = true; e.said = []; e.saidDraw = []; e.given = null; e.copies = 0;
       if (!e.off) { e.off = true; e.touched = ++this.clock; }
       return;
     }
+    // It is seen from now on, perhaps with a picture that is only half there.
+    if (e.off && !this.hidden && this.sender.busy) this.sender.finish();
     e.off = false; e.busy = true;
     try {
       let stale = e.dirty || !e.made || e.pending || e.goes || (typeof m.moves === 'function' ? m.moves(e.input, e.set) : m.moves === true);
@@ -287,11 +299,11 @@ class Core implements Drawer {
     if (e.self && !view && into) { const t = e.other ?? this.targets.take(w, h, { mips }); e.other = into; into = t; }
     into ??= this.targets.take(w, h, { mips });
     const waited = e.waits, back = () => { if (into !== targetOf(was)) { if (e.self && into) { e.other = into; } else this.targets.give(into); } return was; };
-    e.drawing = true; e.waits = false; if (!e.aside) e.saidDraw = []; e.drawReads = []; e.ctx.view = view; const before = this.who, beforeView = this.whoView; this.turn(e, !!view);
+    e.drawing = true; e.waits = false; if (!e.aside) e.saidDraw = []; e.drawReads = []; e.ctx.view = view; const before = this.who, beforeView = this.whoView, lent = this.targets.lentNow; this.turn(e, !!view);
     try {
       if (e.off || e.aside || !e.made) this.pass.clear(into);
       else if (!this.guarded(e, 'Its picture could not be drawn', () => { m.draw!(e.ctx, e.state, e.input, into!); return true; })) { if (was) { this.mark(e, view); return back(); } this.pass.clear(into); }
-    } finally { e.drawing = false; e.ctx.view = null; this.turn(before, beforeView); }
+    } finally { e.drawing = false; e.ctx.view = null; this.turn(before, beforeView); this.targets.back(lent); }
     // The old picture stays until the new one is whole. The first one is empty: never what somebody else left in this target.
     if (e.waits) { if (was) return back(); this.pass.clear(into); } else if (waited) { this.news = true; e.guards.out.measured = e.guards.view.measured = false; /* A driver ends its work on a new shader in its first drawing: that time says nothing about the next one. */ }
     if (mips) this.mip(into);
@@ -320,13 +332,16 @@ class Core implements Drawer {
     const from = this.leaf(p, say);
     if (!from) return null;
     let s = this.leaves.get(from.texture);
+    // For later: a piece in each image.
+    if (this.hidden && p.kind === 'image' && s?.seen !== from.texture.version && !this.sender.send([from.texture])) return null;
     if (s && (s.width !== from.width || s.height !== from.height || mips && !s.target.texture.generateMipmaps)) { this.targets.give(s.target); this.leaves.delete(from.texture); s = undefined; }
     if (!s) {
       const target = this.targets.take(from.width, from.height, { mips });
       this.leaves.set(from.texture, s = { target, texture: target.texture, width: from.width, height: from.height, touched: 0, used: 0, seen: -1, get version() { return this.touched; }, ...((p.kind === 'film' || from.opaque) && { opaque: true as const }) });
     }
     const v = from.texture.version;
-    if (s.seen !== v) { this.pass.take(from.texture, s.target); if (s.target.texture.generateMipmaps) this.mip(s.target); s.seen = v; s.touched = ++this.clock; }
+    if (s.seen !== v) { this.pass.take(from.texture, s.target); if (p.kind === 'image') from.texture.dispose(); // The card needs only the copy.
+      if (s.target.texture.generateMipmaps) this.mip(s.target); s.seen = v; s.touched = ++this.clock; }
     s.used = performance.now();
     return s;
   }
@@ -410,20 +425,24 @@ class Core implements Drawer {
     const r = this.r, sm = r.shadowMap, target = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(), test = r.getScissorTest(), v = r.getViewport(new THREE.Vector4()), s = r.getScissor(new THREE.Vector4());
     const was = { autoClear: r.autoClear, toneMapping: r.toneMapping, toneMappingExposure: r.toneMappingExposure, outputColorSpace: r.outputColorSpace, sortObjects: r.sortObjects }, shadow = { enabled: sm.enabled, type: sm.type, autoUpdate: sm.autoUpdate }, reset = r.info.autoReset;
     // Asked twice for the same moment, nothing is made twice; but something that was not ready is looked at again.
-    if (this.news || now.t !== this.now.t || now.seed !== this.now.seed || [...this.all.values()].some(e => e.waits)) { this.image++; this.news = false; }
+    if (this.news || now.t !== this.now.t || now.seed !== this.now.seed || [...this.all.values()].some(e => e.waits || e.pending)) { this.image++; this.news = false; }
     this.now = { ...now };
     const began = performance.now();
     r.info.autoReset = false; if (reset) r.info.reset();
     const calls = r.info.render.calls, tris = r.info.render.triangles;
     Object.assign(r, { autoClear: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: 1, outputColorSpace: THREE.SRGBColorSpace, sortObjects: true }); sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = true;
     this.time();
-    try { return f(); } finally {
+    try { const got = f(); this.watch(); if (this.o.prepare) this.ahead(performance.now() - began); return got; } finally {
       if (this.measures) { this.gl.endQuery(this.ext!.TIME_ELAPSED_EXT); this.askedClock = this.clock; if (this.programs !== this.made()) this.programs = -1; } this.measures = false;
-      for (const p of this.parts) p.end?.(); this.targets.end(); if (this.graves.length) for (const m of this.graves.splice(0)) this.bury(m);
+      for (const p of this.parts) p.end?.(!!this.o.prepare); this.targets.end(); if (this.graves.length) for (const m of this.graves.splice(0)) this.bury(m);
       Object.assign(r, was); Object.assign(sm, shadow); r.setClearColor(c, a); r.setRenderTarget(target); r.setViewport(v); r.setScissor(s); r.setScissorTest(test);
       this.numbers.calls = r.info.render.calls - calls; this.numbers.triangles = r.info.render.triangles - tris; r.info.autoReset = reset;
       this.numbers.ms = performance.now() - began; this.sweep();
     }
+  }
+  /** Who only looks on, once those that it looks at stand where they are in this image. */
+  private watch(): void {
+    for (const e of this.all.values()) if (e.maker?.watches && e.image !== this.image && Object.values(e.input).some(v => [v].flat(2).some(r => isRef(r) && this.all.get(`${r.run}/${r.node}`)?.image === this.image))) this.alone(e, () => this.settle(e));
   }
   private time(): void {
     const gl = this.gl, x = this.ext;
@@ -478,15 +497,85 @@ class Core implements Drawer {
     for (const r of [...e.reads, ...e.drawReads]) if (r.key !== undefined) go(r.key); else for (const p of leavesOf(r.p!)) if (p.kind === 'scene') go(`${p.run}/${p.node}`);
     return n;
   }
-  /** What nobody asked for since some seconds gives back the graphics card. */
+  /** What nobody asked for since some seconds gives back the graphics card. Who prepares keeps it until the card is full; then goes first what was seen longest ago. */
   private sweep(): void {
-    const t = performance.now();
+    const t = performance.now(), keep = this.o.prepare;
     if (t - this.swept < SWEEP_MS) return;
     this.swept = t;
-    const files = new Set<string>();
-    for (const e of this.all.values()) { if ((e.made || e.picture) && t - e.asked > KEEP_MS) this.free(e); for (const f of e.files) files.add(f); }
-    for (const m of [this.leaves, this.mixes, this.looks] as Map<unknown, Shown>[]) for (const [k, s] of m) if (t - s.used > KEEP_MS) { m.delete(k); this.targets.give(s.target); }
-    this.files.keep(files); this.targets.sweep(); if (this.flat.width > 1 && t - this.flatUsed > KEEP_MS) this.flat.setSize(1, 1);
+    const files = new Set<string>(), old = (x: number) => t - x > KEEP_MS;
+    for (const e of this.all.values()) {
+      if (!keep || isCode(e)) { if ((e.made || e.picture) && old(e.asked)) this.free(e); }
+      // The large sheets are drawn again quicker than they are missed.
+      else if (e.picture && old(e.asked) && !e.self) { for (const p of [e.picture, e.view]) this.targets.give(targetOf(p)); e.picture = e.view = null; e.drawn = e.drawnView = 0; }
+      if (keep) for (const k in e.input) { const v = e.input[k]; if (isPicture(v)) for (const p of leavesOf(v)) if (p.kind === 'image') { const l = this.leaf(p, quiet), s = l && this.leaves.get(l.texture); if (s) s.used = t; } }
+    }
+    if (keep && this.bytes.all > keep.bytes) for (const e of [...this.all.values()].filter(e => e.made && old(e.asked)).sort((a, b) => a.asked - b.asked)) { this.free(e); this.keepFiles(); if (this.bytes.all <= keep.bytes) break; }
+    for (const e of this.all.values()) for (const f of e.files) files.add(f);
+    for (const m of [this.leaves, this.mixes, this.looks] as Map<unknown, Shown>[]) for (const [k, s] of m) if (old(s.used)) { m.delete(k); this.targets.give(s.target); }
+    this.files.keep(files); this.targets.sweep(); if (this.flat.width > 1 && old(this.flatUsed)) this.flat.setSize(1, 1);
+  }
+  private keepFiles(): void { const files = new Set<string>(); for (const e of this.all.values()) for (const f of e.files) files.add(f); this.files.keep(files); }
+
+  // ── Beforehand (ahead.ts) ──
+  /** What is made ready just now though it is switched off: it is brought up to date as if it were on, and nobody hears of it. */ private hidden: Set<Entry> | null = null;
+  /** What these gave then: for everybody else they give nothing. */ private readonly held2 = new Map<Entry, unknown>();
+  /** Ready, by who shows it and what: with all that belongs to it. */ private readonly ready = new Map<string, { root: Entry; of: Set<Entry> }>();
+  /** Nodes came, went or were let go: there may be something to make ready. */ private shape = true;
+  private plan: Generator<void> | null = null; private rests = 0;
+  private ahead(ms: number): void {
+    // First what is seen. On a slow PC only sometimes.
+    this.rests++; if (this.drowns || ms > 10 && this.rests % 6 || !this.plan && (!this.shape || this.rests % 30 && !this.room())) return;
+    if ([...this.all.values()].some(e => (e.waits || e.pending) && e.image === this.image)) return;
+    if (!this.plan) { this.shape = false; this.plan = this.steps(); }
+    this.turn(null, false); this.sender.begin();
+    try { if (this.plan.next().done) this.plan = null; } catch { this.plan = null; this.deep = 0; this.r.setRenderTarget(null); }
+  }
+  private room(): boolean { const free = this.bytes.all < this.o.prepare!.bytes; if (!free) this.shape = true; return free; }
+  private *steps(): Generator<void> {
+    // One switch away from being seen comes before two: what is off in a picture that is off itself can wait.
+    const jobs: Generator<'wait' | void>[] = [], later: Generator<'wait' | void>[] = [], roots = [...this.all.values()].filter(e => e.maker?.ahead).sort((a, b) => +isOff(a) - +isOff(b));
+    for (const root of roots) for (const top of [...(isOff(root) ? [null] : []), ...hiddenIn(this.all, root)]) {
+      const name = `${root.key} ${top?.key ?? ''}`; if (!this.ready.has(name)) (top && isOff(root) ? later : jobs).push(this.job(root, top, name));
+    }
+    jobs.push(...later);
+    // The driver makes a large shader for seconds, and several beside each other: who waits for it lets the next one begin.
+    for (const open: Generator<'wait' | void>[] = []; open.length || jobs.length;) {
+      while (open.length < BESIDE && jobs.length) open.push(jobs.shift()!);
+      if (!this.room()) return;
+      const g = open.shift()!, n = g.next(); if (!n.done) { if (n.value === 'wait') open.push(g); else open.unshift(g); }
+      yield;
+    }
+    // Pictures that are wired somewhere and were never seen.
+    for (const e of [...this.all.values()]) for (const k in e.input) { const v = e.input[k]; if (!isPicture(v) || !e.maker?.draw) continue; for (const p of leavesOf(v)) if (p.kind === 'image') { let l = this.leaf(p, quiet); for (let n = 0; !l && n < 300; n++) { yield; l = this.leaf(p, quiet); } if (l && !this.leaves.has(l.texture) && this.room()) { this.see(p, '', false, quiet); yield; } } }
+  }
+  /** One thing that is not seen, ready with all that belongs to it: a little in each image. `wait`: nothing to do until a file or a shader is there. */
+  private *job(root: Entry, top: Entry | null, name: string): Generator<'wait' | void> {
+    const of = new Set(madeOf(this.all, top ?? root, !!top)); of.add(root); if (root !== top) for (const e of isOff(root) ? madeOf(this.all, root, false) : []) of.add(e);
+    for (const e of [...of]) for (;;) { if (!this.room()) return; const t = performance.now(); if (this.quietly(of, () => this.settle(e)).has(e)) { yield 'wait'; continue; } if (performance.now() - t > 1) yield; break; }
+    for (;;) {
+      if (this.all.get(root.key) !== root || top && this.all.get(top.key) !== top || !this.room()) break;
+      let done = false as boolean | 'wait'; const wait = this.quietly(of, () => {
+        this.settle(root); if (top) this.settle(top); if (!root.made) { done = true; return; }
+        const m = root.maker!;
+        done = this.guarded(root, '', () => m.ahead!(root.ctx, root.state, root.input, top ? top.given == null ? [] : [top.given] : null, name, all => this.sender.send(all) && !this.sender.used)) ?? true;
+      });
+      if (done === true && !wait.size) { this.ready.set(name, { root, of }); break; }
+      yield done === 'wait' || wait.size ? 'wait' : undefined;
+    }
+  }
+  /** Brings these up to date as if all were switched on. Gives those that still wait for a file. */
+  private quietly(of: Set<Entry>, f: () => void): Set<Entry> {
+    const mine = [...of].filter(e => e.image !== this.image || e.off), wait = new Set<Entry>(), was = mine.map(e => e.touched);
+    for (const e of mine) { e.image = -1; if (isOff(e)) { e.given = this.held2.get(e) ?? null; e.off = false; } }
+    const before = this.hidden; this.hidden = new Set(of);
+    try { f(); } finally {
+      this.hidden = before;
+      mine.forEach((e, k) => {
+        if (e.pending) { e.pending = false; e.dirty = true; wait.add(e); } e.waits = false; e.said = []; e.saidDraw = [];
+        if (isOff(e)) { this.held2.set(e, e.given); e.given = null; e.off = true; e.touched = was[k]!; e.image = -1; }
+      });
+    }
+    return wait;
   }
 
   pictures(keys: Key[], now: Now): Map<Key, Texture> {
@@ -645,7 +734,7 @@ class Core implements Drawer {
       return l.map(s => ({ key: e.key, ...s }));
     }) };
   }
-  stats(): ReturnType<Drawer['stats']> { let nodes = 0, copies = 0; for (const e of this.all.values()) if (e.made) { nodes++; copies += e.copies; } return { nodes, copies, ...this.numbers, textures: this.r.info.memory.textures, geometries: this.r.info.memory.geometries }; }
+  stats(): ReturnType<Drawer['stats']> { let nodes = 0, copies = 0; for (const e of this.all.values()) if (e.made) { nodes++; copies += e.copies; } return { nodes, copies, ...this.numbers, textures: this.r.info.memory.textures, geometries: this.r.info.memory.geometries, bytes: this.bytes.all, preparing: !!this.o.prepare && (this.shape || !!this.plan) && this.bytes.all < this.o.prepare.bytes }; }
   dispose(): void {
     this.r.domElement.removeEventListener('webglcontextlost', this.gone); this.r.domElement.removeEventListener('webglcontextrestored', this.back);
     this.empty(); this.all.clear(); this.views.clear(); this.pass.dispose();

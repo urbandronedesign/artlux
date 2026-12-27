@@ -9,7 +9,7 @@ import '@artlux/ix-code/code.css';
 import './demo.css';
 import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { libraryPins } from '@artlux/ix-contracts';
+import { libraryPins, PUCKS, pucksOf } from '@artlux/ix-contracts';
 import type { Edit, Hand, Picture, PlayOut, Problem, Project, PuckId } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, checkProject, createHistory, did, redo, undo } from '@artlux/ix-project';
@@ -51,17 +51,17 @@ const STARTS: { name: string; edits: Edit[] }[] = [
 /** With a Touches in a block and an Idle, for the page Controls: `?controls`. */
 const listening = (p: Project): Project => ({ ...p, root: { ...p.root, nodes: { ...p.root.nodes, nobody: { use: 'artlux/idle@1', at: [0, 760], set: { Seconds: 20 } } } }, blocks: { ...p.blocks, stones: { ...p.blocks.stones!, graph: { ...p.blocks.stones!.graph, nodes: { ...p.blocks.stones!.graph.nodes, fingers: { use: 'artlux/touches@1', at: [0, 560] } } } } } });
 const first = params.has('frames') ? framed(autumn(), params.get('frames')!) : many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
-const sim: Sim = { ...begun, hands: [], from: performance.now(), pucks: { 1: { on: !many, x: 830, y: 420 }, 2: { on: false, x: 1330, y: 380 } } };
+const sim: Sim = { ...begun, hands: [], from: performance.now(), pucks: { 1: { on: !many, x: 830, y: 420 }, 2: { on: false, x: 1330, y: 380 }, 3: { on: false, x: 830, y: 700 } } };
 /** The simulated table of the app. Its hands and those of the small table at the right are one visitor. */
-const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 } });
+const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 }, pucks: pucksOf(first) });
 const watchers = new Set<() => void>();
 let running: readonly Problem[] = [];
 function image() {
   const t = performance.now() - sim.from, hands = sim.hands, frames = [...table.frames()], there = frames.at(-1)?.touch ?? [];
   sim.hands = [];
   for (const f of frames) hands.push(...(f.hands ?? []).map(h => ({ ...h, t })));
-  for (const p of [1, 2] as const) if (table.pucks[p].on) sim.pucks[p].on = false;
-  const r = playFrame(sim.play, { t, hands, touch: ([1, 2] as const).flatMap(p => (sim.pucks[p].on ? testFeet(p, sim.pucks[p].x, sim.pucks[p].y) : [])).concat(there), clock: wall() });
+  for (const p of PUCKS) if (table.pucks[p].on) sim.pucks[p].on = false;
+  const r = playFrame(sim.play, { t, hands, touch: PUCKS.flatMap(p => (sim.pucks[p].on ? testFeet(p, sim.pucks[p].x, sim.pucks[p].y) : [])).concat(there), clock: wall() });
   sim.play = r.play; sim.out = r.out;
   feed.push(r.out);
   live.push({ room: r.out.room, visit: r.play.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
@@ -136,7 +136,7 @@ const Room = memo(function Room() {
   });
   return <div className="sim"><span className="screens">{Object.entries(out.room.screens).map(([id, layers]) => <div key={id}>{project.room.outputs[id]?.name}<b>{layers.length ? pictureOf(layers.at(-1)!.picture) : 'black'}</b></div>)}</span>
     <div className="strip" style={{ background: colour }} />
-    <div ref={box} className="table">{([1, 2] as const).map(p => <div key={p} className={`puck ${sim.pucks[p].on ? '' : 'off'}`} style={{ left: `${(sim.pucks[p].x / 1660) * 100}%`, top: `${(sim.pucks[p].y / 930) * 100}%` }} title="Drag it. Click: put it down, or lift it." onPointerDown={grab(p)}>{p}</div>)}
+    <div ref={box} className="table">{pucksOf(project).map(p => <div key={p} className={`puck ${sim.pucks[p].on ? '' : 'off'}`} style={{ left: `${(sim.pucks[p].x / 1660) * 100}%`, top: `${(sim.pucks[p].y / 930) * 100}%` }} title="Drag it. Click: put it down, or lift it." onPointerDown={grab(p)}>{p}</div>)}
       {ui.map(({ r, buttons }) => <div key={r.id} className="ui" style={{ left: `${(sim.pucks[r.puck!].x / 1660) * 100}%`, top: `${(sim.pucks[r.puck!].y / 930) * 100}%` }}>{buttons.map(([id, n]) => <button key={id} className="go" style={{ margin: 0 }} onClick={() => sim.hands.push({ t: performance.now() - sim.from, kind: 'press', run: r.id, node: id, pin: 'Pressed' })}>{n.name}</button>)}</div>)}</div></div>;
 });
 
@@ -149,7 +149,7 @@ function App() {
   now.current = h;
   const outputs = useOutputs(h.now), show = useShow(params);
   const put = (next: History) => { now.current = next; setH(next); };
-  useEffect(() => { sim.play = changeProject(sim.play, h.now); }, [h.now]);
+  useEffect(() => { sim.play = changeProject(sim.play, h.now); table.setPucks(pucksOf(h.now)); }, [h.now]);
   useEffect(() => { let seen = running; const f = () => { if (running !== seen) setRun(seen = running); }; watchers.add(f); return () => { watchers.delete(f); }; }, []);
   const checked = useMemo(() => checkProject(h.now, libraryPins), [h.now]), problems = useMemo(() => [...checked, ...fault, ...run.filter(r => !checked.some(c => c.text === r.text))], [checked, run, fault]);
   /** Somebody else changes the project meanwhile. */

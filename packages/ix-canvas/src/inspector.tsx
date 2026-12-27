@@ -2,8 +2,8 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, REF_KINDS, REGION_NAMES, REGION_SAYS, TIMELINE } from '@artlux/ix-contracts';
-import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, PUCKS, REF_KINDS, REGION_NAMES, REGION_SAYS, TIMELINE } from '@artlux/ix-contracts';
+import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
 import { useApi, useStore } from './api.ts';
@@ -132,7 +132,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     {(auto || part) && <p className="buttons"><Bt onClick={() => api.go(place)}>{loop ? 'Open the inside alone' : 'Enter'}</Bt><Bt onClick={() => api.beside(place)}>Open beside</Bt></p>}
     {loop && !api.readOnly && <p className="buttons"><Act onClick={() => { const to = loop === 'each' ? 'repeat' : 'each', was = part!.name.split(REGION_NAMES[loop]); /* A name that nobody gave goes along. */ api.send([{ do: 'setRegion', id: partId, change: { kind: to } }, ...(was[0] === '' && /^( \d+)?$/.test(was[1] ?? '-') ? [{ do: 'renamePart', as: 'block', id: partId, name: freshName(Object.entries(project.blocks).filter(([k]) => k !== partId).map(([, b]) => b.name), REGION_NAMES[to]) } as Edit] : [])]); }}>{`Make it a ${REGION_NAMES[loop === 'each' ? 'repeat' : 'each']}`}</Act><Act onClick={() => { const r = dissolve(project, path, id, api.pins); if ('reason' in r) api.send(r); else if (api.send(r.edits)) { api.select({ is: 'nodes', path, trail, ids: Object.values(r.ids) }); tellLost(api, r.lost); } }}>Take the frame away</Act></p>}
     {part && (node.name || others > 1) && <Row label={kind === 'block' ? 'Block' : 'Puck UI'} title="Its own name, the same at every place where it is used"><Txt label="Name of the part" value={part.name} onDone={name => api.send([{ do: 'renamePart', as: kind as 'block' | 'puck', id: partId, name }])} /></Row>}
-    {kind === 'puck' && <Row label="Puck"><Pick label="Which puck" value={String(node.puck ?? '')} options={[['', 'every puck'], ['1', 'puck 1'], ['2', 'puck 2']]} onPick={v => api.send([{ do: 'setPuck', graph: path, id, puck: v === '' ? null : (Number(v) as 1 | 2) }])} /></Row>}
+    {kind === 'puck' && <Row label="Puck"><Pick label="Which puck" value={String(node.puck ?? '')} options={[['', 'every puck'], ...PUCKS.map((p): [string, string] => [String(p), `puck ${p}`])]} onPick={v => api.send([{ do: 'setPuck', graph: path, id, puck: v === '' ? null : (Number(v) as PuckId) }])} /></Row>}
     {edge && path !== 'root' ? <Pins project={project} path={path} side={kind as 'in' | 'out'} /> : <>
       {onPage && <><h4>Slot</h4><Setting project={project} path={path} id={id} node={node} pin={spec!.set!.find(s => s.name === 'On Page')!} /><DesignSlot project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} /></>}
       {onPage ? <>{looks}{values}</> : <>{values}{looks}</>}

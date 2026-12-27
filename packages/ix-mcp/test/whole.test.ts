@@ -115,3 +115,15 @@ test('a visit takes a touch and a look in one move, and one who tries again what
   const c = chat(room()), a = [auto('au'), node('b', 'lfo')]; await c.edit(a); assert.match(await c.say('simulate', { script: [{ wait: 1, tap: [500, 400], look: true }] }), /a finger at 500, 400[^]*look/);
   assert.match(await c.say('simulate', { edits: [a[1], { do: 'moveNode', id: 'none' }] }, true), /ALREADY/);
 });
+
+test('code that waits in the proposal is written again and wired, as if it was in the piece', async () => {
+  const code = (c: string) => `uniform float Mist; // 0.5, 0 to 1\nvoid main() { fragColour = vec4(${c}, Mist, 0.0, 1.0); }`, c = chat(room());
+  await c.edit([node('table', 'table')]);
+  // Into a node that only the proposal has.
+  await c.say('write_code', { name: 'Forest', code: code('0.1'), to: 'table' }); assert.deepEqual(c.is.root.wires.map(w => [w.from[0], w.to[0]]), [['forest', 'table']]);
+  // Once more, by its place and by its name: the same node, with its wire.
+  await c.say('write_code', { node: 'root/forest', code: code('0.2') }); assert.match(String(c.is.root.nodes.forest!.set!.Code), /0\.2/);
+  await c.say('write_code', { name: 'Forest', code: code('0.3') }); assert.match(String(c.is.root.nodes.forest!.set!.Code), /0\.3/); assert.deepEqual(Object.keys(c.is.root.nodes).sort(), ['forest', 'table']); assert.equal(c.is.root.wires.length, 1);
+  // Taken out of the proposal: it is gone for the code too.
+  await c.edit([{ do: 'removeNode', id: 'forest' }]); assert.match(await c.say('write_code', { node: 'root/forest', code: code('0.4') }, true), /no node "forest"/);
+});

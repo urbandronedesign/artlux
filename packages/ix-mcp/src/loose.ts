@@ -1,5 +1,5 @@
 // What an edit leaves without an end: no error, for the author may be in the middle of something, but the reason why "nothing happens" for most models. Only what is new is said.
-import { libraryPins, wiresInto } from '@artlux/ix-contracts';
+import { LIBRARY, libraryPins, wiresInto } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { graphs, nodeName, pinsOfNode } from '@artlux/ix-project';
 import { hasCode } from './outline.ts';
@@ -34,6 +34,22 @@ export function loose(p: Project): Map<string, string> {
     if (still.length) l.set(`still ${path}/${i} ${still.join()}`, `Of ${name}, nothing moves ${some(still, 6)}: ${still.length === 1 ? 'it keeps its value' : 'they keep their values'} until a wire or a channel arrives. Right if the author only sets it by hand.`);
   }
   return l;
+}
+/** The words of a name, without the s of many. Short ones and those of the library ("Circle 2") name no subject. */
+const stem = (w: string) => w.replace(/s$/, ''), wordsOf = (s: string) => s.toLowerCase().split(/[^\p{L}]+/u).filter(w => w.length > 3).map(stem);
+const COMMON = new Set(Object.values(LIBRARY).flatMap(l => wordsOf([l.name.replace(/([a-z])([A-Z])/g, '$1 $2'), ...l.tags, ...[...l.in, ...l.out, ...l.set ?? []].map(p => p.name)].join(' '))));
+/** Something is taken out, and a card, a button or a node still speaks of it: no wire shows that. Only words that stood in a name or an id of what is gone, and in no name of what is new. */
+export function stillSaid(was: Project, p: Project): string[] {
+  const names = (q: Project) => new Map<string, string>([...graphs(q).flatMap(({ path, graph }) => Object.entries(graph.nodes).map(([i, n]) => [`${path}/${i}`, `${i} ${n.name ?? ''}`] as const)), ...(['blocks', 'pucks'] as const).flatMap(k => Object.entries(q[k]).map(([i, x]) => [`${k}:${i}`, `${i} ${x.name}`] as const))]);
+  const a = names(was), b = names(p), only = (x: Map<string, string>, y: Map<string, string>) => new Set([...x].filter(([k]) => !y.has(k)).flatMap(([, s]) => wordsOf(s))), fresh = only(b, a), gone = new Set([...only(a, b)].filter(w => !COMMON.has(w) && !fresh.has(w)));
+  if (!gone.size) return [];
+  const has = (s: unknown) => typeof s === 'string' && wordsOf(s).some(w => gone.has(w)), out: string[] = [];
+  for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) {
+    const says = [...Object.entries(n.set ?? {}).filter(([k]) => k !== 'Code' && k !== 'Pins'), ...Object.entries(n.in ?? {}).map(([k, v]) => [k, (v as { value?: unknown }).value] as const)].filter(([, v]) => (Array.isArray(v) ? v : [v]).some(has)).map(([k, v]) => `${quote(k, 40)} ${quote(Array.isArray(v) ? v.find(has) : v, 80)}`);
+    if (says.length || has(`${i} ${n.name ?? ''}`)) out.push(`${path}/${id(i)} ${says.length ? some(says, 3) : quote(nodeName(p, n, i), 60)}`);
+  }
+  for (const [k, c] of Object.entries(p.channels)) if (has(`${k} ${c.name}`)) out.push(`channel ${quote(c.name, 60)}`);
+  return out;
 }
 /** Which drawing covers which: it follows from places on the canvas, which nobody who writes edits sees. Only where the edit has changed it, and not in what came finished from a library. */
 export function covers(was: Project, p: Project): string[] {

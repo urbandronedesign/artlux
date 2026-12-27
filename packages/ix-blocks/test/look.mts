@@ -7,9 +7,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import type { Drawn, Picture, Project, Value } from '@artlux/ix-contracts';
+import { changeProject } from '@artlux/ix-play';
 import { Player } from './player.ts';
 import { alone, change, connect, give, visit } from './stage.ts';
 import { n } from '../src/make.ts';
+import { pointed, scaled, sunny } from './yard.ts';
 
 const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('Where shall the pictures go?');
 const lib = fileURLToPath(new URL('../library/', import.meta.url)), frames = join(folder, 'frames'); mkdirSync(frames, { recursive: true });
@@ -56,6 +58,15 @@ const shots: Shot[] = [false, true].flatMap((tall): Shot[] => { const T = tall ?
 ]; });
 /** Other colours, a light ground, long words. */
 shots.push({ title: 'Quiz, other colours', project: give(alone('quiz', { Colour: { r: 0.45, g: 0.85, b: 0.8 }, Ground: { r: 0.07, g: 0.05, b: 0.16 }, Answers: 3, 'Question 1': 'Pourquoi les feuilles des arbres changent-elles de couleur à la fin de l’été ?', '1: Answer 1': 'Parce que la lumière diminue', '1: Answer 2': 'Parce qu’il fait plus chaud et plus sec', '1: Answer 3': 'Parce qu’elles dorment' }), 'it', {}), play: answer });
+
+/** Yes to a name that a hand has chosen meanwhile. */
+const asks = (p: Player, values: Record<string, Value>): Player => { const q = give(p.project, 'it', values); (p as { project: Project }).project = q; p.now = { ...p.now, play: changeProject(p.now.play, q) }; return p; };
+shots.push(
+  { title: 'Point at it', project: pointed({ Dark: 0.45 }), play: async (p, shoot) => { p.go(1500); await shoot('one'); asks(p, { Thing: 'Bench' }).go(280); await shoot('on the way'); p.go(1500); await shoot('another one'); asks(p, { Thing: '' }).go(250); await shoot('it goes'); } },
+  { title: 'Point at it, outside', project: pointed({ Thing: 'Lantern', Words: 'La lanterne du village', 'Puck At': { x: 0, y: 380 } }), play: async (p, shoot) => { (p as { project: Project }).project = give(p.project, 'camera', { Distance: 640, Pitch: 0.02, 'Target X': 500 }); p.now = { ...p.now, play: changeProject(p.now.play, p.project) }; p.go(2500); await shoot('at the edge'); } },
+  { title: 'Day and night', project: sunny(), play: async (p, shoot) => { for (const Hour of [6.2, 7.5, 13, 19.3, 20.2, 23, 3]) { asks(p, { Hour }).go(500); await shoot(`${Hour} h`); } } },
+  { title: 'Way through scales', project: scaled(), play: async (p, shoot) => { p.go(500); await shoot('stop 0'); for (const Stop of [1, 2, 3]) { asks(p, { Stop }).go(1500); await shoot(`on the way to ${Stop}`); p.go(2500); await shoot(`stop ${Stop}`); } } },
+);
 
 const { open } = createRequire(import.meta.url)('../../ix-draw/test/window.cjs'), w = await open('index.html');
 let bad = 0; const cells: { title: string; url: string }[] = [], began = Date.now();

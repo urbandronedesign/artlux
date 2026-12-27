@@ -7,7 +7,7 @@ import { signOf, tidy } from '../src/code.ts';
 import { budget, outOf, plain } from '../src/file.ts';
 import { taught, Tint, tinted } from '../src/colour.ts';
 import { askedThree, plainly, shortly, Slow } from '../src/plainly.ts';
-import { createRare, createSuspects, goodGave, goodPress } from '../src/link-parts.ts';
+import { createRare, createSuspects, goodGave, goodPress, grownSet, ownSize } from '../src/link-parts.ts';
 import { weigh } from '../src/mix.ts';
 import { canTouch, createStudioLink } from '../src/studio-page/link.ts';
 import { pack } from '../src/studio-page/pack.ts';
@@ -52,6 +52,8 @@ test('a page can only say what its node has', () => {
   assert.equal(goodGave(p, visit, { run: 0, node: 'b', values: { Value: 1 } }), null);
   assert.equal(goodGave(p, visit, { run: 9, node: 'a', values: { Taps: 3 } }), null);
   assert.equal(goodGave(p, visit, { run: 0, node: 'constructor', values: { Taps: 3 } }), null);
+  // A menu: which item a finger chose, and nothing else.
+  const m = project({ a: { use: 'artlux/button-ring@1', set: { Items: 'A\nB' } } }); assert.deepEqual(goodGave(m, visit, { run: 0, node: 'a', values: { Chosen: 'A', 'Chosen Number': 7 } }), { Chosen: 'A' }); assert.equal(goodGave(m, visit, { run: 0, node: 'a', values: { Chosen: 4 } }), null);
   assert.equal(goodPress(p, visit, { run: 0, node: 'a', pin: 'Tapped' }), true); assert.equal(goodPress(p, visit, { run: 0, node: 'a', pin: 'Taps' }), false);
 });
 test('several pictures in the scene of the table are added; what it needs drawn', () => {
@@ -60,7 +62,7 @@ test('several pictures in the scene of the table are added; what it needs drawn'
   const ref = { kind: 'ref', of: 'entity', run: 0, node: 'g' } as unknown as Value;
   const p = project({ t: { use: 'artlux/table@1' }, a: { use: 'artlux/three@1', set: { Pins: pins } }, b: { use: 'artlux/three@1', set: { Pins: pins } } }, [{ from: ['a', 'Taps'], to: ['x', 'In'] }]);
   const w = wantedByTable(p, visit, { '0/t': { '3D Scene': [ref], Background: null } } as never);
-  assert.deepEqual(w, { values: [[ref]], keys: ['0/a'] }); assert.deepEqual(wantedByTable(p, visit, { '0/t': { '3D Scene': null, Background: s(3) } } as never).values, [s(3)], 'a flat picture is drawn for it too'); assert.equal(refsIn([ref, null] as never).length, refsIn(ref).length);
+  assert.deepEqual(w, { values: [[ref]], keys: ['0/a'], later: [] }); assert.deepEqual(wantedByTable(p, visit, { '0/t': { '3D Scene': null, Background: s(3) } } as never).values, [s(3)], 'a flat picture is drawn for it too'); assert.equal(refsIn([ref, null] as never).length, refsIn(ref).length);
 });
 
 test('can a finger touch something in a picture: through filters and groups, not when it is off, and no ring goes round for ever', () => {
@@ -273,4 +275,10 @@ test('what was given to an output, and an update that takes too long, in words',
   assert.deepEqual([undefined, null, NaN, '3', [1], new THREE.Mesh(), () => 1].map(shortly), ['undefined', 'null', 'NaN', 'the text "3"', 'a list', 'a Mesh', 'a function']);
   const s = new Slow(); let n = 0; for (let i = 0; i < 11; i++) if (s.took(50)) n++; s.took(3); assert.equal(n, 0, 'one quick image, and it counts from the beginning');
   for (let i = 0; i < 100; i++) if (s.took(50)) n++; assert.equal(n, 1);
+});
+test('for a look a picture is drawn larger or smaller in its own shape, and never finer than anybody sees it', () => {
+  const r2 = 'artlux/renderer-2d@1', four = { Width: 3840, Height: 2160, Size: 'Own' }, of = (set: Record<string, Value>, k: number, most?: number) => { const { Width, Height } = grownSet(r2, set, k, most); return [Width, Height]; };
+  assert.deepEqual([of(four, 0.25), of(four, 2), of({}, 0.5), of(four, 1, 1568), of({ Width: 400, Height: 200 }, 1, 1568)], [[960, 540], [4096, 2304], [960, 540], [1568, 882], [400, 200]]);
+  assert.equal(grownSet(r2, four, 1), four); const own = { Width: 3840, Height: 2160 }; assert.equal(grownSet('artlux/three@1', own, 0.25), own, 'code chose its size itself'); assert.equal(grownSet('artlux/lfo@1', {}, 0.25).Width, undefined);
+  assert.deepEqual([ownSize(r2, four), ownSize(r2, {}), ownSize('artlux/three@1', own), ownSize('artlux/lfo@1', {})], [{ width: 3840, height: 2160 }, { width: 1920, height: 1080 }, null, null]);
 });

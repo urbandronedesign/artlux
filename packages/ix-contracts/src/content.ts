@@ -2,8 +2,9 @@
 // The folder `assets` of the project IS the library: a file put there by hand is there at once, and nothing about it is written in the document. So there is no list that can be wrong, and no "Scan".
 import type { Id, Ms } from './values.ts';
 import type { GraphPath } from './edits.ts';
+import type { Weight } from './weight.ts';
 
-export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*; `sound`: for an *AudioPlayer*; `drawing`: an SVG file, for an *SVGFile*. */ 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound';
+export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*; `sound`: for an *AudioPlayer*; `drawing`: an SVG file, for an *SVGFile*. */ 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | /** A panorama with real light, a .hdr file, for a *SkyboxLight*. */ 'sky';
 /** A setting that names a font: a file of the project, or a font of this PC by its name. So it is a text and no pin for content. */
 export const isFontPin = (use: string, pin: string): boolean => use === 'artlux/text-2d@1' && pin === 'Font';
 /** Sketches and pictures that somebody builds from. They travel with the project and are no content of it: no node may name one, no output shows one. The folder is the mark. An older app lists no folder with a dot, and copies it along with *Save As*. */
@@ -50,6 +51,10 @@ export interface ContentSide {
   move(file: string, to: string): Promise<Done>;
   /** Another version: everything that used `file` shows the new one. The old one goes to the recycle bin. */
   replace(file: string, from: File | null, work: Work): Promise<Done<{ file: string }>>;
+  /** What it costs on the graphics card. Null: nobody can say. Absent: this place cannot weigh. */
+  weigh?(file: string): Promise<Weight | null>;
+  /** *Make it fit*: writes a light one of `from` beside it, called `to`. The original is only read. `role`: how the numbers in a picture are meant. */
+  fit?(from: string, to: string, how: { size: number; role: 'colour' | 'numbers' | 'normal' }, work: Work): Promise<Done<{ file: string }>>;
   /** To the recycle bin of Windows, never for ever. */
   remove(files: string[]): Promise<Done>;
   /** Copies a font of this PC, by its name, into the project. Only on a click: the browser wants one. Absent: it cannot. */

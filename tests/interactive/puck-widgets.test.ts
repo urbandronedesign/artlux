@@ -29,7 +29,7 @@ function clean(): { p: Project; part: Id; page: string } {
 const none = { chosen: [], into: null };
 
 test('every widget: a click and a drop are accepted, it is seen, and the check has nothing to say', () => {
-  assert.equal(WORDS.length, 12);
+  assert.equal(WORDS.length, 13);
   for (const word of WORDS) for (const at of [undefined, { x: 90, y: 60 }]) {
     const { p, part, page } = clean(), r = create(p, p.pucks[part]!, page, word, { ...none, things: [], at })!, q = put(p, r.edits), [t] = on(q, part, page);
     assert.equal(t!.node, r.id, word); assert.deepEqual(news(p, q), [], word); assert.deepEqual(said(q), [], word);
@@ -52,9 +52,9 @@ test('a corner is pulled: it stays under the hand, out and in, as far as the wid
   }
   assert.deepEqual(far, []); assert.ok(slowest < (process.env.CI ? 240 : 60), `${slowest.toFixed(0)} ms for one step of the hand`); assert.equal(sizeAt(autumn(), { node: 'x' }, { use: 'automata', at: [0, 0] }, { x: 1, y: 1 }), null);
 });
-test('all twelve on one page, then on a page the author has placed: each has its own name, id and channel', () => {
+test('all thirteen on one page, then on a page the author has placed: each has its own name, id and channel', () => {
   let { p, part, page } = clean(); for (const w of [...WORDS, ...WORDS]) p = put(p, addWidget(p, p.pucks[part]!, page, w).edits);
-  const l = Object.values(p.pucks[part]!.graph.nodes).filter(n => Object.hasOwn(WIDGETS, n.use)), names = l.map(n => n.name); assert.equal(l.length, 24); assert.equal(new Set(names).size, 24, names.join()); const ch = l.map(n => n.set!.Channel).filter(Boolean); assert.equal(new Set(ch).size, ch.length); assert.equal(new Set(Object.values(p.channels).map(c => c.name)).size, ch.length);
+  const l = Object.values(p.pucks[part]!.graph.nodes).filter(n => Object.hasOwn(WIDGETS, n.use)), names = l.map(n => n.name); assert.equal(l.length, 26); assert.equal(new Set(names).size, 26, names.join()); const ch = l.map(n => n.set!.Channel).filter(Boolean); assert.equal(new Set(ch).size, ch.length); assert.equal(new Set(Object.values(p.channels).map(c => c.name)).size, ch.length);
 });
 
 /** Somebody comes: puts the puck down, and presses, turns and waits until nothing new is left to do. Returns the pages they saw. */

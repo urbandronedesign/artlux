@@ -5,6 +5,7 @@ import type { Project } from '@artlux/ix-contracts';
 import { thingsOf } from '../src/layout.ts';
 import { forDrawing, previewOf } from '../src/preview.ts';
 import { createShown } from '../src/shown.ts';
+import { pageGlass } from '../src/layout.ts';
 import { withNodes } from './help.ts';
 
 /** The table itself: the puck lies there for half a second. Written apart from `previewOf`, so that both would have to be wrong. */
@@ -45,6 +46,12 @@ test('also for a puck UI that is not on the table yet, for one of puck 2, and fo
   g.nodes.round!.set = { 'On Page': 'Nowhere' };
   assert.equal(previewOf(p, 'menu', 'Nowhere').round!.Value, 0.6);
   assert.deepEqual(previewOf(p, 'none', 'Menu'), {});
+});
+test('the glass under a page: what is written, or what arrives in the running piece, inside its limits', () => {
+  const p = withNodes({ a: { use: 'button', name: 'One' } }), g = p.pucks.menu!.graph, page = Object.values(g.nodes).find(n => n.use === 'artlux/puck-page@1')!; assert.equal(pageGlass(g), 0);
+  page.in = { ...page.in, Glass: { value: 128 } }; assert.deepEqual([pageGlass(g), pageGlass(g, 90), pageGlass(g, -3), pageGlass(g, 9999)], [128, 90, 0, 400]);
+  let { play, out } = startPlay(p, 0, { table: TEST_TABLE }); for (let t = 16; t <= 500; t += 16) ({ play, out } = playFrame(play, { t, touch: testFeet(1, 830, 465), hands: [] }));
+  assert.equal(createShown()(p, out, { w: 1660, h: 930 })[0]!.glass, 128);
 });
 test('what the logic hides can still be placed', () => {
   assert.equal(forDrawing({ x: { Show: false, Text: 'a' } })('x')!.Show, undefined);

@@ -1,0 +1,187 @@
+{
+  "format": 1,
+  "id": "sun-or-moon",
+  "name": "Sun or moon",
+  "graph": {
+    "nodes": {
+      "colour": {
+        "name": "Colour",
+        "use": "artlux/choose@1",
+        "at": [768, 648],
+        "in": {
+          "Input 1": {
+            "value": {
+              "b": 1,
+              "g": 0.7215686274509804,
+              "r": 0.615686274509804
+            }
+          }
+        },
+        "set": {
+          "Kind": "Colour"
+        }
+      },
+      "far": {
+        "name": "How high",
+        "use": "artlux/absolute@1",
+        "at": [240, 0]
+      },
+      "in": {
+        "at": [0, 872],
+        "use": "in"
+      },
+      "light": {
+        "name": "How strong",
+        "use": "artlux/multiply@1",
+        "at": [768, 936]
+      },
+      "low": {
+        "name": "Low sun is warm",
+        "use": "artlux/value-to-colour@1",
+        "at": [512, 424],
+        "set": {
+          "Colour 1": {
+            "b": 0.23529411764705882,
+            "g": 0.5411764705882353,
+            "r": 1
+          },
+          "Colour 2": {
+            "b": 0.6274509803921569,
+            "g": 0.8509803921568627,
+            "r": 1
+          },
+          "Colour 3": {
+            "b": 0.9019607843137255,
+            "g": 0.9647058823529412,
+            "r": 1
+          },
+          "Colours": 3
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "One light is both: at the edge of the ground it is quite dark, and there it changes from sun to moon. So there is only one shadow to draw.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "It is never switched off, only dark. To switch lights on and off makes the picture stop for a moment.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1248, 744]
+      },
+      "right": {
+        "name": "Right",
+        "use": "artlux/multiply@1",
+        "at": [768, 288],
+        "in": {
+          "B": {
+            "value": 1500
+          }
+        }
+      },
+      "soft": {
+        "name": "Dark at the edge",
+        "use": "artlux/map-range@1",
+        "at": [512, 792],
+        "in": {
+          "In Max": {
+            "value": 0.3
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "strong": {
+        "name": "Sun or moon",
+        "use": "artlux/lerp@1",
+        "at": [512, 1008]
+      },
+      "sun": {
+        "name": "Sun or moon",
+        "use": "artlux/directional-light@1",
+        "at": [1016, 600],
+        "in": {
+          "Z": {
+            "value": 700
+          }
+        }
+      },
+      "west": {
+        "name": "Moon goes the same way",
+        "use": "artlux/map-range@1",
+        "at": [240, 96],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": -1
+          }
+        }
+      },
+      "x": {
+        "name": "Side",
+        "use": "artlux/multiply@1",
+        "at": [512, 88]
+      },
+      "y": {
+        "name": "Up in the sky",
+        "use": "artlux/map-range@1",
+        "at": [512, 208],
+        "in": {
+          "Out Max": {
+            "value": 1500
+          },
+          "Out Min": {
+            "value": 60
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["colour", "Output"], "to": ["sun", "Colour"] },
+      { "from": ["far", "Output"], "to": ["low", "Value"] },
+      { "from": ["far", "Output"], "to": ["soft", "Input"] },
+      { "from": ["far", "Output"], "to": ["y", "Input"] },
+      { "from": ["in", "Height"], "to": ["far", "Input"] },
+      { "from": ["in", "Moon"], "to": ["strong", "A"] },
+      { "from": ["in", "Side"], "to": ["x", "A"] },
+      { "from": ["in", "Sun"], "to": ["strong", "B"] },
+      { "from": ["in", "Up"], "to": ["colour", "Which"] },
+      { "from": ["in", "Up"], "to": ["strong", "Amount"] },
+      { "from": ["in", "Up"], "to": ["west", "Input"] },
+      { "from": ["light", "Result"], "to": ["sun", "Intensity"] },
+      { "from": ["low", "Colour"], "to": ["colour", "Input 2"] },
+      { "from": ["right", "Result"], "to": ["sun", "X"] },
+      { "from": ["soft", "Output"], "to": ["light", "A"] },
+      { "from": ["strong", "Result"], "to": ["light", "B"] },
+      { "from": ["sun", "Entity"], "to": ["out", "Light"] },
+      { "from": ["west", "Output"], "to": ["x", "B"] },
+      { "from": ["x", "Result"], "to": ["right", "A"] },
+      { "from": ["y", "Output"], "to": ["sun", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Height", "kind": "number", "value": 1, "about": "Above or below the edge of the ground.", "max": 1, "min": -1 },
+    { "name": "Side", "kind": "number", "value": 0, "about": "Right or left.", "max": 1, "min": -1 },
+    { "name": "Up", "kind": "switch", "value": true, "about": "On: the sun. Off: the moon." },
+    { "name": "Sun", "kind": "number", "value": 2.6, "about": "How strong the sun is.", "max": 100, "min": 0 },
+    { "name": "Moon", "kind": "number", "value": 0.7, "about": "How strong the moon is.", "max": 100, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Light", "kind": "entity", "about": "One light with a shadow." }
+  ]
+}

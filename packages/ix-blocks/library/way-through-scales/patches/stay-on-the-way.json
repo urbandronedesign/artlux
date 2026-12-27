@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "id": "stay-on-the-way",
+  "name": "From the first to the last",
+  "graph": {
+    "nodes": {
+      "go": {
+        "name": "Goes softly",
+        "use": "artlux/glide@1",
+        "at": [952, 40]
+      },
+      "how": {
+        "name": "How many",
+        "use": "artlux/get-slice@1",
+        "at": [232, 24],
+        "set": {
+          "Kind": "Transform"
+        }
+      },
+      "in": {
+        "at": [0, 144],
+        "use": "in"
+      },
+      "keep": {
+        "name": "Not further",
+        "use": "artlux/map-range@1",
+        "at": [712, 144],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "last": {
+        "name": "The last one",
+        "use": "artlux/subtract@1",
+        "at": [464, 208],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "near": {
+        "name": "Nearest",
+        "use": "artlux/round@1",
+        "at": [1184, 152]
+      },
+      "out": {
+        "use": "out",
+        "at": [1432, 0]
+      }
+    },
+    "wires": [
+      { "from": ["go", "Moving"], "to": ["out", "Moving"] },
+      { "from": ["go", "Value"], "to": ["near", "Input"] },
+      { "from": ["go", "Value"], "to": ["out", "At"] },
+      { "from": ["how", "Count"], "to": ["last", "A"] },
+      { "from": ["in", "Places"], "to": ["how", "List"] },
+      { "from": ["in", "Seconds"], "to": ["go", "Seconds"] },
+      { "from": ["in", "Stop"], "to": ["keep", "Input"] },
+      { "from": ["keep", "Output"], "to": ["go", "Target"] },
+      { "from": ["last", "Result"], "to": ["keep", "In Max"] },
+      { "from": ["last", "Result"], "to": ["keep", "Out Max"] },
+      { "from": ["near", "Output"], "to": ["out", "Near"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Stop", "kind": "number", "value": 0, "about": "The stop that is wanted.", "max": 1000, "min": -1000 },
+    { "name": "Places", "kind": "transform", "about": "The place of each stop." },
+    { "name": "Seconds", "kind": "number", "value": 3, "about": "How long the way takes.", "max": 60, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "number", "about": "Where it is now." },
+    { "name": "Near", "kind": "number", "about": "The stop that is nearest." },
+    { "name": "Moving", "kind": "switch", "about": "On while it goes." }
+  ]
+}

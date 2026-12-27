@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "between-two-widths",
+  "name": "Between two stops",
+  "graph": {
+    "nodes": {
+      "a": {
+        "name": "Width behind",
+        "use": "artlux/get-slice@1",
+        "at": [728, 128]
+      },
+      "all": {
+        "name": "All of it",
+        "use": "artlux/subtract@1",
+        "at": [1688, 520],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "b": {
+        "name": "Width before",
+        "use": "artlux/get-slice@1",
+        "at": [728, 296]
+      },
+      "from": {
+        "name": "Behind",
+        "use": "artlux/round@1",
+        "at": [232, 0],
+        "set": {
+          "Mode": "Down"
+        }
+      },
+      "gone": {
+        "name": "Gone",
+        "use": "artlux/subtract@1",
+        "at": [1688, 400],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "grown": {
+        "name": "So far",
+        "use": "artlux/power@1",
+        "at": [1440, 568]
+      },
+      "in": {
+        "at": [0, 128],
+        "use": "in"
+      },
+      "never": {
+        "name": "Never the same",
+        "use": "artlux/add@1",
+        "at": [1200, 472],
+        "in": {
+          "B": {
+            "value": 0.000001
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The width is multiplied by the same number in each moment. So it zooms evenly, from 10 to 1 as from 1000 to 100.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The middle goes as the width goes. So the next thing stays where it is in the picture, and gets larger.",
+          "Width": 300
+        }
+      },
+      "note3": {
+        "use": "artlux/note@1",
+        "at": [648, -120],
+        "set": {
+          "Text": "A millionth is added: between two stops of the same width it would divide by 0.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2176, 136]
+      },
+      "part": {
+        "name": "Part of the way",
+        "use": "artlux/subtract@1",
+        "at": [480, 368]
+      },
+      "share": {
+        "name": "As the width",
+        "use": "artlux/divide@1",
+        "at": [1928, 448]
+      },
+      "times": {
+        "name": "How many times",
+        "use": "artlux/divide@1",
+        "at": [968, 368]
+      },
+      "to": {
+        "name": "Before",
+        "use": "artlux/add@1",
+        "at": [480, 0],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "width": {
+        "name": "Width",
+        "use": "artlux/multiply@1",
+        "at": [1688, 200]
+      }
+    },
+    "wires": [
+      { "from": ["a", "Value"], "to": ["times", "B"] },
+      { "from": ["a", "Value"], "to": ["width", "A"] },
+      { "from": ["all", "Result"], "to": ["share", "B"] },
+      { "from": ["b", "Value"], "to": ["times", "A"] },
+      { "from": ["from", "Output"], "to": ["a", "Index"] },
+      { "from": ["from", "Output"], "to": ["out", "From"] },
+      { "from": ["from", "Output"], "to": ["part", "B"] },
+      { "from": ["from", "Output"], "to": ["to", "A"] },
+      { "from": ["gone", "Result"], "to": ["share", "A"] },
+      { "from": ["grown", "Result"], "to": ["gone", "A"] },
+      { "from": ["grown", "Result"], "to": ["width", "B"] },
+      { "from": ["in", "At"], "to": ["from", "Input"] },
+      { "from": ["in", "At"], "to": ["part", "A"] },
+      { "from": ["in", "Widths"], "to": ["a", "List"] },
+      { "from": ["in", "Widths"], "to": ["b", "List"] },
+      { "from": ["never", "Result"], "to": ["all", "A"] },
+      { "from": ["never", "Result"], "to": ["grown", "A"] },
+      { "from": ["part", "Result"], "to": ["grown", "B"] },
+      { "from": ["share", "Result"], "to": ["out", "Part"] },
+      { "from": ["times", "Result"], "to": ["never", "A"] },
+      { "from": ["to", "Result"], "to": ["b", "Index"] },
+      { "from": ["to", "Result"], "to": ["out", "To"] },
+      { "from": ["width", "Result"], "to": ["out", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "number", "value": 0, "about": "Where it is: 1.5 is between the second and the third stop.", "max": 1000, "min": 0 },
+    { "name": "Widths", "kind": "number", "value": 1000, "about": "How much one sees at each stop, a list.", "max": 10000000, "min": 0.001 }
+  ],
+  "outputs": [
+    { "name": "From", "kind": "number", "about": "The stop behind it." },
+    { "name": "To", "kind": "number", "about": "The stop before it." },
+    { "name": "Width", "kind": "number", "about": "How much one sees now." },
+    { "name": "Part", "kind": "number", "about": "How much of the way the middle has gone." }
+  ]
+}

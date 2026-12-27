@@ -33,6 +33,10 @@ test('Distance: how far and where, 0 is up and 90 to the right', () => {
   const p = project({ r: n('circular-spread', { in: vals({ Count: 4, Radius: 10 }) }), a: n('distance') }, 'r.Points > a.To'), v = play(p, visit(), [16]).last.values['0/a']!;
   (v.Distance as number[]).forEach(x => near(x, 10)); (v.Angle as number[]).forEach((x, i) => near(x, i * 90));
 });
+test('Separate: at each line or each comma; empty ones keep their place, but not the last ones', () => {
+  const s = (i: In) => now('separate', i); assert.deepEqual([s({ Text: 'a b\r\n\n c \n\n' }).Parts, s({ Text: 'a b\n\nc' }).Count], [['a b', '', 'c'], 3]);
+  assert.deepEqual(s({ Text: 'a, b,c\nd', Separator: ',' }).Parts, ['a', 'b', 'c\nd']); assert.deepEqual([s({ Text: '' }).Parts, s({ Text: '' }).Count], [[], 0]); assert.deepEqual(s({ Text: ['a\nb', 'c'] as unknown as Value }).Parts, ['a', 'b', 'c']);
+});
 test('FormatText: all places at once, numbers short, unknown letters stay', () => {
   const t = (i: In) => now('format-text', i).Result;
   assert.equal(t({ A: 3, B: 'of 7' }), '3 of 7'); assert.equal(t({ Text: '{B}{A}{B}{E}{a}', A: '{B}', B: 1.23456 }), '1.235{B}1.235{E}{a}', 'what A brings is not read again'); assert.equal(t({}), ' '); assert.equal(t({ Text: 'plain' }), 'plain'); assert.equal(t({ Text: '{A}', A: -0.0001 }), '0');
@@ -119,6 +123,31 @@ test('HitZone: every place with every zone, which one it is, and how many are to
   const many = play(zone({}, {}, { g: n('grid-spread', { in: vals({ Columns: 50, Rows: 50 }) }) }, 'g.Points > a.Zone At'), visit(), [16]); assert.equal((many.last.values['0/a']!.Inside as Value[]).length, 1000); assert.match(many.problems[0]!.text, /first 1000 of 2500/);
 });
 
+// ---- Glide and Keys
+test('Glide: starts and stops softly, is there in time at any speed of the images, and says so once', () => {
+  const p = (Seconds = 2, Back = 0) => project({ s: n('mono-flop', { in: vals({ Seconds: 60 }) }), m: n('map-range', { in: vals({ 'Out Max': 100 }) }), a: n('glide', { in: vals({ Seconds, 'Seconds Back': Back }) }) }, 's.On > m.Input; m.Output > a.Target'), on = (t: number) => event(t, 0, 's', 'Start'), off = (t: number) => event(t, 0, 's', 'Reset');
+  for (const hz of [30, 60, 144]) {
+    const r = play(p(), visit(), rate(hz, 5000), { orders: [on(1000)] }), v = r.of('0/a', 'Value') as number[]; assert.equal(v[0], 0); assert.equal(v.at(-1), 100); assert.ok(v.every((x, i) => !i || x >= v[i - 1]!), 'one way only');
+    near(v[Math.round(2 * hz) - 1], 50, 4); const step = v.map((x, i) => (i ? x - v[i - 1]! : 0)); assert.ok(Math.max(...step.map((x, i) => (i ? Math.abs(x - step[i - 1]!) : 0))) * hz * hz < 160, 'no jerk');
+    const there = r.fired.filter(f => f.pin === 'Arrived').map(f => f.t); assert.equal(there.length, 1); near(there[0], 3000, 1000 / hz + 1);
+  }
+  // Turned round in the middle: no jump, no sudden stop, a little over at most, and back at 0.
+  for (const back of [1200, 1500, 1900, 2300, 2900]) for (const [S, B] of [[2, 1], [2, 0], [1, 8]] as const) {
+    const v = play(p(S, B), visit(), rate(120, 12000), { orders: [on(1000), off(back)] }).of('0/a', 'Value') as number[], step = v.map((x, i) => (i ? x - v[i - 1]! : 0));
+    assert.equal(v.at(-1), 0, `${back} ${S} ${B}`); assert.ok(Math.max(...v) < 104 && Math.min(...v) > -4, `${back} ${S} ${B}: ${Math.max(...v)}`); assert.ok(Math.max(...step.map((x, i) => (i ? Math.abs(x - step[i - 1]!) : 0))) < 0.12, `${back} ${S} ${B}`);
+  }
+  assert.deepEqual(out(one('glide', { Target: 7 }), 'Value'), [7], 'it begins where it shall be'); assert.equal(play(p(0), visit(), rate(60, 2000), { orders: [on(1000)] }).last.values['0/a']!.Value, 100);
+  const saved = (save: boolean) => play(p(), visit(), rate(60, 1700), { orders: [on(1000)], save }).last.values['0/a']!.Value; assert.equal(saved(true), saved(false));
+});
+test('Keys: through every value, never over them, lines, steps, a zoom, and what is wrong is said', () => {
+  const k = (Position: number, set: In = {}) => now('keys', { Position }, set).Value as number, S = { Places: '0, 1, 2, 5', Values: '3, 10, 10, -4' };
+  for (const Between of ['Soft', 'Straight', 'Steps']) [[-9, 3], [0, 3], [1, 10], [2, 10], [5, -4], [99, -4]].forEach(([x, y]) => near(k(x!, { ...S, Between }), y!));
+  for (let x = 0; x <= 5; x += 0.05) { const y = k(x, S); assert.ok(y <= 10 + 1e-9 && y >= -4 - 1e-9, `${x}: ${y}`); } near(k(1.5, S), 10); near(k(3.5, { ...S, Between: 'Straight' }), 3); assert.equal(k(1.99, { ...S, Between: 'Steps' }), 10); assert.equal(k(0.99, { ...S, Between: 'Steps' }), 3);
+  near(k(0.5, { Places: '0, 1', Values: '1, 10000', Zoom: true, Between: 'Straight' }), 100); near(k(1, { Places: '0, 1', Values: '1, 10000', Zoom: true }), 10000);
+  assert.deepEqual(out(fed('keys', { Position: '0, 0.5, 1' }), 'Value')[0], [0, 1, 0]);
+  for (const [set, word] of [[{ Places: '0, 1' }, 'Values'], [{ Places: '0, 2, 1' }, 'small to large'], [{ Zoom: true }, 'above 0']] as const) { const r = play(one('keys', {}, set), visit(), [16]); assert.match(JSON.stringify(r.problems), new RegExp(word)); assert.ok(Number.isFinite(r.last.values['0/a']!.Value)); }
+  assert.equal(now('keys', {}, { Places: '3', Values: '5' }).Value, 5);
+});
 // ---- chance
 const CHANCE: [string, Record<string, GraphNode>, string, string, string][] = [
   ['Random', { a: n('random', { in: vals({ Count: 3 }) }) }, '', 'Roll', 'Value'], ['RandomItem', { a: n('random-item', { set: { Order: 'Each once' } }), l: n('linear-spread', { in: vals({ Count: 200 }) }) }, 'l.Values > a.List', 'Roll', 'Index'],

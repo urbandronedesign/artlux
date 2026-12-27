@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { awayOf, LEAN, moveOf, MOST_MOVES, PLACE, placeOf, PUSH, seatsOf, type Crowd } from './crowd.ts';
 import { times } from './entity.ts';
+import type { Cells } from './seen.ts';
 import { KNOTS, MOST_IN_ROW } from './spots.ts';
 
 /** One set of matrices around or inside a crowd: 16 numbers for each. */
 export interface Mats { m: Float32Array; count: number }
 /** What one mesh needs: around the crowd, in it, and its own order (clear things, from back to front). */
-export interface Job { crowd: Crowd; outer: Mats | null; inner: Mats; /** Turned to who looks, as three.js tells it. */ look: Float32Array | null; order: Uint32Array | null }
+export interface Job { crowd: Crowd; outer: Mats | null; inner: Mats; /** Turned to who looks, as three.js tells it. */ look: Float32Array | null; order: Uint32Array | null; /** Its points lie in cells (`order` says how), and only these pieces are drawn: which set, from which point, how many. */ cut?: { cells: Cells; pieces: Uint32Array } | null }
 /** `false`: the processor does it all. For tests that compare the two. */
 export const CARD = { use: true };
 /** Below this many copies the processor is as quick, and things with the same form can share a mesh. */
@@ -77,10 +78,10 @@ export class Card {
   /** Writes the matrices: all points of the first part of the first copy around, then of its second part… (`told` says it the other way round). */
   write(j: Job, into: OnCard): void {
     const x = this.make(); if (!x) return; const { gl, at } = x, c = j.crowd, n = c.seats.count, outer = j.outer ?? { m: ONE, count: 1 }; if (!n) return;
-    const seats = j.order ? this.sorted(gl, 0, c.seats.a, 16, j.order) : this.lie(gl, c.seats.a), lists = c.own && (j.order ? this.sorted(gl, 1, c.own, 3, j.order) : this.lie(gl, c.own));
+    const cut = j.cut, live = c.seats.live, seats = live ? live.buffer : cut ? this.lie(gl, cut.cells.a) : j.order ? this.sorted(gl, 0, c.seats.a, 16, j.order) : this.lie(gl, c.seats.a), lists = c.own && (cut?.cells.own ? this.lie(gl, cut.cells.own) : j.order ? this.sorted(gl, 1, c.own, 3, j.order) : this.lie(gl, c.own));
     // three.js remembers what is set: it finds all as it was. The page itself knows these, so no question goes to the card.
     const was = { program: gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null, vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null };
-    gl.bindVertexArray(x.vao); gl.bindBuffer(gl.ARRAY_BUFFER, seats); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16); }
+    gl.bindVertexArray(x.vao); gl.bindBuffer(gl.ARRAY_BUFFER, seats); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16 + (live ? live.from * 64 : 0)); }
     if (lists) { gl.bindBuffer(gl.ARRAY_BUFFER, lists); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 12, 0); } else gl.disableVertexAttribArray(4);
     gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.useProgram(x.program); const moves = c.moves.slice(0, MOST_MOVES);
     gl.uniformMatrix4fv(at.over!, false, c.over ?? ONE); gl.uniform1i(at.upright!, +c.upright); gl.uniform1i(at.lists!, +!!lists); gl.uniform3f(at.every!, c.size, c.turn, c.offset); gl.uniform2f(at.varies!, c.vary, c.spin); gl.uniform1f(at.lift!, c.lift); gl.uniform1i(at.faces!, +!!j.look); gl.uniformMatrix3fv(at.look!, false, j.look ?? new Float32Array(9)); gl.uniform1i(at.moves!, moves.length);
@@ -90,7 +91,14 @@ export class Card {
       gl.uniform4fv(at.move!, moves.flatMap((m, i) => [m.kind, m.scale, row[i]![0]!, row[i]![1]!])); gl.uniform4fv(at.turns!, moves.flatMap(m => m.turns)); gl.uniform1fv(at.amounts!, moves.map(m => m.amount));
     }
     gl.enable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, x.back);
-    for (let o = 0, k = 0; o < outer.count; o++) {
+    if (cut) {
+      const { pieces: l } = cut; let done = 0, around = -1;
+      for (let k = 0; k < l.length;) {
+        const set = l[k]!, i = set % j.inner.count, o = (set - i) / j.inner.count; let end = k, many = 0; while (end < l.length && l[end] === set) { many += l[end + 2]!; end += 3; }
+        if (o !== around) { gl.uniformMatrix4fv(at.outer!, false, outer.m, o * 16, 16); around = o; }
+        gl.uniformMatrix4fv(at.inner!, false, j.inner.m, i * 16, 16); gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, into.buffer, done * 64, many * 64); gl.beginTransformFeedback(gl.POINTS); for (; k < end; k += 3) gl.drawArrays(gl.POINTS, l[k + 1]!, l[k + 2]!); gl.endTransformFeedback(); this.asked++; done += many;
+      }
+    } else for (let o = 0, k = 0; o < outer.count; o++) {
       gl.uniformMatrix4fv(at.outer!, false, outer.m, o * 16, 16);
       for (let i = 0; i < j.inner.count; i++, k++) { gl.uniformMatrix4fv(at.inner!, false, j.inner.m, i * 16, 16); gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, into.buffer, k * n * 64, n * 64); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, n); gl.endTransformFeedback(); this.asked++; }
     }

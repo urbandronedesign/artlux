@@ -187,7 +187,7 @@ async function menus(b) {
 /** Every widget: its corner goes where the hand goes. Four have words that do not grow with them, so theirs is only the nearest there is; a card is as high as its text, so only its side follows. */
 async function corners(b) {
   const a = await open(b, 1440, 900, '?design'), step = steps(a, 'corners');
-  for (const [name, by] of [['Button', 3], ['Label', 3], ['Picture', 3], ['Dial', 3], ['Slider', 6], ['Card', 3], ['RadialMenu', 3], ['ButtonRing', 3], ['Carousel', 3], ['StepRing', 3], ['Gauge', 3], ['Countdown', 3], ['ArcSlider', 3], ['XYPad', 6], ['Toggle', 6], ['Badges', 6]]) await step(name, async () => {
+  for (const [name, by] of [['Button', 3], ['Label', 3], ['Picture', 3], ['Dial', 3], ['Slider', 6], ['Card', 3], ['RadialMenu', 3], ['ButtonRing', 3], ['Carousel', 3], ['StepRing', 3], ['TimeRing', 3], ['Gauge', 3], ['Countdown', 3], ['ArcSlider', 3], ['XYPad', 6], ['Toggle', 6], ['Badges', 6]]) await step(name, async () => {
     await a.page.evaluate(() => { const p = window.demo.project.pucks.menu.graph; window.demo.edit(Object.keys(p.nodes).filter(i => p.nodes[i].set?.['On Page'] === 'Menu').map(id => ({ do: 'removeNode', graph: 'puck:menu', id }))); });
     await a.wait(60); await a.click(`[aria-label="Add: ${name}"]`); const read = () => a.page.evaluate(() => { const l = [...document.querySelectorAll('.corner')].map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), d = document.querySelector('.floor .disc .body').getBoundingClientRect(); return { l, c: [d.x + d.width / 2, d.y + d.height / 2], s: d.width / 69 }; });
     await a.page.evaluate(() => document.querySelector('[aria-label="Zoom"] button:nth-child(2)').click()); await a.wait(150);
@@ -242,6 +242,13 @@ async function table(b, w, h) {
     const r = await a.at('.room'), k = a.page.keyboard, y = r[1] + (w < 700 ? 180 : 330); await k.down('Shift'); for (let i = 0; i < 5; i++) await a.click([r[0] - 100 + i * 45, y]); await k.up('Shift'); assert.equal(await sim(s => s.points.filter(p => p.id >= 1000).length), 4); assert.match(await a.text('.say'), /4 fingers/);
     for (let i = 0; i < 4; i++) await a.click('[data-finger]'); assert.equal(await a.count('[data-finger]'), 0); await m.move(r[0], y); await m.down(); await a.wait(50); assert.equal(await a.count('[data-finger]'), 1); await m.up(); await a.wait(50); assert.equal(await a.count('[data-finger]'), 0);
   });
+  await step('a piece that zooms with fingers: the wheel is two of them, the middle button three, Ctrl zooms the table', async () => {
+    const seen = () => sim(s => s.points.filter(p => p.id >= 1000).map(p => p.x)), r = await a.at('.room'), q = [r[0] + (w < 700 ? 60 : 200), r[1] - 60], wide = () => a.page.evaluate(() => document.querySelector('.glass').getBoundingClientRect().width), k = a.page.keyboard, was = await wide();
+    await a.page.evaluate(() => window.demo.edit([{ do: 'addNode', graph: 'root', id: 'zoomer', node: { use: 'artlux/touch-gesture@1', at: [0, 900] } }])); await a.wait(150);
+    await m.move(...q); await m.wheel({ deltaY: -100 }); await a.wait(40); assert.equal((await seen()).length, 2); assert.equal(await wide(), was, 'the table stays'); await until(a, 'lifted again', async () => !(await seen()).length);
+    await m.down({ button: 'middle' }); await a.wait(40); const x = await seen(); assert.equal(x.length, 3); await m.move(q[0] - 30, q[1], { steps: 3 }); await a.wait(40); assert.ok((await seen())[0] < x[0]); await m.up({ button: 'middle' }); await a.wait(40); assert.equal((await seen()).length, 0);
+    await k.down('Control'); await m.wheel({ deltaY: -200 }); await k.up('Control'); await a.wait(120); assert.ok((await wide()) > was); await named('Follow'); await a.page.evaluate(() => window.demo.edit([{ do: 'removeNode', graph: 'root', id: 'zoomer' }])); await a.wait(250);
+  });
   await step('a fifth finger presses nothing; a dial whose page goes writes nothing more', async () => {
     await a.page.evaluate(() => { const s = window.demo.sim; s.hand({ kind: 'newVisit' }); for (let i = 0; i < 4; i++) s.finger({ x: 40 + i * 60, y: 40 }, true); }); await a.wait(400); await press('light', 1); await a.wait(300); assert.ok(await a.has('[data-puck="1"][data-page="Menu"]:not(.leaves)'), 'four are there'); await a.page.evaluate(() => { const s = window.demo.sim; for (const id of [...s.fingers.keys()]) s.lift(id); });
     await a.wait(60); await press('light', 1); await until(a, 'Light', () => a.has('[data-puck="1"][data-page="Light"]')); await a.wait(300); const k = await a.at('[data-puck="1"] .dial .knob'), c = await a.at(disc(1)), hour = () => a.page.evaluate(() => window.demo.out.visit.channels.hour);
@@ -271,6 +278,11 @@ async function table(b, w, h) {
     await a.wait(1300); const r = await a.page.evaluate(() => { window.watch = false; const l = p => [...document.querySelectorAll(`[data-puck="${p}"] .thing.button, [data-puck="${p}"] .dial .track`)].map(e => e.getBoundingClientRect()), x = l(1), y = l(2); return { jump: window.jump, mine: x.length, theirs: y.length, over: Math.max(...x.map(r => r.right)) - Math.min(...y.map(r => r.left)) }; });
     assert.ok(r.jump <= 3.01 && r.jump > 0.5, `${r.jump} mm in one image`); assert.ok(r.mine && r.theirs); assert.ok(r.over < 0, `the pages overlap by ${r.over}`);
     await a.page.evaluate(() => window.demo.sim.put(2, false)); await a.wait(500);
+  });
+  if (w > 700) await step('three to choose from: the third waits and says why, and comes when one is lifted', async () => {
+    assert.equal(await a.has('[data-disc="3"]'), false, 'two, as long as nothing is made for a third'); assert.equal(await a.page.evaluate(() => window.demo.edit([{ do: 'addNode', graph: 'root', id: 'third', node: { use: 'puck:menu', at: [0, 900], puck: 3 } }, { do: 'connect', graph: 'root', from: ['third', 'Puck UI'], to: ['table', 'Puck UI'] }])), true);
+    await a.wait(1300); await a.page.evaluate(() => { const s = window.demo.sim; s.move(1, 560, 380); s.move(2, 1100, 380); }); await named('Whole table'); await until(a, 'both', async () => (await on(1)) && on(2)); await a.button('Puck 3'); await until(a, 'it waits', () => a.has('.waits')); await a.wait(400); assert.match(await a.text('.say'), /Puck 3 waits/); assert.equal(await on(3), false); assert.ok(await on(1) && await on(2));
+    if (shots) await a.shot(path.join(shots, 'three-one-waits.png')); await a.button('Puck 2'); await until(a, 'the third', () => on(3)); await a.wait(300); assert.equal(await a.has('.say'), false); assert.ok(await on(1)); await a.page.evaluate(() => window.demo.undo()); await a.wait(1300); assert.equal(await a.has('[data-disc="3"]'), false);
   });
   await step('it is lifted', async () => { await a.twice(disc(1)); await until(a, 'gone', async () => !(await on(1))); });
 

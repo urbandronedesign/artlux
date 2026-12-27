@@ -105,3 +105,8 @@ test('a dial reads its channel, or a number of its own from Lowest to Highest', 
   assert.deepEqual(says(d({ Highest: 40 }, { Decimals: '2' }), 0, 6.001, 24), ['0.00', '10.00', '40.00'], 'the unit of the channel is not that of another number'); assert.equal(says(d({ Lowest: 5, Highest: 5 }), 12)[0], '5.00'); assert.equal(says(d({}, { Decimals: '0' }), 14.4)[0], '14 h', 'no clock when somebody asks for decimals'); assert.equal(says(d({ Highest: 1, Unit: 'x' }, { Decimals: '0' }), 9)[0], '0 x');
   assert.equal(d({ Text: 'Year' }).text, 'Year'); assert.equal(d({ 'Show Text': false }).bare, true); assert.equal(d({ Text: 'A name that is much too long for the line of a slider', 'Show Text': false }, { Look: 'Slider' }).cut, false);
 });
+test('a page can always face one side of the table, whoever stands there and however the puck is turned', () => {
+  const up = (f: 'South' | 'West' | 'North' | 'East') => ['left', 'top', 'right', 'bottom'].map(s => { const p = turned(polar(1, 0), pageAngle(f, { angle: 77, turned: 31 }, s as 'left')); return [Math.round(p.x), Math.round(p.y)].map(v => v || 0).join(); });
+  // Up on the page is away from the reader.
+  assert.deepEqual([up('South'), up('West'), up('North'), up('East')].map(l => [...new Set(l)]), [['0,-1'], ['1,0'], ['0,1'], ['-1,0']]);
+});

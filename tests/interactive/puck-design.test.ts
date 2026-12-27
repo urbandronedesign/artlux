@@ -1,7 +1,7 @@
 // What the puck designer does is ordinary edits: each one is accepted, undone and seen on the canvas like any other. The pages of the running piece follow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { libraryPins } from '@artlux/ix-contracts';
+import { libraryPins, pucksOf } from '@artlux/ix-contracts';
 import type { Edit, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, checkProject } from '@artlux/ix-project';
@@ -43,7 +43,7 @@ test('a second puck UI is on the table too, for puck 2, and pushes nothing off',
   let p: Project = { ...autumn(), root: { nodes: { table: { use: 'artlux/table@1', at: [400, 0], set: { Output: 'table' } } }, wires: [] }, pucks: {}, blocks: {} };
   const made = [1, 2].map(() => { const r = addPuckUI(p); p = put(p, r.edits); return Object.values(p.root.nodes).find(n => n.use === `puck:${r.part}`)!.puck; });
   assert.deepEqual(made, [undefined, 2]); assert.equal(p.root.wires.filter(w => w.to[0] === 'table' && w.to[1] === 'Puck UI').length, 2); assert.deepEqual(checkProject(p, libraryPins).filter(x => /puck/i.test(x.text)).map(x => x.text), []); assert.deepEqual(errors(p), []);
-  p = put(p, addPuckUI(p).edits); assert.match(errors(p).join(), /choose a puck/, 'a third one: the author says it');
+  p = put(p, addPuckUI(p).edits); assert.deepEqual(errors(p), []); assert.deepEqual(pucksOf(p), [1, 2, 3], 'a third one is for the puck to choose from'); p = put(p, addPuckUI(p).edits); assert.match(errors(p).join(), /choose a puck/, 'one more: the author says it');
 });
 test('a page is renamed with its things, and removed with them', () => {
   let p = autumn(); const before = errors(p), n = on(p, 'Light').length; p = put(p, renamePage(menu(p), 'Light', 'Lamp')); assert.deepEqual(pagesOf(menu(p).graph).names, ['Menu', 'Lamp']); assert.equal(on(p, 'Lamp').length, n);
@@ -83,12 +83,12 @@ test('what stands in a hidden group cannot be touched', () => {
 
 /** The piece at 60 images a second with two pucks, as the table draws it, with visitors at the bottom: what is shown, and where each thing is now. */
 function two(p: Project) {
-  let { play, out } = startPlay(p, 0, { table: TEST_TABLE }), t = 0, all: Shown[] = [], last = new Map<string, { x: number; y: number }>(), most = 0;
+  let { play, out } = startPlay(p, 0, { table: TEST_TABLE }), t = 0, all: Shown[] = [], last = new Map<string, { x: number; y: number; seen: number }>(), most = 0;
   const shown = createShown(), glide = createGlide(), at = { 1: { x: 500, y: 465 }, 2: { x: 1300, y: 465 } }, held = new Set<number>(), key = (s: Shown) => `${s.run}/${s.page}${s.waits}`;
   const image = (hands: Parameters<typeof playFrame>[1]['hands'] = []) => {
     t += 1000 / 60; ({ play, out } = playFrame(play, { t, hands, touch: ([1, 2] as const).flatMap(k => testFeet(k, at[k].x, at[k].y)) })); all = shown(p, out, T, ['bottom'], { t, held });
-    const now = new Map<string, { x: number; y: number }>();
-    for (const s of all) { glide.step(key(s), s.things, 1000 / 60, held.has(s.run)); for (const b of s.things) { const n = glide.at(key(s), b.node)!, k = `${key(s)}/${b.node}`, o = last.get(k); now.set(k, { x: n.x, y: n.y }); if (o) most = Math.max(most, Math.hypot(n.x - o.x, n.y - o.y)); } }
+    const now = new Map<string, { x: number; y: number; seen: number }>();
+    for (const s of all) { glide.step(key(s), s.things, 1000 / 60, held.has(s.run)); for (const b of s.things) { const n = glide.at(key(s), b.node)!, k = `${key(s)}/${b.node}`, o = last.get(k); now.set(k, { x: n.x, y: n.y, seen: n.seen }); /* What goes far goes out, and comes in there. */ if (o?.seen && n.seen) most = Math.max(most, Math.hypot(n.x - o.x, n.y - o.y)); } }
     last = now; return all;
   };
   const rest = (n = 90) => { for (let i = 0; i < n; i++) image(); }, of = (k: 1 | 2) => all.find(s => s.puck === k)!, seen = (k: 1 | 2) => { const s = of(k); return s.things.map(b => ({ ...b, ...(({ x, y }) => ({ x, y }))(glide.at(key(s), b.node)!) })); };

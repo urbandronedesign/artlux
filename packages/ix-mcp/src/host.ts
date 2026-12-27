@@ -2,7 +2,7 @@
 import type { See, TryCode } from './code.ts';
 import type { LookAt, Reference } from './eyes.ts';
 import type { ShowDesk } from './schedule.ts';
-import type { ContentItem, Edit, PlayOut, Project, Visit } from '@artlux/ix-contracts';
+import type { ContentItem, Edit, PlayOut, Project, Visit, Weight } from '@artlux/ix-contracts';
 
 /** `changed`: the project was no longer the one the edits were tried on. The tools read again, and try once more if only places moved. */
 export type No = { ok: false; reason: string; changed?: true; /** Only of a proposal: it was sent under this name, and nobody knows yet if it arrived. */ id?: string };
@@ -43,6 +43,10 @@ export interface Host {
   see?: See;
   /** One file of the project as pixels, in the same closed page. A sketch as well. Absent: the tools `picture` and `trace` are not offered. */
   picture?: LookAt;
+  /** What these files cost on the graphics card, read from the files alone. Those that are no picture and no model are left out. Absent: nothing is said of weight. */
+  weigh?(files: readonly string[]): Soon<Record<string, Weight>>;
+  /** It can make the light one of a file when the author accepts it (`makeFit`). Absent: only the author can, by hand. */
+  canFit?: true;
   /** The sketches of the project (`REFERENCES`): to build from, never shown. */
   references?(): Soon<Reference[]>;
   /** What the author must hear before anything else, such as a change that was cut off and has been finished. Asked with each look at the whole piece; each one is given once. */

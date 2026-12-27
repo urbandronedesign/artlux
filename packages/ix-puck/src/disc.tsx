@@ -5,7 +5,7 @@ import { PUCK_MM } from './layout.ts';
 
 /** The colour printed on the disc with this number. */
 export const printedColour = (n: number): string => PRINTED_PUCKS.find(p => p.number === n)?.colour ?? '#888';
-/** In mm around its middle. `who`: Puck 1 or Puck 2 of the piece; absent in the designer, where it may be either. */
+/** In mm around its middle. `who`: which puck of the piece; absent in the designer, where it may be any. */
 export const Disc = ({ who, number }: { who?: PuckId | undefined; number?: number | undefined }) => <g className="disc">
   <circle className="body" r={PUCK_MM - 0.5} />
   {number !== undefined && <circle className="printed" r={PUCK_MM - 3} stroke={printedColour(number)} />}

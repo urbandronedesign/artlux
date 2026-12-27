@@ -93,8 +93,8 @@ export function addThing(project: Project, part: Part, page: string, what: NewTh
 /** A first puck UI: one page with one button, on the table. */
 export function addPuckUI(project: Project): { edits: Edit[]; part: Id } {
   const name = freshName(Object.values(project.pucks).map(p => p.name), 'PuckUI').replace(' ', ''), id = freshId(project.pucks, name), root = project.root.nodes, node = freshId(root, id);
-  // Beside one that is for every puck, a second one is for puck 2. A third would take the page of the first one away: there the author must choose, and the check asks.
-  const taken = Object.values(root).filter(n => n.use.startsWith('puck:')).map(n => n.puck), puck = taken.includes(undefined) && !taken.includes(2) ? 2 as const : undefined;
+  // Beside one that is for every puck, a second one is for puck 2. The next one is for the third puck to choose from.
+  const taken = Object.values(root).filter(n => n.use.startsWith('puck:')).map(n => n.puck), puck = !taken.includes(undefined) && !(taken.includes(1) && taken.includes(2)) ? undefined : ([2, 3] as const).find(p => !taken.includes(p));
   const edits: Edit[] = [{ do: 'addPart', as: 'puck', part: { format: FORMAT, id, name, inputs: [], outputs: [{ name: 'Start', kind: 'event' }, { name: 'Puck UI', kind: 'picture' }], graph: {
     nodes: { in: { use: 'in', at: [0, 0] }, start: { use: USE.button, name: 'Start', at: [0, 104], set: { 'On Page': 'Menu' } }, page: { use: PAGE, at: [216, 104], in: { Page: { value: 'Menu' } } }, out: { use: 'out', at: [432, 48] } },
     wires: [{ from: ['start', 'Pressed'], to: ['out', 'Start'] }, { from: ['page', 'Puck UI'], to: ['out', 'Puck UI'] }] } } }, { do: 'addNode', graph: 'root', id: node, node: { use: pathOf(id), at: [0, low(project.root) + 144], ...(puck && { puck }) } }];

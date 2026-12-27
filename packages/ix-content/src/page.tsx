@@ -1,10 +1,11 @@
 // The Content page. The folder `assets` is the library, so nothing is kept here: the list comes from the host, the uses from the document. A move is asked of the host, which changes the document with it.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent as Key, ReactNode } from 'react';
-import type { ContentItem, ContentKind, ContentSide, Done, Edit, GraphPath, Id, LiveItem, PcFace, Project, Work } from '@artlux/ix-contracts';
-import { Find, Sure } from './asks.tsx';
+import type { ContentItem, ContentKind, ContentSide, Done, Edit, GraphPath, Id, LiveItem, PcFace, Project, Weight, Work } from '@artlux/ix-contracts';
+import { Find, Fit, Sure } from './asks.tsx';
 import { describeUse, Details } from './details.tsx';
 import type { Act } from './details.tsx';
+import { fitPlan, madeFrom, noFit, suggest } from './fit.ts';
 import { base, dir, errorText, guess, MAC, SHOW, Sign, TRASH } from './parts.tsx';
 import type { SignName } from './parts.tsx';
 import { SketchBar } from './sketches.tsx';
@@ -15,7 +16,7 @@ import { DRAG, missing, pcFonts, renameValue, sameFile, useFontFile, useInstead,
 import type { PcFontUse, Thing, Use } from './uses.ts';
 
 /** `scene`: all that is 3D, scenes and models. */
-export type Only = 'all' | Exclude<ContentKind, 'model' | 'drawing'> | 'live';
+export type Only = 'all' | Exclude<ContentKind, 'model' | 'drawing' | 'sky'> | 'live';
 export type Look = 'small' | 'middle' | 'large' | 'list';
 export type Sort = 'name' | 'new' | 'size' | 'unused';
 /** How one looks at it. Plain JSON: the host may keep it. */
@@ -74,7 +75,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   const live = useLive(side, (view.only === 'all' && view.folder === ALL) || view.only === 'live');
   /** `here`: where the keyboard stands. */
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set()), [here, setHere] = useState<string | null>(null), from = useRef<string | null>(null), [naming, setNaming] = useState<{ key: string; tree?: true } | null>(null), [newFolder, setNewFolder] = useState(false);
-  const [says, setSays] = useState<{ text: string; bad: boolean } | null>(null), [work, setWork] = useState<{ what: string; done: number; total: number; stop: AbortController } | null>(null), [drop, setDrop] = useState<string | null>(null), [asked, setAsked] = useState<'remove' | { find: string } | null>(null), [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [says, setSays] = useState<{ text: string; bad: boolean } | null>(null), [work, setWork] = useState<{ what: string; done: number; total: number; stop: AbortController } | null>(null), [drop, setDrop] = useState<string | null>(null), [asked, setAsked] = useState<'remove' | { find: string } | { fit: string } | null>(null), [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const busy = useRef(false), box = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), told = useRef(onView), seen = useRef(view), tell = useRef(onEdit);
   tell.current = onEdit;
   told.current = onView;
@@ -90,7 +91,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   const counts = useMemo(() => { const n = new Map<string, number>(); for (const i of items) for (let d = dir(i.file); d; d = dir(d)) n.set(d, (n.get(d) ?? 0) + 1); return n; }, [items]);
 
   const entries = useMemo((): Entry[] => {
-    const q = find.trim().toLowerCase(), fits = (name: string, kind: ContentKind | 'live') => (view.only === 'all' || view.only === (kind === 'model' ? 'scene' : kind === 'drawing' ? 'image' : kind)) && (!q || name.toLowerCase().includes(q)), out: Entry[] = [], stands = (file: string) => (q || folder === ALL ? isIn(file, folder) : dir(file) === folder);
+    const q = find.trim().toLowerCase(), fits = (name: string, kind: ContentKind | 'live') => (view.only === 'all' || view.only === (kind === 'model' || kind === 'sky' ? 'scene' : kind === 'drawing' ? 'image' : kind)) && (!q || name.toLowerCase().includes(q)), out: Entry[] = [], stands = (file: string) => (q || folder === ALL ? isIn(file, folder) : dir(file) === folder);
     for (const file of gone) { const kind = guess(file); if (stands(file) && fits(file, kind)) out.push({ key: `gone:${file}`, is: 'gone', file, kind, uses: usesFor(file).length }); }
     if (folder !== ALL && !q && view.only === 'all') for (const f of folders) if (dir(f) === folder) out.push({ key: `folder:${f}`, is: 'folder', folder: f, count: counts.get(f) ?? 0 });
     const files = items.filter(i => fits(i.file.slice(ALL.length + 1), i.kind) && stands(i.file)).map(item => ({ key: `file:${item.file}`, is: 'file' as const, item, uses: usesFor(item.file).length }));
@@ -177,6 +178,24 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
     const by = r.files.find(f => guess(f) === guess(file));
     if (by) taken(file, by); else say('This is another kind of file. It is in the project now, and nothing uses it.', true);
   }); };
+  // ── a light one of a file that is too large ───────────────────────
+  const single = picked.length === 1 && picked[0]!.is === 'file' ? picked[0]!.item : null, heavy = single && side.fit && (single.kind === 'image' || single.kind === 'model' || single.kind === 'sky') ? single : null;
+  const has = useCallback((file: string) => items.some(i => sameFile(i.file) === sameFile(file)), [items]), origin = heavy && madeFrom(heavy.file, has), source = heavy && (origin?.file ?? heavy.file), stamp = heavy && `${source} ${items.find(i => i.file === source)?.modified}`;
+  const [weighed, setWeighed] = useState<{ stamp: string; is: Weight } | null>(null);
+  useEffect(() => { if (!source || !stamp || !side.weigh) return; let on = true; void side.weigh(source).then(is => { if (on) setWeighed(is && { stamp, is }); }, () => {}); return () => { on = false; }; }, [side, source, stamp]);
+  const weight = weighed && weighed.stamp === stamp ? weighed.is : null, fits = useMemo(() => (heavy && weight ? suggest(slow, weight, usesFor(heavy.file).filter(u => !u.code)) : null), [heavy, weight, slow, usesFor]);
+  const fitNote = !heavy ? '' : origin ? `A light one of ${base(origin.file)}: its pictures are at most ${origin.size}.` : fits && noFit(heavy.file) || '';
+  const makeFit = (file: string, size: number) => { setAsked(null); focus(); void alone(async () => {
+    const plan = fitPlan(now.current.project, file, size, has), r = await working(`Making ${base(plan.from)} fit`, w => side.fit!(plan.from, plan.to, { size, role: plan.role }, w));
+    await ask.current();
+    if (!r.ok) { say(r.reason, true); return; }
+    // The piece may have been changed meanwhile: it is asked again which nodes use it.
+    const edits = useInstead(now.current.project, file, r.file), no = edits.length ? tell.current(edits) : undefined;
+    if (no) { say(no.reason, true); return; }
+    const code = usesOf(now.current.project).filter(u => u.code && sameFile(u.file) === sameFile(file)).length > 0;
+    choose([r.file]); say(`${base(r.file)} takes its place. The original stays here.${code ? ` ${codeKeeps(file)}` : ''}`, code);
+  }); };
+  const codeKeeps = (file: string): string => { const n = [...new Set(uses.filter(u => u.code && sameFile(u.file) === sameFile(file)).map(u => describeUse(now.current.project, u).name))]; return n.length ? `The code of ${n.slice(0, 3).join(', ')}${n.length > 3 ? ` and ${n.length - 3} more` : ''} still names ${base(file)}: change it there.` : ''; };
   const placeThem = () => { const l = thingsOf(picked); if (l.length && !readOnly) onPlace?.(l); };
   const open = (f: string) => { look({ folder: f }); setChosen(new Set()); setHere(null); };
 
@@ -187,6 +206,8 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
     if (onPlace && !readOnly && thingsOf(picked).length) out.push({ name: 'Put on the canvas', key: 'Enter', do: placeThem });
     if (!readOnly && one && paths.length) out.push({ name: 'Rename', key: 'F2', do: () => setNaming({ key: one.key }) });
     if (!readOnly && file) out.push({ name: 'Replace…', do: () => replace(file) });
+    if (!readOnly && file && fits && !noFit(file)) out.push({ name: origin ? 'Another size…' : 'Make it fit…', do: () => setAsked({ fit: file }) });
+    if (!readOnly && file && origin && usesFor(file).some(u => !u.code)) out.push({ name: 'Use the original', do: () => taken(file, origin.file) });
     if (one && paths.length) out.push({ name: SHOW, do: () => side.reveal(paths[0]!) });
     if (!readOnly && paths.length) out.push({ name: 'Delete', key: 'Delete', do: () => remove(false) });
     return out;
@@ -278,7 +299,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
     </div>{!shut && own.map(line)}</div>;
   };
   const doomed = asked === 'remove' ? pathsOf(picked) : [], hurt = doomed.length ? uses.filter(u => doomed.some(d => isSame(u.file, d))) : [];
-  const lost = asked !== null && asked !== 'remove' ? asked.find : null, bare = !!list && !items.length && !gone.length && !find && view.only !== 'live' && entries.every(e => e.is === 'live'), percent = work?.total ? Math.round(100 * work.done / work.total) : null;
+  const lost = asked !== null && asked !== 'remove' && 'find' in asked ? asked.find : null, fitting = asked !== null && asked !== 'remove' && 'fit' in asked ? asked.fit : null, bare = !!list && !items.length && !gone.length && !find && view.only !== 'live' && entries.every(e => e.is === 'live'), percent = work?.total ? Math.round(100 * work.done / work.total) : null;
 
   return <PicturesContext.Provider value={pictures}><section className="ixf" aria-label="Content" onDragOver={over} onDrop={dropped} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null); }}>
     <div className="f-bar">
@@ -305,11 +326,12 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
         </div>
         {side.sketches && <SketchBar of={side.sketches} readOnly={!!readOnly} busy={!!work} run={(what, f) => void alone(async () => { const r = await working(what, f); if (!r.ok) say(r.reason, true); else if ((r as { said?: string }).said) say((r as { said?: string }).said!, true); })} />}
       </div>
-      <Details side={side} project={project} chosen={picked} usesOf={usesFor} acts={acts} onGo={onGo} />
+      <Details side={side} project={project} chosen={picked} usesOf={usesFor} acts={acts} note={fitNote} onGo={onGo} />
     </div>
     {menu && acts.length > 0 && <div className="f-menu" role="menu" ref={e => { if (!e) return; const r = e.getBoundingClientRect(); e.style.left = `${Math.max(4, Math.min(menu.x, innerWidth - r.width - 4))}px`; e.style.top = `${Math.max(4, Math.min(menu.y, innerHeight - r.height - 4))}px`; }}>{acts.map(x => <button key={x.name} type="button" role="menuitem" onClick={() => { setMenu(null); x.do(); }}><span>{x.name}</span><i>{x.key}</i></button>)}</div>}
     {asked === 'remove' && <Sure title={doomed.length === 1 ? `Delete ${base(doomed[0]!)}?` : `Delete ${doomed.length} things?`} yes={`To the ${TRASH}`} onYes={() => remove(true)} onAway={() => { setAsked(null); focus(); }}>
       {hurt.length ? <><p>Used here. Nothing would be seen there:</p><ul>{hurt.slice(0, 5).map((u, i) => { const n = describeUse(project, u); return <li key={i}><b>{n.name}</b> {n.where}</li>; })}{hurt.length > 5 && <li>and {hurt.length - 5} more</li>}</ul></> : <p>Nothing uses {doomed.length === 1 ? 'it' : 'them'}.</p>}</Sure>}
+    {fitting !== null && weight && fits && <Fit file={origin?.file ?? fitting} weight={weight} first={fits.to} seen={fits.px} now={origin?.size ?? null} uses={usesFor(fitting).filter(u => !u.code).length} code={codeKeeps(fitting)} onYes={n => makeFit(fitting, n)} onAway={() => { setAsked(null); focus(); }} />}
     {lost !== null && <Find file={lost} kind={guess(lost)} items={items} uses={usesFor(lost).length} onTake={by => taken(lost, by)} onBring={() => bringFor(lost)} onAway={() => { setAsked(null); focus(); }} />}
   </section></PicturesContext.Provider>;
 }

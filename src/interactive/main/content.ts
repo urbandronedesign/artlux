@@ -1,8 +1,10 @@
 // The Content page, on the disk: the folder `assets` of the open project IS the library. Plain functions on the folder of the project: no window here, and the recycle bin is given by the app.
 // Nothing here writes a document. Who calls `move` changes the names in it (`renameContent` of ix-content).
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import { originOf } from '@artlux/ix-content/fit';
 import type { ContentItem, ContentKind, Done } from '@artlux/ix-contracts';
 import { probe } from '@artlux/ix-engine';
 import { readAbout } from '@artlux/ix-scene/file';
@@ -10,9 +12,9 @@ import { isReference } from '@artlux/ix-contracts';
 import { ENDS } from '../preload/bridge.ts';
 import { bringIn, code, copyTo, fits, folder as realFolder, halfIn, namesake, part, partsOf, patiently, Said, same, settle, Stopped, teller, there, within } from './bring.ts';
 import type { Bring } from './bring.ts';
-import { factsOf, modelOf, svgOf } from './facts.ts';
+import { factsOf, modelOf, skyOf, svgOf } from './facts.ts';
 import type { Facts } from './facts.ts';
-import { why } from './files.ts';
+import { hasFile, why } from './files.ts';
 import { fontOf, FONTS } from './fonts.ts';
 import { soundOf, SOUNDS } from './sound-facts.ts';
 import { soundIn } from './film-sound.ts';
@@ -26,7 +28,7 @@ export type Trash = (path: string) => Promise<void>;
 const PAGES = ['gif', 'avif'], MOST = 20_000, DEEPEST = 24, /** A small project is there at once, whole. */ SOON_MS = 200;
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const says = (e: unknown, what: string): { ok: false; reason: string } => ({ ok: false, reason: e instanceof Stopped ? '' : e instanceof Said ? e.message : `${what}: ${why(e)}.` });
-const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.drawing.includes(end) ? 'drawing' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : null; };
+const kindOf = (name: string): ContentKind | null => { const end = extname(name).slice(1).toLowerCase(); return ENDS.film.includes(end) ? 'film' : ENDS.image.includes(end) || PAGES.includes(end) ? 'image' : ENDS.drawing.includes(end) ? 'drawing' : ENDS.model.includes(end) ? 'model' : ENDS.font.includes(end) ? 'font' : ENDS.sound.includes(end) ? 'sound' : ENDS.sky.includes(end) ? 'sky' : null; };
 const below = (base: string, p: string) => { const w = within(base, p); return w ? `assets/${w.split(sep).join('/')}` : 'assets'; };
 
 // ── names ───────────────────────────────────────────────────────────
@@ -75,7 +77,7 @@ const readFacts = async () => {
     const next = waiting.entries().next().value;
     if (!next) break;
     const [path, { stamp, kind }] = next, page = PAGES.includes(extname(path).slice(1).toLowerCase());
-    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'drawing' ? await svgOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : await factsOf(path), is = page || kind === 'drawing' || kind === 'model' || kind === 'font' || kind === 'sound' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
+    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'drawing' ? await svgOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : kind === 'sky' ? await skyOf(path) : await factsOf(path), is = page || kind === 'drawing' || kind === 'model' || kind === 'font' || kind === 'sound' || kind === 'sky' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
     known.set(path, { stamp, facts: { ...facts, ...(wrong && { wrong }), ...(kind === 'film' && !wrong && { sound: await soundIn(path) }) } });
     if (waiting.get(path)?.stamp === stamp) waiting.delete(path);
     // `probe` does not let go of the thread.
@@ -262,10 +264,16 @@ export async function bringAll({ root, folder, paths, as, signal, progress, free
       done += sizes[i]!;
     }
     progress(total, total, '');
-    if (no.length) bad.push(`${no.slice(0, 3).map(n => `"${n}"`).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''} cannot be used: only films (${ENDS.film.map(e => `.${e}`).join(', ')}), images (${ENDS.image.map(e => `.${e}`).join(', ')}), drawings (.svg), 3D models (${ENDS.model.map(e => `.${e}`).join(', ')}), fonts (${ENDS.font.map(e => `.${e}`).join(', ')}), sounds (${ENDS.sound.map(e => `.${e}`).join(', ')}) and 3D scenes.`);
+    if (no.length) bad.push(`${no.slice(0, 3).map(n => `"${n}"`).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''} cannot be used: only films (${ENDS.film.map(e => `.${e}`).join(', ')}), images (${ENDS.image.map(e => `.${e}`).join(', ')}), drawings (.svg), 3D models (${ENDS.model.map(e => `.${e}`).join(', ')}), fonts (${ENDS.font.map(e => `.${e}`).join(', ')}), sounds (${ENDS.sound.map(e => `.${e}`).join(', ')}), skies (.hdr) and 3D scenes.`);
     const said = bad.length > 3 ? [...bad.slice(0, 3), `And ${bad.length - 3} more.`].join(' ') : bad.join(' ');
     return files.length ? { ok: true, files, ...(said && { said }) } : { ok: false, reason: said || 'There is no film, image, sound, 3D model, 3D scene or font in it.' };
   } catch (e) { return says(e, 'This cannot be brought'); }
+}
+/** What the window has made smaller goes the way of every other file: checked, written in one go, and never over another one. */
+export async function bringLight(o: { root: string; to: string; bytes: Uint8Array; signal: AbortSignal; progress(done: number, total: number, what: string): void; free?: Bring['free'] }): Promise<Done<{ files: string[] }>> {
+  const from = originOf(o.to); if (!from || !shaped(o.to) || !(o.bytes instanceof Uint8Array) || !await hasFile(o.root, from.file)) return { ok: false, reason: `"${basename(String(o.to))}" is no light one of a file in this project.` };
+  const tmp = await mkdtemp(join(tmpdir(), 'artlux-fit-')), at = join(tmp, basename(o.to));
+  try { await writeFile(at, o.bytes); return await bringAll({ root: o.root, folder: o.to.slice(0, o.to.lastIndexOf('/')), paths: [at], signal: o.signal, progress: o.progress, ...(o.free && { free: o.free }) }); } catch (e) { return says(e, 'The light one cannot be written'); } finally { await rm(tmp, { recursive: true, force: true }).catch(() => {}); }
 }
 /** The files that stand on their own, always in the same order. What lies in a scene belongs to it and goes with it, so nothing else may use it. */
 async function listFiles(base: string): Promise<{ path: string; size: number }[]> {

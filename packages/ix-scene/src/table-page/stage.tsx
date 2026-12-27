@@ -15,6 +15,7 @@ import { Guests } from '../guests.ts';
 import { areaOf } from './glass.ts';
 import { createFingers, joinTouches } from './fingers.ts';
 import type { Finger } from './fingers.ts';
+import { createWhole } from './less.ts';
 import type { FromPage, Image, ToPage } from './messages.ts';
 import { every, leftTimers } from './timers.ts';
 import { codesOf } from '../code.ts';
@@ -35,7 +36,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
   own(canvas); own(pages); box.append(canvas, pages); own(box); room.prepend(box);
   for (const e of [document.documentElement, document.head, document.body, room, box]) only(e);
   const host = start.scenes ? new SceneHost(canvas, files, { strict: start.strict, busy: (file, guess) => say({ kind: 'busy', file, ...(guess && { guess }) }) }) : null;
-  const guests = host && new Guests(host.renderer, host.pictures, files, file => host.runsNow(file)), opened = performance.now();
+  const unfold = createWhole(), guests = host && new Guests(host.renderer, host.pictures, files, file => host.runsNow(file), start.memory), opened = performance.now();
   if (host) { host.aside = new Map(start.aside); host.held = new Set(start.held); host.receive(guests!); }
   // It comes back by itself within a moment, or a scene has pushed ours out of the browser: then only a new page has one again.
   let gone: ReturnType<typeof setTimeout> | undefined;
@@ -74,7 +75,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     for (const e of [room, box, canvas, pages]) stand(e);
     render();
   };
-  const render = () => { if (project && !over) root.render(<PuckPages project={project} feed={feed} table={{ w: table.width, h: table.height }} scale={scale} sides={sides} url={url} onHand={hand} />); };
+  const render = () => { if (project && !over) root.render(<PuckPages project={project} feed={feed} table={{ w: table.width, h: table.height }} scale={scale} sides={sides} still={start.still} url={url} onHand={hand} />); };
   addEventListener('resize', fit);
 
   // ── Fingers on the pages: given to them as if the finger were a pointer of this window. ──
@@ -157,7 +158,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
       if (files_ !== list) { list = files_; if (host) { loading++; void Promise.race([host.load(scenes, table), new Promise(q => setTimeout(q, PATIENCE_MS))]).finally(() => { loading--; }); } }
       if (pagesToo) fit();
     },
-    image(m: Image) { guests?.told(m.changed, m.gone); next = next ? { ...m, touches: joinTouches(next.touches, m.touches) as TableEvent[] } : m; },
+    image(m: Image) { const news = unfold(m.changed, m.gone); guests?.told(news, m.gone); next = next ? { ...m, touches: joinTouches(next.touches, m.touches) as TableEvent[] } : m; },
     changed(names: string[]) {
       if (leftTimers() && (JSON.parse(list || '[]') as string[]).some(f => names.some(x => x.startsWith(`${f}/`)))) { say({ kind: 'again' }); return; }
       robbed = false; host?.changed(names); guests?.changed(names);

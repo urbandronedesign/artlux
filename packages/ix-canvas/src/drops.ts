@@ -11,9 +11,9 @@ import { freePin, freshId, mayConnect, own, partOf, pinKey, sources, splitUse, u
 /** `ids`: what is chosen after it. */
 export interface Dropped { edits: Edit[]; ids: Id[]; says: string | null }
 const base = (f: string) => f.split('/').pop() || f;
-export const thingTitle = (t: Thing): string => ('file' in t ? base(t.file).replace(/\.(mp4|mov|png|jpe?g|svg|glb|gltf|ttf|otf|ttc|woff2?|wav|mp3|ogg|m4a|flac)$/i, '') : t.source);
-const outOf = (t: Thing) => ('file' in t && t.kind === 'film' ? 'Film' : 'file' in t && t.kind === 'scene' ? 'Scene' : 'file' in t && t.kind === 'model' ? 'Entity' : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'Layer' : 'Picture');
-const kindOf = (t: Thing) => ('file' in t && t.kind === 'model' ? 'entity' as const : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'layer' as const : 'file' in t && t.kind !== 'image' ? 'content' as const : 'picture' as const);
+export const thingTitle = (t: Thing): string => ('file' in t ? base(t.file).replace(/\.(mp4|mov|png|jpe?g|svg|glb|gltf|ttf|otf|ttc|woff2?|wav|mp3|ogg|m4a|flac|hdr)$/i, '') : t.source);
+const outOf = (t: Thing) => ('file' in t && t.kind === 'film' ? 'Film' : 'file' in t && t.kind === 'scene' ? 'Scene' : 'file' in t && (t.kind === 'model' || t.kind === 'sky') ? 'Entity' : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'Layer' : 'Picture');
+const kindOf = (t: Thing) => ('file' in t && (t.kind === 'model' || t.kind === 'sky') ? 'entity' as const : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'layer' as const : 'file' in t && t.kind !== 'image' ? 'content' as const : 'picture' as const);
 const same = (t: Thing) => { const w = nodeFor(t), k = Object.keys(w.set)[0]!; return (n: GraphNode | undefined): boolean => n?.use === w.use && n.set?.[k] === w.set[k]; };
 const boxes = (p: Project, path: string, pins: PinsOf) => { const g = graphAt(p, path)!; return Object.keys(g.nodes).map(id => { const n = g.nodes[id]!, s = pinsOfNode(p, path, id, pins); return { x: n.at[0], y: n.at[1], w: NODE_W, h: HEAD + ROW * Math.max(3, s ? s.in.length + s.out.length : 3) }; }); };
 

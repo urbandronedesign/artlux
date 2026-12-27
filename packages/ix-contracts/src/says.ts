@@ -70,7 +70,16 @@ const ITEMS = `${TINT}
     Items: What one can choose, one on each line, 2 to 8. Each gets an event output with its name.
     Channel: The chosen item is written here, and the item that stands here is lit.
     Size: How wide the ring is. 0 is the usual width.
-    > Chosen: The item that stands in the channel.`;
+    Words: Other words for the items, one on each line, for a second language. The outputs keep the names in Items. Empty: the items.
+    > Chosen: The item that is chosen. Empty: none.`, CHOOSING = `
+    Tap: Press: an event. Choose: the tapped one stays chosen, also without a channel. Or let go: tapped again, none is chosen.
+    Chosen Colour: The surface of the chosen one. Nothing: Colour.
+    Button Colour: The surface of the others. Nothing: the one of the Style. Letters and icons turn black or white on it.
+    Choose: The logic chooses an item, or its number. 0 or empty: none. It counts when it changes, so a finger may choose after it.
+    Let Go: Chooses none.
+    Possible: The items that are possible now, by name. The others are faint and cannot be tapped. Empty: all. An empty list: none.
+    > Chosen Number: Its place in the list, 1 for the first. 0: none is chosen.
+    > Changed: Fires when another one is chosen, or none, whoever did it.`;
 const SHOWS = `${TINT}
     Text: The words on it. Empty: the name of the node.
     Look: Ring stands around the puck. Round has a Place of its own.
@@ -274,13 +283,14 @@ const SAYS: Record<string, string> = {
     Code: Your three.js code. Double-click the node to open it.
     > Picture: What your code draws, for a screen, a strip or a shader.`,
   puck: `
-    Which: This one is the puck of the puck UI it stands in; anywhere else it is puck 1.
+    Which: This one is the puck of the puck UI it stands in; anywhere else it is puck 1. A project knows up to three; two play at once.
     > Here: On while the puck is on the table.
     > At: Its middle, as Units says. It stays when the puck is gone.
     > Angle: How it is turned, clockwise. 0 points to the top of the table.
     > Turns: How far it was turned since it was put down. 0.5 is half a turn, below 0 is to the left.
     > Placed: Fires when the puck is put down.
-    > Lifted: Fires when the puck is taken away.`,
+    > Lifted: Fires when the puck is taken away.
+    > Waiting: On while this puck lies there as the third one. It plays as soon as another one is lifted.`,
   idle: `
     Seconds: How long nobody must touch the table or move a puck.
     > Active: On while somebody uses the table.
@@ -314,10 +324,33 @@ const SAYS: Record<string, string> = {
   picture: `
     File: The image. It must be in the project.
     Size: Its longer side.`,
-  'radial-menu': `${ITEMS}
+  'radial-menu': `${ITEMS}${CHOOSING}
     Span: How much of the circle it takes. 360 is the whole circle.`,
-  'button-ring': ITEMS,
+  'button-ring': `${ITEMS}${CHOOSING}
+    Things: The names of the buttons, as a list from a wire, 8 at most, instead of Items. Near the reader they stand from left to right.
+    Icons: For Things, one on each line: name = Play, or a file, or an SVG path. The signs are those of Icon 1.
+    > Tapped: With Things: fires when a button is tapped, before Chosen changes. The buttons of Items have an output each.
+    Button Size: How wide one button is. 0 is the usual size, about 29.
+    Angle: Where the first button stands, or the middle of a part of the ring. 0 is away from the reader, 90 is to the right.
+    Span: How much of the circle the buttons take. 360 is the whole circle.
+    Turn With Puck: On: the buttons go round with the puck, and their words stay upright. At the edge of the table they stand still.
+    Words At: Where the word stands on a button with an icon. Nowhere: only the icon.
+    Rim: How thick the line around each button is, in the Colour. 0: as the Style has it.`,
   carousel: `${ITEMS}
+    Things: What one can choose, as a list from a wire, 60 at most. It takes the place of Items. An empty list: nothing.
+    Pictures: The files for Things, one on each line. With "name = file" each finds its thing wherever that stands.
+    Choose: The logic brings a card to the front, by its name or its number. It counts when it changes.
+    Look: Cards: a picture with its name, or a name. Round: only the picture; its name where there is none.
+    Turn Sign: On: an arc with two arrows beside the puck says that one can turn it. Turn it off after the first turn.
+    Chosen Colour: The surface of the card in front. The others then stand back a little. Nothing: all are alike.
+    Button Colour: The surface of the others, and without Chosen Colour of all. Nothing: the one of the Style.
+    Rim: How thick the line around the front one is. Only for Round. 0: the usual one, 1.8.
+    Card Size: How wide the front card is. 0 is the usual size: about 60. The others are smaller.
+    Angle: Where the front card stands. 0 is away from the reader, 90 is to the right, 180 is near the reader.
+    Span: How much of the circle the cards take: more of it shows more of them. 0 is one on each side.
+    > Chosen Number: Its place in the list, 1 for the first. 0: there is none.
+    > Changed: Fires when another card is in front, whoever did it.
+    > Tapped: With Things: fires when the front card is tapped. The cards of Items have an output each.
     > Between: How far the puck is turned to the next card: 0 is on a card, 1 and -1 are the next ones.`,
   'arc-slider': `${TINT}${LIMITS}
     Text: The words on it. Empty: the name of the node.
@@ -331,6 +364,21 @@ const SAYS: Record<string, string> = {
     Steps: How many notches it has.
     > Value: The value in the channel.
     > Between: How far the puck is turned to the next notch: 0 is on a notch, 1 and -1 are the next ones.`,
+  'time-ring': `${TINT}${LIMITS}
+    Text: The words on it. Empty: the name of the node.
+    Marks: One on each line: its number and its words, like "12 One year". The puck holds there. A list of numbers is good too.
+    Reads: What one reads instead of the number, like a year. Empty: the number of the channel.
+    Size: How wide the ring is. 0 is the usual width.
+    Turns: How many whole turns of the puck go from the lowest value to the highest one.
+    Magnet: How far before a mark the puck is caught, in degrees of turning. 0: nowhere.
+    Plays: When it runs by itself, slowly to the end. Turning the puck stops it at once.
+    Seconds: How long it takes from the lowest value to the highest one when it runs by itself.
+    > Value: The value in the channel.
+    > Mark: The words of the last mark that it has come to. Empty: none yet, or a mark without words.
+    > Mark Number: The place of that mark, 1 for the first. 0: none yet.
+    > Reached: Fires at each mark that it comes to, forwards and back. It carries the words of the mark.
+    > Playing: On while it runs by itself.
+    > Between: How far the puck is turned on past an end: 0 is not at all.`,
   toggle: `${TINT}
     Text: The words on it. Empty: the name of the node.
     Size: How high it is.
@@ -358,7 +406,12 @@ const SAYS: Record<string, string> = {
     Text: What one reads below the title.
     File: An image at the left. Nothing: only the text.
     Size: How wide the text is.
-    Align: Where each line begins.`,
+    Align: Where each line begins.
+    Title Letters: How high the capitals of the title are. 0 is the usual size, about 7.
+    Text Letters: How high the capitals of the text are. 0 is the usual size, about 5.
+    Look: Light: dark letters on paper. Dark: white letters on black. Both also when the page looks otherwise.
+    Side: Where it stands, seen by the reader. Without room there it goes to another side. A Place of its own counts more.
+    Distance: How far from the middle of the puck it begins. 0 is as near as it can.`,
   'arc-label': `${TINT}
     Size: How high the letters are.
     Side: Above or below the puck.`,
@@ -371,7 +424,8 @@ const SAYS: Record<string, string> = {
     Gap: The space between them.`,
   'puck-page': `
     Page: The name of the page to show. Empty: nothing is shown.
-    Faces: To the nearest side of the table, as the puck was put down, or with the puck (not with a Dial that the puck turns).
+    Glass: A half dark disc under the whole page, so far from the middle. It grows when a ring needs more room. 0: none.
+    Faces: Where the reader stands. South is the lower edge of the table. With the puck: not together with a Dial that the puck turns.
     Colour: The colour of everything on the page that has no colour of its own.
     Style: How everything on the page is drawn.
     Otherwise: The page for a name that is not there. Empty: nothing is shown.
@@ -431,6 +485,10 @@ const SAYS: Record<string, string> = {
     Kind: What is in the list.
     > Value: The one that was taken.
     > Count: How many are in the list.`,
+  sum: `
+    Input: The numbers. A switch that is on counts as 1.
+    > Sum: All of them added up. Of an empty list it is 0.
+    > Count: How many there were. Sum divided by Count is the average.`,
   note: `
     Text: The words on the canvas.
     Width: How wide the note is.`,
@@ -486,7 +544,7 @@ const SAYS: Record<string, string> = {
     Closed: On: its end goes back to its start.
     Part: How much of it is drawn, from its start. 0 is nothing, 1 is all of it.`,
   'model-file': `
-    Size: How large its longest side is. 0 leaves it as it was made.
+    Size: How long its longest side is, in units. 0: as it was made, and 1 m in the file is 1000 units, as high as the picture.
     Time: Where its movement is. Wire a Stopwatch here.
     Material: Another surface for the whole model. Nothing wired: its own.
     File: The model, a glb file. It must be in the project.
@@ -535,6 +593,99 @@ const SAYS: Record<string, string> = {
     Return: How long the copies need to come back when the finger has left.
     Enabled: Off: the points are where they were laid.
     > Points: The moved points, for CopyToPoints or for another MovePoints.`,
+  flock: `
+    Count: How many there are. A change lets some appear or go, slowly.
+    Length: How long one of them is, from nose to tail. Give your model the same Size.
+    Speed: How far they swim in a second. Below one Length a second they nearly stand still.
+    Body: How a body moves: a fish beats its tail, an eel is all wave. Stiff: it does not bend.
+    X: The middle of their space, from left to right.
+    Y: The middle of their space, up and down.
+    Z: The middle of their space, from back to front.
+    Size X: How wide their space is. They turn back softly before its sides, and never leave it.
+    Size Y: How high their space is. Its top may be the surface of the water.
+    Size Z: How deep their space is, from back to front.
+    Together: How much they like to be near each other. 0: each one alone. 1: one tight group.
+    Apart: How much room each one wants around it.
+    Same Way: How much they swim in the same direction. 1: like one body.
+    Size Spread: How different their sizes are. 0: all the same.
+    Shade Spread: How different their brightness is. 0: all the same.
+    Come To: Where they gather: Places, a Transform, or a point on the table.
+    Come: How strongly they are called. 0: not at all.
+    Flee From: What frightens them: Places of TouchPlaces, a point on the table, or the Points of a hunter.
+    Reach: From how far away they see what frightens them.
+    Obstacles: What they swim around. A Transform is a ball. A flat point is a pole, at every height.
+    Radius: How thick the obstacles are. A list gives each its own.
+    Others: The Points of another Flock. This one makes room for them; the other one does not.
+    Seed: Another number gives another group. The same number always gives the same one.
+    Reset: Starts again from the beginning.
+    > Points: Where they are, for Points of CopyToPoints. The nose of your model must look to the right.
+    > Scared: How many of them are fleeing now, from 0 to 1.
+    > Arrived: How many of them are at the place that calls them, from 0 to 1.
+    > Restarts: How often Reset came.`,
+  'particle-system': `
+    From: Where they are born: transforms, or Points of a Scatter or a Flock. Nothing wired: everywhere in their space.
+    To: Where they go: then they are a stream from From to here. Both ends may move.
+    Count: How many there are at a time. A change lets some appear or go, slowly.
+    Life: How long one of them lives.
+    Burst: So many more are born at once, for a splash or sparks.
+    Burst Count: How many are born with each Burst.
+    Speed: How fast they leave the place where they are born, in units a second.
+    Drift X: A current that carries all of them to the right, in units a second. Below 0: to the left.
+    Drift Y: A current that lifts all of them, in units a second. Below 0 they sink, as snow does.
+    Drift Z: A current that carries all of them to the front, in units a second. Below 0: to the back.
+    Turbulence: How strongly they whirl, in units a second. They never gather in heaps by it.
+    Size: How large one dot is. Models have their own size: see Size of CopyToPoints.
+    Colour: The colour of the dots. No lamp changes it. A list: see Colours.
+    Opacity: How much one hides what is behind it.
+    Density: Lets them fade away, one after the other. 0: none is seen. Good for a link that comes and goes.
+    X: The middle of their space, from left to right.
+    Y: The middle of their space, up and down.
+    Z: The middle of their space, from back to front.
+    Size X: How wide their space is.
+    Size Y: How high their space is.
+    Size Z: How deep their space is, from back to front.
+    Stay In Space: On: who leaves the space on one side comes back on the other one. With From or To it does nothing.
+    Life Spread: How different their lives are. 0: all as long as Life.
+    Seed: Another number gives other ones. The same number always gives the same ones.
+    Width: How far around its place one is born. For a stream: how wide it is in the middle.
+    Bow: How high a stream goes up on its way, as a share of its length. 0: straight. Below 0 it hangs down.
+    Spread: In how wide a cone they leave their place. 0: straight out of the surface, 180: to all sides.
+    Gravity: How they fall, faster and faster. Below 0 they rise, as smoke does.
+    Scale: How large the whirls of Turbulence are.
+    Come To: What draws them: Places, a Transform, or a point on the table. At most 16.
+    Pull: How fast they come to these places, in units a second.
+    Vanish There: On: who arrives at Come To is gone, as if it was eaten.
+    Flee From: What pushes them away, such as Places of TouchPlaces, or At of a Puck. At most 16.
+    Push: How fast they flee, in units a second.
+    Reach: From how far away they are drawn or pushed.
+    Obstacles: What they go around. A Transform is a ball, a flat point is a pole at every height. At most 16.
+    Radius: How thick the obstacles are. A list gives each its own.
+    Floor: No lower than this. They lie there until their life is over.
+    Colours: With a list on Colour. One each: by chance. Through life: from the first to the last while it lives.
+    End Size: How large one is at the end of its life. 1: as at the beginning, 0: it shrinks away.
+    Size Spread: How different their sizes are. 0: all the same.
+    Fade: Which part of its life one needs to appear, and to go.
+    Softness: 0: a disc with a clear edge. 1: soft from its middle on.
+    Blend: Cover hides what is behind, as snow does. Light makes it brighter, as sparks do.
+    Picture: A small picture in the place of each dot.
+    Columns: How many small pictures stand side by side in Picture.
+    Rows: How many rows of small pictures Picture has.
+    Frames: One each: a small picture by chance. Through life: from the first to the last, as a film.
+    Turn: How fast each picture turns, about, in degrees a second.
+    Enabled: Off: there are none, and nothing is computed.
+    > Entity: The dots, for the Scene of a Renderer. Do not wire it when only your models are to be seen.
+    > Points: Where they are, for Points of CopyToPoints. The nose of your model must look to the right.
+    > Bursts: How often Burst came.`,
+  'world-to-screen': `
+    Points: The places: transforms, or Points of a Flock, a Scatter or a ParticleSystem that is in the picture.
+    Camera: The same Camera that the Renderer has. Nothing wired: the view of a Renderer without a Camera.
+    Ratio: How wide the picture is for its height: Width divided by Height of the Renderer.
+    Transform: Where the Group around these things stands, if they lie in one.
+    Count: How many points of a Flock, a Scatter or a ParticleSystem are followed. Transforms: always all.
+    > At: Where they are in the picture, in units from its middle. For At of a Circle, or of any 2D shape.
+    > Seen: On: before the camera and inside the picture. It does not know if something stands in front.
+    > Scale: How large one unit of the scene is there. Multiply it by a size, and a ring fits around its fish.
+    > Distance: How far from the camera they are.`,
   'touch-places': `
     Entities: The thing that is touched, such as a hill. What stands on it does not belong here.
     Fingers: Off: only the Points below count.
@@ -584,6 +735,9 @@ const SAYS: Record<string, string> = {
     Picture: A film or an image on the surface.
     Normal Map: A picture that makes small bumps.
     Roughness Map: A picture that says where it is rough: bright is rough.
+    Metalness Map: A picture that says where it is metal: bright is metal. Set Metalness to 1 with it.
+    Shade Map: A picture of the shade in cracks and corners: dark gets less light from around.
+    Relief: How high the bumps of the Normal Map are. 0 is flat.
     Repeat: How often the pictures are repeated on it.
     Both Sides: On: one sees it from behind too.`,
   'glass-material': `
@@ -592,7 +746,11 @@ const SAYS: Record<string, string> = {
     Bend: How much it bends the light: 1 is air, 1.33 water, 1.5 glass, 2.33 diamond.
     Thickness: How thick the glass is. Thick glass bends and colours more.`,
   'shader-material': 'Code: Your GLSL code. Double-click the node to open it.',
-  'directional-light': 'Colour: The colour of the light.',
+  'directional-light': `
+    Colour: The colour of the light.
+    Shadow Detail: Fine draws the shadow with four times as many points, for a large scene. It costs a little more.
+    Shadow Softness: How soft the edge of the shadow is. 0 is sharp.
+    Shadow Area: How far around the target there are shadows. Small is sharper. 0: chosen for you.`,
   'point-light': `
     Colour: The colour of the light.
     Radius: How far the light reaches.`,
@@ -606,14 +764,51 @@ const SAYS: Record<string, string> = {
     Sky: The colour of the light from above.
     Ground: The colour of the light from below.`,
   'skybox-light': `
-    Picture: A panorama picture, all around. Nothing wired: a soft studio.
+    File: A sky, a hdr file. Its light is as strong as outside. It must be in the project.
+    Picture: A panorama picture, all around. It comes before File. Without both: a soft studio.
     Turn: Turns the panorama around the scene.
     Background: On: one sees the panorama behind the scene.
-    Blur: How soft the panorama is behind the scene. 0 is sharp.`,
+    Blur: How soft the panorama is behind the scene. 0 is sharp.
+    Sun: On: the sun in the File shines and throws shadows, when the scene has no DirectionalLight.
+    File 2: A second sky, for another weather or hour. Mix goes over to it.
+    File 3: A third sky.
+    Mix: 0 is File, 1 is File 2, 2 is File 3. Between them one sky goes over into the next, with its light.
+    Turn 2: Turns the sky of File 2.
+    Turn 3: Turns the sky of File 3.`,
   fog: `
     Colour: The colour of the fog. Best is the colour of the background.
     Near: Nearer than this there is no fog.
-    Far: Farther than this one sees only fog.`,
+    Far: Farther than this one sees only fog.
+    From Sky: On: the fog has the colour that the sky of a SkyboxLight has at the horizon. It needs a hdr file there.`,
+  'sea-3d': `
+    Look: Real looks like a photo, taken half under water. Drawn looks like a picture book, with clear lines.
+    Level: How high the calm water stands, along Y.
+    Wave Height: From the lowest to the highest place of the waves. A twentieth of Scale is a normal sea, a tenth a rough one, 0 is flat.
+    Scale: The length of the longest wave, in units of the scene. It also says how large all small things of the water are.
+    Time: The seconds of the water. Wire a Stopwatch here, else it stands still.
+    Speed: How quick the waves are. A change while it runs makes a jump: change the Speed of the Stopwatch then.
+    Direction: Where the waves go. 0 is to the right, 90 to who looks.
+    Ripples: How rough the water is between the waves. 0 is no wind. Only for Real.
+    Colour: The colour of the water near the surface.
+    Deep: The colour of the water far down.
+    Sky: The sky that the water shows when there is no SkyboxLight with a picture.
+    Clear: How far one sees in the water. After so many units most of a thing is gone.
+    Richness: 1 is the full colour. 0 is pale and quiet, with the same waves, so two pictures can lie over each other.
+    Cut: Where the water is cut open, along Z. All that stands nearer to the camera stays dry.
+    Left: Where the water ends on the left, for land. The waves get flat there.
+    Right: Where the water ends on the right.
+    Line Width: How thick the line is where the water touches the glass. 0 takes it away.
+    Bend: How much the water bends what is close under the line.
+    Rays: How much one sees the rays of the sun in the water.
+    Light Net: How bright the net of light is that the waves throw on the ground.
+    Foam: White on high waves, and around what stands in the water.
+    Specks: Small things that drift in the water.
+    Drops: Drops on the glass above the line. Only for Real.
+    Dark: How quickly it gets dark on the way down. For a dive, let it grow with the depth.
+    Places: Where things float: a Transform for each. Its Y counts from the water, 0 is on it.
+    Lean: How much they lean with the wave. 0: they stay upright.
+    > Entity: The water, for the Scene of a Renderer. A scene has one. Fog colours it too.
+    > Afloat: Each of the Places, lifted by its wave. Wire it to the Transform of a boat.`,
   camera: `
     X: Where the camera is from left to right.
     Y: How high the camera is.
@@ -638,6 +833,11 @@ const SAYS: Record<string, string> = {
     Grain: Fine noise, like in an old film. 0 is none.
     Contrast: 1 changes nothing, 0 is grey, 2 is hard.
     Saturation: 1 changes nothing, 0 is black and white, 2 is colourful.
+    Tone: Film takes strong light in as a camera does: it becomes white slowly. Best with a sky from a hdr file.
+    Warmth: 1 is warm like the evening, -1 is cold. 0 changes nothing.
+    Shade: How dark it gets where things come close to each other. 0 is none.
+    Shade Size: How far this shade reaches.
+    Blur Clear: On: a clear thing at the focus is sharp. Off: it is as blurred as what lies behind it.
     > Effects: For the input Effects of a Renderer.`,
 
   'renderer-2d': `${RENDERER}
@@ -959,7 +1159,7 @@ function read(text: string): Told {
   return t;
 }
 /** Of the pins that settings make: they stand in no list. */
-export const SAYS_ITEM = 'Fires when this item is tapped.', SAYS_ICON = 'The sign on this button. None: its name.', SAYS_CARD = 'The image on this card. Nothing: only its name.', SAYS_FILM = 'A film, an image or a live picture for the tracks.', SAYS_TRACK = 'The value of this track now.', SAYS_MOMENT = 'Fires at each mark on this track.', SAYS_ENTITY = 'What your code makes, for the 3D Scene of the Table or for a Renderer.';
+export const SAYS_ITEM = 'Fires when this item is tapped.', SAYS_ICON = 'The sign on this button. None: its name.', SAYS_ICON_FILE = 'An SVG drawing of the project in place of the sign. It gets the colour of the button; only its shape counts.', SAYS_ICON_PATH = 'The text of an SVG path in place of the sign. Closed shapes are filled, open lines are drawn.', SAYS_CARD = 'The image on this card. Nothing: only its name.', SAYS_FILM = 'A film, an image or a live picture for the tracks.', SAYS_TRACK = 'The value of this track now.', SAYS_MOMENT = 'Fires at each mark on this track.', SAYS_ENTITY = 'What your code makes, for the 3D Scene of the Table or for a Renderer.';
 /** Gives each pin its sentence. New pins, because one spec serves many nodes; the same node, because DRAW and WIDGETS have it too. */
 export function tell(library: Record<string, LibraryPins>): void {
   const shared = Object.fromEntries(Object.entries(SHARED).map(([k, t]) => [k, read(t)]));

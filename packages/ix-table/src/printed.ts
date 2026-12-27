@@ -1,8 +1,10 @@
 // The ten pucks that exist, printed in 3D, as data.
 // Their shapes and colours come from the proof of concept https://github.com/b2renger/Puck-table-POC (puck-poc/js/pucks.js),
 // Copyright (c) 2026 b2renger, MIT License: the copyright notice and the permission notice of that licence go with any copy of them.
-import type { Point, PuckShape, TableSettings } from '@artlux/ix-contracts';
+import { PUCKS_AT_ONCE } from '@artlux/ix-contracts';
+import type { Point, PuckId, PuckShape, TableSettings } from '@artlux/ix-contracts';
 import { match } from './geometry.ts';
+import { unlike } from './shapes.ts';
 
 /** `number` is the one printed on the disc (70 mm wide, feet of 10 mm). `feet`: as in PuckShape. */
 export interface PrintedPuck { number: number; colour: string; feet: PuckShape['feet'] }
@@ -49,13 +51,29 @@ export function glassWords(points: number | undefined, pucks = 2): string | null
   if (left < 0) return `${says} ${use} That is too few: ${points < POINTS_OF_A_PUCK ? 'no puck can be seen' : 'use one puck'}.`;
   return `${says} ${use} ${left === 0 ? 'None is' : left === 1 ? '1 is' : `${left} are`} left for fingers.`;
 }
-/** `points`: how many the glass can see at once, if it says so. */
-export function tableSettings(first = 1, second = 2, points = 0): TableSettings {
-  const shape = (puck: 1 | 2, number: number): PuckShape => {
+/**
+ * How often a relaxed hand of 3 to 5 resting fingers is taken for each of the ten, of 100: measured with 200,000 made-up hands (left and right,
+ * each tip off by about 5 mm). It counts beside how unlike the shapes are.
+ */
+const HAND = [0.44, 1.24, 0.4, 1.66, 0.15, 0.1, 2.25, 0.23, 0.96, 0.12];
+/**
+ * To begin a project with three pucks. All 120 trios measured: these are 6.3 mm unlike, and a hand is taken for one of them in 0.7 of 100. 1, 6 and 9
+ * are the most unlike (8.4), but twice as often a hand; 5, 6 and 10 are seldomest a hand (0.4), but 4.8 is the least there is between two.
+ */
+export const BEST_THREE: readonly [number, number, number] = [3, 8, 10];
+/** The best one beside two that somebody has already: the most unlike both, and seldom a hand. */
+export function thirdPuck(first: number, second: number): number {
+  const feet = (n: number) => PRINTED_PUCKS.find(p => p.number === n)!.feet, worth = (n: number) => Math.min(unlike(feet(n), feet(first)), unlike(feet(n), feet(second))) - 3 * HAND[n - 1]!;
+  return PRINTED_PUCKS.map(p => p.number).filter(n => n !== first && n !== second).sort((a, b) => worth(b) - worth(a) || a - b)[0]!;
+}
+/** `points`: how many the glass can see at once, if it says so. `third`: only for a project that knows Puck 3. Two of the three play at once, so the fingers are as many as ever. */
+export function tableSettings(first = 1, second = 2, points = 0, third?: number): TableSettings {
+  const shape = (puck: PuckId, number: number): PuckShape => {
     const p = PRINTED_PUCKS.find(o => o.number === number);
     if (!p) throw new Error(`there is no printed puck ${number}`);
     return { puck, feet: p.feet, tolerance: TOLERANCE_MM };
   };
   if (first === second) throw new Error('Puck 1 and Puck 2 must be two different printed pucks');
-  return { pucks: [shape(1, first), shape(2, second)], keepMs: 1000, maxFingers: Math.max(FINGERS, points - 2 * POINTS_OF_A_PUCK) };
+  if (third === first || third === second) throw new Error('Puck 3 must be another printed puck than Puck 1 and Puck 2');
+  return { pucks: [shape(1, first), shape(2, second), ...(third === undefined ? [] : [shape(3, third)])], ...(third !== undefined && { atOnce: PUCKS_AT_ONCE }), keepMs: 1000, maxFingers: Math.max(FINGERS, points - 2 * POINTS_OF_A_PUCK) };
 }

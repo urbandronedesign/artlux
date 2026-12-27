@@ -6,8 +6,8 @@
 //
 // Reading forgives what models really write, as long as only ONE thing can be meant, and says in plain words what it left out: nothing is lost in silence.
 // The text may come from anywhere, so its size and depth have an end, and a name such as __proto__ never becomes a key.
-import { bornSet, layerPins, LIBRARY, libraryPins, MAX_CODE, readTracks, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
-import type { Colour, Graph, GraphNode, Id, InputValue, Machine, PinKind, PinRef, Pins, PinsOf, PinSpec, Project, Value, Wire } from '@artlux/ix-contracts';
+import { bornSet, layerPins, LIBRARY, libraryPins, MAX_CODE, PUCKS, readTracks, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
+import type { Colour, Graph, GraphNode, Id, InputValue, Machine, PinKind, PinRef, Pins, PinsOf, PinSpec, Project, PuckId, Value, Wire } from '@artlux/ix-contracts';
 import { applyEdits } from './apply.ts';
 import { aroundPucks } from './around.ts';
 import { checkProject } from './check.ts';
@@ -199,6 +199,7 @@ const wants = (s: PinSpec): string => (s.kind === 'choice' ? `one of ${list(s.ch
 // ── the reader ──────────────────────────────────────────────────────
 export interface SceneRead { /** What the scene is called. */ title?: string; clip: Clip; /** What was left out or could not be done, in plain words. Empty: all of it is there. */ notes: string[] }
 export interface SceneHere { /** The project it goes into. Without one: an empty one. */ project?: Project; /** `root`, `block:…` or `puck:…`. */ path?: string; pins?: PinsOf }
+const isPuck = (v: unknown): v is PuckId => (PUCKS as readonly unknown[]).includes(v);
 const EMPTY: Project = { format: 1, name: '', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } };
 /** The same project with another graph at this place. */
 function withGraph(p: Project, path: string, graph: Graph): Project {
@@ -318,7 +319,7 @@ function read(text: string, here: SceneHere): SceneRead | { reason: string } {
     if (use === undefined) continue;
     if (use === 'artlux/table@1' && tables) { note('This project has its Table already: it stays as it is, and the one of the scene is left out.'); continue; }
     r.use = use;
-    nodes[r.id] = { use, at: [0, 0], ...(typeof r.body.name === 'string' && r.body.name && Array.isArray(given) === false && { name: r.body.name }), ...((r.body.puck === 1 || r.body.puck === 2) && splitUse(use)[0] === 'puck' && { puck: r.body.puck }), ...(use === 'automata' && { machine: clean(r.body.machine as Machine) }) };
+    nodes[r.id] = { use, at: [0, 0], ...(typeof r.body.name === 'string' && r.body.name && Array.isArray(given) === false && { name: r.body.name }), ...(isPuck(r.body.puck) && splitUse(use)[0] === 'puck' && { puck: r.body.puck }), ...(use === 'automata' && { machine: clean(r.body.machine as Machine) }) };
   }
   // A state may only play a block that came along.
   for (const [id, n] of Object.entries(nodes)) if (n.machine && allStates(n.machine).some(s => s.play !== undefined && !get(nodes, s.play)?.use.startsWith('block:'))) { note(`${say(id)} is left out: one of its states plays a block that is not in this scene.`); delete nodes[id]; }
@@ -352,7 +353,7 @@ function read(text: string, here: SceneHere): SceneRead | { reason: string } {
     function input(s: PinSpec, v: unknown): void {
       if (isObj(v) && typeof v.channel === 'string') {
         const word = v.channel, c = get(project.channels, word) ? word : only(sorted(project.channels).filter(k => project.channels[k]!.name === word));
-        if (c !== undefined && takes(s, project.channels[c]!.kind)) ins.set(s.name, { channel: c, ...((v.puck === 1 || v.puck === 2) && { puck: v.puck }) }); else note(`${say(s.name)} of ${title} follows no channel: ${c === undefined ? `there is no channel ${say(word)}` : `${say(word)} is ${aKind(project.channels[c]!.kind)}`}.`);
+        if (c !== undefined && takes(s, project.channels[c]!.kind)) ins.set(s.name, { channel: c, ...(isPuck(v.puck) && { puck: v.puck }) }); else note(`${say(s.name)} of ${title} follows no channel: ${c === undefined ? `there is no channel ${say(word)}` : `${say(word)} is ${aKind(project.channels[c]!.kind)}`}.`);
         return;
       }
       const wrapped = isObj(v) && Object.keys(v).join() === 'value';

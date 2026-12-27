@@ -59,7 +59,7 @@ export function createLooks(running: Running, pictures: Pictures): LooksSide & {
     },
     view: (key, v) => running.studio.view(key, v),
     // How long the graphics page needs is known for all of them together.
-    stats: key => { const m = running.studio.measure, fps = rates.get(key); return m && fps !== undefined ? { fps, ms: m.gpu ?? m.image, copies: m.copies, triangles: m.triangles, calls: m.calls } : null; },
+    stats: key => { const m = running.studio.measure, fps = rates.get(key); return m && fps !== undefined ? { fps, ms: m.gpu ?? m.image, copies: m.copies, triangles: m.triangles, calls: m.calls, ...(running.bytes && { bytes: running.bytes }) } : null; },
     stop() { stop(); all.clear(); },
   };
 }

@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "id": "soft-to-next",
+  "name": "Softly to the next one",
+  "graph": {
+    "nodes": {
+      "at": {
+        "name": "Where it is",
+        "use": "artlux/lerp@1",
+        "at": [1536, 0],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "before": {
+        "name": "How much one saw",
+        "use": "artlux/framedelay@1",
+        "at": [248, 360]
+      },
+      "from": {
+        "name": "Where it begins",
+        "use": "artlux/choose@1",
+        "at": [768, 472],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "hold": {
+        "name": "Kept",
+        "use": "artlux/sample-hold@1",
+        "at": [1032, 320],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "in": {
+        "at": [0, 648],
+        "use": "in"
+      },
+      "last": {
+        "name": "Where it was",
+        "use": "artlux/framedelay@1",
+        "at": [248, 472],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "left": {
+        "name": "What is left",
+        "use": "artlux/divide@1",
+        "at": [1032, 696]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The MonoFlop counts from Seconds to 0. The way begins where the sign was, and ends on the thing, wherever that has gone meanwhile.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "A sign that nobody has seen yet does not travel: it comes on its thing.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1776, 96]
+      },
+      "run": {
+        "name": "On the way",
+        "use": "artlux/mono-flop@1",
+        "at": [768, 768]
+      },
+      "soft": {
+        "name": "Soft",
+        "use": "artlux/keys@1",
+        "at": [1280, 400],
+        "set": {
+          "Places": "0, 1",
+          "Values": "0, 1"
+        }
+      },
+      "visible": {
+        "name": "Was it seen?",
+        "use": "artlux/threshold@1",
+        "at": [496, 352],
+        "in": {
+          "Limit": {
+            "value": 0.05
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "Result"], "to": ["last", "Input"] },
+      { "from": ["at", "Result"], "to": ["out", "At"] },
+      { "from": ["before", "Output"], "to": ["visible", "Value"] },
+      { "from": ["from", "Output"], "to": ["hold", "Input"] },
+      { "from": ["hold", "Output"], "to": ["at", "B"] },
+      { "from": ["in", "Other"], "to": ["hold", "Sample"] },
+      { "from": ["in", "Other"], "to": ["run", "Start"] },
+      { "from": ["in", "Seconds"], "to": ["left", "B"] },
+      { "from": ["in", "Seconds"], "to": ["run", "Seconds"] },
+      { "from": ["in", "Shown"], "to": ["before", "Input"] },
+      { "from": ["in", "Target"], "to": ["at", "A"] },
+      { "from": ["in", "Target"], "to": ["from", "Input 1"] },
+      { "from": ["last", "Output"], "to": ["from", "Input 2"] },
+      { "from": ["left", "Result"], "to": ["soft", "Position"] },
+      { "from": ["run", "Time Left"], "to": ["left", "A"] },
+      { "from": ["soft", "Value"], "to": ["at", "Amount"] },
+      { "from": ["visible", "Above"], "to": ["from", "Which"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Other", "kind": "event", "about": "In the next image, another thing is the target." },
+    { "name": "Target", "kind": "point", "about": "Where it is now. It may move." },
+    { "name": "Shown", "kind": "number", "value": 1, "about": "How much one sees of the sign.", "max": 1, "min": 0 },
+    { "name": "Seconds", "kind": "number", "value": 0.6, "about": "How long the way takes.", "max": 10, "min": 0.05 }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "Where the sign is." }
+  ]
+}

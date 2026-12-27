@@ -137,7 +137,9 @@ export function arrange(things: Thing[], where?: Where, edge = EDGE): Thing[] {
   const solid: Solid[] = [...round.map(t => ({ ...t, ...done.get(t.node) })), ...chosen.map(t => ({ ...t, x: t.x + shift.x, y: t.y + shift.y }))], at = (t: Thing, p: Point) => done.set(t.node, { ...done.get(t.node), x: p.x, y: p.y });
   for (const t of chosen) at(t, { x: t.x + shift.x, y: t.y + shift.y });
   for (const g of groups.values()) if (g.group!.layout === 'Ring' || g.group!.layout === 'Arc') { const l = inside_(g).map(sized), put = circle(l, g, solid, fits); put.forEach((b, i) => { at(l[i]!, b); solid.push(b); }); const r = put.length ? Math.max(...put.map(b => Math.hypot(b.x, b.y))) : BAND_MM + 15; done.set(g.node, { x: 0, y: 0, w: 2 * r, h: 2 * r }); }
-  if (free.length) share(free, solid, fits).forEach((b, i) => at(free[i]!, b));
+  // What has a side of its own first: the others go around it.
+  const rest = free.filter(t => { const b = t.side && aside(t, solid, fits); if (b) { at(t, b); solid.push(b); } return !b; });
+  if (rest.length) share(rest, solid, fits).forEach((b, i) => at(rest[i]!, b));
   const now = (t: Thing): Thing => ({ ...t, ...done.get(t.node) });
   // From the outside in: a stack in a row knows its place only when the row has one.
   const spread = (g: Thing) => {
@@ -149,6 +151,21 @@ export function arrange(things: Thing[], where?: Where, edge = EDGE): Thing[] {
   for (const g of groups.values()) if (BOXES.includes(g.group!.layout) && !BOXES.includes(layout(parent(g)) ?? '')) spread(g);
   for (const g of groups.values()) if (g.group!.layout === 'Free') { const l = things.filter(t => t.in === g.node && !isRing(t)).map(now); if (l.length) { const a = Math.min(...l.map(t => t.x - t.w / 2)), b = Math.max(...l.map(t => t.x + t.w / 2)), c = Math.min(...l.map(t => t.y - t.h / 2)), d = Math.max(...l.map(t => t.y + t.h / 2)); done.set(g.node, { x: (a + b) / 2, y: (c + d) / 2, w: b - a, h: d - c }); } else done.set(g.node, { w: 30, h: 30 }); }
   return things.map(now);
+}
+/** Beside the puck, seen by the reader: the wanted side first, and another one where this one has no room, at an edge or at the line to the other puck. */
+const TURNS: Record<NonNullable<Thing['side']>['want'], number[]> = { Automatic: [0, 90, -90, 180], Right: [90, -90, 0, 180], Left: [-90, 90, 0, 180], Above: [0, 90, -90, 180], Below: [180, 90, -90, 0] };
+/** How much further out it goes before it takes another side, in mm; and what a step along its side costs. */
+const LOYAL = 40, ASIDE = 0.4;
+function aside(t: Thing, solid: Solid[], fits: (b: Box) => boolean): Solid | null {
+  const { want, away } = t.side!, start = Math.max(BAND_MM + 2, away);
+  let best: Solid | null = null, least = Infinity;
+  TURNS[want].forEach((a, i) => { for (const off of [0, 12, -12, 24, -24, 36, -36]) for (let r = start; r < start + 200; r += 3) {
+    const cost = r + Math.abs(off) * ASIDE + (i && want !== 'Automatic' ? LOYAL : i * 0.1);
+    if (cost >= least) break;
+    const b: Solid = beside(t, a + off, r);
+    if (fits(b) && !solid.some(o => touches(o, b, GAP))) { best = b; least = cost; break; }
+  } });
+  return best;
 }
 /** A ring or an arc of things: the same angle between them, in their order. Without a distance as near as they can. When the table ends there, they take the part of the circle that is free. */
 function circle(l: Thing[], g: Thing, solid: Solid[], fits: (b: Box) => boolean): Solid[] {
@@ -211,6 +228,18 @@ function share(free: { w: number; h: number; shape?: string }[], solid: Solid[],
 
 /** How far a page reaches from the middle of the puck. */
 export const reach = (things: readonly Thing[]): number => things.reduce((m, t) => (t.group ? m : Math.max(m, isRing(t) ? t.w / 2 + t.band! : far(t))), BAND_MM);
+
+/** How much of the table a page takes, with its puck: a box around what is really there. A card on one side is no circle. */
+export function extent(things: readonly Thing[]): { w: number; h: number } {
+  let l = -PUCK_MM, r = PUCK_MM, t = -PUCK_MM, b = PUCK_MM;
+  const put = (x: number, y: number) => { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); };
+  for (const o of things) if (!o.group) {
+    if (!isRing(o)) { put(o.x - o.w / 2, o.y - o.h / 2); put(o.x + o.w / 2, o.y + o.h / 2); continue; }
+    const { mid, span } = o.arc ?? { mid: 0, span: 360 }, n = Math.ceil(span / 2);
+    for (let i = 0; i <= n; i++) { const p = polar(o.w / 2 + o.band!, mid - span / 2 + i * span / n); put(p.x, p.y); }
+  }
+  return { w: r - l, h: b - t };
+}
 
 // ── what would not work under a finger ──────────────────────────────
 export interface Doubt { node: Id; text: string; /** It lies where the hand holds the puck. */ hand?: true }

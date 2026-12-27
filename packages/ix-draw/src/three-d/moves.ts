@@ -4,17 +4,17 @@ import type { Ctx, Maker } from '../api.ts';
 import { num } from '../core/copies.ts';
 import { awayOf, LEAN, MOST_MOVES, MOVES, moveOf } from './crowd.ts';
 import { placed } from './entity.ts';
-import { isPoints, moving, pointsOf, type Points } from './points.ts';
+import { isPoints, known, moving, pointsOf, type Points } from './points.ts';
 import { MOST_IN_ROW, MOST_SPOTS, Trails, type Place } from './spots.ts';
 
 interface State { points: Points | null; /** The last moment, how quick it was then, and what keeps the movement where it is when Speed changes. */ time: number; speed: number; shift: number; trails: Trails; /** When the trails were counted. */ at: number }
 /** At Speed 1 a wave passes in four seconds. */
 const EVERY = 0.25;
 /** All that is wired to Places, one after the other. Places from a 3D scene bring the number of their finger; flat ones lie on the table and have none. */
-function placesOf(ctx: Ctx, v: Value | undefined, strength: Value | undefined): Place[] {
+export function placesOf(ctx: Ctx, v: Value | undefined, strength: Value | undefined): Place[] {
   const out: Place[] = [], say = (x: number, y: number, z: number, more: Partial<Place>) => out.push({ x, y, z, strength: num(strength, out.length, 1), ...more });
   for (const x of Array.isArray(v) ? v : v == null ? [] : [v]) {
-    const p = isRef(x) ? ctx.get<Points>(x) : x;
+    const p = isRef(x) ? known(ctx, x, 'A list of places') : x;
     if (isPoints(p)) { const who = isRef(x) ? `${x.run}/${x.node}` : ''; for (let k = 0; k < Math.min(p.count, 64); k++) say(p.m[k * 16 + 12]!, p.m[k * 16 + 13]!, p.m[k * 16 + 14]!, who ? { id: `${who}:${p.ids[k]}` } : {}); continue; }
     const t = placed(x as Value, 0), q = x as Point | null; if (t) say(t[12]!, t[13]!, t[14]!, {}); else if (typeof q === 'object' && q !== null && Number.isFinite(q.x) && Number.isFinite(q.y)) say(q.x, 0, q.y, { flat: true });
     if (out.length > 256) break;

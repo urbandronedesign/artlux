@@ -1,0 +1,154 @@
+{
+  "format": 1,
+  "id": "way-through-scales",
+  "name": "Way through scales",
+  "graph": {
+    "nodes": {
+      "camera": {
+        "name": "Camera",
+        "use": "artlux/orbit-camera@1",
+        "at": [1256, 136]
+      },
+      "ends": {
+        "use": "block:stay-on-the-way",
+        "at": [248, 512]
+      },
+      "far": {
+        "name": "How far away",
+        "use": "artlux/divide@1",
+        "at": [992, 368],
+        "in": {
+          "B": {
+            "value": 0.8284
+          }
+        }
+      },
+      "high": {
+        "name": "How high it sees",
+        "use": "artlux/divide@1",
+        "at": [760, 328]
+      },
+      "in": {
+        "at": [0, 296],
+        "use": "in"
+      },
+      "lines": {
+        "name": "One on each line",
+        "use": "artlux/separate@1",
+        "at": [248, 728]
+      },
+      "middle": {
+        "use": "block:middle-of-the-way",
+        "at": [760, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It is one scene with large and small things in it, and one camera that goes closer. Nothing is cut or faded.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1512, 552]
+      },
+      "two": {
+        "use": "block:between-two-widths",
+        "at": [496, 440]
+      },
+      "word": {
+        "name": "Word",
+        "use": "artlux/get-slice@1",
+        "at": [496, 680],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["camera", "Camera"], "to": ["out", "Camera"] },
+      { "from": ["ends", "At"], "to": ["two", "At"] },
+      { "from": ["ends", "Moving"], "to": ["out", "Moving"] },
+      { "from": ["ends", "Near"], "to": ["out", "Stop"] },
+      { "from": ["ends", "Near"], "to": ["word", "Index"] },
+      { "from": ["far", "Result"], "to": ["camera", "Distance"] },
+      { "from": ["high", "Result"], "to": ["far", "A"] },
+      { "from": ["in", "Pitch"], "to": ["camera", "Pitch"] },
+      { "from": ["in", "Places"], "to": ["ends", "Places"] },
+      { "from": ["in", "Places"], "to": ["middle", "Places"] },
+      { "from": ["in", "Ratio"], "to": ["high", "B"] },
+      { "from": ["in", "Seconds"], "to": ["ends", "Seconds"] },
+      { "from": ["in", "Stop"], "to": ["ends", "Stop"] },
+      { "from": ["in", "Widths"], "to": ["two", "Widths"] },
+      { "from": ["in", "Words"], "to": ["lines", "Text"] },
+      { "from": ["in", "Yaw"], "to": ["camera", "Yaw"] },
+      { "from": ["lines", "Parts"], "to": ["word", "List"] },
+      { "from": ["middle", "X"], "to": ["camera", "Target X"] },
+      { "from": ["middle", "Y"], "to": ["camera", "Target Y"] },
+      { "from": ["middle", "Z"], "to": ["camera", "Target Z"] },
+      { "from": ["two", "From"], "to": ["middle", "From"] },
+      { "from": ["two", "Part"], "to": ["middle", "Part"] },
+      { "from": ["two", "To"], "to": ["middle", "To"] },
+      { "from": ["two", "Width"], "to": ["high", "A"] },
+      { "from": ["two", "Width"], "to": ["out", "Width"] },
+      { "from": ["word", "Value"], "to": ["out", "Word"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Stop",
+      "kind": "number",
+      "value": 0,
+      "about": "Which stop: 0 is the first. From a StepRing, a puck or a Counter. 1.5 stands between two.",
+      "max": 1000,
+      "min": -1000
+    },
+    { "name": "Places", "kind": "transform", "about": "What is in the middle of the picture at each stop: from Transform3D nodes, or a list." },
+    {
+      "name": "Widths",
+      "kind": "number",
+      "value": 1000,
+      "about": "How much one sees at each stop, in units from left to right: a list such as 5000, 800, 60, 4.",
+      "max": 10000000,
+      "min": 0.001
+    },
+    { "name": "Words", "kind": "text", "value": "", "about": "A name for each stop, one on each line." },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 3,
+      "about": "How long the way to another stop takes.",
+      "max": 60,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    { "name": "Yaw", "kind": "number", "value": 0, "about": "From which side one looks, in turns.", "max": 1000, "min": -1000, "more": true },
+    {
+      "name": "Pitch",
+      "kind": "number",
+      "value": 0.06,
+      "about": "From how high one looks: 0 is level, 0.24 from above.",
+      "max": 0.24,
+      "min": -0.24,
+      "more": true
+    },
+    {
+      "name": "Ratio",
+      "kind": "number",
+      "value": 1.7778,
+      "about": "Width of the picture through its height, for a screen that is not 16 to 9.",
+      "max": 4,
+      "min": 0.3,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Camera", "kind": "camera", "about": "For Camera of the Renderer3D." },
+    { "name": "Stop", "kind": "number", "about": "The stop that is nearest now." },
+    { "name": "Word", "kind": "text", "about": "Its name." },
+    { "name": "Width", "kind": "number", "about": "How many units one sees now, for a scale bar or to show small things." },
+    { "name": "Moving", "kind": "switch", "about": "On while it is on its way." }
+  ]
+}

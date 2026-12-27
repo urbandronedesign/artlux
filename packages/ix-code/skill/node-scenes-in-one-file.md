@@ -70,7 +70,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 7. **Angles** are in degrees, also `Angle` of `circular-spread`: into `Rotation` it turns each copy outwards; for `Rotate Y` times -1. *Turns* go from 0 to 1 for once around: `Yaw`, `Pitch`, `Phase`, `Shift`, and the input of `sine`.
 8. **Movement comes from an `lfo`.** `Speed` 0.1 is once in 10 seconds. `Phase` goes evenly from 0 to 1 and begins again: for turning and travelling. `Wave` goes softly up and down between 0 and 1. For other numbers put a `map-range` behind it: `Out Min`, `Out Max`. **Circling, each copy at its own place and speed** (planets): `Phase` of a slow `lfo`, `multiply` by a list of whole numbers (others jump), `add` a list from 0 to 1, then `sine` and `cosine`, each `multiply` by the list of distances, into `Translate X` and `Translate Z`.
 9. **`Time` of a shader** wants seconds: a `stopwatch` gives them at `Time`, wired straight in. It starts by itself and never jumps back.
-10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
+10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `Come To`, `Flee From`, `Obstacles`, `Others` of `flock`; `From`, `To` of `particle-system`; `Points` of `world-to-screen`; `Values` of `look-up`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
 
 ## The nodes
 
@@ -80,6 +80,9 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **Time**
 - `timeline` Start<event>, Film 1<file>, Film 2<file>, Ends After=0 s, Volume=1, Length=10000 ms, Loop=false, Sound=false → Picture, Position, Level
 - `animator` Play<event>, Seconds=1 s, Mode=Go/Go and come back/Repeat → Value. Goes once from 0 to 1 when Play arrives
+- `glide` Target=0, Seconds=2 s, Seconds Back=0 s → Value, Moving. Goes to a number in a given time, with a soft start and a soft end
+- `actor` From*<transform>, To*<transform>, Go*=false, Start<event>, Speed*=400, Stop Short*=0, Rhythm=0.3, Stay=2 s, Speed Back*=0, Soft=0.6 s, Turn Time=0.8 s, Arc*=0, Ground<transform>, Heights<list>, Seed=1, Looks=Front/Back/Left/Right, Upright=true → Transform, Way, At Home, On The Way, There
+- `keys` Position*=0, Places="0, 0.5, 1", Values="0, 1, 0", Between=Soft/Straight/Steps, Zoom=false → Value
 - `lfo` Speed=1 per second, Shift*=0 turns, Shape=Sine/Triangle/Square/Sawtooth → Wave, Phase. A soft wave between 0 and 1, for all that swings or breathes
 - `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
 - `wanderer` Speed=0.3 per second, Centre=0, Width=100, Count=1, Seed=0 → Value, Points[]
@@ -103,6 +106,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **Values, Words**
 - `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text
 - `format-text` Text*="{A} {B}", A*="", B*="", C*="", D*="" → Result. Puts words and numbers into one text, such as "3 of 7 found"
+- `separate` Text*="", Separator="" → Parts[], Count. Cuts a text into a list: one item for each line, or at each comma
 
 **Pictures**
 - `video-file` File<file> → Film. A film of the project
@@ -136,29 +140,34 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `scatter` Entities<entities>, Count=100, Seed=0, Distance=0, Slope=180° → Points, Found, X, Y, Z
 - `copy-to-points` Transform*<transform>, Entities<entities>, Points*<points>, Size*=1, Random Size=0, Turn*=0°, Random Turn=0, Upright=false → Entity
 - `move-points` Points*<points>, Move=Wind/Wave/Noise/Swirl, Amount=20, Speed=1, Scale=400, Time=0 s → Points. Moves points: wind, a wave, a swarm, or away from a finger
+- `flock` Count=100, Length=60, Speed=200, Body=Fish/Eel/Stiff, Size X=1200, Size Y=500, Size Z=600, Together=0.5, Apart=0.5, Same Way=0.5, Come To<transforms>, Come=1, Flee From<transforms> → Points, Scared, Arrived, Restarts. A group that swims or flies together, like fish or birds
+- `particle-system` From<transforms>, To<transforms>, Count=500, Life=8 s, Burst<event>, Burst Count=50, Speed=10, Drift X=0, Drift Y=0, Drift Z=0, Turbulence=20, Size=6, Colour*=#ffffff, Opacity=0.7, Density=1 → Entity, Points, Bursts
 
 **3D, Material** → Material
 - `colour-material` Colour*=#ffffff, Opacity*=1
 - `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1. A surface as in the real world: metal, plastic, stone
 - `glass-material` Colour*=#ffffff, Roughness*=0, Bend=1.5 (1 to 2.33), Thickness=50. Glass or water: one sees through it, bent
 
-**3D, Light** → Entity
-- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, like the sun
-- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1. Light from one place in all directions, like a bulb
-- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from its place towards the target
-- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6. The same light everywhere, without shadows
-- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0. Light and reflections from a panorama picture, all around the scene
-- `fog` Colour=#000000, Near=800, Far=3000. Things far away fade into one colour
+**3D, Light**
+- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1 → Entity. Light from far away, like the sun
+- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1 → Entity. Light from one place in all directions, like a bulb
+- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1 → Entity. A cone of light from its place towards the target
+- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6 → Entity. The same light everywhere, without shadows
+- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0, Mix=0 (0 to 2) → Entity. Light and reflections from a panorama, all around the scene
+- `fog` Colour=#000000, Near=800, Far=3000 → Entity. Things far away fade into one colour
+- `sea-3d` Look=Real/Drawn, Level=0, Wave Height=30, Scale=300, Time=0 s, Colour=#366966, Deep=#0d2b33, Clear=500, Richness=1, Cut=0, Line Width=8, Bend=1 (0 to 4), Rays=0.5, Light Net=0.5, Places<transforms> → Entity, Afloat[]
 
 **3D, Camera**
 - `camera` X=0, Y=300, Z=1200, Target X=0, Target Y=0, Target Z=0, Angle=45°, Flat=false → Camera. From where one looks at the scene, and to which place
 - `orbit-camera` Yaw=0 turns, Pitch=0.05 turns (-0.25 to 0.25), Distance=1200, Target X=0, Target Y=0, Target Z=0, Angle=45° → Camera. A camera that goes around a target
+- `world-to-screen` Points<transforms>, Camera<camera>, Ratio=1.7778 → At[], Seen[], Scale[], Distance[]
 
 **3D, Effects**
 - `effects` Exposure=1, Bloom=0, Bloom From=0.8, Focus=0, Blur=0, Vignette=0, Grain=0, Contrast=1 (0 to 2), Saturation=1 (0 to 2) → Effects
 
 **3D, Place**
 - `transform-3d` At*=0,0, Rotate X*=0°, Rotate Y*=0°, Rotate Z*=0°, Scale X*=1, Scale Y*=1, Scale Z*=1, Translate X*=0, Translate Y*=0, Translate Z*=0 → Transform. Says where a thing stands in 3D, how large it is and how it is turned
+- `decompose` Transform*<transform> → X, Y, Z, Point, Rotate X, Rotate Y, Rotate Z, Scale X, Scale Y, Scale Z, Found. The numbers inside a Transform: where it is, how it is turned and how large
 
 **2D, Renderer**
 - `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
@@ -257,10 +266,13 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
 
 **Lists, Change and take**
-- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point → Value, Count. Takes one thing from a list
+- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
+- `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
+- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Count, Actions[], Things[]
+- `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
 
 **Controls, Pucks**
-- `puck` Which=This one/1/2, Units=Millimetres/Picture → Here, At, Angle, Turns. Tells where a puck is and how it is turned
+- `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Tells where a puck is and how it is turned
 
 **Controls, Touch**
 - `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button
@@ -270,6 +282,14 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
 - `table` Background<picture>, 3D Scene<pictures>, Puck UI<pictures>, Output="" → nothing
 <!-- end of nodes -->
+
+## Models and pictures from outside
+
+- In the memory the pictures weigh: width x height x 5.3 bytes on the graphics card, however small the jpg is.
+- As large as it is seen: a gull of 300 px needs a picture of 512 (1.4 MB), not of 2048 (22 MB).
+- **One shape many times is one node**: lists on its `transform-3d`, the colours as a list on `Colour` of one material, or `copy-to-points`. Never 40 nodes. One sheet for a family; below 300 MB for a normal piece.
+- What appears later is wired from the beginning, with `Enabled` off or `Opacity` 0: the app makes it ready beforehand.
+- Say these sizes when you ask for a model. How, for Blender too, light and full models, and what to do when it is too heavy: `assets.md`.
 
 ## A second example: 2D, a poster with words
 
@@ -340,16 +360,20 @@ The fish swim by themselves; puck 1 pushes them away.
 - Freely: `Points` of a `wanderer` into `heading`, its `Transform` straight into the shape, and nothing into the `At` of that shape.
 - Both count angles from the right: 0 looks right, 90 down. Draw the thing so that it looks to the right.
 
+- Fish, birds or small lights in a group: `flock`, its `Points` into `copy-to-points`. One of them is `Length` long, so give a `model-file` the same `Size`; its nose looks along +X. One `flock` for each kind. `Come To` gathers them, `Flee From` frightens them, `Others` takes the `Points` of another kind.
+- Dust, snow, bubbles, sparks, or a stream from one thing to another: `particle-system`, never hundreds of copies. Read `recipes-particles.md`.
+- One that goes somewhere, does something and comes back (animal, person, robot, boat): `actor`, never two `glide`. `From` = home, `To` = goal, `Go` = switch; its `Transform` goes into the thing. `Looks` = the side of the model that is its front. `Speed` 2 creeps, 2000 darts. `There` starts what it does there. Lists make many: each needs its own `To`, or they stand in one another.
+- X, Y, Z of a 3D transform: `decompose`. A text with lines or commas as a list: `separate`.
+- Blocks for a 3D scene, in the library: "Point at it" (ring, name and thread to one thing), "Day and night" (one hour moves sun, moon and sky), "Way through scales" (a camera from the large to the small).
+- From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Who has to do with whom: `relations`; its `Partners` go into `Look For`.
+- A word, a line or a ring on something of a 3D scene: `world-to-screen` with the same `Points` or transform and the same `Camera` as the `renderer-3d`; `At` into the shape of a `renderer-2d` that has the 3D picture below. `Scale` times the size of the thing is the size of the ring.
+
 ## Drawings from a drawing program
 
 - `svg-file` keeps its own colours as long as `Colour` has nothing. `Part Name` shows only the part with that name; `Part` from 0 to 1 draws its lines. `Layer` goes into `Layers` of a `renderer-2d`. The person chooses the file.
 - `path-3d` makes one SVG path into a plate: set `Size`, or it stays where and as large as it was drawn. Many of them: `Entity` into `Entities` of `copy-to-points`.
 - `Edges` of a `renderer-3d`: leave it on Automatic.
 - `camera` also has `Shift X` / `Shift Y` (parts of the picture, start 0, from -2 to 2): the picture moves, the view does not turn. For a high eye that looks level: `Target Y` = `Y`, and `Shift Y` = -`Y` ÷ (0.83 × distance) at `Angle` 45. What stands at the target stays still, what is behind it moves.
-
-## From a sketch
-
-- With the MCP server: `see` with `beside` puts the sketch next to the piece. Correct what the numbers say, then look again. `trace` is good for large, clear shapes; draw small or thin ones yourself.
 
 ## A still picture that comes to life
 
@@ -483,6 +507,61 @@ When no node can draw it, use `three` (→ `Picture`) and say its pins in `Pins`
   ] }
 ```
 
+## Light files
+
+On the graphics card a picture is never packed: width x height x 4 x 1.33 bytes. **A small jpg says nothing about it**: 0.3 MB on the disk can be 45 MB there. In the memory the pictures weigh the most. What each image costs is drawings and triangles: *Many copies*.
+
+| It is seen this large | Enough | One picture weighs | A model with 5 of them |
+|---|---|---|---|
+| up to 170 px | 256 | 0.3 MB | 1.7 MB |
+| up to 340 px | 512 | 1.4 MB | 7 MB |
+| up to 680 px | 1024 | 5.6 MB | 28 MB |
+| up to 1360 px | 2048 | 22 MB | 112 MB |
+| all of a 4K table | 4096 | 89 MB | 447 MB |
+
+All pictures of a piece together: **below 300 MB**; a large scene below 600 MB.
+
+**How large is a model?** `model-file` without `Size` is as large as it was made: **1 m in the file is 1000 units**, and that is the whole height of the picture. So a boat of 8 m is a giant. Give `Size`, its longest side in units, to each model that is not made for this scene; several models that must fit each other: `Size` = metres x one number for all.
+
+1. **Not larger than it is seen**, in the nearest view that the camera ever takes.
+2. **Families share.** One sheet for all birds; near and far version use the same picture; copies come from one model (`copy-to-points`, `flock`, a list on a transform), never one file for each copy.
+3. **Few pictures for each model.** Roughness, metal and shade lie in one picture. No normal map on a small thing. Transparency only where one sees through: leaves, not a stone.
+4. **A light version for far away**, the full one only near: *Many copies*.
+5. **What no node shows goes out of the project.**
+6. **Nothing new in the middle of a move.** What comes later is wired from the beginning, with `Enabled` off, or `Opacity` 0 when it fades in: the app makes it ready for the card beforehand, while nothing else is to do. No tricks are needed. Only your own code is not made ready: it loads all in `make`. Do not switch lamps or shadows on and off: `Intensity` goes to 0.
+7. **2D pictures that change are sent again whole**: rings, cards, words. Keep what moves small, and apart from what stands still.
+
+## Many copies
+
+**One shape many times is one node, never many nodes.** One node with a list, or `copy-to-points`, is one drawing for each piece of the model, also for thousands.
+
+- **Places, turns, sizes:** lists on one `transform-3d`. **A colour for each:** a list on `Colour` of the one material. On a surface: `scatter` and `copy-to-points`. What swims or flies: `flock` and `copy-to-points`.
+- **A thing of several parts,** such as a flower with stem and head: first a `group-3d` of the parts, then one `copy-to-points` of the group. Parts that are scattered one by one never meet.
+- **Several nodes** are drawn together by themselves only with the same shape **and** the same material node. These stay apart: a material of its own for each, a list of colours, `Opacity` below 1, a `shader-material`, bones, a flock. A `model-file` with a material wired in stays apart too.
+- Bones: all copies of one node move in step.
+
+**Nothing is worked out while nobody sees it.** A number that changes in each image makes all places behind it anew. Put a `choose` (*Switch*, Kind "Number") before them: `Input 1` a fixed number, `Input 2` the moving one, `Which` from `Above` of a `threshold` that knows whether the camera is near. `Enabled` off alone does not stop the numbers.
+
+**A light and a full model.** Two `model-file` at the same place. The number that moves the camera goes into a `threshold`, with some `Margin` against flicker: `Above` to `Enabled` of the full one, and through a `not` to `Enabled` of the light one. Both are closed shapes, without holes, with the same outline and colours. Rule: a thing 200 px large needs about 2,000 triangles, not 50,000. More triangles than pixels are never seen.
+
+## Ask for a model
+
+Say the sizes in the request, to a person, a library or an AI that makes models. Change the numbers:
+
+> A gull with open wings, as one .glb. It is seen 200 pixels large. At most 2,000 triangles. One material with one colour picture of 512 x 512, roughness as a number, no normal map, no transparency. y is up, it looks along +X, the middle of the body at 0. The parts have names. No Draco, no KTX2.
+
+For a family: "all six birds use the same picture of 1024 x 1024". For a hero that fills the table: up to 50,000 triangles, colour and normal of 2048. Look at the file when it comes: `look` with `"at": ["assets/gull.glb"]` says triangles, weight, and what is enough.
+
+## Too heavy
+
+1. **Measure.** `look` with `"at": ["assets"]` gives the sum, the five heaviest, what is too large, nodes that go nowhere, and files that no node uses. `check` says the sum. No tools? Ask the person for the width and height of each picture, and use the table above.
+2. **Tidy up:** take away nodes that go nowhere. That makes the project clear, not faster: they are never on the card. Ask before you take away what one sees.
+3. **One node for all copies**, when several nodes show the same thing: *Many copies*. `look` and `check` count the drawings, and say which nodes to join.
+4. **The heaviest file:** tell the author its name and the size that is enough: "gull.glb: pictures of 512 instead of 2048, 7 MB instead of 112 MB". In the app, propose `{"do":"makeFit","file":"assets/gull.glb","size":512}`: smaller pictures, and the original stays. Elsewhere only the author can do it, so never say it is done. Files are taken out on the page *Content*.
+5. **Still too slow, and the sum is small?** Then it is no matter of files: drawings, triangles, shadows (each lamp with `Shadow` draws all of it once more), second renderers, blur (see "What it costs").
+
+**Your last message holds all of this, and is no announcement of it:** the sum before and now; each file that the author must save again, with its size ("gull.glb: pictures of 512") and the sum after that; files that no node uses.
+
 ## When the person brings their nodes
 
 *Copy for an assistant* in the app gives you this skill, their nodes in the same form, what is wrong now, and what they want. Keep their ids and values, change what is needed, and answer with the **whole** scene again. Pasting adds nodes and never changes those that are there: tell them to delete the old ones first. Leave a `machine`, a `block:…` and a `{ "channel": … }` exactly as they are.
@@ -496,6 +575,7 @@ When no node can draw it, use `three` (→ `Picture`) and say its pins in `Pins`
 | `"use": "text"`, `"group"`, `"mask"` | the word of the table: `text-2d`, `group-3d`, `mask-fx` |
 | `X`, `Y`, `Position` or `Color` on a `box` | a `transform-3d` with `Translate X` into `Transform`; a material into `Material` |
 | `lfo.Phase` into `Rotate Y`: nearly nothing turns | a `map-range` with `Out Max` 360, but none for `Yaw` and other turns |
+| flat, dull, too dark | one lamp from the side (`Intensity` 2 to 3) and a weak one from the sky; `fog` in the colour of the `Background` |
 | two wires into `Transform` | one node with both values, or a `group-3d` |
 
 ## What this is not for
@@ -508,4 +588,6 @@ States, conditions and what happens after what (*Automata*), going to another pr
 - Every `use` and every pin is written as in the table: outputs before `->`, inputs after it.
 - Every id in the wires is a node, and every node is wired.
 - The layers stand in the right order: background first.
+- One thing is large or bright, all else is quieter; two or three colours of one family.
+- No number, name or date that you made up: say which ones the person must check.
 - Something moves, and the last wire goes into a `preview`.

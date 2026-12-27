@@ -11,8 +11,13 @@ function parts(skill: string): Part[] {
   for (const l of skill.split('\n')) { if (/^\s*```/.test(l)) code = !code; const h = code ? null : /^##+ (.+)/.exec(l); if (h) out.push({ title: h[1]!, text: l }); else if (out.length) out.at(-1)!.text += `\n${l}`; }
   return out.filter(p => plain(p.title) !== 'what to answer').map(p => ({ ...p, text: p.text.trim() }));
 }
+/** Somebody says that it is not smooth, in their own words. "smooth" and "slow" alone are a Damper. */
+const SLOW = /^(?:(?:make |run |runs |is )?(?:(?:it|this|the|a|my|3d|scene|piece) )*(?:is |run |runs )?(?:too slow|too heavy|smoother|faster|lighter|stutters|lags)|(?:too many )?draw(?:ings| calls?)|performance|optimi[sz]e(?: (?:the|this|a|scene|piece))*|fps|frame ?rate)$/, COPIES = /^(?:(?:gpu )?instanc(?:ing|es)|instanced mesh|lod|levels? of detail|light and full models?)$/;
+/** The node that these words mean, beside the advice: one asks for copies and gets both. */
+export const nodeFor = (words: string): string | null => (COPIES.test(plain(words)) ? 'copy to points' : /^\S+$/.test(words.trim()) ? words : null);
 /** How a scene is built from nodes: the rules, and the rest part by part. Only for these words: "3D scene" is a recipe, "scene light" a search. */
 function scene(w: string, text: string | undefined): string | null {
+  w = SLOW.test(w) ? 'scene too heavy' : COPIES.test(w) ? 'scene many copies' : w;
   const m = /^(?:how (?:to|do i) (?:build|make) (?:a |an )?)?(?:node )?scenes?(?: rules?| ideas?)?(?: (.+))?$/.exec(w); if (!m || !text || w === 'scene' || w === 'scenes') return null;
   const all = parts(text), named = all.filter(p => plain(p.title) === m[1]), hit = m[1] ? named : all.slice(0, 1); if (!hit.length) return null;
   const more = all.filter(p => !hit.includes(p)).map(p => `"scene ${plain(p.title)}"`);

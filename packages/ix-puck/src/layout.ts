@@ -5,7 +5,7 @@ import { LIBRARY } from '@artlux/ix-contracts';
 import { isRing, rings, SMALLEST } from './arrange.ts';
 import type { Table, Thing } from './element.ts';
 import { MEASURES } from './measure.ts';
-export { angleOf, arrange, BAND_MM, doubts, FINGER_MM, isRing, LETTERS, origin, polar, PUCK_MM, reach, RING_GAP, RING_HALF, SMALLEST, touches, turned } from './arrange.ts';
+export { angleOf, arrange, BAND_MM, doubts, extent, FINGER_MM, isRing, LETTERS, origin, polar, PUCK_MM, reach, RING_GAP, RING_HALF, SMALLEST, touches, turned } from './arrange.ts';
 export type { Box, Doubt } from './arrange.ts';
 export type { Arc, Grouping, Measure, Measured, Measuring, Open, Sized, Table, Thing, Where } from './element.ts';
 
@@ -53,19 +53,23 @@ function measured(project: Project, graph: Graph, page: string, now: (node: Id) 
 }
 
 // ── which way a page faces ──────────────────────────────────────────
-export type Faces = 'Nearest side' | 'As placed' | 'Turns with the puck';
+export type Faces = 'Nearest side' | keyof typeof COMPASS | 'As placed' | 'Turns with the puck';
 /** For a reader who stands at that side. */
 const TOWARDS: Record<Side, number> = { bottom: 0, left: 90, top: 180, right: 270 };
+/** Always the same side, as on a map. */
+const COMPASS = { South: 'bottom', West: 'left', North: 'top', East: 'right' } as const satisfies Record<string, Side>;
 export function nearestSide(at: Point, table: Table, sides: readonly Side[] = SIDES): Side {
   const away: Record<Side, number> = { bottom: table.h - at.y, top: at.y, left: at.x, right: table.w - at.x };
   return SIDES.filter(s => sides.includes(s)).reduce<Side>((a, b) => (away[b] < away[a] ? b : a), SIDES.find(s => sides.includes(s)) ?? 'bottom');
 }
 /** `side`: chosen when the puck landed; it does not change while the puck slides. */
-export const pageAngle = (faces: Faces, pose: Pick<PuckPose, 'angle' | 'turned'>, side: Side): number => (faces === 'Turns with the puck' ? pose.angle : faces === 'As placed' ? pose.angle - pose.turned : TOWARDS[side]);
-export const facesOf = (v: Value | undefined): Faces => (v === 'As placed' || v === 'Turns with the puck' ? v : 'Nearest side');
+export const pageAngle = (faces: Faces, pose: Pick<PuckPose, 'angle' | 'turned'>, side: Side): number => (faces === 'Turns with the puck' ? pose.angle : faces === 'As placed' ? pose.angle - pose.turned : TOWARDS[faces === 'Nearest side' ? side : COMPASS[faces]]);
+export const facesOf = (v: Value | undefined): Faces => (v === 'As placed' || v === 'Turns with the puck' || typeof v === 'string' && Object.hasOwn(COMPASS, v) ? v as Faces : 'Nearest side');
 export const pageNode = (graph: Graph): Id | undefined => Object.keys(graph.nodes).sort(cmp).find(id => graph.nodes[id]!.use === PAGE);
 /** A dial that the puck turns must stay readable while it is turned: then the page never turns with the puck. */
 export const facesOn = (graph: Graph): Faces => { const f = facesOf(graph.nodes[pageNode(graph) ?? '']?.set?.Faces); return f === 'Turns with the puck' && Object.values(graph.nodes).some(n => n.use === 'artlux/dial@1' && n.set?.['Turned By'] === 'The puck') ? 'As placed' : f; };
 export const pageColour = (graph: Graph): Colour => { const id = pageNode(graph); return tint(id === undefined ? undefined : graph.nodes[id]!.set?.Colour); };
+/** How far the glass under the page reaches, in mm. 0: there is none. `now`: what arrives there in the running piece. */
+export const pageGlass = (graph: Graph, now?: Value): number => { const id = pageNode(graph), i = id === undefined ? undefined : graph.nodes[id]!.in?.Glass, v = now ?? (i && 'value' in i ? i.value : undefined); return typeof v === 'number' ? Math.min(400, Math.max(0, v)) : 0; };
 /** *Line*, *Solid*…: how everything on the page is drawn. */
 export const pageStyle = (graph: Graph): string => { const id = pageNode(graph), s = id === undefined ? undefined : graph.nodes[id]!.set?.Style; return typeof s === 'string' && s ? s : 'Line'; };

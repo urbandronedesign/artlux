@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import type { Colour, Value } from '@artlux/ix-contracts';
 import type { Maker } from '../api.ts';
+import type { HdrSky } from '../core/hdr.ts';
 import { count, cut, num, tint } from '../core/copies.ts';
-import { light, placed, sized, stamp, type Entity, type Eye, type Fill, type Group, type Lamp, type Lamps, type Look, type Mist, type Sky, type Touchable } from './entity.ts';
+import { light, placed, sized, stamp, type Entity, type Eye, type Fill, type Group, type Lamp, type Lamps, type Look, type Mist, type Sky, type SkyPart, type Touchable } from './entity.ts';
 import { Fingers } from './fingers.ts';
 
 type Input = Record<string, Value>;
@@ -40,6 +41,7 @@ function lamps(use: string, kind: Lamp['kind'], own: string[]): Maker<Lamps> {
         const usual = kind === 'point' ? radius / 2 : radius / 4;
         return { kind, colour: colour(i.Colour, k), intensity: over0(i.Intensity, k, 1) * Math.PI * (kind === 'sun' ? 1 : usual * usual), at, to, angle: Math.min(160, Math.max(1, num(i.Angle, k, 40))), soft: Math.min(1, Math.max(0, num(i.Softness, k, 0.3))), radius };
       });
+      if (kind === 'sun') { s.fine = i['Shadow Detail'] === 'Fine'; s.blur = limited(i['Shadow Softness'], 0.3, 0, 1); s.area = over0(i['Shadow Area'], 0, 0); }
       s.shadow = shaded ? i.Shadow !== false : i.Shadow === true; s.picture = kind === 'spot' ? ctx.picture(i.Picture, { mips: true }) : null;
       // A slide takes most of the light away: it is given back, so that Intensity 1 is good with it too.
       if (s.picture) for (const l of s.lamps) l.intensity *= 3;
@@ -52,12 +54,23 @@ const ambient: Maker<Fill> = {
   update(_, s, i) { s.sky = colour(i.Sky); s.ground = colour(i.Ground, 0, { r: 0.4, g: 0.4, b: 0.5 }); s.intensity = over0(i.Intensity, 0, 0.6) * Math.PI; s.stamp = stamp(); },
 };
 const sky: Maker<Sky> = {
-  use: 'artlux/skybox-light@1', make: () => ({ is: 'sky', stamp: 0, picture: null, intensity: 1, turn: 0, background: false, blur: 0 }), gives: s => s,
-  update(ctx, s, i) { s.picture = ctx.picture(i.Picture); s.intensity = over0(i.Intensity, 0, 1); s.turn = num(i.Turn, 0, 0); s.background = i.Background === true; s.blur = limited(i.Blur, 0, 0, 1); s.stamp = stamp(); },
+  use: 'artlux/skybox-light@1', make: () => ({ is: 'sky', stamp: 0, picture: null, intensity: 1, turn: 0, background: false, blur: 0, sun: null, low: null, mixed: null }), gives: s => s,
+  update(ctx, s, i) { const wired = ctx.picture(i.Picture), file = wired || !i.File ? null : ctx.file<HdrSky>(i.File, 'sky'); s.picture = wired ?? file?.picture ?? null; s.sun = i.Sun === false ? null : file?.sun ?? null; s.low = file?.low ?? null; s.intensity = over0(i.Intensity, 0, 1); s.turn = num(i.Turn, 0, 0); s.background = i.Background === true; s.blur = limited(i.Blur, 0, 0, 1); s.stamp = stamp(); s.mixed = null;
+    const files = wired ? [] : ['', ' 2', ' 3'].flatMap(k => (i[`File${k}`] ? [{ of: ctx.file<HdrSky>(i[`File${k}`], 'sky'), turn: num(i[`Turn${k}`], 0, 0) }] : []));
+    if (files.length < 2 && !(files.length && !i.File)) return;
+    const all = files.flatMap(({ of, turn }): SkyPart[] => (of ? [{ picture: of.picture, low: of.low, sun: of.sun, turn }] : [])); if (all.length < files.length) { s.picture = null; s.sun = s.low = null; return; }
+    const at = limited(i.Mix, 0, 0, all.length - 1), k = Math.min(all.length - 1, Math.floor(at)), a = all[k]!, b = all[k + 1] ?? a; s.mixed = { all, a, b, share: at - k }; s.picture = a.picture; s.turn = a.turn; s.low = a.low; s.sun = i.Sun === false ? null : between(a, b, at - k) ?? (all.some(x => x.sun) ? { way: new THREE.Vector3(0, 1, 0), light: new THREE.Color(0, 0, 0) } /* It is dark now, and comes back: without it every shader would be another. */ : null);
+  },
 };
+/** One sun that goes from one to the other, never two. It stands where the light of both comes from, as the first sky counts. */
+export function between(a: SkyPart, b: SkyPart, share: number): HdrSky['sun'] {
+  const way = new THREE.Vector3(), light = new THREE.Color(0, 0, 0);
+  for (const [p, w] of [[a, 1 - share], [b, share]] as const) if (p.sun && w > 0) { light.add(p.sun.light.clone().multiplyScalar(w)); way.addScaledVector(p.sun.way.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -THREE.MathUtils.degToRad(p.turn - a.turn)), w * Math.max(p.sun.light.r, p.sun.light.g, p.sun.light.b)); }
+  return Math.max(light.r, light.g, light.b) > 0 && way.lengthSq() > 1e-12 ? { way: way.normalize(), light } : null;
+}
 const fog: Maker<Mist> = {
-  use: 'artlux/fog@1', make: () => ({ is: 'mist', stamp: 0, colour: new THREE.Color(), near: 0, far: 1 }), gives: s => s,
-  update(_, s, i) { s.colour = colour(i.Colour, 0, { r: 0, g: 0, b: 0 }); s.near = over0(i.Near, 0, 800); s.far = Math.max(s.near + 1, over0(i.Far, 0, 3000)); s.stamp = stamp(); },
+  use: 'artlux/fog@1', make: () => ({ is: 'mist', stamp: 0, colour: new THREE.Color(), near: 0, far: 1, sky: false }), gives: s => s,
+  update(_, s, i) { s.colour = colour(i.Colour, 0, { r: 0, g: 0, b: 0 }); s.near = over0(i.Near, 0, 800); s.far = Math.max(s.near + 1, over0(i.Far, 0, 3000)); s.sky = i['From Sky'] === true; s.stamp = stamp(); },
 };
 
 const TURN = Math.PI * 2;
@@ -76,7 +89,7 @@ const orbitCamera: Maker<Eye> = {
 };
 const effects: Maker<Look> = {
   use: 'artlux/effects@1', make: () => ({ ...PLAIN }), gives: s => s, moves: i => num(i.Grain, 0, 0) > 0,
-  update(_, s, i) { Object.assign(s, { exposure: over0(i.Exposure, 0, 1), bloom: limited(i.Bloom, 0, 0, 1), from: over0(i['Bloom From'], 0, 0.8), focus: over0(i.Focus, 0, 0), blur: limited(i.Blur, 0, 0, 1), vignette: limited(i.Vignette, 0, 0, 1), grain: limited(i.Grain, 0, 0, 1), contrast: limited(i.Contrast, 1, 0, 2), saturation: limited(i.Saturation, 1, 0, 2) }); },
+  update(_, s, i) { Object.assign(s, { exposure: over0(i.Exposure, 0, 1), bloom: limited(i.Bloom, 0, 0, 1), from: over0(i['Bloom From'], 0, 0.8), focus: over0(i.Focus, 0, 0), blur: limited(i.Blur, 0, 0, 1), vignette: limited(i.Vignette, 0, 0, 1), grain: limited(i.Grain, 0, 0, 1), contrast: limited(i.Contrast, 1, 0, 2), saturation: limited(i.Saturation, 1, 0, 2), film: i.Tone === 'Film', warmth: limited(i.Warmth, 0, -1, 1), shade: limited(i.Shade, 0, 0, 1), reach: Math.max(1, num(i['Shade Size'], 0, 60)), clear: i['Blur Clear'] === true }); },
 };
-export const PLAIN: Look = { exposure: 1, bloom: 0, from: 0.8, focus: 0, blur: 0, vignette: 0, grain: 0, contrast: 1, saturation: 1 };
+export const PLAIN: Look = { exposure: 1, bloom: 0, from: 0.8, focus: 0, blur: 0, vignette: 0, grain: 0, contrast: 1, saturation: 1, film: false, warmth: 0, shade: 0, reach: 60, clear: false };
 export const around: Maker<any>[] = [group, touch, lamps('directional-light', 'sun', []), lamps('point-light', 'point', ['Radius']), lamps('spot-light', 'spot', ['Angle', 'Softness', 'Radius']), ambient, sky, fog, camera, orbitCamera, effects];

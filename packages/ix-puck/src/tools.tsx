@@ -5,7 +5,6 @@ import type { PuckId } from '@artlux/ix-contracts';
 import { glassWords, PRINTED_PUCKS } from '@artlux/ix-play';
 import { Sign } from './disc.tsx';
 import { SIDES } from './layout.ts';
-import { PUCKS } from './sim.ts';
 import type { Sim } from './sim.ts';
 
 const SPEEDS = [1, 4] as const;
@@ -22,10 +21,10 @@ export function Tape({ sim }: { sim: Sim }) {
   </>;
 }
 /** `last`: the puck one used last, when somebody knows. */
-export const loseFeet = (sim: Sim, last: PuckId = 1) => sim.lose(sim.pucks[last].on ? last : last === 1 ? 2 : 1);
+export const loseFeet = (sim: Sim, last: PuckId = 1) => sim.lose(sim.pucks[last].on ? last : sim.known.find(p => sim.pucks[p].on) ?? last);
 export function Faults({ sim, last }: { sim: Sim; last?: PuckId }) {
   return <>
-    <button className="bt" disabled={!PUCKS.some(p => sim.pucks[p].on) || sim.speed !== null} aria-label="Lose feet" title="The table does not see the puck for a moment (F). It must not count as lifted" onClick={() => loseFeet(sim, last)}><Sign of="lose" /><span className="w">Lose feet</span></button>
+    <button className="bt" disabled={!sim.known.some(p => sim.pucks[p].on) || sim.speed !== null} aria-label="Lose feet" title="The table does not see the puck for a moment (F). It must not count as lifted" onClick={() => loseFeet(sim, last)}><Sign of="lose" /><span className="w">Lose feet</span></button>
     <button className={`bt ${sim.noise ? 'on' : ''}`} aria-pressed={sim.noise} aria-label="Tremble" title="The feet tremble a little, as on a real table" onClick={() => sim.setNoise(!sim.noise)}><Sign of="tremble" /><span className="w">Tremble</span></button>
   </>;
 }
@@ -34,7 +33,8 @@ export function TableTools({ sim }: { sim: Sim }) {
   const [, again] = useReducer((n: number) => n + 1, 0);
   useEffect(() => sim.subscribe(again), [sim]);
   return <div className="ixp ixp-tools">
-    {PUCKS.map(p => <label key={p}><span>Puck {p}</span><Printed sim={sim} puck={p} /></label>)}
+    {sim.known.map(p => <label key={p}><span>Puck {p}</span><Printed sim={sim} puck={p} /></label>)}
+    {sim.known.length > 2 && <p className="glass-says">Two pucks play at once. A third one waits until one is lifted.</p>}
     {sim.sees > 0 && <p className="glass-says">{glassWords(sim.sees)}</p>}
     <div className="line"><span>Visitors</span><span className="seg" role="group" aria-label="Where visitors stand">{SIDES.map(s => { const on = sim.sides.includes(s), alone = on && sim.sides.length === 1; return <button key={s} className={on ? 'on' : ''} aria-pressed={on} title={on ? 'Visitors stand here' : 'Nobody stands here'} onClick={() => { if (!alone) sim.setSides(on ? sim.sides.filter(x => x !== s) : [...sim.sides, s]); }}>{s[0]!.toUpperCase() + s.slice(1)}</button>; })}</span></div>
     <div className="line"><Tape sim={sim} /></div>

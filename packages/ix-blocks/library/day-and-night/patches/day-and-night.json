@@ -1,0 +1,140 @@
+{
+  "format": 1,
+  "id": "day-and-night",
+  "name": "Day and night",
+  "graph": {
+    "nodes": {
+      "air": {
+        "use": "block:colours-of-the-day",
+        "at": [528, 896]
+      },
+      "dark": {
+        "name": "Night",
+        "use": "artlux/map-range@1",
+        "at": [776, 120],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 416],
+        "use": "in"
+      },
+      "lamp": {
+        "use": "block:sun-or-moon",
+        "at": [528, 416]
+      },
+      "lights": {
+        "name": "All lights",
+        "use": "artlux/group-3d@1",
+        "at": [776, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [1032, 384]
+      },
+      "when": {
+        "name": "When",
+        "use": "artlux/choose@1",
+        "at": [776, 336],
+        "in": {
+          "Input 1": {
+            "value": "night"
+          },
+          "Input 2": {
+            "value": "day"
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "where": {
+        "use": "block:where-the-sun-is",
+        "at": [248, 256]
+      }
+    },
+    "wires": [
+      { "from": ["air", "Day"], "to": ["dark", "Input"] },
+      { "from": ["air", "Day"], "to": ["out", "Day"] },
+      { "from": ["air", "Light"], "to": ["lights", "Entities"] },
+      { "from": ["air", "Sky"], "to": ["out", "Sky"] },
+      { "from": ["dark", "Output"], "to": ["out", "Night"] },
+      { "from": ["in", "Day Sky"], "to": ["air", "Day Sky"] },
+      { "from": ["in", "Dusk Sky"], "to": ["air", "Dusk Sky"] },
+      { "from": ["in", "Hour"], "to": ["where", "Hour"] },
+      { "from": ["in", "Moon"], "to": ["lamp", "Moon"] },
+      { "from": ["in", "Night Sky"], "to": ["air", "Night Sky"] },
+      { "from": ["in", "Sun"], "to": ["lamp", "Sun"] },
+      { "from": ["in", "Sunrise"], "to": ["where", "Sunrise"] },
+      { "from": ["in", "Sunset"], "to": ["where", "Sunset"] },
+      { "from": ["lamp", "Light"], "to": ["lights", "Entities"] },
+      { "from": ["lights", "Entity"], "to": ["out", "Lights"] },
+      { "from": ["when", "Output"], "to": ["out", "When"] },
+      { "from": ["where", "Height"], "to": ["air", "Height"] },
+      { "from": ["where", "Height"], "to": ["lamp", "Height"] },
+      { "from": ["where", "Side"], "to": ["lamp", "Side"] },
+      { "from": ["where", "Up"], "to": ["lamp", "Up"] },
+      { "from": ["where", "Up"], "to": ["when", "Which"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Hour",
+      "kind": "number",
+      "value": 12,
+      "about": "The hour, such as 18.5: from a TimeRing, a puck, or LocalTime. For a soft way wire a Glide here. 25 is 1 at night.",
+      "max": 1000,
+      "min": -1000
+    },
+    { "name": "Sunrise", "kind": "number", "value": 6, "about": "The hour the sun comes up, on the right.", "max": 24, "min": 0, "more": true },
+    { "name": "Sunset", "kind": "number", "value": 20, "about": "The hour the sun goes down, on the left.", "max": 24, "min": 0, "more": true },
+    { "name": "Sun", "kind": "number", "value": 2.6, "about": "How strong the sun is.", "max": 100, "min": 0, "more": true },
+    { "name": "Moon", "kind": "number", "value": 0.7, "about": "How strong the moon is.", "max": 100, "min": 0, "more": true },
+    {
+      "name": "Day Sky",
+      "kind": "colour",
+      "value": {
+        "b": 0.9098039215686274,
+        "g": 0.7568627450980392,
+        "r": 0.5607843137254902
+      },
+      "about": "The colour behind all, by day.",
+      "more": true
+    },
+    {
+      "name": "Dusk Sky",
+      "kind": "colour",
+      "value": {
+        "b": 0.4392156862745098,
+        "g": 0.6274509803921569,
+        "r": 0.9411764705882353
+      },
+      "about": "The colour when the sun comes and goes.",
+      "more": true
+    },
+    {
+      "name": "Night Sky",
+      "kind": "colour",
+      "value": {
+        "b": 0.18823529411764706,
+        "g": 0.0784313725490196,
+        "r": 0.0392156862745098
+      },
+      "about": "The colour behind all, at night.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Lights", "kind": "entity", "about": "Sun, moon and the light from everywhere. For Scene of a Renderer3D, and no other lights." },
+    { "name": "Sky", "kind": "colour", "about": "For Background of the Renderer3D, or for a Fog." },
+    { "name": "Day", "kind": "number", "about": "1 by day, 0 at night, softly between them. For all else that changes." },
+    { "name": "Night", "kind": "number", "about": "1 at night, 0 by day: for lamps and windows." },
+    { "name": "When", "kind": "text", "about": "day or night, for When of the block Things and actions." }
+  ]
+}

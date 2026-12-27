@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "way-through-scales",
+  "name": "Way through scales",
+  "by": "ArtLux",
+  "main": {
+    "id": "way-through-scales",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A camera that goes from the large to the small, stop by stop, straight into the next thing: from a town to a house, a door, a lock.",
+    "needs": [],
+    "shelf": "Explore",
+    "tags": ["zoom", "scale", "powers of ten", "closer", "camera", "stops", "large", "small", "micro", "macro", "3d", "dive in"]
+  },
+  "version": 1
+}

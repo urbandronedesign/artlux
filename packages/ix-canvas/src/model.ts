@@ -1,6 +1,6 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
 import { canSplit, CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, PuckId, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
 import type { Viewer } from './viewers.tsx';
 import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, regionOf, splitUse, writesChannel } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
@@ -227,7 +227,7 @@ export function channelValue(p: Project, v: Visit | undefined, id: Id, puck?: nu
   const c = own(p.channels, id);
   if (!c) return null;
   if (c.of === 'table') return own(v?.channels, id) ?? c.start;
-  const at = puck === 1 || puck === 2 ? v?.pucks[puck] : Object.values(v?.pucks ?? {}).find(x => x?.here);
+  const at = puck !== undefined ? v?.pucks[puck as PuckId] : Object.values(v?.pucks ?? {}).find(x => x?.here);
   return own(at?.channels, id) ?? c.start;
 }
 

@@ -25,6 +25,8 @@ export interface Talk { say(text: string, h?: Hooks, /** That the person shows w
 const WRITES = new Set(['edit', 'write_code', 'propose_show']);
 /** What a person would see: from here on it is worth a look before the last word. One small edit is not, and stays quick. */
 const LARGE = 3, large = (name: string, args: unknown) => (name === 'write_code' ? LARGE : name === 'edit' ? (() => { const l = (args as { edits?: unknown } | null)?.edits; return Array.isArray(l) ? l.reduce<number>((n, e) => n + (/^(make|addRecipe|addBlock)/.test(String((e as { do?: unknown } | null)?.do)) ? LARGE : 1), 0) : 0; })() : 0);
+/** So many answers before the end it is told: one that goes on improving would end without a word to the person. */
+const SOON = 6;
 const LEFT_OUT = '(Left out, because the chat is long. Read it again if you need it.)', STOPPED = '(The person stopped this answer.)', LONG = 20_000, /** What a picture takes in the memory of a model, in letters: about 2600 tokens. */ PICTURE = 8000;
 /** A small model that cannot call tools writes the call as text. */
 const written = (all: string, names: string[], text = all.slice(0, 4000)) => /["'](name|tool|function|tool_name)["']\s*:\s*["']([\w.]+)["']/.exec(text)?.[2]?.replace(/^functions?\./, '').toLowerCase() ?? /^\s*(?:```\w*\s*)?<?(?:tool_call|function_call)|^\s*(?:```\w*\s*)?(\w+)\s*\(\s*\{/.exec(text)?.[1] ?? (names.some(n => text.trim() === n) ? text.trim() : undefined);
@@ -112,6 +114,8 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           const key = JSON.stringify([c.name, c.broken ?? c.args, a.text]), n = (seen.get(key) ?? 0) + 1;
           seen.set(key, n); same ||= n >= lim.same;
         }
+        // Behind the answer of a tool, for some models refuse a message of the person here.
+        if (step === lim.steps - SOON && results.length) { const l = results.at(-1)!; results[results.length - 1] = { ...l, text: `${l.text}\n[ArtLux: only ${SOON - 1} more answers of yours are possible for this message. Repair what is broken with one edit, begin nothing new, and then say your last words to the person: what they see, and what is still missing.]` }; }
         if (over()) return ended();
         if (failed > lim.returns) return { end: 'failed', why: last.split('\n')[0]!.slice(0, 300) };
         if (same) return { end: 'limit', what: 'same' };

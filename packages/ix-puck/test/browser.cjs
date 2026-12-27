@@ -22,7 +22,7 @@ const serve = () => new Promise(res => {
 async function start() {
   build();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-puck-')), server = await serve();
-  const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, userDataDir: profile, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars=false'] });
+  const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, userDataDir: profile, args: ['--no-first-run', /* IX_SOFT=1: drawn by the processor, when the card belongs to somebody else. */ ...(process.env.IX_SOFT === '1' ? ['--disable-gpu'] : []), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars=false'] });
   return { browser, url: server.url, stop: async () => { await browser.close().catch(() => {}); server.close(); await wait(200); for (const d of [profile, built]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } };
 }
 async function open(b, w, h, query = '') {

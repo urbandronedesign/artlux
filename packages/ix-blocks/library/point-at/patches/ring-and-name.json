@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "id": "ring-and-name",
+  "name": "Ring and name",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [776, 520]
+      },
+      "dark": {
+        "name": "Dark behind",
+        "use": "artlux/stroke@1",
+        "at": [256, 800],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.050980392156862744,
+              "g": 0.03529411764705882,
+              "r": 0.0196078431372549
+            }
+          },
+          "Opacity": {
+            "value": 0.6
+          },
+          "Width": {
+            "value": 9
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "ink": {
+        "name": "Letters",
+        "use": "artlux/fill-paint@1",
+        "at": [256, 1088],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 1,
+              "g": 1,
+              "r": 1
+            }
+          }
+        }
+      },
+      "line": {
+        "name": "Line",
+        "use": "artlux/stroke@1",
+        "at": [256, 944],
+        "in": {
+          "Width": {
+            "value": 3.5
+          }
+        }
+      },
+      "near": {
+        "use": "block:words-near-ring",
+        "at": [256, 608]
+      },
+      "out": {
+        "use": "out",
+        "at": [1008, 592]
+      },
+      "ring": {
+        "name": "Ring",
+        "use": "artlux/circle@1",
+        "at": [536, 448]
+      },
+      "words": {
+        "name": "Words",
+        "use": "artlux/text-2d@1",
+        "at": [536, 624],
+        "set": {
+          "Bold": true
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["dark", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["dark", "Paint"], "to": ["words", "Paint"] },
+      { "from": ["in", "At"], "to": ["near", "At"] },
+      { "from": ["in", "At"], "to": ["ring", "At"] },
+      { "from": ["in", "Colour"], "to": ["line", "Colour"] },
+      { "from": ["in", "Letters"], "to": ["near", "Letters"] },
+      { "from": ["in", "Letters"], "to": ["words", "Size"] },
+      { "from": ["in", "Radius"], "to": ["near", "Radius"] },
+      { "from": ["in", "Radius"], "to": ["ring", "Radius"] },
+      { "from": ["in", "Ratio"], "to": ["near", "Ratio"] },
+      { "from": ["in", "Words"], "to": ["words", "Text"] },
+      { "from": ["ink", "Paint"], "to": ["words", "Paint"] },
+      { "from": ["line", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["near", "Point"], "to": ["words", "At"] },
+      { "from": ["ring", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["words", "Layer"], "to": ["all", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle." },
+    { "name": "Radius", "kind": "number", "value": 100, "about": "Of the ring.", "max": 1000, "min": 0 },
+    { "name": "Words", "kind": "text", "value": "", "about": "What stands below it." },
+    { "name": "Letters", "kind": "number", "value": 34, "about": "How large the letters are.", "max": 200, "min": 0 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The ring and the words." }
+  ]
+}

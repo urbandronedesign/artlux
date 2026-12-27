@@ -1,6 +1,6 @@
 // What the window may ask of the main process, and what it may be told. Types, and two words: both sides import this file.
 import type { OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
-import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, Reference, RoomFrame, SavedMapping, ScreenFinger } from '@artlux/ix-contracts';
+import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, Reference, RoomFrame, SavedMapping, ScreenFinger, Weight } from '@artlux/ix-contracts';
 import type { From, Senders } from './feeds.ts';
 import type { ShowAct, ShowDone, ShowSays, Side, StageNow, StageSaid } from './stage.ts';
 import type { Sheet } from '@artlux/ix-engine';
@@ -60,9 +60,9 @@ export interface LibraryBridge {
   tried(n: number): void;
 }
 /** What a pin can name. A scene is a folder, with scene.json in it. */
-export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound';
+export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | 'sky';
 /** How the names of those end that the engine and the pages can play. */
-export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], drawing: ['svg'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'], sound: ['wav', 'mp3', 'ogg', 'm4a', 'flac'] };
+export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], drawing: ['svg'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'], sound: ['wav', 'mp3', 'ogg', 'm4a', 'flac'], sky: ['hdr'] };
 /** A font of this PC as the browser hands it over: its whole file, and which one of it is meant. */
 export interface PcFont { name: string; postscript: string; bytes: Uint8Array }
 /** `file`: as it stands in a pin. `reason`: '' when the author gave up. */
@@ -91,6 +91,9 @@ export interface ContentBridge {
   fontTried(n: number, good: boolean): void;
   font(session: number, font: PcFont): Promise<Brought & { varies?: boolean }>;
   reveal(session: number, file: string): void;
+  weigh(session: number, file: string): Promise<Weight | null>;
+  /** Writes a light one beside its original; `to` says of which, and how large. The window has made it. */
+  light(session: number, to: string, bytes: Uint8Array): Promise<Done<{ files: string[] }>>;
   /** The small picture that was kept, and which version of the file it is of. null: the file cannot be read. */
   kept(session: number, file: string): Promise<{ picture: Uint8Array | null; stamp: string } | null>;
   keep(session: number, file: string, stamp: string, webp: Uint8Array): void;
@@ -107,6 +110,8 @@ export type FilmSoundPart = { is: 'packets'; at: number[]; sizes: number[]; data
 export interface Bridge {
   boot(): Promise<Boot>;
   /** What is really allowed: on a Mac the system asks the person. */
+  /** So many bytes of the graphics card may be filled with what is not seen yet. */
+  card(): Promise<number>;
   devices(need: DeviceNeed): Promise<DeviceNeed>;
   /** null: only what it is. `quiet`: a test, which nobody may hear. */
   sound(set: SoundOut | null): Promise<SoundOut & { quiet: boolean; /** `onHush`, as it stands. */ hush: number }>;

@@ -58,19 +58,30 @@ const FOUND = `
   seed: RandomSpread, Randomizer
   random points: RandomSpread, Scatter
   scatter, surface scatter: Scatter
-  wind, sway, breeze, swarm, drift: MovePoints
+  wind, sway, breeze, drift: MovePoints
+  swarm: MovePoints, Flock
+  flock, boids, fish, shoal, school of fish, birds: Flock
+  sea, ocean, lake, harbour, aquarium, underwater, waterline, caustics, float, boat: Sea
+  water: Sea, Water
   push, push away, repel, attract, magnet: MovePoints
-  push away, repel, pushaway, avoid, make room, keep out, obstacle, step aside, flee, separation: PushAway
+  push away, repel, pushaway, avoid, make room, keep out, obstacle, step aside, separation: PushAway
+  flee: Flock, PushAway
   samplepath, follow path, motion path, along a line, point on path, travel, rail, pathfollower, walk, spline: SamplePath
   heading, look where you go, direction, look ahead, orient, steer, autorotate, face forward: Heading
   gpu, gpu instancing: CopyToPoints
+  relation, who does what, network, food web, ecosystem, who eats whom, partners: Relations
+  separate, split text, split string, tokenize, text to list: Separate
+  decompose, split transform, get position, xyz: Decompose
+  walk to, go to, come back, creep, character, npc: Actor
   gray, grey: MapColour, Fill
   center, centre: LinearSpread, RandomSpread, Wanderer, GridSpread
   write channel, store value, shared value: Channel, New channel
   folder: SceneFile
+  snow, rain, fire, smoke, dust, sparks, plankton, bubbles, confetti, emitter, particle, particlesystem, particle system: ParticleSystem
+  world to screen, worldtoscreen, project, label, 3d to 2d, callout: WorldToScreen
 `;
 /** Nobody has built it: that is said, and no node is shown that would not help. */
-const HONEST = `physics, collision, spring, snow, rain, fire, particlesystem, arduino, serial, osc, udp, http, websocket, midi, keyboard, gamepad, skeleton, syphon,
+const HONEST = `physics, collision, spring, arduino, serial, osc, udp, http, websocket, midi, keyboard, gamepad, skeleton, syphon,
   csv, json, xml, spreadsheet, filereader, expression, formula, sort, minmax, average, queue, ringbuffer, zip, resample, uppercase, substring, typewriter, slideshow, before and after, screenshot, record, qr, chart, graph, fps, framecounter,
   dropdown, lottie, teapot, heightmap, phyllotaxis, tooltip`;
 /** Of whoever builds touch from every screen: hittest, raycast, multitouch, tuio, gesture, pinch, swipe, long press, hold finger. Of the frames: foreach, for loop. Of sound and cameras: sound, music, microphone, webcam, fft, beat. */

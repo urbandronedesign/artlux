@@ -89,7 +89,7 @@ class World {
     const out: TouchFrame['points'] = [];
     const n = () => (this.rnd() * 2 - 1) * this.noise;
     for (const [id, p] of this.fingers) out.push({ id, x: p.x + n(), y: p.y + n() });
-    for (const d of this.discs) feet(SHAPE[d.kind], d.at, d.deg).forEach((p, i) => { const id = d.ids[i]; if (id != null) out.push({ id, x: p.x + n(), y: p.y + n() }); });
+    for (const d of this.discs) feet(SHAPE[d.kind as 1 | 2], d.at, d.deg).forEach((p, i) => { const id = d.ids[i]; if (id != null) out.push({ id, x: p.x + n(), y: p.y + n() }); });
     for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [out[i], out[j]] = [out[j]!, out[i]!]; }
     return out;
   }

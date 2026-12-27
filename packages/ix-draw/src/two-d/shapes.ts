@@ -2,7 +2,7 @@
 import type { Point, Value } from '@artlux/ix-contracts';
 import type { Ctx, Maker } from '../api.ts';
 import { count, cut } from '../core/copies.ts';
-import { boxOf, flat, isPoint, moved, number, numbers, points, slice, stand, type Box, type Mat } from './flat.ts';
+import { boxOf, flat, isPoint, moved, number, numbers, onlyMoved, points, slice, stand, type Box, type Mat } from './flat.ts';
 import { Group, layersOf, Leaf, Mask, Sprite, Touch, type Body, type Simple } from './layer.ts';
 import { stamp, WHITE_FILL, WHITE_LINE, type Ink } from './paint.ts';
 import { arc, boxOfLines, flatten, inside, near, part, polygon, star, starInside, svg, trace, type Outline } from './shape.ts';
@@ -14,17 +14,21 @@ export const inks = (ctx: Ctx, v: Value | undefined, line = false): Ink[] => { c
 export function copies(ctx: Ctx, i: In, pins: string[]): number { const too = cut(i, pins); if (too) ctx.problem(too); return count(i, pins); }
 
 /** `line`: without a paint it is drawn as a line. The place of a copy is its Transform, then At. */
+const were = new WeakMap<Leaf, In>();
+/** After its new stamp. */
+export function looked(l: Leaf, i: In, same = true): void { if (!l.look || l.count !== 1 || !same || !onlyMoved(i, were.get(l) ?? null)) l.look = l.stamp; were.set(l, i); }
 const shape = (use: string, pins: string[], build: (ctx: Ctx, i: In) => { body: Body; line?: boolean; count?: number } | null, at = true): Maker<Leaf> => ({
   use: `artlux/${use}@1`, make: () => new Leaf(), gives: l => l,
   update(ctx, l, i) {
     const all = ['Transform', ...at ? ['At'] : [], ...pins]; l.stamp = stamp(); l.count = copies(ctx, i, all); l.body = null; if (!l.count) return;
-    const b = build(ctx, i); if (!b) return;
+    looked(l, i); const b = build(ctx, i); if (!b) { l.look = 0; return; }
     l.body = b.body; l.inks = inks(ctx, i.Paint, b.line); if (b.count !== undefined) l.count = b.count; ctx.copies(l.count);
     const t = places(i.Transform), p = at ? points(i.At) : null;
     l.place = p && (Array.isArray(p) || p.x || p.y) ? Array.isArray(p) || typeof t[0] !== 'number' ? Array.from({ length: l.count }, (_, k) => { const q = slice(p, k); return moved(stand(t, k), q.x, q.y); }) : moved(t as Mat, p.x, p.y) : t;
   },
 });
-const size = (i: In, pin: string, or: number, max = Infinity) => numbers(i[pin], or, 0, max), bare = (ink: Ink) => !ink.soft && !(ink.kind === 'stroke' && ink.dash > 0);
+const size = (i: In, pin: string, or: number, max = Infinity) => numbers(i[pin], or, 0, max), bare = (ink: Ink) => !ink.soft && !(ink.kind === 'stroke' && ink.dash > 0),
+  /** A full disc that is only blurred: the card counts it, and no canvas has to be painted and sent when many of them move. */ hazy = (ink: Ink) => ink.kind === 'fill' && !ink.gradient && !!ink.soft && ink.soft.blur > 0 && !(ink.soft.glow > 0) && !(ink.soft.shadow > 0);
 /** What is made of lines: flat lists are kept, for the box, for a finger, for the length. */
 export function outlined(all: Outline[], simple?: Body['simple']): Body {
   const lines = new Map<number, { l: number[][]; b: Box }>(), of = (i: number) => { const k = i % all.length; let r = lines.get(k); if (!r) { const l = all[k]!.map(flatten); lines.set(k, r = { l, b: boxOfLines(l) ?? boxOf(0, 0, 0, 0) }); } return r; };
@@ -45,7 +49,7 @@ export const shapes: Maker<any>[] = [
     return { body: { box: k => boxOf(0, 0, slice(W, k), slice(H, k)), trace(g, k) { const w = slice(W, k), h = slice(H, k), q = r(k); g.lineJoin = 'miter'; if (q > 0) g.roundRect(-w / 2, -h / 2, w, h, q); else g.rect(-w / 2, -h / 2, w, h); }, inside: (k, x, y) => Math.abs(x) <= slice(W, k) / 2 && Math.abs(y) <= slice(H, k) / 2, away: (k, x, y) => rim(x, y, slice(W, k) / 2, slice(H, k) / 2, r(k)),
       simple: (k, ink) => bare(ink) ? { kind: 0, p: [slice(W, k) / 2, slice(H, k) / 2, r(k), 0], x: 0, y: 0 } : null } };
   }),
-  shape('circle', ['Radius'], (_, i) => { const R = size(i, 'Radius', 100); return { body: { box: k => boxOf(0, 0, 2 * slice(R, k), 2 * slice(R, k)), trace(g, k) { g.arc(0, 0, slice(R, k), 0, T); g.closePath(); }, inside: (k, x, y) => Math.hypot(x, y) <= slice(R, k), away: (k, x, y) => Math.abs(Math.hypot(x, y) - slice(R, k)), simple: (k, ink) => bare(ink) ? { kind: 1, p: [slice(R, k), 0, 0, 0], x: 0, y: 0 } : null } }; }),
+  shape('circle', ['Radius'], (_, i) => { const R = size(i, 'Radius', 100); return { body: { box: k => boxOf(0, 0, 2 * slice(R, k), 2 * slice(R, k)), trace(g, k) { g.arc(0, 0, slice(R, k), 0, T); g.closePath(); }, inside: (k, x, y) => Math.hypot(x, y) <= slice(R, k), away: (k, x, y) => Math.abs(Math.hypot(x, y) - slice(R, k)), simple: (k, ink) => bare(ink) ? { kind: 1, p: [slice(R, k), 0, 0, 0], x: 0, y: 0 } : hazy(ink) ? { kind: 6, p: [slice(R, k), ink.soft!.blur, 0, 0], x: 0, y: 0 } : null } }; }),
   shape('arc', ['Radius', 'Inside', 'From', 'To'], (_, i) => {
     const R = size(i, 'Radius', 200), I = size(i, 'Inside', 150), F = numbers(i.From, 0), O = numbers(i.To, 0.75), a = each(i, ['Radius', 'Inside', 'From', 'To'], k => arc(slice(R, k), slice(I, k), slice(F, k), slice(O, k)));
     return { body: outlined(a, (k, ink): Simple | null => { const f = slice(F, k), t = slice(O, k), r = slice(R, k), n = slice(I, k); return bare(ink) && ink.kind === 'fill' ? { kind: 3, p: [Math.max(r, n), Math.min(r, n), (f + t) / 2 * T, Math.min(1, Math.abs(t - f)) * T / 2], x: 0, y: 0 } : null; }) };

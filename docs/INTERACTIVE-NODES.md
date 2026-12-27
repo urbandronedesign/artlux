@@ -63,7 +63,7 @@ Where the table of an input names a second kind, that kind goes there too. All o
 | --- | --- | --- |
 | colour | material | A ColourMaterial between them makes a material of it |
 | colour | paint | A Fill between them paints with a colour |
-| list | number, switch, text, colour, point | It takes one value: GetSlice picks one of a list |
+| list | number, switch, text, colour, point, transform | It takes one value: GetSlice picks one of a list |
 | list | entity, layer | A Group between them makes one thing of them |
 | content | picture | A film needs a Timeline between them: it plays it |
 | picture | entity | A Quad between them puts a picture into a 3D scene |
@@ -182,6 +182,41 @@ Trees on a hill, lamps on a model, needles on a ball: two nodes of the shelf 3D 
 
 A model gives its points when it is loaded. Until then there are none, and *Found* is 0. A model that is not made well
 can have walls inside: points lie there too, and you do not see them.
+
+## Dust, snow and streams
+
+**ParticleSystem** makes many small things that are born, drift and go: dust in the light, snow, sparks, plankton. Wire
+its *Entity* to the *Scene* of a Renderer, and you see soft dots.
+
+- **How many:** *Count* live at once, and each one for *Life* seconds. Its space is a box: *X*, *Y*, *Z* are its middle,
+  *Size X*, *Size Y* and *Size Z* its size (under *More*).
+- **How they move:** *Drift* carries all of them, *Turbulence* lets them dance. *Obstacles* are balls that they go around,
+  and *Floor* is where they come to rest.
+- **From one thing to another:** wire the place of one thing to *From*, that of the other to *To*. The stream stays on both
+  while they move. *Density* from 0 to 1 lets it come and go.
+- **A finger or a puck:** wire its place to *Flee From* and they make way, or to *Come To* and they come.
+- **A sudden splash:** an event on *Burst*.
+- **Your own models:** wire *Points* to a **CopyToPoints** instead of *Entity*, and switch *On Foot* off there.
+
+Dots are not lit by lamps, throw no shadow, and are not seen behind glass. Models can do all three. When the picture has a
+clear background and lies over another one, take *Blend* Cover: Light would look darker there.
+
+## A ring or a word on a thing that moves
+
+**WorldToScreen** tells where a place of a 3D scene is in the picture. Wire the same *Camera* as at the Renderer, and what
+you want to follow to *Points*: a *Transform*, or the *Points* of a Flock, a Scatter or a ParticleSystem. *At* goes into a
+Ring or a Text of a Renderer (2D) that lies over the picture.
+
+- *Seen* is off when the place is outside the picture or behind the camera. It does not know whether something stands in
+  front of it.
+- *Scale* makes the ring smaller when the thing is far away.
+- *Ratio* is the width of the picture divided by its height. 16:9 is the start value.
+
+## Clear things and the blur
+
+With *Blur* in **Effects**, what is far from the focus is soft. A clear thing, such as a glassy animal, is then as soft as
+what lies behind it. Switch on *Blur Clear* (under *More*), and it counts as a thing of its own. What you see through it is
+then as sharp as the thing itself. Leave it off when a large clear thing stands before all others.
 
 ## An eye above the picture
 
@@ -576,6 +611,90 @@ Goes once from 0 to 1 when Play arrives. Use it to move or to fade something. It
 
 Also found by: animate, movement, ramp, fade in, repeat, ease, easing, tween, delay, restart.
 
+### Glide
+
+Goes to a number in a given time, with a soft start and a soft end. Change Target while it is on its way: it turns round softly from where it is, without a jump. For a number that changes all the time, take Damper.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Target** | number | 0 |  | Where to go. When it changes, the way begins. |
+| **Seconds** | number | 2 s | 0 s or more | How long the whole way takes. When it turns round in the middle, the shorter way takes less time. |
+| **Seconds Back** (More) | number | 0 s | 0 s or more | How long the way to a lower number takes. 0: the same as Seconds. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number | The number now. |
+| **Moving** | switch | On while it is on its way. |
+| **Arrived** | event | Fires when it is there. |
+
+**Try this (F1):** Watch the square: it starts and stops softly. Then set Seconds to 4: it turns round on its way, and never jumps.
+
+Also found by: ease, easing, soft move, go to, move to, tween, camera move, slow in slow out, smooth step, anim, there and back, travel to, transition number, fly to.
+
+### Actor
+
+Goes to a place and comes back, and looks alive: it turns first, starts and stops softly, and never slides sideways. A list makes many, each with its own rhythm.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **From** | transform, or a list | nothing |  | Home: where it stands, how it is turned and how large it is. |
+| **To** | transform, or a list | nothing |  | Where to go. It may move. Another place: it goes on to that one from where it is. |
+| **Go** | switch, or a list | off |  | On: it goes to To and stays there. Off: it comes back, also from the middle of its way. |
+| **Start** | event |  |  | Goes there, waits for Stay, and comes back by itself. |
+| **Speed** | number, or a list | 400 | 0.001 or more | Units in one second. 2 creeps, 2000 darts. |
+| **Stop Short** | number, or a list | 0 | 0 or more | How far before To it stops, so that it stands beside a thing and not in it. |
+| **Rhythm** | number | 0.3 | 0 to 1 | How different each one is: when it starts, how fast it goes, how it sways. 0: all in step, and quite still. |
+| **Stay** (More) | number | 2 s | 0 s or more | After Start: how long it waits there. |
+| **Speed Back** (More) | number, or a list | 0 | 0 or more | The speed on the way home. 0: the same as Speed. |
+| **Soft** (More) | number | 0.6 s | 0 s or more | How long it takes to start, and to stop. |
+| **Turn Time** (More) | number | 0.8 s | 0 s or more | How long it takes to turn right round. A small turn is quicker. |
+| **Arc** (More) | number, or a list | 0 |  | How high the way rises in the middle, for a jump or a flight. |
+| **Ground** (More) | transform | nothing |  | A plane it walks on. It may be tilted. Nothing wired: the straight way, at the height of From and To. |
+| **Heights** (More) | list | nothing |  | Hills on the Ground: a list, row by row, as many rows as columns, over a square of 1 that Ground makes larger. |
+| **Seed** (More) | number | 1 |  | Another number gives everyone another rhythm. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Looks** | choice | Front | Front, Back, Left, Right | Which side of the thing is its face. Most models look to the front. |
+| **Upright** | switch | on |  | On: it only turns on the spot. Off: it also points up and down with its way, as a bird does. |
+
+| Output | Gives | Limits | Meaning |
+| --- | --- | --- | --- |
+| **Transform** | transform, or a list |  | Where it is now and how it is turned. For Transform of a thing. |
+| **Way** | number, or a list | 0 to 1 | How far it is: 0 at home, 1 there. |
+| **At Home** | switch, or a list |  | On while it is at home. |
+| **On The Way** | switch, or a list |  | On while it turns or goes, there or back. |
+| **There** | switch, or a list |  | On while it stands at To. The moment for what it does there. |
+| **Arrived** | event |  | Fires when one is there. |
+| **Back** | event |  | Fires when one is home again. |
+
+**Try this (F1):** Watch the duck: it turns, goes, stands, and comes home. Then set Speed of the Actor to 60: it creeps, and turns back in the middle.
+
+Also found by: go to, walk, walk to, visit, move to place, travel, come back, return home, there and back, character, animal, robot, person, creep, crawl, dart, fly to, swim to, hop, jump, agent, npc, act, story, errand, deliver, turn and go, patrol.
+
+### Keys
+
+A curve through numbers that you write: at each of the Places it gives one of the Values, and between them it goes softly. One Glide on many Keys moves a whole camera, there and back.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Position** | number, or a list | 0 | Where on the curve. Wire a Glide, a puck or a Stopwatch here. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Places** | text | 0, 0.5, 1 |  | Where the values stand, from small to large, with a comma between them. |
+| **Values** | text | 0, 1, 0 |  | One value for each place, with a comma between them. |
+| **Between** | choice | Soft | Soft, Straight, Steps | Soft goes round the corners. Straight makes lines. Steps holds each value until the next place. |
+| **Zoom** (More) | switch | off |  | On: it grows by the same factor in the same time, as a zoom does. Only for values above 0, such as the distance of a camera. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number, or a list | The value of the curve at this place. |
+
+**Try this (F1):** Watch the ball: it bends down, jumps and lands. Then click Height and change 400 to 200: a lower jump.
+
+Also found by: keyframes, key frames, curve, value curve, function, table, breakpoints, stops, multi range, interpolate, spline, camera path, envelope, lookup, choreography.
+
 ### LFO
 
 A soft wave between 0 and 1, for all that swings or breathes. Its second output, Phase, is for what turns or travels. When the speed changes, nothing jumps.
@@ -596,7 +715,7 @@ A soft wave between 0 and 1, for all that swings or breathes. Its second output,
 
 **Try this (F1):** Compare the two strips. Then change Speed: 1 is once each second, 0.1 is once in ten seconds.
 
-Also found by: sine, wave, slow movement, phase, speed, travel, go round, oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave.
+Also found by: sine, wave, slow movement, phase, speed, travel, go round, slow wave, oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave.
 
 ### Damper
 
@@ -720,7 +839,7 @@ Also found by: day, light, sun.
 Numbers into other numbers.
 
 - Map (Range), Lerp, Round, Random, \*, +, -, /, Modulo, Power, Absolute, Sine, Cosine
-- **Words:** FormatNumber, FormatText
+- **Words:** FormatNumber, FormatText, Separate
 
 ### Map (Range)
 
@@ -1006,6 +1125,24 @@ Puts words and numbers into one text, such as "3 of 7 found". Write {A} and {B} 
 
 Also found by: concat, join text, text join, string, stringbuilder, template, sentence, put together, words and numbers, replace, compose text, stringconcat.
 
+### Separate
+
+Cuts a text into a list: one item for each line, or at each comma.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Text** | text, or a list | empty | What to cut. A list stays a list, and each of its texts is cut too. |
+| **Separator** | text | empty | Where to cut, such as a comma. Empty: at the end of each line. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Parts** | list | The pieces, without the spaces around them. |
+| **Count** | number | How many they are. |
+
+**Try this (F1):** Two texts take turns, one of four names and one of three. Click Separate and remove the comma in Separator: all is one word again.
+
+Also found by: split text, split string, tokenize, lines, words, comma, explode, parts of a text, text to list, list of words, separator.
+
 ## Pictures
 
 Films, images and colours.
@@ -1267,12 +1404,12 @@ Things, light and cameras, and the picture of them.
 - **Renderer:** Renderer
 - **Shapes:** Box, Sphere, Plane, Cylinder, Torus, Capsule, Quad, Text, Path, Curve, ModelFile, AxisAndGrid
 - **Group:** Group, Touchable, ModelParts
-- **Points:** Scatter, CopyToPoints, MovePoints, TouchPlaces
+- **Points:** Scatter, CopyToPoints, MovePoints, Flock, ParticleSystem, TouchPlaces
 - **Material:** ColourMaterial, PBRMaterial, GlassMaterial, ShaderMaterial
-- **Light:** DirectionalLight, PointLight, SpotLight, AmbientLight, SkyboxLight, Fog
-- **Camera:** Camera, OrbitCamera
+- **Light:** DirectionalLight, PointLight, SpotLight, AmbientLight, SkyboxLight, Fog, Sea
+- **Camera:** Camera, OrbitCamera, WorldToScreen
 - **Effects:** Effects
-- **Place:** Transform (SRT)
+- **Place:** Transform (SRT), Decompose
 - **Your own:** ThreeJS, SceneFile, Layer
 
 ### Renderer [3D]
@@ -1537,7 +1674,7 @@ A 3D model of the project, a glb file. When the model has a movement, Time plays
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
-| **Size** | number, or a list | 0 | 0 or more | How large its longest side is. 0 leaves it as it was made. |
+| **Size** | number, or a list | 0 | 0 or more | How long its longest side is, in units. 0: as it was made, and 1 m in the file is 1000 units, as high as the picture. |
 | **Time** | number | 0 s | 0 s or more | Where its movement is. Wire a Stopwatch here. |
 | **Material** (More) | material | nothing |  | Another surface for the whole model. Nothing wired: its own. |
 | **Shadow** (More) | switch | on |  | On: it throws a shadow. |
@@ -1732,6 +1869,120 @@ Moves points: wind, a wave, a swarm, or away from a finger. It goes between Scat
 
 Also found by: wind, sway, wave, noise, swirl, swarm, drift, flutter, breeze, grass, meadow, gpu, instancing, animate, motion, jitter, turbulence, points, push, away, repel, attract, magnet, force, part, finger, puck, field.
 
+### Flock
+
+A group that swims or flies together, like fish or birds. It goes round things, comes to a place and flees from another. CopyToPoints puts your model on each.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Count** | number | 100 | 0 to 3000 | How many there are. A change lets some appear or go, slowly. |
+| **Length** | number | 60 | 0.1 or more | How long one of them is, from nose to tail. Give your model the same Size. |
+| **Speed** | number | 200 | 0 or more | How far they swim in a second. Below one Length a second they nearly stand still. |
+| **Body** | choice | Fish | Fish, Eel, Stiff | How a body moves: a fish beats its tail, an eel is all wave. Stiff: it does not bend. |
+| **X** (More) | number | 0 |  | The middle of their space, from left to right. |
+| **Y** (More) | number | 0 |  | The middle of their space, up and down. |
+| **Z** (More) | number | 0 |  | The middle of their space, from back to front. |
+| **Size X** | number | 1200 | 0 or more | How wide their space is. They turn back softly before its sides, and never leave it. |
+| **Size Y** | number | 500 | 0 or more | How high their space is. Its top may be the surface of the water. |
+| **Size Z** | number | 600 | 0 or more | How deep their space is, from back to front. |
+| **Together** | number | 0.5 | 0 to 1 | How much they like to be near each other. 0: each one alone. 1: one tight group. |
+| **Apart** | number | 0.5 | 0 to 1 | How much room each one wants around it. |
+| **Same Way** | number | 0.5 | 0 to 1 | How much they swim in the same direction. 1: like one body. |
+| **Size Spread** (More) | number | 0.2 | 0 to 0.9 | How different their sizes are. 0: all the same. |
+| **Shade Spread** (More) | number | 0.15 | 0 to 1 | How different their brightness is. 0: all the same. |
+| **Come To** | transform, point or points, or a list; several wires | nothing |  | Where they gather: Places, a Transform, or a point on the table. |
+| **Come** | number | 1 | 0 to 1 | How strongly they are called. 0: not at all. |
+| **Flee From** | transform, point or points, or a list; several wires | nothing |  | What frightens them: Places of TouchPlaces, a point on the table, or the Points of a hunter. |
+| **Reach** (More) | number | 250 | 1 or more | From how far away they see what frightens them. |
+| **Obstacles** (More) | transform, point or points, or a list; several wires | nothing |  | What they swim around. A Transform is a ball. A flat point is a pole, at every height. |
+| **Radius** (More) | number, or a list | 100 | 0 or more | How thick the obstacles are. A list gives each its own. |
+| **Others** (More) | points, or a list; several wires | nothing |  | The Points of another Flock. This one makes room for them; the other one does not. |
+| **Seed** (More) | number | 0 |  | Another number gives another group. The same number always gives the same one. |
+| **Reset** (More) | event |  |  | Starts again from the beginning. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Points** | points | Where they are, for Points of CopyToPoints. The nose of your model must look to the right. |
+| **Scared** | number | How many of them are fleeing now, from 0 to 1. |
+| **Arrived** | number | How many of them are at the place that calls them, from 0 to 1. |
+| **Restarts** (More) | number | How often Reset came. |
+
+**Try this (F1):** Watch the shoal follow the yellow ball. Then click Flock and set Come to 0: they swim as they like.
+
+Also found by: boids, fish, shoal, school, swarm, birds, swim, fly, flight, insects, group, animals, steering, separation, alignment, cohesion, avoid, flee, attract, follow, agents, crowd.
+
+### ParticleSystem
+
+Many small things that are born, drift and go: dust, snow, plankton, bubbles, sparks, or a stream from one thing to another. Entity gives soft dots or small pictures. Points gives the places for CopyToPoints, so that models drift.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **From** | transform, point or points, or a list; several wires | nothing |  | Where they are born: transforms, or Points of a Scatter or a Flock. Nothing wired: everywhere in their space. |
+| **To** | transform, point or points, or a list; several wires | nothing |  | Where they go: then they are a stream from From to here. Both ends may move. |
+| **Count** | number | 500 | 0 to 100000 | How many there are at a time. A change lets some appear or go, slowly. |
+| **Life** | number | 8 s | 0.05 to 3600 s | How long one of them lives. |
+| **Burst** | event |  |  | So many more are born at once, for a splash or sparks. |
+| **Burst Count** | number | 50 | 0 to 20000 | How many are born with each Burst. |
+| **Speed** | number | 10 | 0 or more | How fast they leave the place where they are born, in units a second. |
+| **Drift X** | number | 0 |  | A current that carries all of them to the right, in units a second. Below 0: to the left. |
+| **Drift Y** | number | 0 |  | A current that lifts all of them, in units a second. Below 0 they sink, as snow does. |
+| **Drift Z** | number | 0 |  | A current that carries all of them to the front, in units a second. Below 0: to the back. |
+| **Turbulence** | number | 20 | 0 or more | How strongly they whirl, in units a second. They never gather in heaps by it. |
+| **Size** | number | 6 | 0 or more | How large one dot is. Models have their own size: see Size of CopyToPoints. |
+| **Colour** | colour, or a list | white |  | The colour of the dots. No lamp changes it. A list: see Colours. |
+| **Opacity** | number | 0.7 | 0 to 1 | How much one hides what is behind it. |
+| **Density** | number | 1 | 0 to 1 | Lets them fade away, one after the other. 0: none is seen. Good for a link that comes and goes. |
+| **X** (More) | number | 0 |  | The middle of their space, from left to right. |
+| **Y** (More) | number | 0 |  | The middle of their space, up and down. |
+| **Z** (More) | number | 0 |  | The middle of their space, from back to front. |
+| **Size X** (More) | number | 1000 | 0 or more | How wide their space is. |
+| **Size Y** (More) | number | 600 | 0 or more | How high their space is. |
+| **Size Z** (More) | number | 600 | 0 or more | How deep their space is, from back to front. |
+| **Stay In Space** (More) | switch | on |  | On: who leaves the space on one side comes back on the other one. With From or To it does nothing. |
+| **Life Spread** (More) | number | 0.3 | 0 to 0.9 | How different their lives are. 0: all as long as Life. |
+| **Seed** (More) | number | 0 |  | Another number gives other ones. The same number always gives the same ones. |
+| **Width** (More) | number | 10 | 0 or more | How far around its place one is born. For a stream: how wide it is in the middle. |
+| **Bow** (More) | number | 0.2 | -4 to 4 | How high a stream goes up on its way, as a share of its length. 0: straight. Below 0 it hangs down. |
+| **Spread** (More) | number | 180° | 0 to 180° | In how wide a cone they leave their place. 0: straight out of the surface, 180: to all sides. |
+| **Gravity** (More) | number | 0 |  | How they fall, faster and faster. Below 0 they rise, as smoke does. |
+| **Scale** (More) | number | 300 | 1 or more | How large the whirls of Turbulence are. |
+| **Come To** (More) | transform, point or points, or a list; several wires | nothing |  | What draws them: Places, a Transform, or a point on the table. At most 16. |
+| **Pull** (More) | number | 100 | 0 or more | How fast they come to these places, in units a second. |
+| **Vanish There** (More) | switch | off |  | On: who arrives at Come To is gone, as if it was eaten. |
+| **Flee From** (More) | transform, point or points, or a list; several wires | nothing |  | What pushes them away, such as Places of TouchPlaces, or At of a Puck. At most 16. |
+| **Push** (More) | number | 200 | 0 or more | How fast they flee, in units a second. |
+| **Reach** (More) | number | 250 | 1 or more | From how far away they are drawn or pushed. |
+| **Obstacles** (More) | transform, point or points, or a list; several wires | nothing |  | What they go around. A Transform is a ball, a flat point is a pole at every height. At most 16. |
+| **Radius** (More) | number, or a list | 100 | 0 or more | How thick the obstacles are. A list gives each its own. |
+| **Floor** (More) | number | -100000 |  | No lower than this. They lie there until their life is over. |
+| **Colours** (More) | choice | One each | One each, Through life | With a list on Colour. One each: by chance. Through life: from the first to the last while it lives. |
+| **End Size** (More) | number | 1 | 0 to 100 | How large one is at the end of its life. 1: as at the beginning, 0: it shrinks away. |
+| **Size Spread** (More) | number | 0.4 | 0 to 0.9 | How different their sizes are. 0: all the same. |
+| **Fade** (More) | number | 0.2 | 0 to 0.5 | Which part of its life one needs to appear, and to go. |
+| **Softness** (More) | number | 0.7 | 0 to 1 | 0: a disc with a clear edge. 1: soft from its middle on. |
+| **Blend** (More) | choice | Cover | Cover, Light | Cover hides what is behind, as snow does. Light makes it brighter, as sparks do. |
+| **Picture** (More) | picture | nothing |  | A small picture in the place of each dot. |
+| **Columns** (More) | number | 1 | 1 to 64 | How many small pictures stand side by side in Picture. |
+| **Rows** (More) | number | 1 | 1 to 64 | How many rows of small pictures Picture has. |
+| **Frames** (More) | choice | One each | One each, Through life | One each: a small picture by chance. Through life: from the first to the last, as a film. |
+| **Turn** (More) | number | 0° |  | How fast each picture turns, about, in degrees a second. |
+| **Enabled** (More) | switch | on |  | Off: there are none, and nothing is computed. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The dots, for the Scene of a Renderer. Do not wire it when only your models are to be seen. |
+| **Points** | points | Where they are, for Points of CopyToPoints. The nose of your model must look to the right. |
+| **Bursts** (More) | number | How often Burst came. |
+
+**Try this (F1):** Watch the stream follow the ball. Then click ParticleSystem and pull Density to 0: the link fades away.
+
+| More help patches | Try this |
+| --- | --- |
+| **Dust: small things in light, and snow** | Watch the ball go through the dust. Then click ParticleSystem: set Drift Y to -90, Size to 12 and Blend to Cover. Now it snows. |
+
+Also found by: particles, emitter, dust, snow, rain, fire, smoke, sparks, bubbles, plankton, spores, pollen, confetti, stream, flow, turbulence, curl, gpu, ambient, burst, explosion, fountain, vapour.
+
 ### TouchPlaces
 
 Tells where on a thing of a 3D scene the fingers are, also behind grass. MovePoints pushes the copies away from there.
@@ -1790,6 +2041,9 @@ A surface as in the real world: metal, plastic, stone. It can glow and carry pic
 | **Picture** | picture | nothing |  | A film or an image on the surface. |
 | **Normal Map** (More) | picture | nothing |  | A picture that makes small bumps. |
 | **Roughness Map** (More) | picture | nothing |  | A picture that says where it is rough: bright is rough. |
+| **Metalness Map** (More) | picture | nothing |  | A picture that says where it is metal: bright is metal. Set Metalness to 1 with it. |
+| **Shade Map** (More) | picture | nothing |  | A picture of the shade in cracks and corners: dark gets less light from around. |
+| **Relief** (More) | number | 1 | 0 to 10 | How high the bumps of the Normal Map are. 0 is flat. |
 | **Repeat** (More) | number | 1 | 0.01 or more | How often the pictures are repeated on it. |
 | **Both Sides** (More) | switch | off |  | On: one sees it from behind too. |
 | **Wireframe** (More) | switch | off |  | On: only the lines between its corners. |
@@ -1852,6 +2106,9 @@ Light from far away, like the sun. It goes from its place towards the target.
 | **Target Y** (More) | number, or a list | 0 |  | The place it points to: its height. |
 | **Target Z** (More) | number, or a list | 0 |  | The place it points to, from back to front. |
 | **Shadow** | switch | on |  | On: it throws a shadow. |
+| **Shadow Detail** (More) | choice | Normal | Normal, Fine | Fine draws the shadow with four times as many points, for a large scene. It costs a little more. |
+| **Shadow Softness** (More) | number | 0.3 | 0 to 1 | How soft the edge of the shadow is. 0 is sharp. |
+| **Shadow Area** (More) | number | 0 | 0 or more | How far around the target there are shadows. Small is sharper. 0: chosen for you. |
 | **Colour** | colour, or a list | white |  | The colour of the light. |
 | **Intensity** | number, or a list | 1 | 0 or more | How bright the light is. 0 is dark. |
 | **Enabled** (More) | switch | on |  | Off: it is not there. |
@@ -1937,16 +2194,26 @@ Also found by: fill, everywhere.
 
 ### SkyboxLight
 
-Light and reflections from a panorama picture, all around the scene.
+Light and reflections from a panorama, all around the scene. A sky as an hdr file brings its own sun, with shadows.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Picture** | picture | nothing |  | A panorama picture, all around. Nothing wired: a soft studio. |
+| **Picture** | picture | nothing |  | A panorama picture, all around. It comes before File. Without both: a soft studio. |
 | **Intensity** | number | 1 | 0 or more | How bright the light is. 0 is dark. |
 | **Turn** | number | 0° |  | Turns the panorama around the scene. |
 | **Background** | switch | off |  | On: one sees the panorama behind the scene. |
 | **Blur** | number | 0 | 0 to 1 | How soft the panorama is behind the scene. 0 is sharp. |
+| **Sun** (More) | switch | on |  | On: the sun in the File shines and throws shadows, when the scene has no DirectionalLight. |
+| **Mix** | number | 0 | 0 to 2 | 0 is File, 1 is File 2, 2 is File 3. Between them one sky goes over into the next, with its light. |
+| **Turn 2** (More) | number | 0° |  | Turns the sky of File 2. |
+| **Turn 3** (More) | number | 0° |  | Turns the sky of File 3. |
 | **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **File** (More) | content | nothing | A sky, a hdr file. Its light is as strong as outside. It must be in the project. |
+| **File 2** (More) | content | nothing | A second sky, for another weather or hour. Mix goes over to it. |
+| **File 3** (More) | content | nothing | A third sky. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -1954,7 +2221,7 @@ Light and reflections from a panorama picture, all around the scene.
 
 **Try this (F1):** Watch the hills run over the ball. Then switch Background off: the light stays, the hills are gone.
 
-Also found by: hdri, environment, reflection, panorama, background.
+Also found by: hdri, hdr, environment, reflection, panorama, background, sun, sky, photo, real, blend, mix, crossfade, weather, day, evening, mood.
 
 ### Fog
 
@@ -1965,6 +2232,7 @@ Things far away fade into one colour.
 | **Colour** | colour | black |  | The colour of the fog. Best is the colour of the background. |
 | **Near** | number | 800 | 0 or more | Nearer than this there is no fog. |
 | **Far** | number | 3000 | 0 or more | Farther than this one sees only fog. |
+| **From Sky** (More) | switch | off |  | On: the fog has the colour that the sky of a SkyboxLight has at the horizon. It needs a hdr file there. |
 | **Enabled** (More) | switch | on |  | Off: it is not there. |
 
 | Output | Gives | Meaning |
@@ -1974,6 +2242,49 @@ Things far away fade into one colour.
 **Try this (F1):** Watch the gates come out of the fog. Then set Far to 5000: you see farther.
 
 Also found by: haze, mist, depth.
+
+### Sea
+
+Water in a 3D scene, cut open like an aquarium: the surface from above, the line at the glass, and the inside. A Stopwatch on Time moves it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Look** | choice | Real | Real, Drawn | Real looks like a photo, taken half under water. Drawn looks like a picture book, with clear lines. |
+| **Level** | number | 0 |  | How high the calm water stands, along Y. |
+| **Wave Height** | number | 30 | 0 to 1000 | From the lowest to the highest place of the waves. A twentieth of Scale is a normal sea, a tenth a rough one, 0 is flat. |
+| **Scale** | number | 300 | 10 to 10000 | The length of the longest wave, in units of the scene. It also says how large all small things of the water are. |
+| **Time** | number | 0 s |  | The seconds of the water. Wire a Stopwatch here, else it stands still. |
+| **Speed** (More) | number | 1 | 0 to 10 | How quick the waves are. A change while it runs makes a jump: change the Speed of the Stopwatch then. |
+| **Direction** (More) | number | 0° |  | Where the waves go. 0 is to the right, 90 to who looks. |
+| **Ripples** (More) | number | 0.5 | 0 to 1 | How rough the water is between the waves. 0 is no wind. Only for Real. |
+| **Colour** | colour | #366966 |  | The colour of the water near the surface. |
+| **Deep** | colour | #0d2b33 |  | The colour of the water far down. |
+| **Sky** (More) | colour | #ccebf7 |  | The sky that the water shows when there is no SkyboxLight with a picture. |
+| **Clear** | number | 500 | 10 to 100000 | How far one sees in the water. After so many units most of a thing is gone. |
+| **Richness** | number | 1 | 0 to 1 | 1 is the full colour. 0 is pale and quiet, with the same waves, so two pictures can lie over each other. |
+| **Cut** | number | 0 |  | Where the water is cut open, along Z. All that stands nearer to the camera stays dry. |
+| **Left** (More) | number | -100000 |  | Where the water ends on the left, for land. The waves get flat there. |
+| **Right** (More) | number | 100000 |  | Where the water ends on the right. |
+| **Line Width** | number | 8 | 0 to 200 | How thick the line is where the water touches the glass. 0 takes it away. |
+| **Bend** | number | 1 | 0 to 4 | How much the water bends what is close under the line. |
+| **Rays** | number | 0.5 | 0 to 1 | How much one sees the rays of the sun in the water. |
+| **Light Net** | number | 0.5 | 0 to 1 | How bright the net of light is that the waves throw on the ground. |
+| **Foam** (More) | number | 0.5 | 0 to 1 | White on high waves, and around what stands in the water. |
+| **Specks** (More) | number | 0.5 | 0 to 1 | Small things that drift in the water. |
+| **Drops** (More) | number | 0 | 0 to 1 | Drops on the glass above the line. Only for Real. |
+| **Dark** (More) | number | 0 | 0 to 1 | How quickly it gets dark on the way down. For a dive, let it grow with the depth. |
+| **Places** | transform or point, or a list; several wires | nothing |  | Where things float: a Transform for each. Its Y counts from the water, 0 is on it. |
+| **Lean** (More) | number | 0.6 | 0 to 1 | How much they lean with the wave. 0: they stay upright. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The water, for the Scene of a Renderer. A scene has one. Fog colours it too. |
+| **Afloat** | transform, or a list | Each of the Places, lifted by its wave. Wire it to the Transform of a boat. |
+
+**Try this (F1):** Watch the box ride on the waves. Then click Sea and choose Drawn at Look.
+
+Also found by: water, ocean, lake, harbour, harbor, river, pool, aquarium, underwater, under, waterline, surface, wave, waves, float, boat, ship, fish, caustics, rays, split, cut, section.
 
 ### Camera
 
@@ -2027,9 +2338,32 @@ A camera that goes around a target. An LFO on Yaw turns it slowly.
 
 Also found by: turn, around, view, rotate, orbitcontrols, lookat, look at.
 
+### WorldToScreen
+
+Tells where a place of a 3D scene is in the picture, so that a ring, a line or a word of a Renderer (2D) stands on an animal. Wire the Camera of the Renderer, and the same Points.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Points** | transform, point or points, or a list; several wires | nothing |  | The places: transforms, or Points of a Flock, a Scatter or a ParticleSystem that is in the picture. |
+| **Camera** | camera | nothing |  | The same Camera that the Renderer has. Nothing wired: the view of a Renderer without a Camera. |
+| **Ratio** | number | 1.778 | 0.01 to 100 | How wide the picture is for its height: Width divided by Height of the Renderer. |
+| **Transform** (More) | transform | nothing |  | Where the Group around these things stands, if they lie in one. |
+| **Count** (More) | number | 16 | 0 to 64 | How many points of a Flock, a Scatter or a ParticleSystem are followed. Transforms: always all. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **At** | point, or a list | Where they are in the picture, in units from its middle. For At of a Circle, or of any 2D shape. |
+| **Seen** | switch, or a list | On: before the camera and inside the picture. It does not know if something stands in front. |
+| **Scale** | number, or a list | How large one unit of the scene is there. Multiply it by a size, and a ring fits around its fish. |
+| **Distance** (More) | number, or a list | How far from the camera they are. |
+
+**Try this (F1):** Watch the word stay on the ball while the camera goes around. Then click Place and set Translate Y to 250.
+
+Also found by: project, projection, unproject, label, pointer, ring, marker, follow, tag, annotation, callout, track, hud, overlay, in, picture, 3d, to, 2d.
+
 ### Effects
 
-Changes the finished picture of a Renderer: bright things glow, far things are blurred, corners are darker.
+Changes the finished picture of a Renderer: light as on a film, bright things glow, far things are blurred, corners are darker.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2042,6 +2376,11 @@ Changes the finished picture of a Renderer: bright things glow, far things are b
 | **Grain** | number | 0 | 0 to 1 | Fine noise, like in an old film. 0 is none. |
 | **Contrast** | number | 1 | 0 to 2 | 1 changes nothing, 0 is grey, 2 is hard. |
 | **Saturation** | number | 1 | 0 to 2 | 1 changes nothing, 0 is black and white, 2 is colourful. |
+| **Tone** (More) | choice | Neutral | Neutral, Film | Film takes strong light in as a camera does: it becomes white slowly. Best with a sky from a hdr file. |
+| **Warmth** (More) | number | 0 | -1 to 1 | 1 is warm like the evening, -1 is cold. 0 changes nothing. |
+| **Shade** (More) | number | 0 | 0 to 1 | How dark it gets where things come close to each other. 0 is none. |
+| **Shade Size** (More) | number | 60 | 1 or more | How far this shade reaches. |
+| **Blur Clear** (More) | switch | off |  | On: a clear thing at the focus is sharp. Off: it is as blurred as what lies behind it. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -2049,7 +2388,7 @@ Changes the finished picture of a Renderer: bright things glow, far things are b
 
 **Try this (F1):** Watch the ring begin to glow. Then set Vignette to 1: the corners are dark.
 
-Also found by: postfx, bloom, glow, vignette, depth, of, field, tone, grain, look.
+Also found by: postfx, bloom, glow, vignette, depth, of, field, tone, grain, look, film, photo, real, occlusion, white, balance.
 
 ### Transform (SRT) [3D]
 
@@ -2076,6 +2415,32 @@ Says where a thing stands in 3D, how large it is and how it is turned. Wire it t
 **Try this (F1):** The kite turns and leans to its side. Then set Scale Y to 3: it gets higher.
 
 Also found by: transform, srt, move, rotate, scale, place, size, position, turn, tilt, transformsrt, translate.
+
+### Decompose
+
+The numbers inside a Transform: where it is, how it is turned and how large. For one place, or for each one of a list.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing | Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies. |
+
+| Output | Gives | Limits | Meaning |
+| --- | --- | --- | --- |
+| **X** | number, or a list |  | How far to the right. |
+| **Y** | number, or a list |  | How high. |
+| **Z** | number, or a list |  | How far towards the reader. |
+| **Point** | point, or a list |  | The place on the ground, seen from above: X and Z. For Points of a flat node. |
+| **Rotate X** | number, or a list, in degrees |  | How it leans, forwards or backwards. |
+| **Rotate Y** | number, or a list, in degrees |  | How it is turned on the spot. |
+| **Rotate Z** | number, or a list, in degrees |  | How it leans, to the left or to the right. |
+| **Scale X** | number, or a list |  | How wide it is: 1 is as it was made. |
+| **Scale Y** | number, or a list |  | How high it is. |
+| **Scale Z** | number, or a list |  | How deep it is. |
+| **Found** | number, or a list | 0 to 1 | 1: there is a place. 0: nothing is wired, or LookUp did not find the name. |
+
+**Try this (F1):** Watch the ball rise to the right. The disc goes with it, but stays below. Then click Place and set Translate Z to 300.
+
+Also found by: split, transform split, split transform, unpack, x y z, xyz, get position, position of, translation, height of, matrix, vector3, coordinates.
 
 ### ThreeJS
 
@@ -3853,7 +4218,7 @@ Also found by: turing, coral, growth, organic, gray, scott, pattern, source.
 Many at once: a list on a pin makes copies.
 
 - LinearSpread, RandomSpread, GridSpread, CircularSpread, Cons
-- **Change and take:** Randomizer, GetSlice, RandomItem
+- **Change and take:** Randomizer, GetSlice, Sum, RandomItem, Relations, LookUp
 - **Run many times:** ForEach, Repeat
 
 ### LinearSpread
@@ -4000,7 +4365,7 @@ Takes one thing from a list.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Kind** | choice | Number | Number, Text, Switch, Colour, Point | What is in the list. |
+| **Kind** | choice | Number | Number, Text, Switch, Colour, Point, Transform | What is in the list. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
@@ -4012,6 +4377,23 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 **Try this (F1):** Watch the large dot jump from place to place. Then remove the wire on Index, and write 3 there.
 
 Also found by: pick, index, one, item, array, getspread, element, nth, take one.
+
+### Sum
+
+Adds up all numbers of a list. Several wires are added together too.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Input** | list, number or switch; several wires | nothing | The numbers. A switch that is on counts as 1. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Sum** | number | All of them added up. Of an empty list it is 0. |
+| **Count** | number | How many there were. Sum divided by Count is the average. |
+
+**Try this (F1):** Watch the bar on the right: it is as high as the three others together. Then set Count of Later to 2.
+
+Also found by: add, total, together, all, array, add up, add all, sum of list, how many are on.
 
 ### RandomItem
 
@@ -4040,6 +4422,67 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 **Try this (F1):** Tap the table with one finger. Each tap draws another word, and all five come before one comes again.
 
 Also found by: random item, pick random, raffle, draw one, chance, dice, choose by chance, random question, one of many, not twice, shuffle bag.
+
+### Relations
+
+A table of who does what to whom, and the answer for one of them: the partners, the way it goes, and what is possible now. For a food web, a machine or a story. Draw a thread for each partner.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Table** | text, or a list | # who \| action / as the other one calls it \| whom \| class \| when, Farmer \| sells to / buys from \| Miller \| sure \| day, Miller \| sells to / buys from \| Baker, Baker \| sells to / buys from \| Farmer | One line each: who \| action \| whom \| class \| when. The last two may be missing. sells to / buys from: a name for each side. |
+| **Who** | text | empty | The name of the one you ask about. Empty: nobody, and the lists are empty. |
+| **Action** | text, or a list | empty | Only this action. Empty: all of them. |
+| **When** (More) | text, or a list | empty | What is true now, such as night, or a list. Empty: every line counts, whatever its when says. An empty list: nothing is true. |
+| **There** (More) | text, or a list | empty | The names that are in the picture now, as a list. Empty: all. An empty list: none. |
+| **Only** (More) | text, or a list | empty | Things gives only these names, in this order, such as for a ring of a few. Empty: all, as the table has them. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Not Now** | choice | Left out | Left out, Keep the place | A partner that is not possible now. Keep the place: it stays with 0 in Now, so the streams to the others do not jump. |
+| **Side** (More) | choice | Both | Both, Who does it, Done to Who | Which side of the lines counts. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Partners** | list | The names of the partners, in the order of the table. |
+| **Way** | list | For each partner: 1 when Who does it, -1 when it is done to Who. |
+| **From** | list | For each partner: the name of the one who does it. For a stream. |
+| **To** | list | For each partner: the name of the one it is done to. |
+| **Does** (More) | list | For each partner: the action, as Who calls it. |
+| **Class** (More) | list | For each partner: the class of the line, such as proven. |
+| **Now** (More) | list | For each partner: 1 when it is possible now, 0 when not. The 0 comes only with Keep the place. |
+| **Count** | number | How many partners are possible now. |
+| **Actions** | list | What is possible for Who now. Wire it to Possible of a ButtonRing. Nothing possible: an empty list. |
+| **Things** | list | All names that are there, each once, in the order of the table. |
+
+**Try this (F1):** Tap the table with one finger. Another person of the village comes, and below stand all who have something to do with them.
+
+Also found by: relation, who does what, table, partners, network, links, who eats whom, food web, ecosystem, depends on, belongs to, between, knowledge, database, lookup, matrix.
+
+### LookUp
+
+From a name to what belongs to it: its place, its text, its colour. Keys has the names, Values has one thing for each. With the Partners of Relations, a stream finds where they are.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Keys** | text, or a list | empty | The names, as a list, or one on each line. Large and small letters are the same. If a name comes twice, the first one counts. |
+| **Values** | list, number, colour, point, text, switch, transform or points; several wires | nothing | One thing for each name, in the same order. Several wires are taken, top to bottom. Points of a Flock are one thing. |
+| **Look For** | text, or a list | empty | The name you want, or a list of names, such as Partners. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Transform | Transform, Point, Number, Text, Colour, Switch | What is in Values. Transform is a place in 3D; Points of a Flock are one, too. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | transform or points, or a list | What belongs to it, one for each name in Look For. Not found: 0, an empty text, or a Transform of size 0. |
+| **Index** | number, or a list | Its place in Keys: 0 is the first. -1: not found. |
+| **Found** | number, or a list | 1: found, 0: not. Each name keeps its place in the list, so nothing slides. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** The ring stays with the Baker, who goes round. Click LookUp and write Miller in Look For: it goes there. Then write two names, one on each line.
+
+Also found by: look up, lookup, index of, indexof, find item, find in list, dictionary, map, hash, key value, by name, name to place, search list, contains.
 
 ### ForEach
 
@@ -4073,11 +4516,11 @@ What is drawn around a puck.
 
 ### Puck
 
-Tells where a puck is and how it is turned. Placed does not fire for a puck that is there at the start. In a puck UI, Placed and Lifted never fire: use "start" of the node In there.
+Tells where a puck is and how it is turned. Placed does not fire for a puck that is there at the start. In a puck UI, Placed and Lifted never fire: use "start" of the node In there. Only two pucks play at once: a third one is Waiting.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Which** | choice | This one | This one, 1, 2 | This one is the puck of the puck UI it stands in; anywhere else it is puck 1. |
+| **Which** | choice | This one | This one, 1, 2, 3 | This one is the puck of the puck UI it stands in; anywhere else it is puck 1. A project knows up to three; two play at once. |
 | **Units** | choice | Millimetres | Millimetres, Picture | Picture: from the middle, 1000 high, for a Renderer. Millimetres: from the top left, for the 3D Scene of the Table. |
 
 | Output | Gives | Limits | Meaning |
@@ -4088,6 +4531,7 @@ Tells where a puck is and how it is turned. Placed does not fire for a puck that
 | **Turns** | number, in turns |  | How far it was turned since it was put down. 0.5 is half a turn, below 0 is to the left. |
 | **Placed** | event |  | Fires when the puck is put down. |
 | **Lifted** | event |  | Fires when the puck is taken away. |
+| **Waiting** (More) | switch |  | On while this puck lies there as the third one. It plays as soon as another one is lifted. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
@@ -4274,7 +4718,7 @@ Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensa
 What they press, turn and read.
 
 - **Press:** Button, RadialMenu, ButtonRing, Toggle, Carousel
-- **Set a value:** Dial, ArcSlider, StepRing, XYPad
+- **Set a value:** Dial, ArcSlider, StepRing, TimeRing, XYPad
 - **Show:** Label, Card, Picture, ArcLabel, Gauge, Countdown, Badges
 - **Page:** PuckPage, Group
 
@@ -4315,6 +4759,12 @@ It stands only inside a puck UI.
 | **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
 | **Enabled** (More) | switch | on | Off: it is pale, and nobody can touch it. |
 | **Colour** (More) | colour | nothing | Its own colour. Nothing: the colour of the PuckPage. |
+| **Words** (More) | text, or a list; several wires | empty | Other words for the items, one on each line, for a second language. The outputs keep the names in Items. Empty: the items. |
+| **Chosen Colour** (More) | colour | nothing | The surface of the chosen one. Nothing: Colour. |
+| **Button Colour** (More) | colour | nothing | The surface of the others. Nothing: the one of the Style. Letters and icons turn black or white on it. |
+| **Choose** (More) | text or number | empty | The logic chooses an item, or its number. 0 or empty: none. It counts when it changes, so a finger may choose after it. |
+| **Let Go** (More) | event |  | Chooses none. |
+| **Possible** (More) | text, or a list | empty | The items that are possible now, by name. The others are faint and cannot be tapped. Empty: all. An empty list: none. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -4324,23 +4774,26 @@ It stands only inside a puck UI.
 | **Size** | number | 0 mm | 0 to 600 mm | How wide the ring is. 0 is the usual width. |
 | **Distance** (More) | number | 0 mm | 0 to 300 mm | From the middle of the puck to its near edge. 0 is the first free ring. |
 | **Span** | number | 360° | 60 to 360° | How much of the circle it takes. 360 is the whole circle. |
+| **Tap** | choice | Press | Press, Choose, Choose or let go | Press: an event. Choose: the tapped one stays chosen, also without a channel. Or let go: tapped again, none is chosen. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Start** | event | Fires when this item is tapped. |
 | **Films** | event | Fires when this item is tapped. |
 | **Quiz** | event | Fires when this item is tapped. |
-| **Chosen** (More) | text | The item that stands in the channel. |
+| **Chosen** (More) | text | The item that is chosen. Empty: none. |
+| **Chosen Number** (More) | number | Its place in the list, 1 for the first. 0: none is chosen. |
+| **Changed** (More) | event | Fires when another one is chosen, or none, whoever did it. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Tap a slice. It stays lit, and the text above the ring says which one it is.
 
-Also found by: choose, choice, menu, items, radial, circular, pie, slices, ring, segments, choices.
+Also found by: choose, choice, menu, items, topics, radial, circular, pie, slices, ring, segments, choices.
 
 ### ButtonRing
 
-Round buttons on a ring around the puck, each with a sign or its name. A tap chooses one.
+Round buttons on a ring around the puck, each with an icon and a word. A tap chooses one.
 
 It stands only inside a puck UI.
 
@@ -4349,6 +4802,14 @@ It stands only inside a puck UI.
 | **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
 | **Enabled** (More) | switch | on | Off: it is pale, and nobody can touch it. |
 | **Colour** (More) | colour | nothing | Its own colour. Nothing: the colour of the PuckPage. |
+| **Words** (More) | text, or a list; several wires | empty | Other words for the items, one on each line, for a second language. The outputs keep the names in Items. Empty: the items. |
+| **Chosen Colour** (More) | colour | nothing | The surface of the chosen one. Nothing: Colour. |
+| **Button Colour** (More) | colour | nothing | The surface of the others. Nothing: the one of the Style. Letters and icons turn black or white on it. |
+| **Choose** (More) | text or number | empty | The logic chooses an item, or its number. 0 or empty: none. It counts when it changes, so a finger may choose after it. |
+| **Let Go** (More) | event |  | Chooses none. |
+| **Possible** (More) | text, or a list | empty | The items that are possible now, by name. The others are faint and cannot be tapped. Empty: all. An empty list: none. |
+| **Things** (More) | text, or a list | empty | The names of the buttons, as a list from a wire, 8 at most, instead of Items. Near the reader they stand from left to right. |
+| **Icons** (More) | text, or a list | empty | For Things, one on each line: name = Play, or a file, or an SVG path. The signs are those of Icon 1. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -4357,22 +4818,38 @@ It stands only inside a puck UI.
 | **Channel** | text | empty |  | The chosen item is written here, and the item that stands here is lit. |
 | **Size** | number | 0 mm | 0 to 600 mm | How wide the ring is. 0 is the usual width. |
 | **Distance** (More) | number | 0 mm | 0 to 300 mm | From the middle of the puck to its near edge. 0 is the first free ring. |
+| **Tap** | choice | Press | Press, Choose, Choose or let go | Press: an event. Choose: the tapped one stays chosen, also without a channel. Or let go: tapped again, none is chosen. |
+| **Button Size** (More) | number | 0 mm | 0 to 80 mm | How wide one button is. 0 is the usual size, about 29. |
+| **Angle** (More) | number | 0° | -360 to 360° | Where the first button stands, or the middle of a part of the ring. 0 is away from the reader, 90 is to the right. |
+| **Span** (More) | number | 360° | 30 to 360° | How much of the circle the buttons take. 360 is the whole circle. |
+| **Turn With Puck** (More) | switch | off |  | On: the buttons go round with the puck, and their words stay upright. At the edge of the table they stand still. |
+| **Words At** (More) | choice | Under | Under, Inside, Nowhere | Where the word stands on a button with an icon. Nowhere: only the icon. |
+| **Rim** (More) | number | 0 mm | 0 to 6 mm | How thick the line around each button is, in the Colour. 0: as the Style has it. |
 | **Icon 1** | choice | None | None, Play, Pause, Film, Picture, Music, Question, Info, Map, Clock, Star, Heart, Home, Back, Next, Check, Close, Book, Globe, Light, Speech, Person | The sign on this button. None: its name. |
+| **Icon File 1** (More) | content | nothing |  | An SVG drawing of the project in place of the sign. It gets the colour of the button; only its shape counts. |
+| **Icon Path 1** (More) | text | empty |  | The text of an SVG path in place of the sign. Closed shapes are filled, open lines are drawn. |
 | **Icon 2** | choice | None | None, Play, Pause, Film, Picture, Music, Question, Info, Map, Clock, Star, Heart, Home, Back, Next, Check, Close, Book, Globe, Light, Speech, Person | The sign on this button. None: its name. |
+| **Icon File 2** (More) | content | nothing |  | An SVG drawing of the project in place of the sign. It gets the colour of the button; only its shape counts. |
+| **Icon Path 2** (More) | text | empty |  | The text of an SVG path in place of the sign. Closed shapes are filled, open lines are drawn. |
 | **Icon 3** | choice | None | None, Play, Pause, Film, Picture, Music, Question, Info, Map, Clock, Star, Heart, Home, Back, Next, Check, Close, Book, Globe, Light, Speech, Person | The sign on this button. None: its name. |
+| **Icon File 3** (More) | content | nothing |  | An SVG drawing of the project in place of the sign. It gets the colour of the button; only its shape counts. |
+| **Icon Path 3** (More) | text | empty |  | The text of an SVG path in place of the sign. Closed shapes are filled, open lines are drawn. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Start** | event | Fires when this item is tapped. |
 | **Films** | event | Fires when this item is tapped. |
 | **Quiz** | event | Fires when this item is tapped. |
-| **Chosen** (More) | text | The item that stands in the channel. |
+| **Chosen** (More) | text | The item that is chosen. Empty: none. |
+| **Chosen Number** (More) | number | Its place in the list, 1 for the first. 0: none is chosen. |
+| **Changed** (More) | event | Fires when another one is chosen, or none, whoever did it. |
+| **Tapped** (More) | event | With Things: fires when a button is tapped, before Chosen changes. The buttons of Items have an output each. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
-**Try this (F1):** Tap Day, then Night. The text changes, because the Automata changes its state.
+**Try this (F1):** Tap Wind: it stays lit, and the text says it. Tap it again: none is chosen. Then tap Français: the words change.
 
-Also found by: choose, choice, menu, items, radial, circular, round buttons, icons, ring.
+Also found by: choose, choice, menu, items, topics, radial, circular, round buttons, icons, ring, svg, radio, select, tabs.
 
 ### Toggle
 
@@ -4413,6 +4890,13 @@ It stands only inside a puck UI.
 | **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
 | **Enabled** (More) | switch | on | Off: it is pale, and nobody can touch it. |
 | **Colour** (More) | colour | nothing | Its own colour. Nothing: the colour of the PuckPage. |
+| **Words** (More) | text, or a list; several wires | empty | Other words for the items, one on each line, for a second language. The outputs keep the names in Items. Empty: the items. |
+| **Things** (More) | text, or a list | empty | What one can choose, as a list from a wire, 60 at most. It takes the place of Items. An empty list: nothing. |
+| **Pictures** (More) | text, or a list | empty | The files for Things, one on each line. With "name = file" each finds its thing wherever that stands. |
+| **Turn Sign** (More) | switch | off | On: an arc with two arrows beside the puck says that one can turn it. Turn it off after the first turn. |
+| **Chosen Colour** (More) | colour | nothing | The surface of the card in front. The others then stand back a little. Nothing: all are alike. |
+| **Button Colour** (More) | colour | nothing | The surface of the others, and without Chosen Colour of all. Nothing: the one of the Style. |
+| **Choose** (More) | text or number | empty | The logic brings a card to the front, by its name or its number. It counts when it changes. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -4421,6 +4905,11 @@ It stands only inside a puck UI.
 | **Channel** | text | empty |  | The chosen item is written here, and the item that stands here is lit. |
 | **Size** | number | 0 mm | 0 to 600 mm | How wide the ring is. 0 is the usual width. |
 | **Distance** (More) | number | 0 mm | 0 to 300 mm | From the middle of the puck to its near edge. 0 is the first free ring. |
+| **Look** (More) | choice | Cards | Cards, Round | Cards: a picture with its name, or a name. Round: only the picture; its name where there is none. |
+| **Card Size** (More) | number | 0 mm | 0 to 200 mm | How wide the front card is. 0 is the usual size: about 60. The others are smaller. |
+| **Angle** (More) | number | 0° | -360 to 360° | Where the front card stands. 0 is away from the reader, 90 is to the right, 180 is near the reader. |
+| **Span** (More) | number | 0° | 0 to 360° | How much of the circle the cards take: more of it shows more of them. 0 is one on each side. |
+| **Rim** (More) | number | 0 mm | 0 to 6 mm | How thick the line around the front one is. Only for Round. 0: the usual one, 1.8. |
 | **Picture 1** (More) | content | nothing |  | The image on this card. Nothing: only its name. |
 | **Picture 2** (More) | content | nothing |  | The image on this card. Nothing: only its name. |
 | **Picture 3** (More) | content | nothing |  | The image on this card. Nothing: only its name. |
@@ -4430,14 +4919,17 @@ It stands only inside a puck UI.
 | **Start** | event |  | Fires when this item is tapped. |
 | **Films** | event |  | Fires when this item is tapped. |
 | **Quiz** | event |  | Fires when this item is tapped. |
-| **Chosen** (More) | text |  | The item that stands in the channel. |
+| **Chosen** (More) | text |  | The item that is chosen. Empty: none. |
 | **Between** (More) | number | -1 to 1 | How far the puck is turned to the next card: 0 is on a card, 1 and -1 are the next ones. |
+| **Chosen Number** (More) | number |  | Its place in the list, 1 for the first. 0: there is none. |
+| **Changed** (More) | event |  | Fires when another card is in front, whoever did it. |
+| **Tapped** (More) | event |  | With Things: fires when the front card is tapped. The cards of Items have an output each. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Turn the puck. The next card comes to the front, and the text below says its name.
 
-Also found by: choose, choice, menu, items, turn, cards, gallery, browse, slides, pictures, wheel.
+Also found by: choose, choice, menu, items, topics, turn, cards, gallery, browse, slides, pictures, wheel.
 
 ### Dial
 
@@ -4536,6 +5028,46 @@ It stands only inside a puck UI.
 
 Also found by: turn, notches, steps, radial, circular, level, detent.
 
+### TimeRing
+
+A time line around the puck. Turning the puck goes along it, and it holds at each mark. A tap on Play lets it run by itself. It changes the number in its channel.
+
+It stands only inside a puck UI.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
+| **Enabled** (More) | switch | on | Off: it is pale, and nobody can touch it. |
+| **Text** (More) | text | empty | The words on it. Empty: the name of the node. |
+| **Colour** (More) | colour | nothing | Its own colour. Nothing: the colour of the PuckPage. |
+| **Marks** | text, or a list; several wires | empty | One on each line: its number and its words, like "12 One year". The puck holds there. A list of numbers is good too. |
+| **Reads** (More) | text | empty | What one reads instead of the number, like a year. Empty: the number of the channel. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **On Page** | text | empty |  | The page it stands on. Empty: it is on every page. |
+| **Channel** | text | empty |  | The channel that it writes and shows. |
+| **Size** | number | 0 mm | 0 to 600 mm | How wide the ring is. 0 is the usual width. |
+| **Min** | number | 0 |  | The lowest value. Min and Max both 0: the limits of the channel. |
+| **Max** | number | 0 |  | The highest value. Min and Max both 0: the limits of the channel. |
+| **Turns** | number | 1 | 0.25 to 10 | How many whole turns of the puck go from the lowest value to the highest one. |
+| **Magnet** (More) | number | 12° | 0 to 45° | How far before a mark the puck is caught, in degrees of turning. 0: nowhere. |
+| **Plays** | choice | By a tap | By a tap, When it is put down, Never | When it runs by itself, slowly to the end. Turning the puck stops it at once. |
+| **Seconds** | number | 20 s | 1 to 600 s | How long it takes from the lowest value to the highest one when it runs by itself. |
+
+| Output | Gives | Limits | Meaning |
+| --- | --- | --- | --- |
+| **Value** | number |  | The value in the channel. |
+| **Mark** | text |  | The words of the last mark that it has come to. Empty: none yet, or a mark without words. |
+| **Mark Number** (More) | number |  | The place of that mark, 1 for the first. 0: none yet. |
+| **Reached** (More) | event |  | Fires at each mark that it comes to, forwards and back. It carries the words of the mark. |
+| **Playing** (More) | switch |  | On while it runs by itself. |
+| **Between** (More) | number | -1 to 1 | How far the puck is turned on past an end: 0 is not at all. |
+
+**Try this (F1):** Turn the puck. It holds at each mark, and the text says which one. Then tap the sign Play and let go.
+
+Also found by: turn, timeline, time line, years, months, history, scrub, grow, marks, play, radial.
+
 ### XYPad
 
 A field for one finger that changes two values at once: X and Y.
@@ -4608,6 +5140,11 @@ It stands only inside a puck UI.
 | **Place** | point | 0, 0 mm |  | Its middle, from the middle of the puck. X goes right, Y down. 0, 0 finds a free place. |
 | **Size** | number | 104 mm | 50 to 300 mm | How wide the text is. |
 | **Align** | choice | Left | Left, Centre | Where each line begins. |
+| **Title Letters** (More) | number | 0 mm | 0 to 40 mm | How high the capitals of the title are. 0 is the usual size, about 7. |
+| **Text Letters** (More) | number | 0 mm | 0 to 40 mm | How high the capitals of the text are. 0 is the usual size, about 5. |
+| **Look** (More) | choice | As the page | As the page, Light, Dark | Light: dark letters on paper. Dark: white letters on black. Both also when the page looks otherwise. |
+| **Side** (More) | choice | Automatic | Automatic, Right, Left, Above, Below | Where it stands, seen by the reader. Without room there it goes to another side. A Place of its own counts more. |
+| **Distance** (More) | number | 0 mm | 0 to 300 mm | How far from the middle of the puck it begins. 0 is as near as it can. |
 
 **Try this (F1):** Tap the switch: the card speaks another language. Tap it again: it is as before.
 
@@ -4738,13 +5275,14 @@ Shows one page of the puck UI: all widgets that have its name in On Page. A numb
 
 It stands only inside a puck UI.
 
-| Input | Takes | Starts at | Meaning |
-| --- | --- | --- | --- |
-| **Page** | text | empty | The name of the page to show. Empty: nothing is shown. |
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Page** | text | empty |  | The name of the page to show. Empty: nothing is shown. |
+| **Glass** (More) | number | 0 mm | 0 to 400 mm | A half dark disc under the whole page, so far from the middle. It grows when a ring needs more room. 0: none. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Faces** | choice | Nearest side | Nearest side, As placed, Turns with the puck | To the nearest side of the table, as the puck was put down, or with the puck (not with a Dial that the puck turns). |
+| **Faces** | choice | Nearest side | Nearest side, South, West, North, East, As placed, Turns with the puck | Where the reader stands. South is the lower edge of the table. With the puck: not together with a Dial that the puck turns. |
 | **Colour** | colour | white |  | The colour of everything on the page that has no colour of its own. |
 | **Style** | choice | Line | Line, Solid, Glass, Soft | How everything on the page is drawn. |
 | **Otherwise** (More) | text | empty |  | The page for a name that is not there. Empty: nothing is shown. |
@@ -4755,7 +5293,7 @@ It stands only inside a puck UI.
 
 **Try this (F1):** Press More. The other page comes. Press Back to return.
 
-Also found by: page, menu, pages.
+Also found by: page, menu, upright, south, facing, side, pages.
 
 ### Group [Interface]
 

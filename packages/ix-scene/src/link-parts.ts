@@ -1,7 +1,7 @@
 // What the link of the table and that of the studio have in common: files for the page, live pictures for it, what its code may say, and code that never ends. The side of the app; no Electron.
 import { lanesIn, partAt } from '@artlux/ix-graph';
 import type { LaneIndex } from '@artlux/ix-graph';
-import { DRAW, fitsPin, LIBRARY, libraryPins, MAX_SIDE, THREE_CODE } from '@artlux/ix-contracts';
+import { DRAW, fitsPin, hasItems, LIBRARY, libraryPins, MAX_SIDE, THREE_CODE } from '@artlux/ix-contracts';
 import type { GraphNode, Id, PinSpec, Point, Project, RunId, Value, Visit } from '@artlux/ix-contracts';
 import type { Finger } from '@artlux/ix-draw/api';
 import { pinsOf, signOf } from './code.ts';
@@ -64,6 +64,8 @@ const own = <T>(o: Record<string, T> | undefined, k: string): T | undefined => (
 /** What a page may say of this node: the outputs and events of own code, and those of things a finger can touch. */
 function saysOf(n: GraphNode): { out: PinSpec[]; events: string[] } | null {
   if (n.use === THREE_CODE || n.use === 'artlux/layer@1') return pinsOf(n.set);
+  // A menu that keeps the choice by itself: a finger on the page tells it which one.
+  if (hasItems(n.use)) return { out: libraryPins(n.use, n.set ?? {})!.out.filter(p => p.name === 'Chosen'), events: [] };
   const d = own(DRAW, n.use);
   return d ? { out: d.out.filter(p => p.kind !== 'event'), events: d.out.filter(p => p.kind === 'event').map(p => p.name) } : null;
 }
@@ -220,13 +222,15 @@ export function createSuspects(now: () => number) {
   };
 }
 
-/** For pictures of a copy: what has a size of its own, so many times larger. The same drawing with more pixels. */
-export function grownSet(use: string, set: Record<string, Value>, k: number): Record<string, Value> {
-  if (k === 1 || use === THREE_CODE || set.Width === undefined && !DRAW[use]?.set?.some(p => p.name === 'Width')) return set;
+/** For pictures of a copy: what has a size of its own, so many times larger, or smaller below 1. The same drawing with more or fewer pixels. `most`: its longest side at most: what nobody sees so fine is not drawn so fine. */
+export function grownSet(use: string, set: Record<string, Value>, k: number, most = MAX_SIDE): Record<string, Value> {
+  if (k === 1 && most >= MAX_SIDE || use === THREE_CODE || set.Width === undefined && !DRAW[use]?.set?.some(p => p.name === 'Width')) return set;
   const { Width: w = 1920, Height: h = 1080 } = set;
   if (typeof w !== 'number' || typeof h !== 'number') return set;
   // Not over the largest side: the wider one alone would be cut there, and the picture would have another shape.
-  const g = Math.max(1, Math.min(k, MAX_SIDE / Math.max(w, h))); return { ...set, Width: Math.round(w * g), Height: Math.round(h * g) };
+  const side = Math.max(w, h), g = Math.min(k, most / side, Math.max(1, MAX_SIDE / side)); return g === 1 ? set : { ...set, Width: Math.max(1, Math.round(w * g)), Height: Math.max(1, Math.round(h * g)) };
 }
+/** The size it is drawn in, when it has one of its own. */
+export const ownSize = (use: string, set: Record<string, Value>): { width: number; height: number } | null => { const { Width: width = 1920, Height: height = 1080 } = set; return use !== THREE_CODE && (set.Width !== undefined || DRAW[use]?.set?.some(p => p.name === 'Width')) && typeof width === 'number' && typeof height === 'number' ? { width, height } : null; };
 /** For measuring where a thing is seen: what it is, without the shadow that hangs on it. */
 export const shadeless = (use: string, i: Record<string, Value>): Record<string, Value> => (DRAW[use]?.in?.some(p => p.name === 'Shadow' && p.kind === 'switch') && !use.includes('-light@') ? { ...i, Shadow: false } : i);

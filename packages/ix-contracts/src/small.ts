@@ -32,6 +32,7 @@ const WRITTEN = Object.fromEntries([
 /** The setting that holds the value of an IOBox. */
 export const writtenIn = (set: Record<string, Value>): PinSpec => { const p = WRITTEN[String(set.Kind)] ?? WRITTEN.Number!, lo = set.Min, hi = set.Max; return p.kind === 'number' && typeof lo === 'number' && typeof hi === 'number' && hi > lo ? { ...p, min: lo, max: hi } : p; };
 
+const TABLE = '# who | action / as the other one calls it | whom | class | when\nFarmer | sells to / buys from | Miller | sure | day\nMiller | sells to / buys from | Baker\nBaker | sells to / buys from | Farmer';
 export const SMALL: Record<string, LibraryPins> = {
   // Logic: decide
   [SWITCH]: row('Switch', 'Logic', 'select, choose, multiplexer, one of several, pick picture, alternative, choice, input selector', 'Chooses one of several inputs and gives it on: which film, which picture, which colour. Which says the number of it, and 0 is the first. Kind says what they are.',
@@ -74,11 +75,34 @@ export const SMALL: Record<string, LibraryPins> = {
     [pin('List', 'list', 'The things to choose from.'), hears('Roll', 'Takes another one. Until the first time there is one already.'), hears('Reset', 'Forgets which ones have been. The one of now stays, and counts as the first.', seldom)],
     [n('Value', 0, 'The thing that was taken.'), n('Index', -1, 'Its number in the list: 0 is the first. -1: the list is empty.'), n('Left', 0, 'With Each once: how many have not come yet.', seldom), hears('All Seen', 'With Each once: fires when the last one of a round has come.')],
     [choice('Kind', GIVES, 'What is in the list.'), choice('Order', ['Never twice in a row', 'Each once', 'Free'], 'Each once: all of them come before one comes again. Free: anything, also the same again.')]),
+  'artlux/relations@1': row('Relations', 'List', 'relation, who does what, table, partners, network, links, who eats whom, food web, ecosystem, depends on, belongs to, between, knowledge, database, lookup, matrix', 'A table of who does what to whom, and the answer for one of them: the partners, the way it goes, and what is possible now. For a food web, a machine or a story. Draw a thread for each partner.',
+    [pin('Table', 'text', 'One line each: who | action | whom | class | when. The last two may be missing. sells to / buys from: a name for each side.', { value: TABLE, lines: true, ...many }),
+      pin('Who', 'text', 'The name of the one you ask about. Empty: nobody, and the lists are empty.'), pin('Action', 'text', 'Only this action. Empty: all of them.', many),
+      pin('When', 'text', 'What is true now, such as night, or a list. Empty: every line counts, whatever its when says. An empty list: nothing is true.', { ...many, ...seldom }),
+      pin('There', 'text', 'The names that are in the picture now, as a list. Empty: all. An empty list: none.', { ...many, ...seldom }),
+      pin('Only', 'text', 'Things gives only these names, in this order, such as for a ring of a few. Empty: all, as the table has them.', { ...many, ...seldom })],
+    [pin('Partners', 'list', 'The names of the partners, in the order of the table.'), pin('Way', 'list', 'For each partner: 1 when Who does it, -1 when it is done to Who.'), pin('From', 'list', 'For each partner: the name of the one who does it. For a stream.'), pin('To', 'list', 'For each partner: the name of the one it is done to.'),
+      pin('Does', 'list', 'For each partner: the action, as Who calls it.', seldom), pin('Class', 'list', 'For each partner: the class of the line, such as proven.', seldom), pin('Now', 'list', 'For each partner: 1 when it is possible now, 0 when not. The 0 comes only with Keep the place.', seldom),
+      n('Count', 0, 'How many partners are possible now.'), pin('Actions', 'list', 'What is possible for Who now. Wire it to Possible of a ButtonRing. Nothing possible: an empty list.'), pin('Things', 'list', 'All names that are there, each once, in the order of the table.')],
+    [choice('Not Now', ['Left out', 'Keep the place'], 'A partner that is not possible now. Keep the place: it stays with 0 in Now, so the streams to the others do not jump.'), choice('Side', ['Both', 'Who does it', 'Done to Who'], 'Which side of the lines counts.', seldom)]),
+  'artlux/look-up@1': row('LookUp', 'List', 'look up, lookup, index of, indexof, find item, find in list, dictionary, map, hash, key value, by name, name to place, search list, contains', 'From a name to what belongs to it: its place, its text, its colour. Keys has the names, Values has one thing for each. With the Partners of Relations, a stream finds where they are.',
+    [pin('Keys', 'text', 'The names, as a list, or one on each line. Large and small letters are the same. If a name comes twice, the first one counts.', { ...many, lines: true }),
+      pin('Values', 'list', 'One thing for each name, in the same order. Several wires are taken, top to bottom. Points of a Flock are one thing.', { many: true, also: ['number', 'colour', 'point', 'text', 'switch', 'transform', 'points'] }),
+      pin('Look For', 'text', 'The name you want, or a list of names, such as Partners.', { ...many, lines: true })],
+    [pin('Value', 'transform', 'What belongs to it, one for each name in Look For. Not found: 0, an empty text, or a Transform of size 0.', { also: ['list', 'points'] }), n('Index', -1, 'Its place in Keys: 0 is the first. -1: not found.', many), n('Found', 0, '1: found, 0: not. Each name keeps its place in the list, so nothing slides.', many)],
+    [choice('Kind', ['Transform', 'Point', 'Number', 'Text', 'Colour', 'Switch'], 'What is in Values. Transform is a place in 3D; Points of a Flock are one, too.')]),
   'artlux/randomizer@1': row('Randomizer', 'List', 'randomize, shuffle, scramble, mix list, random order, mixed, cards, memory game, array shuffle', 'Puts a list in another order by chance. The same things, mixed like cards. The order changes only when Shuffle fires, or when the list gets longer or shorter.',
     [pin('List', 'list', 'The list to mix.'), hears('Shuffle', 'Mixes it again.'), n('Seed', 0, 'With Fixed on: another number gives another order.', seldom)],
     [pin('List', 'list', 'The mixed list.'), pin('Index', 'list', 'Where each one was before. With GetSlice it puts a second list in the same order.')],
     [pin('Fixed', 'switch', 'Off: another order at each start. On: always the same one, from Seed.')]),
   // Time
+  'artlux/glide@1': row('Glide', 'Animation', 'ease, easing, soft move, go to, move to, tween, camera move, slow in slow out, smooth step, anim, there and back, travel to, transition number, fly to', 'Goes to a number in a given time, with a soft start and a soft end. Change Target while it is on its way: it turns round softly from where it is, without a jump. For a number that changes all the time, take Damper.',
+    [n('Target', 0, 'Where to go. When it changes, the way begins.'), n('Seconds', 2, 'How long the whole way takes. When it turns round in the middle, the shorter way takes less time.', { ...pos, unit: 's' }), n('Seconds Back', 0, 'How long the way to a lower number takes. 0: the same as Seconds.', { ...pos, unit: 's', ...seldom })],
+    [n('Value', 0, 'The number now.'), pin('Moving', 'switch', 'On while it is on its way.'), hears('Arrived', 'Fires when it is there.')]),
+  'artlux/keys@1': row('Keys', 'Animation', 'keyframes, key frames, curve, value curve, function, table, breakpoints, stops, multi range, interpolate, spline, camera path, envelope, lookup, choreography', 'A curve through numbers that you write: at each of the Places it gives one of the Values, and between them it goes softly. One Glide on many Keys moves a whole camera, there and back.',
+    [n('Position', 0, 'Where on the curve. Wire a Glide, a puck or a Stopwatch here.', many)], [n('Value', 0, 'The value of the curve at this place.', many)],
+    [pin('Places', 'text', 'Where the values stand, from small to large, with a comma between them.', { value: '0, 0.5, 1' }), pin('Values', 'text', 'One value for each place, with a comma between them.', { value: '0, 1, 0' }), choice('Between', ['Soft', 'Straight', 'Steps'], 'Soft goes round the corners. Straight makes lines. Steps holds each value until the next place.'),
+      pin('Zoom', 'switch', 'On: it grows by the same factor in the same time, as a zoom does. Only for values above 0, such as the distance of a camera.', { value: false, ...seldom })]),
   'artlux/wanderer@1': row('Wanderer', 'Animation', 'wander, random walk, randomwalk, noise, simplexnoise, perlin, drift, float, fireflies, flicker, candle, breathe, soft chance, moves about', 'A value that goes about softly by chance and never repeats: a light that breathes, a firefly. It never leaves Width. For many, set Count.',
     [n('Speed', 0.3, 'How fast it moves. 0 holds it.', { ...pos, unit: 'per second' }), n('Centre', 0, 'The middle of where it goes.'), n('Width', 100, 'How far it goes in all, from the lowest place to the highest.'), n('Count', 1, 'How many. Above 1 they come as a list, and each goes its own way.', { ...pos, ...seldom }), hears('Reset', 'Another way from now on.', seldom), n('Seed', 0, 'With Fixed on: another number gives another way.', seldom)],
     [n('Value', 0, 'The value now, or a list when Count is above 1.', many), pin('Points', 'list', 'The same for places: X and Y each go their own way. Wire it to At of a shape.')],
@@ -88,6 +112,9 @@ export const SMALL: Record<string, LibraryPins> = {
     [pin('From', 'point', 'The first place.', many), pin('To', 'point', 'The second place.', many)],
     [n('Distance', 0, 'How far it is, in the same measure as the places: mm on the table.', many), n('Angle', 0, 'Where To lies, seen from From. 0 is up, 90 is to the right.', { unit: 'degrees', ...many })]),
   // Words
+  'artlux/separate@1': row('Separate', 'Math', 'split text, split string, tokenize, lines, words, comma, explode, parts of a text, text to list, list of words, separator', 'Cuts a text into a list: one item for each line, or at each comma.',
+    [pin('Text', 'text', 'What to cut. A list stays a list, and each of its texts is cut too.', { lines: true, ...many }), pin('Separator', 'text', 'Where to cut, such as a comma. Empty: at the end of each line.')],
+    [pin('Parts', 'list', 'The pieces, without the spaces around them.'), n('Count', 0, 'How many they are.')]),
   'artlux/format-text@1': row('FormatText', 'Math', 'concat, join text, text join, string, stringbuilder, template, sentence, put together, words and numbers, replace, compose text, stringconcat', 'Puts words and numbers into one text, such as "3 of 7 found". Write {A} and {B} in Text where the values shall stand.',
     [pin('Text', 'text', 'The sentence. {A} becomes what arrives on A, and so on.', { value: '{A} {B}', ...many }), ...['A', 'B', 'C', 'D'].map((x, i) => pin(x, 'text', `What stands in the place of {${x}}. A number is written with 3 digits after the point at most.`, { also: ['number', 'list'], ...(i > 1 && seldom) }))],
     [pin('Result', 'text', 'The finished text.', many)]),
@@ -113,6 +140,7 @@ export const SMALL_PINS: Record<string, (set: Record<string, Value>) => Pins> = 
   [SWITCH]: same(SWITCH, [1, 2, 3, 4, 5, 6, 7, 8].map(i => `Input ${i}`).concat('Output'), 'picture'),
   'artlux/sample-hold@1': same('artlux/sample-hold@1', ['Input', 'Output'], 'number'),
   'artlux/random-item@1': same('artlux/random-item@1', ['Value'], 'number'),
+  'artlux/look-up@1': set => { const d = SMALL['artlux/look-up@1']!; const kind = kindOf(set, 'transform'); return kind === 'transform' ? d : { ...d, out: swap(d.out, ['Value'], kind, many) }; },
   'artlux/equal@1': set => { const d = SMALL['artlux/equal@1']!; return set.Kind === 'Text' ? { ...d, in: swap(d.in, ['A', 'B'], 'text', { also: ['number', 'list'] }) } : d; },
   'artlux/lerp@1': set => {
     const d = SMALL['artlux/lerp@1']!, kind = kindOf(set, 'number'); if (kind === 'number') return d;

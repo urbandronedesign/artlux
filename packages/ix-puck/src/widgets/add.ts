@@ -8,7 +8,7 @@ import { onWhom, placing, room } from './room.ts';
 /** What stands on the page at once, so that a new one looks like something and not like an empty box. */
 const EXAMPLES: Record<string, { name: string; set?: Record<string, Value>; in?: Record<string, InputValue> }> = {
   'radial-menu': { name: 'Menu' }, 'button-ring': { name: 'Buttons', set: { 'Icon 1': 'Play', 'Icon 2': 'Film', 'Icon 3': 'Question' } }, carousel: { name: 'Cards' },
-  'arc-slider': { name: 'Volume' }, 'step-ring': { name: 'Level', set: { Min: 1, Max: 5 } }, toggle: { name: 'Sound' }, 'xy-pad': { name: 'Position' },
+  'arc-slider': { name: 'Volume' }, 'step-ring': { name: 'Level', set: { Min: 1, Max: 5 } }, 'time-ring': { name: 'Year', in: { Marks: { value: '0 Start\n5 Five years\n10 Ten years' } } }, toggle: { name: 'Sound' }, 'xy-pad': { name: 'Position' },
   gauge: { name: 'Level', in: { Value: { value: 0.6 } } }, countdown: { name: 'Time left' }, badges: { name: 'Found', in: { Done: { value: 3 } } },
   card: { name: 'A title', in: { Text: { value: 'A few lines to read. The card grows with its text.' } } }, 'arc-label': { name: 'A title' },
 };
@@ -39,14 +39,16 @@ export function settle(project: Project, graph: Graph, id: Id, node: GraphNode):
 export function addWidget(project: Project, part: Part, page: string, word: string, into?: Id): { edits: Edit[]; id: Id } & Said {
   const use = `artlux/${word}@1`, { graph } = part, path = pathOf(part.id), like = EXAMPLES[word]!, name = freshName(Object.values(graph.nodes).map(n => n.name ?? ''), like.name), taken: Record<string, unknown> = { ...graph.nodes }, id = freshId(taken, name), edits: Edit[] = [], set: Record<string, Value> = { ...(page && { 'On Page': page }), ...(into !== undefined && { In: into }), ...like.set };
   taken[id] = 0;
-  const kind = WRITES[use];
+  const kind = WRITES[use]; let seen = project;
   if (kind) {
     // It moves something at once: one that does nothing looks broken.
-    const c = freshId(project.channels, name), start = word === 'step-ring' ? { start: 1, min: 1, max: 5 } : START[kind]!;
-    edits.push({ do: 'setChannel', id: c, channel: { name: freshName(Object.values(project.channels).map(c => c.name), name.toLowerCase()), kind, ...start, of: 'table', write: 'all' } }); set.Channel = c;
+    const c = freshId(project.channels, name), start = word === 'step-ring' ? { start: 1, min: 1, max: 5 } : word === 'time-ring' ? { start: 0, min: 0, max: 10 } : START[kind]!;
+    const channel: Channel = { name: freshName(Object.values(project.channels).map(c => c.name), name.toLowerCase()), kind, ...start, of: 'table', write: 'all' }; edits.push({ do: 'setChannel', id: c, channel }); set.Channel = c;
+    // Its limits say how much there is to read, and so how large it is.
+    seen = { ...project, channels: { ...project.channels, [c]: channel } };
   }
   const node: GraphNode = { use, name, at: below(graph), ...(like.in && { in: like.in }), set };
-  const { node: put, note } = settle(project, graph, id, node);
+  const { node: put, note } = settle(seen, graph, id, node);
   edits.push({ do: 'addNode', graph: path, id, node: put }, ...withPage(part, page, taken));
   return { edits, id, note };
 }

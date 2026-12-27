@@ -39,7 +39,7 @@ Read in the help patches of vvvv gamma 7.2 (224 patches of 3D, 2D and shaders). 
 | `TextureWindow` for any texture | – | `Preview`, and the pointer on a wire shows its picture |
 | F11 full screen, F2 speed, F4 grid | – | the same keys in the window |
 
-**Not taken now:** compute shaders, geometry shaders, physics, own render passes, VR. **Next:** particles; shaders made of nodes (ArtLux Show has an editor for it).
+**Not taken now:** compute shaders, geometry shaders, physics, own render passes, VR. **Next:** shaders made of nodes (ArtLux Show has an editor for it).
 
 ## 3. How it works
 
@@ -210,6 +210,18 @@ At 3840 x 2160 it is the same picture: 100,000 trees that move, 5.8 (4.7-8.7) ag
 - `goOn()` in the API asks for the next image while something moves back. It is not `wait()`: the picture is ready.
 
 *Measured 2026-12-26 on the same card, 100,000 boxes that all move, 1920 x 1080, without a shadow, two runs. Milliseconds for the whole image: Noise 1.3-1.4, 1 place 1.6-1.7, 12 places 1.4-1.5. The difference is smaller than the spread. The page itself 0.2-0.3. With the processor 12 places cost 34.*
+
+**A group that swims or flies: *Flock*** (`three-d/flock.ts`, `swim.ts`, `flock-points.ts`, 2026-12-26). Boids after Reynolds, own code. It gives points as *Scatter* does, so *CopyToPoints* takes any model.
+
+- **On the processor, in fixed steps of 1/30 s.** The picture lies between the last two steps, so 30, 60 and 144 images a second give the same group. A gap counts at most 0.25 s: after a pause nothing jumps. In each step half of the members look at their neighbours, the others remember; a grid finds the neighbours.
+- **What makes it look alive:** a turn takes time, a belly stays down, a climb is limited, each one has its own beat, pace and size. Alone they calm down and hover. A fright is first a dart of about 0.3 s, then a glide.
+- **The body bends in the vertex shader,** by numbers for each copy, so a model needs no bones. Its length lies along X, its nose at +X. The wave is measured with `Length`: the model has to be as long as that. *Random Size* of *CopyToPoints* is not counted in.
+- **One Flock for each kind.** *Others* takes the points of another one and works one way: the small one makes room for the large one. Both ways would be a ring of wires.
+- A *Flock* takes the way of the processor to the copies, not that of the card. At most 3,000 in one Flock.
+- *Measured 2026-12-26 on an RTX 5090, 3840 x 2160, six kinds, the processor also busy with other work; middle (95 of 100) in milliseconds:* 402 fish: the flocks 0.3 (0.8), the whole page 0.9-1.6 (2.6), the card 0.4-0.6. 1,998 fish: 2 (3.4), 3-4 (6.8), 1.6-1.9. With the large models 30 million triangles. So a few hundred are free, and 2,000 is where it begins to cost.
+- **Known limits.** Points that go into `Transform` of a shape move, but do not bend. Wings do not beat yet: that is one more kind of *Body*.
+
+**Dust, snow, sparks and streams: *ParticleSystem*** (`three-d/particles.ts`, `particle-node.ts`, `particle-dots.ts`, 2026-12-27). The card moves them, with transform feedback as in `card.ts`: at most 100,000, soft dots or, over `Points`, models. *WorldToScreen* (`ix-graph/src/screen.ts`, `three-d/to-screen.ts`) puts a ring or a word on one of them. How both work, the limits and the times: [particles.md](particles.md).
 
 **Not there, compared to Houdini:** own attributes, relaxing, points in a volume or by a painted attribute, one count for each part, *Pack and Instance* as a choice (it is always instanced).
 

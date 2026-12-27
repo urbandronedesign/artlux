@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "id": "middle-of-the-way",
+  "name": "The middle",
+  "graph": {
+    "nodes": {
+      "a": {
+        "name": "Place behind",
+        "use": "artlux/get-slice@1",
+        "at": [248, 392],
+        "set": {
+          "Kind": "Transform"
+        }
+      },
+      "b": {
+        "name": "Place before",
+        "use": "artlux/get-slice@1",
+        "at": [248, 560],
+        "set": {
+          "Kind": "Transform"
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [1016, 688]
+      },
+      "p": {
+        "name": "Behind",
+        "use": "artlux/decompose@1",
+        "at": [488, 832]
+      },
+      "q": {
+        "name": "Before",
+        "use": "artlux/decompose@1",
+        "at": [488, 1168]
+      },
+      "x": {
+        "name": "X",
+        "use": "artlux/lerp@1",
+        "at": [768, 448]
+      },
+      "y": {
+        "name": "Y",
+        "use": "artlux/lerp@1",
+        "at": [768, 616]
+      },
+      "z": {
+        "name": "Z",
+        "use": "artlux/lerp@1",
+        "at": [768, 784]
+      }
+    },
+    "wires": [
+      { "from": ["a", "Value"], "to": ["p", "Transform"] },
+      { "from": ["b", "Value"], "to": ["q", "Transform"] },
+      { "from": ["in", "From"], "to": ["a", "Index"] },
+      { "from": ["in", "Part"], "to": ["x", "Amount"] },
+      { "from": ["in", "Part"], "to": ["y", "Amount"] },
+      { "from": ["in", "Part"], "to": ["z", "Amount"] },
+      { "from": ["in", "Places"], "to": ["a", "List"] },
+      { "from": ["in", "Places"], "to": ["b", "List"] },
+      { "from": ["in", "To"], "to": ["b", "Index"] },
+      { "from": ["p", "X"], "to": ["x", "A"] },
+      { "from": ["p", "Y"], "to": ["y", "A"] },
+      { "from": ["p", "Z"], "to": ["z", "A"] },
+      { "from": ["q", "X"], "to": ["x", "B"] },
+      { "from": ["q", "Y"], "to": ["y", "B"] },
+      { "from": ["q", "Z"], "to": ["z", "B"] },
+      { "from": ["x", "Result"], "to": ["out", "X"] },
+      { "from": ["y", "Result"], "to": ["out", "Y"] },
+      { "from": ["z", "Result"], "to": ["out", "Z"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Places", "kind": "transform", "about": "The place of each stop." },
+    { "name": "From", "kind": "number", "value": 0, "about": "The stop behind.", "max": 1000, "min": 0 },
+    { "name": "To", "kind": "number", "value": 1, "about": "The stop before.", "max": 1000, "min": 0 },
+    { "name": "Part", "kind": "number", "value": 0, "about": "How much of the way it has gone.", "max": 10, "min": -10 }
+  ],
+  "outputs": [
+    { "name": "X", "kind": "number", "about": "Of the middle." },
+    { "name": "Y", "kind": "number", "about": "Of the middle." },
+    { "name": "Z", "kind": "number", "about": "Of the middle." }
+  ]
+}

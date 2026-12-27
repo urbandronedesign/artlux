@@ -148,8 +148,8 @@ export function bring(project: Project, clip: Clip, here: string | undefined, pl
   }
   return { edits, project: p, clip: { nodes, wires: clip.wires } };
 }
-/** A puck has one page. The one that comes in takes a puck that has none of its own yet: puck 2, then puck 1. */
-const freePuck = (taken: GraphNode['puck'][], wish: GraphNode['puck']): GraphNode['puck'] => ([wish, 2, 1, undefined] as const).find(p => !taken.includes(p)) ?? wish;
+/** A puck has one page. The one that comes in takes a puck that has none of its own yet: puck 2, then puck 1, then the third to choose from. */
+const freePuck = (taken: GraphNode['puck'][], wish: GraphNode['puck']): GraphNode['puck'] => ([wish, 2, 1, 3, undefined] as const).find(p => !taken.includes(p)) ?? wish;
 const pagesOf = (p: Project) => Object.values(p.root.nodes).filter(n => splitUse(n.use)[0] === 'puck').map(n => n.puck);
 /** Nodes that only stand in a puck UI, pasted on the first page: they get a puck UI around them. */
 function inPuck(project: Project, clip: Clip, offset: [number, number], pins: PinsOf): Edit[] {

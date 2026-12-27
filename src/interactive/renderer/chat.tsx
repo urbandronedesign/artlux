@@ -6,7 +6,7 @@ import type { ChatAct, ChatLine, ChatNow, Found } from '../preload/chat.ts';
 import type { Chip } from '../preload/given.ts';
 import { useShown } from './shown.ts';
 import { joined } from '../preload/chat-told.ts';
-import { Days } from './assistant.tsx';
+import { Days, fitsLine } from './assistant.tsx';
 import type { Assistant } from './assistant.tsx';
 import { copied } from './files.ts';
 import { pathsIn } from './paths.ts';
@@ -90,7 +90,7 @@ const Roles = ({ g, act }: { g: Chip; act: Chat['act'] }) => <span className="ro
 const blindSays = (n: ChatNow): string => { const l = [...new Set([...n.found.flatMap(f => (f.closed ? [] : f.models.filter(m => m.sees).map(m => `${m.name} (${f.name})`))), ...(n.claude ? ['Claude'] : [])])].slice(0, 3); return `This model cannot see pictures. ${l.length ? `Choose one beside Send that can: ${l.join(', ')}.` : 'Choose another one beside Send, or say in words what is in it.'}`; };
 
 const ENDED = { accepted: 'Accepted. Undo takes it back.', refused: 'Not taken. Nothing was changed.', gone: 'No longer there.' };
-const KINDS = { film: 'film', image: 'image', drawing: 'drawing', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound' }, mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
+const KINDS = { film: 'film', image: 'image', drawing: 'drawing', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound', sky: 'sky' }, mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 function Line({ l, last, a, session, project, trying, onTry, onOther, onAct }: { l: ChatLine; onAct: (a: ChatAct) => void; last: boolean; a: Assistant; session: number; project: Project; trying: string | null; onTry: (p: { name: string; project: Project } | null) => void; onOther: () => void }) {
   if (l.who === 'me' || l.who === 'model') return <p className={l.who}><bdi>{l.who === 'me' ? l.text : said(l.text)}</bdi>{l.who === 'me' && l.files && <small><bdi>{l.files.slice(0, 5).join(', ')}{l.files.length > 5 && ` and ${l.files.length - 5} more`}</bdi></small>}</p>;
   if (l.who === 'did') return <p className={`did ${last ? 'live' : ''}`} role="status" title={l.steps.join('\n')}>{l.steps.at(-1)}{l.steps.length > 1 && ` · ${l.steps.length} steps`}</p>;
@@ -102,7 +102,8 @@ function Line({ l, last, a, session, project, trying, onTry, onOther, onAct }: {
   const look = desk.look(project, w), fits = 'project' in look, rest = desk.asleep(), on = trying === l.name, copy = desk.copying, no = desk.trouble(l.name);
   return <section className="card" aria-label="Proposal"><h3><bdi>{l.why}</bdi></h3>
     {fits ? <ul title={look.what}>{tellLines(project, look.project, look.marks, look.first).map(t => <li key={t}><bdi>{t}</bdi></li>)}</ul> : <p className="bad">It does not fit your piece any more: {look.reason}</p>}
-    {copy ? <p className="did" role="status">Copies <bdi>{copy.what}</bdi> into the project{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`} <button className="link" onClick={() => desk.stopCopy()}>Stop</button></p> : no !== null && <p className="bad" role="alert">{no}</p>}
+    {!copy && fitsLine(w) && <p className="did">{fitsLine(w)}</p>}
+    {copy ? <p className="did" role="status">{w.fits ? 'Writes' : 'Copies'} <bdi>{copy.what}</bdi> into the project{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`} <button className="link" onClick={() => desk.stopCopy()}>Stop</button></p> : no !== null && <p className="bad" role="alert">{no}</p>}
     <div className="row">{fits && <button className="bt yes" disabled={rest} title="One step: Undo takes it back" onClick={() => desk.accept(l.name)}>Accept</button>}
       {fits && <button className={`bt ${on ? 'on' : ''}`} aria-pressed={on} title="Play it here, only to look. The piece and the room stay as they are." onClick={() => onTry(on ? null : { name: l.name, project: look.project })}>{on ? 'Stop' : 'Try it'}</button>}
       <button className="bt" disabled={rest} onClick={() => desk.refuse(l.name)}>No</button><span className="sp" /><button className="link" title="Write what should be other. The better proposal takes the place of this one." onClick={onOther}>Change it</button></div></section>;

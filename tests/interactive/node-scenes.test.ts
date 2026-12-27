@@ -2,7 +2,7 @@
 // And the patches of the help, which use nearly every node there is, come back from their text as they were.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { LIBRARY, libraryPins, STARTERS, wiresInto } from '@artlux/ix-contracts';
 import type { Project, Value } from '@artlux/ix-contracts';
 import { applyEdits, checkProject, pasteNodes, pinsOfNode, readScene, sceneSpot, writeSceneText } from '@artlux/ix-project';
@@ -32,6 +32,15 @@ for (const [, text] of skill.matchAll(/```json\n([^]*?)```/g)) test(`the example
   // Something moves.
   assert.notDeepEqual(JSON.stringify([...all.values()].map(d => d.in)), JSON.stringify([...drawn(evaluateFrame(p, registry, visit as never, startFrame(), { t: 0, orders: [], pucks: [], touches: [] }).values, { values: [picture as Value] }, nothingDrawn(), 0).all.values()].map(d => d.in)));
 });
+
+const folder = new URL('../../packages/ix-code/skill/node-scenes/', import.meta.url);
+for (const f of readdirSync(folder).filter(f => f.startsWith('recipes-'))) for (const part of readFileSync(new URL(f, folder), 'utf8').replace(/\r\n/g, '\n').split(/^(?=## )/m).slice(1)) {
+  const blocks = [...part.matchAll(/```json\n([^]*?)```/g)].map(m => m[1]!), text = blocks.find(b => b.startsWith('{')); if (!text) continue; // Around a puck: that one goes only through the MCP.
+  test(`the recipe "${/^## (.+)/.exec(part)![1]}" can be pasted, and runs without a fault`, () => {
+    const p = empty(); for (const b of blocks) if (b !== text) for (const e of JSON.parse(b) as { things?: { channel?: string; min: number; max: number; start: number }[] }[]) for (const x of e.things ?? []) if (x.channel) p.channels[x.channel] = { name: x.channel, kind: 'number', start: x.start, min: x.min, max: x.max, of: 'table', write: 'logic' };
+    const q = structuredClone(put(p, text)); assert.deepEqual(checkProject(q, libraryPins).filter(x => x.level === 'error' && x.node), []); play(q);
+  });
+}
 
 /** A node without the settings that say what holds anyway: the text names the old value where a new node begins with another one (Size). */
 const said = (x: Omit<Project['root']['nodes'][string], 'at'>) => { const set = Object.entries(x.set ?? {}).filter(([k, v]) => { const s = LIBRARY[x.use]?.set?.find(s => s.name === k); return s?.fresh === undefined || v !== s.value; }), { set: _, ...rest } = x; return set.length ? { ...rest, set: Object.fromEntries(set) } : rest; };

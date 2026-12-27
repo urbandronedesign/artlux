@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { DRAW, type Picture, type Value } from '@artlux/ix-contracts';
 import { partsOf, THROUGH, under } from '../src/core/picture.ts';
 import { Targets, weight } from '../src/core/targets.ts';
+import { floats } from '../src/core/files.ts';
+import * as THREE from 'three';
 
 const near = (a: { x: number; y: number } | undefined, x: number, y: number) => assert.ok(a && Math.abs(a.x - x) < 1e-6 && Math.abs(a.y - y) < 1e-6, `${JSON.stringify(a)} is not ${x}, ${y}`);
 const pic = (node: string): Picture => ({ kind: 'scene', run: 0, node }), move = (x: number, z: number, s = 1) => ({ kind: 'transform' as const, m: [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x, 0, z, 1] });
@@ -32,4 +34,20 @@ test('a finger on a mix: the larger part of a fade, the upper layer of a stack, 
   assert.deepEqual(go({ kind: 'mix', a, b, amount: 0.3 }, 10, 20), [['a', 10, 20]]); assert.deepEqual(go({ kind: 'mix', a, b, amount: 0.6 }, 10, 20), [['b', 10, 20]]); assert.deepEqual(go({ kind: 'mix', a: null, b, amount: 0.2 }, 0, 0), []);
   assert.deepEqual(go({ kind: 'stack', layers: [{ picture: a, opacity: 1 }, { picture: b, opacity: 1 }] }, 0, 0), [['b', 0, 0], ['a', 0, 0]]); assert.deepEqual(go({ kind: 'stack', layers: [{ picture: a, opacity: 1 }, { picture: b, opacity: 0 }] }, 0, 0), [['a', 0, 0]]);
   assert.deepEqual(go({ kind: 'placed', picture: a, transform: move(100, 50, 0.5) }, 150, 100), [['a', 100, 100]]); assert.deepEqual(go({ kind: 'placed', picture: b, transform: move(0, 0) }, 700, 0), [], 'beside a square there is nothing');
+});
+
+test('the pool: what is given back in the middle of an image is taken again, and only once', () => {
+  const p = new Targets(), before = p.lentNow, a = p.step(64, 64), b = p.step(64, 64); a.scissorTest = true; p.done(a.texture); assert.equal(p.lentNow, before + 1);
+  const c = p.step(64, 64); assert.equal(c, a); assert.equal(c.scissorTest, false); p.done(b.texture); p.done(b.texture);
+  const d = p.step(64, 64), e = p.step(64, 64); assert.equal(d, b); assert.notEqual(e, a); assert.notEqual(e, b);
+  p.back(before); assert.equal(p.lentNow, before); p.end(); p.dispose();
+});
+
+test('a model: whole numbers become floats, or Direct3D writes the shader anew in the first drawing; what is normalized stays', () => {
+  const g = new THREE.BufferGeometry(), colour = new THREE.BufferAttribute(new Uint8Array([255, 0, 128, 255]), 4, true), place = new THREE.BufferAttribute(new Float32Array([1, 2, 3]), 3);
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array([0, 7, 200, 3]), 4)); g.setAttribute('color', colour); g.setAttribute('position', place);
+  const mixed = new THREE.InterleavedBuffer(new Uint16Array([9, 1, 300, 9]), 4); g.setAttribute('joint', new THREE.InterleavedBufferAttribute(mixed, 2, 1));
+  floats(new THREE.Group().add(new THREE.Mesh(g)));
+  const s = g.getAttribute('skinIndex'); assert.ok(s.array instanceof Float32Array); assert.deepEqual([...s.array], [0, 7, 200, 3]); assert.deepEqual([...g.getAttribute('joint').array], [1, 300]);
+  assert.equal(g.getAttribute('color'), colour); assert.equal(g.getAttribute('position'), place);
 });

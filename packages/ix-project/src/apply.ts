@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badPieceName, CHANNEL_NODE, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badPieceName, CHANNEL_NODE, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import { frameAround, frameNodes, hasRegions, notInRegion, regionOf } from './region-of.ts';
 import * as shape from './shape.ts';
@@ -378,9 +378,10 @@ function moveItems(p: Project, path: string, id: string, before: string[], after
   }
   let set = node.set!;
   // Those too that it only keeps for when it becomes another one of its family.
-  for (const own of Object.values(PER_ITEM)) {
-    if (!Object.keys(set).some(k => k.startsWith(`${own} `))) continue;
-    const kept = Object.fromEntries(Object.entries(set).filter(([k]) => !k.startsWith(`${own} `)));
+  for (const own of Object.values(PER_ITEM).flat()) {
+    const mine = (k: string) => k.startsWith(`${own} `) && /^\d+$/.test(k.slice(own.length + 1));   // `Icon 1`, not `Icon File 1`
+    if (!Object.keys(set).some(mine)) continue;
+    const kept = Object.fromEntries(Object.entries(set).filter(([k]) => !mine(k)));
     before.forEach((s, i) => { const v = get(set, `${own} ${i + 1}`), k = after.indexOf(to.get(s) ?? ''); if (v !== undefined && k >= 0) kept[`${own} ${k + 1}`] = v; });
     set = kept;
   }
@@ -466,7 +467,7 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
     case 'setPuck': {
       const node = nodeOf(p, e.graph, e.id);
       if (splitUse(node.use)[0] !== 'puck') no(`"${label(p, e.graph, e.id)}" is not a puck UI`);
-      if (e.puck !== null && e.puck !== 1 && e.puck !== 2) no('There is puck 1 and puck 2');
+      if (e.puck !== null && !PUCKS.includes(e.puck)) no('There are puck 1, puck 2 and puck 3');
       return (node.puck ?? null) === e.puck ? p : withNode(p, e.graph, e.id, put(node, 'puck', e.puck));
     }
     case 'setSetting': {

@@ -31,6 +31,7 @@ test('a list may be written into a pin that makes copies', () => { const p = ok(
 test('a ring of pictures needs a Feedback', () => {
   const ring = (x: string) => ok(nodes, wire('mix.Picture', `${x}.Picture`), wire(`${x}.Picture`, 'mix.Picture 2')), loop = (p: Project) => problems(p).filter(x => /loop/.test(x.text)).map(x => x.text); assert.deepEqual(loop(ring('back')), []); assert.match(loop(ring('blur')).join(), /Put a Feedback/);
   assert.match(loop(ok(nodes, add('a', 'add'), add('b', 'add'), wire('a.Result', 'b.A'), wire('b.Result', 'a.A'))).join(), /Put a FrameDelay/);
+  const names = loop(ok(nodes, add('who', 'relations'), add('one', 'random-item', { Kind: 'Text' }), wire('who.Things', 'one.List'), wire('one.Value', 'who.Who'))).join(); assert.match(names, /Use a second Relations with the same Table: one gives all Things, the other one is asked with Who\./); assert.doesNotMatch(names, /FrameDelay/);
 });
 test('ThreeJS: no code, too much code, broken pins', () => {
   assert.match(saw(ok(nodes, add('e', 'three')), 'e').join(), /^warning: .*no code yet.*double-click/); refused(nodes, { do: 'setSetting', graph: 'root', id: 'js', name: 'Code', value: 'x'.repeat(MAX_CODE + 1) }, /200001 letters, 200000 at most/); refused(nodes, { do: 'setSetting', graph: 'root', id: 'js', name: 'Pins', value: '{' }, /not JSON/);
@@ -74,7 +75,7 @@ test('the pins of a block take a list and give one; those of a puck UI give one 
 });
 test('a list of things where one thing goes: a Group, for GetSlice cannot pick one', () => {
   for (const kind of ['entity', 'layer'] as const) assert.match(wayOut('list', { name: 'In', kind, value: null }), /A Group/);
-  assert.match(wayOut('list', { name: 'In', kind: 'number', value: 0 }), /GetSlice/); for (const kind of ['camera', 'transform'] as const) assert.equal(wayOut('list', { name: 'In', kind, value: null }), '');
+  for (const kind of ['number', 'transform'] as const) assert.match(wayOut('list', { name: 'In', kind, value: null }), /GetSlice/); assert.equal(wayOut('list', { name: 'In', kind: 'camera', value: null }), '');
 });
 test('the size of a Renderer may lay out what it draws: that is no ring', () => {
   const p = ok(nodes, add('half', 'multiply'), wire('circle.Layer', 'sheet.Layers'), wire('sheet.Width', 'half.A'), wire('half.Result', 'circle.Radius'), wire('sheet.Height', 'half.B'));

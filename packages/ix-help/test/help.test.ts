@@ -35,7 +35,7 @@ test('small, and few words', () => {
   const bad: string[] = [], ok = (is: unknown, what: string) => { if (!is) bad.push(what); };
   for (const h of ALL) {
     const { graph } = ideaOf(h), l = Object.values(graph.nodes), notes = graphs(h.project).flatMap(g => Object.values(g.graph.nodes)).filter(n => n.use === NOTE).map(n => String(n.set!.Text)), here = l.filter(n => n.use === NOTE).length, rest = l.filter(n => !EDGE.includes(n.use)).length;
-    ok(rest >= 3 && rest <= (/makes room/.test(h.title) ? 9 : 8) /* a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
+    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball/.test(h.title) ? 9 : 8) /* WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
     const said: [string, number][] = [[h.title, 40], [h.tryThis, 160], ...notes.map((n): [string, number] => [n, 140]), ...((h as Lesson).steps ?? []).map((s): [string, number] => [s, 120])];
     for (const [text, most] of said) { ok(text.trim() && text.length <= most, `${h.title}: ${text.length} letters, ${most} at most: ${text}`); ok(!/[—–;]/.test(text), `${h.title}: a sentence that is two: ${text}`); }
     // Many readers have English as their second or third language.
@@ -43,7 +43,7 @@ test('small, and few words', () => {
   }
   assert.deepEqual(bad, []);
   assert.equal(new Set(ALL.map(h => h.title)).size, ALL.length);
-  assert.equal(LESSONS.length, 19); assert.equal(new Set(LESSONS.map(l => l.id)).size, 19);
+  assert.equal(LESSONS.length, 20); assert.equal(new Set(LESSONS.map(l => l.id)).size, 20);
   LESSONS.forEach(l => { assert.ok(!/^\d/.test(l.title), 'its number is its place in the list'); assert.ok(l.steps.length >= 3 && l.steps.length <= 6, l.title); });
 });
 
@@ -176,8 +176,8 @@ test('from left to right, and nothing lies on anything', () => {
 // ── it runs ──
 type Out = PlayOut;
 /** The hand of `tryThis`, for what does not move by itself. `tap`: a finger, short. `turn`: the puck. `lift`: the puck away and back. `press`: the first thing that can be touched. */
-const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part' | 'lane'> = { 'how:touch-each': 'lane', 'how:room': 'turn', 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'hit-zone', 'audio-player', 'video-in', 'audio-in'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
-  ...Object.fromEntries(['button', 'radial-menu', 'button-ring', 'toggle', 'carousel', 'dial', 'arc-slider', 'step-ring', 'xy-pad'].map(w => [`artlux/${w}@1`, 'press' as const])), ...Object.fromEntries(Object.entries(PUCK_HANDS).map(([use, id]) => [use, id === 'puck' ? 'turn' as const : 'press' as const])) };
+const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part' | 'lane'> = { 'how:touch-each': 'lane', 'how:room': 'turn', 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'relations', 'hit-zone', 'audio-player', 'video-in', 'audio-in'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
+  ...Object.fromEntries(['button', 'radial-menu', 'button-ring', 'toggle', 'carousel', 'dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad'].map(w => [`artlux/${w}@1`, 'press' as const])), ...Object.fromEntries(Object.entries(PUCK_HANDS).map(([use, id]) => [use, id === 'puck' ? 'turn' as const : 'press' as const])) };
 /** These only name something, or draw it: what they give never changes, so that is looked for where it is seen. */
 const NAMES = ['artlux/random-spread@1', 'artlux/film-info@1', 'artlux/video-file@1', 'artlux/image-file@1', 'artlux/ndi-receiver@1', 'artlux/spout-receiver@1', 'artlux/scene-file@1', /* Gives only an event. */ 'artlux/changed@1', NOTE];
 
@@ -238,5 +238,5 @@ test('ten seconds without a fault, and the node of the patch really does somethi
   assert.deepEqual(still, [], 'these do nothing');
 });
 test('the lessons run too: with a finger on what can be touched, where there is a puck', () => {
-  for (const l of LESSONS) { const r = run(l, l.show === 'outputs' ? undefined : Object.keys(l.project.pucks).length ? 'press' : 'turn'); assert.ok([...r.seen.keys()].some(k => k.startsWith('room ') && r.moved(k)), l.title); }
+  for (const l of LESSONS) { const r = run(l, /* It swims on the page: the graph knows only of the finger. */ l.id === 'shoal' ? 'place' : l.show === 'outputs' ? undefined : Object.keys(l.project.pucks).length ? 'press' : 'turn'); assert.ok([...r.seen.keys()].some(k => k.startsWith('room ') && r.moved(k)), l.title); }
 });

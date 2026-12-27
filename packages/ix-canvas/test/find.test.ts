@@ -17,7 +17,7 @@ test('what nobody has built is said, and no other node stands there instead', ()
   assert.match(nothing('xyzzy'), /plain word/);
 });
 test('a whole word comes before the beginning of a longer one, and small words count only alone', () => {
-  assert.ok(!find('rain').includes('FromHSL')); assert.equal(find('and')[0], 'AND'); assert.equal(find('or')[0], 'OR'); assert.deepEqual(find('the film').slice(0, 2), find('film').slice(0, 2));
+  assert.equal(find('rain')[0], 'ParticleSystem', 'before the rainbow'); assert.equal(find('and')[0], 'AND'); assert.equal(find('or')[0], 'OR'); assert.deepEqual(find('the film').slice(0, 2), find('film').slice(0, 2));
   assert.equal(find('dam')[0], 'Damper', 'while one is still writing'); assert.deepEqual(find('COLOUR'), find('color'));
 });
 test('each word that is taught belongs to something that is there', () => assert.deepEqual(untaught(LIBRARY), []));

@@ -7,7 +7,7 @@ import '../src/puck.css';
 import './demo.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { libraryPins } from '@artlux/ix-contracts';
+import { libraryPins, pucksOf } from '@artlux/ix-contracts';
 import type { Edit, Id, LogLine, PlayOut, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, createHistory, did, redo, undo } from '@artlux/ix-project';
@@ -23,7 +23,7 @@ function first(): Project {
   if (params.has('empty')) return { ...p, name: 'Empty', channels: {}, pucks: {}, blocks: {}, root: { nodes: { table: { use: 'artlux/table@1', at: [432, 0], set: { Output: 'table' } } }, wires: [] } };
   return p;
 }
-const begun = first(), feed = createFeed(), sim = createSim({ feed, table: { w: 1660, h: 930 } });
+const begun = first(), feed = createFeed(), sim = createSim({ feed, table: { w: 1660, h: 930 }, pucks: pucksOf(begun) });
 let { play, out } = startPlay(begun, 0, { table: sim.settings });
 const log: LogLine[] = [], times: number[] = [];
 const show = (o: PlayOut) => { log.push(...o.log); feed.push(o); };
@@ -40,7 +40,7 @@ const url = (file: string) => (file ? `data:image/svg+xml,${encodeURIComponent('
 function App() {
   const [h, setH] = useState<History>(() => createHistory(begun)), now = useRef(h);
   const put = (n: History) => { now.current = n; setH(n); };
-  useEffect(() => { play = changeProject(play, h.now); }, [h.now]);
+  useEffect(() => { play = changeProject(play, h.now); sim.setPucks(pucksOf(h.now)); }, [h.now]);
   const edit = (edits: Edit[]) => { const r = applyEdits(now.current.now, edits, libraryPins); if (r.ok) put(did(now.current, r.project)); return r.ok || r.reason; };
   Object.assign(window, { demo: { project: h.now, history: h, sim, feed, log, times, edit, undo: () => put(undo(now.current)), redo: () => put(redo(now.current)), get visit() { return play.visit; }, get out() { return out; } } });
   // What the canvas does for its own drags: between hold and release only a trial stands beside the document.

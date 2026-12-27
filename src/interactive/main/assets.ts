@@ -3,6 +3,7 @@ import { watch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join, sep } from 'node:path';
+import { originOf } from '@artlux/ix-content/fit';
 import { isReference } from '@artlux/ix-contracts';
 import { probe } from '@artlux/ix-engine';
 import { HELP_FILES, TRY_FILES } from '../preload/bridge.ts';
@@ -77,7 +78,8 @@ export function createAssets(help: string, changed: (session: number, files: str
     // As *Save As* and the list for Claude do: a project is one folder, that can be carried to another PC.
     if ((await lstat(join(from, 'assets')).catch(() => null))?.isSymbolicLink()) throw new Error(LINKED);
     const base = await realpath(join(from, 'assets')).catch(() => null), p = base && await placeOf(from, name.split('/').filter(Boolean));
-    if (!p) throw new Error(`"${name}" is not in the folder of the project.`);
+    // A light one that is only proposed, or was thrown away: until it is there, its original is shown.
+    if (!p) { const o = originOf(name); if (o) return own(n, o.file); throw new Error(`"${name}" is not in the folder of the project.`); }
     if (!inside(base, p)) throw new Error(`"${name}" leads out of the folder of the project.`);
     // The table, the pictures that are drawn, the pages of the pucks: all of them ask here, and none gets a sketch.
     if (isReference(name) || isReference(`assets/${p.slice(base.length + 1)}`)) throw new Error(`"${basename(p)}" is a sketch to build from, and is never shown.`);

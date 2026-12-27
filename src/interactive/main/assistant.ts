@@ -13,10 +13,11 @@ import { apart, createTools } from '@artlux/ix-mcp';
 import type { Host, LookAt, See, ShowDesk, ShowProposal, Tools, TryCode } from '@artlux/ix-mcp';
 import type { ShowAnswer, ShowAsk } from '@artlux/ix-show';
 import { plain } from '@artlux/ix-mcp/border';
+import { fitted, originOf } from '@artlux/ix-content/fit';
 import { usesOf } from '@artlux/ix-content/uses';
 import { applyEdits, checkProject } from '@artlux/ix-project';
 import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided, ShowCard } from '../preload/assistant.ts';
-import { listReferences } from '@artlux/ix-files';
+import { listReferences, weighFile, weighFiles } from '@artlux/ix-files';
 import { hasFile, listAssets, why, writeSafe } from './files.ts';
 import { HOST, openDoor, PATH } from './door.ts';
 import type { Caller, Client, Door } from './door.ts';
@@ -166,7 +167,10 @@ export function createAssistant(o: AssistantOptions) {
     let values: PlayValues | null = null;
     /** The name under which the chat was given this file; null: it was not, or a program outside asks. */
     const hears = (f: string) => (session !== null && within.getStore() && o.given?.real(session, f) != null ? o.given.of(session, f) : null);
+    /** The original of a light one that is only proposed: the app makes it when the author accepts. Null: it is there, or nothing is there. */
+    const lightOf = async (f: string): Promise<{ file: string; size: number } | null> => { const root = folder(), x = originOf(f); return x && root !== null && !await hasFile(root, f) && await hasFile(root, x.file) ? x : null; };
     const host: Host = {
+      canFit: true,
       async project() {
         const s = await look();
         if (!s) throw new Error('no piece is open in ArtLux Interactive: ask the author to open one, or to start a new one');
@@ -183,13 +187,14 @@ export function createAssistant(o: AssistantOptions) {
         // Those are copied when the author accepts. One that the piece has already, under this very name, is there.
         const given = new Set<string>(), root = folder(), had = new Set(usesOf(on).map(u => u.file));
         if (r.ok) for (const f of [...named, ...usesOf(r.project).map(u => u.file)]) { const g = hears(f); if (g !== null && !(had.has(f) && root !== null && await hasFile(root, f))) given.add(g); }
+        const fits: string[] = []; for (const f of named) if (await lightOf(f)) fits.push(f);
         const chat = within.getStore();
         // What does not work goes back to the model. The piece is tried on a copy, beside the app.
         if (chat && r.ok) { const bad = await chat.who.gate(on, r.project, missing, chat.signal); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` }; if (chat.signal?.aborted) return { ok: false, reason: 'the person stopped it' }; insiders.set(name, chat.who); }
         decisions.set(name, 'unknown'); senders.set(name, who); sentAt.set(name, Date.now());
         const no = (a: AssistantAnswers['propose']) => (a ? (a.ok ? null : a) : { ok: false as const, reason: 'another piece is open now' });
         try {
-          const a = await ask<'propose'>({ ask: 'propose', session, on: n, name, why: reason, who: who?.name ?? null, by: who?.id ?? null, edits, missing, ...(given.size && { given: [...given] }) }, a => { const x = no(a); if (x) decisions.set(name, { unanswered: `it did not reach the author: ${x.reason}` }); else { if (decisions.get(name) === 'unknown') decisions.set(name, 'waiting'); me.last = { name, why: reason, who }; chat?.who.sent(name, reason); } });
+          const a = await ask<'propose'>({ ask: 'propose', session, on: n, name, why: reason, who: who?.name ?? null, by: who?.id ?? null, edits, missing, ...(given.size && { given: [...given] }), ...(fits.length && { fits }) }, a => { const x = no(a); if (x) decisions.set(name, { unanswered: `it did not reach the author: ${x.reason}` }); else { if (decisions.get(name) === 'unknown') decisions.set(name, 'waiting'); me.last = { name, why: reason, who }; chat?.who.sent(name, reason); } });
           return no(a) ?? { ok: true, id: name };
         } catch (e) { return { ok: false, reason: why(e), id: name }; }
       },
@@ -204,7 +209,13 @@ export function createAssistant(o: AssistantOptions) {
       async assets() { const f = folder(); try { return f === null ? { files: [], more: false } : await listAssets(f); } catch (e) { throw new Error(why(e)); } },
       async references() { const f = folder(); return f === null ? [] : await listReferences(f).catch(() => []); },
       ...(o.picture && { picture: (a, s) => (within.getStore() ? o.picture! : o.outside?.picture ?? o.picture!)(a, s) }),
-      async has(file) { const f = folder(); return f !== null && await hasFile(f, file) || hears(file) !== null; },
+      async weigh(files) { const f = folder(); const l = f === null ? {} : await weighFiles(f, files);
+        // Given in the chat, and not copied yet: just then the size can still be changed.
+        for (const x of files) { const real = l[x] || hears(x) === null ? null : o.given!.real(session!, x), w = real ? await weighFile(real) : null; if (w) l[x] = w; }
+        // One that is not made yet costs what it will.
+        if (f !== null) for (const x of files) { const s = l[x] ? null : await lightOf(x), w = s && (await weighFiles(f, [s.file]))[s.file]; if (w) l[x] = { ...w, pictures: w.pictures.map(p => ({ ...fitted(p, s.size), key: `${p.key}@${s.size}` })) }; }
+        return l; },
+      async has(file) { const f = folder(); return f !== null && await hasFile(f, file) || hears(file) !== null || await lightOf(file) !== null; },
       ...(o.tryCode && { tryCode: (v, s) => (within.getStore() ? o.tryCode! : o.outside?.tryCode ?? o.tryCode!)(v, s) }), ...(o.see && { see: (v, s) => (within.getStore() ? o.see! : o.outside?.see ?? o.see!)(v, s) }),
       ...(o.show && { show: { read: async () => await o.show!()?.read() ?? null, propose: proposeShow } }),
       notices() { const l = news; news = []; return l; },

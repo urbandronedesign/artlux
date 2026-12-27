@@ -22,7 +22,7 @@ const serve = () => new Promise(res => {
 async function start() {
   build();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-content-')), server = await serve();
-  const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, userDataDir: profile, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars=false'] });
+  const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, userDataDir: profile, args: ['--no-first-run', /* By the processor: the card may be busy with a real show. */ '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars=false'] });
   return { browser, url: server.url, stop: async () => { await browser.close().catch(() => {}); server.close(); await wait(200); for (const d of [profile, built]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } };
 }
 /** `platform`: the words and keys of another system. Always said, so the walk is the same on every one. */

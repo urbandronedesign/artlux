@@ -41,16 +41,20 @@ The fish swim by themselves; puck 1 pushes them away.
 - Freely: `Points` of a `wanderer` into `heading`, its `Transform` straight into the shape, and nothing into the `At` of that shape.
 - Both count angles from the right: 0 looks right, 90 down. Draw the thing so that it looks to the right.
 
+- Fish, birds or small lights in a group: `flock`, its `Points` into `copy-to-points`. One of them is `Length` long, so give a `model-file` the same `Size`; its nose looks along +X. One `flock` for each kind. `Come To` gathers them, `Flee From` frightens them, `Others` takes the `Points` of another kind.
+- Dust, snow, bubbles, sparks, or a stream from one thing to another: `particle-system`, never hundreds of copies. Read `recipes-particles.md`.
+- One that goes somewhere, does something and comes back (animal, person, robot, boat): `actor`, never two `glide`. `From` = home, `To` = goal, `Go` = switch; its `Transform` goes into the thing. `Looks` = the side of the model that is its front. `Speed` 2 creeps, 2000 darts. `There` starts what it does there. Lists make many: each needs its own `To`, or they stand in one another.
+- X, Y, Z of a 3D transform: `decompose`. A text with lines or commas as a list: `separate`.
+- Blocks for a 3D scene, in the library: "Point at it" (ring, name and thread to one thing), "Day and night" (one hour moves sun, moon and sky), "Way through scales" (a camera from the large to the small).
+- From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Who has to do with whom: `relations`; its `Partners` go into `Look For`.
+- A word, a line or a ring on something of a 3D scene: `world-to-screen` with the same `Points` or transform and the same `Camera` as the `renderer-3d`; `At` into the shape of a `renderer-2d` that has the 3D picture below. `Scale` times the size of the thing is the size of the ring.
+
 ## Drawings from a drawing program
 
 - `svg-file` keeps its own colours as long as `Colour` has nothing. `Part Name` shows only the part with that name; `Part` from 0 to 1 draws its lines. `Layer` goes into `Layers` of a `renderer-2d`. The person chooses the file.
 - `path-3d` makes one SVG path into a plate: set `Size`, or it stays where and as large as it was drawn. Many of them: `Entity` into `Entities` of `copy-to-points`.
 - `Edges` of a `renderer-3d`: leave it on Automatic.
 - `camera` also has `Shift X` / `Shift Y` (parts of the picture, start 0, from -2 to 2): the picture moves, the view does not turn. For a high eye that looks level: `Target Y` = `Y`, and `Shift Y` = -`Y` ÷ (0.83 × distance) at `Angle` 45. What stands at the target stays still, what is behind it moves.
-
-## From a sketch
-
-- With the MCP server: `see` with `beside` puts the sketch next to the piece. Correct what the numbers say, then look again. `trace` is good for large, clear shapes; draw small or thin ones yourself.
 
 ## A still picture that comes to life
 

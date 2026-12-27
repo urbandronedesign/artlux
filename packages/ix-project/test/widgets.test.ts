@@ -31,5 +31,8 @@ test('what is wrong with a list, or with a channel, is said in words', () => {
   assert.match(was('A\nA'), /twice/); assert.match(was('A\nChosen'), /another output/); assert.match(was('A/B\nC'), /cannot have a \//); assert.match(was('A'), /two items/); assert.match(was('1\n2\n3\n4\n5\n6\n7\n8\n9'), /8 items/); assert.equal(was(' A \r\n\n B'), '');
   assert.equal(said(menu('radial-menu', 'A\nB')), ''); assert.match(said(menu('radial-menu', 'A\nA')), /twice/); { const p: Project = JSON.parse(JSON.stringify(menu('carousel', 'A\nB'))); p.pucks.menu!.graph.nodes.w!.set!.Channel = 'gone'; assert.match(said(p), /gone|not there/); }
   for (const use of ['toggle', 'arc-slider', 'step-ring', 'xy-pad']) { const w = (Channel?: string) => said(put(autumn(), { do: 'addNode', graph: G, id: 'w', node: { use: `artlux/${use}@1`, name: 'W', at: [0, 900], ...(Channel && { set: { Channel } }) } })); assert.match(w(), /turns no channel/); if (use === 'toggle' || use === 'xy-pad') assert.match(w('hour'), /but the channel/); else assert.equal(w('hour'), ''); }
-  assert.equal(Object.keys(WIDGETS).length, 12);
+  assert.equal(Object.keys(WIDGETS).length, 13);
+});
+test('drawings and paths go with their items too, each kind for itself', () => {
+  const q = put(wired('button-ring', { 'Icon 1': 'Star', 'Icon File 1': 'assets/a.svg', 'Icon Path 2': 'M0 0h9' }), items('C\nA\nB')), s = set(q); assert.deepEqual([s['Icon 1'], s['Icon 2'], s['Icon File 1'], s['Icon File 2'], s['Icon Path 2'], s['Icon Path 3']], [undefined, 'Star', undefined, 'assets/a.svg', undefined, 'M0 0h9']);
 });

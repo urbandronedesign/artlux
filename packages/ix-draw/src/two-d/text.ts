@@ -4,7 +4,7 @@ import type { Ctx, Maker } from '../api.ts';
 import { moved, numbers, points, slice, stand, type Box } from './flat.ts';
 import { Leaf, type Body } from './layer.ts';
 import { stamp } from './paint.ts';
-import { copies, inks, places } from './shapes.ts';
+import { copies, inks, looked, places } from './shapes.ts';
 
 const EM = 100, LINE = 1.15, USUAL = '"Segoe UI", "Helvetica Neue", Arial, sans-serif', FILE = /\.(ttf|otf|woff2?|ttc)$/i;
 /** From the top of a capital to the lowest line: `base` is the first line of writing, 0 the middle of the block. */
@@ -46,6 +46,7 @@ export const text: Maker<Words> = {
     if (want && !file && !exists(want)) ctx.problem(`The font "${want}" is not on this PC. Another one is used. Choose a font file of the project: it works on every PC.`);
     const family = `${face ? `${JSON.stringify(face.family.replace(/^["']|["']$/g, ''))}, ` : want && !file ? `${JSON.stringify(want)}, ` : ''}${USUAL}`;
     const kind = `${i.Italic === true ? 'italic ' : ''}${i.Bold === true ? '700' : want ? '400' : '600'} `, font = (px: number): string => `${kind}${px}px ${family}`;
+    looked(l, i, font(EM) === l.font);
     if (font(EM) !== l.font) { l.font = font(EM); l.blocks.clear(); }
     const say = (v: Value | undefined): string => typeof v === 'string' ? v : typeof v === 'number' ? String(+v.toFixed(3)) : typeof v === 'boolean' ? v ? 'On' : 'Off' : '', texts = Array.isArray(i.Text) ? i.Text.map(say) : say(i.Text);
     const S = numbers(i.Size, 80, 0), B = numbers(i.Break, 0, 0), old = l.blocks, now = new Map<string, Block>(), at = points(i.At), t = places(i.Transform), side = i.Align === 'Left' ? 0 : i.Align === 'Right' ? 1 : 0.5;

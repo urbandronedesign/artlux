@@ -1,10 +1,14 @@
 // What a node of the shelf 3D gives: a description, never a three.js object. A thing of three.js has one parent, but a wire can go to two
 // renderers, or twice into one. So each renderer hangs its own thin copy (stage.ts) on the same shapes and materials.
 import * as THREE from 'three';
-import type { Point, Transform, Value } from '@artlux/ix-contracts';
+import type { Point, Transform, Value, Wave } from '@artlux/ix-contracts';
 import type { Finger, Surface, Texture } from '../api.ts';
+import type { HdrSky } from '../core/hdr.ts';
 import type { Crowd } from './crowd.ts';
 import type { Hears } from './fingers.ts';
+import type { DotLook } from './particle-node.ts';
+import type { Swarm } from './particles.ts';
+import type { Points } from './points.ts';
 
 let clock = 0;
 /** Another number for each change: who remembers it knows whether it has the newest. */
@@ -25,18 +29,23 @@ export interface Part3 {
 export interface Shape { is: 'shape'; stamp: number; parts: Part3[]; copies: number; shadow: boolean; /** Made around its middle: CopyToPoints lifts it, so that it stands on its foot. */ middle?: true }
 export interface Group { is: 'group'; stamp: number; kids: Entity[]; m: Float32Array | null; count: number }
 /** What *CopyToPoints* makes. Each set is some things at some of the points; `ids`: the numbers of these points, which choose from the lists of a material and are what a finger learns. */
-export interface Copies { is: 'copies'; stamp: number; sets: { kids: Entity[]; m: Float32Array; count: number; ids: Uint32Array; /** Red, green, blue of each, as light. */ tint: Float32Array | null; /** The same places told in a few numbers, for the graphics card. Then `m` is counted only when it is read. */ crowd?: Crowd }[]; /** One more than the highest number. */ size: number }
+export interface Copies { is: 'copies'; stamp: number; sets: { kids: Entity[]; m: Float32Array; count: number; ids: Uint32Array; /** Red, green, blue of each, as light. */ tint: Float32Array | null; /** The same places told in a few numbers, for the graphics card. Then `m` is counted only when it is read. */ crowd?: Crowd; /** They bend as they swim: a row for each (swim.ts). */ swim?: Float32Array }[]; /** One more than the highest number. */ size: number }
 export interface Touchable { is: 'touch'; stamp: number; kids: Entity[]; on: Hears | null }
 export interface Lamp { kind: 'sun' | 'point' | 'spot'; colour: THREE.Color; intensity: number; at: THREE.Vector3; to: THREE.Vector3; angle: number; soft: number; radius: number }
-export interface Lamps { is: 'lamps'; stamp: number; lamps: Lamp[]; shadow: boolean; picture: Texture | null }
+export interface Lamps { is: 'lamps'; stamp: number; lamps: Lamp[]; shadow: boolean; picture: Texture | null; /** Of a sun: a larger picture of its shadow; how soft; and how far around its target it reaches, 0 is everywhere. */ fine?: boolean; blur?: number; area?: number }
 export interface Fill { is: 'fill'; stamp: number; sky: THREE.Color; ground: THREE.Color; intensity: number }
-export interface Sky { is: 'sky'; stamp: number; picture: Texture | null; intensity: number; turn: number; background: boolean; blur: number }
-export interface Mist { is: 'mist'; stamp: number; colour: THREE.Color; near: number; far: number }
-export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | THREE.Object3D;
+export interface Sky { is: 'sky'; stamp: number; picture: Texture | null; intensity: number; turn: number; background: boolean; blur: number; /** Of a .hdr: it shines as a lamp, if the scene has no sun of its own. */ sun: HdrSky['sun']; low: HdrSky['low'] | null; /** Up to three skies of files, and the two that are seen: `share` of the second. Their light is mixed, not computed anew. */ mixed: { all: SkyPart[]; a: SkyPart; b: SkyPart; share: number } | null }
+export interface SkyPart { picture: Texture; low: HdrSky['low']; sun: HdrSky['sun']; turn: number }
+export interface Mist { is: 'mist'; stamp: number; colour: THREE.Color; near: number; far: number; /** In the colour that the sky has at the horizon. */ sky: boolean }
+/** The water of the scene. It is changed in its place: nothing hangs, it is read when the picture is drawn. `clear`: after so many units the water covers most of what is behind it. */
+export interface Sea { is: 'sea'; level: number; cut: number; left: number; right: number; waves: Wave[]; height: number; scale: number; tick: number; colour: THREE.Vector3; deep: THREE.Vector3; sky: THREE.Vector3; clear: number; rich: number; line: number; bend: number; rays: number; net: number; foam: number; specks: number; dark: number; /** As on a photograph, not as a drawing. */ real: boolean; ripples: number; drops: number; time: number; wind: number }
+/** Dust, snow, a stream. They are drawn after the scene (particle-dots.ts), so nothing hangs for them. `points`: the same ones, for things that stand on them. */
+export interface Particles { is: 'particles'; stamp: number; swarm: Swarm; /** Null: no dots are to be seen. */ look: DotLook | null; points: Points; /** Its programs are there. */ ready: boolean }
+export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | Sea | Particles | THREE.Object3D;
 export const isObject = (e: Entity): e is THREE.Object3D => (e as THREE.Object3D).isObject3D === true;
 
 export interface Eye { at: THREE.Vector3; to: THREE.Vector3; angle: number; flat: boolean; roll: number; /** How far the picture is cut out beside the middle: in widths and in heights of the picture, to the right and up. */ shift: { x: number; y: number } }
-export interface Look { exposure: number; bloom: number; from: number; focus: number; blur: number; vignette: number; grain: number; contrast: number; saturation: number }
+export interface Look { exposure: number; bloom: number; from: number; focus: number; blur: number; vignette: number; grain: number; contrast: number; saturation: number; /** As on a film: bright light becomes white slowly. */ film: boolean; warmth: number; /** Darker where things come close to each other, and from how far. */ shade: number; reach: number; /** The blur takes clear things for what they are and not for what lies behind them. */ clear: boolean }
 
 // ── Matrices, as plain numbers: 50,000 of them must cost next to nothing ──
 const ONE = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);

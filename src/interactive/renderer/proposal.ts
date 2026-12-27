@@ -2,7 +2,9 @@
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Edit, Graph, Id, Machine, PlayOut, Problem, Project, Visit } from '@artlux/ix-contracts';
 import type { Mark } from '@artlux/ix-canvas';
-import { renameContent } from '@artlux/ix-content/uses';
+import { originOf, roleOf } from '@artlux/ix-content/fit';
+import type { Role } from '@artlux/ix-content/fit';
+import { renameContent, sameFile, usesOf } from '@artlux/ix-content/uses';
 import { called, codesOf, plain, reordered, sending, unplugged } from '@artlux/ix-mcp/border';
 import { applyEdits, checkProject, graphs, nodeName } from '@artlux/ix-project';
 import type { AssistantAnswers, AssistantAsk, AssistantSaid, Decided } from '../preload/assistant.ts';
@@ -16,10 +18,14 @@ export interface Side {
   /** What the author has typed and not left yet goes into the document first. */
   takeText: () => void;
   tell: (m: AssistantSaid) => void;
+  /** Makes the light one of a file, beside it. */
+  fit?: (session: number, one: LightOne, o: { signal: AbortSignal; progress: (done: number, total: number, what: string) => void }) => Promise<{ ok: true; file: string } | { ok: false; reason: string }>;
   /** Copies files that were given in the chat into the project. `names`: what each is called there. An empty `reason`: it was stopped. */
   bring?: (session: number, files: string[], o: { signal: AbortSignal; progress: (done: number, total: number, what: string) => void }) => Promise<{ ok: true; names: Record<string, string> } | { ok: false; reason: string }>;
 }
-export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Copied into the project before it is accepted. */ given: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
+/** `from`: its original. */
+export interface LightOne { from: string; to: string; size: number; role: Role }
+export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Copied into the project before it is accepted. */ given: string[]; /** Light ones of files, made before it is accepted. */ fits?: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
 export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** The parts of it that must not hide: code, what is cut, the room. */ first: string[]; /** Errors that are not there now. */ errors: Problem[] }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -134,7 +140,7 @@ export function createDesk(side: Side, rest = 1000) {
     if (!r.ok) return { ok: false, reason: r.reason };
     const instead = waiting?.session === d.session;
     end({ unanswered: 'your newer proposal took its place' });
-    waiting = { session: d.session, name: q.name, why: plain(q.why), who: q.who === null ? null : plain(q.who, 40), by: q.by, edits: q.edits, missing: q.missing, given: q.given ?? [], instead }; note = null; trouble = null;
+    waiting = { session: d.session, name: q.name, why: plain(q.why), who: q.who === null ? null : plain(q.who, 40), by: q.by, edits: q.edits, missing: q.missing, given: q.given ?? [], fits: q.fits, instead }; note = null; trouble = null;
     // Who chats looks at the piece while they read: they see it there at once.
     showing = q.by === 'chat';
     since = performance.now(); setTimeout(changed, rest + 20);
@@ -173,7 +179,19 @@ export function createDesk(side: Side, rest = 1000) {
   async function bringFirst(p: Proposal): Promise<void> {
     const mine = copy = { name: p.name, stop: new AbortController(), done: 0, total: 0, what: '' };
     trouble = null; changed();
-    const r = side.bring ? await side.bring(p.session, p.given, { signal: mine.stop.signal, progress: (done, total, what) => { if (copy === mine) { Object.assign(mine, { done, total, what }); changed(); } } }).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e) })) : { ok: false as const, reason: 'Files cannot be copied here.' };
+    const o = { signal: mine.stop.signal, progress: (done: number, total: number, what: string) => { if (copy === mine) { Object.assign(mine, { done, total, ...(what && { what }) }); changed(); } } }, no = (reason: string) => ({ ok: false as const, reason });
+    const all = async (): Promise<{ ok: true; names: Record<string, string> } | { ok: false; reason: string }> => {
+      const got = !p.given.length ? { ok: true as const, names: {} } : side.bring ? await side.bring(p.session, p.given, o) : no('Files cannot be copied here.'); if (!got.ok) return got;
+      const names: Record<string, string> = { ...got.names }, d = side.doc(), l = d && look(d.project, p); const fits = p.fits ?? []; if (fits.length && (!l || 'reason' in l)) return no('It does not fit the project any more.');
+      for (const to of fits) {
+        const from = originOf(to), role = roleOf((l as Look).project, usesOf((l as Look).project).filter(u => sameFile(u.file) === sameFile(to))); if (!from) continue;
+        mine.what = to.slice(to.lastIndexOf('/') + 1); mine.done = mine.total = 0; changed();
+        const r = side.fit ? await side.fit(p.session, { from: from.file, to, size: from.size, role }, o) : no('Pictures cannot be made smaller here.'); if (!r.ok) return r; if (mine.stop.signal.aborted) return no('');
+        names[to] = r.file;
+      }
+      return { ok: true, names };
+    };
+    const r = await all().catch((e: unknown) => no(e instanceof Error ? e.message : String(e)));
     copy = null;
     // Meanwhile it may have gone, with its talk or its project.
     if (waiting === p) { if (!r.ok || mine.stop.signal.aborted) trouble = { name: p.name, text: (!r.ok && r.reason) || 'The copy was stopped. Nothing was changed.' }; else { side.takeText(); take(p.name, r.names); } }
@@ -190,7 +208,7 @@ export function createDesk(side: Side, rest = 1000) {
     accept(name: string): void | Promise<void> {
       if (waiting?.name !== name || asleep()) return;
       side.takeText();
-      return waiting.given.length ? bringFirst(waiting) : take(name, {});
+      return waiting.given.length || waiting.fits?.length ? bringFirst(waiting) : take(name, {});
     },
     /** Its files are on the way into the project. */
     get copying() { return copy && { name: copy.name, done: copy.done, total: copy.total, what: copy.what }; },

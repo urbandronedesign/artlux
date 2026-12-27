@@ -26,6 +26,15 @@ export function flat(v: Value | undefined): Mat {
 export const stand = (p: Mat | Mat[], i: number): Mat => typeof p[0] === 'number' ? p as Mat : (p as Mat[])[i % p.length]!;
 export const slice = <T>(v: T | T[], i: number): T => Array.isArray(v) ? v[i % v.length] as T : v;
 
+/** The same value, also in another object. Long lists count as others: to compare them costs what it would save. */
+const equal = (a: unknown, b: unknown, deep = 0): boolean => {
+  if (Object.is(a, b)) return true; if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || deep > 6) return false;
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.length <= 64 && a.every((v, k) => equal(v, b[k], deep + 1));
+  const k = Object.keys(a), o = b as Record<string, unknown>; return k.length === Object.keys(b).length && k.every(x => x in o && equal((a as Record<string, unknown>)[x], o[x], deep + 1));
+};
+/** Nothing but its place is another. */
+export const onlyMoved = (a: Record<string, unknown>, b: Record<string, unknown> | null): boolean => { if (!b) return false; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (k !== 'Transform' && k !== 'At' && !equal(a[k], b[k])) return false; return true; };
+
 export const numbers = (v: Value | undefined, or: number, min = -Infinity, max = Infinity): number | number[] => {
   const one = (x: Value | undefined): number => typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : or;
   return Array.isArray(v) ? v.map(one) : one(v);

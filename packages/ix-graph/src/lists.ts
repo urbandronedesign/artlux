@@ -6,12 +6,15 @@ import { BAD, convert, fits, made } from './convert.ts';
 type Values = Record<string, Value>;
 /** `f` for each copy. Without a list: its plain answer. In a list there is no "last good one", so what is no number becomes 0. */
 export function each(i: Values, f: (row: Values) => Value): Value {
-  const lists = Object.entries(i).filter((e): e is [string, Value[]] => Array.isArray(e[1]));
+  const names: string[] = [], lists: Value[][] = [];
+  let n = 0, none = false;
+  for (const name in i) { const l = i[name]; if (Array.isArray(l)) { names.push(name); lists.push(l); n = Math.max(n, l.length); none ||= !l.length; } }
   if (!lists.length) return f(i);
-  const n = lists.some(([, l]) => !l.length) ? 0 : Math.min(MAX_COPIES, Math.max(...lists.map(([, l]) => l.length))), out: Value[] = new Array(n), row = { ...i };
+  n = none ? 0 : Math.min(MAX_COPIES, n);
+  const out: Value[] = new Array(n), row = { ...i };
   let numbers = 0, places = 0, points = 0;
   for (let k = 0; k < n; k++) {
-    for (const [name, l] of lists) row[name] = l[k % l.length]!;
+    for (let j = 0; j < lists.length; j++) { const l = lists[j]!; row[names[j]!] = l[k < l.length ? k : k % l.length]!; }
     const v = f(row);
     if (typeof v === 'number') { out[k] = Number.isFinite(v) ? v + 0 : 0; numbers++; }
     else { out[k] = v; if (isPlace(v)) places++; else if (isSpot(v)) points++; }
@@ -38,7 +41,7 @@ export function chance(seed: number, k: number): number {
 }
 const places = (n: number, x: (k: number) => number, y: (k: number) => number) => { const X = list(n, x), Y = list(n, y); return { Points: X.map((x, k) => ({ x, y: Y[k]! })), X, Y }; };
 /** What *GetSlice* gives, by its setting Kind. */
-const KIND = { Text: 'text', Switch: 'switch', Colour: 'colour', Point: 'point' } as const, EMPTY = { number: 0, text: '', switch: false, colour: { r: 0, g: 0, b: 0 }, point: { x: 0, y: 0 } };
+const KIND = { Text: 'text', Switch: 'switch', Colour: 'colour', Point: 'point', Transform: 'transform' } as const, EMPTY = { number: 0, text: '', switch: false, colour: { r: 0, g: 0, b: 0 }, point: { x: 0, y: 0 }, /* Where nothing was moved. */ transform: { kind: 'transform' as const, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
 
 /** Where the k-th of n stands in a width of 1. Between: in the middle of its share. On the edge: the first at 0, the last at 1. */
 const share = (ctx: { set: Values }, k: number, n: number): number => (ctx.set.Ends === 'On the edge' ? (n > 1 ? k / (n - 1) : 0.5) : (k + 0.5) / n);
@@ -61,6 +64,14 @@ export const LIST_CODE: Record<string, { update: (ctx: { set: Values }, i: Value
       let bad = false;
       const Value = each({ Index: i.Index! }, r => { const n = l.length, k = Math.floor(num(r.Index)); if (!n) return none; const v = convert(l[(k % n + n) % n]!, { name: 'Value', kind, value: none }); if (v === BAD || Array.isArray(v)) { bad = true; return none; } return v; });
       return { out: { Value, Count: l.length }, ...((bad as boolean) && { problem: 'the list holds something else: choose what it is in Kind' }) };
+    },
+  },
+  'artlux/sum@1': {
+    update: (_, i) => {
+      const l = Array.isArray(i.Input) ? i.Input : i.Input === null || i.Input === undefined ? [] : [i.Input]; let Sum = 0, Count = 0;
+      for (const v of l) { const x = typeof v === 'boolean' ? +v : v; if (typeof x === 'number' && Number.isFinite(x)) { Sum += x; Count++; } }
+      const good = Number.isFinite(Sum), problem = !good ? 'the numbers are too large to add up' : Count < l.length ? `${l.length - Count} of the ${l.length} are no numbers, and are left out` : '';
+      return { out: { Sum: good ? Sum + 0 : 0, Count }, ...(problem && { problem }) };
     },
   },
 };

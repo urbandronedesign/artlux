@@ -134,8 +134,9 @@ test('the skills are those of ix-code, and their example runs through write_code
 });
 test('find gives the rules for a scene, part by part, and nothing about pasting', async () => {
   const d = new Desk(autumn()), t = await d.ok('find', { words: 'scene rules' }); assert.match(t, /^## The ideas[^]*A list on a pin makes copies/); assert.doesNotMatch(t, /```json|In the table/); assert.ok(t.length < 6000, String(t.length));
-  const more = [...t.slice(t.indexOf('More, with find')).matchAll(/"(scene [^"]+)"/g)].map(m => m[1]!); assert.ok(more.length >= 5); for (const words of more) { const x = await d.ok('find', { words }); assert.match(x, /^## /, words); assert.doesNotMatch(x, /```json|pasted/); assert.ok(x.length < 2500, `${words} ${x.length}`); }
+  const more = [...t.slice(t.indexOf('More, with find')).matchAll(/"(scene [^"]+)"/g)].map(m => m[1]!); assert.ok(more.length >= 5); for (const words of more) { const x = await d.ok('find', { words }); assert.match(x, /^## /, words); assert.doesNotMatch(x, /```json|pasted/); assert.ok(x.length < 3000, `${words} ${x.length}`); }
   assert.equal(await d.ok('find', { words: 'How to build a scene' }), t); assert.match(await d.ok('find', { words: 'scene at a puck or a finger' }), /push-away/);
+  for (const words of ['too slow', 'make this scene smoother', 'The scene is too heavy', 'draw calls', 'performance']) assert.match(await d.ok('find', { words }), /^## Too heavy/m, words); for (const words of ['instancing', 'LOD']) assert.match(await d.ok('find', { words }), /^## Many copies/m, words); for (const words of ['slow', 'smooth', 'lag']) assert.match(await d.ok('find', { words }), /Damper/, words);
   for (const words of ['3D scene', 'scene', 'scene light', '2D drawing']) assert.doesNotMatch(await d.ok('find', { words }), /^## /, words);
 });
 test('all that a model is given before it begins stays small', () => {

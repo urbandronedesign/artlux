@@ -255,7 +255,7 @@ A number such as *(12)* points to the node in the build list. *P3* means: an imp
 | Many copies by lists | every drawing node | there | Up to 10,000. |
 | Attractor | – | missing | A ready block, as soon as ForEach is there. |
 | Scatter on a surface, CopyToPoints (Houdini), SurfaceScatter (cables) | – | taken | Another agent builds both. |
-| Particle emitter | – | missing | (34) |
+| Particle emitter | *ParticleSystem* [3D] | **built 2026-12-27** | On the graphics card, up to 100,000: [particles.md](particles.md). For flat drawings (34) is still missing. |
 | Fuse particles, vector fields | *Feedback*, *ThreeJS* | not | Millions of points need compute shaders. Our renderer does not promise them on all three systems. |
 | Point cloud | *Points* | other name | From lists. No scan files. |
 | Fluid, reaction diffusion | *Feedback* and *Shader* | not | One help patch each. |
@@ -625,6 +625,7 @@ A place on a line, for things that travel.
 ### Third batch: larger pieces and other devices (6)
 
 **34. `ParticleSystem`** [2D] · C · L · lists: gives them
+**In 3D it is built** (2026-12-27, [particles.md](particles.md)), with other pins. What follows is the flat one, not built.
 Small things that are born, fly and vanish.
 - In: `At`* (point), `Rate` (50 per second, 0 to 1,000), `Life` (2 s, 0.1 to 20), `Speed` (200 per second), `Direction` (0 degrees, up), `Spread` (360 degrees), `Gravity` (0), `Turbulence` (More, 0), `Burst` (event, More), `Burst Count` (More, 50), `Seed` (More, 0), `Enabled` (on; off lets the last ones fly out).
 - Out: `Points` (list), `Age` (list, 0 to 1, for colour and size), `Angle` (list), `Count`.
@@ -879,7 +880,7 @@ quantize, ceil, snap, max, minmax, lerp, vector3, xyz, wander, randomwalk, sprin
 7. **What happens to today's Switch?** In vvvv, *Switch* chooses one of several inputs. Ours sends one picture to one of two places. *Recommendation: the new node gets the name Switch. The old one is renamed Route and goes on working in all projects.*
 8. **May a node write into a channel?** [channels.md](channels.md) says yes, and the node *Channel* does it. *Recommendation: yes, build it first. Without it, the logic cannot hear a number that a patch computes.*
 9. **New kinds of files in Content: sounds, tables (csv), and folders of images?** *Recommendation: yes, all three, copied into the project like films.*
-10. **Particles: up to some thousand, computed on the processor?** Millions would need another renderer path that does not run everywhere. *Recommendation: yes, some thousand. Measure before the limit is written down.*
+10. **Particles: up to some thousand, computed on the processor?** *(In 3D answered since: on the card, up to 100,000. Open for flat drawings.)* Millions would need another renderer path that does not run everywhere. *Recommendation: yes, some thousand. Measure before the limit is written down.*
 11. **Shall chance be new at every start of the piece?** Today the first visit after a start from nothing repeats the chance of the last start. *Recommendation: yes, new each time, with a fixed number only for tests.*
 
 ## 5. What was not checked

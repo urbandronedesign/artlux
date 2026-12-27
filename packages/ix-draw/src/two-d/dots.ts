@@ -10,7 +10,7 @@ const EACH = 24;
 const VERTEX = `precision highp float; in vec2 position; in vec4 a, b, c, d, e, f; uniform vec2 page; out vec2 p; flat out vec4 A, B, C, D, E, F;
 void main() {
   A = a; B = b; C = c; D = d; E = e; F = f; int kind = int(b.z);
-  vec2 far = kind == 0 || kind == 5 ? c.xy : kind == 2 ? abs(c.xy) : c.xx; far += max(b.w, 0.0) * 0.5;
+  vec2 far = kind == 0 || kind == 5 ? c.xy : kind == 2 ? abs(c.xy) : kind == 6 ? c.xx + 3.5 * c.y : c.xx; far += max(b.w, 0.0) * 0.5;
   float k = abs(a.x * a.w - a.y * a.z); far += vec2(length(a.zw), length(a.xy)) / max(k, 1e-9);
   p = position * far; vec2 q = mat2(a.xy, a.zw) * p + b.xy; gl_Position = vec4(q.x / page.x * 2.0 - 1.0, 1.0 - q.y / page.y * 2.0, 0.0, 1.0);
 }`;
@@ -28,6 +28,9 @@ vec4 look() {
   for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { vec2 q = uv + (((float(i) + 0.5) / float(nx) - 0.5) * x + ((float(j) + 0.5) / float(ny) - 0.5) * y) / size; q = clamp(q, half_, 1.0 - half_); sum += textureLod(map, vec2(q.x, 1.0 - q.y), 0.0); }
   return sum / float(nx * ny);
 }
+float below(float x) { float t = 1.0 / (1.0 + 0.3275911 * abs(x) * 0.70710678), e = 1.0 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-0.5 * x * x); return 0.5 + 0.5 * sign(x) * e; }
+// A disc under a blur, at x from its middle, all in widths of the blur: in one direction the sum is known, in the other it is counted.
+float haze(float x, float r) { float h = min(r, 3.5), sum = 0.0; for (int i = 0; i < 16; i++) { float y = ((float(i) + 0.5) / 8.0 - 1.0) * h, s = sqrt(max(r * r - y * y, 0.0)); sum += exp(-0.5 * y * y) * (below(x + s) - below(x - s)); } return sum * h * 0.04986779; }
 void main() {
   int kind = int(B.z); float much = 0.0, l = length(p); vec2 n = l > 0.0 ? p / l : vec2(1.0, 0.0);
   if (kind == 5) { colour = look() * square(C.xy) * D.a; return; }
@@ -36,6 +39,8 @@ void main() {
     else { vec2 q = abs(p) - C.xy + C.z; float d; if (q.x > 0.0 && q.y > 0.0) { d = length(q); n = q / d * sign(p); } else if (q.x > q.y) { d = q.x; n = vec2(1.0, 0.0); } else { d = q.y; n = vec2(0.0, 1.0); } much = edge(d - C.z, n); if (B.w < 0.0) much = min(much, square(C.xy)); }
   } else if (kind == 1) {
     if (B.w < 0.0) { float r = max(C.x, 0.5 / grow(n)); much = edge(l - r, n) * min(1.0, C.x * C.x / (r * r)); } else much = edge(l - C.x, n);
+  } else if (kind == 6) {
+    float k = grow(n), w = length(vec2(C.y, 0.29 / k)); much = haze(l / w, C.x / w);
   } else if (kind == 2) {
     float h = length(C.xy);
     if (C.z > 0.5) { vec2 u = h > 0.0 ? C.xy / h : vec2(1.0, 0.0), v = vec2(-u.y, u.x); much = h > 0.0 ? over(dot(p, u) * grow(u), h * grow(u)) * over(dot(p, v) * grow(v), B.w * 0.5 * grow(v)) : 0.0; }

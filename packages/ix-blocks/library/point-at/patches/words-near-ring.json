@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "id": "words-near-ring",
+  "name": "Where the words go",
+  "graph": {
+    "nodes": {
+      "air": {
+        "name": "Room for the words",
+        "use": "artlux/multiply@1",
+        "at": [240, 144],
+        "in": {
+          "B": {
+            "value": 0.95
+          }
+        }
+      },
+      "edge": {
+        "use": "block:stay-in-picture",
+        "at": [1696, 176]
+      },
+      "far": {
+        "name": "How far away",
+        "use": "artlux/add@1",
+        "at": [488, 272]
+      },
+      "foot": {
+        "name": "Foot of the ring",
+        "use": "artlux/add@1",
+        "at": [488, 104]
+      },
+      "in": {
+        "at": [0, 936],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Near the lower edge there is no room below: then the words go above the ring. At the sides they keep room for a name of 24 letters.",
+          "Width": 300
+        }
+      },
+      "off": {
+        "name": "On this side",
+        "use": "artlux/multiply@1",
+        "at": [960, 320]
+      },
+      "out": {
+        "use": "out",
+        "at": [1928, 248]
+      },
+      "place": {
+        "name": "Place of the words",
+        "use": "artlux/point-join@1",
+        "at": [1448, 24]
+      },
+      "side": {
+        "name": "Below or above",
+        "use": "artlux/map-range@1",
+        "at": [720, 152],
+        "in": {
+          "In Max": {
+            "value": 430
+          },
+          "In Min": {
+            "value": 400
+          },
+          "Out Max": {
+            "value": -1
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "wide": {
+        "name": "About as wide",
+        "use": "artlux/multiply@1",
+        "at": [1208, 864],
+        "in": {
+          "B": {
+            "value": 7.5
+          }
+        }
+      },
+      "xy": {
+        "use": "artlux/point-split@1",
+        "at": [240, 0]
+      },
+      "y": {
+        "name": "Y of the words",
+        "use": "artlux/add@1",
+        "at": [1208, 72]
+      }
+    },
+    "wires": [
+      { "from": ["air", "Result"], "to": ["far", "B"] },
+      { "from": ["edge", "Point"], "to": ["out", "Point"] },
+      { "from": ["far", "Result"], "to": ["off", "A"] },
+      { "from": ["foot", "Result"], "to": ["side", "Input"] },
+      { "from": ["in", "At"], "to": ["xy", "Point"] },
+      { "from": ["in", "Letters"], "to": ["air", "A"] },
+      { "from": ["in", "Letters"], "to": ["wide", "A"] },
+      { "from": ["in", "Radius"], "to": ["far", "A"] },
+      { "from": ["in", "Radius"], "to": ["foot", "B"] },
+      { "from": ["in", "Ratio"], "to": ["edge", "Ratio"] },
+      { "from": ["off", "Result"], "to": ["y", "B"] },
+      { "from": ["place", "Point"], "to": ["edge", "Point"] },
+      { "from": ["side", "Output"], "to": ["off", "B"] },
+      { "from": ["wide", "Result"], "to": ["edge", "Margin"] },
+      { "from": ["xy", "X"], "to": ["place", "X"] },
+      { "from": ["xy", "Y"], "to": ["foot", "A"] },
+      { "from": ["xy", "Y"], "to": ["y", "A"] },
+      { "from": ["y", "Result"], "to": ["place", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle of the ring." },
+    { "name": "Radius", "kind": "number", "value": 100, "about": "Of the ring.", "max": 1000, "min": 0 },
+    { "name": "Letters", "kind": "number", "value": 34, "about": "How large the letters are.", "max": 200, "min": 0 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 }
+  ],
+  "outputs": [
+    { "name": "Point", "kind": "point", "about": "The middle of the words." }
+  ]
+}

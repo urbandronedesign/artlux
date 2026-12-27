@@ -1,6 +1,6 @@
 // A small app for own-nodes.cjs: it plays a whole project, blocks and all, and holds the two pages that draw code, each in a frame from another address with its rules.
 import type { Hand, PlayOut, Project, TouchFrame } from '@artlux/ix-contracts';
-import { changeProject, playFrame, startPlay, TEST_TABLE, testFeet } from '@artlux/ix-play';
+import { changeProject, playFrame, startPlay, testTable, testFeet } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import type { Untimed } from '@artlux/ix-puck';
 import { FILM_MS, FILMS, MIDDLE, TABLE } from '../../../packages/ix-help/src/make.ts';
@@ -20,7 +20,7 @@ const app = {
   out: null as PlayOut | null, table: false, ready: false, waiting: [] as string[], problems: [[], []] as string[][], faults: [] as string[], said: [] as string[], heard: [] as Untimed[], taken: [] as Taken[], images: 0, measure: null as SceneMeasure | null, dead: 0, finger: null as { id: number; x: number; y: number } | null, eyes: [] as string[], run: true, project: null as Project | null,
   /** `eyes`: the nodes of the root whose picture is wanted. */
   open(p: Project, onTable: boolean, eyes: string[]) {
-    ({ play, out: app.out } = startPlay(p, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films })); t = 0; hands = [];
+    ({ play, out: app.out } = startPlay(p, 0, { table: testTable(p), clock: { ms: 43_200_000, day: 1 }, films })); t = 0; hands = [];
     Object.assign(app, { project: p, table: onTable, ready: false, waiting: [], problems: [[], []], faults: [], said: [], heard: [], taken: [], images: 0, measure: null, finger: null, eyes, run: true });
     studio.start({ strict: true }); table.start({ points: 'app', strict: true }); frames[1]!.style.visibility = onTable ? 'visible' : 'hidden';
   },

@@ -43,6 +43,8 @@ export interface NodeIx {
   feeds: boolean;
   /** Stands in a loop: keeps its last good value. */
   loop: boolean;
+  /** Its code looks at nothing but its inputs (library.ts). Asked once. */
+  steady?: boolean;
   problems: Problem[];
 }
 export interface GraphIx { path: string; part?: Part; nodes: NodeIx[]; /** Each after what it needs. */ order: NodeIx[]; byId: Map<Id, NodeIx>; out?: NodeIx; loops: Problem[] }

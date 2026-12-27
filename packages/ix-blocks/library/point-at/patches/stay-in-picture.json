@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "id": "stay-in-picture",
+  "name": "Not outside the picture",
+  "graph": {
+    "nodes": {
+      "half": {
+        "name": "Half the width",
+        "use": "artlux/multiply@1",
+        "at": [232, 0],
+        "in": {
+          "B": {
+            "value": 500
+          }
+        }
+      },
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "left": {
+        "name": "Left edge",
+        "use": "artlux/multiply@1",
+        "at": [712, 0],
+        "in": {
+          "B": {
+            "value": -1
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1448, 360]
+      },
+      "place": {
+        "use": "artlux/point-join@1",
+        "at": [1216, 312]
+      },
+      "right": {
+        "name": "Right edge",
+        "use": "artlux/subtract@1",
+        "at": [472, 48]
+      },
+      "x": {
+        "name": "X, not outside",
+        "use": "artlux/map-range@1",
+        "at": [976, 24]
+      },
+      "xy": {
+        "use": "artlux/point-split@1",
+        "at": [712, 168]
+      },
+      "y": {
+        "name": "Y, not outside",
+        "use": "artlux/map-range@1",
+        "at": [976, 240],
+        "in": {
+          "In Max": {
+            "value": 440
+          },
+          "In Min": {
+            "value": -440
+          },
+          "Out Max": {
+            "value": 440
+          },
+          "Out Min": {
+            "value": -440
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["half", "Result"], "to": ["right", "A"] },
+      { "from": ["in", "Margin"], "to": ["right", "B"] },
+      { "from": ["in", "Point"], "to": ["xy", "Point"] },
+      { "from": ["in", "Ratio"], "to": ["half", "A"] },
+      { "from": ["left", "Result"], "to": ["x", "In Min"] },
+      { "from": ["left", "Result"], "to": ["x", "Out Min"] },
+      { "from": ["place", "Point"], "to": ["out", "Point"] },
+      { "from": ["right", "Result"], "to": ["left", "A"] },
+      { "from": ["right", "Result"], "to": ["x", "In Max"] },
+      { "from": ["right", "Result"], "to": ["x", "Out Max"] },
+      { "from": ["x", "Output"], "to": ["place", "X"] },
+      { "from": ["xy", "X"], "to": ["x", "Input"] },
+      { "from": ["xy", "Y"], "to": ["y", "Input"] },
+      { "from": ["y", "Output"], "to": ["place", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Point", "kind": "point", "about": "Any place, also far outside." },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 },
+    { "name": "Margin", "kind": "number", "value": 60, "about": "So far from the left and the right edge it stays.", "max": 1000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Point", "kind": "point", "about": "The same, or the nearest place at the edge." }
+  ]
+}

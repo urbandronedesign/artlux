@@ -1,12 +1,12 @@
 // What is true at one moment of a visit, in words: the running piece and the simulated one are told in the same way.
-import { inputOf, isRef, LIBRARY } from '@artlux/ix-contracts';
+import { inputOf, isRef, LIBRARY, PUCKS } from '@artlux/ix-contracts';
 import type { Cond, CondLine, Layer, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
 import { isTrue } from '@artlux/ix-logic';
 import { blockButtons, shownPage, touchable } from '@artlux/ix-play';
 import { graphAt, nodeName } from '@artlux/ix-project';
 import { arrowText, find } from './say.ts';
 import { inFrames, spans } from './runs.ts';
-import { id, line, pin, quote, some, value } from './text.ts';
+import { id, line, only, pin, quote, some, value } from './text.ts';
 
 const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
 export const runsOf = (v: Visit, path: string, puck?: number): Run[] => Object.values(v.runs).filter(r => r.part === path && (puck === undefined || puckOf(v, r) === puck)).sort((a, b) => a.id - b.id);
@@ -24,7 +24,7 @@ function valueNow(p: Project, v: Visit, l: CondLine): string {
   const c = own(p.channels, l.channel);
   if (!c) return `${id(l.channel)} does not exist`;
   if (c.of === 'table') return `${id(l.channel)} is ${value(own(v.channels, l.channel) ?? c.start, 40)}`;
-  return ([1, 2] as const).filter(k => v.pucks[k]?.here).map(k => `${id(l.channel)} of puck ${k} is ${value(own(v.pucks[k]!.channels, l.channel) ?? c.start, 40)}`).join(', ') || 'no puck is here';
+  return PUCKS.filter(k => v.pucks[k]?.here).map(k => `${id(l.channel)} of puck ${k} is ${value(own(v.pucks[k]!.channels, l.channel) ?? c.start, 40)}`).join(', ') || 'no puck is here';
 }
 /** The logic itself says if it is true. What is false comes first: that is what the arrow waits for. */
 function condNow(p: Project, v: Visit, c: Cond, run: Run): string {
@@ -53,7 +53,7 @@ export function channels(p: Project, v: Visit, all: boolean): string[] {
   const out: string[] = [], put = (k: string, tail: string, x: Value | undefined) => { const c = p.channels[k]!; if (all || JSON.stringify(x ?? c.start) !== JSON.stringify(c.start)) out.push(`${id(k)}${tail} = ${value(x ?? c.start, 60)}`); };
   for (const k of Object.keys(p.channels).sort()) {
     if (p.channels[k]!.of === 'table') put(k, '', own(v.channels, k));
-    else for (const n of [1, 2] as const) if (v.pucks[n]?.here) put(k, ` of puck ${n}`, own(v.pucks[n]!.channels, k));
+    else for (const n of PUCKS) if (v.pucks[n]?.here) put(k, ` of puck ${n}`, own(v.pucks[n]!.channels, k));
   }
   return out;
 }
@@ -61,16 +61,16 @@ export function channels(p: Project, v: Visit, all: boolean): string[] {
 /** A Button of a block that plays lies flat on the table, on no page. */
 export const onTable = (p: Project, v: Visit, values: PlayOut['values'], r: Run, node: string): boolean => blockButtons(p, v, values).some(b => b.run === r.id && b.node === node);
 /** The page each puck shows, and what a hand can touch: the rule is the one of the app (ix-play). */
-export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null): string[] {
+export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null, waiting?: PlayOut['waiting']): string[] {
   const all = values ? touchable(p, v, values) : [], touch = (part: string, nodes: string[][]) => some(nodes.map(([n, item]) => (item === undefined ? `${line(part, 80)}/${id(n!)}` : quote(`${part}/${n}/${item}`, 200))), 16);
-  const list = ([1, 2] as const).filter(k => v.pucks[k]?.here).map(k => {
+  const list = PUCKS.filter(k => v.pucks[k]?.here).map(k => {
     const r = Object.values(v.runs).find(x => x.puck === k), page = r && values ? shownPage(p, v, values, r) : null;
     if (!r) return `puck ${k}: on the table, no puck UI`;
-    return `puck ${k}: ${line(r.part, 80)}${page !== null ? ` shows page ${quote(page, 40)}, to touch: ${touch(r.part, all.filter(x => x.run === r.id).flatMap(x => (x.items ? (x.front !== undefined ? [x.front] : x.items).map(i => [x.node, i]) : [[x.node]])))}` : values ? ' shows no page (no PuckPage): nothing to touch' : ''}`;
+    return `puck ${k}: ${line(r.part, 80)}${page !== null ? ` shows page ${quote(page, 40)}, to touch: ${touch(r.part, all.filter(x => x.run === r.id).flatMap(x => (x.items ? [...(x.kind === 'dial' ? [[x.node]] : []), ...(x.front !== undefined ? [x.front] : x.items).map(i => [x.node, i])] : [[x.node]])))}` : values ? ' shows no page (no PuckPage): nothing to touch' : ''}`;
   });
   // A block has its own buttons, flat on the table, for as long as it runs.
   const flat = values ? blockButtons(p, v, values) : [], parts = [...new Set(flat.map(b => v.runs[b.run]!.part))].sort().map(part => ({ part, buttons: [...new Set(flat.filter(b => v.runs[b.run]!.part === part).map(b => b.node))].sort() }));
-  return [...list, ...parts.filter(x => x.buttons.length).map(x => `${line(x.part, 80)} runs, to touch on the table: ${touch(x.part, x.buttons.map(b => [b]))}`)];
+  return [...list, ...(waiting ?? []).map(q => `puck ${q.puck}: lies there and waits, for two others play`), ...parts.filter(x => x.buttons.length).map(x => `${line(x.part, 80)} runs, to touch on the table: ${touch(x.part, x.buttons.map(b => [b]))}`)];
 }
 
 const rgb = (b: number[], i: number, order: string) => ['r', 'g', 'b'].map(c => b[i * 3 + order.indexOf(c)] ?? 0).join(' ');
@@ -150,6 +150,7 @@ export function outputs(p: Project, v: Visit, values: PlayOut['values'], at: str
     }
     const f = find(p, a), runs = runsOf(v, f.path).filter(r => own(values, `${r.id}/${f.id}`));
     if (!runs.length) return [`${line(a, 200)}: not running now`];
-    return [...runs.slice(0, 4).map(r => { const k = puckOf(v, r), x = values[`${r.id}/${f.id}`]!; return `${line(a, 200)}${k ? ` (puck ${k})` : ''}: ${some(Object.keys(x).sort().map(n => `${pin(n)} = ${said(p, v, x[n])}`), 16)}`; }), ...(runs.length > 4 ? [`… ${runs.length - 4} more copies of ${line(a, 200)} are running`] : [])];
+    const names = Object.keys(values[`${runs[0]!.id}/${f.id}`]!).sort(), one = f.pin === undefined ? undefined : only(f.pin, names.map(id => ({ id }))), note = f.pin !== undefined && one === undefined ? ` (${pin(f.pin)} does not come out of it; this does)` : '';
+    return [...runs.slice(0, 4).map(r => { const k = puckOf(v, r), x = values[`${r.id}/${f.id}`]!; return `${line(a, 200)}${k ? ` (puck ${k})` : ''}${note}: ${some(Object.keys(x).filter(n => one === undefined || n === one).sort().map(n => `${pin(n)} = ${said(p, v, x[n])}`), 16)}`; }), ...(runs.length > 4 ? [`… ${runs.length - 4} more copies of ${line(a, 200)} are running`] : [])];
   });
 }

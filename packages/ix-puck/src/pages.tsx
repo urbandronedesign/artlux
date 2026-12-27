@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState
 import type { Id, Point, Project, PuckId } from '@artlux/ix-contracts';
 import { createGrips } from './grips.ts';
 import type { Untimed } from './grips.ts';
+import { TURN } from './element.ts';
 import { pageAngle } from './layout.ts';
 import type { Side, Table } from './layout.ts';
 import { FACES } from './face.tsx';
@@ -21,6 +22,8 @@ export interface PagesProps {
   sides?: readonly Side[] | undefined;
   url?: Url | undefined;
   onHand: (h: Untimed) => void;
+  /** For a picture: every page stands where it belongs, at once. */
+  still?: boolean | undefined;
   /** Only the page of this puck UI, and there: the designer shows it in its middle, whichever way it faces on the table. */
   alone?: { part: Id; x: number; y: number } | undefined;
 }
@@ -57,14 +60,14 @@ export const PuckPages = memo(function PuckPages(props: PagesProps) {
       const key = keyOf(s);
       for (const t of glide.look(key, s.things)) { const g = e.querySelector<SVGGElement>(`[data-node="${t.node}"]`), n = glide.at(key, t.node);
         if (g && n) { const to = `translate(${+n.x.toFixed(2)}px, ${+n.y.toFixed(2)}px)`; if (moved.get(g) !== to) { moved.set(g, to); g.style.transform = to; } const o = n.seen < 1 ? n.seen.toFixed(2) : ''; if (g.style.opacity !== o) g.style.opacity = o; }
-        const now = f!.values[`${s.run}/${t.node}`], paint = FACES[t.kind]?.paint; if (!now) continue; values.current.set(`${s.run}/${t.node}`, now); if (paint && g) paint(g, t, now, s.colour); }
+        const now = f!.values[`${s.run}/${t.node}`], paint = FACES[t.kind]?.paint; if (!now) continue; values.current.set(`${s.run}/${t.node}`, now); if (paint && g) paint(g, t, t.turns ? { ...now, [TURN]: pose.angle - pageAngle(s.faces, pose, s.side) } : now, s.colour); }
     }
   };
   const image = useRef<(f: Frame | null) => void>(() => {});
   image.current = f => {
-    const { project, table, sides, alone } = latest.current, t = performance.now(), held = new Set([...fingers.current.values()].map(h => h.run)), l = shown(project, f, alone ? ENDLESS : table, sides, { t, held, only: alone?.part });
+    const { project, table, sides, alone, still } = latest.current, t = performance.now(), held = new Set([...fingers.current.values()].map(h => h.run)), l = shown(project, f, alone ? ENDLESS : table, sides, { t, held, still, only: alone?.part });
     let anew = false;
-    for (const s of l) if (glide.step(keyOf(s), s.things, t - clock.current, held.has(s.run))) anew = true;
+    for (const s of l) if (glide.step(keyOf(s), s.things, still ? Infinity : t - clock.current, held.has(s.run))) anew = true;
     clock.current = t; if (anew) again();
     // What a finger holds has gone, or its whole page has: the finger lets go, and writes nothing more.
     for (const [id, h] of [...fingers.current]) if (!l.some(s => keyOf(s) === h.page && s.things.some(t => t.node === h.node && t.touch))) { fingers.current.delete(id); h.tell(null, 'gone'); }
@@ -98,7 +101,7 @@ export const PuckPages = memo(function PuckPages(props: PagesProps) {
     const under = (p: { clientX: number; clientY: number }): Element | null => { if (!g.isConnected) return null; const on = g.ownerDocument.elementsFromPoint(p.clientX, p.clientY).find(x => g.contains(x)); return on ? on.closest('[data-part]') ?? g : null; };
     const partOf = (x: Element | null) => (x === null ? null : x === g ? '' : (x as SVGElement).dataset.part!), first = under(e) ?? g, face0 = first === g ? g.querySelector('.in')! : first, press = (pin: string) => latest.current.onHand({ kind: 'press', run: s.run, node: t.node, pin });
     let quiet = false;
-    const hold = face.down({ t, at: mm(e), part: partOf(first)!, now: values.current.get(`${s.run}/${t.node}`), press, set: (channel, value) => latest.current.onHand({ kind: 'turn', channel, puck: s.puck, value }), grip: (channel, min, max) => { const g = grips.take(channel, s.puck, latest.current.project.channels[channel]?.of === 'puck', min, max); return { ...g, drop: () => (quiet ? g.leave() : g.drop()) }; } });
+    const hold = face.down({ t, at: mm(e), part: partOf(first)!, now: values.current.get(`${s.run}/${t.node}`), press, keep: item => latest.current.onHand({ kind: 'gave', run: s.run, node: t.node, values: { Chosen: item } }), set: (channel, value) => latest.current.onHand({ kind: 'turn', channel, puck: s.puck, value }), grip: (channel, min, max) => { const g = grips.take(channel, s.puck, latest.current.project.channels[channel]?.of === 'puck', min, max); return { ...g, drop: () => (quiet ? g.leave() : g.drop()) }; } });
     if (!hold) return;
     let inside = false, was = { clientX: e.clientX, clientY: e.clientY };
     const show = (now: boolean) => { if (now !== inside) { inside = now; count(face0, now ? 1 : -1); } };
@@ -116,7 +119,7 @@ export const PuckPages = memo(function PuckPages(props: PagesProps) {
   // Below the pages: a puck that is put on a button of a block covers it.
   return <>{!props.alone && <OnTable project={props.project} feed={feed} table={props.table} scale={scale} sides={props.sides} onHand={props.onHand} />}<div ref={root} className="ixp-pages" onPointerDown={down} onContextMenu={e => e.preventDefault()}>
     {[...list, ...gone.filter(s => !list.some(x => keyOf(x) === keyOf(s)))].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1)).map(s => { const leaves = !list.includes(s), key = keyOf(s); return <div key={key} ref={e => { if (e) pages.current.set(key, e); else pages.current.delete(key); }} className={`ixp-puckpage ${leaves ? 'leaves' : ''}`} {...(!leaves && { 'data-run': s.run, 'data-puck': s.puck, 'data-page': s.page })}>
-      <Page still things={glide.look(key, s.things)} colour={s.colour} scale={scale} url={props.url} rim={!props.alone} style={s.style} values={t => values.current.get(`${s.run}/${t.node}`) ?? feed.now?.values[`${s.run}/${t.node}`]} /></div>; })}
+      <Page still things={glide.look(key, s.things)} colour={s.colour} scale={scale} url={props.url} rim={!props.alone} style={s.style} glass={s.waits ? 0 : s.glass} values={t => values.current.get(`${s.run}/${t.node}`) ?? feed.now?.values[`${s.run}/${t.node}`]} /></div>; })}
   </div></>;
 });
 /** Two fingers may be on one button. */

@@ -31,6 +31,8 @@ export interface PlayOut {
   room: RoomFrame;
   /** After a restart, one that the table has not seen yet is `lost`, where it was. */
   pucks: PuckPose[];
+  /** Lies there too, but two others play: it has no UI and gives no event until one of them is lifted. Absent: none. */
+  waiting?: PuckPose[];
   /** Fingers for whoever hosts pages and scenes: they say what was touched, and answer with a Hand in the next frame. */
   touches: TableEvent[];
   /** Events that came out of nodes and hands in this frame, for the canvas to show. */

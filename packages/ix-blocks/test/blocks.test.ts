@@ -9,7 +9,7 @@ import type { Edit, Part, Pin, Project, Value } from '@artlux/ix-contracts';
 import { readLibrary } from '@artlux/ix-files';
 import { checkProject, openLibrary, takeBlock } from '@artlux/ix-project';
 import { libraryFiles } from '../bin/files.ts';
-import { shownPage, touchable } from '@artlux/ix-play';
+import { handsOf, shownPage, touchable } from '@artlux/ix-play';
 import { BUILT } from '../src/index.ts';
 import { automata, machine, n } from '../src/make.ts';
 import { Player } from './player.ts';
@@ -47,10 +47,12 @@ test('each can be read: few nodes, few inputs, and a sentence for every pin', ()
 test('each one alone: nothing is wired, and it plays without a word', () => {
   for (const id of ALL) { const p = alone(id); silent(p, id); const r = new Player(p, { puck: PUCKS.includes(id) }).go(12_000); quiet(r, id); if (WALLS.includes(id)) assert.ok(r.of('it').Wall, id); }
 });
+/** Texts that are written in a form of their own: any other words are told to the author, and that is right. */
+const FORMED = ['Table', 'There', 'In Ring', 'Names', 'Thing'];
 test('all inputs at both ends, and on an upright screen', () => {
   const ends = (pin: Pin, high: boolean): Value | undefined => (pin.kind === 'number' ? (high ? pin.max : pin.min) : pin.kind === 'text' ? (high ? 'Une très longue ligne avec des accents éèàçœ '.repeat(8) : '') : pin.kind === 'switch' ? high : pin.kind === 'colour' ? (high ? { r: 1, g: 1, b: 1 } : { r: 0, g: 0, b: 0 }) : pin.kind === 'point' ? (high ? { x: 100, y: 100 } : { x: -100, y: -100 }) : undefined);
   for (const id of ALL) for (const high of [false, true]) {
-    const values = Object.fromEntries(mainOf(id).inputs.flatMap(p => { const v = ends(p, high); return v === undefined ? [] : [[p.name, v]]; })), r = new Player(give(alone(id), 'it', values), { puck: PUCKS.includes(id) }).go(6000);
+    const values = Object.fromEntries(mainOf(id).inputs.flatMap(p => { const v = FORMED.includes(p.name) ? undefined : ends(p, high); return v === undefined ? [] : [[p.name, v]]; })), r = new Player(give(alone(id), 'it', values), { puck: PUCKS.includes(id) }).go(6000);
     quiet(r, `${id} ${high ? 'high' : 'low'}`); if (WALLS.includes(id)) assert.ok(r.of('it').Wall, id);
   }
   // Nobody says how the screen stands: what is drawn has its shape, in every state of the block.
@@ -60,10 +62,10 @@ test('all inputs at both ends, and on an upright screen', () => {
   }
 });
 test('all inputs wired', () => {
-  const from: Record<string, [word: string, out: string, set?: Record<string, Value>]> = { number: ['add', 'Result'], text: ['format-number', 'Text'], switch: ['threshold', 'Above'], colour: ['from-hsl', 'Colour'], point: ['point-join', 'Point'], picture: ['image-file', 'Picture', { File: 'assets/hills.jpg' }], content: ['video-file', 'Film', { File: 'assets/waves.mp4' }], entity: ['sphere', 'Entity'], event: ['animator', 'Finished', { Seconds: 2.5, Mode: 'Repeat' }] };
+  const from: Record<string, [word: string, out: string, set?: Record<string, Value>]> = { number: ['add', 'Result'], text: ['format-number', 'Text'], switch: ['threshold', 'Above'], colour: ['from-hsl', 'Colour'], point: ['point-join', 'Point'], picture: ['image-file', 'Picture', { File: 'assets/hills.jpg' }], content: ['video-file', 'Film', { File: 'assets/waves.mp4' }], entity: ['sphere', 'Entity'], transform: ['transform-3d', 'Transform'], camera: ['orbit-camera', 'Camera'], event: ['animator', 'Finished', { Seconds: 2.5, Mode: 'Repeat' }] };
   for (const id of ALL) {
     let p = alone(id);
-    mainOf(id).inputs.forEach((pin, i) => { const [word, out, set] = from[pin.kind]!; p = change(p, [{ do: 'addNode', graph: 'root', id: `s${i}`, node: { ...n(word, typeof pin.value === 'number' ? { A: pin.value } : {}, set ? { set } : {}), at: [-400, i * 160] } }, connect(`s${i}.${out}`, `it.${pin.name}`)]); });
+    mainOf(id).inputs.filter(pin => !FORMED.includes(pin.name)).forEach((pin, i) => { const [word, out, set] = from[pin.kind]!; p = change(p, [{ do: 'addNode', graph: 'root', id: `s${i}`, node: { ...n(word, typeof pin.value === 'number' ? { A: pin.value } : {}, set ? { set } : {}), at: [-400, i * 160] } }, connect(`s${i}.${out}`, `it.${pin.name}`)]); });
     silent(p, id); const r = new Player(p, { puck: PUCKS.includes(id) }).go(9000); quiet(r, id); if (WALLS.includes(id)) assert.ok(r.of('it').Wall, id);
   }
 });
@@ -134,6 +136,19 @@ test('Find: each thing counts once, all of them end it, and the next visitor beg
   const ear = new Player(heard(alone('find'), 'Found')).go(500); ear.tap('block:thing-to-find', 0, 'thing1').go(300); assert.equal(loud(ear), 1, 'it says Found');
   // Six at once is what the count must stand.
   const six = new Player(heard(alone('find', { 'How many': 6 }))).go(500); for (let k = 1; k <= 6; k++) six.tap('block:thing-to-find', 0, `thing${k}`); six.go(7000); assert.equal(loud(six), 1);
+});
+test('Things and actions: nothing at first; turned or tapped to a thing, an action gives its partners, and it ends without a hand', () => {
+  const HARBOUR = 'Pilot | guides / is guided by | Ferry | sure | day\nPilot | guides / is guided by | Tanker | sure | night\nPilot | greets | Yacht\nTug | pulls / is pulled by | Tanker', p0 = alone('things-and-actions', { Table: HARBOUR, Actions: 'guides = Map\nis guided by = Back\ngreets = Star\npulls = Next\nis pulled by = Heart', When: 'day', Seconds: 5 });
+  const r = new Player(p0, { puck: true }).go(500), of = (id: string) => r.of(id, r.run('puck:things-and-actions')), menu = (node: string) => { const { visit, values } = r.now.out; return touchable(p0, visit, values).find(t => t.node === node)!; };
+  const tap = (node: string, item: string) => { const h = handsOf(p0, menu(node), { item }); if (typeof h === 'string') return h; for (const x of h) r.hands.push({ ...x, t: r.t } as never); r.go(100); return ''; }, thing = () => of('front').Output, now = () => [of('ring').Chosen, of('answer').Partners, of('answer').Now], turn = (by: number) => { for (let i = 0; i < 20; i++) { r.angle += by / 20; r.go(20); } r.go(300); };
+  assert.deepEqual([thing(), menu('ring').items, now()], ['', [], ['', [], []]]); assert.match(tap('ring', 'guides'), /faint/);
+  assert.equal(tap('cards', 'Pilot'), ''); assert.equal(thing(), 'Pilot', 'a tap on the one in front is enough'); assert.deepEqual(menu('ring').items, ['guides', 'greets']); assert.deepEqual(of('answer').Partners, [], 'no action yet');
+  assert.equal(tap('ring', 'guides'), ''); assert.deepEqual(now(), ['guides', ['Ferry', 'Tanker'], [1, 0]], 'the one that cannot now keeps its place');
+  turn(-33); assert.equal(thing(), 'Ferry'); assert.equal(of('ring').Chosen, '', 'a ferry guides nobody'); assert.deepEqual(menu('ring').items, ['is guided by']); assert.equal(tap('ring', 'is guided by'), ''); assert.deepEqual([of('answer').From, of('answer').To], [['Pilot'], ['Ferry']]);
+  r.go(3000); turn(4); assert.equal(of('ring').Chosen, 'is guided by'); r.go(3000); assert.equal(of('ring').Chosen, '', 'nobody was there for five seconds'); assert.equal(thing(), 'Ferry'); assert.equal(tap('ring', 'is guided by'), ''); assert.equal(tap('ring', 'is guided by'), ''); assert.equal(of('ring').Chosen, '', 'tapped again');
+  assert.equal(of('cards')['Turn Sign'], false, 'who has turned needs no sign');
+  quiet(r, 'things-and-actions'); r.puck = null; r.go(3000); r.puck = 1; r.go(1000); assert.equal(thing(), '', 'the next visitor'); assert.equal(of('cards')['Turn Sign'], true);
+  const few = new Player(give(p0, 'it', { 'In Ring': 'Tug, Pilot' }), { puck: true }).go(500), ring = Object.entries(few.now.out.values).find(([k]) => k.endsWith('/cards'))![1]; assert.deepEqual(ring.Things, ['Tug', 'Pilot'], 'the others are partners only'); quiet(few, 'a ring of two');
 });
 test('Dial: the puck turns the number, it stops at the ends, and starts again when it is lifted', () => {
   const r = new Player(alone('dial', { Lowest: -10, Highest: 30 }), { puck: true }).go(500), at = () => r.of('value', r.run('puck:dial')).Output as number, turn = (by: number) => { for (let i = 0; i < 30; i++) { r.angle += by / 30; r.go(1000 / 30); } r.go(500); return Math.round(at()); };

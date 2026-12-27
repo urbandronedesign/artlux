@@ -11,7 +11,7 @@ import { applyEdits } from '@artlux/ix-project';
 import { HELP, LESSONS, TEMPLATES } from '../../packages/ix-help/src/index.ts';
 
 // Drawn by the processor, as every test (IX_ANGLE=default: on the card, one test at a time). So only the images that are looked at are drawn, except where a node needs those before.
-const MEMORY = /artlux\/(feedback|frame-difference|reaction-diffusion)-fx@|artlux\/(shader|move-points|touch-places|model-parts)@/;
+const MEMORY = /artlux\/(feedback|frame-difference|reaction-diffusion)-fx@|artlux\/(shader|move-points|touch-places|model-parts|particle-system)@/;
 const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('Where shall the sheets go?');
 const EMPTY: Project = { format: FORMAT, name: 'P', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: FORMAT, outputs: {} } };
 const templates = TEMPLATES.map(t => { const r = applyEdits(EMPTY, t.edits, libraryPins); if (!r.ok) throw new Error(t.name); return { title: `Template: ${t.name}`, project: r.project }; });

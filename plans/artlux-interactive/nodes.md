@@ -265,7 +265,7 @@ They are ordinary libraries, made with the same rules as one you would make. The
 | Node | What it does | In | Out | Level | Size |
 |---|---|---|---|---|---|
 | **Population** `Population [Populations]` | Fills a surface with kinds that come and go with time, from a table. The same moment always gives the same picture. | tables, time, place, presence | list of copies, share covered, number of kinds | 2 | L |
-| **Moving group** `Flock [Populations]` | An exact number of members that cross or stay: birds, boats, people. | table, how many, seed (setting) | list of copies, count | 2 | M |
+| **Moving group** `Flock [Populations]`, built 2026-12-26 as `Flock [3D]` (draw.md) | An exact number of members that cross or stay: birds, boats, people. | table, how many, seed (setting) | list of copies, count | 2 | M |
 | **Painted or bare** `PaintMask [Populations]` | Goes from textured to an unpainted model: known or supposed, built or planned. | texture, edge line, amount per copy | material | 2 | M |
 | **Links between items** `ItemLinks [Populations]` | Threads with slow pulses between kinds: who supplies whom, who trades with whom. | copies, table of links, amount | thing | 2 | M |
 

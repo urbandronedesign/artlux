@@ -1,13 +1,13 @@
 // The designer: a second view of the patch of a puck UI. It shows a project and hands out edits; the document, the undo and the inspector belong to the host.
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { hasItems, itemsOf, LIBRARY } from '@artlux/ix-contracts';
+import { hasItems, itemsOf, LIBRARY, PUCKS_AT_ONCE } from '@artlux/ix-contracts';
 import type { Colour, Edit, Id, Part, Point, Project, PuckId } from '@artlux/ix-contracts';
 import { shownPage } from '@artlux/ix-play';
 import { addGroup, addPage, addPuckUI, automatic, CLIP, copy, leadingTo, locks, move, pagesOf, paste, pathOf, regroup, removePage, renameItem, renamePage, resize, snap, within } from './design.ts';
 import type { Guide } from './design.ts';
 import { Disc, Sign } from './disc.tsx';
 import { Hierarchy } from './hierarchy.tsx';
-import { angleOf, arrange, BAND_MM, doubts, facesOn, isRing, KINDS, nearestSide, pageAngle, pageColour, pageNode, pageStyle, polar, PUCK_MM, reach, thingsOf, turned } from './layout.ts';
+import { angleOf, arrange, BAND_MM, doubts, facesOn, isRing, KINDS, nearestSide, pageAngle, pageColour, pageGlass, pageNode, pageStyle, polar, PUCK_MM, reach, thingsOf, turned } from './layout.ts';
 import type { Table, Thing } from './layout.ts';
 import { Page } from './page.tsx';
 import type { Url } from './page.tsx';
@@ -372,7 +372,7 @@ function Stage(p: StageProps) {
     </svg>
     {view.try ? <PuckPages project={project} feed={p.feed} table={BOUNDLESS} scale={scale} url={p.url} onHand={p.onHand} alone={{ part, x: cx, y: cy }} /> : <>
       {away && <div className="at beside" style={{ transform: `translate(${cx + away.x * scale}px, ${cy + away.y * scale}px) rotate(${p.other!.angle - p.spot!.angle}deg)` }}><Page things={p.other!.things} colour={colour} scale={scale} url={p.url} style={pageStyle(project.pucks[part]!.graph)} values={values} /></div>}
-      <div className="at" style={{ transform: `translate(${cx}px, ${cy}px)` }}><Page things={things} colour={colour} scale={scale} url={p.url} style={pageStyle(project.pucks[part]!.graph)} still={held.current !== null} values={values} /></div>
+      <div className="at" style={{ transform: `translate(${cx}px, ${cy}px)` }}><Page things={things} colour={colour} scale={scale} url={p.url} style={pageStyle(project.pucks[part]!.graph)} glass={pageGlass(project.pucks[part]!.graph)} still={held.current !== null} values={values} /></div>
       <svg className="over" viewBox={view4}>
         {guides.map((g, i) => (g.ring !== undefined ? <circle key={i} className="guide" r={g.ring} /> : g.ray !== undefined ? (() => { const a = polar(BAND_MM - 15, g.ray), b = polar(260, g.ray); return <path key={i} className="guide" d={`M${a.x} ${a.y}L${b.x} ${b.y}`} />; })() : <path key={i} className="guide" d={g.x !== undefined ? `M${g.x} -400V400` : `M-400 ${g.y}H400`} />))}
         {things.filter(t => t.group && !chosen.includes(t.node)).map(t => <g key={t.node} className="box">{circular(t) ? <circle r={t.w / 2} /> : <rect x={t.x - t.w / 2 - 3} y={t.y - t.h / 2 - 3} width={t.w + 6} height={t.h + 6} rx={3} />}</g>)}
@@ -386,7 +386,7 @@ function Stage(p: StageProps) {
     </>}
     {view.try && p.running !== null && <Turner project={project} part={part} puck={p.running} feed={p.feed} sim={p.sim} at={{ x: cx, y: cy }} scale={scale} />}
     {!view.try && <MiniTable table={p.table} stand={view.stand} onStand={stand => p.onView({ ...latest.current.view, stand })} />}
-    {view.try && p.running === null && <div className="nobody">{p.sim ? <><p>No puck shows this now</p><button className="bt" onClick={() => { const s = p.sim!; s.put(s.pucks[1].on ? 2 : 1); }} disabled={p.sim.pucks[1].on && p.sim.pucks[2].on}>Put the puck on the table</button></> : <p>Put the puck on the table</p>}</div>}
+    {view.try && p.running === null && <div className="nobody">{p.sim ? <><p>No puck shows this now</p><button className="bt" onClick={() => { const s = p.sim!, free = s.known.filter(k => !s.pucks[k].on), own = Object.values(project.root.nodes).filter(n => n.use === `puck:${part}`).map(n => n.puck); const k = free.find(k => own.includes(k)) ?? free[0]; if (k === undefined) return; /* The one that shows this, in place of another. */ const on = s.known.filter(q => s.pucks[q].on); if (on.length >= PUCKS_AT_ONCE) s.put(on.find(q => !own.includes(q)) ?? on[0]!, false); s.put(k); }} disabled={p.sim.known.every(k => p.sim!.pucks[k].on)}>Put the puck on the table</button></> : <p>Put the puck on the table</p>}</div>}
   </div>;
 }
 const itemsIn = (part: Part, id: Id): string[] => { const n = part.graph.nodes[id]; return n && hasItems(n.use) ? itemsOf(n.set?.Items).items : []; };

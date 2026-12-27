@@ -16,6 +16,8 @@ import { flatIn } from './flat.ts';
 import { layerKey } from './mix.ts';
 import type { Pictures } from './pictures.ts';
 
+/** So much may lie on the graphics card beside what is seen: a venue often has a card of 6 or 8 GB, and the next project of a show is loaded beside this one. */
+const USUAL_BYTES = 2e9;
 const LAYER = 'artlux/layer@1', TABLE = 'artlux/table@1';
 /** The picture that lies flat under everything: for the drawer one more node, with it on its pin. No node of an author has such a name. */
 const FLAT = { run: 0, node: '#background' }, FLAT_KEY = layerKey(FLAT.run, FLAT.node);
@@ -44,7 +46,7 @@ export class Guests {
   private under: Picture | null = null;
   private flat: Texture | null = null;
 
-  constructor(renderer: THREE.WebGLRenderer, pictures: Pictures, files: SceneFiles, busy: (what: string) => void) {
+  constructor(renderer: THREE.WebGLRenderer, pictures: Pictures, files: SceneFiles, busy: (what: string) => void, memory = USUAL_BYTES) {
     this.lender = new Lender(pictures);
     const maker = (use: string): Maker<Node> => ({
       use, moves: true,
@@ -75,7 +77,7 @@ export class Guests {
     });
     const flat: Maker<null> = { use: TABLE, pictures: ['Background'], moves: true, make: () => null, update: () => {}, gives: () => null, draw(ctx, _, input, into) { const t = ctx.picture(input.Background); if (t) ctx.copy(t.texture, into); else { renderer.setRenderTarget(into); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.setRenderTarget(null); } } };
     // Of a thousand boxes none can hang for ever: to say each one would cost more than to draw it.
-    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER), flat], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
+    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER), flat], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), prepare: { bytes: memory }, busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
   }
   told(changed: readonly Drawn[], gone: readonly string[]): void {
     for (const k of gone) this.drawn.delete(k);
@@ -130,6 +132,7 @@ export class Guests {
       touched: this.down.flatMap(d => { const k = d.key ?? on; return k === undefined ? [] : [{ id: d.id, ...splitKey(k) }]; }), waiting: this.drawer.waiting(),
     };
   }
+  card(): { bytes: number; preparing: boolean } { const { bytes, preparing } = this.drawer.stats(); return { bytes, preparing }; }
   changed(files: readonly string[]): void { this.drawer.changed(files); }
   dispose(): void { this.drawer.dispose(); this.lender.dispose(); this.root.removeFromParent(); }
 }

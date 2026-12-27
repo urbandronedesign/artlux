@@ -5,9 +5,11 @@ import { changeProject, playFrame, restorePlay, savePlay, startPlay } from '../s
 import type { Play } from '../src/index.ts';
 
 export type P = TouchFrame['points'][number];
-export const SHAPES: Record<PuckId, PuckShape> = { 1: { puck: 1, feet: [{ x: -18.3, y: -6.7 }, { x: 15.7, y: -6.7 }, { x: 2.6, y: 13.41 }], tolerance: 2 }, 2: { puck: 2, feet: [{ x: -25.17, y: -6.37 }, { x: 19.83, y: -6.37 }, { x: 5.33, y: 12.75 }], tolerance: 2 } };
+export const SHAPES: Record<PuckId, PuckShape> = { 1: { puck: 1, feet: [{ x: -18.3, y: -6.7 }, { x: 15.7, y: -6.7 }, { x: 2.6, y: 13.41 }], tolerance: 2 }, 2: { puck: 2, feet: [{ x: -25.17, y: -6.37 }, { x: 19.83, y: -6.37 }, { x: 5.33, y: 12.75 }], tolerance: 2 }, 3: { puck: 3, feet: [{ x: -27.74, y: 8.45 }, { x: 26.26, y: 8.45 }, { x: 4.9, y: -25.37 }], tolerance: 2 } };
 /** Not a multiple of any frame here: 30 and 60 images per second must see it end in the same image. */
 export const TABLE: TableSettings = { pucks: [SHAPES[1], SHAPES[2]], keepMs: 990, maxFingers: 4 };
+/** Of a project that knows three pucks: two of them play at once. */
+export const TABLE_OF_THREE: TableSettings = { ...TABLE, pucks: [SHAPES[1], SHAPES[2], SHAPES[3]], atOnce: 2 };
 /** The three feet, built without the code under test (as in the tests of ix-table). */
 export function feet(puck: PuckId, x: number, y: number, angle = 0, id = puck * 100): P[] {
   const r = angle * Math.PI / 180;

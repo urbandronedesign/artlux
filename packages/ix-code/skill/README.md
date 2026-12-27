@@ -44,9 +44,11 @@ For a whole scene of ready nodes, without code: 3D, 2D and shaders, wired togeth
 | a chat that reads no files | `node-scenes-in-one-file.md`: everything. *Copy for an assistant* in the app copies it, with your nodes |
 | a small model on your own PC | only `node-scenes/SKILL.md`: the rules and the nodes that most scenes need, half as long. In the app: hold Shift and click *Copy for an assistant* |
 | Claude Code, Open WebUI and others that read skills | the folder `node-scenes`. It reads `SKILL.md`, and the other files when it needs them |
-| an assistant connected to the app (MCP) | nothing. It asks the app for each node with `find`, and for the rules with "scene rules" |
+| an assistant connected to the app (MCP) | nothing. It asks the app for each node with `find`, for the rules with "scene rules", for the way from a sketch with "scene from a picture", for the size of models and pictures with "scene light files", and adds a whole recipe with one edit |
 
-`SKILL.md` and `more.md` are written by hand. The table in `SKILL.md`, the files `nodes-….md` and the one file are made from the library and from these two: after a change of a node or of a text, run `node packages/ix-code/scripts/node-table.ts`, then `node packages/ix-mcp/bin/skills.ts`. A new node goes into the file of its shelf by itself. Into the short table comes only what stands in `MAIN` of that script.
+In the folder also lie `recipes-….md`, eleven whole scenes to begin from (a lake, a shoal, snow, a stream between two things, a tree, a forest, a meadow, a lens, topics around a puck, two with light), and `from-picture.md`: the way from a sketch to a piece in steps, what looks good, what usually goes wrong, and what it costs. `assets.md` says how large models and pictures may be, how to ask for them, how many copies stay fast, and what to do when a scene is too heavy.
+
+`SKILL.md`, `more.md`, `from-picture.md`, `assets.md` and the recipes are written by hand. A recipe is a heading, a line `Words:` for the search, a text and its JSON; the MCP server makes one edit of it (`addRecipe`), and a test tries it. The table in `SKILL.md`, the files `nodes-….md` and the one file are made from the library and from these two: after a change of a node or of a text, run `node packages/ix-code/scripts/node-table.ts`, then `node packages/ix-mcp/bin/skills.ts`. A new node goes into the file of its shelf by itself. Into the short table comes only what stands in `MAIN` of that script.
 
 ## For whoever changes the app
 

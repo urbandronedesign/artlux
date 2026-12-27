@@ -1,5 +1,5 @@
 // The one function that moves a visit (build.md §4): time first, moment by moment, then the input, each played to its end in rounds.
-import { FORMAT, MAX_EVENTS, MAX_ROUNDS, MAX_TIMERS } from '@artlux/ix-contracts';
+import { FORMAT, MAX_EVENTS, MAX_ROUNDS, MAX_TIMERS, PUCKS } from '@artlux/ix-contracts';
 import type { Input, StartVisit, Step, StepResult, Visit } from '@artlux/ix-contracts';
 import { applySets, applyWrites, firstValues, truth } from './channels.ts';
 import { draft, dueAt, machineOf, nodeName, nodeOf, place, queue, runIds, say, some, stateOf } from './draft.ts';
@@ -54,7 +54,7 @@ function whole(v: Visit): boolean {
 /** What can be kept is what a new visit keeps: the pucks on the table, the channels marked so, and the numbers of the runs. */
 function repair(project: Parameters<Step>[0], old: Visit | null, input: Input): StepResult {
   const now = [input.t, old?.now].filter(x => Number.isFinite(x)) as number[], used = Object.keys(old?.runs ?? {}).map(Number).filter(Number.isFinite), pucks: Visit['pucks'] = {};
-  for (const p of [1, 2] as const) if (old?.pucks?.[p]) pucks[p] = { here: !!old.pucks[p].here, run: null, channels: old.pucks[p].channels ?? {} };
+  for (const p of PUCKS) if (old?.pucks?.[p]) pucks[p] = { here: !!old.pucks[p].here, run: null, channels: old.pucks[p].channels ?? {} };
   const d = draft(indexOf(project), { format: FORMAT, now: Math.max(...now, 0), visit: Number.isFinite(old?.visit) ? old!.visit : 0, nextRun: used.reduce((a, x) => Math.max(a, x + 1), Number.isFinite(old?.nextRun) ? Math.max(1, old!.nextRun) : 1), runs: {}, machines: {}, channels: old?.channels ?? {}, pucks, ...(Number.isFinite(old?.chance) && { chance: old!.chance! }) });
   say(d, 'refused', 'the visit is damaged and cannot go on: a new one starts');
   begin(d); rounds(d);
@@ -116,10 +116,10 @@ function begin(d: Draft): void {
   d.orders.push({ t: d.v.now, kind: 'newVisit' });
   stopRuns(d, runIds(d));
   d.v.channels = firstValues(d, 'table', undefined, d.v.channels);
-  for (const p of [1, 2] as const) { const old = d.v.pucks[p]; if (old) d.v.pucks[p] = { here: old.here, run: null, channels: old.here ? firstValues(d, 'puck', p, old.channels) : {} }; }
+  for (const p of PUCKS) { const old = d.v.pucks[p]; if (old) d.v.pucks[p] = { here: old.here, run: null, channels: old.here ? firstValues(d, 'puck', p, old.channels) : {} }; }
   d.v.runs[0] = { id: 0, part: 'root', node: null, parent: null, since: d.v.now };
   startGraph(d, 0);
-  for (const p of [1, 2] as const) if (d.v.pucks[p]?.here) startPuck(d, p);
+  for (const p of PUCKS) if (d.v.pucks[p]?.here) startPuck(d, p);
 }
 
 function receive(d: Draft, input: Input): void {
@@ -136,7 +136,7 @@ function receive(d: Draft, input: Input): void {
     case 'writes': return applyWrites(d, input.writes);
     case 'puck': {
       const p = input.puck, old = d.v.pucks[p], here = !!old?.here;
-      if (p !== 1 && p !== 2) return say(d, 'refused', `there is no puck ${p}`);
+      if (!PUCKS.includes(p)) return say(d, 'refused', `there is no puck ${p}`);
       if (here === (input.is === 'placed')) return say(d, 'refused', `puck ${p} is ${here ? 'already' : 'not'} on the table`);
       if (here) { if (old!.run !== null) stopRuns(d, [old!.run]); d.v.pucks[p] = { here: false, run: null, channels: {} }; return; }
       d.v.pucks[p] = { here: true, run: null, channels: firstValues(d, 'puck', p) };
@@ -152,7 +152,7 @@ function receive(d: Draft, input: Input): void {
     }
     case 'edited': {
       d.v.channels = firstValues(d, 'table', undefined, d.v.channels, true);
-      for (const p of [1, 2] as const) { const x = d.v.pucks[p]; if (x?.here) d.v.pucks[p] = { ...x, channels: firstValues(d, 'puck', p, x.channels, true) }; }
+      for (const p of PUCKS) { const x = d.v.pucks[p]; if (x?.here) d.v.pucks[p] = { ...x, channels: firstValues(d, 'puck', p, x.channels, true) }; }
       refit(d); applySets(d);
       return reread(d);
     }

@@ -50,4 +50,8 @@ export type PinKind = ValueKind | 'event';
 
 /** One playing copy of a graph. 0 is the project itself. Never reused in a visit, so a late event is recognised. */
 export type RunId = number;
-export type PuckId = 1 | 2;
+/** The pucks a project can know. Each has its own puck UI, logic and values, whichever is laid down first. */
+export const PUCKS = [1, 2, 3] as const;
+export type PuckId = (typeof PUCKS)[number];
+/** So many of them play at once. Another one that is laid down waits until one of them is lifted. */
+export const PUCKS_AT_ONCE = 2;

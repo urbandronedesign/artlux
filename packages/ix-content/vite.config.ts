@@ -11,5 +11,6 @@ export default defineConfig({
   // Without this Vite finds the Tailwind of Show at the root.
   css: { postcss: { plugins: [] } },
   server: { host: '127.0.0.1', port: 5254, strictPort: true, fs: { allow: [here('../..')] } },
+  worker: { format: 'es' },
   build: { outDir: here('./node_modules/.demo'), emptyOutDir: true, target: 'esnext' },
 });

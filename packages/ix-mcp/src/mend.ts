@@ -67,6 +67,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
   const colour = (v: unknown, kind: unknown): unknown => {
     if (kind !== 'colour') return v;
     if (isObj(v) && 'value' in v) return { ...v, value: colour(v.value, kind) };
+    if (Array.isArray(v)) return v.map(x => colour(x, kind));
     const h = typeof v === 'string' ? /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v) : null; if (h) return { r: parseInt(h[1]!, 16) / 255, g: parseInt(h[2]!, 16) / 255, b: parseInt(h[3]!, 16) / 255 };
     return isObj(v) && !('channel' in v) && Object.keys(v).length && Object.keys(v).every(k => 'rgb'.includes(k)) ? { r: 0, g: 0, b: 0, ...v } : v;
   };

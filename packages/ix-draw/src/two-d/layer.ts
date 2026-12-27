@@ -6,7 +6,7 @@ import type { Ink } from './paint.ts';
 
 export type Pen = OffscreenCanvasRenderingContext2D;
 /** A shape that the graphics card can draw by itself, from its distance to each pixel: far cheaper when there are many. `p`: see dots.ts. */
-export interface Simple { kind: 0 | 1 | 2 | 3 | 4; p: [number, number, number, number]; x: number; y: number }
+export interface Simple { kind: 0 | 1 | 2 | 3 | 4 | 6; p: [number, number, number, number]; x: number; y: number }
 /** One shape, or many of a kind. All in the space of copy `i`. */
 export interface Body {
   /** Without lines around it; the box of a gradient. */
@@ -32,6 +32,7 @@ export interface Body {
 }
 /** What asks a layer for its content. `m` is where the layer stands, `n` the number of the copy that holds it. */
 export interface Visitor {
+  /** Also what has faded out: it is made ready for the moment when it is seen. */ whole?: boolean;
   leaf(l: Leaf, m: Mat, n: number): void; picture(l: Sprite, m: Mat, n: number): void;
   group(opacity: number, mix: string, inner: () => void): void; mask(inner: () => void, mask: () => void, invert: boolean): void;
 }
@@ -56,7 +57,7 @@ export abstract class Flat {
 const FINGER = 12;
 let names = 0;
 export class Leaf extends Flat {
-  readonly name = ++names; stamp = 0; count = 0; place: Mat | Mat[] = [1, 0, 0, 1, 0, 0]; inks: Ink[] = []; body: Body | null = null;
+  readonly name = ++names; stamp = 0; /** Goes up with what it shows, not with where it stands: a thing that only moves is not painted again. 0: ask `stamp`. */ look = 0; count = 0; place: Mat | Mat[] = [1, 0, 0, 1, 0, 0]; inks: Ink[] = []; body: Body | null = null;
   latest(): number { let s = this.stamp; for (const i of this.inks) if (i.stamp > s) s = i.stamp; return s; }
   /** The paints that draw something. Asked anew each time: a paint changes in its place. */
   get paints(): Ink[] { return this.inks.some(i => i.none) ? this.inks.filter(i => !i.none) : this.inks; }
@@ -106,9 +107,10 @@ export class Sprite extends Flat {
 export class Group extends Flat {
   count = 0; place: Mat | Mat[] = [1, 0, 0, 1, 0, 0]; layers: Flat[] = []; opacity = 1; mix = 'Over';
   walk(v: Visitor, m: Mat, n: number): void {
-    if (!this.count || !this.layers.length || this.opacity <= 0) return;
+    if (!this.count || !this.layers.length || this.opacity <= 0 && !v.whole) return;
+    const opacity = this.opacity <= 0 ? 0.5 : this.opacity;
     const all = (): void => { for (let i = 0; i < this.count; i++) { const p = times(m, stand(this.place, i)), k = n * this.count + i; for (const l of this.layers) l.walk(v, p, k); } };
-    if (this.opacity >= 1 && this.mix === 'Over') all(); else v.group(this.opacity, this.mix, all);
+    if (opacity >= 1 && this.mix === 'Over') all(); else v.group(opacity, this.mix, all);
   }
   size(): number { return this.count * below(this.layers); }
   /** Copy by copy, the topmost first. */

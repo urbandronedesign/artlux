@@ -8,6 +8,7 @@ import type { TableSize } from '../camera.ts';
 import type { SceneProblem } from '../host.ts';
 import type { LayerIn } from '../life.ts';
 import { joinTouches, withoutPast } from './fingers.ts';
+import { createLess } from './less.ts';
 import type { FromPage, Image, ToPage } from './messages.ts';
 import { dialsOf, lean, scenesOf, slim, wantedByTable, writesOf } from './read.ts';
 import { codesOf, signOf } from '../code.ts';
@@ -21,6 +22,8 @@ export type { FromPage, Image, Taken, ToPage } from './messages.ts';
 export type { CodeLook, LinkFiles, LiveLook } from '../link-parts.ts';
 export interface LinkOptions {
   files: LinkFiles;
+  /** So many bytes on the graphics card may be filled with what is not seen yet. */
+  memory?: () => number | undefined;
   /** To play in the next image. */
   hands: (h: Untimed[]) => void;
   /** The newest picture of a live source, for a scene with one on an input. */
@@ -66,7 +69,7 @@ export function createTableLink(o: LinkOptions) {
   /** Not more often than this: for a second picture of the table, beside the real one. */
   let pace = 0, sentAt = -Infinity;
   let port: MessagePort | null = null, session = 0, n = 0, drawn = 0, open = false, scenes = true, ready = false, over = false, paused = false;
-  let begun: { points: 'glass' | 'app'; strict: boolean } | null = null, ending: LayerIn[] = [], problems: SceneProblem[] = [];
+  let begun: { points: 'glass' | 'app'; strict: boolean; still?: true } | null = null, ending: LayerIn[] = [], problems: SceneProblem[] = [];
   let project: { now: Extract<ToPage, { kind: 'project' }>; text: string; sent: boolean; whole: Project } | null = null, last: Omit<Image, 'n' | 'kind' | 'changed' | 'gone'> | null = null, waits = false;
   let silent = 0, looked = now(), told = false, stops: number[] = [], slow = 0, ahead = Infinity;
   /** Of the 3D that is off: `at`, when to try again; `tries`, how often it was tried; `trying`: one stop more and it is off again; `well`: since when it stands. */
@@ -81,9 +84,9 @@ export function createTableLink(o: LinkOptions) {
   const dials = new Map<string, number>();
   /** The nodes that draw for the table, and what of them the page has not heard. */
   let state: DrawnState = nothingDrawn();
-  const news = new Map<string, Drawn>(), gone = new Set<string>();
+  const news = new Map<string, Drawn>(), gone = new Set<string>(), less = createLess();
   /** As in the page that draws: left out of a picture of a copy. */
-  let hidden: ReadonlySet<string> = new Set(), /** And how many times larger the pictures on it are drawn. */ grown = 1, shaded = true;
+  let hidden: ReadonlySet<string> = new Set(), /** And how many times larger the pictures on it are drawn, and how long their longest side is at most. */ grown = 1, finest = Infinity, shaded = true;
 
   const suspects = createSuspects(now), rare = createRare(now, 'The page of the table'), feeder = createFeeder((from, source) => {
     if (from !== 'code') return o.live?.(from, source) ?? { image: null, why: 'Live pictures do not reach this page.' };
@@ -98,7 +101,7 @@ export function createTableLink(o: LinkOptions) {
     if (paused || !open || !last || !project || !waits || n - drawn >= AHEAD || now() - sentAt < pace) return;
     if (!project.sent) { project.sent = true; mayAgain ||= n > 0; post(project.now); }
     waits = false; sentAt = now(); feeder.step();
-    post({ kind: 'image', n: ++n, ...last, changed: grown === 1 && shaded ? [...news.values()] : [...news.values()].map(d => ({ ...d, set: grownSet(d.use, d.set, grown), ...(!shaded && { in: shadeless(d.use, d.in) }) })), gone: [...gone] }); news.clear(); gone.clear();
+    post({ kind: 'image', n: ++n, ...last, changed: less.say(grown === 1 && finest === Infinity && shaded ? [...news.values()] : [...news.values()].map(d => ({ ...d, set: grownSet(d.use, d.set, grown, finest), ...(!shaded && { in: shadeless(d.use, d.in) }) })), [...gone]), gone: [...gone] }); news.clear(); gone.clear();
     last = { ...last, touches: [] };
   };
   const say = () => o.problems?.([...(off ? [off] : []), ...rare.problems, ...(odd ? [odd] : []), ...problems]);
@@ -106,11 +109,11 @@ export function createTableLink(o: LinkOptions) {
   const begin = () => {
     if (!port || !begun) return;
     letGo(); session++; n = drawn = 0; open = true; ready = heard = false; silent = 0; told = false; ahead = Infinity; busy = ran = null; well = steady = 0; mayAgain = false; waiting = []; feeder.clear();
-    post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...begun });
+    const memory = o.memory?.() ?? undefined; post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...(memory !== undefined && { memory }), ...begun });
     // Fingers of before are not there any more: nobody would lift them.
     if (project) project.sent = false;
     // Nor does it know any node.
-    news.clear(); gone.clear(); for (const [k, d] of state.all) news.set(k, d);
+    less.forget(); news.clear(); gone.clear(); for (const [k, d] of state.all) news.set(k, d);
     if (last) { last = { ...last, touches: [] }; waits = true; }
     flush();
   };
@@ -202,7 +205,7 @@ export function createTableLink(o: LinkOptions) {
       port?.close(); port = p; open = false; p.onmessage = e => hear(e.data as FromPage | null, p); begin();
     },
     /** A project was opened. `ending`: from its save. */
-    start(s: { points: 'glass' | 'app'; /** The author is at work: names that do not exist are refused. */ strict: boolean; ending?: LayerIn[] }) { begun = { points: s.points, strict: s.strict }; ending = s.ending ?? []; project = null; last = null; state = nothingDrawn(); waits = false; problems = []; codes = new Map(); names = ''; stops = []; slow = tries = 0; scenes = true; trying = false; off = odd = null; dials.clear(); suspects.clear(); rare.clear(); say(); begin(); },
+    start(s: { points: 'glass' | 'app'; /** The author is at work: names that do not exist are refused. */ strict: boolean; still?: true; ending?: LayerIn[] }) { begun = { points: s.points, strict: s.strict, ...(s.still && { still: true }) }; ending = s.ending ?? []; project = null; last = null; state = nothingDrawn(); waits = false; problems = []; codes = new Map(); names = ''; stops = []; slow = tries = 0; scenes = true; trying = false; off = odd = null; dials.clear(); suspects.clear(); rare.clear(); say(); begin(); },
     /** At each edit, also 60 times a second: only what the page needs is compared, and sent when it is not the same. `table`: the glass in mm. */
     project(p: Project, table: TableSize, sides: readonly Side[]) {
       if (project?.whole === p && project.now.table.width === table.width && project.now.table.height === table.height && project.now.sides.join() === sides.join()) return;
@@ -235,7 +238,7 @@ export function createTableLink(o: LinkOptions) {
     hide(keys: ReadonlySet<string>) { const was = hidden; hidden = keys; for (const k of was) { const d = state.all.get(k); if (d && !keys.has(k)) { gone.delete(k); news.set(k, d); } } for (const k of keys) if (state.all.has(k)) { news.delete(k); gone.add(k); } },
     /** For pictures of a copy. With the next `image`. */
     shadows(on: boolean) { if (on === shaded) return; shaded = on; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, d); },
-    larger(k: number) { if (k === grown) return; grown = k; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, d); },
+    larger(k: number, most = Infinity) { if (k === grown && most === finest) return; grown = k; finest = most; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, d); },
     keys: (): string[] => [...state.all.keys()],
     /** Saved on the disk: names from the folder of the project. A repaired scene also gives the 3D back. */
     changed(files: string[]) { tries = 0; trying = false; suspects.saved(files); if (!scenes) backOn(); else if (suspects.looking && files.some(f => [...codes.keys()].some(c => f.startsWith(`${c}/`)))) { suspects.keep(codes); if (open) reload(); } else if (open) { mayAgain = true; post({ kind: 'changed', files }); } },

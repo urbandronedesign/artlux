@@ -40,11 +40,12 @@ const near = (a: unknown, b: number, by: number, what: string) => assert.ok(type
 test('what `tryThis` says is what happens', () => {
   const b = run(of('button')); near(b.is('full', 'Value'), 0, 0, 'before'); b.touch('go'); b.wait(1); near(b.is('full', 'Value'), 0.55, 0.05, 'on the way'); b.touch('go'); near(b.is('full', 'Value'), 0.05, 0.05, 'again'); b.wait(2.2); near(b.is('full', 'Value'), 1, 0, 'full');
   const m = run(of('radial-menu')); assert.equal(m.is('says', 'Text'), 'Spring'); m.touch('menu', { item: 'Autumn' }); assert.equal(m.is('says', 'Text'), 'Autumn');
-  const r = run(of('button-ring')); assert.equal(r.is('says', 'Text'), 'It is day'); r.touch('ring', { item: 'Night' }); assert.equal(r.is('says', 'Text'), 'It is night'); r.touch('ring', { item: 'Day' }); assert.equal(r.is('says', 'Text'), 'It is day');
+  const r = run(of('button-ring')); assert.equal(r.is('ring', 'Chosen'), ''); r.touch('ring', { item: 'Wind' }); assert.equal(r.is('says', 'Text'), 'Wind'); r.touch('more', { to: true }); assert.match(String(r.is('ring', 'Words')), /Vent/); assert.equal(r.is('ring', 'Chosen'), 'Wind'); r.touch('ring', { item: 'Wind' }); assert.equal(r.is('ring', 'Chosen'), '');
   const t = run(of('toggle')); near(t.is('lamp', 'Value'), 0, 0, 'off'); t.touch('light', { to: true }); t.wait(0.3); const v = t.is('lamp', 'Value') as number; assert.ok(v > 0.1 && v < 0.95, `softly: ${v}`); t.wait(3); near(t.is('lamp', 'Value'), 1, 0.01, 'on');
   const c = run(of('carousel')); assert.equal(c.is('says', 'Text'), 'Hill'); c.turn(40); assert.notEqual(c.is('says', 'Text'), 'Hill');
   const d = run(of('dial')); d.touch('dial', { to: 0.8 }); near(d.is('tank', 'Value'), 0.8, 0.001, 'the dial');
   const a = run(of('arc-slider')), blue = a.is('lamp', 'Colour') as { r: number }; a.touch('warm', { to: 1 }); assert.ok((a.is('lamp', 'Colour') as { r: number }).r > blue.r + 0.4);
+  const y = run(of('time-ring')); y.turn(120); assert.ok((y.is('time', 'Value') as number) > 2); assert.ok(['Empty', 'Half'].includes(y.is('says', 'Text') as string));
   const s = run(of('step-ring')); assert.equal(s.is('dots', 'Done'), 1); s.turn(80); const l = s.is('dots', 'Done') as number; assert.ok(l > 1 && Number.isInteger(l), `${l}`);
   const x = run(of('xy-pad')); near(x.is('x', 'Value'), 0.3, 0.01, 'X'); x.touch('pad', { to: { x: 0.9, y: 0.2 } }); near(x.is('x', 'Value'), 0.9, 0.01, 'X'); near(x.is('y', 'Value'), 0.2, 0.01, 'Y');
   const w = run(of('label')); w.touch('next'); assert.equal(w.is('says', 'Text'), 'Good night'); w.touch('next'); assert.equal(w.is('says', 'Text'), 'Good morning');

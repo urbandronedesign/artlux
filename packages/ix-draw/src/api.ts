@@ -16,7 +16,7 @@ export interface Now { t: number; dt: number; seed: number }
  * A sampler gives exactly these numbers (`colorSpace` is NoColorSpace), and a colour of a pin goes into a shader as it is. So red stays red through
  * everything. Who computes light (3D, a good blur) decodes and encodes by itself.
  */
-export interface Texture { texture: THREE.Texture; width: number; height: number; /** Nothing in it is transparent: a film, a renderer with a whole background. */ opaque?: true; /** Goes up when its pixels are others. For who makes something of it that costs. */ readonly version?: number }
+export interface Texture { texture: THREE.Texture; width: number; height: number; /** Nothing in it is transparent: a film, a renderer with a whole background. */ opaque?: true; /** Its numbers are light and not coded for a screen: a .hdr file. */ light?: true; /** Goes up when its pixels are others. For who makes something of it that costs. */ readonly version?: number }
 
 export interface Ctx {
   three: typeof THREE; renderer: THREE.WebGLRenderer;
@@ -42,8 +42,10 @@ export interface Ctx {
   render(scene: THREE.Object3D, camera: THREE.Camera, into: THREE.WebGLRenderTarget): void;
   /** A target for a step in between, from the shared pool; `half`: half float, linear or not as you like. It keeps its picture until `update` runs again only if you `own` one yourself; this one is taken back after this image. */
   step(width: number, height: number, o?: { half?: boolean }): THREE.WebGLRenderTarget;
+  /** The picture of a step was read for the last time: the next step may be drawn into it. Without it, a step comes back when the picture of the node is drawn. */
+  done(step: THREE.Texture): void;
   /** A file of the project, read once and shared. Null while it loads; the node is updated again when it is there. */
-  file<T>(path: Value | undefined, as: 'gltf' | /** An SvgArt (ix-contracts svg.ts). */ 'svg' | 'text' | 'bytes' | /** A FontFace, ready for Canvas 2D; without a path our own (family "ix Plex", 600 and 700). */ 'font' | /** A Font of three.js; without a path our own. */ 'letters'): T | null;
+  file<T>(path: Value | undefined, as: 'gltf' | /** An HdrSky (core/hdr.ts). */ 'sky' | /** An SvgArt (ix-contracts svg.ts). */ 'svg' | 'text' | 'bytes' | /** A FontFace, ready for Canvas 2D; without a path our own (family "ix Plex", 600 and 700). */ 'font' | /** A Font of three.js; without a path our own. */ 'letters'): T | null;
   /** Everything for the graphics card that this node makes. Freed with it, or when `fresh()` is called. */
   own<T extends { dispose(): void }>(thing: T): T;
   /** Frees all that was owned until now. */
@@ -83,7 +85,7 @@ export interface Surface {
 /** What a part gives to the core. `look`: how a thing of this kind is shown alone, for the pointer on a wire. */
 export interface Part { makers: Maker<any>[]; look?: Partial<Record<string, (ctx: Ctx, thing: unknown, into: THREE.WebGLRenderTarget, now: Now) => void>>;
   /** For the table: these entities as Object3D's of its scene. `say`: what is wrong with one of them, or with one that lies in them. */ hang?(things: unknown[], key: string, now: Now, say: (thing: unknown, text: string) => void): THREE.Object3D[]; touch?(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number, now: Now, at?: Point): boolean;
-  /** After each image, also when nothing of this part was drawn: what is kept beside the nodes and was not used may go. */ end?(): void;
+  /** After each image, also when nothing of this part was drawn: what is kept beside the nodes and was not used may go. `keep`: only what no node needs any more. */ end?(keep: boolean): void;
   /** Also when the graphics card was lost: what is kept beside the nodes. The part is used again afterwards. */ dispose?(): void }
 
 /** How one `use` is drawn. `make` once; `update` when an input changed, a file or a node it reads changed, or for each image if `moves`. */
@@ -97,6 +99,8 @@ export interface Maker<S = unknown> {
   offToo?: true;
   /** A finger on its picture, in units from its middle, y down. True: something was touched. Without this it goes on to the pictures on its pins, as the filter moves them (core/picture.ts); a touch on a glow is a touch on what glows. */
   tap?(ctx: Ctx, state: S, input: Record<string, Value>, at: Point, kind: Finger, finger: number): boolean;
+  /** No picture names it: it looks at things that a picture has, and tells the graph of them. It is updated after them, in each image in which one of them was. */
+  watches?: true;
   /** What others get from its name. Stable as long as it can be: a new one updates all that hold it. */
   gives(state: S): unknown;
   /** For a node with a picture: draws it into this target, which has the size of the node (or of its input, for a filter without a size). */
@@ -105,7 +109,12 @@ export interface Maker<S = unknown> {
   copies?: true;
   moves?: true | ((input: Record<string, Value>, set: Record<string, Value>) => boolean);
   free?(state: S): void;
+  /** For a node that draws things: brings `things` (null: its whole own picture), which it does not show yet, to the card without showing them, a step in each image. `send`: their pictures; false: not all are there, or some were sent just now, and the rest is for the next image. True: ready. `wait`: the driver still makes a shader. */
+  ahead?(ctx: Ctx, state: S, input: Record<string, Value>, things: unknown[] | null, name: string, send: Send): boolean | 'wait';
+  /** What it made for that name is not needed any more. */
+  forget?(state: S, name: string): void;
 }
+export interface Send { (all: Iterable<THREE.Texture>): boolean }
 
 // ── Copies: the one rule for lists ──
 /** How many copies these pins ask for: the longest list; 1 without a list; 0 when a list is empty. Never more than MAX_COPIES. */
@@ -137,7 +146,7 @@ export interface Drawer {
   /** What is not as it should be yet: a file that is read, a shader that is made. */
   waiting(): Key[];
   said(): { problems: { key: Key; text: string; line?: number }[]; outs: { key: Key; pin: string; value: Value }[]; events: { key: Key; pin: string; data?: Value }[] };
-  stats(): { nodes: number; copies: number; calls: number; triangles: number; ms: number; gpu: number | null; textures: number; geometries: number };
+  stats(): { nodes: number; copies: number; calls: number; triangles: number; ms: number; gpu: number | null; textures: number; geometries: number; /** On the graphics card, all together. */ bytes: number; /** Something that is not seen yet is still made ready. */ preparing: boolean };
   dispose(): void;
 }
 
@@ -155,6 +164,8 @@ export interface DrawerIn {
   busy?(key: Key): void;
   /** A reason not to run this node: asked before each update and each draw. Its last picture stays, and the text is said, until this gives null again. */
   aside?(key: Key, input: Record<string, Value>): string | null;
+  /** For who plays a piece: what is wired and switched off is made ready beforehand, and stays, as long as no more than so many bytes lie on the card. Without this it goes some seconds after it was seen. */
+  prepare?: { bytes: number };
   /** The canvas of the renderer is seen by nobody: it may be made larger to hand a picture to Canvas 2D. */
   ownCanvas?: boolean;
   /** What one picture of this node cost the graphics card, in ms, some images later, for each drawing: with the author's own view open that is twice. The core itself stops what is too heavy (never for its first picture alone). A number given back counts instead: so a test can pretend. */

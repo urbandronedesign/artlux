@@ -1,0 +1,191 @@
+{
+  "format": 1,
+  "id": "thread-between",
+  "name": "A thread",
+  "graph": {
+    "nodes": {
+      "dark": {
+        "name": "Dark behind",
+        "use": "artlux/stroke@1",
+        "at": [1264, 728],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.050980392156862744,
+              "g": 0.03529411764705882,
+              "r": 0.0196078431372549
+            }
+          }
+        }
+      },
+      "edges": {
+        "name": "Both rings",
+        "use": "artlux/add@1",
+        "at": [248, 336]
+      },
+      "here": {
+        "name": "From here",
+        "use": "artlux/transform-2d@1",
+        "at": [744, 0]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "light": {
+        "name": "Light",
+        "use": "artlux/stroke@1",
+        "at": [1264, 872]
+      },
+      "line": {
+        "name": "Thread",
+        "use": "artlux/path@1",
+        "at": [1512, 728],
+        "in": {
+          "SVG Path": {
+            "value": "M0 0Q50 -16 100 0"
+          }
+        }
+      },
+      "long": {
+        "name": "How long",
+        "use": "artlux/subtract@1",
+        "at": [496, 536]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The drawing is 100 long. It is stretched to the distance, and its line is made thinner by the same number.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1744, 824]
+      },
+      "room": {
+        "name": "Is there room?",
+        "use": "artlux/map-range@1",
+        "at": [744, 752],
+        "in": {
+          "In Max": {
+            "value": 30
+          },
+          "In Min": {
+            "value": 4
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "start": {
+        "name": "From the ring",
+        "use": "artlux/transform-2d@1",
+        "at": [1008, 112]
+      },
+      "thin": {
+        "name": "As thin",
+        "use": "artlux/divide@1",
+        "at": [1008, 712],
+        "in": {
+          "A": {
+            "value": 3
+          }
+        }
+      },
+      "times": {
+        "name": "100 long is 1",
+        "use": "artlux/divide@1",
+        "at": [744, 472],
+        "in": {
+          "B": {
+            "value": 100
+          }
+        }
+      },
+      "turn": {
+        "name": "Turned to it",
+        "use": "artlux/subtract@1",
+        "at": [496, 416],
+        "in": {
+          "B": {
+            "value": 90
+          }
+        }
+      },
+      "way": {
+        "use": "artlux/distance@1",
+        "at": [248, 192]
+      },
+      "wide": {
+        "name": "As wide",
+        "use": "artlux/divide@1",
+        "at": [1008, 592],
+        "in": {
+          "A": {
+            "value": 5.5
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["dark", "Paint"], "to": ["line", "Paint"] },
+      { "from": ["edges", "Result"], "to": ["long", "B"] },
+      { "from": ["here", "Transform"], "to": ["start", "Transform In"] },
+      { "from": ["in", "Colour"], "to": ["light", "Colour"] },
+      { "from": ["in", "From"], "to": ["here", "At"] },
+      { "from": ["in", "From"], "to": ["way", "From"] },
+      { "from": ["in", "From Edge"], "to": ["edges", "A"] },
+      { "from": ["in", "From Edge"], "to": ["start", "Translate X"] },
+      { "from": ["in", "To"], "to": ["way", "To"] },
+      { "from": ["in", "To Edge"], "to": ["edges", "B"] },
+      { "from": ["light", "Paint"], "to": ["line", "Paint"] },
+      { "from": ["line", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["long", "Result"], "to": ["room", "Input"] },
+      { "from": ["long", "Result"], "to": ["times", "A"] },
+      { "from": ["room", "Output"], "to": ["dark", "Opacity"] },
+      { "from": ["room", "Output"], "to": ["light", "Opacity"] },
+      { "from": ["start", "Transform"], "to": ["line", "Transform"] },
+      { "from": ["thin", "Result"], "to": ["light", "Width"] },
+      { "from": ["times", "Result"], "to": ["start", "Scale X"] },
+      { "from": ["times", "Result"], "to": ["start", "Scale Y"] },
+      { "from": ["times", "Result"], "to": ["thin", "B"] },
+      { "from": ["times", "Result"], "to": ["wide", "B"] },
+      { "from": ["turn", "Result"], "to": ["here", "Rotation"] },
+      { "from": ["way", "Angle"], "to": ["turn", "A"] },
+      { "from": ["way", "Distance"], "to": ["long", "A"] },
+      { "from": ["wide", "Result"], "to": ["dark", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "From", "kind": "point", "about": "Where it begins." },
+    { "name": "To", "kind": "point", "about": "Where it ends." },
+    {
+      "name": "From Edge",
+      "kind": "number",
+      "value": 100,
+      "about": "It begins so far from there: the ring of the puck.",
+      "max": 1000,
+      "min": 0
+    },
+    { "name": "To Edge", "kind": "number", "value": 100, "about": "It ends so far before: the ring of the thing.", "max": 1000, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The thread. Without room between the two rings there is none." }
+  ]
+}

@@ -68,6 +68,7 @@ export function canTouch(all: ReadonlyMap<Key, Drawn>, from: Key): boolean {
   return go(from);
 }
 export type StudioLink = ReturnType<typeof createStudioLink>;
+export { ownSize } from '../link-parts.ts';
 export function createStudioLink(o: StudioOptions) {
   const now = o.now ?? (() => performance.now()), suspects = createSuspects(now), rare = createRare(now, 'The page that draws'), feeder = createFeeder(o.live, (m, give) => post(m, give));
   let port: MessagePort | null = null, session = 0, n = 0, drawn = 0, open = false, over = false, strict = false, begun = false;
@@ -313,7 +314,7 @@ export function createStudioLink(o: StudioOptions) {
     lookAt(value: Value, size = 240, every = 60): Look { const l = eye(`on a wire ${isRef(value) ? `${value.of} ${value.run}/${value.node}` : JSON.stringify(value).slice(0, 2000)}`, size, every, value); return l.image || l.why !== null ? l : { ...l, why: 'The picture is being prepared…' }; },
     /** The author turns a picture with the mouse, in this app only. Null: as the patch says. */
     view(run: RunId, node: Id, view: View | null) { const key = `${run}/${node}`; if (view) views.set(key, view); else views.delete(key); if (open) post({ kind: 'view', key, view }); },
-    /** For pictures of a copy: all that has a size of its own is drawn so many times larger. */
+    /** For pictures of a copy: all that has a size of its own is drawn so many times larger, or smaller below 1. */
     larger(k: number) { if (k === grown) return; grown = k; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, tell(d)); waits = last !== null; },
     /** For pictures of a copy: without shadows. */
     shadows(on: boolean) { if (on === shaded) return; shaded = on; for (const [key, d] of state.all) if (!hidden.has(key)) news.set(key, tell(d)); waits = last !== null; },

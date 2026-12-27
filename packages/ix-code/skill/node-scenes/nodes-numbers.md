@@ -6,6 +6,9 @@
 **Time**
 - `timeline` Start<event>, Film 1<file>, Film 2<file>, Ends After=0 s, Volume=1, Length=10000 ms, Loop=false, Sound=false → Picture, Position, Level
 - `animator` Play<event>, Seconds=1 s, Mode=Go/Go and come back/Repeat → Value. Goes once from 0 to 1 when Play arrives
+- `glide` Target=0, Seconds=2 s, Seconds Back=0 s → Value, Moving. Goes to a number in a given time, with a soft start and a soft end
+- `actor` From*<transform>, To*<transform>, Go*=false, Start<event>, Speed*=400, Stop Short*=0, Rhythm=0.3, Stay=2 s, Speed Back*=0, Soft=0.6 s, Turn Time=0.8 s, Arc*=0, Ground<transform>, Heights<list>, Seed=1, Looks=Front/Back/Left/Right, Upright=true → Transform, Way, At Home, On The Way, There
+- `keys` Position*=0, Places="0, 0.5, 1", Values="0, 1, 0", Between=Soft/Straight/Steps, Zoom=false → Value
 - `lfo` Speed=1 per second, Shift*=0 turns, Shape=Sine/Triangle/Square/Sawtooth → Wave, Phase. A soft wave between 0 and 1, for all that swings or breathes
 - `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
 - `wanderer` Speed=0.3 per second, Centre=0, Width=100, Count=1, Seed=0 → Value, Points[]
@@ -29,6 +32,7 @@
 **Values, Words**
 - `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text
 - `format-text` Text*="{A} {B}", A*="", B*="", C*="", D*="" → Result. Puts words and numbers into one text, such as "3 of 7 found"
+- `separate` Text*="", Separator="" → Parts[], Count. Cuts a text into a list: one item for each line, or at each comma
 
 **Lists**
 - `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
@@ -38,10 +42,13 @@
 - `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
 
 **Lists, Change and take**
-- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point → Value, Count. Takes one thing from a list
+- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
+- `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
+- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Count, Actions[], Things[]
+- `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
 
 **Controls, Pucks**
-- `puck` Which=This one/1/2, Units=Millimetres/Picture → Here, At, Angle, Turns. Tells where a puck is and how it is turned
+- `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Tells where a puck is and how it is turned
 
 **Controls, Touch**
 - `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button

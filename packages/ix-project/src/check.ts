@@ -1,6 +1,6 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
@@ -250,6 +250,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
       if (!c) ctx.say('error', `${q} turns a channel that is not there ("${channel}")`, where);
       else if (!need.includes(c.kind)) ctx.say('error', `${q} writes a ${need.join(' or a ')}, but the channel "${c.name}" is a ${c.kind}`, { ...where, channel });
       else if (c.write === 'logic') ctx.say('warning', `${q}: only the logic may change "${c.name}"`, { ...where, channel });
+      else if (hasItems(node.use) && c.kind === 'number' && (c.min ?? 0) > 0 && get(node.set, 'Tap') === TAPS[2]) ctx.say('warning', `${q}: none chosen is 0, but the channel "${c.name}" begins at ${c.min}`, { ...where, channel });
     }
   }
 }
@@ -288,7 +289,7 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
   }
 
   for (const inside of valueLoops(ctx.p, g.path, ctx.pins)) {
-    ctx.say('error', `These nodes feed each other in a loop: ${inside.map(id => `"${title(id)}"`).join(', ')}. Put ${breaker(ctx.p, g.path, inside, ctx.pins)} in it.`, { part: g.path, node: inside[0]! });
+    ctx.say('error', `These nodes feed each other in a loop: ${inside.map(id => `"${title(id)}"`).join(', ')}. ${inside.some(id => nodes[id]!.use === 'artlux/relations@1') ? 'Use a second Relations with the same Table: one gives all Things, the other one is asked with Who' : `Put ${breaker(ctx.p, g.path, inside, ctx.pins)} in it`}.`, { part: g.path, node: inside[0]! });
   }
 }
 
@@ -296,8 +297,10 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
 function checkPucks(ctx: Ctx, g: GraphRef, title: (id: string) => string) {
   const all = sorted(g.graph.nodes).filter(id => splitUse(g.graph.nodes[id]!.use)[0] === 'puck'), of = (puck?: number) => all.filter(id => g.graph.nodes[id]!.puck === puck), every = of();
   const twice = (list: string[], what: string, to = '') => { for (const id of list.slice(1)) ctx.say('error', `"${title(id)}" and "${title(list[0]!)}" are both the page of ${what}${to}`, { part: g.path, node: id }); };
-  twice(of(1), 'puck 1'); twice(of(2), 'puck 2'); twice(every, 'every puck', ': choose a puck for each of them');
-  if (of(1).length && of(2).length) for (const id of every) ctx.say('warning', `"${title(id)}" is never seen: puck 1 and puck 2 each have a page of their own`, { part: g.path, node: id });
+  for (const n of PUCKS) twice(of(n), `puck ${n}`);
+  twice(every, 'every puck', ': choose a puck for each of them');
+  const own = pucksOf(ctx.p);
+  if (own.every(n => of(n).length)) for (const id of every) ctx.say('warning', `"${title(id)}" is never seen: ${own.length > 2 ? 'puck 1, puck 2 and puck 3' : 'puck 1 and puck 2'} each have a page of their own`, { part: g.path, node: id });
   // Drawn by its run, with a wire or without; so this is no error. But the canvas then shows a table without it.
   const tables = sorted(g.graph.nodes).filter(id => g.graph.nodes[id]!.use === 'artlux/table@1');
   if (!tables.length) return;

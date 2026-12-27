@@ -15,7 +15,7 @@ export type Cast = (at: Point) => Met | null;
 interface One { source: string; id: number; at: Point; met: Met | null }
 const MOST = 16, round = (v: number): number => Math.round(v * 100) / 100 + 0;
 /** The newest change in it: as long as it is the same, and the camera too, every finger that rests is still on its place. */
-const newest = (e: Entity, deep = 0): number => isObject(e) || deep > 40 ? 0 : e.is === 'group' || e.is === 'touch' ? e.kids.reduce((n, k) => Math.max(n, newest(k, deep + 1)), e.stamp) : e.stamp;
+const newest = (e: Entity, deep = 0): number => isObject(e) || deep > 40 || e.is === 'sea' ? 0 : e.is === 'group' || e.is === 'touch' ? e.kids.reduce((n, k) => Math.max(n, newest(k, deep + 1)), e.stamp) : e.stamp;
 
 /** It is held as a Touchable is, so that the table finds it; but what it hears comes with a line of sight, not with a thing. */
 export class Ground implements Hears {

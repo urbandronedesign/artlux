@@ -10,10 +10,11 @@ import { MOOD } from './mood.ts';
 import { PAGES } from './pages.ts';
 import { SMALL } from './patches.ts';
 import { PLAY } from './play.ts';
+import { SCENE } from './scene.ts';
 import { TELL } from './tell.ts';
 import { VIEWER } from './viewer.ts';
 import { YEARS } from './years.ts';
 
 export type { Built } from './make.ts';
-export const BUILT: readonly Built[] = [...TELL, ...PAGES, ...EXPLORE, ...VIEWER, ...COMPARE, ...YEARS, ...PLAY, ...FIND, ...MOOD, ...CONTROLS, ...AROUND, ...SMALL, ...WORDS];
+export const BUILT: readonly Built[] = [...TELL, ...PAGES, ...EXPLORE, ...VIEWER, ...COMPARE, ...YEARS, ...PLAY, ...FIND, ...MOOD, ...CONTROLS, ...AROUND, ...SCENE, ...SMALL, ...WORDS];
 export const LIBRARY_FILE = { format: FORMAT, id: 'artlux', name: 'ArtLux' };

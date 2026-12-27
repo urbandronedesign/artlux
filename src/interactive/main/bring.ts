@@ -7,7 +7,7 @@ import { probe } from '@artlux/ix-engine';
 import { readAbout } from '@artlux/ix-scene/file';
 import { ENDS } from '../preload/bridge.ts';
 import type { Brought, FileKind } from '../preload/bridge.ts';
-import { modelOf, svgOf } from './facts.ts';
+import { modelOf, skyOf, svgOf } from './facts.ts';
 import { why } from './files.ts';
 import { fontOf, FONTS } from './fonts.ts';
 import { soundOf, SOUNDS } from './sound-facts.ts';
@@ -123,9 +123,10 @@ export async function fits(path: string, kind: FileKind | 'calibration'): Promis
   // What is in it was read when it was chosen.
   if (kind === 'calibration') { if (extname(file).toLowerCase() !== '.mpcdi') throw new Said(`"${file}" is not a calibration file: its name ends with .mpcdi.`); return; }
   // The pages know the type by the end of the name.
-  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', drawing: 'an SVG drawing', model: 'a 3D model', font: 'a font', sound: 'a sound' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
+  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', drawing: 'an SVG drawing', model: 'a 3D model', font: 'a font', sound: 'a sound', sky: 'a sky' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
   if (kind === 'model') { const { wrong } = await modelOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   if (kind === 'drawing') { const { wrong } = await svgOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
+  if (kind === 'sky') { const { wrong } = await skyOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   if (kind === 'font') { const { wrong } = await fontOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   if (kind === 'sound') { const { wrong } = await soundOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   const is = probe(path);

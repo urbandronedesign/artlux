@@ -15,6 +15,7 @@ test('each node of the library, and each of its pins, says in a sentence what it
 test('so do the pins that settings make', () => {
   for (const use of ['radial-menu', 'button-ring', 'carousel']) pins(`artlux/${use}@1`, { Items: 'Tea\nCoffee\nWater' });
   for (const Kind of ['Number', 'Switch', 'Colour', 'Point', 'Text']) { pins('artlux/get-slice@1', { Kind }); pins('artlux/transition@1', { Kind }); }
+  pins('artlux/get-slice@1', { Kind: 'Transform' });
   for (const Space of ['3D', '2D', 'Table']) pins(THREE_CODE, { Space });
   const Tracks = writeTracks({ inputs: ['Sea'], tracks: [{ id: 'a', name: 'Light', kind: 'value', min: 0, max: 1, keys: [] }, { id: 'b', name: 'Tint', kind: 'colour', keys: [] }, { id: 'c', name: 'Bell', kind: 'events', marks: [] }] as never });
   assert.ok(libraryPins(TIMELINE, { Tracks })!.out.some(p => p.name === 'Bell')); pins(TIMELINE, { Tracks });

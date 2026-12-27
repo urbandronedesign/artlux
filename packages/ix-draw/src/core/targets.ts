@@ -22,16 +22,22 @@ export class Targets {
   }
   give(t: THREE.WebGLRenderTarget | null | undefined): void {
     const n = t && this.names.get(t);
-    if (!n) return;
+    if (!n) return; t!.scissorTest = false;
     let l = this.free.get(n); if (!l) this.free.set(n, l = []);
     if (l.some(x => x.t === t)) return;
     const bytes = weight(t); this.bytes += bytes; l.push({ t, since: performance.now(), bytes });
   }
   /** Until the end of this image. */
   step(w: number, h: number, o?: Want): THREE.WebGLRenderTarget { const t = this.take(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), o); this.lent.push(t); return t; }
+  /** How many are lent: who has drawn its picture gives back what it took since then, and the next picture is made in the same ones. At 4K one step is 66 MB. */
+  get lentNow(): number { return this.lent.length; }
+  back(since: number): void { for (const t of this.lent.splice(since)) { this.used.add(t); this.give(t); } }
+  /** This step has been read for the last time. Nothing happens for a texture that is no step. */
+  done(x: THREE.Texture): void { const k = this.lent.findLastIndex(t => t.texture === x); if (k >= 0) { const [t] = this.lent.splice(k, 1); this.used.add(t!); this.give(t); } }
+  private readonly used = new Set<THREE.WebGLRenderTarget>();
   /** The steps of this image come back: the next one needs them again, so they do not count as left over. */
   end(): void {
-    let steps = 0; const now = new Set(this.lent); for (const t of this.lent.splice(0)) { steps += weight(t); this.give(t); }
+    this.back(0); let steps = 0; const now = new Set(this.used); this.used.clear(); for (const t of now) if (this.names.has(t)) steps += weight(t);
     if (this.bytes <= this.most + steps) return;
     const old = [...this.free.values()].flat().filter(x => !now.has(x.t)).sort((a, b) => a.since - b.since), gone = new Set<Free>();
     for (const x of old) { if (this.bytes <= this.most + steps) break; gone.add(x); this.drop(x); }

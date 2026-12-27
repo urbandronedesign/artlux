@@ -1,7 +1,7 @@
 // A picture in a window of its own, inside the app: before it goes to a screen, and while one works elsewhere. Several at once; each can be docked as the other half of the canvas.
 // Where they stand and how one looks into them is in the View: never in the project, and it changes nothing on the screens.
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { RENDERER_3D } from '@artlux/ix-contracts';
+import { cardText, RENDERER_3D } from '@artlux/ix-contracts';
 import type { Id, Project } from '@artlux/ix-contracts';
 import { gesture, useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
@@ -50,7 +50,7 @@ function Stage({ v: kept, project, set: keep, onRatio, onSize, numbers }: { v: V
   // The view is that of this window: closed, the picture is again as the patch says.
   useEffect(() => () => { if (key.current) side?.view(key.current, null); key.current = null; }, [side]);
   useEffect(() => { onRatio(ratio); }, [ratio]);
-  useLive(() => { const s = numbers && key.current ? side?.stats(key.current) : null; write(info.current, !numbers ? '' : !s ? '–' : [`${Math.round(s.fps)} images/s`, `${s.ms.toFixed(1)} ms`, s.copies !== undefined && `${s.copies} copies`, s.triangles !== undefined && `${s.triangles.toLocaleString('en')} triangles`].filter(Boolean).join(' · ')); });
+  useLive(() => { const s = numbers && key.current ? side?.stats(key.current) : null; write(info.current, !numbers ? '' : !s ? '–' : [`${Math.round(s.fps)} images/s`, `${s.ms.toFixed(1)} ms`, s.copies !== undefined && `${s.copies} copies`, s.triangles !== undefined && `${s.triangles.toLocaleString('en')} triangles`, s.bytes !== undefined && `${cardText(s.bytes)} on the graphics card`].filter(Boolean).join(' · ')); });
   /** Where the camera is now, before the hand moves it. */
   const orbit = (): Orbit => {
     if (now.current.orbit) return now.current.orbit;

@@ -24,6 +24,8 @@ export interface Finger {
   press: (pin: string) => void;
   /** Sets a channel once. */
   set: (channel: Id, value: Value) => void;
+  /** A menu that keeps the choice by itself: this item is chosen now, '' = none. */
+  keep: (item: string) => void;
   /** Holds a number: turned by difference, and it follows when somebody else moves it. */
   grip: (channel: Id, min: number, max: number) => Grip;
 }

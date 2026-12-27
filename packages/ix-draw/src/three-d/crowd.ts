@@ -24,7 +24,7 @@ const reach = (m: Move): number => m.kind === 2 || m.kind === 4 ? Math.abs(m.amo
 
 // ── A crowd ──
 /** The places of a crowd: 16 numbers for each, column by column. The last row of a matrix is always 0 0 0 1, so its room holds four numbers of chance: for the size, for the turn, two for the movement. Never changed after it was made: another object is other points. */
-export interface Seats { a: Float32Array; count: number; ids: Uint32Array; tint: Float32Array | null; box: THREE.Box3; ball: THREE.Sphere; /** The longest side of a place. */ wide: number }
+export interface Seats { a: Float32Array; count: number; ids: Uint32Array; tint: Float32Array | null; box: THREE.Box3; ball: THREE.Sphere; /** The longest side of a place. */ wide: number; /** Particles: only the card knows where they are, here from this place on. Then `a` is empty. */ live?: { buffer: WebGLBuffer; from: number } }
 export interface Crowd {
   seats: Seats; /** Where all of them went together, without a change of size. */ over: Float32Array | null;
   /** Lists: size, turn, offset of each; else one number for all. */ own: Float32Array | null; size: number; /** Radians. */ turn: number; offset: number; most: number; far: number;

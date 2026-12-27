@@ -49,6 +49,8 @@ for (const kind of KINDS) {
     let s = await set(kind, () => ({ calls: [{ name: 'look', args: {} }] })); assert.deepEqual(await s.talk.say('x'), { end: 'limit', what: 'same' }); assert.equal(s.m.asked.length, 3); s.m.stop();
     s = await set(kind, (a, n) => ({ calls: [{ name: 'find', args: { words: `thing ${n}` } }] }), { limits: { steps: 5 } }); assert.deepEqual(await s.talk.say('x'), { end: 'limit', what: 'steps' }); assert.equal(s.m.asked.length, 5); s.m.stop();
     s = await set(kind, (a, n) => ({ calls: [{ name: 'find', args: { words: `thing ${n}` } }], text: 'word '.repeat(300) }), { limits: { letters: 2000 } }); assert.deepEqual(await s.talk.say('x'), { end: 'limit', what: 'length' }); s.m.stop();
+    // Told in time, it says its last words.
+    s = await set(kind, (a, n) => (JSON.stringify(a).includes('only 5 more answers') ? { text: 'There is a pond, and no frog yet.' } : { calls: [{ name: 'find', args: { words: `thing ${n}` } }] }), { limits: { steps: 9 } }); assert.deepEqual(await s.talk.say('x'), { end: 'done' }); assert.equal(s.m.asked.length, 5); s.m.stop();
     s = await set(kind, (a, n) => ({ calls: Array.from({ length: 30 }, (_, i) => ({ name: 'find', args: { words: `t${i}` } })) }), { limits: { steps: 1 } }); await s.talk.say('x'); const l = s.talk.turns[2] as Extract<Turn, { who: 'tools' }>; assert.equal(l.results.length, 30); assert.equal(l.results.filter(r => /at most 8 calls/.test(r.text)).length, 22); s.m.stop();
     s = await set(kind, () => ({ text: 'a b c d e f g h', slow: 60 }), { limits: { ms: 150 } }); assert.deepEqual(await s.talk.say('x'), { end: 'limit', what: 'time' }); s.m.stop();
   });

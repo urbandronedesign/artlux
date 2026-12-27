@@ -90,7 +90,7 @@ export function wayOut(from: PinKind, into: PinSpec): string {
   if (from === 'colour' && into.kind === 'material') return '. A ColourMaterial between them makes a material of it';
   // GetSlice knows values, no things: those are held together.
   if (from === 'list' && (into.kind === 'entity' || into.kind === 'layer')) return '. A Group between them makes one thing of them';
-  return from === 'list' && ['number', 'text', 'switch', 'colour', 'point'].includes(into.kind) ? '. It takes one value: GetSlice picks one of a list' : '';
+  return from === 'list' && ['number', 'text', 'switch', 'colour', 'point', 'transform'].includes(into.kind) ? '. It takes one value: GetSlice picks one of a list' : '';
 }
 
 /** A value a channel can really hold: of its kind, and for a choice one of its choices. */

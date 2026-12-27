@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "point-at",
+  "name": "Point at it",
+  "by": "ArtLux",
+  "main": {
+    "id": "point-at",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A ring round a thing of a 3D scene, its name, and a thread from the puck to it. It follows the thing while that moves, and goes softly to another one.",
+    "needs": ["puck", "table"],
+    "shelf": "Explore",
+    "tags": ["pointer", "ring", "thread", "line", "name", "label", "highlight", "3d", "puck", "follow", "arrow", "where is it"]
+  },
+  "version": 1
+}

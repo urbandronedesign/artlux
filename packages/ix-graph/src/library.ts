@@ -1,16 +1,17 @@
 // The code of the first nodes. Names, pins and texts come from the contracts, so the canvas and the check see the same ones.
-import { DRAW, LIBRARY, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, THREE_CODE } from '@artlux/ix-contracts';
+import { DRAW, LIBRARY, MAX_COPIES, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
 import { WIDGET_CODE } from './widgets.ts';
 import { clock, clockFrom } from './clock.ts';
 import type { Clock, Fire } from './clock.ts';
 import { drawCode, threeOut } from './draw.ts';
-import { own } from './convert.ts';
+import { made, own } from './convert.ts';
 import { GIVEN, held, LAYER, ownPins } from './given.ts';
 import type { Held } from './given.ts';
 import { each, LIST_CODE } from './lists.ts';
 import { SMALL_CODE, SMALL_STEADY } from './small.ts';
 import { TOUCHES_CODE } from './touches.ts';
 import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
+import { ACTOR_CODE, ACTOR_STEADY } from './actor.ts';
 import { PARTS_CODE } from './parts.ts';
 import { AV_CODE } from './av.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
@@ -39,18 +40,37 @@ function cosSin(degrees: number): readonly [number, number] {
 }
 /** 0 would make a thing without a back and a front, and dividing by it breaks light and touch: it becomes a millionth, which nobody sees. */
 const size = (v: number): number => Math.abs(v) < 1e-6 ? (v < 0 ? -1e-6 : 1e-6) : v;
-/** Column by column, as three.js: `after` × `first`. */
-const chain = (after: number[], first: number[]): number[] => first.map((_, i) => { const c = i - i % 4, r = i % 4; return after[r]! * first[c]! + after[r + 4]! * first[c + 1]! + after[r + 8]! * first[c + 2]! + after[r + 12]! * first[c + 3]!; });
-type Three = readonly [number, number, number];
-/** Scale, turn round Z, X, Y, move; then `carrier`. Clockwise from the end of each axis: the opposite sign of three.js, the sign of a puck. */
-function srt(carrier: Value | undefined, [sx, sy, sz]: Three, [ax, ay, az]: Three, [x, y, z]: Three): Value {
-  const [cx, nx] = cosSin(ax), [cy, ny] = cosSin(ay), [cz, nz] = cosSin(az), a = size(sx), b = size(sy), c = size(sz);
-  const m = [
-    (cy * cz - ny * nx * nz) * a, -cx * nz * a, (ny * cz + cy * nx * nz) * a, 0,
-    (cy * nz + ny * nx * cz) * b, cx * cz * b, (ny * nz - cy * nx * cz) * b, 0,
-    -ny * cx * c, nx * c, cy * cx * c, 0,
-    x, y, z, 1];
-  return { kind: 'transform', m: (carrier ? chain((carrier as Transform).m, m) : m).map(v => v + 0) };   // `+ 0`: JSON cannot write -0
+/**
+ * Scale, turn round Z, X, Y, move; then `carrier`. Clockwise from the end of each axis: the opposite sign of three.js, the sign of a puck.
+ * With lists, one for each copy. Written out, because a scene moves thousands of them in one image: an angle that is the same for all is calculated once.
+ */
+function placed(carrier: Value | undefined, by: readonly (Value | undefined)[], at: Value | undefined, flat: boolean): Value {
+  let n = 0, none = false, lists = false;
+  const look = (v: Value | undefined): void => { if (Array.isArray(v)) { lists = true; n = Math.max(n, v.length); none ||= !v.length; } };
+  look(carrier); look(at); for (const v of by) look(v);
+  n = !lists ? 1 : none ? 0 : Math.min(MAX_COPIES, n);
+  const of = (v: Value | undefined, k: number): Value | undefined => (Array.isArray(v) ? v[k < v.length ? k : k % v.length] : v), [sx, sy, sz, ax, ay, az, tx, ty, tz] = by, out: Value[] = new Array(n);
+  let x = cosSin(num(of(ax, 0))), y = cosSin(num(of(ay, 0))), z = cosSin(num(of(az, 0))), good = true;
+  for (let k = 0; k < n; k++) {
+    if (k) { if (Array.isArray(ax)) x = cosSin(num(of(ax, k))); if (Array.isArray(ay)) y = cosSin(num(of(ay, k))); if (Array.isArray(az)) z = cosSin(num(of(az, k))); }
+    const cx = x[0], nx = x[1], cy = y[0], ny = y[1], cz = z[0], nz = z[1], a = size(num(of(sx, k))), b = size(num(of(sy, k))), c = size(num(of(sz, k))), p = of(at, k) as Point, up = of(carrier, k) as Transform | undefined;
+    const f0 = (cy * cz - ny * nx * nz) * a, f1 = -cx * nz * a, f2 = (ny * cz + cy * nx * nz) * a, f4 = (cy * nz + ny * nx * cz) * b, f5 = cx * cz * b, f6 = (ny * nz - cy * nx * cz) * b, f8 = -ny * cx * c, f9 = nx * c, f10 = cy * cx * c;
+    const f12 = num(of(tx, k)) + p.x, f13 = flat ? 0 : num(of(ty, k)), f14 = num(of(tz, k)) + p.y;
+    // Column by column, as three.js: `carrier` × this. `+ 0`: JSON cannot write -0.
+    const g = up?.m, m = !g ? [f0 + 0, f1 + 0, f2 + 0, 0, f4 + 0, f5 + 0, f6 + 0, 0, f8 + 0, f9 + 0, f10 + 0, 0, f12 + 0, f13 + 0, f14 + 0, 1] : over(g, f0, f1, f2, f4, f5, f6, f8, f9, f10, f12, f13, f14);
+    if (lists) { let sum = 0; for (let j = 0; j < 16; j++) sum += m[j]!; good &&= Number.isFinite(sum); }
+    out[k] = { kind: 'transform', m };
+  }
+  // A sum too large says nothing about its parts: then each is looked at (`each` in lists.ts does the same).
+  return !lists ? out[0]! : good || out.every(v => (v as Transform).m.every(Number.isFinite)) ? made(out, 'transform') : out;
+}
+function over(g: number[], a: number, b: number, c: number, d: number, e: number, f: number, h: number, i: number, j: number, x: number, y: number, z: number): number[] {
+  const p = g[0]!, q = g[4]!, r = g[8]!, s = g[12]!, p1 = g[1]!, q1 = g[5]!, r1 = g[9]!, s1 = g[13]!, p2 = g[2]!, q2 = g[6]!, r2 = g[10]!, s2 = g[14]!, p3 = g[3]!, q3 = g[7]!, r3 = g[11]!, s3 = g[15]!;
+  return [
+    p * a + q * b + r * c + s * 0 + 0, p1 * a + q1 * b + r1 * c + s1 * 0 + 0, p2 * a + q2 * b + r2 * c + s2 * 0 + 0, p3 * a + q3 * b + r3 * c + s3 * 0 + 0,
+    p * d + q * e + r * f + s * 0 + 0, p1 * d + q1 * e + r1 * f + s1 * 0 + 0, p2 * d + q2 * e + r2 * f + s2 * 0 + 0, p3 * d + q3 * e + r3 * f + s3 * 0 + 0,
+    p * h + q * i + r * j + s * 0 + 0, p1 * h + q1 * i + r1 * j + s1 * 0 + 0, p2 * h + q2 * i + r2 * j + s2 * 0 + 0, p3 * h + q3 * i + r3 * j + s3 * 0 + 0,
+    p * x + q * y + r * z + s + 0, p1 * x + q1 * y + r1 * z + s1 + 0, p2 * x + q2 * y + r2 * z + s2 + 0, p3 * x + q3 * y + r3 * z + s3 + 0];
 }
 
 const away = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -212,8 +232,8 @@ const CODE: Record<string, Code<any>> = {
   'artlux/fill@1': code({ update: (_, i) => ({ out: { Picture: { kind: 'fill', colour: i.Colour as Colour } } }) }),
   'artlux/image-file@1': code({ update: ctx => ({ out: { Picture: ctx.set.File ? { kind: 'image', file: ctx.set.File as string } : null } }) }),
 
-  'artlux/transform-2d@1': code({ update: (_, all) => ({ out: { Transform: each(all, i => { const at = i.At as Point; return srt(i['Transform In'], [num(i['Scale X']), 1, num(i['Scale Y'])], [0, num(i.Rotation), 0], [num(i['Translate X']) + at.x, 0, num(i['Translate Y']) + at.y]); }) } }) }),
-  'artlux/transform-3d@1': code({ update: (_, all) => ({ out: { Transform: each(all, i => { const at = i.At as Point, of = (w: string): Three => [num(i[`${w} X`]), num(i[`${w} Y`]), num(i[`${w} Z`])], [x, y, z] = of('Translate'); return srt(i['Transform In'], of('Scale'), of('Rotate'), [x + at.x, y, z + at.y]); }) } }) }),
+  'artlux/transform-2d@1': code({ update: (_, i) => ({ out: { Transform: placed(i['Transform In'], [i['Scale X'], 1, i['Scale Y'], 0, i.Rotation, 0, i['Translate X'], 0, i['Translate Y']], i.At, true) } }) }),
+  'artlux/transform-3d@1': code({ update: (_, i) => ({ out: { Transform: placed(i['Transform In'], [i['Scale X'], i['Scale Y'], i['Scale Z'], i['Rotate X'], i['Rotate Y'], i['Rotate Z'], i['Translate X'], i['Translate Y'], i['Translate Z']], i.At, false) } }) }),
 
   'artlux/scene-file@1': code({ update: ctx => ({ out: { Scene: ctx.set.File || null } }) }),
   // Its other inputs and its events are the affair of the host. A broken text is said here, at every image, or the author would only see pins that are missing.
@@ -235,14 +255,14 @@ const CODE: Record<string, Code<any>> = {
   'artlux/puck@1': code<{ here: boolean; at: Point; angle: number; turns: number } | null>({
     create: () => null,
     update: (ctx, _, m) => {
-      const which = ctx.set.Which === '2' ? 2 : ctx.set.Which === '1' ? 1 : ctx.puck ?? 1, p = ctx.pucks.find(x => x.puck === which), here = p !== undefined;
-      const now = p ? { here, at: place(p.at), angle: p.angle, turns: p.turned / 360 } : { ...m ?? { at: { x: 0, y: 0 }, angle: 0, turns: 0 }, here };
+      const which = PUCKS.find(p => String(p) === ctx.set.Which) ?? ctx.puck ?? 1, p = ctx.pucks.find(x => x.puck === which), here = p !== undefined, waits = ctx.waiting?.find(x => x.puck === which);
+      const now = p ? { here, at: place(p.at), angle: p.angle, turns: p.turned / 360 } : waits ? { here, at: place(waits.at), angle: waits.angle, turns: 0 } : { ...m ?? { at: { x: 0, y: 0 }, angle: 0, turns: 0 }, here };
       // Lifted and put down between two images it was always here: only the table knows. In its own puck UI nobody would hear it: that run ends with the puck.
       const was = m?.here ?? here, moved = was && here && m !== null && ctx.placed.includes(which), fire: Fire = [];
       if (which !== ctx.puck && (was && !here || moved)) fire.push({ pin: 'Lifted' });
       if (!was && here || moved && which !== ctx.puck) fire.push({ pin: 'Placed' });
       // It remembers mm: so the setting may change while the puck is away.
-      return { out: { Here: here, At: ctx.set.Units === PICTURE_UNITS ? place(pictureOf(ctx.table).to(now.at)) : now.at, Angle: now.angle, Turns: now.turns }, memory: now, fire };
+      return { out: { Here: here, At: ctx.set.Units === PICTURE_UNITS ? place(pictureOf(ctx.table).to(now.at)) : now.at, Angle: now.angle, Turns: now.turns, Waiting: waits !== undefined }, memory: now, fire };
     },
   }),
 
@@ -258,7 +278,7 @@ const CODE: Record<string, Code<any>> = {
         seen[key] = same ? was : { ...place(p), turned };
         if (!same && (was || !found)) used = true;
       };
-      for (const p of ctx.pucks) look(`puck ${p.puck}`, p.at, p.turned);
+      for (const p of [...ctx.pucks, ...ctx.waiting ?? []]) look(`puck ${p.puck}`, p.at, p.turned);
       for (const p of ctx.touches) look(`${p.id}`, p, 0, ctx.resumed);
       if (m.seen && Object.keys(m.seen).some(k => !Object.hasOwn(seen, k) && !ctx.resumed)) used = true;
       if (!m.seen) used = false;   // what lay there before is not somebody who comes
@@ -288,6 +308,7 @@ const CODE: Record<string, Code<any>> = {
   ...SMALL_CODE,
   ...TOUCHES_CODE,
   ...TRAVEL_CODE,
+  ...ACTOR_CODE,
   'artlux/switch@1': code({ update: (_, i) => { const p = i.In ?? null, right = num(i.Which) >= 0.5; return { out: { Left: right ? null : p, Right: right ? p : null } }; } }),
   'artlux/transform-video@1': code({ update: (_, i) => { const picture = i.Picture as Picture | null ?? null, transform = i.Transform as Transform | null ?? null; return { out: { Picture: picture && transform ? { kind: 'placed', picture, transform } : picture } }; } }),
   'artlux/note@1': code({ live: true, update: () => ({ out: {} }) }),
@@ -304,5 +325,5 @@ export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map
 }));
 
 /** The code of these looks at nothing but inputs, settings and what it remembers, which stays as it is as long as the inputs do: with the same ones, the frame before is right again. */
-export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY,
+export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY, ...ACTOR_STEADY,
   ...['video-file', 'image-file', 'fill', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number', 'point-join', 'point-split', 'from-hsl', 'map-range', 'value-to-colour', 'hour-to-value', 'transform-2d', 'transform-3d', 'transform-video', 'switch', 'preview', 'scene-file'].map(n => `artlux/${n}@1`)].map(use => registry[use]!));

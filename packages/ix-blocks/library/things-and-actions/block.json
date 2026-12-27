@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "things-and-actions",
+  "name": "Things and actions",
+  "by": "ArtLux",
+  "main": {
+    "id": "things-and-actions",
+    "as": "puck"
+  },
+  "sheet": {
+    "about": "Turn the puck to choose a thing, tap what it does, and the piece gets the names of its partners. All of it comes from one table.",
+    "needs": ["puck", "table"],
+    "shelf": "Controls",
+    "tags": ["puck", "ring", "relations", "network", "links", "food web", "who does what", "choose", "list", "portraits", "gallery"]
+  },
+  "version": 1
+}

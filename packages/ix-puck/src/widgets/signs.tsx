@@ -9,6 +9,7 @@ const lines = (x: number, y: number, ...w: number[]) => <path className="l" d={w
 const box = (x: number, y: number, w: number, h: number, c = 'f') => <rect className={c} x={x} y={y} width={w} height={h} rx={1.6} />;
 const ART: Record<string, ReactNode> = {
   button: <><rect className="f s0" x={-13} y={-5.5} width={26} height={11} rx={5.5} /><path className="d" d="M-6 0H6" /></>,
+  'time-ring': <><Puck /><path className="r" d={arc(12, 225, 495)} />{[225, 315, 405, 495].map(a => <path key={a} className="d" d={`M${cxy(10, a).cx} ${cxy(10, a).cy}L${cxy(14.5, a).cx} ${cxy(14.5, a).cy}`} />)}<g className="turn"><circle className="h" {...cxy(12, 0)} r={3} /></g><path className="h" d="M-2 10v5l4.4 -2.5z" /></>,
   toggle: <><rect className="f" x={-10} y={-5.5} width={20} height={11} rx={5.5} /><circle className="h shift" cx={-4.5} r={3.4} /></>,
   slider: <><path className="r" d="M-13 0H13" /><path className="l" d="M-13 0H-2" /><circle className="h slide" cx={-2} r={3.4} /></>,
   'xy-pad': <>{box(-12, -12, 24, 24)}<path className="d" d="M-12 3H12M-3 -12V12" /><circle className="h around" cx={-3} cy={3} r={3} /></>,

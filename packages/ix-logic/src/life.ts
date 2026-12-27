@@ -1,5 +1,5 @@
 // Runs and machines: what starts when a state is entered, and that nothing is left when it is left.
-import { MAX_DEPTH } from '@artlux/ix-contracts';
+import { MAX_DEPTH, PUCKS } from '@artlux/ix-contracts';
 import type { Arrow, Id, MachineKey, MachineRun, PuckId, Run, RunId } from '@artlux/ix-contracts';
 import { opens } from './channels.ts';
 import { graphOf, machineName, machines, nodeName, nodeOf, place, puckOf, queue, runDepth, runIds, runName, say, stateOf } from './draft.ts';
@@ -181,7 +181,7 @@ export function refit(d: Draft): void {
     else if (old) { say(d, 'edited', `${machineName(d, at)}: ${st.name} has no states inside any more`, { machine: at.key }); dropMachine(d, deep); delete d.v.machines[at.key]!.statesFinished; }
   }
   graph(0);
-  for (const puck of [1, 2] as const) {
+  for (const puck of PUCKS) {
     const p = d.v.pucks[puck]; if (!p?.here) continue;
     if (p.run !== null && d.v.runs[p.run]) { if (fits(p.run, puckNode(d, puck))) { graph(p.run); continue; } stop(p.run); }
     d.v.pucks[puck] = { ...d.v.pucks[puck]!, run: null };

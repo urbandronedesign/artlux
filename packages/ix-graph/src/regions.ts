@@ -14,8 +14,10 @@ export interface Row { id: RunId; since: Ms; key?: string; m: unknown[]; d?: num
 /** All lanes of one frame, or the one lane of a block that stands in a lane. `ids`, `sigs`: the inside they were made for, so that an edit gives no memory to another node. `who`: which lanes gave an event in the image before. */
 export interface RegionState { ids: string[]; sigs: string[]; rows: Row[]; who?: Record<string, number[]> }
 
+/** What a node had in one image. `quiet`: it had nothing to say. `use`: another kind of node may stand under the same id after an edit. `raw`: what arrived on its wired inputs, before it was converted, when there was nothing to say about it; with the node it was for. */
+export interface Had { use: string; in: Values; set: Values; quiet: boolean; n?: NodeIx; raw?: Value[] }
 /** What one lane had in this image. In no save. */
-export interface LaneView { id: RunId; index: number; count: number; key?: string; ix: GraphIx; values: Values[]; had: ({ use: string; in: Values; set: Values; quiet: boolean } | undefined)[] }
+export interface LaneView { id: RunId; index: number; count: number; key?: string; ix: GraphIx; values: Values[]; had: (Had | undefined)[] }
 export interface LaneIndex { lanes: Map<RunId, LaneView>; /** By `<run>/<node>` of the frame, in their order. */ frames: Map<string, RunId[]>; /** What fired in them in this image, for who shows it. Not all of a flood. */ fired: { run: RunId; node: string; pin: string }[] }
 export const MAX_SHOWN = 1000;
 const indexes = new WeakMap<object, LaneIndex>();

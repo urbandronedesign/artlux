@@ -1,13 +1,13 @@
 // One visit that runs, without any window: table, graph, logic and room, joined frame by frame (build.md §5, "One frame").
-import { FORMAT } from '@artlux/ix-contracts';
+import { FORMAT, PUCKS } from '@artlux/ix-contracts';
 import type { AvFacts, Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, Value, Visit, WallClock } from '@artlux/ix-contracts';
 import { startVisit, step } from '@artlux/ix-logic';
 import { evaluateFrame, isLane, lanesIn, partAt, registry as library, startFrame } from '@artlux/ix-graph';
 import { startTable, stepTable } from '@artlux/ix-table';
 import { evaluateRoom } from '@artlux/ix-room';
 
-export { glassWords, PRINTED_PUCKS, printedPuck, tableSettings } from '@artlux/ix-table';
-export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, touchable } from './touch.ts';
+export { BEST_THREE, glassWords, PRINTED_PUCKS, printedPuck, tableSettings, thirdPuck } from '@artlux/ix-table';
+export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, testTable, touchable } from './touch.ts';
 export type { BlockButton, Touchable } from './touch.ts';
 
 export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; show?: ShowFacts; av?: AvFacts; /** Only at the start: which chance this visit has. The app gives a new number each time; without one every start is the same, which a test and a preview want. */ chance?: number }
@@ -70,8 +70,8 @@ export function restorePlay(project: Project, save: PlaySave, options: PlayOptio
   if (save?.format !== FORMAT || save.visit?.format !== FORMAT) return no(`the save has format ${save?.format !== FORMAT ? save?.format : save.visit?.format}, this app reads ${FORMAT}`);
   try {
     if (![save.visit.now, save.frame.t, save.visit.nextRun].every(Number.isFinite) || !save.visit.runs[0]) return no('the save is damaged');
-    const here = ([1, 2] as const).filter(p => save.visit.pucks[p]?.here);
-    const play: Play = { ...make(project, save.visit, save.frame, [...save.orders], options), edited: 'restored', restored: true, waiting: { pucks: here, from: null }, pucks: (save.pucks ?? []).filter(p => here.includes(p.puck) && [p.at.x, p.at.y, p.angle, p.turned].every(Number.isFinite)) };
+    const here = PUCKS.filter(p => save.visit.pucks[p]?.here);
+    const play: Play = { ...make(project, save.visit, save.frame, [...save.orders], options), ...(here.length && { table: startTable(options.table ?? NO_PUCKS, here) }), edited: 'restored', restored: true, waiting: { pucks: here, from: null }, pucks: (save.pucks ?? []).filter(p => here.includes(p.puck) && [p.at.x, p.at.y, p.angle, p.turned].every(Number.isFinite)) };
     // A frame for nothing: a save cut in the middle by the crash must be refused here, not stop the piece at its first image.
     const { failed } = image(play, { t: play.t, touch: [], hands: [] });
     return failed.length ? no(`the save is damaged: ${failed[0]}`) : { ok: true, play };
@@ -223,7 +223,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.show && { show: input.show }) }), still);
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.show && { show: input.show }) }), still);
   for (const v of Object.values(frame.values)) Object.freeze(v);      // they are also what the next frame remembers: who reads them must not write in them
   Object.freeze(frame.values);
 
@@ -246,7 +246,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   return {
     play: { ...play, visit, t, table: table.state, taken, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, turned, said: told.said },
     failed,
-    out: { values: frame.values, visit: seen, room, pucks: poses, touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, ...(frame.show && { show: frame.show }), problems: [...said, ...frame.problems, ...room.problems] },
+    out: { values: frame.values, visit: seen, room, pucks: poses, ...(table.waiting && { waiting: table.waiting }), touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, ...(frame.show && { show: frame.show }), problems: [...said, ...frame.problems, ...room.problems] },
   };
 }
 

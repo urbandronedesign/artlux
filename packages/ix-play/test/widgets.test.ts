@@ -81,3 +81,62 @@ test('Dial turned by the puck: a puck that is put down turned after a while jump
   s.sweep(72); near(s.pick, 17); s.hands.push({ t: s.t, kind: 'set', channel: 'pick', value: 12 }); s.wait(100); assert.equal(s.pick, 12); s.sweep(36); near(s.pick, 13); s.sweep(500); near(s.pick, 20);
   const h = new Seat(piece('dial', { 'Turned By': 'The puck' }, HOUR, { in: { Show: { value: false } } })); h.sweep(90); assert.equal(h.pick, 6);
 });
+const RING = { ...ITEMS, Tap: 'Choose or let go' };
+test('a ring that keeps the choice by itself: a tap chooses, the same again lets go; with a channel it is the same, and Press is as before', () => {
+  for (const use of ['radial-menu', 'button-ring']) for (const ch of [null, CH('text', ''), CH('number', 0, { min: 0, max: 4 })]) {
+    const s = new Seat(piece(use, RING, ch)), is = () => [s.says.Chosen, s.says['Chosen Number']], what = `${use} ${ch?.kind}`; assert.deepEqual(is(), ['', 0], what);
+    s.do({ item: 'Two' }); assert.deepEqual(is(), ['Two', 2], what); s.hands.push(...(handsOf(s.play.project, s.thing!, { item: 'Two' }) as object[]).map(x => ({ ...x, t: s.t })) as never[]); for (let i = 0; i < 2; i++) { s.frame(); assert.deepEqual(s.out.problems, [], what); } s.do({ item: 'Two' }); s.wait(500); assert.deepEqual(is(), ['Two', 2], what); s.do({ item: 'Four' }); assert.deepEqual(is(), ['Four', 4], what);
+    s.do({ item: 'Four' }); assert.deepEqual(is(), ['', 0], what); s.do({ item: 'Four' }); assert.deepEqual(is(), ['Four', 4], what); if (ch) assert.equal(s.pick, ch.kind === 'number' ? 4 : 'Four', what);
+    const k = new Seat(piece(use, { ...RING, Tap: 'Choose' }, ch)); k.do({ item: 'Two' }); k.do({ item: 'Two' }); assert.equal(k.says.Chosen, 'Two', `${what}: Choose never lets go`);
+  }
+  const p = new Seat(piece('button-ring', ITEMS)); p.do({ item: 'Two' }); assert.equal(p.says.Chosen, '');
+});
+test('the logic chooses and lets go; a finger chooses another one afterwards', () => {
+  for (const ch of [null, CH('text', '')]) {
+    const pr = piece('button-ring', RING, ch, { in: { Choose: { channel: 'say' } } }); pr.channels.say = { name: 'say', kind: 'text', start: '', of: 'table', write: 'all' }; const s = new Seat(pr), say = (value: string) => { s.hands.push({ t: s.t, kind: 'set', channel: 'say', value }); s.wait(100); };
+    say('Three'); assert.equal(s.says.Chosen, 'Three'); s.do({ item: 'One' }); s.wait(300); assert.equal(s.says.Chosen, 'One'); say('2'); assert.equal(s.says.Chosen, 'Two', 'a number is a place'); say('nobody'); assert.equal(s.says.Chosen, ''); say('four'); assert.equal(s.says.Chosen, 'Four'); say(''); assert.equal(s.says.Chosen, '');
+  }
+});
+test('Changed goes out once for each change, also when it is let go; the event of an item only when it is chosen', () => {
+  const count = (pin: string) => { const p = piece('button-ring', RING); p.pucks.menu!.graph.wires.push({ from: ['w', pin], to: ['out', 'Start'] }); const s = new Seat(p); let n = 0; for (const item of ['Two', 'Two', 'Two']) { const was = JSON.stringify(s.at()); s.do({ item }); s.wait(100); if (JSON.stringify(s.at()) !== was) n++; if (n) break; } return n; };
+  assert.equal(count('Changed'), 1); assert.equal(count('Two'), 1); assert.equal(count('Three'), 0);
+});
+
+/** The same with a list on a wire, as from Relations. */
+const wired = (use: string, pin: string, list: string, set: Record<string, Value> = {}, channel: Channel | null = null, more: Partial<GraphNode> = {}) => {
+  const p = piece(use, set, channel, more), g = p.pucks.menu!.graph; g.nodes.l = { use: 'artlux/io-box@1', at: [-300, 900], set: { Kind: 'List', List: list } }; g.wires.push({ from: ['l', 'Output'], to: ['w', pin] }); return p;
+};
+const lists = (s: Seat, list: string) => { const p = structuredClone(s.play.project); p.pucks.menu!.graph.nodes.l!.set = { Kind: 'List', List: list }; return s.edit(p).wait(100); };
+test('Possible: what is not there is faint and dead, an empty list is none, and a chosen one that is not possible any more is let go', () => {
+  const s = new Seat(wired('button-ring', 'Possible', 'two, Four, Something else', { ...ITEMS, Tap: 'Choose or let go' }));
+  assert.deepEqual([s.thing!.items, s.thing!.faint], [['Two', 'Four'], ['One', 'Three']]); assert.match(String(handsOf(s.play.project, s.thing!, { item: 'One' })), /faint/);
+  assert.equal(s.do({ item: 'Two' }).says.Chosen, 'Two'); assert.equal(s.do({ item: 'Two' }).says.Chosen, '', 'tapped again'); assert.equal(s.do({ item: 'Four' }).says.Chosen, 'Four'); lists(s, 'One, Two'); assert.equal(s.says.Chosen, ''); lists(s, ''); assert.deepEqual([s.thing!.items, s.thing!.faint!.length], [[], 4]);
+  // A finger that landed before it became faint tells it all the same: the logic says no.
+  s.hands.push({ kind: 'gave', run: s.run.id, node: 'w', values: { Chosen: 'One' }, t: s.t } as never); s.frame().frame(); assert.equal(s.says.Chosen, '');
+  const c = new Seat(wired('button-ring', 'Possible', 'One', { ...ITEMS, Tap: 'Choose' }, CH('text', 'Two'))); assert.equal(c.pick, '', 'also in the channel');
+});
+test('empty, the new inputs change nothing', () => {
+  for (const [use, pins] of [['button-ring', ['Possible']], ['radial-menu', ['Possible']], ['carousel', ['Things', 'Pictures', 'Choose']]] as const) for (const ch of [null, CH('text', 'Two')]) {
+    const go = (more: Partial<GraphNode>) => { const s = new Seat(piece(use, { ...ITEMS, Tap: 'Choose' }, ch, more)); s.sweep(-50); const all = [s.says, s.pick, s.thing]; s.do({ item: String(s.thing!.front ?? 'Three') }); return JSON.stringify([...all, s.says, s.pick]); };
+    const empty = JSON.parse(go({ in: Object.fromEntries(pins.map(k => [k, { value: '' }])) })), none = JSON.parse(go({})); assert.deepEqual(empty, none, use);
+  }
+});
+test('Things: a list from a wire is turned and tapped like cards; when it changes under the standing puck, the one in front stays', () => {
+  const MANY = Array.from({ length: 20 }, (_, k) => `Boat ${k + 1}`).join(', ');
+  for (const ch of [null, CH('text', '')]) {
+    const s = new Seat(wired('carousel', 'Things', MANY, {}, ch)); assert.deepEqual([s.says.Chosen, s.says['Chosen Number'], s.thing!.items!.length], ['Boat 1', 1, 20]);
+    assert.equal(s.pick, ch ? '' : undefined, 'the beginning of a channel is left alone');
+    s.sweep(-64); assert.equal(s.says.Chosen, 'Boat 3'); s.do({ item: 'Boat 9' }); assert.equal(s.says.Chosen, 'Boat 9'); if (ch) assert.equal(s.pick, 'Boat 9');
+    assert.deepEqual(handsOf(s.play.project, s.thing!, { item: 'Boat 9' }), [{ kind: 'press', run: s.run.id, node: 'w', pin: 'Tapped' }]);
+    const b = s.says.Between; lists(s, 'Pier, Boat 9, Boat 2'); assert.deepEqual([s.says.Chosen, s.says['Chosen Number'], s.says.Between], ['Boat 9', 2, b]);
+    lists(s, 'Pier, Boat 2, Crane'); assert.equal(s.says.Chosen, 'Boat 2', 'gone: its neighbour'); if (ch) assert.equal(s.pick, 'Boat 2');
+    lists(s, ''); assert.deepEqual([s.says.Chosen, s.thing!.items], ['', []]); lists(s, 'Crane, Boat 2'); assert.equal(s.says.Chosen, 'Boat 2', 'and it is back');
+  }
+  const k = new Seat(wired('carousel', 'Things', MANY, {}, CH('number', 9, { min: 0, max: 60 }))); assert.equal(k.says.Chosen, 'Boat 9'); lists(k, 'Pier, Boat 9'); assert.deepEqual([k.says.Chosen, k.pick], ['Boat 9', 2], 'its number is another one now');
+  const c = new Seat(piece('carousel', ITEMS, null, { in: { Choose: { value: 'Three' } } })); assert.equal(c.says.Chosen, 'Three'); c.sweep(-33); assert.equal(c.says.Chosen, 'Four', 'a hand turns on from there');
+});
+test('a ButtonRing by a list: each can be tapped and is let go, Tapped says so, and what is not possible stays dead', () => {
+  const p = wired('button-ring', 'Things', 'Look, Hear, Meet', { Tap: 'Choose or let go' }, null, { in: { Possible: { value: 'Look\nMeet' } } }), s = new Seat(p);
+  assert.deepEqual([s.thing!.items, s.thing!.faint], [['Look', 'Meet'], ['Hear']]); assert.deepEqual([s.do({ item: 'Meet' }).says.Chosen, s.says['Chosen Number']], ['Meet', 3]); assert.equal(s.do({ item: 'Meet' }).says.Chosen, '');
+  s.do({ item: 'Look' }); lists(s, 'Hear, Meet'); assert.equal(s.says.Chosen, '', 'it is not there any more'); lists(s, ''); assert.deepEqual(s.thing!.items, []);
+});

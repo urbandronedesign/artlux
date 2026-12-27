@@ -6,7 +6,7 @@
     "nodes": {
       "all": {
         "use": "artlux/skybox-light@1",
-        "at": [512, 1104],
+        "at": [512, 1032],
         "in": {
           "Intensity": {
             "value": 1.3
@@ -16,7 +16,7 @@
       "back": {
         "name": "From behind",
         "use": "artlux/spot-light@1",
-        "at": [512, 840],
+        "at": [512, 768],
         "in": {
           "Angle": {
             "value": 50
@@ -44,7 +44,7 @@
       "disc": {
         "name": "Floor",
         "use": "artlux/cylinder@1",
-        "at": [512, 216],
+        "at": [512, 144],
         "in": {
           "Detail": {
             "value": 96
@@ -98,16 +98,16 @@
       },
       "group": {
         "use": "artlux/group-3d@1",
-        "at": [768, 776]
+        "at": [768, 680]
       },
       "in": {
-        "at": [0, 688],
+        "at": [0, 696],
         "use": "in"
       },
       "key": {
         "name": "From the front",
         "use": "artlux/spot-light@1",
-        "at": [512, 576],
+        "at": [512, 504],
         "in": {
           "Angle": {
             "value": 46
@@ -141,12 +141,12 @@
       },
       "out": {
         "use": "out",
-        "at": [1000, 824]
+        "at": [1000, 728]
       },
       "rim": {
         "name": "Shining edge",
         "use": "artlux/torus@1",
-        "at": [512, 408],
+        "at": [512, 336],
         "in": {
           "Detail": {
             "value": 160
@@ -165,7 +165,7 @@
       "sky": {
         "name": "Sky",
         "use": "artlux/gradient-fx@1",
-        "at": [248, 984],
+        "at": [248, 928],
         "in": {
           "Angle": {
             "value": 90

@@ -6,10 +6,10 @@ The building blocks that come with ArtLux Interactive, and small patches for the
 |---|---|---|
 | Welcome | Attract, Title | `tell.ts`, `pages.ts` |
 | Tell | Film, Slides, Story | `tell.ts`, `pages.ts` |
-| Explore | Object, Before and after, Through time | `explore.ts`, `compare.ts`, `years.ts` |
+| Explore | Object, Before and after, Through time, Point at it, Way through scales | `explore.ts`, `compare.ts`, `years.ts`, `scene.ts` |
 | Play | Quiz, Find them all | `play.ts`, `find.ts` |
-| Mood | Living pattern, Light mood | `mood.ts` |
-| Controls | Menu, Dial, Language | `controls.ts`, `around.ts` |
+| Mood | Living pattern, Light mood, Day and night | `mood.ts`, `scene.ts` |
+| Controls | Menu, Dial, Language, Things and actions | `controls.ts`, `around.ts` |
 | Patches | the small ones | `patches.ts`, `around.ts` |
 
 - `src/` is where they are written, as readable text. `library/` is what the app reads. Never edit `library/*/patches` by hand.

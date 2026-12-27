@@ -7,12 +7,18 @@
   .words.val { font-variant-numeric: tabular-nums; }
   .shade { fill: var(--shade); stroke: none; }
   .plate { fill: var(--face); stroke: var(--edge); stroke-width: var(--edge-w); transition: fill 160ms; } .shine { fill: var(--shine); pointer-events: none; }
-  .ink { color: var(--ink); } .sign { fill: none; stroke: currentColor; stroke-width: 1.9px; stroke-linecap: round; stroke-linejoin: round; transition: stroke 160ms; } .sign.full { fill: currentColor; }
-  .words, .shade, .plate, .ink { pointer-events: none; }
+  .ink { color: var(--ink); } .sign { fill: none; stroke: currentColor; stroke-width: 1.9px; stroke-linecap: round; stroke-linejoin: round; transition: stroke 160ms; } .sign.full { fill: currentColor; } .sign.solid { fill: currentColor; stroke: none; } .shape { fill: currentColor; transition: fill 160ms; }
+  .words, .shade, .plate, .ink, .ink * { pointer-events: none; }
   .hit { fill: transparent; } .hit.ring { fill: none; stroke: transparent; pointer-events: stroke; }
 
   .item.chosen { .plate { fill: var(--pick); stroke: var(--pick-edge); stroke-width: 0.6; } .words:not(.own) { fill: var(--on-pick); } .ink { color: var(--on-pick); } }
   .item .plate, .item .words, .item .shine, .item .ink, .inner, .sw { transform-box: fill-box; transform-origin: center; }
+  .rim { fill: none; stroke: var(--edge); stroke-width: 0.8px; pointer-events: none; transition: stroke 160ms; } .item.front .rim { stroke: var(--line); stroke-width: var(--front-w, 1.8px); }
+  /* The front one has a surface of its own: the others stand back, so one looks at it first. */
+  &.lifted .item { .inner { opacity: 0.6; transition: opacity 160ms; } &:not(.front) .rim { stroke: none; } &.front { .inner { opacity: 1; } .plate { fill: var(--pick); } .words:not(.own) { fill: var(--on-pick); } } }
+  .turnsign { fill: none; stroke: var(--line); stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: ixp-turn 2.4s ease-in-out infinite; }
+  /* Not possible now: still read, so one knows that it exists. */
+  .item.faint { opacity: 0.3; filter: saturate(0.3); }
   /* Under a finger, at once: the table answers the hand, whatever the piece does afterwards. */
   .item.down .plate { fill: var(--press); stroke: var(--press-edge); stroke-width: 1.2; transition: none; }
   .item.chosen.down .plate { fill: var(--pick); filter: brightness(0.85); }
@@ -21,6 +27,7 @@
   .fill { fill: none; stroke: var(--line); stroke-width: 3.6px; stroke-linecap: round; }
   .knob { .body { fill: var(--knob); stroke: var(--pick-edge); stroke-width: 0.8px; } }
   .tick { fill: var(--tick); } .tick.on { fill: var(--line); }
+  .playsign { fill: var(--ink); pointer-events: none; } .item.down .tag { fill: var(--press); }
   .dot { fill: rgb(150 154 160); stroke: rgb(8 9 11 / 0.85); stroke-width: 0.9; paint-order: stroke; } .dot.on { fill: #fff; }
   .empty { fill: rgb(128 134 144 / 0.28); }
 
@@ -32,3 +39,4 @@
 }
 .ixp-page .thing:not(.label, .dial) .w .words { stroke-width: 0; }
 .ixp-page .in.down .w .knob .body { stroke: #fff; stroke-width: 1.4px; } .ixp-page .in.down .w .thumb { filter: brightness(1.2); }
+@keyframes ixp-turn { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }

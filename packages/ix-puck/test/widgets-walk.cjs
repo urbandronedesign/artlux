@@ -58,10 +58,46 @@ async function touch(b) {
     const p = await part('w', 'Three'), q = await part('w', 'One'); await t('touchStart', p); await a.wait(40); await t('touchMove', q); await a.wait(40); await t('touchEnd'); await a.wait(100); assert.equal(await ch('pick'), 'One', 'pulled away: nothing');
   });
   await step('eight round buttons', async () => { const l = [...'ABCDEFGH']; await only(a, { w: node('button-ring', 'M', { Items: l.join('\n'), Channel: 'pick' }) }); await a.wait(300); for (const i of l) { await tap(await part('w', i)); assert.equal(await ch('pick'), i); } });
+  await step('topics: one stays chosen without a channel, the same again lets it go, and the other puck never hears of it', async () => {
+    const at = (puck, item) => a.at(`[data-puck="${puck}"]:not(.leaves) [data-node="w"] [data-part="${item}"] .hit`), of = puck => a.page.evaluate(puck => { const { values, visit } = window.demo.out, k = Object.keys(values).find(k => k.endsWith('/w') && visit.runs[Number(k.split('/')[0])]?.puck === puck); return k && values[k].Chosen; }, puck);
+    const set = { Items: 'Fish\nPlants\nWind', 'Icon Path 1': 'M2 12h20', 'Icon 2': 'Star', 'Icon 3': 'Map', Tap: 'Choose or let go' }; await a.button('Whole table'); await a.wait(300);
+    await only(a, { w: node('button-ring', 'M', set) }); await sim(s => { s.move(2, 1130, 465); s.turn(2, 0); }); await until(a, 'the second page', async () => (await a.count('[data-page="Menu"]:not(.leaves)')) === 2); await a.wait(400);
+    for (const [puck, item] of [[1, 'Fish'], [1, 'Wind'], [2, 'Plants'], [1, 'Plants'], [2, 'Fish']]) { const other = await of(3 - puck); await tap(await at(puck, item)); assert.equal(await of(puck), item); assert.equal(await of(3 - puck), other, `puck ${3 - puck} heard a tap at puck ${puck}`); }
+    if (shots) await a.shot(path.join(shots, 'topics-two-pucks.png')); await tap(await at(1, 'Plants')); assert.equal(await of(1), ''); assert.equal(await of(2), 'Fish');
+    // As near as the pucks can stand: every button of the one, and the other stays as it is.
+    await sim(s => s.move(2, 960, 465)); await a.wait(400); for (const item of ['Fish', 'Plants', 'Wind']) { const was = await of(2); await tap(await at(1, item)); assert.equal(await of(1), item, 'near'); assert.equal(await of(2), was, 'near'); }
+    await sim(s => { s.move(2, 1600, 100); }); await a.wait(300); await a.button('Follow'); await a.wait(400);
+  });
+  await step('topics that turn with the puck: the finger finds them where they are seen', async () => {
+    await only(a, { w: node('button-ring', 'M', { Items: 'Fish\nPlants\nWind', 'Icon 1': 'Star', 'Icon 2': 'Map', 'Icon 3': 'Film', Tap: 'Choose', 'Turn With Puck': true }) }); await a.wait(300); const c = i => a.at(`[data-puck="1"]:not(.leaves) [data-node="w"] [data-part="${i}"] .plate`), first = await c('Fish'), disc = await a.at('[data-disc="1"] .body');
+    for (let i = 1; i <= 25; i++) { await a.page.evaluate(i => window.demo.sim.turn(1, 4 * i), i); await a.wait(20); } await a.wait(300); const now = await c('Fish'), r = p => Math.hypot(p[0] - disc[0], p[1] - disc[1]), turn = (Math.atan2(now[0] - disc[0], disc[1] - now[1]) - Math.atan2(first[0] - disc[0], disc[1] - first[1])) * 180 / Math.PI;
+    near(r(now), r(first), 2, 'the radius'); near((turn + 360) % 360, 100, 3, 'the turn'); for (const i of ['Wind', 'Fish', 'Plants']) { await tap(await c(i)); assert.equal(await said('w', 'Chosen'), i); }
+    if (shots) await a.shot(path.join(shots, 'topics-turned.png')); await sim(s => s.turn(1, 0)); await a.wait(200);
+  });
   await step('cards: the puck turns them, and a side card comes when it is tapped', async () => {
     await only(a, { w: node('carousel', 'M', { Items: LIST, Channel: 'pick' }) }); await a.page.evaluate(() => window.demo.sim.hand({ kind: 'set', channel: 'pick', value: 'One' })); await a.wait(350);
     for (let i = 1; i <= 17; i++) { await a.page.evaluate(i => window.demo.sim.turn(1, -2 * i), i); await a.wait(20); } await a.wait(250); assert.equal(await ch('pick'), 'Two');
     const s = await part('w', 'Three'); await tap(s); assert.equal(await ch('pick'), 'Three'); await sim(s => s.turn(1, 0)); await a.wait(200);
+  });
+  await step('what is not possible is faint, and dead under a real finger', async () => {
+    const set = { Items: 'Look\nHear\nMeet\nAsk', 'Icon 1': 'Picture', 'Icon 2': 'Music', 'Icon 3': 'Person', 'Icon 4': 'Question', Tap: 'Choose or let go', Angle: 180, Span: 200 }, is = () => a.page.evaluate(() => [...document.querySelectorAll('[data-puck="1"]:not(.leaves) .item.faint')].map(e => e.dataset.part)), spot = i => a.at(`[data-puck="1"]:not(.leaves) [data-node="w"] [data-part="${i}"] .hit`);
+    await only(a, { w: node('button-ring', 'M', set, { in: { Possible: { value: 'Look\nMeet' } } }) }); await a.wait(350); assert.deepEqual(await is(), ['Hear', 'Ask']);
+    await tap(await spot('Look')); assert.equal(await said('w', 'Chosen'), 'Look'); await tap(await spot('Hear')); assert.equal(await said('w', 'Chosen'), 'Look', 'nothing happens'); await tap(await spot('Look')); assert.equal(await said('w', 'Chosen'), '');
+  });
+  await step('things by a list: more than eight, five are seen, and each of them comes under a finger', async () => {
+    const many = Array.from({ length: 24 }, (_, i) => `Boat ${i + 1}`), seen = () => a.page.evaluate(() => [...document.querySelectorAll('[data-puck="1"]:not(.leaves) [data-node="w"] .item')].filter(e => e.style.display !== 'none').map(e => e.dataset.part).sort()), spot = i => a.at(`[data-puck="1"]:not(.leaves) [data-node="w"] [data-part="${i}"] .hit`);
+    const words = many.map(s => `${s} = ${s.replace('Boat', 'Ship')}`).join('\n'), pictures = many.map(s => `${s} = assets/${s.slice(5) % 3 ? 'photo-1.jpg' : 'none.jpg'}`).join('\n'); await a.button('Whole table'); await only(a, { w: node('carousel', 'M', { Look: 'Round', Span: 150 }, { in: { Things: { value: many.join('\n') }, Words: { value: words }, Pictures: { value: pictures } } }), b: node('button-ring', 'B', { Items: 'Look\nHear\nMeet\nAsk\nPlay\nRead', Angle: 180, Span: 200, 'Button Size': 44, 'Words At': 'Inside', Tap: 'Choose or let go', 'Icon 1': 'Picture', 'Icon 2': 'Music', 'Icon 3': 'Person', 'Icon 4': 'Question', 'Icon 5': 'Play', 'Icon 6': 'Book' }, { in: { Possible: { value: 'Look\nHear\nAsk\nPlay' } } }) }); await a.wait(600);
+    assert.deepEqual(await seen(), ['Boat 1', 'Boat 2', 'Boat 23', 'Boat 24', 'Boat 3']); for (const i of ['Boat 3', 'Boat 2', 'Boat 24']) { await tap(await spot(i)); assert.equal(await said('w', 'Chosen'), i); await a.wait(700); assert.equal((await seen()).length, 5); }
+    for (let i = 1; i <= 17; i++) { await a.page.evaluate(i => window.demo.sim.turn(1, -2 * i), i); await a.wait(20); } await a.wait(300); assert.equal(await said('w', 'Chosen'), 'Boat 1'); await sim(s => s.turn(1, 0)); await a.wait(200);
+    await a.button('Follow'); await a.wait(500); if (shots) await a.shot(path.join(shots, 'things-in-a-ring.png'));
+  });
+  await step('a time line: a tap on a mark, a finger along it, Play, and the puck takes over', async () => {
+    await only(a, { w: node('time-ring', 'Years', { Channel: 'years', Seconds: 6 }, { in: { Marks: { value: '0 Empty\n12 One year\n24 Two years\n60 Five years' } } }) }, { years: { kind: 'number', start: 0, min: 0, max: 60 } }); await sim(s => s.turn(1, 0)); await a.wait(400);
+    await tap(await part('w', '2')); assert.equal(await ch('years'), 24, 'a mark'); await tap(await part('w', '0')); assert.equal(await ch('years'), 0);
+    const k = await a.at('[data-puck="1"]:not(.leaves) [data-node="w"] .knob .body'), c = await a.at('[data-disc="1"] .body'), r = Math.hypot(k[0] - c[0], k[1] - c[1]), q0 = Math.atan2(k[0] - c[0], c[1] - k[1]), at = d => [c[0] + Math.sin(q0 + d) * r, c[1] - Math.cos(q0 + d) * r];
+    await t('touchStart', k); for (let i = 1; i <= 15; i++) { await t('touchMove', at(i * 0.06)); await a.wait(16); } await t('touchEnd'); await a.wait(100); near(await ch('years'), 0.9 * 180 / Math.PI / 268 * 60, 1, 'the finger takes the knob along');
+    await tap(await part('w', 'Play')); assert.equal(await said('w', 'Playing'), true); await a.wait(1000); const v = await ch('years'); assert.ok(v > 18, `${v}`); if (shots) await a.shot(path.join(shots, 'time-line-runs.png'));
+    for (let i = 1; i <= 8; i++) { await a.page.evaluate(i => window.demo.sim.turn(1, 2 * i), i); await a.wait(20); } await a.wait(300); assert.equal(await said('w', 'Playing'), false, 'the hand takes over'); const w = await ch('years'); await a.wait(400); assert.equal(await ch('years'), w); await sim(s => s.turn(1, 0)); await a.wait(200);
   });
   await step('a switch, a field, a slider in an arc', async () => {
     await only(a, { sw: node('toggle', 'Sound', { Channel: 'on', Place: { x: -120, y: -40 } }), pad: node('xy-pad', 'Where', { Channel: 'spot', Place: { x: 130, y: -30 } }), arc: node('arc-slider', 'Hour', { Channel: 'much' }) }, { on: { kind: 'switch', start: false }, spot: { kind: 'point', start: { x: 0.5, y: 0.5 } }, much: { kind: 'number', start: 0.5, min: 0, max: 1 } }); await a.wait(350);

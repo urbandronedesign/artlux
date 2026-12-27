@@ -1,0 +1,171 @@
+{
+  "format": 1,
+  "id": "colours-of-the-day",
+  "name": "Colours of the day",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "From everywhere",
+        "use": "artlux/ambient-light@1",
+        "at": [760, 672]
+      },
+      "blue": {
+        "name": "Night to day",
+        "use": "artlux/lerp@1",
+        "at": [504, 104],
+        "set": {
+          "Kind": "Colour"
+        }
+      },
+      "day": {
+        "name": "Day",
+        "use": "artlux/map-range@1",
+        "at": [240, 168],
+        "in": {
+          "In Max": {
+            "value": 0.3
+          },
+          "In Min": {
+            "value": -0.2
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "dusk": {
+        "name": "Dusk",
+        "use": "artlux/map-range@1",
+        "at": [504, 360],
+        "in": {
+          "In Max": {
+            "value": 0.3
+          },
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 0.8
+          }
+        }
+      },
+      "far": {
+        "name": "How far from the edge",
+        "use": "artlux/absolute@1",
+        "at": [240, 384]
+      },
+      "in": {
+        "at": [0, 48],
+        "use": "in"
+      },
+      "much": {
+        "name": "Never quite dark",
+        "use": "artlux/map-range@1",
+        "at": [504, 744],
+        "in": {
+          "Out Max": {
+            "value": 1.5
+          },
+          "Out Min": {
+            "value": 0.6
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1008, 312]
+      },
+      "sky": {
+        "name": "With the dusk",
+        "use": "artlux/lerp@1",
+        "at": [760, 0],
+        "set": {
+          "Kind": "Colour"
+        }
+      },
+      "tint": {
+        "name": "Blue at night",
+        "use": "artlux/lerp@1",
+        "at": [504, 576],
+        "in": {
+          "A": {
+            "value": {
+              "b": 0.8470588235294118,
+              "g": 0.592156862745098,
+              "r": 0.4980392156862745
+            }
+          },
+          "B": {
+            "value": {
+              "b": 1,
+              "g": 1,
+              "r": 1
+            }
+          }
+        },
+        "set": {
+          "Kind": "Colour"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Entity"], "to": ["out", "Light"] },
+      { "from": ["blue", "Result"], "to": ["sky", "A"] },
+      { "from": ["day", "Output"], "to": ["blue", "Amount"] },
+      { "from": ["day", "Output"], "to": ["much", "Input"] },
+      { "from": ["day", "Output"], "to": ["out", "Day"] },
+      { "from": ["day", "Output"], "to": ["tint", "Amount"] },
+      { "from": ["dusk", "Output"], "to": ["sky", "Amount"] },
+      { "from": ["far", "Output"], "to": ["dusk", "Input"] },
+      { "from": ["in", "Day Sky"], "to": ["blue", "B"] },
+      { "from": ["in", "Dusk Sky"], "to": ["sky", "B"] },
+      { "from": ["in", "Height"], "to": ["day", "Input"] },
+      { "from": ["in", "Height"], "to": ["far", "Input"] },
+      { "from": ["in", "Night Sky"], "to": ["blue", "A"] },
+      { "from": ["much", "Output"], "to": ["all", "Intensity"] },
+      { "from": ["sky", "Result"], "to": ["out", "Sky"] },
+      { "from": ["tint", "Result"], "to": ["all", "Sky"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Height", "kind": "number", "value": 1, "about": "Of the sun.", "max": 1, "min": -1 },
+    {
+      "name": "Day Sky",
+      "kind": "colour",
+      "value": {
+        "b": 0.9098039215686274,
+        "g": 0.7568627450980392,
+        "r": 0.5607843137254902
+      },
+      "about": "Behind all, by day."
+    },
+    {
+      "name": "Night Sky",
+      "kind": "colour",
+      "value": {
+        "b": 0.18823529411764706,
+        "g": 0.0784313725490196,
+        "r": 0.0392156862745098
+      },
+      "about": "Behind all, at night."
+    },
+    {
+      "name": "Dusk Sky",
+      "kind": "colour",
+      "value": {
+        "b": 0.4392156862745098,
+        "g": 0.6274509803921569,
+        "r": 0.9411764705882353
+      },
+      "about": "Behind all, when the sun comes and goes."
+    }
+  ],
+  "outputs": [
+    { "name": "Day", "kind": "number", "about": "1 by day, 0 at night, softly between them." },
+    { "name": "Sky", "kind": "colour", "about": "The colour now." },
+    { "name": "Light", "kind": "entity", "about": "The light that comes from everywhere." }
+  ]
+}

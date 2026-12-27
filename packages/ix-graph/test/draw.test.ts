@@ -5,7 +5,7 @@ import { DRAW, LIBRARY, MAX_COPIES, THREE_CODE } from '@artlux/ix-contracts';
 import type { Order, Project, Value } from '@artlux/ix-contracts';
 import { drawn, evaluateFrame, inputsOf, nothingDrawn, registry, startFrame, wantedByRoom } from '../src/index.ts';
 import type { DrawnState } from '../src/index.ts';
-import { at, json, n, part, pin, play, project, random, run, visit } from './help.ts';
+import { at, event, json, n, part, pin, play, project, random, run, visit } from './help.ts';
 
 const set = (use: string, s: Record<string, Value>, i: Record<string, Value> = {}) => n(use, { set: s, in: Object.fromEntries(Object.entries(i).map(([k, value]) => [k, { value }])) }), given = (use: string, i: Record<string, Value>) => set(use, {}, i);
 const values = (p: Project, t = 1) => play(p, visit(), [t]).last.values, scene = (node: string, width = 1920, height = 1080, r = 0) => ({ kind: 'scene', run: r, node, width, height }), ref = (of: string, node: string, r = 0) => ({ kind: 'ref', of, run: r, node });
@@ -25,6 +25,15 @@ test('each of them gives what its pins say, with nothing wired and without a fau
 test('the size of a picture: its own, else that of the first picture that arrives, else 1920 x 1080', () => {
   const v = values(project({ r: set('renderer-2d', { Width: 640.4, Height: 360 }), b: n('blur-fx'), f: n('glow-fx', { in: { Picture: { value: { kind: 'image', file: 'assets/a.png' } } } }), none: n('blur-fx'), mix: n('blend-fx'), off: n('renderer-3d', { in: { Enabled: { value: false } } }), sh: n('shader'), sh2: set('shader', { Width: 10, Code: 'x' }) }, 'r.Picture > b.Picture; b.Picture > mix.Picture 2; f.Picture > mix.Picture'));
   assert.deepEqual([v['0/r'], v['0/b'], v['0/f'], v['0/none'], v['0/mix'], v['0/off'], v['0/sh'], v['0/sh2']].map(x => x!.Picture), [scene('r', 640, 360), scene('b', 640, 360), scene('f'), null, scene('mix'), null, null, scene('sh2', 16, 1080)]);
+});
+test('Burst of a ParticleSystem reaches the page as a number with its moment, so that one that nobody saw is over', () => {
+  const p = project({ p: given('particle-system', { Count: 9 }), r: n('renderer-3d') }, 'p.Entity > r.Scene'), f = film(p, [0, 100, 200, 300, 400], { keys: ['0/r'], orders: t => t === 100 ? [event(t, 0, 'p', 'Burst')] : t === 300 ? [event(t, 0, 'p', 'Burst'), event(t, 0, 'p', 'Burst')] : [] });
+  assert.deepEqual(f.map(x => x.f.values['0/p']!.Bursts), [0, 1, 1, 3, 3]); assert.deepEqual(f.map(x => x.changed.find(c => c.node === 'p')?.in['#burst']), [[0, 0], [1, 100], undefined, [3, 300], undefined]);
+});
+
+test('Reset of a Flock reaches the page as a number, because it hears no events, and the number stays when nothing happens', () => {
+  const told = play(project({ f: given('flock', { Count: 9 }) }), visit(), [0, 100, 200, 300, 400], { orders: [event(100, 0, 'f', 'Reset'), event(300, 0, 'f', 'Reset')] }).frames.map(x => x.values['0/f']!.Restarts);
+  assert.deepEqual(told, [0, 1, 1, 2, 2]);
 });
 test('points on a surface: a name on the wire, which only the page can follow; how many there are comes back a frame later', () => {
   const p = project({ ball: n('sphere'), s: given('scatter', { Count: 40 }), c: n('copy-to-points'), more: n('box'), r: n('renderer-3d'), half: n('multiply', { in: { B: { value: 0.5 } } }) }, 'ball.Entity > s.Entities; s.Points > c.Points; s.Points > more.Transform; ball.Entity > c.Entities; c.Entity > r.Scene; more.Entity > r.Scene; s.Found > half.A');
@@ -84,6 +93,12 @@ test('Cons joins, GetSlice picks', () => {
   assert.deepEqual(values(project({ k: given('add', { A: 9 }), c: n('cons') }, 'k.Result > c.Input'))['0/c'], { List: [9], Count: 1 }); assert.deepEqual(values(project({ c: n('cons') }))['0/c'], { List: [], Count: 0 });
   assert.deepEqual(out('get-slice', { List: [1, 2, 3], Index: [0, 4] }, 'Value').v, [1, 2]); assert.equal(out('get-slice', { List: [] }, 'Value').v, 0);
   const p = [{ x: 1, y: 2 }]; assert.deepEqual(out('get-slice', { List: p }, 'Value', { Kind: 'Point' }).v, p[0]); const no = out('get-slice', { List: p }, 'Value'); assert.equal(no.v, 0); assert.match(no.said, /choose what it is in Kind/);
+  const T = out('transform-2d', { At: [{ x: 1, y: 2 }, { x: 3, y: 4 }] }, 'Transform').v as Value[], set = { Kind: 'Transform' }; assert.deepEqual(out('get-slice', { List: T, Index: 1 }, 'Value', set).v, T[1]); assert.deepEqual(out('get-slice', { List: T, Index: [1, 0] }, 'Value', set).v, [T[1], T[0]]);
+  assert.deepEqual((out('get-slice', { List: [] }, 'Value', set).v as { m: number[] }).m, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); assert.match(out('get-slice', { List: p }, 'Value', set).said, /choose what it is in Kind/);
+});
+test('Sum adds up lists, wires and switches, and says what it leaves out', () => {
+  assert.deepEqual(values(project({ a: given('linear-spread', { Count: 2, Width: 2 }), k: given('add', { A: 9 }), s: n('sum') }, 'a.Values > s.Input; k.Result > s.Input'))['0/s'], { Sum: 9, Count: 3 }); assert.deepEqual(values(project({ s: n('sum') }))['0/s'], { Sum: 0, Count: 0 });
+  assert.equal(out('sum', { Input: [true, false, true, 0.5] }, 'Sum').v, 2.5); const no = out('sum', { Input: [1, 'two', 3] }, 'Sum'); assert.equal(no.v, 4); assert.match(no.said, /1 of the 3 are no numbers/); const big = out('sum', { Input: [1e308, 1e308] }, 'Sum'); assert.equal(big.v, 0); assert.match(big.said, /too large/);
 });
 test('where one value is wanted: the first of a list, with a hint; and never more than can be copied', () => {
   const r = play(project({ a: given('add', { A: [3, 4] }), l: n('lfo'), one: given('add', { A: [2] }), m: n('lfo') }, 'a.Result > l.Speed; one.Result > m.Speed'), visit(), [1000]); assert.deepEqual(r.problems.map(p => [p.level, p.node, /first of the 2/.test(p.text)]), [['warning', 'l', true]]); assert.ok(Math.abs((r.last.values['0/m']!.Wave as number) - 0.5) < 1e-9);

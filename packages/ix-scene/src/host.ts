@@ -92,6 +92,8 @@ export interface SceneMeasure {
   /** Films that are open, the farthest from its moment in ms, and whether all stand on the exact image. */
   films: { open: number; off: number; still: boolean };
   geometries: number; textures: number; programs: number; calls: number; triangles: number;
+  /** On the graphics card, all together; and whether something that is not seen yet is still made ready. */
+  bytes: number; preparing: boolean;
 }
 export interface SceneOut {
   events: SceneEvent[]; gave: SceneGave[]; problems: SceneProblem[];
@@ -732,7 +734,7 @@ export class SceneHost {
     const said = this.guests?.said();
     if (said) { problems.push(...said.problems); touched.push(...said.touched); for (const w of said.waiting) waiting.add(w); }
     const events = [...this.events.filter(e => !e.of.ended).map(e => e.event), ...said?.events ?? []], gave = [...this.giving(list), ...said?.gave ?? []], screens = [...list.flatMap(l => l.films), ...this.pictures.screens]; this.events = [];
-    return { events, gave, problems, touched, code: said?.code ?? [], waiting: [...waiting], ending, view: { ...this.view }, measure: { update: updated - began, render: done - updated, layers: perLayer, gpu: this.timer.ms, films: { open: screens.length, off: Math.round(Math.max(0, ...screens.map(f => f.off)) * 1000), still: screens.every(f => f.still) && !this.pictures.opening }, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, calls: info.render.calls, triangles: info.render.triangles } };
+    return { events, gave, problems, touched, code: said?.code ?? [], waiting: [...waiting], ending, view: { ...this.view }, measure: { update: updated - began, render: done - updated, layers: perLayer, gpu: this.timer.ms, films: { open: screens.length, off: Math.round(Math.max(0, ...screens.map(f => f.off)) * 1000), still: screens.every(f => f.still) && !this.pictures.opening }, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, calls: info.render.calls, triangles: info.render.triangles, ...(this.guests?.card() ?? { bytes: 0, preparing: false }) } };
   }
 
   /** What is wrong with a layer, each thing once. */

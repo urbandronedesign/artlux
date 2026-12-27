@@ -4,13 +4,14 @@
 //   the page is loaded   ─ HELLO ─▶  whoever opened it, which answers with a NEW port, also after a reload or a crash
 //   app  ─ start, project, image, image, image … ─▶  page
 //   app  ◀─ drawn, drawn, drawn … (one of them says ready), hands, touch, read ─  page
-import type { Drawn, Id, Ms, Point, Project, PuckPose, RunId, TableEvent, Value, Visit } from '@artlux/ix-contracts';
+import type { Id, Ms, Point, Project, PuckPose, RunId, TableEvent, Value, Visit } from '@artlux/ix-contracts';
 import type { Side, Untimed } from '@artlux/ix-puck';
 import type { Finger } from '@artlux/ix-draw/api';
 import type { TableSize, View } from '../camera.ts';
 import type { SceneMeasure, SceneProblem } from '../host.ts';
 import type { LayerIn } from '../life.ts';
 import type { LiveName, LiveSaid } from '../pictures.ts';
+import type { Told } from './less.ts';
 
 /** `window.postMessage`, before there is a port: to `parent` in a frame, to its own window (where the preload listens) otherwise. */
 export const HELLO = 'artlux-table hello';
@@ -32,6 +33,10 @@ export type ToPage =
       scenes: boolean;
       /** Wrong names in a scene are refused, with the nearest right one. For the author, never for visitors. */
       strict: boolean;
+      /** So many bytes on the graphics card may be filled with what is not seen yet. Absent: `USUAL_BYTES`. */
+      memory?: number;
+      /** For pictures of single moments: a page of a puck does not glide to its place, it stands there. */
+      still?: true;
       /** What `drawn.ending` said last, from the save of the visit: blocks that had ended and were still fading out. */
       ending: LayerIn[];
       /** What must not run, and why: code of nodes by its sign (`signOf`), a scene file by its folder. */
@@ -68,7 +73,7 @@ export interface Image {
   values: Record<string, Record<string, Value>>;
   pucks: PuckPose[];
   /** The nodes that draw, of the 3D scene and of its pictures (`drawn` of ix-graph): only what is new or changed since the image before. An image that is skipped must hand it on. */
-  changed: Drawn[]; gone: string[];
+  changed: Told[]; gone: string[];
   /** Fingers, already told from the feet of the pucks. All of them: the page decides who gets each one (scene-contract.md §6). */
   touches: TableEvent[];
 }

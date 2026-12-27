@@ -126,3 +126,26 @@ test('fingers on the screens: none is lost between two images, and a kept visit 
   const seen: string[] = []; while (sim.speed !== null) for (const s of next(5)) { const t = s ? `${s.points.map(q => `${q.id}:${q.x}`).join(' ')}|${s.ups}` : ''; if (t !== seen.at(-1)) seen.push(t); }
   assert.deepEqual(seen, ['', '1:0|', '1:9|', '1:9 2:50|', '1:9|2', '1:9|', '']);
 });
+
+// ── a third puck to choose from ──
+/** The same piece, and its third puck has a page. */
+const three = (): Project => { const p = autumn(); p.root.nodes.third = { use: 'puck:menu', at: [0, 900], puck: 3 }; p.root.wires.push({ from: ['third', 'Puck UI'], to: ['table', 'Puck UI'] }); return p; };
+function choice(saved?: unknown) { const t = table(three(), saved); t.sim.setPucks([1, 2, 3]); return t; }
+test('a project with two shows two, and what is kept has no third', () => {
+  const t = table(); assert.deepEqual([t.sim.known, t.sim.printed], [[1, 2], [1, 2]]); assert.deepEqual(Object.keys(t.sim.save().pucks), ['1', '2']); assert.equal('third' in t.sim.save(), false); assert.equal(t.sim.settings.pucks.length, 2); t.sim.move(1, 300, 400); t.sim.record(); t.run(300); t.sim.stop(); assert.equal('third' in t.sim.recording!, false);
+});
+test('three to choose from, two play: the third waits, and comes when one is lifted', () => {
+  const t = choice(); t.sim.move(1, 300, 400); t.sim.move(2, 900, 400); t.run(500); t.sim.move(3, 600, 650); t.run(1500);
+  assert.deepEqual([t.poses().map(p => p.puck), t.out.waiting?.map(p => p.puck)], [[1, 2], [3]]); t.sim.put(2, false); t.run(1600); assert.deepEqual([t.poses().map(p => p.puck), t.out.waiting ?? []], [[1, 3], []]); assert.ok(t.visit.pucks[3]!.run);
+  t.sim.setPucks([1, 2]); t.run(1600); assert.deepEqual([t.poses().map(p => p.puck), t.sim.pucks[3].on], [[1], false], 'the piece has no third any more');
+});
+test('the numbers on three: all different, any of the ten; an old visit of two still plays with a third there', () => {
+  const t = choice(), [a, b, c] = t.sim.printed; assert.equal(new Set([a, b, c]).size, 3); assert.deepEqual([a, b], [1, 2], 'those that were chosen stay'); t.sim.setPrinted(3, 1); assert.deepEqual(t.sim.printed, [c, 2, 1], 'they change places'); t.sim.setPrinted(3, 7); t.sim.move(3, 500, 500); t.run(500); assert.deepEqual(t.poses().map(p => p.puck), [3]);
+  const again = choice(JSON.parse(JSON.stringify(t.sim.save()))); assert.deepEqual([again.sim.printed, again.sim.pucks[3].x], [[c, 2, 7], 500]);
+  const old = table(); visit(old); const kept = JSON.parse(JSON.stringify(old.sim.recording)), n = choice(); assert.ok(n.sim.load(kept)); n.sim.replay(); for (let i = 0; i < 2000 && n.sim.speed !== null; i++) n.image(); assert.equal(n.sim.missed, 0); assert.equal(n.sim.settings.pucks.length, 3, 'afterwards it knows three again');
+  for (const third of [1, 99, 'x', null]) assert.equal(n.sim.load({ ...kept, printed: [1, 2], third }), false, String(third));
+});
+test('a visit with three is kept, and plays again the same', () => {
+  const t = choice(); t.sim.move(1, 300, 400); t.sim.move(3, 900, 400); t.run(500); t.sim.record(); t.run(400); t.sim.move(2, 600, 600); t.run(600); t.sim.put(1, false); t.run(1600); t.sim.stop(); const end = t.poses(), rec = JSON.parse(JSON.stringify(t.sim.recording)); assert.deepEqual(end.map(p => p.puck), [2, 3]); assert.equal(rec.third, t.sim.printed[2]);
+  const n = choice(); assert.ok(n.sim.load(rec)); n.sim.replay(); for (let i = 0; i < 2000 && n.sim.speed !== null; i++) n.image(); assert.deepEqual(n.poses(), end); assert.deepEqual([1, 2, 3].map(p => n.sim.pucks[p as PuckId].on), [false, true, true]);
+});

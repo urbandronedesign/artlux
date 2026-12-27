@@ -58,6 +58,7 @@
 
   .f-ask { width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); margin: auto; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface-1); color: var(--text-1); box-shadow: var(--e-3); overflow: hidden; } .f-ask::backdrop { background: rgb(0 0 0 / 0.55); }
   .f-box { display: flex; flex-direction: column; gap: 12px; padding: 16px; max-height: calc(100vh - 26px); overflow: auto; } .f-box h2 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; } .f-box li { padding: 3px 0; color: var(--text-2); } .f-box li b { color: var(--text-1); font-weight: 400; } .f-yes { display: flex; justify-content: flex-end; gap: 8px; }
+  .f-size { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .f-cost b { font-size: 14px; font-weight: 600; }
   .f-choices { display: flex; flex-direction: column; min-height: 60px; max-height: 300px; overflow: auto; border-top: 1px solid var(--line-2); } .f-choice { flex: none; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 6px; border-bottom: 1px solid var(--line-2); text-align: left; } .f-choice:hover { background: var(--surface-2); } .f-choice .f-pic { width: 64px; height: 36px; border-radius: 2px; } .f-choice .f-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .f-choice small { color: var(--text-2); font-size: 11px; } .f-choice:focus-visible { outline-offset: -2px; } .f-choices .f-mute { padding: 12px 6px; }
 }
 /* Docked. The folders become a list to choose from. */

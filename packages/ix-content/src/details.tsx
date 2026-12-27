@@ -30,7 +30,7 @@ function Large({ item, side }: { item: ContentItem; side: ContentSide }) {
     {item.kind === 'film' && !!item.ms && small && <label className="f-wind"><input type="range" min={0} max={0.999} step={0.001} value={place ?? 0} aria-label="Look through the film" onChange={e => setPlace(Number(e.target.value))} /><span>{clock((place ?? 0) * item.ms)}</span></label>}
     {/* The browser cannot show it, and still lets one listen. Only when one asks: it reads the whole film for that. */ item.kind === 'film' && item.sound && !item.sound.wrong && side.listen && <audio key={`${item.file} ${item.modified}`} className="f-play" src={side.listen(item.file) ?? undefined} controls preload="none" aria-label="Listen to the film" controlsList="nodownload noremoteplayback" />}</>;
 }
-export function Details({ side, project, chosen, usesOf, acts, onGo }: { side: ContentSide; project: Project; chosen: readonly Entry[]; usesOf: (file: string) => readonly Use[]; acts: readonly Act[]; onGo: (graph: GraphPath, node: Id) => void }) {
+export function Details({ side, project, chosen, usesOf, acts, note = '', onGo }: { side: ContentSide; project: Project; chosen: readonly Entry[]; usesOf: (file: string) => readonly Use[]; acts: readonly Act[]; /** Where it comes from, or why it cannot be made lighter. */ note?: string; onGo: (graph: GraphPath, node: Id) => void }) {
   const one = chosen.length === 1 ? chosen[0]! : null, file = one?.is === 'file' ? one.item.file : one?.is === 'gone' ? one.file : null, uses = file ? usesOf(file) : [], [all, setAll] = useState(false);
   useEffect(() => setAll(false), [file]);
   if (!chosen.length) return <aside className="f-details f-empty"><p>Choose a file to see it here.</p></aside>;
@@ -43,6 +43,7 @@ export function Details({ side, project, chosen, usesOf, acts, onGo }: { side: C
     {one?.is === 'folder' && <p className="f-mute">{one.count} {one.count === 1 ? 'file' : 'files'}</p>}
     {one?.is === 'live' && <p className="f-mute">Live now, over {one.live.from === 'ndi' ? 'the network (NDI)' : 'this PC (Spout)'}</p>}
     {!one && !!items.length && <p className="f-mute">{size(items.reduce((n, i) => n + i.size, 0))}</p>}
+    {note && <p className="f-mute">{note}</p>}
     <div className="f-acts">{acts.map(a => <button key={a.name} type="button" className="f-bt" title={a.key} onClick={a.do}>{a.name}</button>)}</div>
     {file && <><h4>{uses.length ? times(uses.length).replace(/^u/, 'U') : 'Not used'}</h4><ul className="f-uses">{(all ? uses : uses.slice(0, 50)).map((u, i) => { const n = describeUse(project, u); return <li key={i}><button type="button" disabled={!u.node} onClick={() => onGo(u.graph, u.node)} title="Go there"><b>{n.name}</b><span>{n.where}</span></button></li>; })}</ul>{!all && uses.length > 50 && <button type="button" className="f-bt" onClick={() => setAll(true)}>Show all {uses.length}</button>}</>}
   </aside>;

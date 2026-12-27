@@ -1,6 +1,7 @@
 // Small controls, the same on a node, in the inspector and beside a channel.
 import { createContext, memo, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { PUCKS } from '@artlux/ix-contracts';
 import type { Channel, Id, PinKind, Value } from '@artlux/ix-contracts';
 import { gesture, stepOf, useApi } from './api.ts';
 import { newGesture } from './gesture.ts';
@@ -147,7 +148,7 @@ export function ValueField({ kind, value, label, min, max, unit, choices, lines,
 /** The value of a channel now. Moving it is a hand on the running piece, not a change of the project. */
 export function ChannelValue({ id, channel }: { id: Id; channel: Channel }) {
   const api = useApi(), box = useRef<HTMLSpanElement>(null);
-  const puck = () => ([1, 2] as const).find(p => api.painter.now?.visit.pucks[p]?.here), now = () => channelValue(api.project, api.painter.now?.visit, id, puck());
+  const puck = () => PUCKS.find(p => api.painter.now?.visit.pucks[p]?.here), now = () => channelValue(api.project, api.painter.now?.visit, id, puck());
   const set = (value: Value) => { const p = channel.of === 'puck' ? puck() : undefined; if (channel.of === 'puck' && p === undefined) api.say('This channel belongs to a puck, and none is on the table'); else api.hand({ kind: 'set', channel: id, value, ...(p !== undefined && { puck: p }) }); };
   useLive(() => write(box.current, textOf(now())));
   if (channel.kind === 'number') return <Num channel label={channel.name} value={typeof channel.start === 'number' ? channel.start : 0} {...(channel.min !== undefined && { min: channel.min })} {...(channel.max !== undefined && { max: channel.max })} {...(channel.unit !== undefined && { unit: channel.unit })} read={() => { const v = now(); return typeof v === 'number' ? v : null; }} onChange={set} />;

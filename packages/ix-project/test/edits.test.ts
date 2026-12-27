@@ -62,7 +62,7 @@ test('moveNode, renameNode, setPuck', () => {
   assert.equal(r.root.nodes.puck!.puck, 2);
   assert.ok(!('puck' in ok(r, { do: 'setPuck', graph: 'root', id: 'puck', puck: null }).root.nodes.puck!));
   refused(p, { do: 'setPuck', graph: 'root', id: 'water', puck: 1 }, /"Water" is not a puck UI/);
-  refused(p, { do: 'setPuck', graph: 'root', id: 'puck', puck: 3 as any }, /puck 1 and puck 2/);
+  refused(p, { do: 'setPuck', graph: 'root', id: 'puck', puck: 4 as any }, /puck 1, puck 2 and puck 3/); assert.equal(ok(p, { do: 'setPuck', graph: 'root', id: 'puck', puck: 3 }).root.nodes.puck!.puck, 3);
 });
 
 test('setSetting and setInput', () => {

@@ -5,7 +5,7 @@ import { codeKey, codeText, inputsOf, pinsOf } from '../code.ts';
 import type { LayerIn } from '../life.ts';
 
 export const refsIn = (v: Value | undefined): Ref[] => (Array.isArray(v) ? v as unknown[] : [v]).filter(isRef);
-const TABLE = 'artlux/table@1', LAYER = 'artlux/layer@1', BUTTON = 'artlux/button@1', FILE = 'artlux/scene-file@1', KEPT = new Set([TABLE, LAYER, FILE, BUTTON]);
+const RENDERER = 'artlux/renderer-3d@1', TABLE = 'artlux/table@1', LAYER = 'artlux/layer@1', BUTTON = 'artlux/button@1', FILE = 'artlux/scene-file@1', KEPT = new Set([TABLE, LAYER, FILE, BUTTON]);
 const own = <T>(o: Record<string, T> | undefined, k: string): T | undefined => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 const byId = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a > b ? 1 : 0);
 /** The graph of a run, by its `part`: `root`, `block:<id>` or `puck:<id>`. */
@@ -27,15 +27,16 @@ function slimGraph(g: Graph): Graph {
 export const slim = (p: Project): Project => ({ format: p.format, name: '', root: slimGraph(p.root), blocks: Object.fromEntries(Object.entries(p.blocks).map(([id, b]) => [id, { format: b.format, id, name: '', inputs: [], outputs: [], graph: slimGraph(b.graph) } satisfies Part])), pucks: p.pucks, channels: p.channels, room: { format: p.room.format, outputs: {} } });
 
 /** All that the table needs drawn: what stands in its 3D scene, the picture that lies under it, the pictures on the inputs of its layers, and code that something listens to. */
-export function wantedByTable(p: Project, visit: Visit, values: FrameResult['values']): { values: Value[]; keys: string[] } {
-  const out: Value[] = [], keys: string[] = [];
+export function wantedByTable(p: Project, visit: Visit, values: FrameResult['values']): { values: Value[]; keys: string[]; /** Renderers that are wired and switched off: the page makes them ready (ix-draw, core/ahead.ts). */ later: string[] } {
+  const out: Value[] = [], keys: string[] = [], later: string[] = [];
   for (const r of Object.values(visit.runs)) for (const [id, n] of Object.entries(graphOf(p, r.part)?.nodes ?? {})) {
     const key = `${r.id}/${id}`;
     if (n.use === THREE_CODE && graphOf(p, r.part)!.wires.some(w => w.from[0] === id)) keys.push(key);
+    if (n.use === RENDERER && graphOf(p, r.part)!.wires.some(w => w.from[0] === id)) later.push(key);
     if (n.use !== TABLE && n.use !== LAYER) continue;
     for (const [name, v] of Object.entries(own(values, key) ?? {})) if (n.use === TABLE ? name === '3D Scene' || name === 'Background' : name !== '3D Scene') if (v !== null && v !== undefined) out.push(v);
   }
-  return { values: out, keys };
+  return { values: out, keys, later };
 }
 /** Of the values of an image: the node *Table*, every *Layer* and *Button*, and all of the puck UIs. */
 export function lean(p: Project, visit: Visit, values: FrameResult['values']): FrameResult['values'] {

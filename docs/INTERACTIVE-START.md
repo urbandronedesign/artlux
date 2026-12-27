@@ -53,6 +53,27 @@ You can mix them. What the chat makes are ordinary nodes, and you can change eac
 
 For several projects in one day: [a show](INTERACTIVE-SHOW.md), and [a schedule from a list](INTERACTIVE-SCHEDULE.md).
 
+## Make a heavy file light
+
+A picture that is much larger than it is seen makes the piece slow. The size of the file does not say it: a small JPG can
+take 90 MB on the graphics card.
+
+1. Open **Content** and choose a picture or a 3D model (.glb).
+2. If its pictures are larger than needed, there is a button **Make it fit…**. No button: it is fine, or nothing uses it.
+3. The app suggests a size and says what it saves, for example **50 MB → 12 MB**. Choose another size if you like, and
+   press **Make it fit**.
+
+The app writes a light file beside the original: *gull.glb* gets *gull (512).glb*. Everything that used the original
+takes the light one.
+
+- **To go back:** choose the light file and press **Use the original**. **Ctrl+Z** works too. **Another size…** makes a
+  new light file from the original, so nothing gets worse from step to step.
+- **Keep the original** and its name. If you delete or rename it, the way back is gone.
+- **Transparency stays.** Only pictures get smaller: the shape of a model keeps all its triangles.
+- **Code of your own** that names the file keeps the original. The app tells you which node that is.
+- **Not possible yet:** skies (.hdr), models as .gltf, and models whose pictures are packed as KTX2.
+  For a sky the app says so; for the others there is no button.
+
 ## Sound, camera and microphone
 
 - **A sound**: drop a wav, mp3, ogg, m4a or flac file on the canvas, or bring it in with **Content**. It is copied into
@@ -151,7 +172,90 @@ the right, 90 is down. So a drawing that looks to the right looks along its way.
 look another way.
 
 **Words in two languages.** A *Card* has an input *Title* beside *Text*. The other things around a puck that show a name
-have an input *Text*, except menus: their words are written in *Items*. With no text there, they show the name of the node.
+have an input *Text*. With no text there, they show the name of the node. A menu has *Words*: one line for each item. Its
+events and *Chosen* keep the names in *Items*, so no wire is lost when the language changes.
+
+### Topics around a puck
+
+**ButtonRing** puts round buttons around the puck, each with an icon and a word. To let people choose a topic, set *Tap*
+to *Choose or let go*: a tap chooses one, the same tap again lets it go. No *Channel* is needed.
+
+| You want | Set or wire |
+| --- | --- |
+| an icon | *Icon 1* is a sign from the list. *Icon File 1* is an SVG drawing of the project. *Icon Path 1* is an SVG path as text |
+| the word under the icon, in it, or none | *Words At* |
+| larger buttons, or a wider ring | *Button Size* and *Distance*, in mm |
+| only a part of the circle | *Span* says how much, *Angle* says where |
+| buttons that go round with the puck | *Turn With Puck*. The words stay upright. Near an edge of the table the buttons stand still |
+| to know what is chosen | *Chosen* is the name, *Chosen Number* its place. Both are empty or 0 when none is chosen. *Changed* is an event |
+| to choose from the logic | *Choose* takes a name or a number. *Let Go* chooses none |
+| your own colours | *Chosen Colour* and *Button Colour*. Icons and words get light or dark by themselves |
+| a stronger line around the buttons | *Rim*, in mm. A round **Carousel** has it too, for the front card |
+| all of it readable over a film or a 3D scene | *Glass* of the **PuckPage**: a half dark disc under the page, so many mm from the middle |
+
+An icon gets one colour, that of the words on its button. So a drawing with one clear shape is best.
+
+**Only some are possible.** Wire a list of names into *Possible*: the other buttons get faint, and a finger on them does
+nothing. An empty text means that all are possible, an empty list means none. A **RadialMenu** has it too.
+
+**The buttons come from a list.** *Things* takes a list, or one name on each line, instead of *Items*: up to 8 on a
+**ButtonRing**, up to 60 cards on a **Carousel**. *Icons* and *Pictures* have one line for each: `name = sign` or
+`name = assets/file.png`. When the list changes, the chosen one stays if it is still there.
+
+### Things, and what they do with the others
+
+The block **Things and actions** (page *Building blocks*, shelf *Controls*) is a whole ring: turn the puck to choose a
+thing, tap what it does, and the piece gets the names of its partners. Everything comes from one table:
+
+```
+who    | action / as the other one calls it | whom   | class  | when
+Farmer | sells to / buys from               | Miller | proven | day
+Miller | sells to / buys from               | Baker
+Smith  |
+```
+
+- **Class** and **when** may be missing. A name with nothing behind it is a thing without relations. `#` begins a remark.
+- The table may have more names than the ring. *In Ring* is the list of those that stand in it, in your order.
+- An arc with two arrows beside the puck says that one can turn it. It goes at the first turn or tap.
+- *Glass* puts a half dark disc under the whole ring, and *Disc Colour* is the surface of the thing in front.
+- Rows from a spreadsheet can be pasted. A line that cannot be read is named with its number.
+- **Actions** gives each action a sign, **Pictures** gives each thing a picture.
+- **When** says what is true now, such as `night`. What needs something else is faint.
+- **Partners**, **From** and **To** are the answer: names, in the order of the table.
+- When nobody has touched it for some *Seconds*, the action ends.
+- Choose the *Puck* of the block in its details, such as *puck 1*. With *every puck*, each answer is a list with one entry
+  for each puck on the table, and a **Text** cannot use the names.
+
+With your own nodes, use **Relations**. To show all things and also ask for one of them, take two with the same table:
+one gives *Things*, the other is asked with *Who*. **LookUp** makes a place, a text or a colour out of a name: *Keys* has
+the names, *Values* one thing for each.
+
+### A 3D scene that tells something
+
+Three blocks and two nodes for a scene of your own. The blocks know nothing of its subject.
+
+- **Point at it** (shelf *Explore*): a ring round one thing, its name, and a thread from the puck. *Names* and *Places* are
+  two lists in the same order, *Thing* is the name to show, and *Camera* is the one of the Renderer. Its *Layer* goes in
+  front of the picture of the scene, in a flat Renderer. *Dark* makes all else dark.
+- **Day and night** (shelf *Mood*): one *Hour* moves the sun and the moon. *Lights* goes into *Scene* and *Sky* into
+  *Background*. *Night* is for lamps and windows, *When* is for *When* of **Things and actions**. For a soft way, wire a
+  **Glide** into *Hour*. 25 is 1 at night, so the evening can go on over midnight.
+- **Way through scales** (shelf *Explore*): a camera that goes from the large to the small. *Places* are what is in the
+  middle at each stop, *Widths* how much one sees there, such as 5000, 800, 60, 4. *Stop* says where to go.
+- **Actor** (page *Time*) goes from *From* to *To* while *Go* is on, and comes home when it is off. It turns first, starts and
+  stops softly, and never slides sideways. *Speed* 2 creeps, 2000 darts. *Looks* says which side of the model is its front;
+  for a crab, which walks sideways, take *Left* or *Right*.
+  *There* is on while it stands at its goal: wire it to what it does there. With another place in *To*, it goes on to that one.
+  A list in *From* makes many, and *Rhythm* gives each its own pace. They do not step aside for each other: give each its
+  own place in *To*. On a *Ground* with *Heights* it goes up and down the hills.
+- **Decompose** (page *3D*) gives the numbers inside a Transform: X, Y, Z, turns and sizes.
+
+**Always the same side.** *Faces* of the **PuckPage** says where the reader stands. *South* is the lower edge of the table.
+*Nearest side* follows the puck.
+
+**A card beside the puck.** *Side* of the **Card** says where it stands. Without room there, at an edge or beside the other
+puck, it goes to another side. *Title Letters* and *Text Letters* are the height of a capital letter in mm. *Look* makes it
+light or dark.
 
 ### What counts as what
 
@@ -172,6 +276,15 @@ is a setting, and *Off* takes one away. A gesture waits about 0.08 s for more fi
 the other are two. When one finger leaves, the gesture goes on as it was: nothing jumps. Fingers farther apart than
 **Reach** (500 mm) do not belong together, and only one gesture moves a thing at a time.
 
+**Without a touch screen**, use the mouse in the tab **Table**. If the piece has *TouchGesture* or *TouchOrbit*:
+
+- **The wheel** is two fingers at the pointer: forward they spread, back they pinch.
+- **The middle button** held is three fingers that move together.
+- **Ctrl + wheel** makes the table itself larger on your screen, and **Space + drag** moves it.
+- **Shift + click** leaves one finger on the table. Click it to take it away.
+
+Over a puck the wheel turns the puck. A mouse in an output window stays one finger.
+
 ### Three fingers, or a puck?
 
 A puck stands on three feet, and to the glass they look like three fingers. The app decides in this order:
@@ -189,9 +302,40 @@ make it rarer still, print the pucks that are least like a hand, and keep only t
 **When the points run out.** A glass with 10 points and two pucks has 4 left. The app keeps those of the pucks free, so
 a fifth finger is not heard.
 
+### A third puck to choose from
+
+Two pucks play at once. A piece can know a third one, and people choose which two they put down.
+
+1. Give a puck UI to **puck 3**: select it on the patch and choose *puck 3* at **Puck**. From then on the piece knows
+   three pucks, and the page **Table** shows a button **Puck 3**.
+2. Under **Table** choose the number that is printed on each puck. For a new piece, 3, 8 and 10 are the best three: they
+   are easy to tell apart, and a hand is seldom taken for one of them. Beside 1 and 2, the best third one is 10.
+3. Try it: put down **Puck 1** and **Puck 2**, then **Puck 3**.
+
+The third puck waits. It has no interface and gives no event, and the other two go on as they were. As soon as one of
+them is lifted, the third plays. To show a small sign, add a node *Puck*, set **Which** to 3, and wire **Waiting** (under
+*More*) to *Show* of a picture or a text.
+
+While a third puck waits, a glass with 10 points has only 1 left for a finger. So let the sign say *Lift one puck*, and
+do not ask for a tap there.
+
+### A time line around a puck
+
+**TimeRing** goes from a beginning to an end when one turns the puck: years, months, the stages of a building.
+
+1. Open the puck UI, and take **TimeRing** from the palette. It gets a channel of its own, from 0 to 10.
+2. Click the channel under **Channels** and set its limits, for example 0 to 60 months.
+3. Write the **Marks**, one on each line: a number, then a word or two, like `12 One year`. The puck is held there.
+4. Use the channel, or the output **Value**, for what grows.
+
+One turn of the puck is the whole way; **Turns** makes it longer. A tap on the sign lets it run by itself, in as many
+**Seconds** as you say, and **Plays** can start it when the puck is put down. Whoever turns the puck takes over at once.
+A tap on a mark goes there. To show a year instead of the number, wire a text to **Reads**.
+
 ### A model with parts
 
-1. In Blender, give each object that one can select a **name**. Save as `.glb`.
+1. In Blender, give each object that one can select a **name**. Save as `.glb`. Without **Size** on the
+   *ModelFile*, 1 m in Blender is 1000 units, as high as the whole picture: a boat of 8 m is a giant. Give it a *Size*.
 2. Wire *ModelFile* to *ModelParts*, and *ModelParts* to the *Renderer*.
 3. Click the *ModelFile* or the *ModelParts*: under **Parts of the model** stand the names. A click copies one. At
    *ModelParts*, **Write a line for each** puts them all into *Words*, ready for your text.
@@ -211,11 +355,53 @@ the view turns to it. A part that is hidden behind another is not selected. *Sel
 It stays sharp at every size. What it cannot draw it says by name: filters, texts and pictures inside the drawing are
 left out. For one shape as a thick plate in 3D, copy its SVG path into *Path* of the shelf 3D.
 
+### A scene that looks like a photo
+
+1. Pull a sky onto the patch: a panorama as a `.hdr` file, 4096 × 2048 or larger. It becomes a *SkyboxLight*. Switch
+   **Background** on. The sun of the file shines by itself, with shadows, as long as there is no *DirectionalLight*. A
+   sky with clouds, or of the evening, has no sun of its own: add a *DirectionalLight* from the side where it is bright.
+2. Turn the sky with **Turn** until the light comes from the side. Light from the front makes everything flat.
+3. Wire *Effects* to the *Renderer*: **Tone** at *Film*, **Shade** at 0.7, **Shade Size** as large as the gap under a
+   shelf, a little **Bloom**. Then set **Exposure** by eye: with a `.hdr` 1 to 2 is usual.
+4. For a far view add *Fog* and switch **From Sky** on: far things take the colour of the horizon.
+5. Models carry their own surfaces: colour, roughness, metal and small bumps from the `.glb`. For a *Box* or a *Plane*
+   wire the pictures to *PBRMaterial*.
+
+To change the light while it plays, give the *SkyboxLight* up to three skies: **File**, **File 2** and **File 3**. **Mix** goes
+from the first (0) over the second (1) to the third (2), so a slider or a puck can turn morning into evening. Each has its own
+**Turn**. Let **Exposure** and the colours follow the same number, for example with *Keys*.
+
+A 4096 sky takes about 300 MB of the graphics card. **Shadow Detail** at *Fine* on the *DirectionalLight* is for a large scene.
+
+### A sea that is cut open
+
+The node *Sea* is water that one sees from above, from below and at the line between. **Look** at *Real* is like a photo,
+*Drawn* like a picture book.
+
+1. Wire its **Entity** to the **Scene** of the *Renderer*, and the seconds of a *Stopwatch* to **Time**.
+2. First set the size. **Scale** is the length of the longest wave, in the units of your scene. If a unit is 10 cm, 180 is
+   a wave of 18 m, and a **Wave Height** of 10 is one metre. If a person or a boat looks like a toy, the waves are too large.
+3. **Cut** is where the glass stands, along Z. Things nearer to the camera stay dry. **Left** and **Right** are where the
+   water ends, for land.
+4. For a boat, wire a *Transform* to **Places** and the output **Afloat** to the **Transform** of the boat.
+5. For a dive move the *Camera* down, its target with it, and let **Dark** grow with the depth.
+6. Give the scene a *SkyboxLight* with a sky: the water mirrors it.
+
+See-through things, such as a pane of glass or a fin with soft edges, vanish in the water where nothing solid stands
+behind them. Use a picture with hard edges there. A scene has one sea.
+
 ### Edges in 4K
 
 *Edges* on a 3D *Renderer* says how smooth the edges are. **Automatic** gives the best up to about 2500 × 1800 pixels. Above
 that a quick step smooths the finished picture. If thin lines flicker in 4K, choose **Best**: it needs about 460 MB more
 of the graphics card for each size of picture. **Fast** is for a small computer.
+
+### Views that are not seen yet
+
+While the first view stands, the app makes the others ready on the graphics card, a little in each image, so that a
+change of view does not stutter. Give a large project some 15 seconds before the first visitor. On Windows, and on Linux
+with an AMD card, this takes about a quarter of the memory of the card; on a Mac, and where the card does not say it, an
+eighth of the memory of the computer; and never more than 2 GB. When that is full, everything still plays; only the first look at a new view may come less smoothly.
 
 ### If a finger does nothing
 

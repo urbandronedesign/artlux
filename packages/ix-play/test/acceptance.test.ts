@@ -16,7 +16,7 @@ type TimedHand = Hand extends infer H ? H extends Hand ? Omit<H, 't'> : never : 
 
 /** The three feet of a puck, its front to the top. */
 const feet = (puck: PuckId, at: Spot) => SHAPES.pucks[puck - 1]!.feet.map((f, i) => ({ id: puck * 100 + i, x: at.x + f.x, y: at.y + f.y }));
-const SPOTS: Record<PuckId, Spot> = { 1: { x: 400, y: 450 }, 2: { x: 1200, y: 450 } };
+const SPOTS: Record<PuckId, Spot> = { 1: { x: 400, y: 450 }, 2: { x: 1200, y: 450 }, 3: { x: 800, y: 700 } };
 
 class Table {
   play: Play; out: PlayOut; t: number; log: LogLine[] = []; on = new Set<PuckId>();

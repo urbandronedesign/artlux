@@ -44,7 +44,13 @@
 
 On a project folder (§9) there is `undo` instead of `try_code` and `now`: it takes back the last change of the assistant, only if nobody has changed anything since.
 
-**Nodes first.** 3D, 2D and shaders are made of nodes ([draw.md](draw.md)); code is only for what no node can do. The texts say so, and `find` puts a recipe first: *3D scene*, *2D drawing*, *chain of shaders*, *a film on a screen*.
+**Nodes first.** 3D, 2D and shaders are made of nodes ([draw.md](draw.md)); code is only for what no node can do. The texts say so, and `find` puts a recipe first: *3D scene*, *2D drawing*, *chain of shaders*, *a film on a screen*. Eight whole scenes come from the skill node-scenes (`recipes-….md`): `bin/skills.ts` makes their edits, `find` lists their nodes instead of writing them out, and `scenes.test.ts` tries each. *Scene from a picture* gives the way from a sketch in steps.
+
+**Weight is a hint, never a refusal.** `host.weigh` (`weighFiles` of ix-files) reads the heads of glb, png, jpg and webp files, no card needed. An `edit` says it for each new file, `look` and `check` say the sum, `look at assets` the five heaviest, what is too large for how large it is seen (`packages/ix-mcp/src/weight.ts`), and what nobody shows. How large a thing is seen is only worked out from plain numbers; where a wire decides, no verdict is given. The formula and the words are in `ix-contracts/src/weight.ts`, also for the real count in ix-draw.
+
+**`makeFit` gives a file smaller pictures.** It stands for the edits that name the light one (`assets/gull (512).glb`) at every use; the name alone says its original and its size (`ix-content/src/fit.ts`). `host.canFit` says that the app can make the file; without it the edit is refused, and the words say that only the author can. The window makes the file when the author accepts, before the edits are applied, as one step of undo. Until then every read of that name gives the original (`main/assets.ts`), and `weigh` gives what it will cost.
+
+**What 3D costs to draw.** `look` and `check` say in one line how many drawings and triangles one image has, counted from the nodes and not measured (`packages/ix-mcp/src/cost.ts`), and only when something is high the largest reason with what to do: many single nodes of one shape, many triangles, many drawings. An `edit` says it when it became high by it, `see` too. The rules for what is drawn together are those of `stage.ts` in ix-draw: when they change there, change them here. `see` also takes the real numbers (`drawn` in its answer: calls, triangles, bytes) from a page that gives them; ours does not yet.
 
 **Code that does not run is not proposed.** `write_code` tries it first by itself, and refuses with the fault. The same code sent a second time is proposed, and says that it did not run: some code needs the files of the piece. The rules for code are [the skills of ix-code](../../packages/ix-code/skill/README.md), word for word.
 

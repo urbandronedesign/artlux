@@ -38,7 +38,7 @@ export function sentence(p: Project, s: string, max = 300): string {
   for (const l of long) s = s.replaceAll(`"${l}"`, l).replaceAll(l, () => quote(l));
   // Beside one quote only, it is a piece of a longer text in quotes, and gets none of its own.
   if (short) s = s.replace(short, (_, a: string, name: string, b: string) => (a === b ? quote(name, 120) : a + quote(name, 120).slice(1, -1) + b));
-  return line(s, max);
+  return line(s.replace(/\b(needs|is|gives|takes) a (?=(entity|event)\b)/g, '$1 an '), max);
 }
 /** An id is letters and digits, but nothing limits its length. */
 export const id = (s: string): string => (/^[\w:/@.-]{1,80}$/.test(s) ? s : quote(s, 200));

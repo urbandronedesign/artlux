@@ -14,7 +14,8 @@ export interface TryScene extends CodeScene { /** The node it is for: `artlux/th
 export interface Tried { /** It started and drew for the whole time of the test, without a fault. */ ok: boolean; problems: { text: string; line?: number }[]; /** A small picture of it, as the bytes of a PNG. */ png?: Uint8Array; /** What its outputs held at the end. */ outputs?: Record<string, Value> }
 /** From whoever has such a page. It plays the scene for 2 s with the first values, then each input at its two ends: the answer says so. It ends by itself, also when the code never does. */
 /** What a page that draws has seen of a visit on a copy. Its words are data: code of the piece runs in it. */
-export interface Seen { /** As `simulate` says it. */ text: string; /** Each picture in numbers. */ says: string[]; /** Faults of code, and what could not be drawn. */ problems: string[]; /** All pictures on one sheet, or the one that was asked for. */ png?: Uint8Array; width?: number; height?: number; refused?: string }
+export interface Seen { /** As `simulate` says it. */ text: string; /** Each picture in numbers. */ says: string[]; /** Faults of code, and what could not be drawn. */ problems: string[]; /** All pictures on one sheet, or the one that was asked for. */ png?: Uint8Array; width?: number; height?: number; /** Counted up to a second before the end, by the page that draws the 3D scenes and pictures: all renderers and shadows together. */ drawn?: Drawn; refused?: string }
+export interface Drawn { calls: number; triangles: number; /** On the graphics card, all of it. */ bytes?: number }
 export type See = (visit: { project: Project; script: Move[]; maxMs: number; /** One output, large or close. Absent: all of them, small. */ eye?: Eye }, signal?: AbortSignal) => Promise<Seen>;
 export type TryCode = (scene: TryScene, signal?: AbortSignal) => Promise<Tried>;
 

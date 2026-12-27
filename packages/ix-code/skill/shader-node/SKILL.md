@@ -55,7 +55,7 @@ No other type can be an input: no `vec4`, no list. A shader has no outputs and n
 1. Do not write `#version`, `precision`, `in`, `out`, or a uniform for `time`, `uv` and `resolution`.
 2. Numbers have a point: `1.0`, not `1`. A `;` ends each line.
 3. **Never `time * Speed`**: after a minute, a small turn of Speed makes everything jump. Write a fixed speed, `time * 0.3`, and let inputs change size, colour, strength. When a speed is wished for, make an input `uniform float Phase; // 0, 0 to 1` instead, use `Phase * 6.2832` inside `sin` and `cos`, and tell the person to wire an *LFO* into it.
-4. Loops are short and have a fixed end: `for (int i = 0; i < 60; i++)`.
+4. Loops are short and have a fixed end: `for (int i = 0; i < 60; i++)`. All of it runs for each pixel, 8 million times on a 4K wall: `clouds` costs five times as much as `noise`, so take it three times at most, and never inside of a long loop.
 5. It works with every input at its two ends: never divide by something that can be 0.
 6. Only letters without accents in the code. In notes all are allowed.
 
@@ -105,6 +105,10 @@ void main() {
   roughness = 0.3;
 }
 ```
+
+## Pictures that you read
+
+A picture weighs width x height x 5.3 bytes on the graphics card, however small the file is: not larger than it is seen, 512 for 300 px, at most 2048 for a wall in HD. What a formula can make (stripes, noise, a gradient) needs no picture.
 
 ## From Shadertoy
 

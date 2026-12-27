@@ -54,6 +54,12 @@ async function jpeg(f: FileHandle, length: number): Promise<Facts> {
   }
   return { inside: 'JPEG' };
 }
+/** A panorama with real light. `wrong`: why *SkyboxLight* cannot show it, in the same words (packages/ix-draw/src/core/hdr.ts). */
+export async function skyOf(path: string): Promise<Facts & { wrong?: string }> {
+  const f = await open(path), b = Buffer.alloc(4096); try { await f.read(b, 0, 4096, 0); } finally { await f.close(); }
+  const s = b.toString('latin1'), size = /\n-Y (\d+) \+X (\d+)\n/.exec(s);
+  return s.startsWith('#?') && size ? { inside: 'HDR', width: Number(size[2]), height: Number(size[1]) } : { inside: 'HDR', wrong: 'This is no sky. Save it as a Radiance .hdr file.' };
+}
 /** Larger ones are drawn as well, but their names are not read here: that would stop the app for too long. */
 const MOST_DRAWING = 2 << 20;
 /** An SVG drawing. `wrong`: why *SVGFile* cannot show it, in the same words. */

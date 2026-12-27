@@ -103,10 +103,10 @@ function tenTimes(): Project {
 }
 
 // ---- a second player, straight on ix-play ----
-const SHAPES: Record<PuckId, PuckShape> = {
+const SHAPES: Record<1 | 2, PuckShape> = {
   1: { puck: 1, feet: [{ x: -18.3, y: -6.7 }, { x: 15.7, y: -6.7 }, { x: 2.6, y: 13.41 }], tolerance: 2 },
   2: { puck: 2, feet: [{ x: -25.17, y: -6.37 }, { x: 19.83, y: -6.37 }, { x: 5.33, y: 12.75 }], tolerance: 2 } };
-const feet = (puck: PuckId, x: number, y: number): TouchFrame['points'] => SHAPES[puck].feet.map((f, i) => ({ id: puck * 100 + i, x: x + f.x, y: y + f.y }));
+const feet = (puck: 1 | 2, x: number, y: number): TouchFrame['points'] => SHAPES[puck].feet.map((f, i) => ({ id: puck * 100 + i, x: x + f.x, y: y + f.y }));
 type Move = Obj;
 type Event = { t: number; text: string };
 function direct(project: Project, script: Move[]) {
@@ -120,7 +120,7 @@ function direct(project: Project, script: Move[]) {
   note(); frame();
   for (const m of script) {
     if (m.wait !== undefined) run(m.wait * 1000);
-    else if (m.place) { const k = m.place as PuckId; touch[k] = feet(k, 1660 * (k === 1 ? 0.3 : 0.7), 465); until(() => !!play.visit.pucks[k]?.here); frame(); }
+    else if (m.place) { const k = m.place as PuckId; touch[k] = feet(k as 1 | 2, 1660 * (k === 1 ? 0.3 : 0.7), 465); until(() => !!play.visit.pucks[k]?.here); frame(); }
     else if (m.lift) { delete touch[m.lift as PuckId]; until(() => !play.visit.pucks[m.lift as PuckId]?.here); frame(); }
     else if (m.press || m.turn) {
       const [part, node] = (m.press ?? m.turn).split('/'), r = Object.values(play.visit.runs).find(r => r.part === part && (!m.puck || r.puck === m.puck))!;

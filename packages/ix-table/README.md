@@ -11,6 +11,16 @@ Touch points in, pucks and fingers out: `stepTable(settings, state, frame)`. No 
 - **Beside a puck of which only one foot is on the glass** (over the edge of the table), a finger exactly as far from that foot as another foot would be is taken for that foot, and is not told.
 - **Two pucks that change places side by side** can be read wrongly when two feet of one and a foot of the other make exactly a puck: within 50 ms (6 of 1,600 runs with the pairs most alike), and also with longer gaps (11 of 7,200 runs over 11 pairs). It stays so until both are lifted; lifting one is not always enough.
 
+## Three to choose from, two at once
+
+With `atOnce` in the settings, the table knows more pucks than play. One too many is in `waiting`: no event for it, and its feet are no fingers. When one of the others is lifted, it is placed. When one of the others has no foot on the glass and a new one is recognised, the new one comes at once, for that is a quick swap. After a restart, those that played (second argument of `startTable`) have their places kept for `keepMs`.
+
+- **A swap with two hands**, where the new puck lies there before the old one is lifted, takes the usual second: until then the old one could be a puck that the glass has lost.
+- **An arm that hides all three feet of a puck just while a third one is put down** gives its place to the third one.
+- **While one waits, a glass of 10 points has 1 left for fingers.** An eleventh point is not seen, or pushes another one out; the two that play stay where they are (`test/third.test.ts`).
+
+The best three of the ten for a new project are 3, 8 and 10: 6.3 mm unlike, and a relaxed hand is taken for one of them in 0.7 of 100 (200,000 made-up hands). Beside 1 and 2, the best third one is 10.
+
 The rule for three fingers against a puck, with its numbers, is in [scene-contract.md §6](../../plans/artlux-interactive/scene-contract.md). How often a hand is taken for a puck, before and after it (2,000 made-up hands of three fingers for each number, at 60 and at 120 Hz):
 
 | Pucks in the project | Tap | Rest | Pull, before | Pull, now |

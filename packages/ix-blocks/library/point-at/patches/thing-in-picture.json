@@ -1,0 +1,128 @@
+{
+  "format": 1,
+  "id": "thing-in-picture",
+  "name": "Its place in the picture",
+  "graph": {
+    "nodes": {
+      "at": {
+        "name": "Where",
+        "use": "artlux/get-slice@1",
+        "at": [496, 264],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "edge": {
+        "use": "block:stay-in-picture",
+        "at": [992, 264]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "is": {
+        "name": "Is it seen?",
+        "use": "artlux/get-slice@1",
+        "at": [496, 0],
+        "set": {
+          "Kind": "Switch"
+        }
+      },
+      "large": {
+        "name": "As large as it",
+        "use": "artlux/multiply@1",
+        "at": [744, 184]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A thing outside the picture has a dot at the edge, on its side. So one knows where to look.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1488, 288]
+      },
+      "radius": {
+        "name": "Radius",
+        "use": "artlux/map-range@1",
+        "at": [992, 432],
+        "in": {
+          "In Max": {
+            "value": 533
+          },
+          "In Min": {
+            "value": 44
+          },
+          "Out Max": {
+            "value": 320
+          },
+          "Out Min": {
+            "value": 26
+          }
+        }
+      },
+      "ring": {
+        "name": "Ring or dot",
+        "use": "artlux/lerp@1",
+        "at": [1240, 120],
+        "in": {
+          "A": {
+            "value": 10
+          }
+        }
+      },
+      "scale": {
+        "name": "How large",
+        "use": "artlux/get-slice@1",
+        "at": [496, 432]
+      },
+      "seen": {
+        "use": "artlux/world-to-screen@1",
+        "at": [248, 152]
+      },
+      "soft": {
+        "name": "Softly",
+        "use": "artlux/damper@1",
+        "at": [744, 64],
+        "in": {
+          "Time": {
+            "value": 0.2
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "Value"], "to": ["edge", "Point"] },
+      { "from": ["edge", "Point"], "to": ["out", "At"] },
+      { "from": ["in", "Camera"], "to": ["seen", "Camera"] },
+      { "from": ["in", "Place"], "to": ["seen", "Points"] },
+      { "from": ["in", "Ratio"], "to": ["edge", "Ratio"] },
+      { "from": ["in", "Ratio"], "to": ["seen", "Ratio"] },
+      { "from": ["in", "Size"], "to": ["large", "B"] },
+      { "from": ["is", "Value"], "to": ["soft", "Input"] },
+      { "from": ["large", "Result"], "to": ["radius", "Input"] },
+      { "from": ["radius", "Output"], "to": ["ring", "B"] },
+      { "from": ["ring", "Result"], "to": ["out", "Radius"] },
+      { "from": ["scale", "Value"], "to": ["large", "A"] },
+      { "from": ["seen", "At"], "to": ["at", "List"] },
+      { "from": ["seen", "Scale"], "to": ["scale", "List"] },
+      { "from": ["seen", "Seen"], "to": ["is", "List"] },
+      { "from": ["soft", "Output"], "to": ["out", "Seen"] },
+      { "from": ["soft", "Output"], "to": ["ring", "Amount"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Place", "kind": "transform", "about": "A place in the scene." },
+    { "name": "Camera", "kind": "camera", "about": "The camera of the Renderer3D." },
+    { "name": "Size", "kind": "number", "value": 200, "about": "How large the thing is, in the scene.", "max": 100000, "min": 1 },
+    { "name": "Ratio", "kind": "number", "value": 1.7778, "about": "Width of the picture through its height.", "max": 4, "min": 0.3 }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "Where it is. Outside, the nearest place at the edge." },
+    { "name": "Seen", "kind": "number", "about": "1 when it is in the picture, 0 when not. It changes softly." },
+    { "name": "Radius", "kind": "number", "about": "Of a ring round it. At the edge it is a dot." }
+  ]
+}

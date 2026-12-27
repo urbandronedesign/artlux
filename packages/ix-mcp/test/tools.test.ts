@@ -253,7 +253,7 @@ test('refusals teach: what is wrong, what is there, what a right one looks like'
 test('arguments that do not fit are refused with an example', async () => {
   const d = new Desk(autumn());
   for (const [tool, args, re] of [['edit', {}, /rev is missing\. Nothing was done\.\nCall edit again like this: \{"rev"/], ['edit', { rev: 'x', why: 'x', edits: '[' }, /edits\[0\] must be an object/], ['edit', { rev: 'x', why: 'x', edits: [] }, /1 to 200 items/], ['edit', { rev: 'x', why: 'x'.repeat(200), edits: [{ do: 'x' }] }, /why is too long/], ['edit', { rev: 'x', why: 'x', edits: [3] }, /edits\[0\] must be an object/],
-    ['look', { where: 'root' }, /cannot have "where"/], ['look', { from: 1.5 }, /whole number/], ['look', [], /must be an object/], ['look', 'root', /must be an object/], ['simulate', { script: [{ wait: 'a' }] }, /script\[0\]\.wait must be a number/], ['simulate', { script: [{ place: 3 }] }, /one of 1, 2/], ['nothing', {}, /There is no tool "nothing"\. There is: look/], ['toString', {}, /no tool/]] as const) assert.match(await d.no(tool, args), re);
+    ['look', { where: 'root' }, /cannot have "where"/], ['look', { from: 1.5 }, /whole number/], ['look', [], /must be an object/], ['look', 'root', /must be an object/], ['simulate', { script: [{ wait: 'a' }] }, /script\[0\]\.wait must be a number/], ['simulate', { script: [{ place: 4 }] }, /one of 1, 2, 3/], ['nothing', {}, /There is no tool "nothing"\. There is: look/], ['toString', {}, /no tool/]] as const) assert.match(await d.no(tool, args), re);
 });
 
 test('undo: only one\'s own last change, and never the work of somebody else', async () => {

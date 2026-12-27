@@ -6,7 +6,7 @@ import { useApi } from './api.ts';
 import { Look, Txt } from './fields.tsx';
 import { ContentContext, hasContent, received, showContent } from './library-page.tsx';
 
-export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound';
+export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | 'sky';
 export interface FilesSide {
   /** The files of the open project that fit, by the name that is written in the pin: `assets/x.mp4`. Rejects with an Error in words. */
   list(kind: FileKind): Promise<{ file: string; size?: number }[]>;
@@ -34,12 +34,12 @@ export interface FeedsSide {
 export const FeedsContext = createContext<FeedsSide | undefined>(undefined);
 export const FilesContext = createContext<FilesSide | undefined>(undefined);
 export const KINDS: FileKind[] = ['film', 'image', 'drawing', 'model', 'scene'];
-const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', drawing: 'drawing (SVG)', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound' };
+const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', drawing: 'drawing (SVG)', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound', sky: 'sky (HDR)' };
 export const plainName = (file: string) => file.split(/[\\/]/).pop() || file;
 /** What a pin plays. An input of a block may be anything, but no model: that never travels as a file, only *Model* reads it. */
-export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/svg-file@/.test(use) ? ['drawing'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
+export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/svg-file@/.test(use) || /^Icon File/.test(pin) ? ['drawing'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : /\/skybox-light@/.test(use) ? ['sky'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
 /** Everything there is. */
-export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const, 'sound' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
+export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const, 'sound' as const, 'sky' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
 
 interface Item { kind: FileKind; file: string; size?: number }
 export function useList(side: FilesSide | undefined, kinds: FileKind[]): { items: Item[] | null; wrong: string } {

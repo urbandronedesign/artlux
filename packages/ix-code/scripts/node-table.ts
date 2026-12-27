@@ -8,7 +8,7 @@ import { DRAW, LIBRARY, SHELVES } from '@artlux/ix-contracts';
 import type { PinSpec, Shelf, Value } from '@artlux/ix-contracts';
 
 const at = (name: string) => new URL(`../skill/${name}`, import.meta.url);
-export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), ALL = at('node-scenes-in-one-file.md');
+export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
 /** The files of the other nodes, by shelf. A shelf that stands in none of them is an error, not a hole. */
 export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Values', 'Lists', 'Controls'], 'nodes-3d': ['3D'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Shaders', 'Outputs'] };
 /** The nodes that most scenes need. For a new one that belongs here, take another one out: the test holds the size. */
@@ -77,13 +77,23 @@ export const skillNow = (text = read(SKILL)): string => between(text, `${nodeTab
 
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
 ${others()}
-- \`more.md\`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code`);
+- \`more.md\`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
+
+**Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
+- \`recipes-water.md\`: a lake cut open with a puck that dives; a shoal that flees from a finger
+- \`recipes-particles.md\`: snow, dust or plankton; a stream from one thing to another, faded in and out
+- \`recipes-many.md\`: a tree that grows with a puck; a forest, and a camera with two places
+- \`recipes-meadow.md\`: a meadow of flowers made of several parts, each with its own colour, in the wind
+- \`recipes-puck.md\`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others
+- \`recipes-light.md\`: morning to night with a dial; light as in a photo
+- \`from-picture.md\`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models
+- \`assets.md\`: light files: how large pictures and models may be, how to ask for them, many copies, light and full models, baking in Blender, what to do when it is too heavy`);
 /** Every file that is made, by its place. */
 export function made(): Map<URL, string> {
   const lost = groups().map(g => g.shelf).filter(s => !Object.values(FILES).flat().includes(s)); if (lost.length) throw new Error(`${lost[0]}: a shelf without a file, see FILES`);
   const gone = [...MAIN].filter(u => !groups(true).some(g => g.uses.includes(`artlux/${u}@1`))); if (gone.length) throw new Error(`${gone[0]}: not in the library, see MAIN`);
   const skill = skillNow(), legend = /^`Name=value`.*$/m.exec(skill)![0], before = '## When the person brings their nodes';
-  const full = between(skill, nodeTable()).replace(before, () => `${read(MORE).replace(/^# .*\n+/, '').trimEnd()}\n\n${before}`);
+  const full = between(skill, nodeTable()).replace(before, () => `${read(MORE).replace(/^# .*\n+/, '').trimEnd()}\n\n${read(ASSETS).split(/^(?=## )/m).slice(1).filter(p => !p.startsWith('## Bake')).join('').trimEnd()}\n\n${before}`);
   return new Map([[SKILL, skill], [ALL, full], ...Object.entries(FILES).map(([file, shelves]) => [at(`node-scenes/${file}.md`), `<!-- Made by scripts/node-table.ts. Do not edit. -->\n# Nodes: ${shelves.join(', ')}\n\n${legend}\n\n${nodeTable({ shelves })}\n`] as [URL, string])]);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) for (const [file, text] of made()) { writeFileSync(file, text); console.log(`${String(text.length).padStart(6)} letters  ${file.pathname.split('/skill/')[1]}`); }

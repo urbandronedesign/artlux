@@ -1,4 +1,5 @@
 // One step at work: a copy of the visit that may be changed, what is said, and what waits for the next round.
+import { PUCKS } from '@artlux/ix-contracts';
 import type { ChannelSet, GraphNode, Id, LogLine, MachineKey, MachineRun, Ms, Order, PuckId, RunId, Value, Visit } from '@artlux/ix-contracts';
 import { cmp, own } from './model.ts';
 import type { GraphIx, Index, MachineIx, StateIx } from './model.ts';
@@ -75,7 +76,7 @@ export function puckOf(d: View, run: RunId): PuckId | undefined {
   for (let r = d.v.runs[run]; r; r = r.parent === null ? undefined : d.v.runs[r.parent]) if (r.puck !== undefined) return r.puck;
   return undefined;
 }
-export const pucksHere = (d: View): PuckId[] => ([1, 2] as const).filter(p => d.v.pucks[p]?.here);
+export const pucksHere = (d: View): PuckId[] => PUCKS.filter(p => d.v.pucks[p]?.here);
 
 /** A few names, not ten thousand. */
 export const some = (names: string[]): string => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');

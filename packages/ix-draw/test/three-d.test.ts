@@ -14,7 +14,7 @@ const at = (x: number, y = 0, z = 0, s = 1) => ({ kind: 'transform' as const, m:
 /** A node without a core: names on wires are the things themselves. */
 function node<T = Shape>(use: string, more: Record<string, unknown> = {}) {
   const m = part.makers.find(m => m.use === `artlux/${use}@1`)!, said: string[] = [], outs: string[] = [], all = (v: unknown) => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(x => x != null);
-  const ctx = { problem: (t: string) => { said.push(t); }, copies() {}, own: (x: unknown) => x, all, get: (v: unknown) => v ?? null, picture: () => null, file: () => null, out: (p: string, v: unknown) => outs.push(`${p} ${p === 'At' ? Object.values(v as object).join(' ') : v}`), emit: (p: string) => outs.push(p) } as unknown as Ctx;
+  const ctx = { now: { t: 0, dt: 16, seed: 1 }, problem: (t: string) => { said.push(t); }, copies() {}, own: (x: unknown) => x, all, get: (v: unknown) => v ?? null, picture: () => null, file: () => null, out: (p: string, v: unknown) => outs.push(`${p} ${p === 'At' ? Object.values(v as object).join(' ') : v}`), emit: (p: string) => outs.push(p), wait() {} } as unknown as Ctx;
   const usual = Object.fromEntries([...DRAW[m.use]!.in, ...DRAW[m.use]!.set ?? []].map(p => [p.name, p.value])), input = { ...usual, ...more } as Record<string, Value>, state = m.make(ctx, input), set = (i: Record<string, unknown>) => { said.length = 0; m.update(ctx, state, { ...input, ...i } as Record<string, Value>); };
   set({}); return { it: m.gives(state) as T, set, said, outs };
 }
@@ -52,7 +52,7 @@ test('same form and same material share one mesh; only what changed is written',
   const s = new Stage(), boxes = [1, 2, 3].map(k => node('box', { Transform: at(k * 300), 'Size Y': k * 50 })), red = node<never>('pbr-material').it, other = node('box', { Material: red }), clear = node<never>('pbr-material', { Opacity: 0.5 }).it, glass = node('box', { Material: clear }), all = () => [...boxes.map(b => b.it), other.it, glass.it];
   s.hang(all()); assert.equal(meshes(s).length, 3); const m = meshes(s).find(x => x.count === 3)!; close([m.instanceMatrix.array[12]!, m.instanceMatrix.array[28]!, m.instanceMatrix.array[44]!], [300, 600, 900]);
   const v = m.instanceMatrix.version; s.hang(all()); assert.equal(m.instanceMatrix.version, v, 'nothing changed');
-  boxes[1]!.set({ Transform: at(-5) }); s.hang(all()); assert.deepEqual(m.instanceMatrix.updateRanges, [{ start: 16, count: 16 }]); close([m.instanceMatrix.array[28]!], [-5]);
+  const drawn = () => m.instanceMatrix.clearUpdateRanges(); /* As three.js does when it has sent them. */ drawn(); boxes[1]!.set({ Transform: at(-5) }); s.hang(all()); assert.deepEqual(m.instanceMatrix.updateRanges, [{ start: 16, count: 16 }]); boxes[0]!.set({ Transform: at(301) }); s.hang(all()); assert.deepEqual(m.instanceMatrix.updateRanges, [{ start: 16, count: 16 }, { start: 0, count: 16 }], 'out of the picture nothing is sent: the first change still waits'); boxes[0]!.set({ Transform: at(300) }); s.hang(all()); close([m.instanceMatrix.array[28]!], [-5]);
   s.hang([boxes[2]!.it, boxes[0]!.it]); assert.equal(meshes(s).length, 1); assert.equal(m.count, 2); close([m.instanceMatrix.array[12]!, m.instanceMatrix.array[28]!], [900, 300]);
   assert.ok(Math.abs(s.bounds.center.x - 600) < 1); s.hang([]); assert.equal(meshes(s).length, 0); assert.equal(s.bounds.radius, 0); s.dispose();
 });

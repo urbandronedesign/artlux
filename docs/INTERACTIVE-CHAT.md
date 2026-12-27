@@ -73,6 +73,15 @@ The file stays where it is until you press **Accept**. Then the app copies it in
 there. **Try it** plays it before that, from where it lies. **Ctrl+Z** takes the change back; the copy stays on the page
 *Content*.
 
+**Give small pictures.** On the graphics card a picture weighs by its width and height, not by the size of its file. For
+a fish that is 300 pixels large on the table, 512 x 512 is enough. The chat says what each model weighs, and what is too
+large. You can ask: *Make the pictures of the gull smaller*. It proposes a light file, which is made when you press
+**Accept**. The original stays in the project. You can also do it yourself on the page *Content*:
+[Make it fit](INTERACTIVE-START.md#make-a-heavy-file-light).
+
+**Many copies: one node.** For a 3D scene the chat also counts from the nodes how much is drawn in each image. When many
+single nodes show the same thing, it says so, and how to make one node of them. You can ask: *Make this scene smoother*.
+
 **To content** copies the file into the project at once, without a proposal.
 
 Your project needs a folder for the copy. If you have not saved it yet, the card says so: save, and press **Accept**
@@ -127,6 +136,45 @@ another place or has another colour, and corrects it.
 - With a model that sees no pictures, the numbers still help a little: places, sizes and colours. For a drawing, choose one
   that can see.
 
+### What to write into the drawing, and what to say
+
+A quick drawing is enough. Help the model with these:
+
+- Draw it **as one looks at it**: from the side, or from above. Write which one it is.
+- Write a word beside each thing: *frog*, *reeds*. Draw an arrow where something moves, with a few words: *the deeper, the darker*.
+- Draw the pucks as circles, and write what each one does. Two pucks play at once.
+- Say what the visitor does, what happens then, and what it looks like when nobody is there.
+- Say how large your table is, in millimetres.
+
+For example: *"Build the table from my sketch. A pond from the side, cut open. The puck dives: the deeper it lies, the darker the water. Quiet colours. The frog jumps when one taps it."*
+
+### What to expect
+
+It goes in steps, and each step is one proposal: first simple shapes at the right places, then what the puck does, then colour, light and movement. Look at each one before you say the next wish. *"The frog is too small, and further left"* helps more than *"nicer"*.
+
+Some whole scenes are ready, and the model begins from them when they fit. Then it is much quicker. You can ask for one, and change it:
+
+| Ask for | You get |
+| --- | --- |
+| *a lake that is cut open* | water from the side, a boat, a puck that dives |
+| *a shoal of fish* | fish that go round a stone and flee from a finger |
+| *a tree that grows with the puck* | from a seed to an old tree, with a time line |
+| *a forest* | hundreds of trees, and a camera that comes near |
+| *a lens under the puck* | the same place by day and by night |
+| *a puck with topics and a card* | a ring of buttons with signs, and a text for each |
+| *light from morning to night* | a small house, its lamp, and the sun |
+| *snow around a thing* | flakes that fall, go around it and lie on the ground |
+| *a stream from one thing to another* | dots that go over in an arc, also while both move |
+| *light as in a photo* | three things in soft light, ready for your own sky |
+
+Three things stay with you:
+
+- **Facts.** The model may write *(supposed)* behind a number or a date. Check it, and write the right one.
+- **Files.** Your own 3D models (`.glb`), signs (`.svg`) and skies (`.hdr`) are better than anything it can draw. Take only
+  files that are yours or free to use (CC0).
+- **The real table.** The model tries one tap, and a puck that is put down and turned. Try two fingers, two people and the
+  speed of the picture on the computer that will play it.
+
 ## Yes, no, or try it
 
 A proposal comes as a card with a few short lines.
@@ -152,10 +200,12 @@ Say which puck, and what one can do there:
 - *Give the second puck a round slider for the light*
 - *Make the buttons larger*
 - *Let me change the light by turning the puck itself*
+- *Give puck 3 a time line of five years, with a mark for each year*
 
 Each puck can have its own interface. The model hears the size of everything in millimetres, and if two things lie on each
 other. *Larger* is one step of about a quarter: ask again for more. Look at it yourself too, on the page **Table**: put
 the pucks down with **Puck 1** and **Puck 2**, press the buttons with the mouse, and turn a puck with the wheel.
+Two pucks play at once; [a third one](INTERACTIVE-START.md#a-third-puck-to-choose-from) waits until one is lifted.
 
 ### Which project plays when
 

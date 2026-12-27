@@ -6,15 +6,15 @@ import type { Eye, PictureAsk } from '@artlux/ix-mcp/eyes';
 import type { Eyes, Move } from '@artlux/ix-mcp/simulate';
 import { simulate } from '@artlux/ix-mcp/simulate';
 import { createGiver, namesIn } from '@artlux/ix-scene/try-files';
-import { createStudioLink, HELLO, PORT } from '@artlux/ix-scene/studio-link';
+import { createStudioLink, HELLO, ownSize, PORT } from '@artlux/ix-scene/studio-link';
 import type { View } from '@artlux/ix-scene/studio-link';
-import { LIBRARY } from '@artlux/ix-contracts';
+import { cardText, LIBRARY } from '@artlux/ix-contracts';
 import { areas } from '@artlux/ix-mcp/pixels';
 import { beside, boxText, canvas, frameOf, packed, picture, pictureOf, pixels, shot, shows } from './close.ts';
 import type { Shot, Shown } from './close.ts';
 import { createTableLink, HELLO as TABLE_HELLO, PORT as TABLE_PORT } from '@artlux/ix-scene/table-link';
 
-const FROM = 'ix-seen-from', R3 = 'artlux/renderer-3d@1', THREE = 'artlux/three@1', WIDE = 480, MANY = 6, READY_MS = 20_000, HOLD_MS = 20_000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+const FROM = 'ix-seen-from', R3 = 'artlux/renderer-3d@1', THREE = 'artlux/three@1', WIDE = 480, MANY = 6, /** Until a scene is looked at, it is drawn so many times smaller. */ REST = 1 / 8, READY_MS = 20_000, HOLD_MS = 20_000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 let read: ReturnType<typeof createGiver> = async () => { throw new Error('Nothing is played yet.'); };
 /** A frame hears only the names that the piece itself says. */
 let names: string[] = [];
@@ -24,8 +24,10 @@ let said: Hand[] = [], waiting: readonly string[] = [], tableDrawn = { ready: fa
 const faults = new Set<string>(), /* Some of it comes from the frames: short, and not many. */ fault = (t: string) => { if (faults.size < 20) faults.add(t.slice(0, 300)); }, hands = (h: readonly object[]) => { said.push(...h as Hand[]); }, problems = (l: readonly { text: string; run?: number; part?: string; node?: string; line?: number }[]) => { for (const p of l) fault(`${p.node === undefined ? '' : whose(p.run, p.part, p.node)}${p.line === undefined ? '' : `line ${p.line}: `}${p.text}`); };
 /** Which node a fault is of: root/hill "Hill". */
 let whose: (run: number | undefined, part: string | undefined, node: string) => string = () => '';
-const studio = createStudioLink({ files, hands, table: () => wants, problems, drawn: d => { waiting = d.waiting; }, dead: () => { fault('The page that draws has stopped: something in it is far too heavy.'); } });
-const table = createTableLink({ files, hands, problems, drawn: d => { tableDrawn = { ready: d.ready, waiting: d.waiting }; }, dead: () => { fault('The page of the table has stopped: something in it is far too heavy.'); } });
+/** What the page that draws has counted, about once a second. */
+let counted: { calls: number; triangles: number; bytes: number } | null = null; const drawn = () => (counted ? { drawn: counted } : {});
+const studio = createStudioLink({ files, hands, table: () => wants, problems, drawn: d => { waiting = d.waiting; if (d.measure) counted = { calls: d.measure.calls, triangles: d.measure.triangles, bytes: d.measure.bytes }; }, dead: () => { fault('The page that draws has stopped: something in it is far too heavy.'); } });
+const table = createTableLink({ files, hands, problems, /* The picture of a ThreeJS under the table is drawn by the other page. */ code: { look: (run, node) => studio.code(run, node), tap: () => {} }, drawn: d => { tableDrawn = { ready: d.ready, waiting: d.waiting }; if (d.measure) tableBytes = d.measure.bytes; }, dead: () => { fault('The page of the table has stopped: something in it is far too heavy.'); } });
 const open = new Set<string>();
 for (const [name, hello, port, link] of [['studio', HELLO, PORT, studio], ['table', TABLE_HELLO, TABLE_PORT, table]] as const) {
   const f = document.getElementById(name) as HTMLIFrameElement;
@@ -58,6 +60,8 @@ const photo = (width: number, height: number) => new Promise<string | null>(got 
 const asking: (() => void)[] = [];
 /** The end, or the next picture that the host must take. */
 const until2 = async <T,>(end: Promise<T>): Promise<T | { photo: { width: number; height: number } }> => { if (!wanted) await Promise.race([end, new Promise<void>(q => { asking.push(q); })]); return wanted ? { photo: { width: wanted.width, height: wanted.height } } : end; };
+/** How many pixels the longer side of the whole table has in a picture of a part of it. */
+const tableSide = (table: { width: number; height: number }, part: Eye['part'], width: number) => Math.ceil(Math.max(table.width, table.height) * shot(frameOf(table.width, table.height, true), part, width).scale);
 let running: Promise<unknown> = Promise.resolve();
 const WINDOW = { width: 960, height: 540 };
 
@@ -80,11 +84,16 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
   // Its picture has the form of the table, or what lies at the edge is cut.
   const frame = document.getElementById('table')!, k = Math.min(WINDOW.width / size.width, WINDOW.height / size.height); Object.assign(frame.style, { width: `${size.width * k}px`, height: `${size.height * k}px` });
   if (!await until(() => open.size === 2, 10_000)) throw new Error('The page that draws did not open.');
-  /* A look before may have stopped in the middle. */ for (const l of [studio, table]) { l.larger(1); l.shadows(true); l.hide(new Set()); }
-  studio.start({ strict: true }); table.start({ points: 'app', strict: true });
+  /* A look before may have stopped in the middle. */ for (const l of [studio, table]) { l.larger(o.eye && l === studio ? REST : 1); l.shadows(true); l.hide(new Set()); }
+  // A picture on the table is never seen finer than the table itself, also in the images before the look.
+  if (o.eye && wants && o.project.room.outputs[o.eye.output]?.kind === 'table') table.larger(1, tableSide(size, o.eye.part, o.eye.width));
+  counted = null; studio.start({ strict: true }); table.start({ points: 'app', strict: true, still: true });
   const codes = (x: PlayOut) => Object.values(x.visit.runs).flatMap(r => { const g = r.part === 'root' ? p.root : r.part.startsWith('block:') ? p.blocks[r.part.slice(6)]?.graph : undefined; return Object.entries(g?.nodes ?? {}).filter(([, n]) => n.use === 'artlux/three@1' && n.set?.Space !== 'Table').map(([id]) => [r.id, id] as const); });
   whose = (run, part, node) => { const path = part ?? (run === undefined ? undefined : runs[run]?.part), name = path && (path === 'root' ? p.root : p[path.startsWith('block:') ? 'blocks' : 'pucks'][path.slice(path.indexOf(':') + 1)]?.graph)?.nodes[node]?.name; return `${path ? `${path}/` : ''}${node}${name ? ` "${name}"` : ''}: `; };
-  const draw = async (x: PlayOut) => { runs = x.visit.runs; for (const [run, id] of codes(x)) studio.look(run, id, 64); if (wants) { table.project(p, size, ['bottom']); table.image(x); } studio.project(p, size); studio.image(x); if (!await until(() => studio.behind === 0 && (!wants || table.behind === 0), HOLD_MS)) fault('One image took longer than 20 s.'); await sleep(0); };
+  const swims = [p.root, ...Object.values(p.blocks).map(b => b.graph)].some(g => Object.values(g.nodes).some(n => n.use === 'artlux/flock@1' || n.use === 'artlux/particle-system@1'));
+  /** A Flock swims, and particles drift, only while somebody sees it, and begins again when nobody has asked for a while. So it is asked for in each image, also while the shaders are made ready. */
+  const swum = (x: PlayOut) => (swims ? Object.values(x.room.screens).flat().flatMap(l => (l.picture.kind === 'scene' ? [studio.look(l.picture.run, l.picture.node, 64)] : [])) : []);
+  const draw = async (x: PlayOut) => { runs = x.visit.runs; for (const [run, id] of codes(x)) studio.look(run, id, 64); swum(x); if (wants) { table.project(p, size, ['bottom']); table.image(x); } studio.project(p, size); studio.image(x); if (!await until(() => studio.behind === 0 && (!wants || table.behind === 0), HOLD_MS)) fault('One image took longer than 20 s.'); await sleep(0); };
   const ready = async (x: PlayOut) => { const end = performance.now() + READY_MS; for (;;) { await draw(x); if (!waiting.length && (!wants || tableDrawn.ready && !tableDrawn.waiting.length) || performance.now() > end) { if (waiting.length || wants && (!tableDrawn.ready || tableDrawn.waiting.length)) fault(`Not ready after ${READY_MS / 1000} s, so it is not in the picture: ${[...waiting, ...tableDrawn.waiting, ...(wants && !tableDrawn.ready ? ['the table'] : [])].slice(0, 6).join(', ')}`); return; } await sleep(20); } };
   const tiles: Tile[] = [], seen = new Set<string>(); let last = -Infinity, step = 60, first = true;
 
@@ -122,11 +131,13 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
     const layers: Layer[] = cam ? [{ key: 'seen from', picture: { kind: 'scene', run: cam.run, node: cam.node }, opacity: 1 }] : [...(x.room.screens[id] ?? []), ...Object.values(x.room.pieces?.[id] ?? {}).flat()].filter(l => l.opacity), frame = frameOf(out.width, out.height), want = shot(frame, part, width);
     const scenes = layers.flatMap(l => (l.picture.kind === 'scene' ? [{ l, run: l.picture.run, node: l.picture.node }] : [])), turned = (q: { run: number; node: string }, more?: Partial<View>) => studio.view(q.run, q.node, { helpers: false, ...(cam && { from: cam.from, held: cam.held }), ...more });
     if (cam) turned(cam);
-    const first = await settled(x, scenes, 64, scenes.map(() => !!cam));
+    // First only how large each one is: that needs no large drawing. What takes its size from another picture tells it only when that one has its own.
+    studio.larger(REST); let first = (await settled(x, scenes, 64, scenes.map(() => !!cam))).map((l, i) => { const d = studio.drawnAs(scenes[i]!.run, scenes[i]!.node), own = d && ownSize(d.use, d.set); return own || d?.use === THREE ? { width: own ? own.width : l.width, height: own ? own.height : l.height } : null; });
+    if (first.some(l => !l)) { studio.larger(1); first = await settled(x, scenes, 64, scenes.map(() => !!cam)); }
     // How each one lies in the whole picture, `u` of its own units for one of the picture, and how much larger it must be drawn.
     const all = scenes.map((q, i) => { const iw = first[i]!.width || 1920, ih = first[i]!.height || 1080, fit = Math.min(frame.w / iw, frame.h / ih), near = close(q.l) && (want.w < frame.w * 0.95 || want.h < frame.h * 0.95), k = near ? Math.max(1, Math.min(iw * fit / want.w, ih * fit / want.h)) : 1; return { ...q, iw, ih, fit, k, near, /* The code of a ThreeJS chose its own size, and its letters and lines go with it. */ fixed: studio.drawnAs(q.run, q.node)?.use === THREE }; });
     // Pixels for one unit now, and at most.
-    const has = (a: (typeof all)[number]) => a.k / a.fit, most = Math.min(Infinity, ...all.map(a => (a.fixed ? 1 : LARGEST / Math.max(a.iw, a.ih)))), grow = Math.min(most, Math.max(1, ...all.map(a => want.scale / has(a)))), finest = Math.min(Infinity, ...all.map(a => has(a) * grow)), s = shot(frame, part, width, Math.max(finest, 0.05));
+    const has = (a: (typeof all)[number]) => a.k / a.fit, most = Math.min(Infinity, ...all.map(a => (a.fixed ? 1 : LARGEST / Math.max(a.iw, a.ih)))), grow = /* Also smaller: a picture for a 4K projector is not drawn in 4K for a look of 1000 pixels. */ Math.min(most, Math.max(0.01, ...all.map(a => want.scale / has(a)))), finest = Math.min(Infinity, ...all.map(a => has(a) * (a.fixed ? 1 : grow))), s = shot(frame, part, width, Math.max(finest, 0.05));
     const [c, g] = canvas(s.width, s.height); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
     try {
       studio.larger(grow);
@@ -143,7 +154,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
         else if (q.kind === 'live') fault(`${out.name} shows a live picture, which is never taken: its place is empty here, and that is no mistake.`);
         else if (q.kind === 'scene') { const k = all.findIndex(a => a.l === l), a = all[k]!, i = looks[k]!; if (i.image && i.w >= 1 && i.h >= 1 && i.w <= LARGEST && i.h <= LARGEST) put(i.image, a.iw * a.fit / a.k, a.ih * a.fit / a.k, ...(a.near ? [s.x + s.w / 2, s.y + s.h / 2] as const : [0, 0] as const), [i.x, i.y, i.w, i.h]); else fault(`${out.name} is without its picture: ${i.why ?? 'none came'}`); }
       }
-    } finally { studio.larger(1); for (const a of all) if (a.near || cam) studio.view(a.run, a.node, null); }
+    } finally { studio.larger(REST); for (const a of all) if (a.near || cam) studio.view(a.run, a.node, null); }
     const tight = all.reduce<(typeof all)[number] | null>((m, a) => (!a.near && (!m || has(a) < has(m)) ? a : m), null);
     return { c, s, less: s.width >= want.width * 0.95 ? null : tight?.fixed ? 'the code of a ThreeJS draws in its own Width and Height: make these larger to see more' : `its picture goes through a filter, a Transform or another node, so all of it must be drawn, and ${LARGEST} pixels are the most for that` };
   };
@@ -151,11 +162,11 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
     const whole = frameOf(size.width, size.height, true), want = shot(whole, part, width), s = shot(whole, part, width, LARGEST / Math.max(size.width, size.height));
     Object.assign(frame.style, { width: `${size.width * s.scale}px`, height: `${size.height * s.scale}px`, left: `${-s.x * s.scale}px`, top: `${-s.y * s.scale}px` });
     // The pictures that lie on it are drawn as fine as the glass, not made larger.
-    table.larger(Math.max(1, Math.min(LARGEST / Math.max(1920, 1080 * Math.max(size.width, size.height) / Math.min(size.width, size.height)), Math.min(size.width, size.height) * s.scale / 1080)));
+    table.larger(Math.max(1, Math.min(LARGEST / Math.max(1920, 1080 * Math.max(size.width, size.height) / Math.min(size.width, size.height)), Math.min(size.width, size.height) * s.scale / 1080)), tableSide(size, part, width));
     await sleep(60); for (let i = 0; i < 3; i++) { await ready(x); await new Promise(q => requestAnimationFrame(q)); } await sleep(60);
     const png = await photo(s.width, s.height), [c, g] = canvas(s.width, s.height); if (!png) throw new Error('No picture of the table came.');
     const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()); g.drawImage(i, 0, 0, c.width, c.height); i.close();
-    if (o.eye?.pucks) for (const q of x.pucks) disc(g, String(q.puck), (q.at.x - s.x) * s.scale, (q.at.y - s.y) * s.scale, 35 * s.scale, q.angle);
+    if (o.eye?.pucks) for (const q of [...x.pucks, ...x.waiting ?? []]) disc(g, String(q.puck), (q.at.x - s.x) * s.scale, (q.at.y - s.y) * s.scale, 35 * s.scale, q.angle);
     return { c, s, less: s.width >= want.width * 0.95 ? null : `${LARGEST} pixels are the most for the whole table` };
   };
   const total = o.script.filter(m => m.look).length + (o.script.at(-1)?.look ? 0 : 1); let nth = 0, shown: Shown | null = null, newest: PlayOut | null = null;
@@ -218,7 +229,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
   const eyes: Eyes = {
     hands: () => said.splice(0),
     // Not each one: nothing on a screen is lost, and a long wait does not take its whole time.
-    async image(_, x, at) { if (first) { first = false; await ready(x); last = at; return; } /* A finger that comes down or lifts in an image that is not drawn would never have been there. */ if (at - last < step && !x.touches.some(e => e.kind !== 'finger' || e.phase !== 'move')) return; last = at; const began = performance.now(); await draw(x); step = performance.now() - began > 40 ? 250 : 60; },
+    async image(_, x, at) { const was = swum(x).map(l => l.n); if (first) { first = false; await ready(x); last = at; return; } /* A finger that comes down or lifts in an image that is not drawn would never have been there. */ if (at - last < step && !x.touches.some(e => e.kind !== 'finger' || e.phase !== 'move')) return; last = at; const began = performance.now(); await draw(x); /* While a picture is on its way here, the page draws no other: the next image would be lost, and the time in it. */ if (swims) await until(() => swum(x).every((l, i) => l.n > (was[i] ?? 0) || !l.image && !!l.why && !/prepared/.test(l.why)), 900); step = performance.now() - began > 40 ? swims ? /* a Flock leaves out what is longer than 0.25 s */ 200 : 250 : 60; },
     async look(_, x, at) {
       await ready(x);
       if (o.eye) { newest = x; if (++nth === total) shown = await large(x, at, o.eye).catch((e: unknown): Shown => ({ says: [], refused: e instanceof Error ? e.message : String(e) })); return; }
@@ -229,11 +240,11 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
     },
   };
   const text = await simulate(p, o.script, { eyes, maxMs: o.maxMs, now: () => performance.now() }).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
-  if (o.eye) return { ...(shown as Shown | null ?? { refused: `${newest ? 'The visit stopped before its last look' : 'The visit stopped before a look'}, so there is no picture.\n${text}` }), text, problems: [...faults] };
+  if (o.eye) return { ...(shown as Shown | null ?? { refused: `${newest ? 'The visit stopped before its last look' : 'The visit stopped before a look'}, so there is no picture.\n${text}` }), text, problems: [...faults], ...drawn() };
   (window as unknown as { tiles: Tile[] }).tiles = tiles;
-  return { text, table: wants ? { width: Math.round(size.width * k), height: Math.round(size.height * k) } : null, says: tiles.map(x => `${x.name}: ${x.says}`), problems: [...faults] };
+  return { text, table: wants ? { width: Math.round(size.width * k), height: Math.round(size.height * k) } : null, says: tiles.map(x => `${x.name}: ${x.says}`), problems: [...faults], ...drawn() };
 }
-let tableSays: string | null = null;
+let tableSays: string | null = null, tableBytes = 0;
 /** All of them on one sheet, with the photograph of the table that only the window can take. */
 async function sheet(photo: string | null): Promise<string | null> {
   const { tiles } = window as unknown as { tiles: Tile[] };
@@ -244,4 +255,4 @@ async function sheet(photo: string | null): Promise<string | null> {
   tiles.forEach((t, i) => { const x = 8 + (i % across) * (WIDE + 8), y = Math.floor(i / across) * high; g.fillStyle = '#fff'; g.fillText(t.name.slice(0, 60), x, y + 17); g.drawImage(t.canvas, x, y + 24); });
   return c.toDataURL('image/png').split(',')[1]!;
 }
-Object.assign(window, { opened: until(() => open.size === 2, 10_000), lookAt: (o: Parameters<typeof look>[0] & { picture?: PictureAsk }) => { running = (o.picture ? pictureOf(o.picture) : look(o)).catch((e: unknown) => ({ refused: e instanceof Error ? e.message : String(e) })); return until2(running); }, photoed: (png: string | null) => { const w = wanted; wanted = null; w?.got(png); return until2(running); }, sheet, tableSays: () => tableSays && `The table, at the end: ${tableSays}` });
+Object.assign(window, { opened: until(() => open.size === 2, 10_000), lookAt: (o: Parameters<typeof look>[0] & { picture?: PictureAsk }) => { running = (o.picture ? pictureOf(o.picture) : look(o)).catch((e: unknown) => ({ refused: e instanceof Error ? e.message : String(e) })); return until2(running); }, photoed: (png: string | null) => { const w = wanted; wanted = null; w?.got(png); return until2(running); }, sheet, tableSays: () => tableSays && `The table, at the end: ${tableSays}${tableBytes ? `. All of it: ${cardText(tableBytes)} on the graphics card` : ''}` });

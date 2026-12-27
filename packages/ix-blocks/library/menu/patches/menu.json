@@ -154,7 +154,7 @@
       "quizNext": {
         "name": "Next",
         "use": "artlux/button@1",
-        "at": [248, 2768],
+        "at": [248, 3032],
         "in": {
           "Text": {
             "value": "Next"

@@ -1,26 +1,29 @@
 // How each widget looks and what a finger does to it, by its kind. In mm; for what stands around the puck the middle is that of the puck.
 // The colours are variables of the skin, so what changes while the piece runs is only a class or a transform.
 import type { CSSProperties, ReactNode } from 'react';
-import { itemValue } from '@artlux/ix-contracts';
+import { itemValue, mayTap } from '@artlux/ix-contracts';
 import type { Point, Value } from '@artlux/ix-contracts';
-import { LETTERS, RING_HALF, SMALLEST } from '../arrange.ts';
+import { LETTERS, PUCK_MM, RING_HALF, SMALLEST } from '../arrange.ts';
+import { TURN } from '../element.ts';
 import type { Thing } from '../element.ts';
 import type { DrawProps, Face, Finger, Hold, Url, Values } from '../face.tsx';
 import { LINE, textWidth, wrap } from '../text.ts';
 import type { Lines } from '../text.ts';
 import { Icon } from './icons.tsx';
-import { cardAt, cardInner, dotsAt, cardLetters, cardWords, CORNER, INNER, more, PLATE, SLICE_GAP, slicesOf, spotsOf } from './items.ts';
+import { cardAt, cardInner, dotsAt, cardLetters, cardWords, CORNER, iconAt, inRound, INNER, more, namesOf, PLATE, shiftOf, SLICE_GAP, slicesOf, spotsOf } from './items.ts';
 import type { Common, Label, MenuMore } from './items.ts';
-import { ARC_VALUE, arcTrack, arcWords, inOpening, shownValue } from './measure.ts';
-import type { ArcMore, ArcTextMore, BadgesMore, CardMore, MeterMore, PadMore, StepsMore, ToggleMore } from './measure.ts';
+import { ARC_VALUE, arcTrack, arcWords, inOpening, shownValue, SIGN_MM, timeWords } from './measure.ts';
+import type { ArcMore, ArcTextMore, BadgesMore, CardMore, MeterMore, PadMore, StepsMore, TimeMore, ToggleMore } from './measure.ts';
 import { angleOf, arc, arcBack, at, clamp, near0, sector } from './round.ts';
 import { skinOf } from './skin.ts';
 
 const num = (v: Value | undefined, or = 0) => (typeof v === 'number' ? v : or);
+/** Paper, and black glass. Neither takes a colour: it is there to be read. */
+const LOOKS = { Light: { '--face': '#f7f5f0', '--ink': '#16181c', '--quiet': '#33363c', '--edge': 'rgb(22 24 28 / 0.28)', '--edge-w': '0.5' }, Dark: { '--face': '#0d0f12', '--ink': '#fff', '--quiet': 'rgb(255 255 255 / 0.86)', '--edge': 'rgb(255 255 255 / 0.3)', '--edge-w': '0.5' } };
 /** Around all of a widget. The light of *Glass* comes from above, the same for all. */
-function Skin({ p, name, children }: { p: DrawProps; name: string; children: ReactNode }) {
+function Skin({ p, name, children, look }: { p: DrawProps; name: string; children: ReactNode; /** Light or dark, whatever the page is. */ look?: 'Light' | 'Dark' | undefined }) {
   const m = more<Common>(p.t);
-  return <g className={`w ${name} ${m.off ? 'off' : ''}`} style={skinOf(m.tint ?? p.colour, p.style) as CSSProperties}>
+  return <g className={`w ${name} ${m.off ? 'off' : ''}`} style={(look ? { ...skinOf(m.tint ?? p.colour, look === 'Light' ? 'Soft' : 'Solid'), ...LOOKS[look] } : skinOf(m.tint ?? p.colour, p.style, m)) as CSSProperties}>
     {p.style === 'Glass' && <defs><linearGradient id="ixp-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.17" /><stop offset="0.45" stopColor="#fff" stopOpacity="0.04" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>}
     {children}</g>;
 }
@@ -43,53 +46,76 @@ const move = (p: Point) => `translate(${f(p.x)} ${f(p.y)})`;
 const part = (v: number, t: Thing) => clamp((v - t.min!) / (t.max! - t.min!), 0, 1);
 
 // ── Choose ──────────────────────────────────────────────────────────
-/** A tap on an item: its event, and the item into the channel. The app lights it when it comes back from there: never before. */
-const choose = (g: Finger): Hold | null => { const s = g.part; return s ? { up: (_, now) => { if (now === s) { g.press(s); send(g, s); } } } : null; };
-const send = (g: Finger, item: string) => { const { channel } = g.t, m = more<MenuMore>(g.t); if (channel !== undefined) g.set(channel, itemValue(m.items, item, m.number ? 'number' : 'text')); };
+/** A tap on an item: its event, and the item into the channel. The app lights it when it comes back from there: never before. The same rules for Claude's visitor: `handsOf` in ix-play. */
+const choose = (g: Finger): Hold | null => { const s = g.part; return s && free(g, s) ? { up: (_, now) => {
+  if (now !== s || !free(g, s)) return;
+  if (more<MenuMore>(g.t).tap === 'Choose or let go' && (g.now?.Chosen ?? more<MenuMore>(g.t).chosen) === s) return send(g, '');
+  g.press(more<MenuMore>(g.t).listed ? 'Tapped' : s); send(g, s);
+} } : null; };
+/** A faint one is dead under the finger. */
+const free = (g: Finger, item: string): boolean => mayTap(more<MenuMore>(g.t).items, item, g.now);
+const faint = (t: Thing, item: string) => (more<MenuMore>(t).may?.includes(item) ?? true ? '' : 'faint');
+/** '' = none. */
+const send = (g: Finger, item: string) => { const { channel } = g.t, m = more<MenuMore>(g.t); if (channel !== undefined) g.set(channel, item ? itemValue(m.backwards ? [...m.items].reverse() : m.items, item, m.number ? 'number' : 'text') : m.number ? 0 : ''); else if (m.tap || m.listed) g.keep(item); };
 const lit = (e: SVGGElement, t: Thing, values: Values) => { const now = typeof values.Chosen === 'string' ? values.Chosen : ''; for (const g of e.querySelectorAll('[data-part]')) g.classList.toggle('chosen', now !== '' && (g as SVGElement).dataset.part === now); };
 const chosen = (p: DrawProps, item: string) => ((p.values?.Chosen ?? more<MenuMore>(p.t).chosen) === item ? 'chosen' : '');
 
-const Radial = (p: DrawProps) => <Skin p={p} name="radial">{slicesOf(p.t).map(s => { const d = sector(s, SLICE_GAP, CORNER); return <g key={s.item} data-part={s.item} className={`item ${chosen(p, s.item)}`}><Face_ d={d} /><Named label={s.label} /><path className="hit" d={sector(s, 0, 0.2)} /></g>; })}</Skin>;
-const Buttons = (p: DrawProps) => <Skin p={p} name="buttons">{spotsOf(p.t).map(s => <g key={s.item} data-part={s.item} className={`item ${chosen(p, s.item)}`}>
-  <Face_ d={disc(s.cx, s.cy, s.d / 2)} />{s.icon === 'None' ? <Named label={s.label} /> : <><g className="ink" transform={move({ x: s.cx, y: s.cy })}><Icon name={s.icon} size={s.d * 0.56} /></g><Tagged l={s.label} x={s.label.x} y={s.label.y} /></>}
+const Radial = (p: DrawProps) => <Skin p={p} name="radial">{slicesOf(p.t).map(s => { const d = sector(s, SLICE_GAP, CORNER); return <g key={s.item} data-part={s.item} className={`item ${chosen(p, s.item)} ${faint(p.t, s.item)}`}><Face_ d={d} /><Named label={s.label} /><path className="hit" d={sector(s, 0, 0.2)} /></g>; })}</Skin>;
+/** Those that go round with the puck: only their places move, the words stay upright. */
+const turnRing = (e: SVGGElement, t: Thing, values: Values) => { lit(e, t, values); if (!t.turns) { if (e.dataset.turned) { delete e.dataset.turned; for (const g of e.querySelectorAll('[data-part]')) g.removeAttribute('transform'); } return; } e.dataset.turned = '1'; const by = num(values[TURN]); e.querySelectorAll('[data-part]').forEach((g, i) => { const to = move(shiftOf(t, i, by)); if (g.getAttribute('transform') !== to) g.setAttribute('transform', to); }); };
+const Buttons = (p: DrawProps) => <Skin p={p} name="buttons">{spotsOf(p.t).map(s => <g key={s.item} data-part={s.item} className={`item ${chosen(p, s.item)} ${faint(p.t, s.item)}`}>
+  <Face_ d={disc(s.cx, s.cy, s.d / 2)} />{s.icon === 'None' ? <Named label={s.label} /> : <><g className="ink" transform={move({ x: s.cx, y: s.cy - iconAt(s).up })}><Icon name={s.icon} size={iconAt(s).size} url={p.url} /></g>{s.within ? <Named label={s.label} /> : s.label.lines.length > 0 && <Tagged l={s.label} x={s.label.x} y={s.label.y} />}</>}
   <rect className="hit" x={s.x - s.w / 2} y={s.y - s.h / 2} width={s.w} height={s.h} rx={2} /></g>)}</Skin>;
 
 /** Where the cards are drawn now. Only for the eye: they glide to where they belong, also when somebody else chose another one. Lost, they are there at once. */
-const glides = new WeakMap<Element, number>();
+const glides = new WeakMap<Element, { at: number; items: string }>();
 const wrapped = (d: number, n: number) => (n < 3 ? d : ((d + n / 2) % n + n) % n - n / 2);
 /** It holds at each card and jumps to the next one only near the catch: a hand feels steps. */
 const caught = (b: number) => Math.sign(b) * Math.abs(b) ** 2.6;
 function layCards(e: Element, t: Thing, pos: number) {
   const m = more<MenuMore>(t), n = m.items.length, mid = t.arc?.mid ?? 0, inner = cardInner(t), cards = [...e.querySelectorAll<SVGGElement>('[data-part]')], order: [number, SVGGElement][] = [];
   cards.forEach((g, i) => {
-    const d = wrapped(i - pos, n), c = cardAt(m.card!, inner, mid, d, m.sides!), show = c.opacity > 0.02;
-    g.setAttribute('transform', `${move(c)} scale(${f(c.scale)})`); g.style.opacity = f(c.opacity); g.style.display = show ? '' : 'none'; order.push([Math.abs(d), g]);
+    const d = wrapped(i - pos, n), c = cardAt(m.card!, inner, mid, d, m.sides!, n < 3 ? Infinity : n / 2), show = c.opacity > 0.02;
+    g.setAttribute('transform', `${move(c)} scale(${f(c.scale)})`); g.style.opacity = f(c.opacity); g.style.display = show ? '' : 'none';
+    // A picture is loaded when its card is seen, or is the next to be: of sixty things only a few cost anything.
+    if (Math.abs(d) < Math.max(...m.sides!) + 2) { const p = g.querySelector('image[data-src]'); if (p) { p.setAttribute('href', p.getAttribute('data-src')!); p.removeAttribute('data-src'); } } order.push([Math.abs(d), g]);
     g.classList.toggle('front', Math.abs(d) < 0.5);
   });
   e.querySelectorAll('.dot').forEach((o, i) => { const on = i === ((Math.round(pos) % n) + n) % n; o.classList.toggle('on', on); });
 }
 const pos = (t: Thing, values: Values | undefined) => Math.max(0, more<MenuMore>(t).items.indexOf(typeof values?.Chosen === 'string' ? values.Chosen : more<MenuMore>(t).chosen)) + caught(num(values?.Between));
+/** Of a list, only the pictures near the front are loaded; `layCards` does the next ones. */
+const picture = (src: string, d: number, m: MenuMore) => (m.listed && Math.abs(d) >= Math.max(...m.sides!) + 2 ? { 'data-src': src } : { href: src });
+/** Between the puck and the cards, on the side of the front one: under the puck nobody would see it. */
+const TURN_R = PUCK_MM + 11, TURN_HALF = 34;
+function TurnSign({ mid }: { mid: number }) {
+  const ends = ([-1, 1] as const).map(s => { const a = mid + s * TURN_HALF, p = at(TURN_R, a); return <path key={s} d="M-3.6 -3.4L1.6 0L-3.6 3.4" transform={`${move(p)} rotate(${f(a + (s < 0 ? 180 : 0))})`} />; });
+  return <g className="turnsign"><path d={arc(TURN_R, mid - TURN_HALF, mid + TURN_HALF)} />{ends}</g>;
+}
+/** More of them would reach around the puck, and nobody counts them. */
+const MOST_DOTS = 12;
 function Carousel(p: DrawProps) {
-  const { t } = p, m = more<MenuMore>(t), at0 = pos(t, p.values), n = m.items.length, mid = t.arc?.mid ?? 0, inner = cardInner(t), dots = dotsAt(t), card = m.card!, pictures = !!m.pictures?.some(Boolean), big = cardLetters(m.items, card), rows = pictures ? Math.max(...m.items.map(s => cardWords(s, card, true).lines.length)) : 1, x = -card.w / 2, y = -card.h / 2;
-  return <Skin p={p} name="carousel">
-    {m.items.map((s, i) => { const d = wrapped(i - at0, n), c = cardAt(card, inner, mid, d, m.sides!), file = m.pictures?.[i], src = file ? p.url?.(file) : null, l = cardWords(s, card, pictures, big), deep = card.h - 13 - (rows - 1) * 9;
+  const { t } = p, m = more<MenuMore>(t), at0 = pos(t, p.values), n = m.items.length, mid = t.arc?.mid ?? 0, inner = cardInner(t), dots = dotsAt(t), card = m.card!, pictures = !!m.pictures?.some(Boolean), names = namesOf(m), big = cardLetters(names, card), rows = pictures ? Math.max(...names.map(s => cardWords(s, card, true).lines.length)) : 1, x = -card.w / 2, y = -card.h / 2;
+  return <Skin p={p} name={`carousel ${m.pick ? 'lifted' : ''}`}>
+    {m.sign && <TurnSign mid={mid} />}
+    {m.items.map((s, i) => { const d = wrapped(i - at0, n), c = cardAt(card, inner, mid, d, m.sides!, n < 3 ? Infinity : n / 2), file = m.pictures?.[i], src = file ? p.url?.(file) : null, l = cardWords(names[i]!, card, pictures, big), deep = card.h - 13 - (rows - 1) * 9;
       return <g key={s} data-part={s} className={`item ${Math.abs(d) < 0.5 ? 'front' : ''}`} transform={`${move(c)} scale(${f(c.scale)})`} style={{ opacity: c.opacity, display: c.opacity > 0.02 ? undefined : 'none' }}>
-        <g className="inner"><Face_ d={rounded(x, y, card.w, card.h, 4)} />
-          {pictures && (src ? <image href={src} x={x + 2} y={y + 2} width={card.w - 4} height={deep} preserveAspectRatio="xMidYMid slice" clipPath="inset(0 round 2.6px)" /> : <path className="empty" d={rounded(x + 2, y + 2, card.w - 4, deep, 2.6)} />)}
-          <Words l={l} y={pictures ? card.h / 2 - 6 - (rows - 1) * 4.5 : 0} /></g><rect className="hit" x={x} y={y} width={card.w} height={card.h} /></g>; })}
-    {n > 1 && m.items.map((s, i) => <circle key={s} className={`dot ${i === Math.round(at0) % n ? 'on' : ''}`} r={1.25} {...(({ x, y }) => ({ cx: x, cy: y }))(at(dots, mid + (i - (n - 1) / 2) * 5 * INNER / dots))} />)}
+        {card.round ? <g className="inner portrait"><Face_ d={disc(0, 0, card.w / 2)} />{src ? <image {...picture(src, d, m)} x={x + 1.5} y={y + 1.5} width={card.w - 3} height={card.h - 3} preserveAspectRatio="xMidYMid slice" clipPath="circle()" /> : <Words l={inRound(names[i]!, card.w, 12)} />}<circle className="rim" r={card.w / 2 - (m.front ?? 1.6) / 2} {...(m.front && { style: { '--front-w': `${m.front}px`, opacity: 1 } as CSSProperties })} /></g> : <g className="inner"><Face_ d={rounded(x, y, card.w, card.h, 4)} />
+          {pictures && (src ? <image {...picture(src, d, m)} x={x + 2} y={y + 2} width={card.w - 4} height={deep} preserveAspectRatio="xMidYMid slice" clipPath="inset(0 round 2.6px)" /> : <path className="empty" d={rounded(x + 2, y + 2, card.w - 4, deep, 2.6)} />)}
+          <Words l={l} y={pictures ? card.h / 2 - 6 - (rows - 1) * 4.5 : 0} /></g>}<rect className="hit" {...(card.round && { rx: card.w / 2 })} x={x} y={y} width={card.w} height={card.h} /></g>; })}
+    {n > 1 && n <= MOST_DOTS && !card.round && m.items.map((s, i) => <circle key={s} className={`dot ${i === Math.round(at0) % n ? 'on' : ''}`} r={1.25} {...(({ x, y }) => ({ cx: x, cy: y }))(at(dots, mid + (i - (n - 1) / 2) * 5 * INNER / dots))} />)}
   </Skin>;
 }
 const carouselFace: Face = {
   Draw: Carousel,
   paint(e, t, values) {
-    const to = pos(t, values), n = more<MenuMore>(t).items.length, was = glides.get(e) ?? to, d = wrapped(to - was, n), now = Math.abs(d) < 0.002 ? to : was + d * 0.3;
+    const to = pos(t, values), all = more<MenuMore>(t).items, n = all.length, items = all.join('\n'), had = glides.get(e), /* Another list: the card in front stays where it is, and does not travel to its new number. */ was = had?.items === items ? had.at : to, d = wrapped(to - was, n), now = Math.abs(d) < 0.002 ? to : was + d * 0.3;
     // At rest nothing is written: a page that stands still costs nothing.
-    if (glides.has(e) && now === was && e.dataset.laid === f(now)) return;
-    glides.set(e, now); e.dataset.laid = f(now); layCards(e, t, now);
+    if (had && now === was && e.dataset.laid === f(now)) return;
+    glides.set(e, { at: now, items }); e.dataset.laid = f(now); layCards(e, t, now);
   },
   // The card in front is chosen by a tap; one beside it comes to the front.
-  down: g => { const s = g.part, front = g.t.channel === undefined || s === frontOf(g); return s ? { up: (_, now) => { if (now !== s) return; if (front) g.press(s); else send(g, s); } } : null; },
+  down: g => { const s = g.part; if (s && more<MenuMore>(g.t).listed && free(g, s)) return { up: (_, now) => { if (now !== s) return; if (s === frontOf(g)) g.press('Tapped'); else if (g.t.channel !== undefined) send(g, s); else g.keep(s); } }; const front = g.t.channel === undefined || s === frontOf(g); return s ? { up: (_, now) => { if (now !== s) return; if (front) g.press(s); else send(g, s); } } : null; },
 };
 const frontOf = (g: Finger) => (g.now?.Chosen as string | undefined) || more<MenuMore>(g.t).chosen || more<MenuMore>(g.t).items[0];
 
@@ -136,6 +162,39 @@ const stepFace: Face = {
     const to = (i: number) => g.set(channel, t.min! + clamp(i, 0, steps - 1) / (steps - 1) * (t.max! - t.min!)), { from, to: end } = more<StepsMore>(t), near = (p: Point) => Math.round(((near0(angleOf(p) - (from + end) / 2)) / (end - from) + 0.5) * (steps - 1));
     let gone = 0, sent = -1;
     return { keeps: true, move: (now, was) => { gone += Math.abs(turned(was, now)); if (gone > 5) { const i = clamp(near(now), 0, steps - 1); if (i !== sent) to(sent = i); } }, up: () => { if (gone <= 5 && first !== '') to(Number(first)); }, cancel: () => {} };
+  },
+};
+
+/** At an end it gives way under the hand by a few degrees: nobody turns on and thinks it is broken. */
+const SOFT = 7;
+const timeAt = (t: Thing, v: number, over = 0) => { const m = more<TimeMore>(t); return m.from + part(v, t) * (m.to - m.from) + over * SOFT; };
+const timeRead = (t: Thing, values: Values | undefined) => (typeof values?.Reads === 'string' && values.Reads.trim() ? values.Reads : shownValue(num(values?.Value, t.min), t));
+const PLAY = 'M-3.4 -4.6v9.2l8 -4.6z', PAUSE = 'M-4 -4.4h2.8v8.8h-2.8zM1.2 -4.4h2.8v8.8h-2.8z';
+/** The words of a mark light up when the line stands on it. */
+const onMark = (t: Thing, i: number, v: number) => Math.abs(more<TimeMore>(t).marks[i]!.at - v) < 1e-6 * (t.max! - t.min!);
+function TimeRing(p: DrawProps) {
+  const { t } = p, m = more<TimeMore>(t), r = arcTrack(t), v = num(p.values?.Value, t.min), a = timeAt(t, v), { plate, labels } = timeWords(m, r), { x, y } = plate, off = m.plays ? (SIGN_MM + 3) / 2 : 0;
+  return <Skin p={p} name="time"><path className="hit ring" d={arc(r, m.from - 7, m.to + 7)} strokeWidth={RING_HALF * 2} /><Rail d={arc(r, m.from, m.to)} /><path className="fill" d={arc(r, m.from, a)} />
+    {m.marks.map((k, i) => { const q = at(r, timeAt(t, k.at)), l = labels.find(l => l.i === i); return <g key={i} data-part={`${i}`} className={`item mark ${onMark(t, i, v) ? 'chosen' : ''}`}><circle className={`tick ${k.at <= v ? 'on' : ''}`} cx={q.x} cy={q.y} r={2.7} />
+      {l && <><path className="plate" d={rounded(l.box.x - l.box.w / 2, l.box.y - l.box.h / 2, l.box.w, l.box.h, 3)} /><Words l={k} x={l.box.x} y={l.box.y} /><rect className="hit" x={l.box.x - l.box.w / 2} y={l.box.y - l.box.h / 2} width={l.box.w} height={l.box.h} /></>}<circle className="hit" cx={q.x} cy={q.y} r={RING_HALF} /></g>; })}
+    <Knob p={at(r, a)} />
+    <g {...(m.plays && { 'data-part': 'Play', className: 'item' })}><path className="tag" d={rounded(x - plate.w / 2, y - plate.h / 2, plate.w, plate.h, 3)} /><Words className="own" l={{ lines: t.lines, size: t.letters }} x={x} y={y - 7} />
+      {m.plays && <g transform={move({ x: x - plate.w / 2 + PLATE.x + 1 + SIGN_MM / 2, y: y + 6 })}><path className="playsign" d={p.values?.Playing === true ? PAUSE : PLAY} /></g>}
+      <text className="words own val" textAnchor="middle" x={x + off} y={y + 6 + 0.355 * ARC_VALUE} fontSize={ARC_VALUE}>{timeRead(t, p.values)}</text>{m.plays && <rect className="hit" x={x - plate.w / 2} y={y - plate.h / 2} width={plate.w} height={plate.h} />}</g></Skin>;
+}
+const timeFace: Face = {
+  Draw: TimeRing,
+  paint(e, t, values) {
+    const m = more<TimeMore>(t), r = arcTrack(t), v = num(values.Value, t.min), a = timeAt(t, v, num(values.Between)); put(e, '.fill', 'd', arc(r, m.from, a)); put(e, '.knob', 'transform', move(at(r, a))); put(e, '.playsign', 'd', values.Playing === true ? PAUSE : PLAY); write(e, '.val', timeRead(t, values));
+    e.querySelectorAll('.mark').forEach((g, i) => { if (!m.marks[i]) return; g.classList.toggle('chosen', onMark(t, i, v)); g.querySelector('.tick')?.classList.toggle('on', m.marks[i]!.at <= v); });
+  },
+  // A tap on the plate lets it run or stops it, a tap on a mark goes there, a finger that slides takes the knob along.
+  down(g) {
+    const { t, part: first } = g, { from, to, marks } = more<TimeMore>(t), { channel } = t;
+    if (first === 'Play') return { up: (_, now) => { if (now === 'Play') g.keep('Play'); } };
+    if (channel === undefined) return null;
+    const hold = g.grip(channel, t.min!, t.max!); let gone = 0;
+    return { keeps: true, move: (now, was) => { const by = turned(was, now); gone += Math.abs(by); if (gone > 5) hold.turn(by / (to - from)); }, up: () => { const to = first === '' || gone > 5 ? undefined : marks[Number(first)]; if (to) { hold.leave(); g.set(channel, to.at); } else hold.drop(); }, cancel: hold.drop };
   },
 };
 
@@ -189,7 +248,7 @@ const Badges: Face = {
 const imageOf = (url: Url | undefined, file: string | null | undefined) => (file ? url?.(file) ?? null : null);
 function Card(p: DrawProps) {
   const { t } = p, m = more<CardMore>(t), y = -t.h / 2, x0 = -t.w / 2, x = x0 + m.picture, src = imageOf(p.url, t.file), top = y + m.pad * 0.9, high = m.title.lines.length * m.title.size * LINE, side = m.centre ? { x: x + (t.w - m.picture) / 2 } : { anchor: 'start' as const, x: x + m.pad };
-  return <Skin p={p} name="card"><Face_ d={rounded(x0, y, t.w, t.h, 5)} />
+  return <Skin p={p} name="card" look={m.look}><Face_ d={rounded(x0, y, t.w, t.h, 5)} />
     {m.picture > 0 && (src ? <image href={src} x={x0 + 2} y={y + 2} width={m.picture - 2} height={t.h - 4} preserveAspectRatio="xMidYMid slice" clipPath="inset(0 round 3.4px)" /> : <path className="empty" d={rounded(x0 + 2, y + 2, m.picture - 2, t.h - 4, 3.4)} />)}
     <Words {...side} l={m.title} y={top + high / 2} />{m.body && <Words {...side} className="quiet read" line={1.3} l={m.body} y={top + high + 2.5 + m.body.lines.length * m.body.size * 1.3 / 2} />}</Skin>;
 }
@@ -199,7 +258,7 @@ function ArcLabel(p: DrawProps) {
 }
 
 export const WIDGET_FACES: Record<string, Face> = {
-  radial: { Draw: Radial, paint: lit, down: choose }, buttons: { Draw: Buttons, paint: lit, down: choose }, carousel: carouselFace,
-  arc: arcFace, steps: stepFace, toggle: toggleFace, pad: padFace,
+  radial: { Draw: Radial, paint: lit, down: choose }, buttons: { Draw: Buttons, paint: turnRing, down: choose }, carousel: carouselFace,
+  arc: arcFace, steps: stepFace, time: timeFace, toggle: toggleFace, pad: padFace,
   gauge: meterFace('gauge', gauge), countdown: meterFace('countdown', left), badges: Badges, card: { Draw: Card }, arclabel: { Draw: ArcLabel },
 };

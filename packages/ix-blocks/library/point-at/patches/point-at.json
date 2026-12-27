@@ -1,0 +1,223 @@
+{
+  "format": 1,
+  "id": "point-at",
+  "name": "Point at it",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "The sign",
+        "use": "artlux/group-2d@1",
+        "at": [1584, 1120]
+      },
+      "here": {
+        "use": "block:thing-in-picture",
+        "at": [520, 1152]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "last": {
+        "use": "block:last-asked",
+        "at": [248, 1928]
+      },
+      "none": {
+        "name": "No words?",
+        "use": "artlux/equal@1",
+        "at": [520, 1392],
+        "in": {
+          "B": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It draws only the sign. Put the picture of your scene in a DrawPicture behind it, both in one Renderer2D.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "All wait for Shown: so the sign comes and goes as one.",
+          "Width": 300
+        }
+      },
+      "on": {
+        "at": [520, 1032],
+        "name": "Shall one see it?",
+        "use": "artlux/multiply@1"
+      },
+      "out": {
+        "use": "out",
+        "at": [1840, 1344]
+      },
+      "ring": {
+        "use": "block:ring-and-name",
+        "at": [1336, 952]
+      },
+      "shown": {
+        "name": "Comes and goes",
+        "use": "artlux/glide@1",
+        "at": [752, 1760],
+        "in": {
+          "Seconds": {
+            "value": 0.4
+          },
+          "Seconds Back": {
+            "value": 0.5
+          }
+        }
+      },
+      "soft": {
+        "use": "block:soft-to-next",
+        "at": [1024, 1160]
+      },
+      "thread": {
+        "use": "block:thread-between",
+        "at": [1336, 736]
+      },
+      "veil": {
+        "use": "block:veil-with-hole",
+        "at": [1336, 568]
+      },
+      "words": {
+        "name": "Words or name",
+        "use": "artlux/choose@1",
+        "at": [1024, 1416],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["here", "At"], "to": ["soft", "Target"] },
+      { "from": ["here", "Radius"], "to": ["ring", "Radius"] },
+      { "from": ["here", "Radius"], "to": ["thread", "To Edge"] },
+      { "from": ["here", "Radius"], "to": ["veil", "Radius"] },
+      { "from": ["here", "Seen"], "to": ["out", "Seen"] },
+      { "from": ["in", "Camera"], "to": ["here", "Camera"] },
+      { "from": ["in", "Colour"], "to": ["ring", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["thread", "Colour"] },
+      { "from": ["in", "Dark"], "to": ["veil", "Dark"] },
+      { "from": ["in", "Letters"], "to": ["ring", "Letters"] },
+      { "from": ["in", "Names"], "to": ["last", "Names"] },
+      { "from": ["in", "Places"], "to": ["last", "Places"] },
+      { "from": ["in", "Puck At"], "to": ["thread", "From"] },
+      { "from": ["in", "Puck Ring"], "to": ["thread", "From Edge"] },
+      { "from": ["in", "Ratio"], "to": ["here", "Ratio"] },
+      { "from": ["in", "Ratio"], "to": ["ring", "Ratio"] },
+      { "from": ["in", "Seconds"], "to": ["soft", "Seconds"] },
+      { "from": ["in", "Show"], "to": ["on", "B"] },
+      { "from": ["in", "Size"], "to": ["here", "Size"] },
+      { "from": ["in", "Thing"], "to": ["last", "Thing"] },
+      { "from": ["in", "Words"], "to": ["none", "A"] },
+      { "from": ["in", "Words"], "to": ["words", "Input 1"] },
+      { "from": ["last", "Name"], "to": ["words", "Input 2"] },
+      { "from": ["last", "Other"], "to": ["soft", "Other"] },
+      { "from": ["last", "Place"], "to": ["here", "Place"] },
+      { "from": ["last", "Place"], "to": ["out", "Place"] },
+      { "from": ["last", "There"], "to": ["on", "A"] },
+      { "from": ["none", "Result"], "to": ["words", "Which"] },
+      { "from": ["on", "Result"], "to": ["shown", "Target"] },
+      { "from": ["ring", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["shown", "Value"], "to": ["all", "Opacity"] },
+      { "from": ["shown", "Value"], "to": ["out", "Shown"] },
+      { "from": ["shown", "Value"], "to": ["soft", "Shown"] },
+      { "from": ["soft", "At"], "to": ["out", "At"] },
+      { "from": ["soft", "At"], "to": ["ring", "At"] },
+      { "from": ["soft", "At"], "to": ["thread", "To"] },
+      { "from": ["soft", "At"], "to": ["veil", "At"] },
+      { "from": ["thread", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["veil", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["words", "Output"], "to": ["ring", "Words"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "text", "value": "", "about": "The names of all things, one on each line or as a list." },
+    { "name": "Places", "kind": "transform", "about": "Where each is, in the same order: from a Transform3D, or a list. They may move." },
+    {
+      "name": "Thing",
+      "kind": "text",
+      "value": "",
+      "about": "The name of the one to show, such as Thing of the block Things and actions. Empty: the sign goes."
+    },
+    { "name": "Camera", "kind": "camera", "about": "The same camera as the Renderer3D." },
+    { "name": "Puck At", "kind": "point", "about": "Where the thread begins: At of a Puck, with its Units on Picture." },
+    { "name": "Show", "kind": "switch", "value": true, "about": "Off: the sign goes. Wire Here of the Puck.", "more": true },
+    { "name": "Words", "kind": "text", "value": "", "about": "Other words than the name. Empty: the name.", "more": true },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 200,
+      "about": "How large the thing is in the scene. The ring gets smaller when the thing goes away.",
+      "max": 100000,
+      "min": 1,
+      "more": true
+    },
+    {
+      "name": "Puck Ring",
+      "kind": "number",
+      "value": 110,
+      "about": "The thread begins so far from the puck: at the edge of what stands around it.",
+      "max": 1000,
+      "min": 0,
+      "more": true
+    },
+    {
+      "name": "Dark",
+      "kind": "number",
+      "value": 0,
+      "about": "How dark all gets, but for the thing. 0: not at all.",
+      "max": 1,
+      "min": 0,
+      "more": true
+    },
+    { "name": "Letters", "kind": "number", "value": 34, "about": "How large the words are. 0: none.", "max": 200, "min": 0, "more": true },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 0.6,
+      "about": "How long the way to another thing takes.",
+      "max": 10,
+      "min": 0.05,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ratio",
+      "kind": "number",
+      "value": 1.7778,
+      "about": "Width of the picture through its height, for a screen that is not 16 to 9.",
+      "max": 4,
+      "min": 0.3,
+      "more": true
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "For a Renderer2D, in front of the picture of the scene." },
+    { "name": "Place", "kind": "transform", "about": "Where the thing is in the scene, for a light or a camera." },
+    { "name": "At", "kind": "point", "about": "Where the ring is in the picture." },
+    { "name": "Seen", "kind": "number", "about": "1 when the thing is in the picture, 0 when it is outside." },
+    { "name": "Shown", "kind": "number", "about": "How much one sees of the sign, 0 to 1." }
+  ]
+}

@@ -95,7 +95,8 @@ with an example. Then write your own words, and wire your own pictures.
   there, hold Shift. On a touch screen, and on the table when the picture is wired to its **Background**, a real finger does
   the same: see [touch](INTERACTIVE-START.md#touch-with-many-fingers).
 - **Menu, Dial and Language go to the table by themselves.** The first one is for every puck, the second one for puck 2.
-  A third one finds no free puck, and *things to do* says so. When the puck is lifted, Dial and Language go back to their
+  A third one finds no free puck, and *things to do* says so: choose *puck 3* for it, and see
+  [a third puck](INTERACTIVE-START.md#a-third-puck-to-choose-from). When the puck is lifted, Dial and Language go back to their
   start.
 - **More languages.** Take **Words in a language** from the shelf *Patches*, once for each text. Wire the *Number* of
   *Language* to all of them, and *Words* to the block that shows the text.

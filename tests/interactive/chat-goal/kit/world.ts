@@ -3,7 +3,7 @@
 import { libraryPins, THREE_CODE } from '@artlux/ix-contracts';
 import type { Drawn, Graph, Hand, Id, Layer, PlayOut, Point, Project, PuckId, Value, WallClock } from '@artlux/ix-contracts';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
-import { blockButtons, handsOf, playFrame, shownPage, startPlay, TEST_TABLE, testFeet, touchable } from '@artlux/ix-play';
+import { blockButtons, handsOf, playFrame, shownPage, startPlay, testTable, testFeet, touchable } from '@artlux/ix-play';
 import type { Play, Touchable } from '@artlux/ix-play';
 
 export type RGB = [number, number, number];
@@ -46,7 +46,7 @@ export class World {
   private pucks = new Map<PuckId, { x: number; y: number; angle: number }>(); private fingers = new Map<number, Point>(); private ids = 7; private state = nothingDrawn();
   constructor(project: Project, o: WorldOptions = {}) {
     this.project = project; this.clock = o.clock ?? NOON; this.films = o.films ?? {}; this.draw = o.draw;
-    ({ play: this.play, out: this.out } = startPlay(project, 0, { table: TEST_TABLE, clock: this.clock, films: this.films })); this.hear();
+    ({ play: this.play, out: this.out } = startPlay(project, 0, { table: testTable(project), clock: this.clock, films: this.films })); this.hear();
   }
   private hear(): void { for (const p of this.out.problems) this.faults.add(p.text); }
   private wall(): WallClock { const ms = this.clock.ms + this.t; return { ms: ms % DAY, day: (this.clock.day - 1 + Math.floor(ms / DAY)) % 7 + 1 }; }

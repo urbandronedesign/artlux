@@ -4,7 +4,7 @@ import type { Project } from '@artlux/ix-contracts';
 import { plain } from '@artlux/ix-mcp/border';
 import type { AssistantAct, AssistantCopy, AssistantNow, ShowCard } from '../preload/assistant.ts';
 import { createDesk } from './proposal.ts';
-import type { Desk, Look, Side } from './proposal.ts';
+import type { Desk, Look, Proposal, Side } from './proposal.ts';
 import './assistant.css';
 
 export interface Assistant { now: AssistantNow; desk: Desk; act: (a: AssistantAct) => void; /** The piece as it would be, while the author looks at it. */ shown: (session: number, p: Project) => Look | null }
@@ -58,12 +58,14 @@ export function ScheduleLine({ a, c }: { a: Assistant; c: ShowCard }) {
     <div><p><b>{c.who === null ? 'Assistant' : <bdi>{c.who}</bdi>} proposes for the show: <bdi>{c.why}</bdi></b></p><Days days={c.days} />{c.trouble !== null && <p className="bad" role="alert">{c.trouble}</p>}</div>
     <button className="bt yes" title="Undo in the tab Show takes it back" onClick={() => a.act({ show: c.name, take: true })}>Accept</button><button className="bt" onClick={() => a.act({ show: c.name, take: false })}>Refuse</button></section>;
 }
+/** What *Accept* does beside the change itself. */
+export const fitsLine = (w: Proposal): string => { const l = w.fits ?? []; return l.length ? `Accept makes ${l.slice(0, 3).map(f => plain(f.slice(f.lastIndexOf('/') + 1), 80)).join(', ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''}, with smaller pictures. The original stays in the project.` : ''; };
 export function AssistantLine({ a, session, project }: { a: Assistant; session: number; project: Project }) {
   const { desk } = a, w = desk.of(session);
   if (w) {
     const l = desk.look(project, w), fits = 'project' in l, rest = desk.asleep(), copy = desk.copying, no = desk.trouble(w.name);
     return <section className="assistant-line" role="region" aria-label="Proposal">
-      <p><b>{w.who === null ? 'Assistant' : <bdi>{w.who}</bdi>} proposes: <bdi>{w.why}</bdi></b>{w.instead && <span>It takes the place of the one before.</span>}<span>{fits ? <>{l.what}{l.errors.length > 0 && <em title={l.errors.map(e => e.text).join('\n')}> · {l.errors.length} new {l.errors.length > 1 ? 'errors' : 'error'}: {plain(l.errors[0]!.text, 200)}</em>}</> : <em>It does not fit the project any more: {l.reason}</em>}</span>{copy ? <span role="status">Copies <bdi>{copy.what}</bdi> into the project{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`}</span> : no !== null && <em role="alert">{no}</em>}</p>
+      <p><b>{w.who === null ? 'Assistant' : <bdi>{w.who}</bdi>} proposes: <bdi>{w.why}</bdi></b>{w.instead && <span>It takes the place of the one before.</span>}<span>{fits ? <>{l.what}{l.errors.length > 0 && <em title={l.errors.map(e => e.text).join('\n')}> · {l.errors.length} new {l.errors.length > 1 ? 'errors' : 'error'}: {plain(l.errors[0]!.text, 200)}</em>}</> : <em>It does not fit the project any more: {l.reason}</em>}</span>{!copy && fitsLine(w) && <span>{fitsLine(w)}</span>}{copy ? <span role="status">{w.fits ? 'Writes' : 'Copies'} <bdi>{copy.what}</bdi> into the project{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`}</span> : no !== null && <em role="alert">{no}</em>}</p>
       {copy && <button className="bt" onClick={() => desk.stopCopy()}>Stop</button>}
       {fits && <button className={`bt ${desk.showing ? 'on' : ''}`} aria-pressed={desk.showing} title="The piece as it would be, only to look at" onClick={() => desk.show(!desk.showing)}>Show</button>}
       {fits && <button className="bt yes" disabled={rest} title="One step: Undo takes it back" onClick={() => desk.accept(w.name)}>Accept</button>}<button className="bt" disabled={rest} onClick={() => desk.refuse(w.name)}>Refuse</button></section>;

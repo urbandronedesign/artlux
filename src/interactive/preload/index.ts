@@ -6,7 +6,7 @@ import { FEEDS_PORT, FROMS } from './feeds.ts';
 const ask = (name: string) => (...a: unknown[]) => ipcRenderer.invoke(`ix:${name}`, ...a), tell = (name: string) => (...a: unknown[]) => ipcRenderer.send(`ix:${name}`, ...a);
 const on = (name: string) => (f: (x: never) => void) => { ipcRenderer.removeAllListeners(`ix:${name}`); ipcRenderer.on(`ix:${name}`, (_e, x) => f(x as never)); };
 const bridge = {
-  devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
+  card: ask('card'), devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
   boot: ask('boot'), recover: ask('recover'), discard: ask('discard'), start: ask('start'), open: ask('open'), save: ask('save'), drop: ask('drop'), back: ask('back'), forget: ask('forget'),
   keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), shown: tell('shown'), drafts: tell('drafts'), loadAgain: tell('load-again'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
   onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'), onFingers: on('fingers'),
@@ -14,7 +14,7 @@ const bridge = {
   // The page has only what was dropped on it, and never hears where that was: a file that it made itself has no path.
   dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), bringGiven: ask('given-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'), mappingOut: ask('mapping-out'), mappingIn: ask('mapping-in'),
   content: {
-    list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), font: ask('content-font'), onFontTry: on('font-try'), fontTried: tell('font-tried'), reveal: tell('content-reveal'), kept: ask('content-kept'), keep: tell('content-keep'),
+    list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), font: ask('content-font'), onFontTry: on('font-try'), fontTried: tell('font-tried'), reveal: tell('content-reveal'), weigh: ask('content-weigh'), light: ask('content-light'), kept: ask('content-kept'), keep: tell('content-keep'),
     bring: (session: number, folder: string, from: File[] | null) => ipcRenderer.invoke('ix:content-bring', session, folder, from && from.map(f => webUtils.getPathForFile(f))),
     sketches: ask('reference-list'), removeSketches: ask('reference-remove'), sketch: ask('reference-picture'), bringSketches: (session: number, from: File[] | null) => ipcRenderer.invoke('ix:reference-bring', session, from && from.map(f => webUtils.getPathForFile(f))),
     replace: (session: number, file: string, from: File | null) => ipcRenderer.invoke('ix:content-replace', session, file, from && webUtils.getPathForFile(from)),

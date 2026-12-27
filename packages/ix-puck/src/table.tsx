@@ -1,14 +1,15 @@
-// The table without a table: two pucks and four fingers under the mouse or on a touch screen. It draws what `sim` says and tells it what
+// The table without a table: its pucks and four fingers under the mouse or on a touch screen. It draws what `sim` says and tells it what
 // the hands do; the piece is played by the host, with the images of `sim.frames()`.
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Project, PuckId } from '@artlux/ix-contracts';
 import { Disc, printedColour, Sign } from './disc.tsx';
+import { createHand } from './hand.ts';
 import { PUCK_MM, SIDES } from './layout.ts';
 import type { Side } from './layout.ts';
 import type { Url } from './page.tsx';
 import { PuckPages } from './pages.tsx';
 import type { Feed } from './shown.ts';
-import { FINGERS, PUCKS } from './sim.ts';
+import { FINGERS } from './sim.ts';
 import { WHEEL_DEGREES } from './turner.tsx';
 import type { Sim } from './sim.ts';
 import { Faults, loseFeet, Printed, Tape } from './tools.tsx';
@@ -61,7 +62,12 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
   const look: Look = chosen ?? (asked === 'whole' || (framed && asked !== 'follow') ? { is: 'whole' } : { is: 'follow', scale: null });
   const scale = look.is === 'whole' ? fits : Math.max(fits, Math.min(MOST, look.scale ?? Math.min(LIFE, Math.min(size.w, size.h) / PAGE_MM)));
   const mm = (e: { clientX: number; clientY: number }) => { const r = glass.current!.getBoundingClientRect(), s = now.current.scale; return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s }; };
-  const poses = replays ? feed.now?.pucks ?? [] : null;
+  const poses = replays ? [...feed.now?.pucks ?? [], ...feed.now?.waiting ?? []] : null;
+  /** The third one on the table: two play. The recognition says which one that is. */
+  const waits = (p: PuckId) => !!feed.now?.waiting?.some(q => q.puck === p) && (replays || sim.pucks[p].on), waiting = sim.known.find(waits);
+  // It is said when the image after next comes, and nobody moves anything then.
+  const third = sim.known.length > 2;
+  useEffect(() => { if (!third) return; let was = ''; return feed.subscribe(() => { const now = (feed.now?.waiting ?? []).map(q => q.puck).join(); if (now !== was) { was = now; again(); } }); }, [feed, third]);
   const seen = (p: PuckId) => { const pose = poses?.find(q => q.puck === p); return poses ? (pose ? { on: true, lost: pose.state === 'lost', x: pose.at.x, y: pose.at.y, angle: pose.angle } : null) : { ...sim.pucks[p], lost: sim.isLost(p) }; };
   // What one looks at is in the middle of the panel. While a hand holds something the table stays where it is, or it would run away under the hand.
   const target = seen(last), wanted = look.is === 'whole' ? { x: table.w / 2, y: table.h / 2 } : look.is === 'free' ? { x: look.x, y: look.y } : target ? { x: target.x, y: target.y } : stood.current ?? { x: table.w / 2, y: table.h / 2 };
@@ -72,7 +78,7 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
   /** Kept on the table, so one never loses it. */
   const free = (s: number, x: number, y: number) => { const { fits } = now.current; setLook(s <= fits * 1.01 ? { is: 'whole' } : { is: 'free', scale: Math.min(MOST, s), x: Math.min(table.w, Math.max(0, x)), y: Math.min(table.h, Math.max(0, y)) }); };
   // A puck that the table does not see comes back by itself; nobody touches anything then.
-  const lost = PUCKS.some(p => sim.isLost(p));
+  const lost = sim.known.some(p => sim.isLost(p));
   useEffect(() => { if (!lost) return; const t = setInterval(again, 100); return () => clearInterval(t); }, [lost]);
 
   // ---- hands. Each finger holds one thing, from down to up.
@@ -86,11 +92,16 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
     w.addEventListener('pointermove', move); w.addEventListener('pointerup', up); w.addEventListener('pointercancel', up); w.addEventListener('blur', away); w.addEventListener('keydown', space, true); w.addEventListener('keyup', space, true);
     return () => { w.removeEventListener('pointermove', move); w.removeEventListener('pointerup', up); w.removeEventListener('pointercancel', up); w.removeEventListener('blur', away); w.removeEventListener('keydown', space, true); w.removeEventListener('keyup', space, true); away(); };
   }, []);
+  /** The piece zooms with fingers: then the wheel and the middle button are fingers. With Ctrl, and with Space, one still moves the table itself. */
+  const zooms = useMemo(() => [project.root, ...[...Object.values(project.blocks), ...Object.values(project.pucks)].map(p => p.graph)].some(g => Object.values(g.nodes).some(n => /^artlux\/touch-(gesture|orbit)@/.test(n.use))), [project]), fingery = useRef(zooms); fingery.current = zooms;
+  const hand = useMemo(() => createHand(sim, () => FINGERS - sim.fingers.size), [sim]);
+  useEffect(() => () => hand.stop(), [hand]);
   // React listens to the wheel without the right to stop the page from scrolling.
   useEffect(() => {
     const e = room.current!, wheel = (ev: WheelEvent) => {
       const p = Number((ev.target as Element).closest<HTMLElement>('[data-disc]')?.dataset.disc) as PuckId;
       ev.preventDefault();
+      if (!p && fingery.current && !ev.ctrlKey && sim.speed === null && !sim.real) { if (ev.deltaY) setFull(!hand.zoom(mm(ev), Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.0018)))); return; }
       if (!p || sim.speed !== null || sim.real || ev.ctrlKey) {
         const { scale, middle, look, size, fits } = now.current, s = Math.min(MOST, Math.max(fits, scale * Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : ev.ctrlKey ? 0.01 : 0.0018))));
         if (look.is === 'follow') { setLook({ is: 'follow', scale: s }); return; }
@@ -105,12 +116,13 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
     };
     e.addEventListener('wheel', wheel, { passive: false });
     return () => e.removeEventListener('wheel', wheel);
-  }, [sim]);
+  }, [sim, hand]);
   /** Before anything else gets it: the middle button, or Space, takes the table itself. */
   const pan = (e: React.PointerEvent) => {
     root.current!.focus({ preventScroll: true });
     if (e.button !== 1 && !(e.button === 0 && root.current!.classList.contains('moves'))) return;
     e.preventDefault(); e.stopPropagation();
+    if (e.button === 1 && zooms && !replays) { const h = hand.move(mm(e)); setFull(!h); if (h) held.current.set(e.pointerId, (ev, up) => { if (ev) h.to(mm(ev)); if (up) h.up(); }); return; }
     const { scale, middle } = now.current, x0 = e.clientX, y0 = e.clientY;
     if (scale <= now.current.fits * 1.01) return;
     held.current.set(e.pointerId, ev => { if (ev) free(scale, middle.x - (ev.clientX - x0) / scale, middle.y - (ev.clientY - y0) / scale); });
@@ -151,14 +163,14 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
     if (way && e.shiftKey) sim.turn(p, angle + (way[0]! || way[1]!) * STEP_DEGREES); else if (way) sim.move(p, x + way[0]! * STEP_MM, y + way[1]! * STEP_MM); else if (e.key === 'Enter') sim.put(p, !sim.pucks[p].on); else return;
     e.preventDefault(); e.stopPropagation();
   };
-  const lose = () => loseFeet(sim, last), any = PUCKS.some(p => sim.pucks[p].on);
+  const lose = () => loseFeet(sim, last), any = sim.known.some(p => sim.pucks[p].on);
   const pages = useMemo(() => <PuckPages project={project} feed={feed} table={table} scale={scale} sides={sim.sides} url={url} onHand={sim.hand} />, [project, feed, table, scale, sim, sim.sides, url]);
   /** On the real table feet and fingers are all points: what lies on a disc is a foot. */
   const fingers = sim.real ? sim.points.filter(p => !poses!.some(q => Math.hypot(q.at.x - p.x, q.at.y - p.y) < PUCK_MM)).map(p => ({ id: p.id, x: p.x, y: p.y, stays: false })) : replays ? sim.points.filter(p => p.id >= 1000).map(p => ({ id: p.id - 1000, x: p.x, y: p.y, stays: false })) : [...sim.fingers].map(([id, f]) => ({ id, ...f }));
 
   return <section ref={root} tabIndex={-1} className={`ixp ixp-table ${framed ? 'framed' : ''}`} aria-label="Simulated table" onKeyDown={e => { if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target as Element).tagName !== 'SELECT') { e.stopPropagation(); lose(); } }}>
     {framed !== 'bare' && <div ref={bar} className="bar">
-      {PUCKS.map(p => <span key={p} className="who"><button className={`bt ${sim.pucks[p].on ? 'on' : ''}`} aria-pressed={sim.pucks[p].on} disabled={replays} title={sim.pucks[p].on ? 'Lift it' : 'Put it on the table'} onClick={() => { setLast(p); sim.put(p, !sim.pucks[p].on); }}><i style={{ background: printedColour(sim.printed[p - 1]!) }} />Puck {p}</button>
+      {sim.known.map(p => <span key={p} className="who"><button className={`bt ${sim.pucks[p].on ? 'on' : ''}`} aria-pressed={sim.pucks[p].on} disabled={replays} title={waits(p) ? 'It waits: two pucks play at once. Lift it' : sim.pucks[p].on ? 'Lift it' : 'Put it on the table'} onClick={() => { setLast(p); sim.put(p, !sim.pucks[p].on); }}><i style={{ background: printedColour(sim.printed[p - 1]!) }} />Puck {p}</button>
         {!framed && <Printed sim={sim} puck={p} />}</span>)}
       <button className="bt" disabled={replays} aria-label="New visit" title="Everything starts again, as for the next visitor" onClick={() => sim.hand({ kind: 'newVisit' })}><Sign of="visit" /><span className="w">New visit</span></button>
       {!framed && <><Tape sim={sim} />
@@ -170,7 +182,7 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
       <div ref={glass} className={`glass ${replays ? 'replays' : ''} ${glides && look.is === 'follow' && !held.current.size && !replays ? 'glides' : ''}`} style={{ transform: `translate(${left}px, ${top}px)`, width: table.w * scale, height: table.h * scale, '--tip': `${Math.min(22, Math.max(9, 14 * scale))}px`, '--knob': `${Math.min(11, Math.max(5, 9 * scale))}px` } as React.CSSProperties} onPointerDownCapture={fifth} onPointerDown={touch} onContextMenu={e => e.preventDefault()}>
         <div className="clip">
           {picture ? <div className="picture">{picture(scale)}</div> : pages}
-          {PUCKS.map(p => { const q = seen(p); return q && <div key={p} data-disc={p} tabIndex={0} role="button" aria-label={`Puck ${p}`} className={`puck ${q.on ? '' : 'off'} ${q.lost ? 'lost' : ''} ${last === p ? 'last' : ''}`} title={q.on ? 'Drag. Wheel: turn. Double-click: lift' : 'Double-click: put it down'}
+          {sim.known.map(p => { const q = seen(p); return q && <div key={p} data-disc={p} tabIndex={0} role="button" aria-label={`Puck ${p}`} className={`puck ${q.on ? '' : 'off'} ${q.lost ? 'lost' : ''} ${waits(p) ? 'waits' : ''} ${last === p ? 'last' : ''}`} title={q.on ? 'Drag. Wheel: turn. Double-click: lift' : 'Double-click: put it down'}
             style={{ transform: `translate(${q.x * scale}px, ${q.y * scale}px) rotate(${q.angle}deg)` }} onPointerDown={grab(p, false)} onDoubleClick={() => { if (!replays) sim.put(p, !sim.pucks[p].on); }} onKeyDown={key(p)}>
             <svg viewBox={`${-PUCK_MM} ${-PUCK_MM} ${2 * PUCK_MM} ${2 * PUCK_MM}`} style={{ width: 2 * PUCK_MM * scale, height: 2 * PUCK_MM * scale, margin: -PUCK_MM * scale }}><Disc who={p} number={sim.printed[p - 1]} /></svg>
             {q.on && !replays && <i className="turn" title="Turn it. Shift: 15° steps" style={{ top: -HANDLE_MM * scale }} onPointerDown={grab(p, true)} />}</div>; })}
@@ -180,6 +192,7 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
       {!framed && SIDES.map(s => <Visitors key={s} side={s} sim={sim} on={sim.sides.includes(s)} at={s === 'left' || s === 'right' ? { left: s === 'left' ? Math.max(9, left - 14) : Math.min(size.w - 9, left + table.w * scale + 14), top: size.h / 2 } : { left: size.w / 2, top: s === 'top' ? Math.max(9, top - 13) : Math.min(size.h - 9, top + table.h * scale + 13) }} />)}
       {sim.real && <p className="say">Somebody touches the real table</p>}
       {!any && !replays && <p className="say">Double-click a puck to put it down</p>}
+      {waiting !== undefined && !full && <p className="say">Puck {waiting} waits: two pucks at most. Lift one of the others</p>}
       {full && <p className="say">{FINGERS} fingers at most. Click one to take it away</p>}
     </div>
   </section>;

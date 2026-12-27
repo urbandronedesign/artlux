@@ -2,16 +2,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Colour, Value } from '@artlux/ix-contracts';
-import { BAND_MM, doubts, FINGER_MM, isRing, SMALLEST, touches, turned } from '../src/arrange.ts';
+import { BAND_MM, doubts, extent, FINGER_MM, isRing, PUCK_MM, SMALLEST, touches, turned } from '../src/arrange.ts';
 import { arrange, thingsOf } from '../src/layout.ts';
 import type { Thing, Where } from '../src/layout.ts';
-import { cardAt, cardInner, dotsAt, INNER, more, SLICE_GAP, radial, slicesOf, spotsOf } from '../src/widgets/items.ts';
+import { cardAt, cardInner, dotsAt, INNER, more, SLICE_GAP, radial, shiftOf, slicesOf, spotsOf } from '../src/widgets/items.ts';
 import type { MenuMore } from '../src/widgets/items.ts';
-import { arcTrack, arcWords, inOpening, shownValue } from '../src/widgets/measure.ts';
-import type { ArcMore, CardMore, StepsMore } from '../src/widgets/measure.ts';
+import { arcTrack, arcWords, inOpening, shownValue, timeWords } from '../src/widgets/measure.ts';
+import type { ArcMore, CardMore, StepsMore, TimeMore } from '../src/widgets/measure.ts';
 import { apart, at, near0, nearest, sector, within } from '../src/widgets/round.ts';
 import type { Cell } from '../src/widgets/round.ts';
 import { light, skinOf } from '../src/widgets/skin.ts';
+import { createGlide } from '../src/glide.ts';
 import { LINE, textWidth } from '../src/text.ts';
 import { withNodes } from './help.ts';
 
@@ -26,6 +27,16 @@ const say = (w: Where, what: string) => `${what} at ${w.at.x}, ${w.at.y}`;
 /** A circle of 18 mm lies whole in the slice: so a finger finds it. */
 const finger = (s: Parameters<typeof within>[0]) => { for (let u = 0.2; u < 0.85; u += 0.05) if (within(s, at(s.inner + (s.outer - s.inner) * u, (s.from + s.to) / 2), FINGER_MM / 2 - 0.3)) return true; return false; };
 
+test('a time line: its way, its plate and the words of its marks stay on the table and apart, on every place; also beside another ring', () => {
+  const YEARS = '0 Empty rocks\n12 One year\n24 Two years\n60 Five years', MONTHS = Array.from({ length: 13 }, (_, i) => `${i * 5} ${['The first spring', 'June', 'October'][i % 3]!}`).join('\n');
+  for (const Marks of [YEARS, MONTHS, '']) for (const beside of [false, true]) for (const w of [undefined, ...PLACES]) {
+    const l = arrange(thingsOf(...page({ ...(beside && { a: { use: 'button-ring', set: set(SHORT.slice(0, 3)) } }), m: { use: 'time-ring', name: 'Years', set: { Min: 0, Max: 60 }, in: { Marks: { value: Marks } } } })), w), t = l.find(t => t.node === 'm')!, m = more<TimeMore>(t), r = arcTrack(t), { plate, labels } = timeWords(m, r), what = `${w ? say(w, 'marks') : 'nowhere'} ${m.marks.length} ${beside}`, boxes = [plate, ...labels.map(x => x.box)];
+    assert.ok(r - 9 >= BAND_MM && nearest(plate) >= 46, what); boxes.forEach((a, i) => { for (const b of boxes.slice(i + 1)) assert.ok(apart(a, b, 1), `${what}: words on each other`); }); for (const c of boxes) for (const p of corners(c)) assert.ok(Math.hypot(p.x, p.y) <= t.w / 2 + t.band! + 0.5, `${what}: further out than it says`);
+    if (beside) assert.ok(!touches(l[0]!, l[1]!), `${what}: on the other ring`); if (!w || beside) continue;
+    for (let a = m.from; a <= m.to; a += 4) { const p = at(r, a); assert.ok(on(w, p.x, p.y) > 0, `${what}: the way leaves the table`); } for (const c of boxes) for (const p of corners(c)) assert.ok(on(w, p.x, p.y) > -1, `${what}: words leave the table by ${-on(w, p.x, p.y)}`);
+    if (Marks === YEARS && w.at.x > 200 && w.at.x < 1400 && w.at.y > 200 && w.at.y < 700) assert.equal(labels.length, 4, what);
+  }
+});
 test('a radial menu: 2 to 8 slices, on every place, none too small, none in the band of the hand', () => {
   for (const names of [SHORT, LONG]) for (let n = 2; n <= 8; n++) for (const w of PLACES) {
     const t = one('radial-menu', set(names.slice(0, n)), w), l = slicesOf(t), what = say(w, `${n} ${names[0]}`);
@@ -131,4 +142,63 @@ test('the words of a widget come from its input, and without one from the name o
   for (const use of ['arc-slider', 'step-ring', 'toggle', 'xy-pad', 'gauge', 'countdown', 'badges']) {
     const of = (Text?: string) => live({ use, name: 'Volume', set: {} }, { Show: true, ...(Text !== undefined && { Text }) })[0]!.text; assert.deepEqual([of(), of(''), of('Lautstärke')], ['Volume', 'Volume', 'Lautstärke'], use);
   }
+});
+const TOPICS = ['Fish', 'Plants', 'Wind', 'Boats', 'People'], ring = (more: Record<string, Value> = {}, where?: Where, n = 5) => one('button-ring', set(TOPICS.slice(0, n), { ...signs(n), ...more }), where);
+test('the author says how large the buttons are, how far out, where they begin and how much of the circle they take', () => {
+  for (const mm of [20, 40, 60]) assert.ok(spotsOf(ring({ 'Button Size': mm })).every(s => s.d === mm)); assert.ok(spotsOf(ring()).every(s => s.d >= 20), 'a finger, without any setting');
+  const a = (s: { cx: number; cy: number }) => near0(Math.atan2(s.cx, -s.cy) * 180 / Math.PI); assert.ok(Math.abs(a(spotsOf(ring())[0]!)) < 1); assert.ok(Math.abs(a(spotsOf(ring({ Angle: 90 }))[0]!) - 90) < 1);
+  const half = spotsOf(ring({ Span: 180 })).map(a); assert.ok(Math.abs(half[0]! + half.at(-1)!) < 1 && Math.abs(half[2]!) < 1 && half.every(x => Math.abs(x) <= 90.5), half.join());
+  const d = (t: Thing) => Math.min(...spotsOf(t).map(s => nearest(s))); assert.ok(Math.abs(d(ring({ Distance: 90 })) - 90) < 1.5, `${d(ring({ Distance: 90 }))}`);
+});
+test('buttons that go round with the puck: one radius, never on each other, never under the hand; at an edge they stand still on the table', () => {
+  for (const at of ['Under', 'Inside', 'Nowhere']) for (const n of [2, 5, 8]) {
+    const t = one('button-ring', set(SHORT.slice(0, n), { ...signs(n), 'Turn With Puck': true, 'Words At': at })), l = spotsOf(t); assert.equal(t.turns, true); let was: number | null = null;
+    for (let q = 0; q < 360; q += 7) { const now = l.map((s, i) => { const m = shiftOf(t, i, q); return { ...s, x: s.x + m.x, y: s.y + m.y, cx: s.cx + m.x, cy: s.cy + m.y }; });
+      for (const [i, a] of now.entries()) { const r = Math.hypot(a.cx, a.cy); was ??= r; assert.ok(Math.abs(r - was) < 0.01, 'the ring breathes'); assert.ok(nearest(a) >= BAND_MM - 0.5, `${at} ${n} at ${q}: under the hand`); assert.ok(farthestOf(a) <= t.w / 2 + t.band! + 0.5, 'outside of its own ring'); for (const b of now.slice(i + 1)) assert.ok(apart(a, b, 0), `${at} ${n} at ${q}`); } }
+  }
+  for (const w of PLACES.slice(3, 9)) { const t = ring({ 'Turn With Puck': true }, w); assert.equal(t.turns, undefined); for (const c of spotsOf(t)) for (const p of corners(c)) assert.ok(on(w, p.x, p.y) > -0.5, say(w, 'off the table')); }
+});
+test('two short words in a button stand on one line, with letters that are still read; long ones take two', () => {
+  const l = (words: string, d = 46) => spotsOf(one('button-ring', set(['Fish', 'Wind'], { ...signs(2), 'Button Size': d, 'Words At': 'Inside' }))).length && spotsOf(one('button-ring', set(['Fish', words], { ...signs(2), 'Button Size': d, 'Words At': 'Inside' })));
+  const short = l('Une place') as ReturnType<typeof spotsOf>; assert.deepEqual(short.map(s => s.label.lines.length), [1, 1]); assert.ok(short.every(s => s.label.size >= 6 && s.label.size === short[0]!.label.size), `${short[0]!.label.size}`);
+  for (const s of short) assert.ok(textWidth(s.label.lines[0]!, s.label.size) < s.d);
+  const long = l('A very long walk') as ReturnType<typeof spotsOf>; assert.equal(long[1]!.label.lines.length, 2); assert.ok(long[1]!.label.size >= SMALLEST - 0.01);
+});
+const farthestOf = (c: Cell) => Math.max(...corners(c).map(p => Math.hypot(p.x, p.y)));
+test('other words for the same items, by a wire: the picture of the ring grows, the items stay', () => {
+  const g = page({ m: { use: 'button-ring', name: 'M', set: set(TOPICS, signs(5)) } }), t = arrange(thingsOf(g[0], g[1], g[2], () => ({ Words: 'Poissons\nPlantes\n\nBateaux' })))[0]!, l = spotsOf(t); assert.deepEqual(l.map(s => s.item), TOPICS); assert.deepEqual(l.map(s => s.label.lines.join(' ')), ['Poissons', 'Plantes', 'Wind', 'Bateaux', 'People']);
+});
+test('a card keeps to its side, and goes to another one at an edge or beside the other puck', () => {
+  const card = (Side: string, where?: Where, more = {}) => one('card', { Side, ...more }, where, 'The great migration'), T0 = { ...T, at: { x: 830, y: 465 }, angle: 0 };
+  assert.ok(card('Right', T0).x > 0 && card('Left', T0).x < 0 && card('Above', T0).y < 0 && card('Below', T0).y > 0); assert.ok(card('Right', { ...T0, at: { x: 1610, y: 465 } }).x < 0); assert.ok(card('Below', { ...T0, at: { x: 830, y: 885 } }).y < 50);
+  assert.ok(card('Right', { ...T0, wall: { n: { x: 1, y: 0 }, d: 100 } }).x < 0, 'the other puck'); assert.ok(Math.abs(card('Right', T0, { Distance: 120 }).x - card('Right', T0, { Distance: 120 }).w / 2 - 120) < 3);
+  for (const side of ['Automatic', 'Right', 'Left', 'Above', 'Below']) for (const w of PLACES) { const t = card(side, w); for (const p of corners(t)) assert.ok(on(w, p.x, p.y) > -0.5, `${side} ${say(w, 'off the table')}`); assert.ok(nearest(t) >= PUCK_MM, `${side} ${say(w, 'under the puck')}`); }
+  // Around the ring of the same page.
+  const [r, c] = arrange(thingsOf(...page({ r: { use: 'button-ring', name: 'R', set: set(TOPICS, signs(5)) }, c: { use: 'card', name: 'C', set: { Side: 'Right' } } }))); assert.ok(!touches(r!, c!, 0));
+});
+test('letters of a card in mm; the size of a page is what is there', () => {
+  const m = (more = {}) => { const t = one('card', { 'Title Letters': 10, ...more }); return more_(t).title.size * 0.698; }; assert.ok(Math.abs(m() - 10) < 0.05); assert.ok(Math.abs(m({ 'Title Letters': 6 }) - 6) < 0.05);
+  const e = extent([one('card', { Side: 'Right', Size: 200 })]); assert.ok(e.w > 240 && e.w < 310 && e.h < 100, JSON.stringify(e)); const r = ring(), f = extent([r]); assert.ok(Math.abs(f.w - r.w - 2 * r.band!) < 1 && Math.abs(f.h - f.w) < 1); const h = extent([ring({ Span: 90 }, undefined, 2)]); assert.ok(h.h < f.h && h.w < f.w);
+});
+const more_ = (t: Thing) => more<CardMore>(t);
+test('a ring that turns and one that stands still go out and come in, each in its own form', () => {
+  const a = ring({ 'Turn With Puck': true }), b = ring(), c = ring({ 'Turn With Puck': true }, PLACES[7]);
+  for (const [from, to] of [[a, b], [b, a], [a, c], [c, a]] as const) { const g = createGlide(); g.step('p', [from], 16, false); g.step('p', [to], 16, false); for (const t of g.look('p', [to])) if (t.turns) for (let i = 0; i < 5; i++) { const m = shiftOf(t, i, 33); assert.ok(Number.isFinite(m.x + m.y)); } }
+});
+
+const inputs = (use: string, set: Record<string, Value>, values: Record<string, Value>, where?: Where): Thing => { const [p, g, on] = page({ m: { use, name: 'Menu', set, in: Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])) } }); return arrange(thingsOf(p, g, on), where)[0]!; };
+test('empty, the new inputs of a menu change nothing of how it lies', () => {
+  for (const [use, names] of [['button-ring', ['Possible', 'Things', 'Icons']], ['radial-menu', ['Possible']], ['carousel', ['Things', 'Pictures', 'Choose']]] as const) for (const w of [undefined, ...PLACES]) assert.equal(JSON.stringify(inputs(use, set(SHORT, { 'Icon 1': 'Star' }), Object.fromEntries(names.map(k => [k, ''])), w)), JSON.stringify(one(use, set(SHORT, { 'Icon 1': 'Star' }), w)), use);
+});
+test('a Carousel with many things: as many as the Span holds, none in two places, apart, on the table; nothing in an empty one', () => {
+  for (const n of [1, 2, 3, 4, 5, 6, 24, 60]) for (const Look of ['Cards', 'Round']) for (const Span of [0, 150, 330]) for (const w of [undefined, ...PLACES]) {
+    const t = inputs('carousel', { Look, Span, Angle: 40 }, { Things: Array.from({ length: n }, (_, i) => `Thing ${i + 1}`).join('\n') }, w), m = more<MenuMore>(t), mid = t.arc!.mid, what = `${n} ${Look} ${Span}${w ? ` ${say(w, '')}` : ''}`, turn = n < 3 ? Infinity : n / 2;
+    assert.ok(m.sides![0] + m.sides![1] + 1 <= Math.max(n, 3), what);
+    // Half a card on: the one that leaves and the one that comes are the same thing, and nobody sees either.
+    if (n > 2 && Number.isInteger(turn)) assert.ok(cardAt(m.card!, cardInner(t), mid, turn, m.sides!, turn).opacity < 1e-6, what);
+    const l = Array.from({ length: m.sides![0] + m.sides![1] + 1 }, (_, i) => cardAt(m.card!, cardInner(t), mid, i - m.sides![0], m.sides!, turn)); for (const c of l) assert.ok(c.opacity > 0.98, what);
+    if (Look === 'Round') l.forEach((a, i) => l.slice(i + 1).forEach(b => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= (a.w + b.w) / 2 + 0.5, `${what}: two discs touch`)));
+    if (w && n > 4 && Look === 'Round') for (const c of l) assert.ok(on(w, c.x, c.y) > c.w / 2 - 6, `${what}: off the table by ${on(w, c.x, c.y) - c.w / 2}`);
+  }
+  assert.equal(more<MenuMore>(inputs('carousel', {}, { Things: '\n' })).items.length, 3, 'an empty text asks for nothing: the Items');
 });

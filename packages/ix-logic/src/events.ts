@@ -1,6 +1,6 @@
 // One round, first half: every waiting event goes along its wires, to a machine, to an ordinary node, or across the edge of a part.
-import { MAX_EVENTS } from '@artlux/ix-contracts';
-import type { Arrow, Id, MachineKey } from '@artlux/ix-contracts';
+import { hasItems, MAX_EVENTS, TAPS } from '@artlux/ix-contracts';
+import type { Arrow, GraphNode, Id, MachineKey } from '@artlux/ix-contracts';
 import { opens, truth } from './channels.ts';
 import { dueAt, graphOf, machineName, machineOf, machines, nodeName, place, queue, runIds, runName, say, some, stateOf } from './draft.ts';
 import type { Draft, Event, Place } from './draft.ts';
@@ -13,6 +13,9 @@ export interface Move { at: Place; arrow: Arrow }
 
 export const inOrder = (q: Event[]): Event[] => q.sort((a, b) => b.depth - a.depth || a.run - b.run || cmp(a.node, b.node) || cmp(a.pin ?? '', b.pin ?? ''));
 
+/** A menu that keeps its choice gives it as *Chosen*: that nobody listens to its events is no news. */
+const spare = (n: Pick<GraphNode, 'use' | 'set'> | undefined, pin: string): boolean => !!n && hasItems(n.use) && (pin === 'Changed' || (n.set?.Tap ?? TAPS[0]) !== TAPS[0]);
+
 export function route(d: Draft, events: Event[]): Words {
   const words: Words = new Map(), seen = new Set<string>(), cut = new Set<string>();
   for (const e of inOrder(events)) {
@@ -21,7 +24,7 @@ export function route(d: Draft, events: Event[]): Words {
     if (e.pin === null) { const k = d.v.runs[e.via!]!.by!, m = d.v.machines[k], said = m?.blockFinished ?? []; if (m && !said.includes(e.node)) d.v.machines[k] = { ...m, blockFinished: [...said, e.node] }; continue; }
     const g = graphOf(d, e.run), to = g?.wires.get(e.node)?.get(e.pin), data = { ...(e.data !== undefined && { data: e.data }) }, origin = e.origin;
     const lost = (why: string) => say(d, 'unheard', `${e.name}: ${why}`, { run: e.run });
-    if (!g || !to?.length) { lost('no wire leaves this output'); continue; }
+    if (!g || !to?.length) { if (!spare(g?.nodes.get(e.node), e.pin)) lost('no wire leaves this output'); continue; }
     for (const [node, pin] of to) {
       const use = g.nodes.get(node)?.use, r = d.v.runs[e.run]!;
       // One event reaches an input once, by however many wires: or a dense part multiplies it in every round. Each node that says *finished* is remembered.

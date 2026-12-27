@@ -1,4 +1,4 @@
-// The page with a host that is only pretended: files in memory, pictures that are drawn, a recycle bin. `?w=264&h=700`: a dock of that size. `?n=5000`: so many files. `?fonts`: a font of the project, one that is wrong, texts that use fonts of this PC, and a code that names a model. `?empty`, `?read`. Nothing is saved.
+// The page with a host that is only pretended: files in memory, pictures that are drawn, a recycle bin. `?w=264&h=700`: a dock of that size. `?n=5000`: so many files. `?fonts`: a font of the project, one that is wrong, texts that use fonts of this PC, and a code that names a model. `?fit`: files that are too large (fit.ts). `?empty`, `?read`. Nothing is saved.
 import '@fontsource/ibm-plex-sans/latin-400.css';
 import '@fontsource/ibm-plex-sans/latin-600.css';
 import '../../../src/renderer/styles/tokens.css';
@@ -13,6 +13,7 @@ import { applyEdits, createHistory, did, undo } from '@artlux/ix-project';
 import film from '../../ix-help/assets/waves.mp4?url';
 import { ContentPage, place, renameContent } from '../src/index.tsx';
 import type { ContentView } from '../src/index.tsx';
+import { fitDemo, sizeOf, withFit } from './fit.ts';
 
 const q = new URLSearchParams(location.search), wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const item = (file: string, kind: ContentKind, size: number, more: Partial<ContentItem> = {}): ContentItem => ({ file: `assets/${file}`, kind, size, modified: 1.7e12 + size, ...(kind === 'film' && { width: 1920, height: 1080, ms: 42000 + size % 60000, fps: 25, inside: 'H.264' }), ...(kind === 'image' && { width: 2400, height: 1600, inside: 'JPEG' }), ...(kind === 'scene' && { inside: '3D scene, 12 files' }), ...more });
@@ -23,6 +24,8 @@ let folders = q.has('empty') ? [] : ['assets/films', 'assets/films/old', 'assets
 if (q.has('fonts')) items.push(item('fonts/Playful.ttf', 'font', 34e3, { inside: 'TTF, Playful' }), item('fonts/notes.otf', 'font', 2e3, { wrong: 'This is no font. TTF, OTF, WOFF and WOFF2 work.' })), folders.push('assets/fonts');
 for (let i = 0, n = Number(q.get('n') ?? 0); i < n; i++) { const kind = i % 3 ? 'image' : 'film'; items.push(item(`many/${kind} ${i}.${kind === 'film' ? 'mp4' : 'jpg'}`, kind, 1e6 + i)); }
 if (q.has('n')) folders.push('assets/many');
+const fit = q.has('fit') ? await fitDemo((file, bytes) => { items = [...items, fit!.item(file, bytes)]; changed(); }) : null;
+if (fit) { items = [...items.filter(i => i.file !== 'assets/pictures/leaf.png'), ...fit.items]; folders.push('assets/skies'); }
 const live: LiveItem[] = [{ from: 'ndi', source: 'STUDIO (Camera 1)' }, { from: 'spout', source: 'Patch out' }], listeners = new Set<() => void>(), changed = () => { for (const f of listeners) f(); };
 const demo = { project: null as Project | null, pictures: [] as string[], most: 0, went: [] as string[][], bin: [] as string[], revealed: [] as string[], placed: [] as unknown[], brought: [] as { folder: string; files: string[] | null }[], refuse: '', fonts: [] as [string, boolean][], slow: Number(q.get('slow') ?? 15), keys: [] as string[], view: null as ContentView | null, lists: 0, items: () => items, folders: () => folders, touch: changed, undo: () => {}, set: (l: ContentItem[]) => { items = l; changed(); } };
 Object.assign(window, { demo }); addEventListener('keydown', e => demo.keys.push(e.key));
@@ -67,12 +70,13 @@ const side: ContentSide = {
   sketches: { list: async () => sketches, read: async () => new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40"><rect width="60" height="40" fill="#cde"/><path d="M0 40L25 10 45 40Z" fill="#5a4"/></svg>'), remove: async f => { sketches = sketches.filter(s => !f.includes(s.file)); return { ok: true }; },
     bring: async from => { const r = no(); if (r) return r; sketches = [...sketches, ...(from?.map(f => f.name) ?? ['hill.svg']).map(n => ({ file: `assets/.references/${n}`, size: 4000 }))]; return { ok: true }; } },
 };
+if (fit) { Object.assign(side, fit.side); const url = side.url; side.url = f => fit.url(f) ?? url(f); Object.assign(window, { demo_weigh: fit.side.weigh }); Object.assign(demo, { made: async (f: string) => sizeOf(fit.files.get(f)!), corner: async (f: string) => { const b = await createImageBitmap(new Blob([fit.files.get(f)! as Uint8Array<ArrayBuffer>])), c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); return [...x.getImageData(0, 0, 1, 1).data, ...x.getImageData(b.width / 2 + 6, b.height / 2 + 30, 1, 1).data]; } }); }
 function withFonts(p: Project): Project {
   const text = (y: number, set: Record<string, string | boolean>) => ({ use: 'artlux/text-2d@1', at: [0, y] as [number, number], set });
   return { ...p, root: { ...p.root, nodes: { ...p.root.nodes, title: text(900, { Font: 'assets/fonts/Playful.ttf' }), one: text(980, { Font: 'Georgia' }), two: text(1060, { Font: 'georgia' }), thick: text(1140, { Font: 'Georgia', Bold: true }), code: { use: 'artlux/three@1', at: [0, 1220], set: { Code: "const m = await assets.gltf('mill.glb');" } } } } };
 }
 function Demo() {
-  const [h, setH] = useState(() => createHistory(q.has('empty') ? { ...autumn(), root: { nodes: {}, wires: [] } } : q.has('fonts') ? withFonts(autumn()) : autumn()));
+  const [h, setH] = useState(() => createHistory(q.has('empty') ? { ...autumn(), root: { nodes: {}, wires: [] } } : q.has('fonts') ? withFonts(autumn()) : fit ? withFit(autumn()) : autumn()));
   demo.project = h.now; demo.undo = () => setH(undo);
   useEffect(() => { rename = (a, b) => setH(x => ({ ...x, past: x.past.map(p => renameContent(p, a, b)), now: renameContent(x.now, a, b), future: x.future.map(p => renameContent(p, a, b)) })); }, []);
   const edit = (edits: Edit[]) => { const r = applyEdits(h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; setH(did(h, r.project)); };

@@ -1,7 +1,7 @@
 // Is this data the shape of the contract? Used on files AND on edits, so nothing gets in by an edit that an open would refuse.
 // Only shape: a pointer to something that is not there is for checkProject, which can show it on the canvas.
 // Unknown fields pass (a newer version may have written them); jsonBad has already looked at them.
-import { badPieceName, BLOCK_SHELVES, MAX_PIECES, NEEDS, PATCH_SHELF, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
+import { badPieceName, BLOCK_SHELVES, MAX_PIECES, NEEDS, PATCH_SHELF, PUCKS, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
 import type { Pin } from '@artlux/ix-contracts';
 import { badName, fits, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
 
@@ -82,14 +82,14 @@ export const state: Shape = (v, at, strict) => obj({ name: str, at: at2, 'end?':
 // `first` may be '' in a machine with no state yet.
 export const machine: Shape = (v, at, strict) => obj({ first: str, states: record(state), arrows: list(arrow) })(v, at, strict);
 
-const inputValue = either({ value: obj({ value: any }), channel: obj({ channel: id, 'puck?': oneOf(1, 2) }) });
+const inputValue = either({ value: obj({ value: any }), channel: obj({ channel: id, 'puck?': oneOf(...PUCKS) }) });
 const use = must(v => {
   if (typeof v !== 'string' || v === '') return false;
   const [kind, part] = splitUse(v);
   return (kind !== 'block' && kind !== 'puck') || isId(part);
 }, 'what the node is');
 export const node: Shape = obj({
-  use, at: at2, 'name?': str, 'puck?': oneOf(1, 2), 'set?': record(any, pinName), 'in?': record(inputValue, pinName), 'machine?': machine,
+  use, at: at2, 'name?': str, 'puck?': oneOf(...PUCKS), 'set?': record(any, pinName), 'in?': record(inputValue, pinName), 'machine?': machine,
 });
 export const graph: Shape = obj({ nodes: record(node), wires: list(obj({ from: pinRef, to: pinRef })) });
 

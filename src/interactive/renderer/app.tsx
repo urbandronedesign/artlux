@@ -25,7 +25,7 @@ import { isKept } from '@artlux/ix-puck';
 import type { Kept } from '@artlux/ix-puck';
 import { devices, roomLive, sound } from './av.ts';
 import { feeds } from './feeds.ts';
-import { contentSide, lengthsOf } from './content.ts';
+import { contentSide, fitFile, lengthsOf } from './content.ts';
 import { aged, copied, filesOf, filesSide, urlOf, whyOf } from './files.ts';
 import { Glass } from './glass.tsx';
 import { help, playAlone, ticked } from './help.tsx';
@@ -170,7 +170,7 @@ export function App() {
 
   const assistant = useAssistant({ doc: () => { const x = doc.current; return x && { session: x.session, path: x.path, project: x.h.now, running: x.running }; }, takeText,
     accept: (session, from, p) => { const x = doc.current; if (!x || x.session !== session || x.h.now !== from) return false; put(did(x.h, p)); return true; },
-    bring: (session, files, o) => copied(o, () => window.ix.bringGiven(session, files)) });
+    bring: (session, files, o) => copied(o, () => window.ix.bringGiven(session, files)), fit: (session, one, o) => fitFile(session, one.from, one.to, one, o) });
 
   const chat = useChat();
 

@@ -70,7 +70,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 7. **Angles** are in degrees, also `Angle` of `circular-spread`: into `Rotation` it turns each copy outwards; for `Rotate Y` times -1. *Turns* go from 0 to 1 for once around: `Yaw`, `Pitch`, `Phase`, `Shift`, and the input of `sine`.
 8. **Movement comes from an `lfo`.** `Speed` 0.1 is once in 10 seconds. `Phase` goes evenly from 0 to 1 and begins again: for turning and travelling. `Wave` goes softly up and down between 0 and 1. For other numbers put a `map-range` behind it: `Out Min`, `Out Max`. **Circling, each copy at its own place and speed** (planets): `Phase` of a slow `lfo`, `multiply` by a list of whole numbers (others jump), `add` a list from 0 to 1, then `sine` and `cosine`, each `multiply` by the list of distances, into `Translate X` and `Translate Z`.
 9. **`Time` of a shader** wants seconds: a `stopwatch` gives them at `Time`, wired straight in. It starts by itself and never jumps back.
-10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
+10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `Come To`, `Flee From`, `Obstacles`, `Others` of `flock`; `From`, `To` of `particle-system`; `Points` of `world-to-screen`; `Values` of `look-up`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
 
 ## The nodes
 
@@ -113,7 +113,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **3D, Light** → Entity
 - `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, like the sun
 - `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from its place towards the target
-- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0. Light and reflections from a panorama picture, all around the scene
+- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0, Mix=0 (0 to 2). Light and reflections from a panorama, all around the scene
 
 **3D, Camera**
 - `camera` X=0, Y=300, Z=1200, Target X=0, Target Y=0, Target Z=0, Angle=45°, Flat=false → Camera. From where one looks at the scene, and to which place
@@ -166,12 +166,30 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
 
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
-- `nodes-numbers.md`: timeline, animator, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, get-slice, puck, touches
-- `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, colour-material, glass-material, point-light, ambient-light, fog
+- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, puck, touches
+- `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, world-to-screen, decompose
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
+
+**Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
+- `recipes-water.md`: a lake cut open with a puck that dives; a shoal that flees from a finger
+- `recipes-particles.md`: snow, dust or plankton; a stream from one thing to another, faded in and out
+- `recipes-many.md`: a tree that grows with a puck; a forest, and a camera with two places
+- `recipes-meadow.md`: a meadow of flowers made of several parts, each with its own colour, in the wind
+- `recipes-puck.md`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others
+- `recipes-light.md`: morning to night with a dial; light as in a photo
+- `from-picture.md`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models
+- `assets.md`: light files: how large pictures and models may be, how to ask for them, many copies, light and full models, baking in Blender, what to do when it is too heavy
 <!-- end of nodes -->
+
+## Models and pictures from outside
+
+- In the memory the pictures weigh: width x height x 5.3 bytes on the graphics card, however small the jpg is.
+- As large as it is seen: a gull of 300 px needs a picture of 512 (1.4 MB), not of 2048 (22 MB).
+- **One shape many times is one node**: lists on its `transform-3d`, the colours as a list on `Colour` of one material, or `copy-to-points`. Never 40 nodes. One sheet for a family; below 300 MB for a normal piece.
+- What appears later is wired from the beginning, with `Enabled` off or `Opacity` 0: the app makes it ready beforehand.
+- Say these sizes when you ask for a model. How, for Blender too, light and full models, and what to do when it is too heavy: `assets.md`.
 
 ## A second example: 2D, a poster with words
 
@@ -214,6 +232,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 | `"use": "text"`, `"group"`, `"mask"` | the word of the table: `text-2d`, `group-3d`, `mask-fx` |
 | `X`, `Y`, `Position` or `Color` on a `box` | a `transform-3d` with `Translate X` into `Transform`; a material into `Material` |
 | `lfo.Phase` into `Rotate Y`: nearly nothing turns | a `map-range` with `Out Max` 360, but none for `Yaw` and other turns |
+| flat, dull, too dark | one lamp from the side (`Intensity` 2 to 3) and a weak one from the sky; `fog` in the colour of the `Background` |
 | two wires into `Transform` | one node with both values, or a `group-3d` |
 
 ## What this is not for
@@ -226,4 +245,6 @@ States, conditions and what happens after what (*Automata*), going to another pr
 - Every `use` and every pin is written as in the table: outputs before `->`, inputs after it.
 - Every id in the wires is a node, and every node is wired.
 - The layers stand in the right order: background first.
+- One thing is large or bright, all else is quieter; two or three colours of one family.
+- No number, name or date that you made up: say which ones the person must check.
 - Something moves, and the last wire goes into a `preview`.

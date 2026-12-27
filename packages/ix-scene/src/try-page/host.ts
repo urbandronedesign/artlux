@@ -175,12 +175,13 @@ export function createTry(o: TryOptions) {
 }
 
 /** What came back from a page that has played a visit and looked at the screens. `png`: all pictures on one sheet. */
-export interface Seen { text: string; says: string[]; problems: string[]; png?: Uint8Array; /** Of that picture, in pixels. */ width?: number; height?: number; /** It was not played, and why. */ refused?: string }
+export interface Seen { text: string; says: string[]; problems: string[]; png?: Uint8Array; /** Of that picture, in pixels. */ width?: number; height?: number; /** Counted in the last second by the page that draws: all renderers and shadows together, and the bytes on the graphics card. */ drawn?: { calls: number; triangles: number; bytes?: number }; /** It was not played, and why. */ refused?: string }
 /** Nothing of the page is believed: its code may have written the answer. */
 export function readSeen(x: unknown, png: unknown): Seen {
   const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>, words = (v: unknown, n: number, l: number) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string').slice(0, n).map(s => s.slice(0, l)) : []);
   const bytes = typeof png === 'string' && png.length < 4e6 ? new Uint8Array(Buffer.from(png, 'base64')) : null;
-  return { text: typeof o.text === 'string' ? o.text.slice(0, 40_000) : '', says: words(o.says, 40, 60_000), problems: words(o.problems, 20, 400), ...(bytes?.length && { png: bytes, ...(Number.isInteger(o.width) && Number.isInteger(o.height) && { width: o.width as number, height: o.height as number }) }), ...(typeof o.refused === 'string' && { refused: o.refused.slice(0, 4000) }) };
+  const d = (typeof o.drawn === 'object' && o.drawn !== null ? o.drawn : {}) as Record<string, unknown>, count = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  return { text: typeof o.text === 'string' ? o.text.slice(0, 40_000) : '', says: words(o.says, 40, 60_000), problems: words(o.problems, 20, 400), ...(bytes?.length && { png: bytes, ...(Number.isInteger(o.width) && Number.isInteger(o.height) && { width: o.width as number, height: o.height as number }) }), ...(count(d.calls) && count(d.triangles) && { drawn: { calls: d.calls, triangles: d.triangles, ...(count(d.bytes) && { bytes: d.bytes }) } }), ...(typeof o.refused === 'string' && { refused: o.refused.slice(0, 4000) }) };
 }
 /** The page that looks (src/interactive/look): a whole piece with its code, on a copy. `scene`: { project, script, maxMs }, with `eye` one output large or close; or { picture }: one file of the project, without any code. */
 export function createLook(o: TryOptions) {

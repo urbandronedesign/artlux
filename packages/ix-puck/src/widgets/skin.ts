@@ -14,7 +14,16 @@ const DARK = hex('101215'), PAPER = hex('f4f1ea'), INK = hex('1a1c20'), WHITE = 
 
 /** `face`: a surface at rest; `pick`: the chosen one; `line`: a track or an arc on the bare table. The surfaces are closed, or nearly: under them a film may play. */
 export type Skin = Record<'--face' | '--shine' | '--edge' | '--edge-w' | '--rim' | '--ink' | '--press' | '--press-edge' | '--pick-edge' | '--tick' | '--quiet' | '--pick' | '--on-pick' | '--line' | '--rail' | '--rail-in' | '--knob' | '--on-knob' | '--shade', string>;
-export function skinOf(colour: Colour, style: string): Skin {
+/** What the author chose besides: the surface of the chosen one, and that of the others. Letters, edges and what is seen under a finger follow from them. */
+export interface Own { pick?: Colour | null | undefined; rest?: Colour | null | undefined; rim?: number | undefined }
+export function skinOf(colour: Colour, style: string, own?: Own): Skin {
+  const s = styled(colour, style), pick = own?.pick, rest = own?.rest;
+  if (rest) { const ink = on(rest), far = light(rest) > 0.179 ? INK : WHITE, face = css(rest); Object.assign(s, { '--face': face, '--edge': css(mix(rest, far, 0.4)), '--edge-w': '0.6', '--rim': css(mix(rest, far, 0.4)), '--ink': css(ink), '--quiet': css(ink, 0.78), '--press': css(mix(rest, pick ?? colour, 0.5)) } satisfies Partial<Skin>); }
+  if (pick) Object.assign(s, { '--pick': css(pick), '--on-pick': css(on(pick)), '--pick-edge': rimOf(pick), '--press-edge': css(pick), ...(!rest && { '--press': css(mix(style === 'Soft' ? PAPER : DARK, pick, 0.5)) }) } satisfies Partial<Skin>);
+  if (own?.rim) Object.assign(s, { '--edge': s['--line'], '--pick-edge': s['--line'], '--edge-w': String(own.rim) } satisfies Partial<Skin>);
+  return s;
+}
+function styled(colour: Colour, style: string): Skin {
   // Under a finger: on the way to the chosen one, so one sees what will happen.
   const press = (face: Colour, pick = colour) => css(mix(face, pick, 0.5));
   const base = { '--shine': 'none', '--edge': 'none', '--edge-w': '0', '--rim': 'none', '--ink': '#fff', '--quiet': 'rgb(255 255 255 / 0.78)', '--press': press(DARK), '--pick': css(colour), '--press-edge': css(colour), '--pick-edge': rimOf(colour), '--tick': css(mix(DARK, colour, 0.75)), '--on-pick': css(on(colour)), '--line': css(colour), '--rail': css(mix(DARK, colour, 0.2)), '--rail-in': css(mix(DARK, colour, 0.42)), '--knob': css(colour), '--on-knob': css(on(colour)), '--shade': 'none' };

@@ -340,6 +340,12 @@ test('two pucks with the same UI never hear each other; both reach the project',
   k.fire('b', 'P', r2); assert.deepEqual(k.said(), ['0/t.Start']);
 });
 
+test('a third puck: its own page and its own channels, or the page for every puck; none is mixed up with another', () => {
+  const l = { l: num({ of: 'puck', start: 2 }) }, k = new Play(proj({ a: n('puck:ui'), z: n('puck:ui', { puck: 3 }) }, '', { pucks: [ui()], channels: l })).place(3).place(1);
+  assert.deepEqual([k.v.runs[k.v.pucks[3]!.run!]!.node, k.v.runs[k.v.pucks[1]!.run!]!.node], ['z', 'a']); k.hand('l', 7, 3); assert.deepEqual([k.v.pucks[3]!.channels.l, k.v.pucks[1]!.channels.l], [7, 2]);
+  const was = k.v.pucks[1]; k.lift(3).place(2); assert.equal(k.v.pucks[3]!.here, false); assert.equal(k.v.runs[k.v.pucks[2]!.run!]!.node, 'a'); assert.deepEqual(k.v.pucks[1], was); k.lift(2).place(3); assert.equal(k.v.pucks[3]!.channels.l, 2, 'it begins anew');
+  const all = new Play(proj({ a: n('puck:ui') }, '', { pucks: [ui()] })).place(3); assert.equal(all.v.runs[all.v.pucks[3]!.run!]!.puck, 3);
+});
 test('the UI made for one puck wins over the one for every puck', () => {
   const k = new Play(proj({ a: n('puck:ui'), z: n('puck:ui', { puck: 2 }) }, '', { pucks: [ui()] })).place(1).place(2).quiet();
   assert.equal(k.v.runs[k.v.pucks[1]!.run!]!.node, 'a'); assert.equal(k.v.runs[k.v.pucks[2]!.run!]!.node, 'z');
@@ -545,7 +551,7 @@ test('a broken document never throws, and says why', () => {
   k.fire('b').time(1e6).place(1).send({ kind: 'newVisit' }).edit(bad); assert.equal(k.at(), 'x');
   const holes = { format: 1, name: 'x', root: { nodes: { a: null, b: { use: 'automata', machine: { states: { x: null, y: { play: 3, inside: {}, sets: [null] } }, first: 'y', arrows: [null, { from: 'y' }, { from: 'y', to: 'y', when: 'w' }] } }, c: {}, d: { use: 'block:e' } }, wires: [null, {}, { from: ['b', 'x'] }] }, blocks: { e: {}, f: null } } as unknown as Project;
   let v = startVisit(holes, NaN).visit; for (const kind of ['time', 'newVisit', 'edited'] as const) v = step(holes, v, { t: 9, kind }).visit;
-  v = step(holes, v, { t: 9, kind: 'puck', puck: 3 as 1, is: 'placed' }).visit; assert.equal(v.now, 9);
+  v = step(holes, v, { t: 9, kind: 'puck', puck: 4 as 1, is: 'placed' }).visit; assert.equal(v.now, 9);
 });
 
 test('ids that every object has by birth are ids like others', () => {

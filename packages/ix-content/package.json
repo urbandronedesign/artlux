@@ -5,7 +5,7 @@
   "description": "ArtLux Interactive: everything the piece can show, in one place. `uses` is pure and needs no window; the page reaches no disk itself.",
   "type": "module",
   "sideEffects": ["*.css"],
-  "exports": { ".": "./src/index.tsx", "./uses": "./src/uses.ts", "./content.css": "./src/content.css" },
+  "exports": { ".": "./src/index.tsx", "./uses": "./src/uses.ts", "./fit": "./src/fit.ts", "./shrink": "./src/shrink.ts", "./make-fit": "./src/make-fit.tsx", "./content.css": "./src/content.css" },
   "scripts": {
     "demo": "vite --config vite.config.ts",
     "types": "tsc -p tsconfig.json",

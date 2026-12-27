@@ -1,10 +1,11 @@
 // The nodes that draw (plans/artlux-interactive/draw.md): the graph gives names, and tells the page flat what each node of a picture has now.
-import { codeScene, DRAW, givesSize, isRef, REF_KINDS } from '@artlux/ix-contracts';
-import type { Drawn, Ms, NodeCtx, NodeDef, NodeOut, Picture, PinSpec, Project, Ref, RefKind, Value } from '@artlux/ix-contracts';
+import { codeScene, DRAW, givesSize, isRef, REF_KINDS, waveAt, wavesOf } from '@artlux/ix-contracts';
+import type { Drawn, Ms, NodeCtx, NodeDef, NodeOut, Picture, PinSpec, Project, Ref, RefKind, Transform, Value } from '@artlux/ix-contracts';
 import { fits, own } from './convert.ts';
 import { held } from './given.ts';
 import type { Held } from './given.ts';
 import { valuesAt } from './regions.ts';
+import { askedIn, refsOf } from './screen.ts';
 import { sideOf } from './size.ts';
 
 type Values = Record<string, Value>;
@@ -12,6 +13,25 @@ type Values = Record<string, Value>;
 export const FEEDBACK = 'artlux/feedback-fx@1';
 /** It is told how large the table is: a puck is somewhere in mm. */
 export const TOUCH_PLACES = 'artlux/touch-places@1';
+/** It says where things float: counted here, so a boat is on its wave in the same image. */
+const SEA = 'artlux/sea-3d@1';
+/** It moves by itself on the page, which hears no events: it is told how often it was started again. */
+export const FLOCK = 'artlux/flock@1';
+/** The same with its bursts; it also hears when the last one was, because one that nobody saw is over. */
+export const PARTICLES = 'artlux/particle-system@1';
+/** Each place, lifted by the wave that is there. Its height counts from the water. */
+function afloat(i: Values): Value {
+  const n = (k: string, or: number): number => { const v = i[k]; return typeof v === 'number' && Number.isFinite(v) ? v : or; }, held = (k: string, or: number, a: number, b: number) => Math.min(b, Math.max(a, n(k, or))), all = [i.Places ?? []].flat(2) as Value[], edge = { cut: n('Cut', 0), left: n('Left', -100000), right: n('Right', 100000), soft: held('Scale', 300, 10, 10000) * 0.4 }, lean = held('Lean', 0.6, 0, 1);
+  const waves = wavesOf({ height: held('Wave Height', 30, 0, 1000), scale: held('Scale', 300, 10, 10000), time: n('Time', 0), speed: held('Speed', 1, 0, 10), direction: n('Direction', 0) });
+  return all.flatMap((p): Transform[] => {
+    const flat = p as { x?: number; y?: number } | null, m = fits(p, 'transform') ? (p as Transform).m : flat && typeof flat.x === 'number' && typeof flat.y === 'number' ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, flat.x, 0, flat.y, 1] : null; if (!m) return [];
+    const w = waveAt(waves, m[12]!, m[14]!, edge), l = Math.hypot(w.dx * lean, 1, w.dz * lean), x = -w.dx * lean / l, y = 1 / l, z = -w.dz * lean / l, k = 1 / (1 + y);
+    // The shortest turning from up to the direction in which the water stands.
+    const r = [1 - x * x * k, -x, -x * z * k, x, y, z, -x * z * k, -z, 1 - z * z * k], o = m.slice();
+    for (let c = 0; c < 12; c += 4) for (let q = 0; q < 3; q++) o[c + q] = r[q]! * m[c]! + r[q + 3]! * m[c + 1]! + r[q + 6]! * m[c + 2]!;
+    o[13] = n('Level', 0) + w.y + m[13]!; return [{ kind: 'transform', m: o.map(v => v + 0) }];
+  });
+}
 /** For a picture that has no size of its own, and gets none from what arrives. */
 const WIDE = 1920, HIGH = 1080;
 
@@ -45,6 +65,9 @@ export function drawCode(use: string): Pick<NodeDef<any>, 'update' | 'live'> {
     return { kind: 'scene', run: ctx.run, node: ctx.node, width: size?.width ?? WIDE, height: size?.height ?? HIGH };
   };
   const named = (ctx: NodeCtx, i: Values): Values => { const out: Values = {}; for (const p of d.out) if (p.kind === 'picture') out[p.name] = picture(ctx, i); else if (REF_KINDS.includes(p.kind as RefKind)) out[p.name] = ref(p.kind as RefKind, ctx); else if (givesSize(use, p.name)) out[p.name] = sideOf(ctx.set, p.name); return out; };
+  if (use === SEA) return { live: true, update: (ctx, i) => ({ out: { ...named(ctx, i), Afloat: afloat(i) } }) };
+  if (use === FLOCK) return { live: true, update: (ctx, i, m: { held?: Held; again: number } | undefined) => { const g = held(ctx, others as PinSpec[], m?.held), again = (m?.again ?? 0) + (ctx.events.some(e => e.pin === 'Reset') ? 1 : 0); return { ...g, out: { ...g.out, ...named(ctx, i), Restarts: again }, memory: { ...(g.memory && { held: g.memory }), again } }; } };
+  if (use === PARTICLES) return { live: true, update: (ctx, i, m: { bursts: number; at: Ms } | undefined) => { const all = ctx.events.filter(e => e.pin === 'Burst'), now = all.length ? { bursts: (m?.bursts ?? 0) + all.length, at: ctx.t } : m; return { out: { ...named(ctx, i), Bursts: now?.bursts ?? 0 }, ...(now && { memory: now }) }; } };
   if (use === FEEDBACK) return { live: true, update: (ctx, i): NodeOut<Value> => { const out = named(ctx, i); return { out, memory: out.Picture! }; } };
   if (!others.length) return { live: true, update: (ctx, i) => ({ out: named(ctx, i) }) };
   return { live: true, update: (ctx, i, m: Held | undefined) => { const g = held(ctx, others as PinSpec[], m); return { ...g, out: { ...g.out, ...named(ctx, i) } }; } };
@@ -54,6 +77,7 @@ export function drawCode(use: string): Pick<NodeDef<any>, 'update' | 'live'> {
 /** What a node had in its frame, by the object that `values` holds for it. In no save: after one, the first frame makes it again. */
 const fed = new WeakMap<Values, Drawn>();
 export const feed = (values: Values, d: Drawn): void => { fed.set(values, d); };
+export const fedOf = (values: Values | undefined): Drawn | null => (values && fed.get(values)) ?? null;
 
 /** The names in the inputs of a node, read once for each change. */
 const needs = new WeakMap<Drawn, string[]>();
@@ -80,7 +104,7 @@ export interface DrawnState { all: ReadonlyMap<string, Drawn>; ended: ReadonlyMa
 export const nothingDrawn = (): DrawnState => ({ all: new Map(), ended: new Map(), t: 0 });
 export interface DrawnNow { state: DrawnState; /** Every node that is needed now, by `<run>/<node>`. */ all: ReadonlyMap<string, Drawn>; /** New ones, and those with another input. */ changed: Drawn[]; /** Not needed any more. */ gone: string[] }
 /** `values`: pictures, names or lists of them. `keys`: `<run>/<node>` that a window looks at. */
-export interface Wanted { values?: Iterable<Value | undefined>; keys?: Iterable<string> }
+export interface Wanted { values?: Iterable<Value | undefined>; keys?: Iterable<string>; /** Not seen, but it may be soon: these and what they read are told once, and then left as they are. */ later?: Iterable<string> }
 
 /** What the room asks for: all that arrives at the nodes of the outputs. */
 export function wantedByRoom(project: Project, values: Record<string, Values>): Value[] {
@@ -112,6 +136,19 @@ export function drawn(values: Record<string, Values>, wanted: Wanted, before: Dr
     let next = needs.get(d);
     if (!next) { const s = new Set<string>(); for (const k in d.in) names(d.in[k], s); needs.set(d, next = [...s]); }
     for (const k of next) todo.add(k);
+  }
+  // Who only looks at things of a picture is told as long as one of them is there.
+  for (const key of askedIn(values)) {
+    const has = valuesAt(values, key), d = has && fed.get(has); if (!d || all.has(key) || !refsOf(d.in.Points).some(r => all.has(`${r.run}/${r.node}`))) continue;
+    all.set(key, d); if (d !== before.all.get(key)) changed.push(d);
+  }
+  const soon = new Set<string>(wanted.later);
+  for (const key of soon) {
+    if (all.has(key)) continue;
+    const has = valuesAt(values, key), now = has && fed.get(has), was = before.all.get(key), d = was && (!now || now.use === was.use && now.in.Enabled === was.in.Enabled) ? was : now; if (!d) continue;
+    all.set(key, d); if (d !== was) changed.push(d);
+    let next = needs.get(d); if (!next) { const s = new Set<string>(); for (const k in d.in) names(d.in[k], s); needs.set(d, next = [...s]); }
+    for (const k of next) soon.add(k);
   }
   const gone: string[] = [];
   for (const k of before.all.keys()) if (!all.has(k)) gone.push(k);

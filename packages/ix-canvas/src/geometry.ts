@@ -80,10 +80,10 @@ export function noteBox(text: string, width: number): { w: number; h: number } {
 
 // ── nodes ───────────────────────────────────────────────────────────
 /** Not shown on the node: a file is already the value of its output, and which screen it is, its name says. The inspector has them. Neither is how a thing on a puck page looks and where it stands: the page itself shows that. Nor the line a strip reads on a picture. */
-const LOOKS = ['Place', 'Size', 'Shape', 'Colour', 'Look', 'Faces', 'Min', 'Max', 'In', 'Layout', 'Distance', 'Angle', 'Span', 'Gap'], onPuck = (l: PinSpec[] | undefined) => !!l?.some(s => s.name === 'On Page' || s.name === 'Faces');
+const LOOKS = ['Place', 'Size', 'Shape', 'Colour', 'Look', 'Faces', 'Min', 'Max', 'In', 'Layout', 'Distance', 'Angle', 'Span', 'Gap'], SELDOM = ['Button Size', 'Turn With Puck', 'Words At', 'Title Letters', 'Text Letters', 'Side'], onPuck = (l: PinSpec[] | undefined) => !!l?.some(s => s.name === 'On Page' || s.name === 'Faces');
 /** Seldom used, and as it was made: the Inspector has it. As the pins under the dots. */
 const seldomSet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => !!s.optional && (s.kind === 'choice' || s.kind === 'switch') && !onPuck(all) && node.set?.[s.name] === undefined;
-const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || seldomSet(s, node, all) || (LOOKS.includes(s.name) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
+const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || seldomSet(s, node, all) || ((LOOKS.includes(s.name) || s.optional && (SELDOM.includes(s.name) || s.name.startsWith('Icon Path'))) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
 /** The screen says them. */
 export const unused = (s: PinSpec, node: GraphNode): boolean => node.set?.Size === AS_SCREEN && (s.name === 'Width' || s.name === 'Height');
 /** The rows of the left edge that every frame has: `Key` | Index, `Count` | Count, and start. */

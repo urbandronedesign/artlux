@@ -69,6 +69,8 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | **[scene-host.md](scene-host.md)** | **the 3D scene of the table: how a block adds its things to the common background** | written 2026-12-24, being tried |
 | [scene-contract.md](scene-contract.md) | the older idea, a scene as a web page. Its order of touches and its puck states still hold | partly replaced |
 | [project-and-venue.md](project-and-venue.md) | files and folders | up to date |
+| [venue-mode.md](venue-mode.md) | the locked app on the PC of a venue: starts, watches and repairs itself; one file for a piece | plan of 2026-12-26, the schedule is the only truth; open points in §11 |
+| [detail.md](detail.md) | copies drawn in one call (first), then automatic detail of models: lighter versions made by the app, chosen by their size on the screen | plan of 2026-12-26, yes of the owner; after the lag repairs and "Make it fit" |
 | [tools-and-templates.md](tools-and-templates.md) | node system, templates, skills | up to date |
 | [nodes.md](nodes.md) · [node-standard.md](node-standard.md) | the list (28 in version 1) and the rules for nodes | up to date |
 | [node-design.md](node-design.md) · [sheet](node-design.html) | how nodes look | proposed; *Timeline* not drawn |

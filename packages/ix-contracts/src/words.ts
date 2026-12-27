@@ -69,7 +69,7 @@ const WORDS: Record<string, string> = {
   'random-spread': 'instancing, clone, random list, randomspread2d, random points, seed',
   'point-join': 'vector2, vec2, join xy',
   'point-split': 'vector2, vec2, split xy',
-  lfo: 'oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave',
+  lfo: 'slow wave, oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave',
   animator: 'ease, easing, tween, ramp, delay, restart',
   'curve-3d': 'bezier',
   'path-3d': 'extrude svg, extrusion, 3d logo, 3d icon, thick shape, cookie, cut out, silhouette',
@@ -111,6 +111,7 @@ const WORDS: Record<string, string> = {
   'glow-fx': 'shine', screen: 'beamer, monitor, display',
   preview: 'texture window, see picture',
   'get-slice': 'getspread, element, nth, take one',
+  sum: 'total!, add up, add all, sum of list, how many are on',
   cons: 'list!, make list, append, add to list',
   'transform-video': 'zoom picture, scale picture',
   framedelay: 'frame before, last value',
@@ -131,7 +132,6 @@ export const untaught = (library: Record<string, LibraryPins>): string[] => { co
 /** What nobody has built, or what is made in another way. Only said when no node has the word itself. Never a wrong node instead. */
 const ANSWERS: [words: string, say: string][] = [
   ['physics, collision, spring, bounce, gravity, ragdoll', 'There is no physics yet. A soft movement: Damper, or Wanderer.'],
-  ['snow, rain, fire, particle, particles, particlesystem, confetti, sparks, leaves', 'There are no particles yet. Many copies that move: a list from RandomSpread on a Circle, with an LFO.'],
   ['arduino, serial, sensor, udp, tcp, http, websocket, mqtt, osc, network message', 'No node speaks with other devices yet. Live pictures come in with NDIReceiver and SpoutReceiver.'],
   ['midi, keyboard, gamepad, joystick, keypress', 'No node hears a keyboard, a gamepad or MIDI yet. Use Button, Dial or a puck.'],
   ['skeleton, body tracking, face, face tracking, pose', 'No node finds a face or a body in a picture yet. VideoIn shows the camera, and FrameDifference shows what moves.'],
@@ -139,7 +139,7 @@ const ANSWERS: [words: string, say: string][] = [
   ['syphon', 'Syphon is not there yet. NDIReceiver works on Windows and on a Mac.'],
   ['csv, json, xml, spreadsheet, excel, filereader, read file, database', 'No node reads a table of data yet. Short lists: Cons.'],
   ['expression, formula, script, eval', 'No node takes a formula. Join small ones, such as * and +, or write code in a ThreeJS or a Shader.'],
-  ['sort, reverse, max, min, minmax, average, mean, reduce, queue, ringbuffer, zip, resample, nearest, closest, sum of list', 'No node does this with a list yet. One thing out of a list: GetSlice.'],
+  ['sort, reverse, max, min, minmax, average, mean, reduce, queue, ringbuffer, zip, resample, nearest, closest', 'No node does this with a list yet. One thing out of a list: GetSlice. All added up: Sum. The average: Sum divided by Count, both from the node Sum.'],
   ['uppercase, lowercase, substring, split text, replace', 'No node changes the letters of a text yet. Words and values into one text: FormatText.'],
   ['typewriter, letter by letter', 'No node writes a text letter by letter yet. A soft change of words: Transition.'],
   ['slideshow, gallery', 'There is a ready block for this: Slides, in the Library.'],

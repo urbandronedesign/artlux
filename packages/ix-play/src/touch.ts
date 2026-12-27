@@ -1,7 +1,7 @@
 // What a hand can do on the table: which page each puck shows, and what can be touched. One rule for the app, for the simulated table and for Claude.
-import { hasItems, itemsOf, itemValue, LIBRARY, WRITES } from '@artlux/ix-contracts';
+import { hasItems, PLAYS, itemsOf, itemValue, LIBRARY, mayTap, pucksOf, thingsIn, WRITES } from '@artlux/ix-contracts';
 import type { FrameResult, Hand, Id, Point, Project, PuckId, Run, RunId, TableSettings, TouchFrame, Value, ValueKind, Visit } from '@artlux/ix-contracts';
-import { tableSettings } from '@artlux/ix-table';
+import { tableSettings, thirdPuck } from '@artlux/ix-table';
 
 /** A button, a dial or a widget that a visitor sees now, and what the app needs to draw it and to answer with a Hand. */
 export interface Touchable {
@@ -12,10 +12,18 @@ export interface Touchable {
   kind: 'button' | 'dial' | 'items' | 'toggle' | 'pad';
   /** What it writes. Absent: none is chosen yet; a menu then only fires its events. */
   channel?: Id;
-  /** What can be pressed on it, as the author wrote them, in their order. Each is the name of its event output. */
+  /** What can be pressed on it, as the author wrote them, in their order. Each is the name of its event output. A time line has only its sign Play. */
   items?: string[];
+  /** A menu that lets the chosen one go when it is tapped again: which one that is now. */
+  again?: string;
+  /** A menu without a channel that keeps the choice by itself: a tap tells it. */
+  holds?: true;
   /** A carousel: only the card in front can be tapped. The others come by turning the puck. */
   front?: string;
+  /** Items that are there and not possible now: a finger does nothing on them. */
+  faint?: string[];
+  /** Its things come by a list. Of a carousel a tap brings one to the front, and in front it fires *Tapped*; a button is chosen, and fires it. */
+  listed?: true;
 }
 const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
 const nodesOf = (project: Project, r: Run) => Object.entries((r.puck !== undefined && r.part.startsWith('puck:') && own(project.pucks, r.part.slice(5))?.graph.nodes) || {}).sort(([a], [b]) => (a < b ? -1 : 1));
@@ -42,9 +50,9 @@ export function touchable(project: Project, visit: Visit, values: FrameResult['v
   return Object.values(visit.runs).sort((a, b) => a.id - b.id).flatMap(r => {
     const page = shownPage(project, visit, values, r);
     return page === null ? [] : nodesOf(project, r).flatMap(([node, n]): Touchable[] => {
-      const items = hasItems(n.use), writes = own(WRITES as Record<string, ValueKind>, n.use), kind = n.use === 'artlux/button@1' ? 'button' : items ? 'items' : writes ? KIND[writes]! : null, on = n.set?.['On Page'] || page, channel = n.set?.Channel, now = own(values, `${r.id}/${node}`);
+      const items = hasItems(n.use), card = n.use === 'artlux/carousel@1', tap = n.use === 'artlux/carousel@1' ? undefined : n.set?.Tap, writes = own(WRITES as Record<string, ValueKind>, n.use), kind = n.use === 'artlux/button@1' ? 'button' : items ? 'items' : writes ? KIND[writes]! : null, on = n.set?.['On Page'] || page, channel = n.set?.Channel, now = own(values, `${r.id}/${node}`), things = thingsIn(n.use, now?.Things), all = items ? things ?? itemsOf(n.set?.Items).items : [], faint = all.filter(s => !mayTap(all, s, now));
       return kind && on === page && !hides(nodesOf(project, r), values, r.id, node, page) && now?.Enabled !== false ? [{ run: r.id, puck: r.puck!, node, name: (kind === 'button' && typeof now?.Text === 'string' && now.Text) || n.name || LIBRARY[n.use]!.name, kind, ...(kind !== 'button' && typeof channel === 'string' && channel !== '' && { channel }),
-        ...(items && { items: itemsOf(n.set?.Items).items }), ...(n.use === 'artlux/carousel@1' && typeof now?.Chosen === 'string' && { front: now.Chosen }) }] : [];
+        ...(items && { items: all.filter(s => !faint.includes(s)) }), ...(faint.length && { faint }), ...(things && { listed: true as const }), ...(items && tap === 'Choose or let go' && typeof now?.Chosen === 'string' && now.Chosen !== '' && { again: now.Chosen }), ...(n.use === 'artlux/time-ring@1' && n.set?.Plays !== PLAYS[2] && { items: ['Play'] }), ...(items && !channel && (tap === 'Choose' || tap === 'Choose or let go') && { holds: true as const }), ...(card && typeof now?.Chosen === 'string' && { front: now.Chosen }) }] : [];
     });
   });
 }
@@ -76,11 +84,18 @@ export function handsOf(project: Project, thing: Touchable, does: { item?: strin
   if (kind === 'button') return [press('Pressed')];
   if (kind === 'items') {
     const item = does.item ?? does.to, list = items.map(i => `"${i}"`).join(', ');
+    if (typeof item === 'string' && thing.faint?.includes(item)) return `"${item}" is faint: it is not possible now`;
     if (typeof item !== 'string' || !items.includes(item)) return `${typeof item === 'string' ? `there is no item "${item}"` : 'say which item'}: ${list}`;
+    if (does.item !== undefined && thing.listed && thing.front === undefined) return [press('Tapped'), ...(thing.again === item ? [c ? turn(c.kind === 'number' ? 0 : '') : { kind: 'gave' as const, run, node, values: { Chosen: '' } }] : [c ? turn(itemValue(items, item, c.kind)) : { kind: 'gave' as const, run, node, values: { Chosen: item } }])];
+    if (does.item !== undefined && thing.listed) return thing.front === item ? [press('Tapped')] : [c ? turn(itemValue(items, item, c.kind)) : { kind: 'gave', run, node, values: { Chosen: item } }];
     if (does.item !== undefined && thing.front !== undefined && thing.front !== item) return `"${thing.front}" is in front: turn it to "${item}" first`;
     if (does.item === undefined && !c) return 'it writes no channel: only the puck turns it';
-    return [...(does.item !== undefined ? [press(item)] : []), ...(c ? [turn(itemValue(items, item, c.kind))] : [])];
+    // Tapped again it is let go. That is no tap on the item for whoever listens to its event: *Changed* says it.
+    if (does.item !== undefined && thing.again === item) return [c ? turn(c.kind === 'number' ? 0 : '') : { kind: 'gave', run, node, values: { Chosen: '' } }];
+    return [...(does.item !== undefined ? [press(item)] : []), ...(c ? [turn(itemValue(items, item, c.kind))] : thing.holds ? [{ kind: 'gave' as const, run, node, values: { Chosen: item } }] : [])];
   }
+  // The sign on a time line: a tap lets it run, or stops it.
+  if (kind === 'dial' && does.item !== undefined) return items.includes(does.item) ? [{ kind: 'gave', run, node, values: { Chosen: does.item } }] : `there is nothing to tap with the name "${does.item}"`;
   if (!c) return 'it writes no channel yet: set its setting "Channel"';
   const to = kind === 'toggle' && does.to === undefined ? null : does.to, point = (v: Value | undefined): v is Point => typeof v === 'object' && v !== null && 'x' in v && 'y' in v && typeof v.x === 'number' && typeof v.y === 'number';
   if (kind === 'toggle' ? typeof to !== 'boolean' : kind === 'pad' ? !point(to) : typeof to !== 'number') return `it needs ${kind === 'toggle' ? 'true or false' : kind === 'pad' ? 'a point, as {"x": 0.5, "y": 0.5}' : 'a number'}`;
@@ -89,8 +104,11 @@ export function handsOf(project: Project, thing: Touchable, does: { item?: strin
 
 /** The simulated table: the printed pucks 1 and 2, as on the real one. Its wait is no multiple of a frame, so it ends in the same image at 30 and at 60 images per second. */
 export const TEST_TABLE: TableSettings = { ...tableSettings(), keepMs: 990 };
+const TEST_THREE: TableSettings = { ...tableSettings(1, 2, 0, thirdPuck(1, 2)), keepMs: 990 };
+/** The same with its third puck, for a project that knows one. */
+export const testTable = (p: Project): TableSettings => (pucksOf(p).length > 2 ? TEST_THREE : TEST_TABLE);
 /** The three feet of one of them, as the table would report them. `x`, `y`: the middle of its disc in mm; degrees, clockwise, 0 = its front to the top. */
-export function testFeet(puck: PuckId, x: number, y: number, angle = 0, table = TEST_TABLE): TouchFrame['points'] {
+export function testFeet(puck: PuckId, x: number, y: number, angle = 0, table = TEST_THREE): TouchFrame['points'] {
   const r = angle * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
   return table.pucks.find(s => s.puck === puck)!.feet.map((f, i) => ({ id: puck * 100 + i, x: x + f.x * cos - f.y * sin, y: y + f.x * sin + f.y * cos }));
 }

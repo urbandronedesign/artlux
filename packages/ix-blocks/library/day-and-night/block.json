@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "day-and-night",
+  "name": "Day and night",
+  "by": "ArtLux",
+  "main": {
+    "id": "day-and-night",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "One hour moves the sun and the moon, and the light and the sky go with it. It also says day or night to all else.",
+    "needs": [],
+    "shelf": "Mood",
+    "tags": ["sun", "moon", "light", "sky", "sunrise", "sunset", "dusk", "dawn", "hour", "time of day", "3d", "shadow"]
+  },
+  "version": 1
+}

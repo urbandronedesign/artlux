@@ -1,0 +1,302 @@
+{
+  "format": 1,
+  "id": "things-and-actions",
+  "name": "Things and actions",
+  "graph": {
+    "nodes": {
+      "answer": {
+        "name": "Partners",
+        "use": "artlux/relations@1",
+        "at": [2032, 872],
+        "set": {
+          "Not Now": "Keep the place"
+        }
+      },
+      "any": {
+        "name": "Is one chosen?",
+        "use": "artlux/threshold@1",
+        "at": [1528, 1984],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        }
+      },
+      "can": {
+        "name": "What it can do",
+        "use": "artlux/relations@1",
+        "at": [1016, 1040],
+        "set": {}
+      },
+      "cards": {
+        "name": "Things",
+        "use": "artlux/carousel@1",
+        "at": [512, 1312],
+        "set": {
+          "Card Size": 58,
+          "Look": "Round",
+          "On Page": "Page",
+          "Rim": 2.5,
+          "Span": 150
+        }
+      },
+      "front": {
+        "name": "In front",
+        "use": "artlux/choose@1",
+        "at": [768, 2672],
+        "in": {
+          "Input 1": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "hand": {
+        "name": "A hand was here",
+        "use": "artlux/counter@1",
+        "at": [768, 1888],
+        "in": {
+          "Max": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 328],
+        "use": "in"
+      },
+      "names": {
+        "name": "Names",
+        "use": "artlux/relations@1",
+        "at": [248, 1336],
+        "set": {}
+      },
+      "new": {
+        "name": "Nobody yet",
+        "use": "artlux/not@1",
+        "at": [768, 2168]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Three times the same table. The first gives the names for the ring, the second what the one in front can do, the third who the partners are. One alone would feed itself.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Nothing is chosen at the beginning: the Counter waits for the first turn or tap. The MonoFlop begins again with every hand, and at its end the action is let go.",
+          "Width": 300
+        }
+      },
+      "note3": {
+        "use": "artlux/note@1",
+        "at": [648, -120],
+        "set": {
+          "Text": "The partners keep their places when only When or There changes. Now says who counts, so a stream fades and does not jump.",
+          "Width": 300
+        }
+      },
+      "note4": {
+        "use": "artlux/note@1",
+        "at": [972, -120],
+        "set": {
+          "Text": "The arc with two arrows says: turn me. It goes at the first turn or tap, and comes again for the next hand that puts the puck down.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2304, 1576]
+      },
+      "page": {
+        "use": "artlux/puck-page@1",
+        "at": [2032, 1280],
+        "in": {
+          "Page": {
+            "value": "Page"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          }
+        }
+      },
+      "rest": {
+        "name": "No hand for long",
+        "use": "artlux/mono-flop@1",
+        "at": [1528, 1816]
+      },
+      "ring": {
+        "name": "Actions",
+        "use": "artlux/button-ring@1",
+        "at": [1272, 0],
+        "set": {
+          "Angle": 180,
+          "Button Size": 46,
+          "On Page": "Page",
+          "Rim": 1.2,
+          "Span": 200,
+          "Tap": "Choose or let go",
+          "Words At": "Inside"
+        }
+      },
+      "who": {
+        "name": "Who is asked",
+        "use": "artlux/choose@1",
+        "at": [1768, 1528],
+        "in": {
+          "Input 1": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["answer", "Class"], "to": ["out", "Class"] },
+      { "from": ["answer", "From"], "to": ["out", "From"] },
+      { "from": ["answer", "Now"], "to": ["out", "Now"] },
+      { "from": ["answer", "Partners"], "to": ["out", "Partners"] },
+      { "from": ["answer", "To"], "to": ["out", "To"] },
+      { "from": ["any", "Above"], "to": ["who", "Which"] },
+      { "from": ["can", "Actions"], "to": ["ring", "Possible"] },
+      { "from": ["cards", "Changed"], "to": ["hand", "Up"] },
+      { "from": ["cards", "Changed"], "to": ["rest", "Start"] },
+      { "from": ["cards", "Chosen"], "to": ["front", "Input 2"] },
+      { "from": ["cards", "Tapped"], "to": ["hand", "Up"] },
+      { "from": ["cards", "Tapped"], "to": ["rest", "Start"] },
+      { "from": ["front", "Output"], "to": ["can", "Who"] },
+      { "from": ["front", "Output"], "to": ["out", "Thing"] },
+      { "from": ["front", "Output"], "to": ["who", "Input 2"] },
+      { "from": ["hand", "At Max"], "to": ["new", "Input"] },
+      { "from": ["hand", "Value"], "to": ["front", "Which"] },
+      { "from": ["in", "Actions"], "to": ["ring", "Icons"] },
+      { "from": ["in", "Actions"], "to": ["ring", "Things"] },
+      { "from": ["in", "Choose"], "to": ["cards", "Choose"] },
+      { "from": ["in", "Disc Colour"], "to": ["cards", "Chosen Colour"] },
+      { "from": ["in", "Glass"], "to": ["page", "Glass"] },
+      { "from": ["in", "In Ring"], "to": ["names", "Only"] },
+      { "from": ["in", "Pictures"], "to": ["cards", "Pictures"] },
+      { "from": ["in", "Seconds"], "to": ["rest", "Seconds"] },
+      { "from": ["in", "Table"], "to": ["answer", "Table"] },
+      { "from": ["in", "Table"], "to": ["can", "Table"] },
+      { "from": ["in", "Table"], "to": ["names", "Table"] },
+      { "from": ["in", "There"], "to": ["answer", "There"] },
+      { "from": ["in", "There"], "to": ["can", "There"] },
+      { "from": ["in", "There"], "to": ["names", "There"] },
+      { "from": ["in", "When"], "to": ["answer", "When"] },
+      { "from": ["in", "When"], "to": ["can", "When"] },
+      { "from": ["in", "Words"], "to": ["cards", "Words"] },
+      { "from": ["in", "Words"], "to": ["ring", "Words"] },
+      { "from": ["names", "Things"], "to": ["cards", "Things"] },
+      { "from": ["new", "Output"], "to": ["cards", "Turn Sign"] },
+      { "from": ["page", "Puck UI"], "to": ["out", "Puck UI"] },
+      { "from": ["rest", "Ended"], "to": ["ring", "Let Go"] },
+      { "from": ["ring", "Chosen"], "to": ["answer", "Action"] },
+      { "from": ["ring", "Chosen"], "to": ["out", "Action"] },
+      { "from": ["ring", "Chosen Number"], "to": ["any", "Value"] },
+      { "from": ["ring", "Tapped"], "to": ["rest", "Start"] },
+      { "from": ["who", "Output"], "to": ["answer", "Who"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Table",
+      "kind": "text",
+      "value": "Farmer | sells to / buys from | Miller\nMiller | sells to / buys from | Baker\nBaker | sells to / buys from | Farmer\nBaker | sells to / buys from | Smith\nSmith | helps / asks | Farmer\nSmith | helps / asks | Miller",
+      "about": "Who does what to whom, one line each, as in the node Relations: who | action | whom | class | when."
+    },
+    {
+      "name": "Actions",
+      "kind": "text",
+      "value": "sells to = Next\nbuys from = Back\nhelps = Star\nasks = Question",
+      "about": "The buttons, 8 at most, one line each: the action, = and its sign. It is the name in Table."
+    },
+    {
+      "name": "Pictures",
+      "kind": "text",
+      "value": "",
+      "about": "One line each: name = assets/file.png. Without one, the name stands in the disc."
+    },
+    {
+      "name": "When",
+      "kind": "text",
+      "value": "",
+      "about": "What is true now, such as night. What needs something else is faint. Empty: all counts."
+    },
+    { "name": "There", "kind": "text", "value": "", "about": "The names that are in the picture now, as a list. Empty: all." },
+    {
+      "name": "In Ring",
+      "kind": "text",
+      "value": "",
+      "about": "Only these names stand in the ring, in this order, as a list. Empty: all names of the table.",
+      "more": true
+    },
+    {
+      "name": "Words",
+      "kind": "text",
+      "value": "",
+      "about": "Another language, one line each: name = word, for things and for actions.",
+      "more": true
+    },
+    {
+      "name": "Choose",
+      "kind": "text",
+      "value": "",
+      "about": "Brings this one to the front: the name that a finger has touched in the picture.",
+      "more": true
+    },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 20,
+      "about": "So long without a hand, and the action ends.",
+      "max": 600,
+      "min": 3,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Disc Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.35294117647058826,
+        "g": 0.3137254901960784,
+        "r": 0.0784313725490196
+      },
+      "about": "The surface of the one in front. The others stand back a little.",
+      "more": true
+    },
+    {
+      "name": "Glass",
+      "kind": "number",
+      "value": 0,
+      "about": "A half dark disc under all of it, so far from the middle. It grows when the rings need more room. 0: none.",
+      "max": 400,
+      "min": 0,
+      "more": true,
+      "unit": "mm"
+    }
+  ],
+  "outputs": [
+    { "name": "Thing", "kind": "text", "about": "The one in front. Empty until a hand has turned or tapped." },
+    { "name": "Action", "kind": "text", "about": "The action that is shown. Empty: none." },
+    { "name": "Partners", "kind": "list", "about": "The names of the others in this action." },
+    { "name": "From", "kind": "list", "about": "For each partner: who does it. For a stream." },
+    { "name": "To", "kind": "list", "about": "For each partner: to whom it is done." },
+    { "name": "Class", "kind": "list", "about": "For each partner: the class in the table." },
+    { "name": "Now", "kind": "list", "about": "For each partner: 1 when it is possible now, else 0." },
+    { "name": "Puck UI", "kind": "picture", "about": "For the Table." }
+  ]
+}

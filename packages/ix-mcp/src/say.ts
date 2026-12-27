@@ -24,10 +24,17 @@ export const graphNames = (p: Project): Named[] => [{ id: 'root' }, ...(['block'
 /** The graph that is meant: also "menu" for "puck:menu". */
 export const graphOf = (p: Project, word: string): string | undefined => only(word, graphNames(p).flatMap(g => [g, { id: g.id, name: g.id.replace(/^\w+:/, '') }]));
 
-export interface Place { path: string; graph: Graph; id?: string; node?: GraphNode; /** From the first level to the state itself. */ chain: string[]; machine?: Machine; state?: State }
+export interface Place { path: string; graph: Graph; id?: string; node?: GraphNode; /** Written behind the node, as "root/lfo.Output". */ pin?: string; /** From the first level to the state itself. */ chain: string[]; machine?: Machine; state?: State }
 const own = <T>(r: Record<string, T>, k: string): T | undefined => (Object.hasOwn(r, k) ? r[k] : undefined);
 /** `root`, `block:quiz`, `root/logic`, `block:quiz/au/ok/p1`. */
 export function find(p: Project, at: string): Place {
+  try { return place(p, at); } catch (e) {
+    // "lfo.Output" is how connect writes it, so it is written here too: the node is meant.
+    const dot = at.lastIndexOf('.'); if (dot > 0 && !at.includes('/', dot)) try { const f = place(p, at.slice(0, dot)); if (f.node && !f.chain.length) return { ...f, pin: at.slice(dot + 1) }; } catch { /* What was written at first is what the refusal speaks of. */ }
+    throw e;
+  }
+}
+function place(p: Project, at: string): Place {
   let [path, node, ...chain] = at.split('/') as [string, ...string[]], graph = graphAt(p, path);
   // A name where an id is wanted, and a node without its graph, are taken when only one thing can be meant.
   if (!graph) { path = graphOf(p, path) ?? path; graph = graphAt(p, path); }

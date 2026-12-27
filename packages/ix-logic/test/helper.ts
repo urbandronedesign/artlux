@@ -1,6 +1,6 @@
 // Small projects in few words, and a player that keeps every order and line.
 import assert from 'node:assert/strict';
-import type { Arrow, Channel, Cond, CondLine, Graph, GraphNode, Id, Input, LogLine, Machine, Order, Part, Pin, Project, RunId, State, StepResult, Value, Visit, Write } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Graph, GraphNode, Id, Input, LogLine, Machine, Order, Part, Pin, Project, PuckId, RunId, State, StepResult, Value, Visit, Write } from '@artlux/ix-contracts';
 import { startVisit, step } from '../src/index.ts';
 
 export const at: [number, number] = [0, 0];
@@ -28,10 +28,10 @@ export class Play {
   send(input: In, t = this.v.now): this { const r = this.last = step(this.p, this.v, freeze({ ...input, t } as Input)); this.v = freeze(r.visit); this.keep(r); return this; }
   time(t: number) { return this.send({ kind: 'time' }, t); }
   fire(node: Id, pin = 'P', run: RunId = 0, t = this.v.now, data?: Value) { return this.send({ kind: 'fired', run, node, pin, ...(data !== undefined && { data }) }, t); }
-  hand(channel: Id, value: Value, puck?: 1 | 2) { return this.write({ channel, value, author: { by: 'hand', ...(puck && { puck }) } }); }
+  hand(channel: Id, value: Value, puck?: PuckId) { return this.write({ channel, value, author: { by: 'hand', ...(puck && { puck }) } }); }
   write(...writes: Write[]) { return this.send({ kind: 'writes', writes }); }
-  place(puck: 1 | 2) { return this.send({ kind: 'puck', puck, is: 'placed' }); }
-  lift(puck: 1 | 2) { return this.send({ kind: 'puck', puck, is: 'lifted' }); }
+  place(puck: PuckId) { return this.send({ kind: 'puck', puck, is: 'placed' }); }
+  lift(puck: PuckId) { return this.send({ kind: 'puck', puck, is: 'lifted' }); }
   go(machine: string, state: Id) { return this.send({ kind: 'go', machine, state }); }
   edit(p: Project) { this.p = freeze(p); return this.send({ kind: 'edited' }); }
   at(key = '0/a') { return this.v.machines[key]?.at; }

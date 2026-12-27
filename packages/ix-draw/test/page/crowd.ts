@@ -5,6 +5,7 @@ import { CARD, Card, matricesOf, type Job } from '../../src/three-d/card.ts';
 import { byDepth } from '../../src/three-d/crowd-touch.ts';
 import { moveOf, seatsOf, type Crowd } from '../../src/three-d/crowd.ts';
 import { begin, next } from '../../src/three-d/scatter.ts';
+import { CULL } from '../../src/three-d/seen.ts';
 import { copy, eye, lit, pbr, scatter, tree3 } from './cases-scatter.ts';
 import { at, material, model, scene, sheet } from './cases-three-d.ts';
 import { places, pushes } from './crowd-push.ts';
@@ -81,8 +82,8 @@ const leak = async (times = 200) => {
 };
 /** The card is lost while it plays, and comes back. */
 const lost = async () => {
-  const x = SCENES['grass in the wind']!(), sum = (d: Uint8ClampedArray) => d.reduce((a, b) => a + b, 0), before = sum(ix.pixels((await ix.draw(x))!).data), ext = gl.getExtension('WEBGL_lose_context')!, on = (e: string) => new Promise(q => ix.canvas.addEventListener(e, q, { once: true }));
-  const gone = on('webglcontextlost'); ext.loseContext(); await gone; ix.drawer.pictures([key(x)], { t: 600, dt: 16, seed: 1 }); const again = on('webglcontextrestored'); await ix.wait(100); ext.restoreContext(); await again; asked = 0; const after = sum(ix.pixels((await ix.draw(x))!).data); forget(x); return { before, after, asked, said: said() };
+  const x = SCENES['grass in the wind']!(), sum = (d: Uint8ClampedArray) => d.reduce((a, b) => a + b, 0), before = sum(ix.pixels((await ix.draw(x, 600, 3 /* its order stands from the second image on */))!).data), ext = gl.getExtension('WEBGL_lose_context')!, on = (e: string) => new Promise(q => ix.canvas.addEventListener(e, q, { once: true }));
+  const gone = on('webglcontextlost'); ext.loseContext(); await gone; ix.drawer.pictures([key(x)], { t: 600, dt: 16, seed: 1 }); const again = on('webglcontextrestored'); await ix.wait(100); ext.restoreContext(); await again; asked = 0; const after = sum(ix.pixels((await ix.draw(x, 600, 3 /* its order stands from the second image on */))!).data); forget(x); return { before, after, asked, said: said() };
 };
 /** Who decides: small crowds, copies on copies and a card that cannot do it stay with the processor; it is said when that is slow. Numbers of images while it plays. */
 const decides = async () => {
@@ -92,6 +93,21 @@ const decides = async () => {
   // It stands still: nobody is asked again. Then only the wind blows.
   const w = moving(scatter(s, { Count: 5000 })), x = lit([copy(thing(), w)]); await ix.draw(x); asked = 0; for (let k = 1; k < 10; k++) ix.drawer.pictures([key(x)], { t: k * 16, dt: 16, seed: 1 }); out.still = asked; for (let k = 1; k < 10; k++) { change(w, { Time: k }); ix.drawer.pictures([key(x)], { t: 1000 + k * 16, dt: 16, seed: 1 }); } out.moving = asked; forget(x); return out;
 };
-const api = { row, numbers, both, places, touch, leak, lost, decides };
+/** What is out of the picture is not drawn: each scene from near, from one eye to the next without a stop, beside the same with all of them drawn in the same order. The card places, then the processor. `less`: which part of all triangles was drawn. */
+const culled = async (only = '') => {
+  await tree3(); await model(); const out: Record<string, unknown> = {}, from = CULL.from, c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = 960; c.height = 540; let worst = -1, url = ''; CULL.from = 0;
+  const more: Record<string, Scene> = { 'forty, by the processor': () => { const s = srt(); return scene([s, copy(n('torus', { Radius: 40, Material: pbr('#d9b48a') }), scatter(s, { Count: 40 }), { 'Random Size': 0.6, 'Random Turn': 1 }), copy(n('sphere', { Radius: 26, Material: n('pbr-material', { Colour: rgb('#3e8ed0'), Opacity: 0.5 }) }), scatter(s, { Count: 60, Seed: 4 }), { Offset: 30 }), ...lamps().slice(0, 1)], { Camera: eye() }); }, 'forty robots, a list of colours': () => { const p = n('plane', { Width: 900, Height: 900 }); return lit([p, copy(n('model-file', { File: 'robot.glb', Size: 120, Time: 0.95 }), scatter(p, { Count: 40, Colour: LIST }), { 'Random Turn': 1 })]); } };
+  for (const [name, make] of Object.entries({ ...SCENES, ...more }).filter(([k]) => k.includes(only))) for (const card of name.startsWith('forty') ? [false] : [true, false]) {
+    CARD.use = card; const x = make(), cam = x.with.find(w => w.use.includes('orbit'))!, got: { data: Uint8ClampedArray; tri: number }[][] = [];
+    for (const use of [true, false]) {
+      CULL.all = !use; const l: { data: Uint8ClampedArray; tri: number }[] = []; got.push(l); await ix.draw(x, 3000, /away|pushed/.test(name) ? 90 : 2);
+      for (let k = 0; k < 7; k++) { begin(11, k); const eye = { Yaw: 0.06 + next() * 0.2, Pitch: 0.02 + next() * 0.2, Distance: 130 + next() * 450 }, i = ix.renderer.info; let p!: ReturnType<typeof ix.drawer.pictures> extends Map<string, infer T> ? NonNullable<T> : never, tri = 0; i.autoReset = false; for (let q = 0; q < 400 && (!q || ix.drawer.waiting().length); q++) { if (q) await ix.wait(10); change(cam, eye); i.reset(); p = ix.drawer.pictures([key(x)], { t: 3000, dt: 0, seed: 1 }).get(key(x))!; tri = i.render.triangles; } i.autoReset = true; l.push({ data: ix.pixels(p).data.slice(), tri }); }
+    }
+    CULL.all = false; let far = 0, most = 0; const [a, b] = got as [typeof got[0], typeof got[0]]; a.forEach((p, k) => { let bad = 0; for (let i = 0; i < p.data.length; i++) { const d = Math.abs(p.data[i]! - b[k]!.data[i]!); if (d > most) most = d; if (d > 12) bad++; } if (bad > far || worst < 0) { far = Math.max(far, bad); if (bad > worst) { worst = bad; const both = p.data.slice(); for (let i = 0; i < both.length; i += 4) if (Math.max(...[0, 1, 2].map(c => Math.abs(p.data[i + c]! - b[k]!.data[i + c]!))) > 12) both.set([255, 0, 255, 255], i); g.putImageData(new ImageData(both as Uint8ClampedArray<ArrayBuffer>, 960, 540), 0, 0); url = c.toDataURL('image/png'); } } });
+    out[`${name}${card ? '' : ' (processor)'}`] = { far, most, tri: a.map((p, k) => `${p.tri}/${b[k]!.tri}`).join(' '), less: +(a.reduce((s, p) => s + p.tri, 0) / b.reduce((s, p) => s + p.tri, 0)).toFixed(2), said: said() }; forget(x);
+  }
+  CULL.from = from; CARD.use = true; return { out, url };
+};
+const api = { row, numbers, both, culled, places, touch, leak, lost, decides };
 declare global { interface Window { crowd: typeof api } }
 window.crowd = api;

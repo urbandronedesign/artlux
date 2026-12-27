@@ -1,7 +1,9 @@
 // The two questions of the page: which file takes the place of a missing one, and whether something that is used may go.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ContentItem, ContentKind } from '@artlux/ix-contracts';
+import { cardText } from '@artlux/ix-contracts';
+import type { ContentItem, ContentKind, Weight } from '@artlux/ix-contracts';
+import { bytesAt, edgeOf, nowBytes, SIZES } from './fit.ts';
 import { base, drawn, KIND, Sign, size } from './parts.tsx';
 import { usePicture } from './pictures.tsx';
 
@@ -14,6 +16,18 @@ function Box({ title, children, onAway }: { title: string; children: ReactNode; 
 }
 export const Sure = ({ title, children, yes, onYes, onAway }: { title: string; children: ReactNode; yes: string; onYes: () => void; onAway: () => void }) =>
   <Box title={title} onAway={onAway}>{children}<div className="f-yes"><button type="button" className="f-bt" onClick={onYes}>{yes}</button><button type="button" className="f-bt f-main" data-first onClick={onAway}>Cancel</button></div></Box>;
+
+/** `weight`: of the original. `now`: the size that is used at this moment, if that is a light one. */
+export function Fit({ file, weight, first, seen, now, uses, code, onYes, onAway }: { file: string; weight: Weight; first: number; seen: number | null; now: number | null; uses: number; code: string; onYes: (size: number) => void; onAway: () => void }) {
+  const edge = edgeOf(weight), sizes = SIZES.filter(n => n < edge && n !== now), [to, setTo] = useState<number>(sizes.find(n => n === first) ?? sizes.at(-1)!), was = now === null ? nowBytes(weight) : bytesAt(weight, now);
+  return <Box title={`Make ${base(file)} fit`} onAway={onAway}>
+    <p>{seen === null ? 'How large it is seen is not known. Look at it afterwards: you can go back.' : `It is seen about ${Math.round(seen)} pixels high.`}</p>
+    <label className="f-size"><span>Pictures at most</span><select data-first value={to} onChange={e => setTo(Number(e.target.value))}>{sizes.map(n => <option key={n} value={n}>{n} pixels</option>)}</select></label>
+    <p className="f-cost"><b>{cardText(was)} → {cardText(bytesAt(weight, to))}</b> <span className="f-mute">on the graphics card</span></p>
+    <p className="f-mute">{uses > 1 ? `All ${uses} uses take the light one. ` : ''}The original stays in the project.</p>
+    {code && <p className="f-warn">{code}</p>}
+    <div className="f-yes"><button type="button" className="f-bt f-main" onClick={() => onYes(to)}>Make it fit</button><button type="button" className="f-bt" onClick={onAway}>Cancel</button></div></Box>;
+}
 
 const words = (s: string) => base(s).toLowerCase().replace(/\.\w+$/, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** The likely ones first: the same name in another folder, then those that share words with it. */

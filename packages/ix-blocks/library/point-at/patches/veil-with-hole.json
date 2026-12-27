@@ -1,0 +1,91 @@
+{
+  "format": 1,
+  "id": "veil-with-hole",
+  "name": "Dark around it",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All of the picture",
+        "use": "artlux/rectangle@1",
+        "at": [480, 0],
+        "in": {
+          "Height": {
+            "value": 1100
+          },
+          "Width": {
+            "value": 4100
+          }
+        }
+      },
+      "cut": {
+        "name": "With a hole",
+        "use": "artlux/mask-2d@1",
+        "at": [720, 144],
+        "in": {
+          "Invert": {
+            "value": true
+          }
+        }
+      },
+      "hole": {
+        "name": "Hole",
+        "use": "artlux/circle@1",
+        "at": [480, 216]
+      },
+      "in": {
+        "at": [0, 240],
+        "use": "in"
+      },
+      "night": {
+        "name": "Dark",
+        "use": "artlux/fill-paint@1",
+        "at": [232, 48],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.0392156862745098,
+              "g": 0.023529411764705882,
+              "r": 0.00784313725490196
+            }
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [952, 216]
+      },
+      "white": {
+        "name": "Any colour",
+        "use": "artlux/fill-paint@1",
+        "at": [232, 168],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 1,
+              "g": 1,
+              "r": 1
+            }
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["cut", "Layers"] },
+      { "from": ["cut", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["hole", "Layer"], "to": ["cut", "Mask"] },
+      { "from": ["in", "At"], "to": ["hole", "At"] },
+      { "from": ["in", "Dark"], "to": ["night", "Opacity"] },
+      { "from": ["in", "Radius"], "to": ["hole", "Radius"] },
+      { "from": ["night", "Paint"], "to": ["all", "Paint"] },
+      { "from": ["white", "Paint"], "to": ["hole", "Paint"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle of the hole." },
+    { "name": "Radius", "kind": "number", "value": 100, "about": "Of the hole.", "max": 1000, "min": 0 },
+    { "name": "Dark", "kind": "number", "value": 0, "about": "How dark it is around. 0: not at all.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Dark, with a round hole." }
+  ]
+}

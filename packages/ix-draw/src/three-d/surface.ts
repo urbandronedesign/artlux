@@ -12,8 +12,10 @@ type Input = Record<string, Value>;
 export function tones(): void {
   THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
 #ifdef IX_FLAT
-  return color * toneMappingExposure;
+  return color * abs( toneMappingExposure );
 #else
+  // The curve of a film comes at the very end (finish.ts): until then light stays light.
+  if ( toneMappingExposure < 0.0 ) return color * -toneMappingExposure;
   return NeutralToneMapping( color ) * max( 1.0, max( color.r, max( color.g, color.b ) ) * toneMappingExposure - 1.0 );
 #endif
 }`);
@@ -31,7 +33,7 @@ const MAP = `#ifdef USE_MAP
     diffuseColor.rgb *= mix(vec3(1.0), ixS, ixT.a);
   #endif
 #endif`;
-const seen = (name: 'normal_fragment_maps' | 'roughnessmap_fragment', map: string, uv: string) => THREE.ShaderChunk[name].replaceAll(`texture2D( ${map}, ${uv} )`, again(map, uv));
+const seen = (name: 'normal_fragment_maps' | 'roughnessmap_fragment' | 'metalnessmap_fragment' | 'aomap_fragment', map: string, uv: string) => THREE.ShaderChunk[name].replaceAll(`texture2D( ${map}, ${uv} )`, again(map, uv));
 
 /** Behind glass three.js puts a half white wherever the picture is empty. It is taken away again. */
 export const EMPTY = { value: false };
@@ -62,11 +64,12 @@ void main() {`)
 #ifdef IX_EACH
   roughnessFactor *= ixvEach.z;
 #endif`)
-    .replace(chunk('metalnessmap_fragment'), `${chunk('metalnessmap_fragment')}
+    .replace(chunk('metalnessmap_fragment'), `${seen('metalnessmap_fragment', 'metalnessMap', 'vMetalnessMapUv')}
 #ifdef IX_EACH
   metalnessFactor *= ixvEach.y;
 #endif`)
     .replace(chunk('normal_fragment_maps'), seen('normal_fragment_maps', 'normalMap', 'vNormalMapUv'))
+    .replace(chunk('aomap_fragment'), seen('aomap_fragment', 'aoMap', 'vAoMapUv'))
     .replace(chunk('emissivemap_fragment'), `${chunk('emissivemap_fragment')}
 #ifdef IX_EACH
   totalEmissiveRadiance *= ixvGlow;
@@ -121,7 +124,8 @@ export const pbrMaterial: Maker<Surface> = {
     if (metal || rough || list) s.each = { ...s.each, ...(metal && { metalness: metal.map(unit) }), ...(rough && { roughness: rough.map(unit) }), ...(list && { glow: list }) };
     define(m, 'IX_EACH', !!(s.each && (s.each.opacity || metal || rough || list)));
     set(m, 'side', i['Both Sides'] === true ? THREE.DoubleSide : THREE.FrontSide);
-    put(m, 'map', ctx.picture(i.Picture, { mips: true })); put(m, 'normalMap', ctx.picture(i['Normal Map'], { mips: true })); put(m, 'roughnessMap', ctx.picture(i['Roughness Map'], { mips: true }));
+    put(m, 'map', ctx.picture(i.Picture, { mips: true })); put(m, 'normalMap', ctx.picture(i['Normal Map'], { mips: true })); put(m, 'roughnessMap', ctx.picture(i['Roughness Map'], { mips: true })); put(m, 'metalnessMap', ctx.picture(i['Metalness Map'], { mips: true })); put(m, 'aoMap', ctx.picture(i['Shade Map'], { mips: true }));
+    m.normalScale.setScalar(Math.max(0, num(i.Relief, 0, 1)));
     (m.userData.repeat as THREE.IUniform).value = Math.max(0.01, num(i.Repeat, 0, 1));
   },
 };

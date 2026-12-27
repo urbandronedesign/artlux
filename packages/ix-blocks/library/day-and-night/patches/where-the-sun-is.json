@@ -1,0 +1,147 @@
+{
+  "format": 1,
+  "id": "where-the-sun-is",
+  "name": "Where the sun is",
+  "graph": {
+    "nodes": {
+      "day": {
+        "name": "Never below 0",
+        "use": "artlux/modulo@1",
+        "at": [488, 168],
+        "in": {
+          "B": {
+            "value": 24
+          }
+        }
+      },
+      "first": {
+        "name": "Day",
+        "use": "artlux/map-range@1",
+        "at": [736, 0],
+        "in": {
+          "Out Max": {
+            "value": 0.5
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "high": {
+        "name": "Height",
+        "use": "artlux/sine@1",
+        "at": [1216, 328]
+      },
+      "hours": {
+        "name": "Once round",
+        "use": "artlux/modulo@1",
+        "at": [488, 48],
+        "in": {
+          "B": {
+            "value": 24
+          }
+        }
+      },
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "long": {
+        "name": "Hours of the day",
+        "use": "artlux/subtract@1",
+        "at": [248, 120]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The hours since sunrise go once round in 24. The day is one half of the turn, the night the other half, also when the day is longer.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Any number of hours works: 25 is 1 at night.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1696, 416]
+      },
+      "second": {
+        "name": "Night",
+        "use": "artlux/map-range@1",
+        "at": [736, 216],
+        "in": {
+          "In Max": {
+            "value": 24
+          },
+          "Out Max": {
+            "value": 0.5
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "side": {
+        "name": "Side",
+        "use": "artlux/cosine@1",
+        "at": [1216, 424]
+      },
+      "since": {
+        "name": "Since sunrise",
+        "use": "artlux/subtract@1",
+        "at": [248, 0]
+      },
+      "turn": {
+        "name": "Turn",
+        "use": "artlux/add@1",
+        "at": [976, 288]
+      },
+      "up": {
+        "name": "Is it up?",
+        "use": "artlux/threshold@1",
+        "at": [1448, 240],
+        "in": {
+          "Limit": {
+            "value": 0
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["day", "Result"], "to": ["first", "In Max"] },
+      { "from": ["day", "Result"], "to": ["second", "In Min"] },
+      { "from": ["first", "Output"], "to": ["turn", "A"] },
+      { "from": ["high", "Output"], "to": ["out", "Height"] },
+      { "from": ["high", "Output"], "to": ["up", "Value"] },
+      { "from": ["hours", "Result"], "to": ["first", "Input"] },
+      { "from": ["hours", "Result"], "to": ["second", "Input"] },
+      { "from": ["in", "Hour"], "to": ["since", "A"] },
+      { "from": ["in", "Sunrise"], "to": ["long", "B"] },
+      { "from": ["in", "Sunrise"], "to": ["since", "B"] },
+      { "from": ["in", "Sunset"], "to": ["long", "A"] },
+      { "from": ["long", "Result"], "to": ["day", "A"] },
+      { "from": ["second", "Output"], "to": ["turn", "B"] },
+      { "from": ["side", "Output"], "to": ["out", "Side"] },
+      { "from": ["since", "Result"], "to": ["hours", "A"] },
+      { "from": ["turn", "Result"], "to": ["high", "Input"] },
+      { "from": ["turn", "Result"], "to": ["side", "Input"] },
+      { "from": ["up", "Above"], "to": ["out", "Up"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Hour", "kind": "number", "value": 12, "about": "The hour of the day.", "max": 1000, "min": -1000 },
+    { "name": "Sunrise", "kind": "number", "value": 6, "about": "The hour it comes up.", "max": 24, "min": 0 },
+    { "name": "Sunset", "kind": "number", "value": 20, "about": "The hour it goes down.", "max": 24, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Height", "kind": "number", "about": "1 high up, 0 on the edge of the ground, below 0 at night." },
+    { "name": "Side", "kind": "number", "about": "1 on the right, where it comes up, -1 on the left." },
+    { "name": "Up", "kind": "switch", "about": "On while it is day." }
+  ]
+}

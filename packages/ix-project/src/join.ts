@@ -32,7 +32,7 @@ function pagesOut(part: Part): string[] {
   return pictures.includes(UI) ? [UI] : pictures.filter(o => wires.some(w => w.to[1] === o && nodes[w.to[0]]?.use === 'out' && w.from[1] === UI && nodes[w.from[0]]?.use === 'artlux/puck-page@1'));
 }
 /** To turn the puck means something on its page already. */
-const turnsItself = (part: Part | undefined): boolean => !!part && Object.values(part.graph.nodes).some(n => (n.use === 'artlux/dial@1' && n.set?.['Turned By'] === 'The puck') || n.use === 'artlux/step-ring@1' || n.use === 'artlux/carousel@1');
+const turnsItself = (part: Part | undefined): boolean => !!part && Object.values(part.graph.nodes).some(n => (n.use === 'artlux/dial@1' && n.set?.['Turned By'] === 'The puck') || n.use === 'artlux/step-ring@1' || n.use === 'artlux/time-ring@1' || n.use === 'artlux/carousel@1');
 const wired = (g: Graph, to: Id, pin: string) => g.wires.some(w => w.to[0] === to && w.to[1] === pin), linked = (g: Graph, from: [Id, string], to: [Id, string]) => g.wires.some(w => w.from[0] === from[0] && w.from[1] === from[1] && w.to[0] === to[0] && w.to[1] === to[1]);
 /** Nobody has said yet what stands on this input. */
 export const isFree = (g: Graph, id: Id, pin: string): boolean => !wired(g, id, pin) && !get(g.nodes[id]!.in, pin);
@@ -70,7 +70,7 @@ export function joining(project: Project, put: { menu: Id } | { logic: Id; state
     const all = pucksIn(p), uis = all.filter(id => !turnsItself(partOf(p, id)));
     // With a second puck UI nothing is new: what was cut by hand stays cut.
     if (!uis.length || ('menu' in put && all.length > 1)) return;
-    const played = 'menu' in put ? [...playedNodes(p.root)].sort(cmp) : [get(p.root.nodes[put.logic]!.machine!.states, put.state)?.play ?? []].flat(), which = uis.some(id => p.root.nodes[id]!.puck !== 2) ? '1' : '2';
+    const played = 'menu' in put ? [...playedNodes(p.root)].sort(cmp) : [get(p.root.nodes[put.logic]!.machine!.states, put.state)?.play ?? []].flat(), which = String(uis.some(id => (p.root.nodes[id]!.puck ?? 1) === 1) ? 1 : uis.some(id => p.root.nodes[id]!.puck === 2) ? 2 : 3);
     for (const id of played) {
       if (!isFree(p.root, id, FIT.turns) || !pinsOfNode(p, 'root', id, pins)?.in.some(i => i.name === FIT.turns && i.kind === 'number')) continue;
       const there = sorted(p.root.nodes).find(n => { const x = p.root.nodes[n]!, w = x.set?.Which; return x.use === PUCK && (w === which || (which === '1' && (w === undefined || w === 'This one'))); }), wire = (from: Id): Edit => ({ do: 'connect', graph: 'root', from: [from, 'Turns'], to: [id, FIT.turns] });

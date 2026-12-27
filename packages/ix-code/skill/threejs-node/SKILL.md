@@ -123,6 +123,8 @@ Outputs have the same kinds, without `picture`. `"events"` is a list of names. N
 
 Where you draw nothing it is transparent.
 
+In the space Table the node has no Picture but an *Entity*. It goes into 3D Scene of the Table, or into Scene of a *Renderer* of the shelf 3D: there y is up, 0, 0, 0 is the middle, 1000 units are the height of the picture, and the Renderer has the camera and the light.
+
 A picture (2D, 3D) also works on a touch table: its Picture is wired into Background of the Table. It is two or three images late there, so what must stay exactly under a puck or a finger belongs in the space Table.
 
 **Background and fog** (3D): give a `new THREE.Scene()` as `group`, and set its `background` and `fog`. On the Table they are not used.
@@ -214,7 +216,7 @@ In 3D a pulled thing follows with `ball.position.copy(finger.point)` (when it ha
 
 ### The table: fingers and pucks
 
-One looks from above: what only rises hardly moves, so let it travel in x or z. `pucks` are the 0 to 2 discs on the table now: `puck.puck` is 1 or 2, `puck.at.x` and `puck.at.y` its place (**`at.y` is z**), `puck.angle` in degrees, clockwise.
+One looks from above: what only rises hardly moves, so let it travel in x or z. `pucks` are the 0 to 2 discs that play on the table now: `puck.puck` is its number, 1, 2 or 3, `puck.at.x` and `puck.at.y` its place (**`at.y` is z**), `puck.angle` in degrees, clockwise.
 
 ```js
 /* pins
@@ -333,7 +335,7 @@ export default function make({ THREE, orbit, roundedBox, textShape, noise }) {
 
 ## Many things
 
-More than about 100 of the same: one `THREE.InstancedMesh`, not many meshes. Up to 5000 may move, turn and change colour in each image; of more, most must stand still.
+The same shape many times, from about 20 on: one `THREE.InstancedMesh`, never a loop that makes a `Mesh` for each. It is one drawing instead of thousands. Up to 5000 may move, turn and change colour in each image; of more, most must stand still.
 
 ```js
 const MOST = 2000, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.03, 12, 8), new THREE.MeshBasicMaterial(), MOST);
@@ -350,6 +352,14 @@ for (let i = 0; i < dots.count; i++) {
 dots.instanceMatrix.needsUpdate = true;
 if (dots.instanceColor) dots.instanceColor.needsUpdate = true;
 ```
+
+## Light files and memory
+
+- A picture weighs width x height x 5.3 bytes on the graphics card, however small the file is: 2048 is 22 MB, 512 is 1.4 MB. Take 512 for a thing that is seen 300 px large, and stay below 300 MB for all of the piece. Say these sizes when somebody makes a model for you.
+- **Share.** Load a file once, in `make`. One material and one geometry for all things that look the same, one sheet for a family. A colour of its own for each: `setColorAt` of the `InstancedMesh`, not a new material.
+- **Nothing new in the middle of a move:** load in `make`, build in `layer`, and show it later with `visible = true`. Do not add a lamp or a shadow later: its `intensity` goes from 0. Each new number of lamps builds all materials again.
+- What you take out for good and make anew, such as letters: `geometry.dispose()`, `material.dispose()`, `texture.dispose()`. Never one that another thing still uses.
+- A sheet of `stage.paper()` is sent again whole after `changed()`: only when something in it is new, and small when it moves all the time.
 
 ## A shader inside
 

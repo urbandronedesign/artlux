@@ -1,6 +1,7 @@
 // Help for the demo: those of @artlux/ix-help when they are there (`?help=all`), and a few of its own that the walk knows by heart.
+import { pucksOf } from '@artlux/ix-contracts';
 import type { GraphNode, Hand, HelpPatch, Lesson, Project } from '@artlux/ix-contracts';
-import { changeProject, playFrame, startPlay, TEST_TABLE } from '@artlux/ix-play';
+import { changeProject, playFrame, startPlay, testTable } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
 import { createElement } from 'react';
 import { createLive } from '../src/index.ts';
@@ -29,8 +30,8 @@ const ownLessons: Lesson[] = [
 const theirs = Object.values(import.meta.glob<{ HELP?: Record<string, HelpPatch>; LESSONS?: Lesson[] }>('../../ix-help/src/index.ts', { eager: true }))[0];
 /** As the app plays the piece itself, only smaller: a table, a visit and a picture of its own. */
 function play(project: Project): HelpRun {
-  const t = Object.values(project.room.outputs).find(o => o.kind === 'table'), feed = createFeed(), sim = createSim({ feed, table: t?.kind === 'table' ? { w: t.widthMm, h: t.heightMm } : { w: 1660, h: 930 } }), live = createLive(), from = performance.now();
-  let { play: run, out } = startPlay(project, 0, { table: TEST_TABLE, clock: wall() }), hands: Hand[] = [], on = true;
+  const t = Object.values(project.room.outputs).find(o => o.kind === 'table'), feed = createFeed(), sim = createSim({ feed, table: t?.kind === 'table' ? { w: t.widthMm, h: t.heightMm } : { w: 1660, h: 930 }, pucks: pucksOf(project) }), live = createLive(), from = performance.now();
+  let { play: run, out } = startPlay(project, 0, { table: testTable(project), clock: wall() }), hands: Hand[] = [], on = true;
   const image = () => {
     if (!on) return;
     const now = performance.now() - from, frames = [...sim.frames()], mine = hands; hands = [];
@@ -44,7 +45,7 @@ function play(project: Project): HelpRun {
   return { live, looks, ...(MAPS && { outputs: { map: (id: string) => createElement('div', { className: 'help-map' }, `The corners of ${id}`) } }), puck: { feed, sim }, hand: h => { hands.push({ ...h, t: performance.now() - from } as Hand); }, change: p => { run = changeProject(run, p); }, stop: () => { on = false; (window as unknown as { helps: number }).helps--; } };
 }
 /** The files of the help, and for the piece those that its nodes name. `?bring`: one more can come from this PC, slowly. */
-const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, drawing: /\.svg$/, model: /\.gl(b|tf)$/, scene: /\/scene\.json$/, font: /\.(ttf|otf|ttc|woff2?)$/, sound: /\.(wav|mp3|ogg|m4a|flac)$/ };
+const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, drawing: /\.svg$/, sky: /\.hdr$/, model: /\.gl(b|tf)$/, scene: /\/scene\.json$/, font: /\.(ttf|otf|ttc|woff2?)$/, sound: /\.(wav|mp3|ogg|m4a|flac)$/ };
 const picks = (all: () => readonly string[]): FilesSide => ({ list: async kind => [...new Set(all().filter(f => OF[kind].test(f)).map(f => (kind === 'scene' ? f.replace(/\/[^/]*$/, '') : f)))].sort().map((file, i) => ({ file, size: 2e5 * (i + 1) ** 3 })) });
 export function filesOf(has: string[], bring: boolean): FilesSide & { has: string[] } {
   const told = new Set<() => void>(), side = { has, ...picks(() => side.has), onChange: (f: () => void) => { told.add(f); return () => { told.delete(f); }; } } as FilesSide & { has: string[] };

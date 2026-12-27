@@ -4,7 +4,7 @@ import type { Ms, Point, PuckId, PuckPose, TableEvent, TableResult, TableSetting
 import { dist, fit, match, rotate, shortest, turnOf, usable } from './geometry.ts';
 export { checkShapes } from './shapes.ts';
 export { glassWords, POINTS_OF_A_PUCK } from './printed.ts';
-export { PRINTED_PUCKS, printedPuck, tableSettings } from './printed.ts';
+export { BEST_THREE, PRINTED_PUCKS, printedPuck, tableSettings, thirdPuck } from './printed.ts';
 export type { PrintedPuck } from './printed.ts';
 
 /** Feet land one after another, so a new point waits this long before it may be called a finger. */
@@ -82,15 +82,17 @@ interface Touch { id: number; born: Ms; from: Point; at: Point; told: Point; res
  * one last had a foot in its place. One foot left carries a lost puck along, with the angle it had. `foundAt`: when its three points were last
  * taken for it in a new place.
  */
-interface Puck { puck: PuckId; feet: (number | null)[]; at: Point; angle: number; turned: number; placedAt: Ms; foundAt: Ms; lostAt: Ms | null; seenAt: Ms; shown: { at: Point; turned: number; off: Point; twist: number } }
+interface Puck { puck: PuckId; feet: (number | null)[]; at: Point; angle: number; turned: number; placedAt: Ms; foundAt: Ms; lostAt: Ms | null; seenAt: Ms; shown: { at: Point; turned: number; off: Point; twist: number }; /** It lies there, but enough others play: nobody hears of it. */ waits?: true }
 /** A point that came and went inside the hold, waiting for the hold to end: it may have been a bouncing foot. `foot`: a puck was forming on it, so it is never told. `trios`: as in Touch; `until`: when that is known. */
 interface Tap { id: number; born: Ms; from: Point; at: Point; first?: Touch['first']; foot?: true; trios?: number[][]; until: Ms }
 /** Three points that have the shape of a puck, not yet for long enough. `ids` in rising order. */
 interface Forming { puck: PuckId; ids: number[]; since: Ms }
 /** `t` is null before the first frame. */
-export interface TableState { t: Ms | null; touches: Touch[]; taps: Tap[]; forming: Forming[]; pucks: Puck[] }
+/** `kept`: pucks that played before a restart and are not found yet. Their places stay theirs for `keepMs`, or a third one that lies there would be taken for one of them. */
+export interface TableState { t: Ms | null; touches: Touch[]; taps: Tap[]; forming: Forming[]; pucks: Puck[]; kept?: { pucks: readonly PuckId[]; from: Ms | null } }
 
-export function startTable(_settings: TableSettings): TableState { return { t: null, touches: [], taps: [], forming: [], pucks: [] }; }
+/** `playing`: the pucks of a visit that goes on after a restart. */
+export function startTable(_settings: TableSettings, playing: readonly PuckId[] = []): TableState { return { t: null, touches: [], taps: [], forming: [], pucks: [], ...(playing.length && { kept: { pucks: [...playing], from: null } }) }; }
 const landed = (id: number, t: Ms, at: Point): Touch => ({ id, born: t, from: at, at, told: at, rest: at, since: t, role: 'held', adopted: 0 });
 /** The same point waits anew, and nothing of where it landed is lost. */
 const again = (q: Touch, t: Ms): Touch => ({ ...landed(q.id, t, q.at), first: q.first ?? { t: q.born, at: q.from } });
@@ -131,6 +133,8 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
     return [id, dist(at, old.rest) > STILL_MM ? { ...old, at, rest: at, since: t } : { ...old, at }];
   }));
   const finger = (p: { id: number; first?: Touch['first'] }, phase: 'down' | 'move' | 'up' | 'cancel', at: Point) => events.push({ kind: 'finger', id: p.id, phase, at: { x: at.x, y: at.y }, ...(phase === 'down' && p.first && { since: p.first.t }) });
+  /** One that waits was never placed. */
+  const lifted = (p: Puck) => { if (!p.waits) events.push({ kind: 'lifted', puck: p.puck }); };
   const shapes = settings.pucks.filter(usable).map(s => ({ puck: s.puck, tolerance: s.tolerance, model: s.feet })).sort((a, b) => a.puck - b.puck);
 
   const corner = (p: { at: Point; angle: number }, model: readonly Point[]) => model.map(m => { const o = rotate(m, p.angle * Math.PI / 180); return { x: p.at.x + o.x, y: p.at.y + o.y }; });
@@ -146,7 +150,7 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
   const theirs = new Set(state.pucks.flatMap(p => p.feet));
   for (const old of state.pucks) {
     const shape = shapes.find(s => s.puck === old.puck);
-    if (!shape) { events.push({ kind: 'lifted', puck: old.puck }); continue; } // its shape was taken out of the settings
+    if (!shape) { lifted(old); continue; } // its shape was taken out of the settings
     const p: Puck = { ...old, feet: old.feet.map(id => id !== null && touches.has(id) ? id : null) };
     const { model, tolerance } = shape, held = () => [0, 1, 2].filter(i => p.feet[i] !== null), foot = (i: number) => touches.get(p.feet[i]!)!.at;
     /** One foot says where, not how far turned. */
@@ -159,7 +163,7 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
     // Not a third that is told as a finger: one that rests beside a still puck would take its place as soon as a foot is unseen.
     const stranger = (ids: number[]) => { const at = ids.map(id => touches.get(id)!.at); return !match(model, tolerance, at) && shapes.some(s => { const m = s.puck !== p.puck && match(s.model, s.tolerance, at); return !!m && dist(fit(s.model, m.order.map(n => at[n]!)).at, p.at) < BODY_MM; }); };
     const had = held().map(i => p.feet[i]!), wrong = had.length === 3 ? stranger(had) : had.length === 2 && [...touches.values()].some(q => q.role !== 'finger' && !had.includes(q.id) && !owned.has(q.id) && !theirs.has(q.id) && dist(q.at, p.at) < 2 * BODY_MM && stranger([...had, q.id]));
-    const hand = () => { for (const id of had) touches.set(id, { ...landed(id, t, touches.get(id)!.at), role: 'ignored' }); events.push({ kind: 'lifted', puck: p.puck }); };
+    const hand = () => { for (const id of had) touches.set(id, { ...landed(id, t, touches.get(id)!.at), role: 'ignored' }); lifted(p); };
     // It became the other one bit by bit: no puck can do that.
     if (wrong && had.length === 3 && had.every(id => before.has(id)) && fit(had.map(id => before.get(id)!.at), had.map(id => touches.get(id)!.at)).rms < SMOOTH_MM) { hand(); continue; }
     if (wrong) {
@@ -227,7 +231,7 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
     if (p.lostAt === null) return true;
     const there = [...touches.values()].filter(q => !owned.has(q.id) && fits(p, q));
     const stayed = there.some(q => q.role === 'foot' && !q.adopted);
-    if (!stayed && t - p.seenAt >= settings.keepMs) { events.push({ kind: 'lifted', puck: p.puck }); return false; }
+    if (!stayed && t - p.seenAt >= settings.keepMs) { lifted(p); return false; }
     for (const q of there) if (q.role === 'held') touches.set(q.id, { ...q, role: 'foot', adopted: p.puck });
     if (stayed) p.seenAt = t;
     return true;
@@ -299,9 +303,26 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
       continue;
     }
     // Only one object of each shape exists: seen elsewhere, it was carried there.
-    if (old) events.push({ kind: 'lifted', puck: g.puck });
-    events.push({ kind: 'placed', puck: g.puck });
-    pucks.push({ ...base, turned: 0, placedAt: t, foundAt: t, shown: { at: g.at, turned: 0, off: { x: 0, y: 0 }, twist: 0 } });
+    if (old) lifted(old);
+    if (settings.atOnce === undefined) events.push({ kind: 'placed', puck: g.puck });
+    pucks.push({ ...base, turned: 0, placedAt: t, foundAt: t, shown: { at: g.at, turned: 0, off: { x: 0, y: 0 }, twist: 0 }, ...(settings.atOnce !== undefined && { waits: true as const }) });
+  }
+  // Each new one waits, and those for whom there is a place play at once. Whoever played before a restart goes first, then who has lain there longest.
+  let kept = state.kept && { ...state.kept, from: state.kept.from ?? t };
+  if (kept) { const from = kept.from!, left = kept.pucks.filter(n => t - from < settings.keepMs && !pucks.some(p => p.puck === n && !p.waits)); kept = left.length ? { from, pucks: left } : undefined; }
+  if (settings.atOnce !== undefined) {
+    const mine = (p: Puck) => !!kept?.pucks.includes(p.puck), queue = pucks.filter(p => p.waits && p.lostAt === null).sort((a, b) => Number(mine(b)) - Number(mine(a)) || a.placedAt - b.placedAt || a.puck - b.puck);
+    for (const p of queue) {
+      const free = () => pucks.filter(q => !q.waits).length + (kept?.pucks.filter(n => n !== p.puck).length ?? 0) < settings.atOnce!;
+      // One puck in the place of another: whoever swaps them must not wait until the old one is given up. Only for one that came after the other had
+      // left, with all its feet: beside one that lies there already, a puck that the table does not see for a moment keeps its place.
+      if (!free()) { const gone = pucks.filter(q => !q.waits && q.lostAt !== null && q.lostAt <= p.placedAt && !q.feet.some(id => id !== null && touches.has(id))).sort((a, b) => a.lostAt! - b.lostAt!)[0]; if (gone) { lifted(gone); pucks = pucks.filter(q => q !== gone); } }
+      if (!free()) continue;
+      events.push({ kind: 'placed', puck: p.puck });
+      // Turned while it waited: that was for nobody.
+      pucks = pucks.map(q => { if (q !== p) return q; const { waits: _, ...now } = q; return { ...now, turned: 0, placedAt: t, shown: { ...q.shown, turned: 0, twist: 0 } }; });
+      if (kept) kept = { ...kept, pucks: kept.pucks.filter(n => n !== p.puck) };
+    }
   }
   pucks = pucks.map(p => { const old = state.pucks.find(o => o.puck === p.puck); return old && old.placedAt === p.placedAt ? { ...p, shown: calm(p, t - (state.t ?? t)) } : p; });
   // Points that may be feet in a moment. Only for that moment: a triangle that never wins must not keep its fingers silent.
@@ -351,8 +372,8 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
   }
 
   pucks.sort((a, b) => a.puck - b.puck);
-  const poses: PuckPose[] = pucks.map(p => ({ puck: p.puck, at: { ...p.shown.at }, angle: turnOf(p.angle + p.shown.turned - p.turned), turned: p.shown.turned, state: p.lostAt === null ? 'here' : 'lost' }));
-  return { state: { t, touches: [...touches.values()].sort((a, b) => a.id - b.id), taps, forming, pucks }, pucks: poses, events };
+  const poseOf = (p: Puck): PuckPose => ({ puck: p.puck, at: { ...p.shown.at }, angle: turnOf(p.angle + p.shown.turned - p.turned), turned: p.shown.turned, state: p.lostAt === null ? 'here' : 'lost' }), waiting = pucks.filter(p => p.waits);
+  return { state: { t, touches: [...touches.values()].sort((a, b) => a.id - b.id), taps, forming, pucks, ...(kept?.pucks.length && { kept }) }, pucks: pucks.filter(p => !p.waits).map(poseOf), events, ...(waiting.length && { waiting: waiting.map(poseOf) }) };
 }
 
 /** The best set of guesses with no point and no puck used twice: most pucks, then most returns, most feet, least error. */

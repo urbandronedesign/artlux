@@ -1,7 +1,8 @@
 // The visit that runs beside the document: one image after the other, with the hands and the clock of the simulated table. Outside React, so it goes on whatever is drawn.
 // The main process gets the room of each image here for the real outputs. The table in the room is another page beside the one in the app: both get every image, and its touches are played here.
+import { pucksOf } from '@artlux/ix-contracts';
 import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
-import { changeProject, playFrame, restorePlay, savePlay, startPlay, TEST_TABLE } from '@artlux/ix-play';
+import { changeProject, playFrame, restorePlay, savePlay, startPlay, testTable } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import type { Live } from '@artlux/ix-canvas';
 import { renameValue, sameFile } from '@artlux/ix-content/uses';
@@ -16,6 +17,9 @@ import { createPressed, onFingers } from './pressed.ts';
 import { createStudioSide } from './studio.ts';
 import type { StudioSide } from './studio.ts';
 
+/** Asked for once: a card does not change while the app runs. */
+let memory: number | undefined; void window.ix.card().then(n => { memory = n; }, () => {});
+
 export interface Running {
   readonly play: Play;
   readonly out: PlayOut;
@@ -29,6 +33,8 @@ export interface Running {
   readonly studio: StudioSide;
   /** What the table has to say to the author: a scene that fails, or that is not ready. The same object until it changes. */
   readonly says: { bad: boolean; text: string } | null;
+  /** What lies on the graphics card for the table. 0: not known yet. */
+  readonly bytes: number;
   hand(h: Untimed): void;
   change(project: Project): void;
   /** A file has another name now. What the visit remembers of it goes on under the new one: a channel may hold it, and a film that fades out. */
@@ -69,11 +75,11 @@ export function run(project: Project, live: Live, saved: string | null, known: K
   /** Those of the kept visit, until the disk is read again. */
   const long: { now: Films | undefined } = { now: stage?.films }, time = createTime(stage?.held === true);
   if (saved !== null) try {
-    const s = JSON.parse(saved) as { play: PlaySave; sim?: SimSave; pucks?: unknown; ending?: LayerIn[]; films?: Films }, r = restorePlay(project, s.play, { table: TEST_TABLE });
+    const s = JSON.parse(saved) as { play: PlaySave; sim?: SimSave; pucks?: unknown; ending?: LayerIn[]; films?: Films }, r = restorePlay(project, s.play, { table: testTable(project) });
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
   } catch (e) { lost = e instanceof Error ? e.message : String(e); }
-  const feed = createFeed(), sim = createSim({ feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), wall, films: () => long.now });
-  if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!);
+  const feed = createFeed(), sim = createSim({ feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), wall, films: () => long.now });
+  if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!); /* Only these two are known of the last table. */
   return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, stage), lost };
 }
 
@@ -94,7 +100,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }), ...showNow(), ...given() }) : startPlay(project, 0, { ...given(), chance: crypto.getRandomValues(new Uint32Array(1))[0]!, table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
   feed.push(out);
   /** Of the 3D scenes. */
-  let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [];
+  let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [], bytes = 0;
   const studio = createStudioSide(sink.who, { files, table: () => link.ready || !!real?.ready, hands: l => { if (!time.held) for (const h of l) sim.hand(h); }, problems: p => { pictures = p; said = ''; } });
   const pressed = createPressed(studio), deaf = onFingers(sink.session, f => { if (!time.held) sim.onScreens(f); });
   /** The page in the room, while there is one. */
@@ -110,14 +116,14 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: time.now(), points: [] }); return; }
     if (!real) {
       // Not strict: wrong names in a scene are for the author, and never for visitors.
-      const it = real = createTableLink({ files, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
+      const it = real = createTableLink({ files, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
       it.start({ points: 'glass', strict: false, ending: link.ending }); glass(out);
     }
     const c = new MessageChannel();
     real.connect(c.port1); sink.door.port(c.port2);
   });
   // What a page says is played in the next image, like a hand here.
-  const link = createTableLink({ files, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; }, dead: () => { stopped = performance.now(); void reload(link); } });
+  const link = createTableLink({ files, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; if (d.measure) bytes = d.measure.bytes; }, dead: () => { stopped = performance.now(); void reload(link); } });
   const look = () => {
     const bad = scenes.filter(p => p.level === 'error'), next: Running['says'] = bad.length ? { bad: true, text: `${bad[0]!.text}${bad.length > 1 ? ` And ${bad.length - 1} more.` : ''}` } : link.ready ? null : stopped ? { bad: true, text: 'The page of the table stopped, perhaps in a loop that never ends. It is started again.' } : waits.length ? { bad: false, text: 'The 3D scene is being prepared…' } : null;
     if (link.ready) stopped = 0;
@@ -173,9 +179,9 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   const timer = setInterval(() => { if (performance.now() - shown > 100 || document.hidden) image(false); }, 16);
   next = requestAnimationFrame(draw);
   return {
-    get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, sim, feed, link, studio,
+    get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, sim, feed, link, studio,
     hand: h => sim.hand(h),
-    change(p) { play = changeProject(play, p); sim.setTable(tableOf(p)); },
+    change(p) { play = changeProject(play, p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); },
     rename(p, from, to) { const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); },
     // The same object as long as nothing changes; a list comes for each file that is touched.
     lengths(f) { if (JSON.stringify(f) !== JSON.stringify(long.now ?? {})) long.now = f; },
