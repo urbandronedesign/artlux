@@ -73,7 +73,7 @@ function disc(g: CanvasRenderingContext2D, name: string, x: number, y: number, r
   g.save(); g.translate(x, y); g.fillStyle = 'rgb(140 140 140 / 0.85)'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r / 20); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.stroke();
   g.save(); g.rotate(turned * Math.PI / 180); g.beginPath(); g.moveTo(0, -r); g.lineTo(0, -r * 0.65); g.stroke(); g.restore(); g.fillStyle = '#fff'; g.font = `${Math.max(9, r)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 0, 0); g.restore();
 }
-async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: Eye; /** No pictures: what lies on the table at each look, for the rehearsal. */ things?: boolean }): Promise<unknown> {
+async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: Eye; /** No pictures: what lies on the table at each look, for the rehearsal. */ things?: boolean; /** A few images each second are enough. */ quick?: boolean }): Promise<unknown> {
   if (o.eye?.camera && !o.eye.camera.of && o.project.room.outputs[o.eye.output]?.kind === 'table') {
     // What stands on the table has no camera. In this copy it gets a Renderer of its own.
     const g = o.project.root, id = Object.entries(g.nodes).find(([, n]) => n.use === 'artlux/table@1')?.[0], l = g.wires.filter(w => w.to[0] === id && w.to[1] === '3D Scene');
@@ -96,7 +96,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
   const swum = (x: PlayOut) => (swims ? Object.values(x.room.screens).flat().flatMap(l => (l.picture.kind === 'scene' ? [studio.look(l.picture.run, l.picture.node, 64)] : [])) : []);
   const draw = async (x: PlayOut) => { runs = x.visit.runs; for (const [run, id] of codes(x)) studio.look(run, id, 64); swum(x); if (wants) { table.project(p, size, ['bottom', 'top', 'left', 'right']); table.image(x); } studio.project(p, size); studio.image(x); if (!await until(() => studio.behind === 0 && (!wants || table.behind === 0), HOLD_MS)) fault('One image took longer than 20 s.'); await sleep(0); };
   const ready = async (x: PlayOut) => { const end = performance.now() + READY_MS; for (;;) { await draw(x); if (!waiting.length && (!wants || tableDrawn.ready && !tableDrawn.waiting.length) || performance.now() > end) { if (waiting.length || wants && (!tableDrawn.ready || tableDrawn.waiting.length)) fault(`Not ready after ${READY_MS / 1000} s, so it is not in the picture: ${[...waiting, ...tableDrawn.waiting, ...(wants && !tableDrawn.ready ? ['the table'] : [])].slice(0, 6).join(', ')}`); return; } await sleep(20); } };
-  const tiles: Tile[] = [], seen = new Set<string>(); let last = -Infinity, step = 60, first = true;
+  const tiles: Tile[] = [], seen = new Set<string>(); let last = -Infinity, step = o.quick ? 125 : 60, first = true;
 
   const screen = async (id: string, x: PlayOut, o: Extract<Project['room']['outputs'][string], { kind: 'screen' }>): Promise<HTMLCanvasElement> => {
     const layers: Layer[] = [...(x.room.screens[id] ?? []), ...Object.values(x.room.pieces?.[id] ?? {}).flat()], w = WIDE, h = Math.min(480, Math.round(WIDE * o.height / o.width)), c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -231,7 +231,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
   const eyes: Eyes = {
     hands: () => { const l = said.splice(0); if (o.things) for (const h of l) if (h.kind === 'press') heard.push(`${h.node}.${h.pin}`); return l; },
     // Not each one: nothing on a screen is lost, and a long wait does not take its whole time.
-    async image(_, x, at) { const was = swum(x).map(l => l.n); if (first) { first = false; await ready(x); last = at; return; } /* A finger that comes down or lifts in an image that is not drawn would never have been there. */ if (at - last < step && !x.touches.some(e => e.kind !== 'finger' || e.phase !== 'move')) return; last = at; const began = performance.now(); await draw(x); /* While a picture is on its way here, the page draws no other: the next image would be lost, and the time in it. */ if (swims) await until(() => swum(x).every((l, i) => l.n > (was[i] ?? 0) || !l.image && !!l.why && !/prepared/.test(l.why)), 900); step = performance.now() - began > 40 ? swims ? /* a Flock leaves out what is longer than 0.25 s */ 200 : 250 : 60; },
+    async image(_, x, at) { const was = swum(x).map(l => l.n); if (first) { first = false; await ready(x); last = at; return; } /* A finger that comes down or lifts in an image that is not drawn would never have been there. */ if (at - last < step && !x.touches.some(e => e.kind !== 'finger' || e.phase !== 'move')) return; last = at; const began = performance.now(); await draw(x); /* While a picture is on its way here, the page draws no other: the next image would be lost, and the time in it. */ if (swims) await until(() => swum(x).every((l, i) => l.n > (was[i] ?? 0) || !l.image && !!l.why && !/prepared/.test(l.why)), 900); step = performance.now() - began > 40 ? swims ? /* a Flock leaves out what is longer than 0.25 s */ 200 : 250 : o.quick ? 125 : 60; },
     async look(_, x, at) {
       await ready(x);
       if (o.things) { listed.push({ t: at, ...await table.things() ?? { things: [], cut: true }, taken: taken.splice(0).length, said: heard.splice(0) }); return; }

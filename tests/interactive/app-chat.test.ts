@@ -55,6 +55,11 @@ test('a wish becomes a proposal; nothing changes before Accept; it is one step o
   await b.say('thank you'); assert.match(JSON.stringify(b.m.asked[3]!.messages.at(-1)), /\[ArtLux: the person accepted [^\]]*Call it first/);
   await b.say('another'); b.desk.refuse(b.waiting()); await wait(60); assert.deepEqual(b.is(), ['accepted', 'refused']); await b.say('no'); assert.match(JSON.stringify(b.m.asked[6]!.messages.at(-1)), /said no to/);
 });
+test('after the rehearsal of a larger wish the last words stand there once', async () => {
+  const three = { calls: [{ name: 'edit', args: { why: 'Three', edits: ['a', 'b', 'c'].map(id => ({ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } })) } }] };
+  const b = await (await bench((a, n) => [{ text: 'I look. ', calls: [{ name: 'look', args: {} }] }, three, { text: 'It is ready.' }, { text: 'It is ready.' }][n]!)).ready(), l = await b.say('three channels'), said = l.flatMap(x => (x.who === 'model' ? [x.text.trim()] : []));
+  assert.match(JSON.stringify(b.m.asked[3]?.messages.at(-1)), /has played visits/); assert.deepEqual(said, ['I look.', 'It is ready.']);
+});
 test('"change it like this": the better proposal takes the place of the first', async () => {
   const b = await (await bench((a, n) => [name('one'), { text: 'So.' }, name('two'), { text: 'Better.' }][n]!)).ready();
   await b.say('x'); await b.say('no, like this'); assert.deepEqual(b.is(), ['gone', 'waiting']); b.desk.accept(b.waiting()); assert.ok(b.has('two'));

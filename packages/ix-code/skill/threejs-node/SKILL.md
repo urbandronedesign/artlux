@@ -175,6 +175,10 @@ They work in all three spaces. Give `tap` or `finger` beside `update`:
 | **3D** | the same pixels; in the scene: `finger.point`, a `Vector3` that stays as deep as what it came down on | all on the picture |
 | **Table** | millimetres, `y` is z | those that came down on a thing with `userData.touch = true` |
 
+**Two people touch at nearly the same moment.** Keep what happened with the thing that was touched (`stone.touched = now`), or in a list that `update` goes through. Never one `let tapped` for all: the second touch wipes out the first one. Never `if (busy) return` either: whoever comes second thinks that it is broken. Pulled things: one entry for each `finger.id`.
+
+**Nobody is there any more.** Code that remembers what people did gets an input `{ "name": "Rest", "kind": "switch", "value": false }`: the app wires it, and it is true while nobody is there. When it *becomes* true, put everything back, so the next visitor begins at the beginning: `if (inputs.Rest && !rested) for (const s of stones) s.touched = -Infinity; rested = inputs.Rest;`
+
 A flat picture for several fingers:
 
 ```js
@@ -222,7 +226,8 @@ One looks from above: what only rises hardly moves, so let it travel in x or z. 
 /* pins
 { "space": "Table",
   "inputs": [ { "name": "Jump", "kind": "number", "value": 80, "min": 0, "max": 200 },
-              { "name": "Push", "kind": "number", "value": 150, "min": 0, "max": 300 } ],
+              { "name": "Push", "kind": "number", "value": 150, "min": 0, "max": 300 },
+              { "name": "Rest", "kind": "switch", "value": false } ],
   "outputs": [], "events": [ "Touched" ] }
 */
 export default function make({ THREE, table }) {
@@ -235,15 +240,17 @@ export default function make({ THREE, table }) {
         group.add(mesh);
         return { mesh, x: random() * table.width, z: random() * table.height, touched: -Infinity };
       });
-      let now = 0;
+      let now = 0, rested = false;
       return {
         group,
-        tap(hit, emit) {                                      // hit.instance: which one, in an InstancedMesh
+        tap(hit, emit) {                                      // each stone keeps its own touch. hit.instance: which one, in an InstancedMesh
           stones.find(s => s.mesh === hit.object).touched = now;
           emit('Touched');
         },
         update({ t, inputs, pucks }) {
           now = t;
+          if (inputs.Rest && !rested) for (const s of stones) s.touched = -Infinity;   // nobody is there: as at the start
+          rested = inputs.Rest;
           for (const s of stones) {
             let x = s.x, z = s.z;                             // from its home again, in each image
             for (const puck of pucks) {
@@ -264,16 +271,16 @@ export default function make({ THREE, table }) {
 **To pull a thing** there:
 
 ```js
-// in layer: const place = { x: table.width / 2, z: table.height / 2 }; let holds = null;
+// in layer: things = [{ mesh, x, z }, …]; const held = new Map();   // which finger pulls which thing: two people pull two
 finger(finger, emit) {                                  // { kind, id, x, y, hit }
-  if (finger.kind === 'down' && holds === null) holds = finger.id;
-  if (finger.id !== holds) return;
-  place.x = finger.x; place.z = finger.y;               // millimetres; y is z
-  if (finger.kind === 'up' || finger.kind === 'cancel') holds = null;   // the other kinds: 'down', 'move'
+  if (finger.kind === 'down') held.set(finger.id, things.find(s => s.mesh === finger.hit?.object));
+  const s = held.get(finger.id); if (!s) return;
+  s.x = finger.x; s.z = finger.y;                       // millimetres; y is z
+  if (finger.kind === 'up' || finger.kind === 'cancel') held.delete(finger.id);   // the other kinds: 'down', 'move'
 },
 ```
 
-`update` then puts the thing at `place`.
+`update` then puts each thing at its `x` and `z`.
 
 ## Ready helpers
 

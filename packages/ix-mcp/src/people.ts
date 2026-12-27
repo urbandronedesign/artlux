@@ -22,18 +22,18 @@ export function sendersOf(p: Project, graph: Graph, node: string, word: string):
 }
 export interface Told { key: string; text: string }
 const wordOf = (a: Arrow): string | null => ('word' in a.when ? a.when.word : null);
-const HOME = (at: string, first: string, state: string) => `{"do":"addNode","id":"idle","use":"artlux/idle@1","set":{"Seconds":60}}, {"do":"connect","from":"idle.Goes Idle","to":"${at}.nobody"}, and from each state but ${id(first)} an arrow {"do":"addArrow","machine":{"graph":"root","node":"${at}"},"arrow":{"id":"home_${state}","from":"${state}","to":"${first}","when":{"word":"nobody"}}}`;
 
 /** Can it come to `first` from here when nobody does anything any more? `maybe`: a value decides, and only a visit tells. */
-export function wayHome(p: Project, graph: Graph, node: string, m: Machine, from: string): 'yes' | 'maybe' | 'no' {
+export function wayHome(p: Project, graph: Graph, node: string, m: Machine, from: string, /** The word of Idle comes once: who is not listening just then misses it. And what own code or a count says waits for somebody who plays; a film or a clock ends by itself. */ deaf = false): 'yes' | 'maybe' | 'no' {
   const seen = new Set<string>([from]), next = [from]; let maybe = false;
   while (next.length) {
     const s = next.pop()!; if (s === m.first) return 'yes';
     for (const a of m.arrows) if (a.from === s && !seen.has(a.to)) {
       const w = wordOf(a), by = w === null ? [] : sendersOf(p, graph, node, w);
       // A puck that is carried away says Lifted, so leaving is a way home as well.
-      if (w !== null && by.length && by.every(x => x.as === 'hand' || x.as === 'placed' || x.as === 'back')) continue;
+      if (w !== null && by.length && by.every(x => x.as === 'hand' || x.as === 'placed' || x.as === 'back' || deaf && x.as === 'idle')) continue;
       if (w !== null && !by.length) continue;
+      if (deaf && by.length && by.every(x => { const use = graph.nodes[x.from]?.use ?? ''; return x.as === 'other' && (use === 'artlux/threshold@1' || hasCode(use)); })) continue;
       if (w === null && 'value' in a.when || a.if || by.some(x => x.as === 'other')) maybe = true;
       seen.add(a.to); next.push(a.to);
     }
@@ -51,7 +51,7 @@ export function people(p: Project): Told[] {
     const led = new Set(m.arrows.filter(a => by(a).some(s => s.as === 'hand' || s.as === 'placed')).map(a => a.to)), reached = new Set<string>([m.first]);
     for (let n = 0, was = -1; was !== reached.size && n < 500; n++) { was = reached.size; for (const a of m.arrows) if (reached.has(a.from)) reached.add(a.to); }
     const stay = [...led].filter(s => s !== m.first && reached.has(s) && m.states[s] && wayHome(p, p.root, i, m, s) === 'no');
-    if (stay.length) out.push({ key: `home ${i}`, text: `No way back when nobody is there: ${name} (${at}) stays in ${some(stay.map(s => quote(m.states[s]!.name, 40)), 4)}, and the next visitor meets what the last one left. For a story, a quiz or a game: ${HOME(i, m.first, stay[0]!)}. A scene that may stay as it is needs none.` });
+    if (stay.length) out.push({ key: `home ${i}`, text: `No way back when nobody is there: ${name} (${at}) stays in ${some(stay.map(s => quote(m.states[s]!.name, 40)), 4)}, and the next visitor meets what the last one left. For a story, a quiz or a game: {"do":"makeRest","seconds":60} makes the way home from every state. A scene that may stay as it is needs none.` });
     // Rest that only a puck that is PUT DOWN ends: one that was left lying there is dead.
     const out1 = m.arrows.filter(a => a.from === m.first), home = m.arrows.some(a => a.to === m.first && by(a).some(s => s.as === 'idle' || s.as === 'gone'));
     if (out1.length && home && out1.every(a => by(a).length && by(a).every(s => s.as === 'placed'))) { const idle = Object.entries(p.root.nodes).find(([, x]) => x.use === 'artlux/idle@1')?.[0]; if (idle && m.arrows.some(a => a.to === m.first && by(a).some(s => s.as === 'idle'))) out.push({ key: `asleep ${i}`, text: `${name} (${at}) wakes only when a puck is PUT DOWN. One that was left lying there does nothing for the next visitor: {"do":"connect","from":"${idle}.Goes Active","to":"${i}.touched"} and {"do":"addArrow","machine":{"graph":"root","node":"${i}"},"arrow":{"id":"wake","from":"${m.first}","to":"${out1[0]!.to}","when":{"word":"touched"}}}.` }); }
@@ -74,5 +74,5 @@ export function beginning(p: Project): string | null {
   if (!hand || room.some(({ graph }) => Object.values(graph.nodes).some(n => hasCode(n.use) || SAYS.test(n.use) || /^artlux\/(three|layer)@/.test(n.use) || (LIBRARY[n.use]?.in ?? []).some(x => x.kind === 'text' && x.name === 'Text')))) return null;
   // What stands on the table or a wall at all is asked first: an empty piece is told elsewhere.
   if (!room.some(({ path, graph }) => Object.keys(graph.nodes).some(i => pinsOfNode(p, path, i, libraryPins)?.out.some(o => o.kind === 'picture' || o.kind === 'entity' || o.kind === 'layer')))) return null;
-  return `Nothing tells the first visitor what to do: no words and no sign are seen before somebody touches the table. A short text such as "Put the puck here" (Text [2D], or a Text [3D] on the table), shown while nobody is there, is enough. Right as it is, if the picture itself invites.`;
+  return `Nothing tells the first visitor what to do: no words and no sign are seen before somebody touches the table. A short text such as "Put the puck here" (Text [2D], or a Text [3D] on the table), shown while nobody is there, is enough: {"do":"makeRest","text":"…"}. Right as it is, if the picture itself invites.`;
 }

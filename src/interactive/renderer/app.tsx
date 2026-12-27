@@ -16,6 +16,7 @@ import { AssistantButton, AssistantLine, ScheduleLine, useAssistant } from './as
 import { ChatButton, ChatPanel, useChat } from './chat.tsx';
 import type { Chat } from './chat.tsx';
 import type { Assistant } from './assistant.tsx';
+import { About } from './about.tsx';
 import { LostCard, Start, Starting } from './start.tsx';
 import { CODER, withDrafts } from './coder.ts';
 import { STARTS } from './starts.ts';
@@ -68,7 +69,7 @@ const MAC = navigator.platform.startsWith('Mac'), /** Of a command: Ctrl, and Cm
 const typing = () => !!document.activeElement?.matches('input:not([data-undo=document]),textarea');
 
 export function App() {
-  const [stuck, setStuck] = useState<string | null>(null), [boot, setBoot] = useState<Boot | null>(null), [question, setQuestion] = useState<Question | null>(null), [note, setNote] = useState(''), [trouble, setTrouble] = useState<string | null>(null), [outputs, setOutputs] = useState<OutputsNow | null>(null);
+  const [stuck, setStuck] = useState<string | null>(null), [boot, setBoot] = useState<Boot | null>(null), [question, setQuestion] = useState<Question | null>(null), [about, setAbout] = useState<string | null>(null), [note, setNote] = useState(''), [trouble, setTrouble] = useState<string | null>(null), [outputs, setOutputs] = useState<OutputsNow | null>(null);
   // Read by commands that run for a while: they must see the project as it is when they go on, not as it was drawn.
   const doc = useRef<Doc | null>(null), [, draw] = useReducer((n: number) => n + 1, 0), d = doc.current;
   /** Without an engine nobody needs the images: 60 in a second would be carried for nothing. */
@@ -226,7 +227,7 @@ export function App() {
     if (news) doc.current = { ...x, kept: project };
     if (news || visit) window.ix.keep({ session: x.session, ...(news && { project }), ...(visit && { visit: x.running.save() }) });
   }, []);
-  useEffect(() => { window.ix.onCommand(c => { if (c === 'last') { takeText(); keep(false); const x = doc.current; if (x) window.ix.keep({ session: x.session, project: x.kept, visit: x.running.save() }); return; } if (!blocked.current || c === 'close') void command(c); }); }, [command, keep]);
+  useEffect(() => { window.ix.onCommand(c => { if (typeof c === 'object' && 'about' in c) { setAbout(c.about); return; } if (c === 'last') { takeText(); keep(false); const x = doc.current; if (x) window.ix.keep({ session: x.session, project: x.kept, visit: x.running.save() }); return; } if (!blocked.current || c === 'close') void command(c); }); }, [command, keep]);
   useEffect(() => { window.ix.onTrouble(setTrouble); window.ix.onAssets(({ session, files, folders }) => { const x = doc.current; if (x?.session !== session) { runs.changed(session, [...files, ...folders]); return; } if (files.length + folders.length) x.running.changed([...files, ...folders]); /* Whoever shows a file asks for its address again, and gets another one. */ if (files.length) { aged(session, files); x.pictures.changed(files); change({ url: urlOf(session) }); } for (const f of [...onFiles]) f(files); }); window.ix.onOutputs(now => { wanted.current = now.wants; roomLive(now.live || onAir.current !== null); setOutputs(now); }); }, [runs]);
   const start = useRef<() => void>(() => {});
   const staged = useCallback(async (s: StageNow | null) => {
@@ -314,7 +315,7 @@ export function App() {
   else if (boot?.lost) page = boot.lost.auto ? <Starting what="Your work comes back…" /> : <LostCard lost={boot.lost} onRecover={() => void recover(false)} onDiscard={() => void window.ix.discard().then(() => answered(boot.open))} />;
   else if (boot) page = <Start onShow={() => setShowPage(true)} recent={boot.recent} onNew={() => void command('new')} onTemplate={template => void command({ template })} onOpen={() => void command('open')} onExample={() => void command('example')} onRecent={open => void command({ open })} onForget={p => void window.ix.forget(p).then(recent => setBoot(b => b && { ...b, recent }))} />;
   else page = <Starting stuck={stuck} />;
-  return <>{page}{(showSide?.comes || showSide?.waits !== undefined) && !stage && <ShowComes show={showSide} />}{question && <Ask q={question} />}</>;
+  return <>{page}{(showSide?.comes || showSide?.waits !== undefined) && !stage && <ShowComes show={showSide} />}{question && <Ask q={question} />}{about !== null && <About version={about} onClose={() => setAbout(null)} />}</>;
 }
 
 /** While a proposal is only tried, nothing here reaches a display or a lamp. */

@@ -221,6 +221,21 @@ go back to its start, the model must repair it. That is why a large wish takes l
 At the end the chat says what nobody has tried. The app never tries more than two people, and it has no hands: try your
 piece on the real table. **Details**, under an answer, shows the technical side. You never need it.
 
+### A beginning and an end
+
+A **new** piece gets both, also when you did not speak of them:
+
+- **At rest:** a few words say what to do, such as *Put a puck on the table*, in the language of your wish. They go at the
+  first touch.
+- **When nobody has touched the table for one minute:** a story goes back to its first step, and what was turned or switched
+  goes back to its start. The words come back.
+- **Two pucks:** buttons are there for both pucks, so a second person has something to do. If you speak of *the puck*, it
+  stays one.
+
+You see it in the proposal like every other change, and you can say *other words*, *without words* or *it stays as it is*. If
+your piece has an invitation or a way back already, yours stays. A piece that was there before is never changed by itself:
+write *add words for when nobody is there, and go back to the start after one minute*.
+
 If the model stops before all is done, the card holds the part that works. Take it, and ask for the rest.
 
 ### Pucks

@@ -8,7 +8,7 @@ import type { ChatAct, ChatNow } from './chat.ts';
 import type { ChatTold } from './chat-told.ts';
 import type { AssistantAct, AssistantAsk, AssistantNow, AssistantSaid } from './assistant.ts';
 
-export type Command = 'new' | 'example' | 'open' | 'save' | 'saveAs' | /** What was not saved. */ 'back' | 'undo' | 'redo' | 'close' | /** Windows ends the session: what the recovery should have, now. */ 'last' | { open: string } | /** The key was pressed in the window of the table: it is for the piece, whatever text field waits here. */ { step: 'undo' | 'redo' };
+export type Command = 'new' | 'example' | 'open' | 'save' | 'saveAs' | /** What was not saved. */ 'back' | 'undo' | 'redo' | 'close' | /** Windows ends the session: what the recovery should have, now. */ 'last' | { open: string } | /** Help ▸ About, with the version of the app. */ { about: string } | /** The key was pressed in the window of the table: it is for the piece, whatever text field waits here. */ { step: 'undo' | 'redo' };
 export interface Recent { path: string; name: string; at: number }
 /** What a crash left. `auto`: only the window died, so the work comes back without a question. */
 export interface Lost { name: string; path: string | null; at: number;

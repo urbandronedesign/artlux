@@ -8,6 +8,7 @@ import { graphAt, graphs, machines, nodeName } from '@artlux/ix-project';
 import { loose } from './loose.ts';
 import { hasCode } from './outline.ts';
 import { people, uisOf } from './people.ts';
+import { makeRest } from './rest.ts';
 import { uses } from './say.ts';
 import { simulate } from './simulate.ts';
 import type { Act, Eyes, Move } from './simulate.ts';
@@ -19,6 +20,9 @@ export interface RehearseOptions { /** The words of the person: what they asked 
 export type Rehearse = (p: Project, o: Omit<RehearseOptions, 'now'>) => Promise<Found>;
 export interface Found { faults: string[]; hints: string[]; tried: string[]; untried: string[]; words: string[]; /** A question of the plan, asked once. */ plan?: string }
 
+/** Who speaks of one puck, and of nobody else. */
+/** That the invitation goes is no answer to a puck. */ const WELCOME = /^(channel resting|state root\/at-rest|(words )?root\/(invitation|at-rest|fingers))/;
+export const onePuck = (wish: string): boolean => ONE.test(wish) && !BOTH.test(wish) && !SEVERAL.test(wish);
 const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
 /** In the languages of our authors. Only used to tell a fault from a hint. */
 const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet)[^.!?]{0,80}(turn|rotat|dreh|tourn)/i,
@@ -26,7 +30,7 @@ const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet
   SPEAKS = /(words?|says?|tells?|names?|texts?|cards?|mots?|dit|carte|worte?|sagt|karte)\b/i, SEVERAL = /\b(visitors|everybody|everyone|together|people|persons|family|group|players|besucher|alle|gemeinsam|zusammen|leute|visiteurs|ensemble|tous|personnes|famille)\b/i,
   /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
   ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
-  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
 
 /** What one sees and what holds at one moment, by names that are the same in every visit. */
 interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
@@ -110,7 +114,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   for (const k of usesPucks ? all : []) {
     if (over()) { not(`puck ${k}`); continue; }
     const there = await play([put(k), { wait: 1 }, L, { wait: 1 }, L]), none = await play([{ wait: there.shots[0] ? (there.shots[0].t - 1000 / 30) / 1000 : 1.2 }, L]), a = there.shots[0], b = none.shots[0]; if (!a || !b) continue;
-    first.set(k, a); const shows = a.pages.has(k) || differs(a, b).length > 0; alive.set(k, shows ? 'yes' : codeSees ? 'code' : 'no');
+    first.set(k, a); const shows = a.pages.has(k) || differs(a, b, k => WELCOME.test(k)).length > 0; alive.set(k, shows ? 'yes' : codeSees ? 'code' : 'no');
     if (!shows && !codeSees) continue;
     // Turned, against one that lies still for just as long.
     const by = [300, -120], heard = new Set<string>(); let compared = false;
@@ -204,8 +208,8 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
       if (kept || over()) break;
       const q = person(a), T = 2 * n + 3, empty = await scene([at(0.2, put(a)), ...(b === undefined ? [] : [at(0.4, put(b))]), ...Array.from({ length: n }, (_, i) => at(2 + 2 * i, q)), ...(b === undefined ? [] : [at(2 * n + 0.4, person(b))]), ...[a, b].flatMap((k, i) => (k === undefined ? [] : [at(T + i * 0.1, { lift: k })])), at(T + rests, L), at(T + rests + 1, put(a))], T + rests + 2.2), calm = empty.shots[0], again = empty.end;
       if (!calm) { home = false; continue; }
-      const st = [...calm.states].filter(([k, s]) => start.states.has(k) && start.states.get(k) !== s && !moving.has(`state ${k}`) && firstOf(k) !== s), ch = [...calm.channels].filter(([k, v]) => start.channels.has(k) && !near(start.channels.get(k), v) && !moving.has(`channel ${k}`) && !unread.has(k)).filter(([k], _, l) => p.channels[k]!.write !== 'logic' || l.every(([k]) => p.channels[k]!.write === 'logic'));
-      if (st.length || ch.length) { kept = true; const t = `Everybody left after ${plural(n, 'act')}, and ${Math.round(rests)} s later the next visitor still meets what the last one left: ${some([...st.map(([k, s]) => `${k} is in ${nameOf(k, s)}`), ...ch.map(([k, v]) => `${quote(p.channels[k]!.name, 40)} is ${say(v)}, at the start ${say(p.channels[k]!.start)}`)], 4)}. Recipe: "Back to rest when nobody is there".`; if (RETURNS.test(wish) || /* A story for several people that stays in its middle; a menu may keep what was chosen. */ many && st.some(([k]) => arrowsOf(k).some(a => 'after' in a.when))) fault(t); else hint(`${t} A scene may stay as it is.`); }
+      const st = [...calm.states].filter(([k, s]) => start.states.has(k) && start.states.get(k) !== s && !moving.has(`state ${k}`) && firstOf(k) !== s), ch = [...calm.channels].filter(([k, v]) => start.channels.has(k) && !near(start.channels.get(k), v) && !near(p.channels[k.replace(/#\d$/, '')]?.start, v) && say(v) !== say(start.channels.get(k)) && !moving.has(`channel ${k}`) && !unread.has(k)).filter(([k], _, l) => p.channels[k]!.write !== 'logic' || l.every(([k]) => p.channels[k]!.write === 'logic'));
+      if (st.length || ch.length) { kept = true; const t = `Everybody left after ${plural(n, 'act')}, and ${Math.round(rests)} s later the next visitor still meets what the last one left: ${some([...st.map(([k, s]) => `${k} is in ${nameOf(k, s)}`), ...ch.map(([k, v]) => `${quote(p.channels[k]!.name, 40)} is ${say(v)}, at the start ${say(p.channels[k]!.start)}`)], 4)}. ${/* The edit is named only where it has something to do. */ makeRest(p, {}) ? '{"do":"makeRest","seconds":60} brings it back; your own code needs' : 'Your own code can put it back: give it'} an input Rest for it (switch: true while nobody is there).`; if (RETURNS.test(wish) || /* A story for several people that stays in its middle; a menu may keep what was chosen. */ many && st.some(([k]) => arrowsOf(k).some(a => 'after' in a.when))) fault(t); else hint(`${t} A scene may stay as it is.`); }
       const pg = first.get(a)?.pages.get(a); if (again && pg !== undefined && again.pages.get(a) !== pg) { kept = true; fault(`Somebody comes with puck ${a} after a rest: it shows ${quote(again.pages.get(a) ?? 'nothing', 40)}, and ${quote(pg, 40)} for the first visitor.`); }
     }
     if (!kept && home && !over()) found.tried.push(`everybody leaves in the middle: after ${Math.round(rests)} s it is as at the start`);
@@ -219,12 +223,15 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   const live = new Set<string>(); for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) for (const q of TEXTS[n.use] ?? []) if (graph.wires.some(w => w.to[0] === i && w.to[1] === q) || n.in?.[q] && 'channel' in n.in[q]!) { const at = `${path}/${i}${q === 'Text' ? '' : `.${q}`}`; if (madeByCode(p, path, i, q)) { if (seenWords.has(at)) not(`the words of ${at}: your own code makes them`); } else live.add(at); }
   // A line that is longer than its picture: both ends are cut, on the wall where everybody reads. Also the texts that no visit came to.
   for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) if (n.use === 'artlux/text-2d@1' && !graph.wires.some(w => w.to[0] === i && ['Transform', 'Size', 'Break', 'At'].includes(w.to[1]))) {
-    const v = (k: string) => { const x = n.in?.[k]; return !x ? undefined : 'value' in x ? x.value : null; }, size = v('Size') ?? 80, from = n.in?.Text, c = from && 'channel' in from ? from.channel : undefined; if (v('Size') === null || v('Break') || v('Transform') !== undefined || typeof size !== 'number') continue;
+    const v = (k: string) => { const x = n.in?.[k]; return !x ? undefined : 'value' in x ? x.value : null; }, size = v('Size') ?? 80, from = n.in?.Text, c = from && 'channel' in from ? from.channel : undefined; if (v('Size') === null || v('Transform') !== undefined || typeof size !== 'number') continue;
     const all = [...seenWords.get(`${path}/${i}`) ?? [], ...(c === undefined ? [] : graphs(p).flatMap(g => Object.values(g.graph.nodes)).flatMap(m => (m.machine ? machines(m.machine).flatMap(x => Object.values(x.machine.states).flatMap(s => s.sets ?? [])) : [])).flatMap(s => (s.channel === c && 'to' in s && typeof s.to === 'string' ? [s.to] : [])))], long = all.flatMap(t => t.split('\n')).reduce((a, b) => (b.length > a.length ? b : a), '');
-    if (long.length * size * LETTER > WIDE) fault(`The line ${quote(long, 80)} of ${path}/${i} is wider than its picture, and both ends are cut. ${JSON.stringify({ do: 'setInput', graph: path, id: i, name: 'Break', input: { value: 1500 } })}: then it goes on in a second line.`);
+    // Broken into lines it can be too high for its place, so the first or the last one is cut.
+    const wide = Number(v('Break')) || (long.length * size * LETTER > WIDE ? 1500 : 0), at = v('At') as { x?: number; y?: number } | undefined, y = typeof at?.y === 'number' ? at.y : 0, lines = Math.max(0, ...all.map(t => t.split('\n').reduce((n, l) => n + (wide ? Math.max(1, Math.ceil(l.length * size * LETTER / wide)) : 1), 0))), high = (lines - 1) * size * STEP + size, most = Math.max(0, 470 - high / 2);
+    if (v('At') !== null && Math.abs(y) + high / 2 > 500 + size / 4) fault(`${plural(lines, 'line')} of ${path}/${i} do not fit at their place, so the first or the last one is cut. ${high > 940 ? 'Make Size smaller, or the text shorter.' : `${JSON.stringify({ do: 'setInput', graph: path, id: i, name: 'At', input: { value: { x: at?.x ?? 0, y: Math.round(Math.sign(y) * most) } } })}.`}`);
+    if (!v('Break') && long.length * size * LETTER > WIDE) fault(`The line ${quote(long, 80)} of ${path}/${i} is wider than its picture, and both ends are cut. ${JSON.stringify({ do: 'setInput', graph: path, id: i, name: 'Break', input: { value: 1500 } })}: then it goes on in a second line.`);
   }
   if (numbers.length || good.size > 1) for (const [k, l] of seenWords) if (live.has(k) && l.size === 1) { const t = `The words of ${k} are always ${quote([...l][0], 60)}, whatever is turned or pressed: ${wordsWhy(p, k)}`; if (SPEAKS.test(wish)) fault(t); else hint(t); }
-  for (const x of people(p)) if (x.key.startsWith('alone')) { if (!ONE.test(wish) || BOTH.test(wish) || many) found.plan = x.text; } else if (/^(twice|asleep|beginning)/.test(x.key) && !(x.key.startsWith('twice') && [...found.faults, ...found.hints].some(t => t.startsWith('Two people act')))) hint(x.text);
+  for (const x of people(p)) if (x.key.startsWith('alone')) { if (!onePuck(wish)) found.plan = x.text; } else if (/^(twice|asleep|beginning)/.test(x.key) && !(x.key.startsWith('twice') && [...found.faults, ...found.hints].some(t => t.startsWith('Two people act')))) hint(x.text);
   if (ENDS.test(wish) && !graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.machine)) && !codes.length) hint('The author speaks of an end or a result, and nothing here has states that could come to one.');
 
   // 5. What nobody has tried.

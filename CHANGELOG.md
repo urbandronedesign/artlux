@@ -1,5 +1,19 @@
 # Changelog
 
+## ArtLux Interactive 0.40.0-rc.2 — pre-release, for testing
+
+- **A new piece from the chat has a beginning and an end.** At rest a few words say what to do, in the language of your
+  wish. After a minute with nobody there it goes back to its start. Say *without words* or *it stays as it is* if you want
+  it otherwise. A piece that was there before is never changed by itself. See [the chat](docs/INTERACTIVE-CHAT.md).
+- **Buttons are there for both pucks**, unless you speak of *the puck*.
+- **The chat needs fewer steps for one wish.** In our own test 29 questions to the model instead of 40.
+- **What the chat makes still needs your hand.** In the same test 3 of 18 pieces were good as they came, against 1 of 18
+  before: too few to call it better. Play each one through before you show it.
+- **Repaired:** after a larger wish the chat showed its last answer twice.
+- **The About window is dark** and opens inside the app: version, authors and licence.
+- **Not tested yet:** a real table, pucks, projector or lamps; any Mac or Linux PC by hand.
+- **To install it:** Launcher 0.1.7 with *Test builds* chosen, or the installer from the release.
+
 ## ArtLux Interactive 0.40.0-rc.1 — pre-release, for testing
 
 The first release with a number of its own. Show and the Calibrator are not part of it.

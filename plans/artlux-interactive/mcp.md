@@ -282,17 +282,60 @@ Where one of the new recipes fits (rows of jars or lanterns, a flock, things wit
 | finished without a stop | 12 | 11 | 9 |
 | questions / seconds for each wish | 40 / 90 | 47 / 136 | 41 / 123 |
 
-**The new code did not make better pieces, and it cost more.** The rehearsal said "no fault" to pieces that the judges called not usable. What it did not see, and what we changed after the judging (the effect on the judges is not measured yet):
+**The new code did not make better pieces, and it cost more.** The rehearsal said "no fault" to pieces that the judges called not usable. What it did not see, and what we changed after the judging:
 
 | What the judges saw | What we changed |
 |---|---|
 | in 10 of 45 pieces the buttons of a puck went to no table, so nobody saw them | a table is made, and the rehearsal calls it a fault |
 | long lines cut at both edges of the wall, also from our own recipes | the recipes break their lines, and the rehearsal calls it a fault |
 | a story that stays where the last visitor left it | a fault when the wish speaks of several people, else a hint as before |
-| code that breaks only at a tap, a wall that stays black | the rehearsal reads the complaints of the page (faults) and asks about a black wall (a hint). On 87 finished pieces: 2 faults and 3 black walls, none of them false |
-| nothing says at rest what to do; the second puck gets nothing | open |
+| code that breaks only at a tap, a wall that stays black | the rehearsal reads the complaints of the page (faults) and asks about a black wall (a hint). On 87 finished pieces (it looked at 57; the other 30 had no own code or finger to try): 2 faults and 3 black walls, none of them false |
+| nothing says at rest what to do (33 of 45); the last visitor's state stays (32 of 45); the second puck gets nothing (29 of 45) | see "A beginning and an end" below |
 
 More steps came from an old bug (waiting code was taken for new code and refused, 41 times in 13 runs: repaired) and from one call in each answer: the brief now asks for several.
+
+**A second blind judging of the committed code (0.40.0-rc.1), the same nine wishes.** Two fresh judges, random names, one round of each code. The nine old pieces are the ones of the first judging, judged again: 7 of 9 got the same verdict, so a difference of one or two pieces says nothing.
+
+| What a visitor gets | Old (9) | Committed code (9) |
+|---|---|---|
+| good | 0 | 1 |
+| works in part | 5 | 7 |
+| not usable | 4 | 1 |
+| the better one of the two, wish by wish | 3 | 6 |
+| finished without a stop | 12 of 18 | 9 |
+| questions / seconds for each wish | 40 / 90 | 39 / 129 |
+
+**Fewer pieces that nobody can use, and still hardly a good one.** Nine pieces and one round are few: this is a direction, not a proof. One of our repairs had a side effect that the pictures showed: a text broken into several lines ran out of the top of the wall. The rehearsal now calls lines that leave the wall a fault, with the edit that brings them back.
+
+**A beginning and an end** (since 2026-12-27, for the next release). When a new piece is ready, the chat adds what is missing, in the same proposal: an invitation in the language of the wish, the way back after a minute with nobody there, and the buttons for both pucks unless the wish says *the puck*. All of it is one edit, `makeRest`, which any assistant can use; own code is told through an input *Rest*. It adds and never overwrites, and a piece that was there before is never changed by itself. The tools also look at a piece less often, so a wish waits less.
+
+**A third blind judging: these tools against the committed code**, the same nine wishes, two rounds each, three fresh judges, random names.
+
+| What a visitor gets | Committed code (18) | With the beginning and the end (18) |
+|---|---|---|
+| good | 1 | 3 |
+| works in part | 14 | 11 |
+| not usable | 3 | 4 |
+| the best one of the four, wish by wish | 3 | 6 |
+| average place among the four | 2.6 | 2.4 |
+| at rest it says what to do | 8 | 13 |
+| after 90 s with nobody it is as at the start | 6 | 9 |
+| the second puck gets something at once | 10 | 10 |
+| finished without a stop | 16 | 16 |
+| seconds for each wish, of these our tools | 131, 39 | 122, 27 |
+| questions / refused calls / million tokens in | 40 / 5.9 / 1.9 | 29 / 2.9 / 1.2 |
+
+**The pieces are not proven better.** 3 good against 1, and 4 not usable against 3: with 18 pieces that is chance as much as gain. What did change: more pieces say what to do and more go back to their start, and the way there is shorter. The second person did not gain anything: three wishes speak of *the puck* and stay with one, and in others the model builds for fingers only.
+
+Limits: the invitation always looks the same, so a judge may have felt which pieces belong together (nobody was told). The first round of the new tools was thrown away and run again after a repair. One piece of the committed code that was judged before got another verdict this time (8 of 9 the same). The repairs below came after the judging, and no judge has seen them.
+
+| What the judges saw | What we changed afterwards |
+|---|---|
+| our own invitation was cut by the edge of the table, or lay on the words of the piece | it stands further in, and at the top of the wall when there are words at the bottom |
+| a scarf that kept the rows of the last visitor, though the way back had been added (a cave of an earlier run did the same) | "scarf full" and "all found" no longer count as a way back |
+| a run that ended at its length got no beginning and no end | it gets both |
+
+Still open, and no tool sees it: a windmill that floats above its hill, a bridge that does not look like one, a light that never reaches the picture, a quiz that waits for three right answers and never ends, a wrong score.
 
 What the model wrote as its own code, a list for later nodes and recipes: market with stalls, lighthouse with storm and ships, windmill with hill and clouds, cave with lantern and animals, knitted scarf, bridge over a river, orchestra, campfire.
 

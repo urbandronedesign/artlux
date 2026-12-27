@@ -84,3 +84,14 @@ test('a line that is wider than the wall is a fault, also one that no visit came
 test('a story for several people that stays in its middle is a fault', async () => {
   const f = await play([says, ...wall, { do: 'makePuck', name: 'Menu', things: [{ use: 'button', name: 'Go' }] }, plot([['rest', 'small', { word: 'go' }], ['small', 'big', { after: 1000 }]]), { do: 'connect', from: 'menu.Go', to: 'plot.go' }], 'visitors play together'); assert.match(f.faults.join(), /next visitor still meets/);
 });
+test('lines that break near the edge of the wall and leave it are a fault, and the edit in it brings them back; in the middle they are none', async () => {
+  const long = 'Touch a stall to read about it.\\nEach touch is something bought there, and at night all see what was bought most.'.replace('\\n', '\n'), at = (y: number) => [{ ...says, channel: { ...says.channel, start: long } }, ...wall.map((e, i) => (i ? e : { ...e, in: { Text: { channel: 'says' }, Size: { value: 76 }, Break: { value: 1500 }, At: { value: { x: 0, y } } } })), plot([['rest', 'small', { after: 400_000 }]])], cut = /do not fit at their place/;
+  const d = await made([...at(-400), { do: 'changeState', machine: { graph: 'root', node: 'plot' }, id: 'small', change: { sets: [{ channel: 'says', to: long }] } }]), run = async () => (await rehearse(d.now, { maxMs: 20_000, now: () => performance.now() })).faults.filter(t => cut.test(t)), f = await run(); assert.equal(f.length, 1);
+  await d.edit([JSON.parse(/\{"do".*\}/.exec(f[0]!)![0])]); assert.deepEqual(await run(), []);
+});
+test('drawn: two pictures are enough for a screen that shows something, all of them only for a black one; the same piece is not played twice', async () => {
+  const looks: number[] = [], see = (dark: boolean) => (async (v: { script: { look?: true }[]; quick?: boolean }) => { assert.equal(v.quick, true); looks.push(v.script.filter(m => m.look).length); return { says: [dark ? 'Wall, at 2 s: NOTHING TO SEE' : 'Wall, at 2 s: 12 % of it is lit'], listed: [], problems: [], text: '' }; }) as never;
+  const p = (await made([{ do: 'setOutput', id: 'wall', output: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } }, { do: 'setOutput', id: 'table', output: { kind: 'table', name: 'Table', widthMm: 1600, heightMm: 800 } }, says, ...wall])).now;
+  await rehearseDrawn(p, see(false), {}); assert.deepEqual(looks.splice(0), [2]); await rehearseDrawn(p, see(true), {}); const [first, all] = looks.splice(0); assert.equal(first, 2); assert.ok(all! > 2);
+  const d = new Desk(p, { see: see(false) }); await d.ok('check', { visits: true, wish: 'a wall' }); assert.equal(looks.splice(0).length, 1); await d.ok('check', { visits: true, wish: 'a wall, once more' }); assert.equal(looks.length, 0, 'the same piece'); await d.edit([{ do: 'setInput', id: 't', name: 'Size', input: 60 }]); await d.ok('check', { visits: true, wish: 'a wall' }); assert.equal(looks.length, 1, 'another one is played');
+});

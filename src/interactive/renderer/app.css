@@ -27,7 +27,10 @@ html, body, #root { height: 100%; margin: 0; background: var(--surface-0); color
 .start .x { background: none; border: 0; border-radius: 0; padding: 0 12px; color: var(--text-2); }
 .lost { background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); padding: 18px 20px 20px; } .lost h2 { margin-top: 0; } .lost .row { margin-top: 14px; }
 .ask { background: var(--surface-1); color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--e-3); padding: 20px 22px; width: 420px; box-sizing: border-box; }
-.ask::backdrop { background: rgb(0 0 0 / 0.55); }
+.about { padding: 0; width: 360px; background: var(--surface-1); color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--e-3); } .about > div { padding: 28px 28px 22px; display: grid; justify-items: center; text-align: center; }
+.about h2 { margin: 14px 0 2px; font-size: 18px; font-weight: 600; } .about p { margin: 0; color: var(--text-2); user-select: text; } .about .big { margin-top: 22px; }
+.about dl { margin: 20px 0 0; padding-top: 16px; width: 100%; border-top: 1px solid var(--line-1); } .about dt { font-size: 11px; color: var(--text-3); } .about dd { margin: 2px 0 14px; font-size: 13px; } .about dd span { display: block; } .about .credit { font-size: 11px; color: var(--text-3); }
+.ask::backdrop, .about::backdrop { background: rgb(0 0 0 / 0.55); }
 .ask h2 { margin: 0 0 6px; overflow-wrap: anywhere; } .ask p { margin: 0 0 18px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; } .ask .row { justify-content: flex-end; }
 
 /* ── the page of the table ── */

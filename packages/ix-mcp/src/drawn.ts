@@ -16,33 +16,39 @@ const TAPS = /\b(tap|touch|press|finger|tipp|berühr|finger|touche[rnz]?|appu|do
 const call = (t: Thing) => `the ${/^(box|sphere|cylinder|circle|plane|shape|cone|torus|ring|extrude|lathe|tube|capsule|icosahedron|dodecahedron|octahedron|group of \d+ shapes)$/.test(t.name) ? t.name : `"${t.name}"`} at ${t.x}, ${t.y} mm (${t.w} x ${t.h})`;
 const size = (t: Thing) => t.w * t.h;
 
-const HEAVY = /Too heavy: the graphics card/;
+const TABLE = /touch[- ]?(table|screen)s?/gi, HEAVY = /Too heavy: the graphics card/;
 /** A screen on which nothing is ever seen: with nobody there, with a puck, and after a tap on things that answer. Said as a question: a wall may wait for something that this visit did not do. */
 async function looked(p: Project, see: NonNullable<Host['see']>, signal: AbortSignal | undefined, r: Pick<Found, 'hints' | 'tried' | 'untried'>, wrong: (l: readonly string[]) => void, on: Thing[]): Promise<void> {
   // Only a screen that a wire goes to: the room can have more of them than the piece needs.
   const shows = Object.values(p.root.nodes).flatMap(n => (n.use === 'artlux/screen@1' ? [String(n.set?.Output ?? '')] : [])).flatMap(k => { const x = p.room.outputs[k]; return x?.kind === 'screen' && Object.entries(p.root.nodes).some(([i, n]) => n.set?.Output === k && p.root.wires.some(w => w.to[0] === i)) ? [x] : []; }), table = Object.values(p.room.outputs).find(x => x.kind === 'table'), L: Move = { look: true }; if (!shows.length) return;
   const at = (x: number, y: number): Move => ({ tap: [Math.round(x), Math.round(y)] }), taps = !table ? [] : on.length ? on.slice(0, 3).map(t => at(t.tap!.x, t.tap!.y)) : [[0.5, 0.5], [0.3, 0.4], [0.7, 0.6]].map(([x, y]) => at(table.widthMm * x!, table.heightMm * y!)), puck: Move[] = table ? [{ place: 1, at: [Math.round(table.widthMm * 0.4), Math.round(table.heightMm * 0.6)] }, { wait: 1 }] : [];
-  const x = await see({ project: p, script: [{ wait: 2 }, L, ...puck, ...taps.flatMap((m): Move[] => [m, { wait: 0.7 }, L]), { wait: 6 }, L], maxMs: 60_000 }, signal).catch(() => null);
+  // Each picture takes most of a second. The first and the last one say enough, unless a screen is black in both.
+  const visit = (all: boolean) => see({ project: p, quick: true, script: [{ wait: 2 }, L, ...puck, ...taps.flatMap((m): Move[] => [m, { wait: 0.7 }, ...(all ? [L] : [])]), { wait: 6 }, L], maxMs: 60_000 }, signal).catch(() => null), black = (l: readonly string[], s: { name: string }) => { const mine = l.filter(t => t.startsWith(`${s.name}, `)); return mine.length > 0 && mine.every(t => /NOTHING TO SEE/.test(t)); };
+  let x = await visit(false); if (x && x.refused === undefined && shows.some(s => black(x!.says, s))) x = await visit(true);
   if (!x || x.refused !== undefined) { r.untried.push('the pictures: the page that draws gave no answer'); return; }
   // Here it is drawn without a graphics card, so "too heavy" says nothing about the room; and a node that was stopped for it is black for no other reason.
   wrong(x.problems); if (x.problems.some(t => HEAVY.test(t))) { r.untried.push('what the screens show: too much to draw without a graphics card'); return; }
-  let any = false; for (const s of shows) { const l = x.says.filter(t => t.startsWith(`${s.name}, `)); if (!l.length) continue; any = true; if (l.every(t => /NOTHING TO SEE/.test(t))) r.hints.push(`The screen ${JSON.stringify(s.name.slice(0, 60))} showed nothing in this visit, neither at rest nor with somebody there. If it should: follow its wire back. Does the last node draw, and does its own code put its things into the group that it gives back?`); }
+  let any = false; for (const s of shows) { if (!x.says.some(t => t.startsWith(`${s.name}, `))) continue; any = true; if (black(x.says, s)) r.hints.push(`The screen ${JSON.stringify(s.name.slice(0, 60))} showed nothing in this visit, neither at rest nor with somebody there. If it should: follow its wire back. Does the last node draw, and does its own code put its things into the group that it gives back?`); }
   if (any) r.tried.push('whether each screen shows anything');
 }
 
 type Drawn = Pick<Found, 'faults' | 'hints' | 'tried' | 'untried'> & { did: boolean };
+/** The words of the wish change nothing else in it. */
+export const touches = (wish: string): boolean => TAPS.test(wish.replace(TABLE, ''));
 export async function rehearseDrawn(p: Project, see: NonNullable<Host['see']>, given: { wish?: string; signal?: AbortSignal }): Promise<Drawn> {
   // The "touch table" is where it is, not what one does there.
-  const o = { ...given, wish: (given.wish ?? '').replace(/touch[- ]?(table|screen)s?/gi, '') }, r: Drawn = { faults: [], hints: [], tried: [], untried: [], did: false };
+  const o = { ...given, wish: (given.wish ?? '').replace(TABLE, '') }, r: Drawn = { faults: [], hints: [], tried: [], untried: [], did: false };
   // What the page complains of while hands are there: a code that breaks only at a tap runs well in every other test.
   const wrong = (l: readonly string[]) => { for (const t of l) { if (HEAVY.test(t)) continue; const at = /light is off/.test(t) ? r.hints : r.faults; if (!at.includes(t)) at.push(t); } };
   await looked(p, see, o.signal, r, wrong, await onTable(p, see, o, r, wrong)); return r;
 }
+/** Without the words of makeRest: they go at the first touch, so they hide nothing, and that they go is no answer of the piece. */
+const bare = (l: Listed): Listed => { const ours = new Set(l.things.filter(t => /(^|\/)invitation(-plate)?(-\d+)?$/.test(t.node ?? '')).map(t => t.key)); return ours.size ? { ...l, things: l.things.filter(t => !ours.has(t.key)).map(t => (t.by !== undefined && ours.has(t.by) ? { ...t, seen: 1 } : t)) } : l; };
 /** Gives back the things that answered a finger. */
 async function onTable(p: Project, see: NonNullable<Host['see']>, o: { wish: string; signal?: AbortSignal }, r: Drawn, wrong: (l: readonly string[]) => void): Promise<Thing[]> {
   const table = Object.values(p.room.outputs).some(x => x.kind === 'table'), node = Object.entries(p.root.nodes).find(([, n]) => n.use === 'artlux/table@1')?.[0];
   if (!table || !p.root.wires.some(w => w.to[0] === node && w.to[1] === '3D Scene')) return [];
-  const visit = async (script: Move[]): Promise<Listed[] | null> => { const x = await see({ project: p, script, maxMs: 60_000, things: true }, o.signal).catch(() => null); if (!x || x.refused !== undefined || !x.listed?.length) return null; wrong(x.problems); return x.listed; };
+  const visit = async (script: Move[]): Promise<Listed[] | null> => { const x = await see({ project: p, script, maxMs: 60_000, things: true, quick: true }, o.signal).catch(() => null); if (!x || x.refused !== undefined || !x.listed?.length) return null; wrong(x.problems); return x.listed.map(bare); };
   const own = graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => hasCode(n.use))), pucks = uisOf(p).length || graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === 'artlux/puck@1' || /\bpucks\b/.test(String(n.set?.Code ?? '')))) ? pucksOf(p).slice(0, 2) : [], L: Move = { look: true };
   const first = await visit([{ wait: 2 }, L, { wait: 1 }, L, ...pucks.map((k): Move => ({ place: k })), ...(pucks.length ? [{ wait: 2 }, L] : [])]); if (!first) { r.untried.push('things on the table: the page that draws gave no answer'); return []; }
   r.did = true; const [a, b, put] = first, of = (l: Listed, key: string | undefined) => l.things.find(t => t.key === key), byWhat = (l: Listed, t: Thing) => { const c = of(l, t.by); return t.by === 'edge' ? 'lies over the edge of the table' : c ? `is covered by ${call(c)}` : 'is covered by many small things'; };

@@ -18,7 +18,7 @@ Nine lines. When the person said nothing about one, take the last column.
 | **Turning point and end** | what is different because of what they did? | after 3 shared acts the picture changes for good; 10 to 15 s to look; then on |
 | **Back to rest** | after how long? | 60 s with nobody (`idle`); a film or a long text that is open holds it with `Busy` |
 
-Do not ask about these lines: take the last column, and tell the person in one sentence what you took. An invitation at rest is ready as the block "Attract": propose it in words, and add it after a yes.
+Do not ask about these lines: take the last column, and tell the person in one sentence what you took. Rest and home are one edit, `{"do":"makeRest","text":"Put a puck on the table"}`, in the language of the person: words while nobody is there, and after 60 s all goes back. The chat adds it to a new piece; to an old one only when the person asks.
 
 **Who sees what**
 
@@ -31,12 +31,12 @@ Do not ask about these lines: take the last column, and tell the person in one s
 
 Begin from a recipe, then put your pictures in place of its words: "Several people do one thing together", "Everybody answers a question", "A story with answers and points" (one puck decides), "Two people: it waits until both pucks are there" (a game that needs two).
 
-- **One page for both pucks:** `makePuck` without `"puck"`. Another one for puck 2 only when the roles differ. A puck without a page is dead: whoever puts it down sees nothing.
+- **One page for both pucks:** `makePuck` without `"puck"`. `"puck": 1` only when the person speaks of one puck, another page for puck 2 only when the roles differ. A puck without a page is dead: whoever puts it down sees nothing. A node Puck looks at one puck: add one with `"Which": "2"`.
 - **Own values:** `"of": "puck"` beside the thing in `makePuck`. Without it two people pull at the same value.
 - **Together:** an arrow with `"who": "every"`. Beside it always one with `{"after": 20000}`, or one person who does nothing holds the others.
 - **Answers:** never let the first tap go to the next question: the second tap would answer what nobody has read. Each answer goes into the channel of its puck; then `every`, or the time, leads on.
 - **Memory:** a channel of the table that a state adds to, and that `rest` sets back.
-- **The way home:** `idle.Goes Idle` to the word `nobody`, with an arrow to `rest` from **every** other state. `idle.Goes Active` leads out of `rest`, or a puck that was left lying there stays dead for the next visitor.
+- **The way home:** `idle.Goes Idle` to the word `nobody`, with an arrow to `rest` from **every** other state. `idle.Goes Active` leads out of `rest`, or a puck that was left lying there stays dead for the next visitor. `makeRest` adds what is missing. Own code needs an input `Rest` for it (switch).
 - **A new step rests:** nothing important in the first second; no text shorter than its reading time (1 second for 2 words).
 - **Nothing is dead:** what cannot be done now is hidden, or says why.
 

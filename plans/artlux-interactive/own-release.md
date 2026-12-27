@@ -1,6 +1,6 @@
 # A release of its own for ArtLux Interactive
 
-**State, 2026-12-26: steps 1 to 6 are written, with 0.40.0-rc.1. Nothing is published.** Step 7 needs a yes of the owner. It comes after v0.39.0-rc.10, the first release with Interactive.
+**State, 2026-12-27: all seven steps are done.** Launcher 0.1.7 and `interactive-v0.40.0-rc.1` are published. How to make the next one: [record of 2026-12-27](../2026-12-27-interactive-first-own-release-session-record.md).
 
 Different from the plan below: the Launcher takes a release only when `interactive.yml` is among its files. "The higher number wins" alone would fail as soon as Show has a higher rc without Interactive. And a Mac file is published only when the tests on the Mac passed.
 

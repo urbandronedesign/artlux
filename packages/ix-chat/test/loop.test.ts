@@ -138,6 +138,13 @@ test('done rests on the rehearsal: it is given back with the wish, played again 
   assert.equal(words, 'words 3'); assert.equal(x.asked.length, 2); assert.equal(x.asked[0].wish, 'a film for two people'); assert.equal(used.filter(t => t === 'rehearse').length, 2);
   assert.match(told(s.m.asked[2]!), /the puck is dead[^]*NOT TRIED: real hands[^]*Repair each fault[^]*nobody has tried yet/); s.m.stop();
 });
+test('what the tools add to a new piece is played with it, and the model hears of it once', async () => {
+  const x = playing(n => (n === 1 ? FAULTY : FINE)), order: string[] = [], call = x.tools.call.bind(x.tools), tools = { ...x.tools, call: (name: string, a: any, g?: AbortSignal) => { order.push(name); return call(name, a, g); }, finish: async (wish: string) => { order.push(`finish ${wish}`); return order.filter(o => o.startsWith('finish')).length === 1 ? '"Touch the table" is seen while nobody is there.' : null; } } as Tools;
+  const s = await set('openai', (_, n) => (n === 0 || n === 2 ? { calls: [{ name: 'edit', args: n ? { ...LARGER, why: 'y' } : LARGER }] } : { text: `words ${n}` }), { tools }); assert.equal((await s.talk.say('a film')).end, 'done');
+  assert.ok(order.indexOf('finish a film') < order.indexOf('check')); assert.match(told(s.m.asked[2]!), /has added this to your proposal[^]*Touch the table[^]*REHEARSED/); assert.ok(s.m.asked.length > 3); assert.doesNotMatch(told(s.m.asked.at(-1)!), /has added this/); s.m.stop();
+  // Broken off in the middle: what stands on the card is finished all the same.
+  order.length = 0; const cut = await set('openai', (_, n) => ({ calls: [n ? { name: 'find', args: { words: `t${n}` } } : { name: 'edit', args: LARGER }] }), { tools, limits: { steps: 3 } }); assert.equal((await cut.talk.say('a lake')).end, 'limit'); assert.equal(order.at(-1), 'finish a lake'); cut.m.stop();
+});
 test('a fault that stays is played three times at most, and the last words must name it', async () => {
   const x = playing(() => FAULTY), s = await set('openai', (_, n) => (n % 2 === 0 ? { calls: [{ name: 'edit', args: { ...LARGER, why: `y${n}` } }] } : { text: `words ${n}` }), { tools: x.tools });
   assert.equal((await s.talk.say('a film')).end, 'done'); assert.equal(x.asked.length, 3); assert.ok(s.m.asked.some(a => /no time to repair more[^]*what is still wrong/.test(told(a)))); s.m.stop();

@@ -265,7 +265,7 @@ export function createAssistant(o: AssistantOptions) {
     silence ??= setTimeout(function check() { const left = heardAt + quiet - Date.now(); silence = left > 0 ? setTimeout(check, left) : undefined; if (left <= 0 && now.state === 'connected') set({ state: 'on', who: null }); }, quiet);
     return who;
   };
-  const toolsFor = async (who: Caller): Promise<Tools> => { const t = await tools(); return { list: t.list, call: (name, args, signal) => caller.run(who, () => t.call(name, args, signal)) }; };
+  const toolsFor = async (who: Caller): Promise<Tools> => { const t = await tools(); return { list: t.list, call: (name, args, signal) => caller.run(who, () => t.call(name, args, signal)), finish: (wish, signal) => caller.run(who, async () => await t.finish?.(wish, signal) ?? null) }; };
   const address = () => `http://${HOST}:${kept.port}${PATH}`;
   async function on(): Promise<void> {
     if (door) return;
@@ -340,7 +340,7 @@ export function createAssistant(o: AssistantOptions) {
       if (plan?.chat?.talk === talk) { if (plan.busy) plan.dropped = true; else planned({ unanswered: 'its talk has ended' }); }
     },
     /** The tools for the chat of the app. */
-    async inside(who: Inside): Promise<Tools> { const { list } = await within.run({ who, signal: undefined }, tools); return { list, call: (name, args, signal) => within.run({ who, signal }, async () => (await toolsFor({ id: who.id, name: who.name })).call(name, args, signal)) }; },
+    async inside(who: Inside): Promise<Tools> { const { list } = await within.run({ who, signal: undefined }, tools); return { list, call: (name, args, signal) => within.run({ who, signal }, async () => (await toolsFor({ id: who.id, name: who.name })).call(name, args, signal)), finish: (wish, signal) => within.run({ who, signal }, async () => await (await toolsFor({ id: who.id, name: who.name })).finish?.(wish, signal) ?? null) }; },
     /** The app ends: at once, whoever is connected. */
     stop(): void { over = true; off(); },
   };

@@ -10,6 +10,7 @@ import { FRAME_TEXT, FRAME_SHORT, FRAMES, MAKE_FRAME, makeFrame } from './frames
 import { block, blockExample, blockNames, pinsOfBlock, recipe, recipeNames } from './library.ts';
 import { idFrom, mend } from './mend.ts';
 import { fromFile, named, settle, takenBy } from './settle.ts';
+import { makeRest, REST_TEXT } from './rest.ts';
 import { MAKE_PUCK, makePuck, openHands, pucksOf } from './pucks.ts';
 import { complete, machineAt, placeNodes, placeStates, reopen } from './place.ts';
 import type { Filled, Given } from './place.ts';
@@ -63,7 +64,7 @@ export const DOS = Object.keys(EXAMPLES) as Do[];
 /** What is written shorter than the contract says it. */
 /** The change that an addBlock stands in. */
 const WIRED = new WeakMap<object, readonly unknown[]>();
-export const SUGAR = ['addRecipe', 'addBlock', 'addPin', 'makeBlock', 'makeForEach', 'makeRepeat', 'makePuck', 'makeOne', 'makeFit', 'makeScene', 'bringProject', 'renameOutput'];
+export const SUGAR = ['addRecipe', 'addBlock', 'addPin', 'makeBlock', 'makeForEach', 'makeRepeat', 'makePuck', 'makeRest', 'makeOne', 'makeFit', 'makeScene', 'bringProject', 'renameOutput'];
 
 /** What stands in the description of `edit`: the edits that make most of a piece. The others are one question to `find` away, or a small model loses the thread before it begins. */
 export const SHORT = `The changes, done in order. You choose the ids of new things; later edits can use them. Without "graph" an edit is in "root"; for a block or puck UI add "graph": "block:<id>" or "puck:<id>". A pin is "node id.Pin Name". No places: they are found for you. One of each:
@@ -81,7 +82,7 @@ export const SHORT = `The changes, done in order. You choose the ids of new thin
 {"do":"makeBlock","name":"Welcome","nodes":["words","sheet"],"play":true}  (nodes of root become a block, wires and all. play: a state plays it)
 ${FRAME_SHORT}
 ${MAKE_PUCK}  (all around a puck, with wires, channels and the Table. use: button, button-ring, radial-menu, carousel, dial (a finger moves along the ring; with "set": {"Turned By": "The puck"} turning the puck does too, one turn from min to max), arc-slider (one finger on a ring), step-ring, time-ring (a time line to turn), toggle, xy-pad, label, gauge, card. It serves both pucks ("puck": 1: one only). "of": "puck" at a thing: a value of their own for each person. A choice writes the chosen WORD into a new "channel".)
-The others, each explained by find, such as {"words": "setTracks"}: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) setRegion | setChannel removeChannel | setOutput removeOutput renamePiece (one slice) | renameProject | addBlock (a ready block) | makeFit | makeScene bringProject. The code of a ThreeJS node goes with write_code.`;
+The others, each explained by find with its name: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) setRegion | setChannel removeChannel | setOutput removeOutput renamePiece (one slice) | renameProject | addBlock (a ready block) | makeRest (invites) | makeFit | makeScene bringProject. The code of a ThreeJS node goes with write_code.`;
 /** The whole language, in the pieces that `find` gives. */
 export const GRAMMAR = `One edit is {"do": ..., its fields}. You choose the ids of new things (a letter, then letters, digits, - or _), so later edits of the list can use them.
 g (graph) = "root", "block:<id>" or "puck:<id>". m (machine) = {"graph": g, "node": <automata>, "inside"?: [states to go through]}. A pin is "node.Pin Name" or ["node", "Pin Name"], exact name. An input is a value, or {"channel": id}. In addNode the fields of node can stand beside "do". Without graph: root. Leave out "at", the place of a node on the canvas: it is found for you. It counts for one thing only, the order of what lies over each other (Layers): the node that stands highest is behind. New nodes are placed in the order of your wires, so wire the one behind first; or say "at": [x, y], where a smaller y is higher.
@@ -112,6 +113,7 @@ export function manual(words: string): string | null {
   if (/^(make ?(it )?fit|smaller pictures?|make (a |the )?pictures? smaller|resize( pictures?)?)$/.test(w)) return `{"do":"makeFit","file":"assets/gull.glb","size":512} gives a picture or a .glb model smaller pictures: none is larger than "size" (${SIZES.join(', ')}) then. All uses take the light one, "gull (512).glb". The original stays in the project, and the author can go back to it. Triangles stay as they are. It is made when the author accepts. look at ["assets"] says which file is too large and which size is enough. Not for .hdr.\nNow call edit with it.`;
   if (/^(make ?scene|bring ?(in )?(a |another )?project|import ?(a |another )?project)$/.test(w)) return `${SCENES_TEXT}\nNow call edit with it.`;
   if (/^rename ?(output|screen|strip)$/.test(w)) return 'A screen, strip or table gets another name: {"do":"renameOutput","id":"wall","name":"Hall"}. Its number of lights or its size: {"do":"setOutput","id":"strip","output":{"count":60}}; what is left out stays.\nNow call edit with it.';
+  if (/^(make ?rest|beginning( and end)?|invitation|way back|attract)$/.test(w)) return `${REST_TEXT}\nNow call edit with it.`;
   if (w === 'makepuck') return `${MAKE_PUCK} makes all that stands around a puck. "things": each has "use" and "name", and its settings beside them (Size, Colour, Place …). A choice has "items". Topics around a puck: {"use": "button-ring", "items": ["Fish", "Wind"], "icons": ["assets/fish.svg", "M3 8h11"], "Tap": "Choose or let go"}: an icon is an .svg of the project, an SVG path, or the name of a sign. "words": other words to read, such as a second language; the items stay. A time line that the puck turns: {"use": "time-ring", "name": "Years", "channel": "years", "min": 0, "max": 60, "in": {"Marks": "0 Start\\n12 One year"}}. Two pucks play at once: a third one that is laid down waits until one is lifted, and the output Waiting of the node Puck says so. What changes a value has "channel", "min", "max", "start": the channel is made. The answer tells the events and channels, and what it looks like in mm.\nNow call edit with it.`;
   if (Object.keys(FRAMES).some(d => d.toLowerCase() === w)) return `${FRAME_TEXT}\n${MAKE_FRAME}\nNow call edit with it.`;
   if (/^(make ?one|merge( nodes)?|join (nodes|copies))$/.test(w)) return `${MAKE_ONE}\nNow call edit with it.`;
@@ -187,10 +189,11 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     const c = x?.do === 'makeScene' || x?.do === 'bringProject' ? sceneEdits(soFar(p, list), x, t => refuse(`Edit ${i + 1 - skip} (${x.do}): ${t} Nothing was changed.`)) : null; if (c) say(i, c.said);
     const u = x?.do === 'makePuck' ? puckEdits(p, x, list, i + 1 - skip) : null;
     if (u) say(i, u.said);
+    const h = x?.do === 'makeRest' ? makeRest(soFar(p, list), x) : null; if (h) say(i, h.said); else if (x?.do === 'makeRest') { say(i, 'It has a beginning and an end already, or nobody does anything here: nothing was made.'); return; }
     if (k) say(i, k.said);
     if (b) say(i, `Building block "${b.name}": node ${word(b.node)}${b.state ? `, played by the new state ${word(b.state)}; it has these arrows already: ${b.edits.flatMap(y => { const o = y as Loose; return o.do === 'addArrow' ? [`${o.arrow.id} (${o.arrow.from} to ${o.arrow.to})`] : []; }).join(', ') || 'none'}. Change those with changeArrow, and add only what is missing` : ''}.${b.said}`);
     const pins = x?.do === 'addPin' ? onePin(p, x, list, i + 1 - skip) : null;
-    for (const y of (b?.edits ?? k?.edits ?? f?.edits ?? m?.edits ?? t?.edits ?? c?.edits ?? u?.edits ?? pins ?? [e]) as (Loose | null)[]) { const id = y?.id ?? y?.part?.id; if (typeof id === 'string' && /^(add|setChannel)/.test(String(y!.do))) taken.add(id); list.push(y); from.push(i - skip); }
+    for (const y of (b?.edits ?? k?.edits ?? f?.edits ?? m?.edits ?? t?.edits ?? c?.edits ?? u?.edits ?? h?.edits ?? pins ?? [e]) as (Loose | null)[]) { const id = y?.id ?? y?.part?.id; if (typeof id === 'string' && /^(add|setChannel)/.test(String(y!.do))) taken.add(id); list.push(y); from.push(i - skip); }
   };
   for (const { e, i } of order) one(e, i);
   // What is drawn around a puck is on the Table, or nobody sees its buttons: forgotten more often than anything else.

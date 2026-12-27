@@ -195,13 +195,13 @@ export function createChat(o: ChatOptions) {
     const blind = eyes(c) === false, pictures: Shown[] = blind ? [] : see.map(f => ({ name: f.name, jpeg: has.get(f.id)! })), with_ = r.talk, turns = with_.turns.length;
     let ended = () => {};
     const mine = answering = { stop: new AbortController(), room: r, over: new Promise<void>(ok => { ended = ok; }) }, news = r.news.splice(0);
-    let line: ChatLine | null = null, end: Outcome | null = null;
+    /** `last`: the words since the last tool. The rehearsal comes after them, and they are said again behind it. */ let line: ChatLine | null = null, last: ChatLine | null = null, end: Outcome | null = null;
     try {
       end = await with_.say(`${before}${about(files.filter(f => f.goes))}${built(sketches, blind)}${seen(see, blind)}${news.length ? `[ArtLux: ${news.join('; ')}.]\n` : ''}${words}${r.lines.filter(l => l.who === 'me').length > 1 ? '\n[ArtLux: answer in the language of these words, whatever was spoken before.]' : ''}`, { signal: mine.stop.signal,
-        onText: t => { if (line?.who !== 'model') { if (!t.trim()) return; line = add(r, { who: 'model', text: '' }); } if (line.who === 'model' && line.text.length < MAX_SHOWN) { line.text += t; if (line.text.length >= MAX_SHOWN) line.text = `${line.text.slice(0, MAX_SHOWN)}…`; } changed(); },
-        onDrop: () => { if (line?.who === 'model') { r.lines = r.lines.filter(l => l !== line); line = null; changed(); } },
+        onText: t => { if (line?.who !== 'model') { if (!t.trim()) return; line = last = add(r, { who: 'model', text: '' }); } if (line.who === 'model' && line.text.length < MAX_SHOWN) { line.text += t; if (line.text.length >= MAX_SHOWN) line.text = `${line.text.slice(0, MAX_SHOWN)}…`; } changed(); },
+        onDrop: () => { if (last) { r.lines = r.lines.filter(l => l !== last); if (line === last) line = null; last = null; changed(); } },
         onSoon: () => { add(r, { who: 'note', text: 'This is a long wish, so I finish now. What is on the card stays there; the rest can be your next message.' }); line = null; changed(); },
-        onTool: t => { const what = STEPS[t] ?? 'Works on it'; if (line?.who !== 'did') line = add(r, { who: 'did', steps: [] }); if (line.who === 'did' && line.steps.at(-1) !== what) line.steps.push(what); changed(); } }, pictures);
+        onTool: t => { if (t !== 'rehearse') last = null; const what = STEPS[t] ?? 'Works on it'; if (line?.who !== 'did') line = add(r, { who: 'did', steps: [] }); if (line.who === 'did' && line.steps.at(-1) !== what) line.steps.push(what); changed(); } }, pictures);
     } catch (e) {
       const t = e instanceof Trouble ? e : new Trouble('odd', why(e));
       // What was not heard is said again with the next message.
