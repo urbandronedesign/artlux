@@ -7,6 +7,7 @@ import type { Ctx, Maker } from '../api.ts';
 import { num, tint } from '../core/copies.ts';
 import { CODING, pass } from '../core/pass.ts';
 import type { Sea } from './entity.ts';
+import { FoamSheet, LACE, type Laid } from './foam.ts';
 import { REAL_HEAD, REAL_TOP, REAL_UNDER, Ripples } from './sea-real.ts';
 
 const between = (v: Value | undefined, or: number, min: number, max: number) => Math.min(max, Math.max(min, num(v, 0, or)));
@@ -74,7 +75,7 @@ void main() {
   gl_Position.z = flatEye ? clamp(gl_Position.z * 0.01, -0.999, 0.999) : gl_Position.w - 8.0;
 }`;
 const TOP = `varying vec3 at; uniform sampler2D map, deep; uniform vec2 px;
-${HEAD}${SEEN}
+${HEAD}${SEEN}${LACE}
 void main() {
   vec2 uv = gl_FragCoord.xy * px; vec3 from = flatEye ? place(uv, 0.0) : eye, way = at - from; float s = length(way); way /= s; foot(uv, way, s, px);
   // Below the line the glass is before it.
@@ -99,6 +100,7 @@ void main() {
   float white = lace * smoothstep(0.25, 0.95, up) * foam * (1.0 - far);
   float ring = exp(-through / (long_ * 0.045)), beat = 0.5 + 0.5 * sin(through / (long_ * 0.018) - tick * TURN * 8.0); if (d >= 1.0) ring = 0.0;
   white = max(white, clamp(smoothstep(0.62, 0.86, ring) + ring * beat * 0.55, 0.0, 1.0) * min(1.0, foam * 1.8)); c *= 1.0 - 0.28 * ring;
+  vec2 laid = laidOn(at); if (laid.x > 0.004) white = max(white, froth(p, laid.x).x);
   c = mix(c, vec3(1.0), clamp(white, 0.0, 1.0) * 0.92);
   c = mix(c, sky, smoothstep(1500.0, 20000.0, away) * 0.85);
   c = pale(c, 0.42);
@@ -209,19 +211,19 @@ void main() {
 }`;
 
 /** The light of the scene, as the water needs it: the sun, and the picture around. */
-export interface Day { way: THREE.Vector3; sun: THREE.Color; around: THREE.Texture | null; /** Another sky, on the way to it. */ second: { around: THREE.Texture; turn: number; share: number } | null; turn: number; power: number; exposure: number; /** Its colour is as things show it: exposed already. */ haze: THREE.Fog | null }
+export interface Day { way: THREE.Vector3; sun: THREE.Color; around: THREE.Texture | null; /** Another sky, on the way to it. */ second: { around: THREE.Texture; turn: number; share: number } | null; turn: number; power: number; exposure: number; /** Its colour is as things show it: exposed already. */ haze: THREE.Fog | null; /** What an author has laid on the water. */ foam: readonly Laid[] }
 
 export class SeaPass {
-  private readonly both: Record<string, THREE.IUniform> = { wave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) }, across: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) }, eye: { value: new THREE.Vector3() }, ahead: { value: new THREE.Vector3() }, mist: { value: new THREE.Vector4() }, mistColour: { value: new THREE.Color() }, flatEye: { value: false }, back: { value: new THREE.Matrix4() }, onto: { value: new THREE.Matrix4() }, deep: { value: null }, map: { value: null }, px: { value: new THREE.Vector2() },
+  private readonly both: Record<string, THREE.IUniform> = { wave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) }, across: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) }, eye: { value: new THREE.Vector3() }, ahead: { value: new THREE.Vector3() }, mist: { value: new THREE.Vector4() }, mistColour: { value: new THREE.Color() }, flatEye: { value: false }, back: { value: new THREE.Matrix4() }, onto: { value: new THREE.Matrix4() }, deep: { value: null }, map: { value: null }, foamed: { value: null }, px: { value: new THREE.Vector2() },
     ...Object.fromEntries(['level', 'cut', 'left', 'right', 'tall', 'long_', 'tick', 'clear', 'rich', 'line', 'bend', 'rays', 'net', 'foam', 'specks', 'night'].map(k => [k, { value: 0 }])), colour: { value: new THREE.Vector3() }, deepColour: { value: new THREE.Vector3() }, sky: { value: new THREE.Vector3() } };
   private readonly span = { span: { value: new THREE.Vector4() }, reach: { value: new THREE.Vector2(400, FAR) } };
   private readonly light = { rip: { value: null }, around: { value: null }, around2: { value: null }, turn2: { value: 0 }, share2: { value: 0 }, sunWay: { value: new THREE.Vector3() }, sunLit: { value: new THREE.Vector3() }, hasAround: { value: false }, aroundTurn: { value: 0 }, aroundPower: { value: 1 }, aroundWide: { value: 1 }, rough: { value: 0 }, drops: { value: 0 }, wind: { value: new THREE.Vector2(1, 0) }, expo: { value: 1 } } as Record<string, THREE.IUniform>;
-  private readonly ripples = new Ripples();
+  private readonly ripples = new Ripples(); private readonly foam = new FoamSheet(HEAD, this.both); private readonly bare = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   /** The two steps in each look. Most patches want one of them: the other is not made. */
   private readonly looks = new Map<boolean, { top: THREE.ShaderMaterial; under: THREE.ShaderMaterial; line: THREE.ShaderMaterial; begun: boolean }>();
   private look(real: boolean) {
     let l = this.looks.get(real); if (l) return l;
-    const own = real ? { ...this.both, ...this.light } : this.both, text = (x: string) => real ? x.replace('HEAD_HERE', () => HEAD + SEEN + REAL_HEAD()) : x;
+    const own = real ? { ...this.both, ...this.light } : this.both, text = (x: string) => real ? x.replace('HEAD_HERE', () => HEAD + SEEN + REAL_HEAD() + LACE) : x;
     const under = () => ({ ...own, above: { value: null }, inner: { value: null } });
     this.looks.set(real, l = { begun: false, under: pass(text(real ? REAL_UNDER : UNDER), under()), line: pass(text(real ? REAL_UNDER : UNDER), under(), { defines: { LINE: 1 } }), top: pass(text(real ? REAL_TOP : TOP), { ...own, ...this.span }, { vertexShader: TOP_VERTEX, transparent: true, depthTest: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide }) });
     return l;
@@ -245,7 +247,7 @@ export class SeaPass {
   ready(ctx: Ctx, real: boolean): boolean {
     const r = ctx.renderer, l = this.look(real);
     if (!l.begun) { l.begun = true; const s = new THREE.Scene(), was = r.getRenderTarget(); s.add(new THREE.Mesh(this.mesh.geometry, l.top)); r.setRenderTarget(ctx.step(16, 16, { half: true })); try { r.compile(s, this.eye); } finally { r.setRenderTarget(was); } }
-    return ctx.passes([l.under, l.line, ...real ? this.ripples.steps : []]) && ((r.properties.get(l.top) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true);
+    return ctx.passes([l.under, l.line, ...real ? this.ripples.steps : []]) && this.foam.ready(r) && ((r.properties.get(l.top) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true);
   }
   run(ctx: Ctx, s: Sea, from: THREE.Texture, deep: THREE.Texture, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, w: number, h: number, day: Day, smooth: (t: THREE.Texture) => THREE.Texture): THREE.Texture {
     const u = this.both, r = ctx.renderer, { top, under, line } = this.look(s.real);
@@ -258,6 +260,7 @@ export class SeaPass {
     // With the Shift of the camera: it is in this matrix.
     const onto = u.onto!.value as THREE.Matrix4; onto.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); (u.back!.value as THREE.Matrix4).copy(onto).invert();
     this.widen(s, camera);
+    this.foam.wind.set(Math.cos(s.wind), Math.sin(s.wind)); this.bare.needsUpdate ||= !this.bare.version; u.foamed!.value = this.foam.run(r, day.foam, camera, w, h) ?? this.bare;
     const above = this.sheet(w, h), within = ctx.step(w, h, { half: true });
     ctx.copy(from, above);
     const was = r.getRenderTarget(), auto = r.autoClear; r.autoClear = false; r.setRenderTarget(above); try { r.clearDepth(); r.render(this.scene, this.eye); } finally { r.setRenderTarget(was); r.autoClear = auto; }
@@ -265,7 +268,7 @@ export class SeaPass {
     // The edges are smoothed after the water has coloured them and before the line bends them: a bent stair is not found any more.
     const inner = smooth(within.texture); ctx.done(within.texture); const out = ctx.step(w, h, { half: true });
     line.uniforms.inner!.value = inner; ctx.pass(line, out); ctx.done(inner);
-    this.light.around!.value = this.light.around2!.value = under.uniforms.above!.value = line.uniforms.above!.value = line.uniforms.inner!.value = u.map!.value = u.deep!.value = null;
+    this.light.around!.value = this.light.around2!.value = under.uniforms.above!.value = line.uniforms.above!.value = line.uniforms.inner!.value = u.map!.value = u.deep!.value = u.foamed!.value = null;
     return out.texture;
   }
   /** How far the surface goes to the left and right: as far as this camera sees it, at the cut and for each unit behind it. */
@@ -277,5 +280,5 @@ export class SeaPass {
       const air = (at[1]! - at[0]!) * 0.03 + s.height; to.set(at[0]! - air, 0.02 - more[0]!, at[1]! + air, more[1]! + 0.02);
     } else { const side = 2500 + Math.abs(e.y - s.level) * 2; to.set(e.x - side, 1.5, e.x + side, 1.5); }
   }
-  dispose(): void { for (const l of this.looks.values()) { l.under.dispose(); l.line.dispose(); l.top.dispose(); } this.ripples.dispose(); for (const t of this.sheets) t.dispose(); this.mesh.geometry.dispose(); }
+  dispose(): void { for (const l of this.looks.values()) { l.under.dispose(); l.line.dispose(); l.top.dispose(); } this.ripples.dispose(); this.foam.dispose(); this.bare.dispose(); for (const t of this.sheets) t.dispose(); this.mesh.geometry.dispose(); }
 }

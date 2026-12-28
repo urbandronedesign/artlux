@@ -22,6 +22,8 @@ const NO_SHELF = ['Blocks', 'Logic', 'Interface', 'Channels', 'Help', 'Outputs']
   /* effects for a camera, or for one look only: the search of the app knows them */ 'frame-difference-fx', 'ascii-fx', 'dither-fx', 'crt-fx', 'emboss-fx', 'hexagonize-fx', 'lens-fx', 'bulge-fx', 'polar-fx', 'oil-paint-fx', 'reaction-diffusion-fx', 'tunnel-fx', 'halftone-fx', 'dilate-fx', 'shift-rgb-fx'];
 /** What stands in the text of the skill, or is hardly ever changed. Of a node that draws, what is hidden on the canvas is left out too, but for these. */
 const NO_PIN = new Set(['Enabled', 'Transform In', 'Tracks', 'Ends', 'Fixed', 'Reset']), YES_PIN = new Set(['Target X', 'Target Y', 'Target Z', 'Round', 'Repeat', 'Break']);
+/** In the file of its shelf, but not in the one file for a chat, which has no room for what few scenes want. */
+const NOT_IN_ONE = new Set(['foam-ring', 'wake', 'foam-patch']);
 const EXTRA = ['preview', 'screen', 'table'];
 
 const short = (use: string) => use.replace(/^artlux\/|@1$/g, '');
@@ -45,9 +47,9 @@ const about = (use: string): string => { const l = LIBRARY[use]!, one = (/^.*?[.
 const pinsOf = (use: string): string[] => { const l = LIBRARY[use]!; return [...l.in, ...l.set ?? []].filter(p => !NO_PIN.has(p.name) && p.unit !== 'px' && !(p.optional && DRAW[use] && !YES_PIN.has(p.name))).map(pin); };
 
 /** `shelves`: only these. `main`: only the nodes that most scenes need. */
-export function nodeTable({ shelves, main }: { shelves?: string[]; main?: boolean } = {}): string {
+export function nodeTable({ shelves, main, inOne }: { shelves?: string[]; main?: boolean; inOne?: boolean } = {}): string {
   const out: string[] = [];
-  for (const { shelf, group, uses } of groups(main).filter(g => !shelves || shelves.includes(g.shelf))) {
+  for (const { shelf, group, uses } of groups(main).filter(g => !shelves || shelves.includes(g.shelf)).map(g => (inOne ? { ...g, uses: g.uses.filter(u => !NOT_IN_ONE.has(short(u))) } : g))) {
     // What all of them have, and what all of them give, once.
     const all = uses.map(pinsOf), many = uses.length > 2, same = many ? all[0]!.filter(p => all.every(l => l.includes(p))) : [];
     const gives = uses.map(u => LIBRARY[u]!.out.filter(p => p.kind !== 'event').map(p => p.name + (p.kind === 'list' || p.many ? '[]' : '')).join(', ')), one = many && gives.every(x => x === gives[0]);
@@ -98,7 +100,7 @@ export function made(): Map<URL, string> {
   const lost = groups().map(g => g.shelf).filter(s => !Object.values(FILES).flat().includes(s)); if (lost.length) throw new Error(`${lost[0]}: a shelf without a file, see FILES`);
   const gone = [...MAIN].filter(u => !groups(true).some(g => g.uses.includes(`artlux/${u}@1`))); if (gone.length) throw new Error(`${gone[0]}: not in the library, see MAIN`);
   const skill = skillNow(), legend = /^`Name=value`.*$/m.exec(skill)![0], before = '## When the person brings their nodes';
-  const full = between(skill, nodeTable()).replace(before, () => `${read(MORE).replace(/^# .*\n+/, '').replace(/^### Points on a ring[^]*?(?=^## )/m, '').trimEnd()}\n\n${read(ASSETS).split(/^(?=## )/m).slice(1).filter(p => !p.startsWith('## Bake')).join('').trimEnd()}\n\n${before}`);
+  const full = between(skill, nodeTable({ inOne: true })).replace(before, () => `${read(MORE).replace(/^# .*\n+/, '').replace(/^### Points on a ring[^]*?(?=^## )/m, '').trimEnd()}\n\n${read(ASSETS).split(/^(?=## )/m).slice(1).filter(p => !p.startsWith('## Bake')).join('').trimEnd()}\n\n${before}`);
   return new Map([[SKILL, skill], [ALL, full], ...Object.entries(FILES).map(([file, shelves]) => [at(`node-scenes/${file}.md`), `<!-- Made by scripts/node-table.ts. Do not edit. -->\n# Nodes: ${shelves.join(', ')}\n\n${legend}\n\n${nodeTable({ shelves })}\n`] as [URL, string])]);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) for (const [file, text] of made()) { writeFileSync(file, text); console.log(`${String(text.length).padStart(6)} letters  ${file.pathname.split('/skill/')[1]}`); }

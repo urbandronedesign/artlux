@@ -10,6 +10,7 @@ import { boxOf, roomOf } from './crowd.ts';
 import { byDepth, thingOf, touch } from './crowd-touch.ts';
 import { isObject, light, stamp, times, type Copies, type Entity, type Eye, type Fill, type Lamp, type Lamps, type Mist, type Part3, type Particles, type Sea, type Shape, type Sky } from './entity.ts';
 import type { Hears, Hits } from './fingers.ts';
+import type { Laid } from './foam.ts';
 import type { Hanging } from './particle-dots.ts';
 import { Ground, type Met } from './places.ts';
 import { ballOf, ballsOf, around as ballAround, cellBalls, cellsOf, choose, listed, CULL, eyesOf, piecesOf, sameEyes, sorted, whole, type Cells, type Cut, type Eyes } from './seen.ts';
@@ -57,7 +58,7 @@ export class Stage {
   /** All that is hung, and only what throws a shadow. */ readonly bounds = new THREE.Sphere(); readonly casters = new THREE.Sphere();
   /** What is wrong, and with which entity. */ said: { text: string; of: Entity }[] = [];
   private say(of: Entity, text: string): void { if (!this.said.some(s => s.text === text && (s.of === of || !this.table))) this.said.push({ text, of }); }
-  copies = 0; /** Drawn after the scene. */ readonly clouds: Hanging[] = [];
+  copies = 0; /** Drawn after the scene. */ readonly clouds: Hanging[] = []; /** Foam for its Sea. */ readonly foam: Laid[] = [];
   /** Those of its things that also want to know of a tap beside them. */ readonly hears = new Set<Hears>();
   /** Those that want to know which place of them is under a finger, and what is around each. */ readonly grounds = new Map<Ground, Carried | null>();
   /** The author looks: what is only a hint is seen too. */ hints = false;
@@ -76,13 +77,14 @@ export class Stage {
     // Only who looks has moved, or a material has another colour.
     if (!this.other && this.last.length === this.at) return;
     this.last.length = this.at;
-    this.turn++; this.said = []; this.lamps.length = 0; this.soft = this.sky = this.mist = this.sea = null; this.lit = false; this.copies = 0; this.clouds.length = 0; this.hears.clear(); this.grounds.clear();
+    this.turn++; this.said = []; this.lamps.length = 0; this.soft = this.sky = this.mist = this.sea = null; this.lit = false; this.copies = 0; this.clouds.length = this.foam.length = 0; this.hears.clear(); this.grounds.clear();
     all.forEach((e, k) => this.walk(e, `${k}`, null, [], 0));
     for (const [k, h] of this.hung) if (h.turn !== this.turn) { this.drop(h); this.hung.delete(k); } else this.fill(k, h);
     for (const [k, m] of this.members) if (m.turn !== this.turn) this.members.delete(k);
     for (const [k, j] of this.joints) if (j.turn !== this.turn) this.joints.delete(k);
     for (const [k, l] of this.lights) if (l.turn !== this.turn) { this.scene.remove(l.light); if ('target' in l.light) this.scene.remove(l.light.target); l.light.dispose(); this.lights.delete(k); }
     for (const [o, t] of this.guests) if (t !== this.turn) { if (o.parent?.userData.guest === o) o.parent.removeFromParent(); this.guests.delete(o); this.guestHolds.delete(o); }
+    if (this.foam.length && !this.sea) this.say(this.foam[0]!.of, 'Foam lies on water: this scene has no Sea.');
     this.cast();
     this.hemi.visible = !!this.soft;
     const fill = this.soft as Fill | null, mist = this.mist as Mist | null;
@@ -96,7 +98,7 @@ export class Stage {
   private compare(e: Entity, deep: number): void {
     this.note(e);
     if (isObject(e)) { this.other = true; return; } // Whoever wrote it may have changed anything in it.
-    if (e.is === 'sea') return; // It moves in each image, and nothing hangs from it.
+    if (e.is === 'sea' || e.is === 'foam') return; // It moves in each image, and nothing hangs from it.
     this.note(e.stamp);
     if (e.is === 'shape') for (const { surface: s } of e.parts) { this.note(s.each); this.note(s.clear); this.note(s.none); this.note(s.material); this.note(s.material.transparent); }
     else if ((e.is === 'group' || e.is === 'touch') && deep < 40) for (const k of e.kids) this.compare(k, deep + 1);
@@ -138,6 +140,8 @@ export class Stage {
       case 'mist': this.around('mist', e); return;
       case 'particles': return this.cloud(e, over);
       case 'sea': if (this.table) this.say(e, 'On the table a Sea is not drawn: wire it to a Renderer, and that picture to the table.'); else if (this.sea && this.sea !== e) this.say(e, 'A scene has one Sea: the first one is drawn.'); else this.sea = e; return;
+      case 'foam':
+        if (this.table) this.say(e, 'On the table itself no foam is drawn: it lies on a Sea, in the picture of a Renderer.'); else if (over?.job) this.say(e, 'Foam cannot stand on points that the graphics card places. Give its Transform a list of places.'); else this.foam.push({ of: e, over }); return;
     }
   }
   private cloud(e: Particles, over: Carried | null): void {

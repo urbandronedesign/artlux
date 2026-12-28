@@ -6,7 +6,7 @@ Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` 
 
 Words: lake sea pond ocean water underwater cut section depth deep dive diver puck boat floats waves cross-section
 
-Water seen from the side: the surface is a line, below it one looks into the depth. The puck lies in the picture as in the water, and the deeper it lies, the darker it gets (`Dark` of the `sea-3d`, through a `damper`). The front is cut flat at z = 0, and the level camera stands at Z 1207: so 1 unit is 1 unit of `puck.At`, and what lies under a puck is what one sees there. Change first: `SVG Path` of the bed, `Level`, `Colour`, `Deep`. A boat or a buoy goes through `Places` and `Afloat`. One sea in each scene; nothing see-through stands in it.
+Water seen from the side: the surface is a line, below it one looks into the depth. The puck lies in the picture as in the water, and the deeper it lies, the darker it gets (`Dark` of the `sea-3d`, through a `damper`). The front is cut flat at z = 0, and the level camera stands at Z 1207: so 1 unit is 1 unit of `puck.At`, and what lies under a puck is what one sees there. Change first: `SVG Path` of the bed, `Level`, `Colour`, `Deep`. A boat or a buoy goes through `Places` and `Afloat`. White water around a pile or a rock: a `foam-ring` with the same `Transform`, into the same `Scene`; behind a boat: `wake`, with `Afloat`. One sea in each scene; nothing see-through stands in it.
 
 ```json
 { "scene": "A lake that is cut open, and a puck that dives",

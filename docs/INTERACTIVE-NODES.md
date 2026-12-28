@@ -1428,7 +1428,8 @@ Things, light and cameras, and the picture of them.
 - **Group:** Group, Touchable, ModelParts
 - **Points:** Scatter, CopyToPoints, MovePoints, Flock, ParticleSystem, TouchPlaces
 - **Material:** ColourMaterial, PBRMaterial, GlassMaterial, ShaderMaterial
-- **Light:** DirectionalLight, PointLight, SpotLight, AmbientLight, SkyboxLight, Fog, Sea
+- **Light:** DirectionalLight, PointLight, SpotLight, AmbientLight, SkyboxLight, Fog
+- **Water:** Sea, FoamRing, Wake, FoamPatch
 - **Camera:** Camera, OrbitCamera, WorldToScreen
 - **Effects:** Effects
 - **Place:** Transform (SRT), Decompose
@@ -2308,6 +2309,68 @@ Water in a 3D scene, cut open like an aquarium: the surface from above, the line
 **Try this (F1):** Watch the box ride on the waves. Then click Sea and choose Drawn at Look.
 
 Also found by: water, ocean, lake, harbour, harbor, river, pool, aquarium, underwater, under, waterline, surface, wave, waves, float, boat, ship, fish, caustics, rays, split, cut, section.
+
+### FoamRing
+
+White water around what stands in a Sea: a pile, a rock, a pier. Give it the same places as the thing.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform or points, or a list | nothing |  | Where, and how large. A list makes one ring for each place. Only X and Z count: the foam lies on the water by itself. |
+| **Radius** | number, or a list | 50 | 0 or more | How wide the thing is at the water, from its middle. |
+| **Width** | number, or a list | 30 | 0 or more | How wide the foam around it is. It gets broader and narrower with the waves. |
+| **Streak** | number, or a list | 150 | 0 or more | How long the foam drifts away behind it, the way the waves go (Direction of the Sea). 0 is a ring only. |
+| **Amount** | number, or a list | 0.8 | 0 to 1 | How much foam. A little is lace with holes, 1 is nearly closed. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | For the Scene of the same Renderer as the Sea, or for a Group. |
+
+**Try this (F1):** Watch the waves run along the piles. Then set Streak to 0: only the ring is left.
+
+Also found by: foam, froth, white, water, splash, surf, around, pile, pillar, post, rock, island, wind, turbine, pier, contact, collar.
+
+### Wake
+
+The white track of a boat on a Sea. Wire the Afloat of the Sea here, as for the boat.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform or points, or a list | nothing |  | Where the boat is. Its red side (X) is the bow, and the foam lies behind it. |
+| **Length** | number, or a list | 600 | 0 or more | How far one sees the track behind the boat. A quick boat has a long one. |
+| **Width** | number, or a list | 80 | 0 or more | How wide the boat is at the water. |
+| **Spread** (More) | number, or a list | 0.3 | 0 to 1 | How far the two arms open. |
+| **Amount** | number, or a list | 0.8 | 0 to 1 | How much foam. Wire the speed of the boat here, so that 0 is a boat that lies still. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | For the Scene of the same Renderer as the Sea, or for a Group. |
+
+**Try this (F1):** Watch the boat go by with its white track. Then set Length to 1200: it looks quicker.
+
+Also found by: foam, boat, ship, ferry, trail, track, white, water, behind, bow, stern, speed, kelvin.
+
+### FoamPatch
+
+Foam that floats on a Sea as a patch with a torn edge.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform or points, or a list | nothing |  | Where it floats, and how it is turned. A list makes many. Only X and Z count: it lies on the water by itself. |
+| **Size X** | number, or a list | 300 | 0 or more | How long the patch is. |
+| **Size Z** | number, or a list | 200 | 0 or more | How wide the patch is. |
+| **Amount** | number, or a list | 0.6 | 0 to 1 | How much foam. A little is lace with holes, 1 is nearly closed. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | For the Scene of the same Renderer as the Sea, or for a Group. |
+
+**Try this (F1):** Watch the foam come and go. Then set Size X of the FoamPatch to 900: long bands, as after a storm.
+
+Also found by: foam, froth, scum, white, water, float, drift, surf, patch, slick.
 
 ### Camera
 

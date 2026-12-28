@@ -39,9 +39,11 @@ export interface SkyPart { picture: Texture; low: HdrSky['low']; sun: HdrSky['su
 export interface Mist { is: 'mist'; stamp: number; colour: THREE.Color; near: number; far: number; /** In the colour that the sky has at the horizon. */ sky: boolean }
 /** The water of the scene. It is changed in its place: nothing hangs, it is read when the picture is drawn. `clear`: after so many units the water covers most of what is behind it. */
 export interface Sea { is: 'sea'; level: number; cut: number; left: number; right: number; waves: Wave[]; height: number; scale: number; tick: number; colour: THREE.Vector3; deep: THREE.Vector3; sky: THREE.Vector3; clear: number; rich: number; line: number; bend: number; rays: number; net: number; foam: number; specks: number; dark: number; /** As on a photograph, not as a drawing. */ real: boolean; ripples: number; drops: number; time: number; wind: number }
+/** Foam that lies on the Sea of the scene. As the Sea it is changed in its place, and read when the picture is drawn. `kind`: 0 around a thing, 1 behind a boat, 2 a patch. `rows`: three sizes and how much, for each. */
+export interface Foam { is: 'foam'; stamp: number; kind: number; count: number; m: Float32Array; rows: Float32Array }
 /** Dust, snow, a stream. They are drawn after the scene (particle-dots.ts), so nothing hangs for them. `points`: the same ones, for things that stand on them. */
 export interface Particles { is: 'particles'; stamp: number; swarm: Swarm; /** Null: no dots are to be seen. */ look: DotLook | null; points: Points; /** Its programs are there. */ ready: boolean }
-export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | Sea | Particles | THREE.Object3D;
+export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | Sea | Foam | Particles | THREE.Object3D;
 export const isObject = (e: Entity): e is THREE.Object3D => (e as THREE.Object3D).isObject3D === true;
 
 export interface Eye { at: THREE.Vector3; to: THREE.Vector3; angle: number; flat: boolean; roll: number; /** How far the picture is cut out beside the middle: in widths and in heights of the picture, to the right and up. */ shift: { x: number; y: number } }

@@ -1,5 +1,5 @@
-// The Sea [3D] in a window that nobody sees: `node packages/ix-draw/test/sea-real.cjs [line|dry|kinds|dive|repeat|cost]`. `cost` only when asked, with IX_ANGLE=default. It ends with 1 when something is not as it has to be.
-const assert = require('node:assert/strict'), all = ['line', 'dry', 'kinds', 'dive', 'repeat'], want = process.argv.slice(2);
+// The Sea [3D] in a window that nobody sees: `node packages/ix-draw/test/sea-real.cjs [line|dry|kinds|dive|repeat|foam|cost]`. `cost` only when asked, with IX_ANGLE=default. It ends with 1 when something is not as it has to be.
+const assert = require('node:assert/strict'), all = ['line', 'dry', 'kinds', 'dive', 'repeat', 'foam'], want = process.argv.slice(2);
 /** Runs in the page. Black is what a broken sum on the card leaves, so it is counted. */
 const TOOLS = `window.black = i => { let n = 0; for (let k = 0; k < i.data.length; k += 4) if (i.data[k + 3] > 250 && i.data[k] + i.data[k + 1] + i.data[k + 2] < 6) n++; return n / (i.data.length / 4); };
 window.apart = (a, b, from = 0, to = 1) => { let m = 0; const w = a.width * 4; for (let k = Math.floor(from * a.height) * w; k < Math.floor(to * a.height) * w; k++) m = Math.max(m, Math.abs(a.data[k] - b.data[k])); return m; };0`;
@@ -42,6 +42,17 @@ const CHECK = {
     }
     return out;
   }, r => { console.log('  fits again by', JSON.stringify(r)); for (const [k, v] of Object.entries(r)) assert.ok(v < 0.2, `${k} high: the sea repeats itself, ${v}`); }],
+  /** FoamRing, Wake and FoamPatch: white where they are and nowhere else, from above and from the side, in both looks. More rings than before must not stop the picture: a list on the card cannot grow. */
+  foam: [async () => {
+    const out = {}, o = { photo: true, only: true, t: 7, width: 960, height: 540, camera: { X: 0, Y: 3200, Z: -500, 'Target X': 0, 'Target Y': 0, 'Target Z': -501, 'Shift Y': 0 }, more: { Cut: 30000, Right: 100000, Scale: 180, 'Wave Height': 10, Foam: 0 } }, side = { ...o, camera: { X: 0, Y: 700, Z: 1100, 'Target X': 0, 'Target Y': -67, 'Target Z': -200, 'Shift Y': 0 } };
+    // Where a place on the water is from above, in pixels.
+    const at = (x, z) => { const one = 2 * 3267 * Math.tan(16 * Math.PI / 180) / 540; return [480 + x / one, 270 + (z + 500) / one]; }, whiter = (a, b, x, y, r) => { let n = 0; for (let v = Math.round(y - r); v <= y + r; v++) for (let u = Math.round(x - r); u <= x + r; u++) { const k = (v * 960 + u) * 4; if (b.data[k] - a.data[k] > 40) n++; } return n; };
+    const bare = await window.sea.look({ ...o, farm: 'bare' }), foam = await window.sea.look({ ...o, farm: 'foam' }), told = [];
+    out.pile = whiter(bare, foam, ...at(0, 0), 12); out.wake = whiter(bare, foam, ...at(-560, 310), 12); out.patch = whiter(bare, foam, ...at(380, 220), 12); out.open = whiter(bare, foam, ...at(0, -700), 40);
+    for (const rings of [10, 100, 30]) { const r = await window.sea.see({ ...o, farm: 'foam', rings }), i = await window.sea.look({ ...o, farm: 'foam', rings }); told.push(...r.said); out[`rings ${rings}`] = [0, 9, rings - 1].map(k => whiter(bare, i, ...at((k % 10 - 4.5) * 200, (Math.floor(k / 10) - 4.5) * 80), 9)); }
+    out.side = window.apart(await window.sea.look({ ...side, farm: 'bare' }), await window.sea.look({ ...side, farm: 'foam' })); const drawn = { ...o, more: { ...o.more, Look: 'Drawn' } }; out.drawn = window.apart(await window.sea.look({ ...drawn, farm: 'bare' }), await window.sea.look({ ...drawn, farm: 'foam' }));
+    out.dry = (await window.sea.see({ ...o, farm: 'foam', water: false })).said; out.told = told; return out;
+  }, r => { console.log('  whiter pixels', JSON.stringify(r)); assert.ok(r.pile > 8 && r.wake > 8 && r.patch > 30, 'each is there'); assert.equal(r.open, 0, 'and nowhere else'); for (const k of [10, 100, 30]) assert.ok(r[`rings ${k}`].every(n => n > 6), `${k} rings`); assert.ok(r.side > 60 && r.drawn > 60); assert.deepEqual(r.told, []); }],
   cost: [() => window.sea.cost(8), r => console.log(r)],
 };
 (async () => {

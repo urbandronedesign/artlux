@@ -480,8 +480,36 @@ Hull.Entity → Space.Scene
 a panorama as a `.hdr` file: [a scene that looks like a photo](INTERACTIVE-START.md#a-scene-that-looks-like-a-photo)
 says how. Until then, *Sky* of the *Sea* is one plain colour in the water.
 
+**White water.** Three nodes lay foam on a *Sea*. Each goes into the same *Scene* as the *Sea*, or into a *Group* there:
+
+| Node | For | Give it |
+|---|---|---|
+| **FoamRing** | what stands in the water: a pile, a rock, a wind turbine | the same places as the thing, and how wide it is at the water (*Radius*) |
+| **Wake** | the track of a boat | the same *Afloat* as the boat; *Amount* 0 when it lies still |
+| **FoamPatch** | foam that floats | a place, or a list of places |
+
+```text
+Clock: Stopwatch
+Stand: Transform (SRT) [3D]  Translate X -150, Translate Z -250
+Water: Sea                   Wave Height 30, Scale 400
+Pile: Cylinder               Radius 45, Top 45, Height 500
+Foam: FoamRing               Radius 45, Width 40, Streak 200
+
+Clock.Time → Water.Time
+Stand.Transform → Pile.Transform
+Stand.Transform → Foam.Transform
+Water.Entity → Space.Scene
+Pile.Entity → Space.Scene
+Foam.Entity → Space.Scene
+```
+
+*You see* white water around the pile, and a streak that drifts away the way the waves go. The height of a place does not
+matter: foam lies on the water by itself. With a list on *Translate X* there are many piles, each with its foam, and still the
+same nodes.
+
 **What often goes wrong**
 
+- **No foam from above.** Something wide hides it, such as a platform on the pile. Make *Width* larger than what hides it.
 - **It stands still.** Nothing is wired to *Time*.
 - **The boat looks like a toy.** The waves are too large. *Scale* is the longest wave in units of your scene: set this first.
 - **The boat lies too deep.** *Translate Y* of a place in *Places* counts from the water, not from the ground.
@@ -491,7 +519,7 @@ says how. Until then, *Sky* of the *Sea* is one plain colour in the water.
 - There is **one Sea** in a scene.
 - **See-through things vanish in the water** where nothing solid stands behind them: glass, a fin with soft edges. Take a picture
   with hard edges there.
-- **It does not flow.** No rivers, no waterfall, no wave that breaks on a beach. A boat makes no waves.
+- **It does not flow.** No rivers, no waterfall, no wave that breaks on a beach. A boat makes no waves: *Wake* is foam only, and always straight.
 
 How to set the size, cut it and dive: [A sea that is cut open](INTERACTIVE-START.md#a-sea-that-is-cut-open).
 

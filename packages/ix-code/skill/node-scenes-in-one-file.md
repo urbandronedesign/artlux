@@ -148,13 +148,15 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1. A surface as in the real world: metal, plastic, stone
 - `glass-material` Colour*=#ffffff, Roughness*=0, Bend=1.5 (1 to 2.33), Thickness=50. Glass or water: one sees through it, bent
 
-**3D, Light**
-- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1 → Entity. Light from far away, like the sun
-- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1 → Entity. Light from one place in all directions, like a bulb
-- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1 → Entity. A cone of light from its place towards the target
-- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6 → Entity. The same light everywhere, without shadows
-- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0, Mix=0 (0 to 2) → Entity. Light and reflections from a panorama, all around the scene
-- `fog` Colour=#000000, Near=800, Far=3000 → Entity. Things far away fade into one colour
+**3D, Light** → Entity
+- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, like the sun
+- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1. Light from one place in all directions, like a bulb
+- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from its place towards the target
+- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6. The same light everywhere, without shadows
+- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0, Mix=0 (0 to 2). Light and reflections from a panorama, all around the scene
+- `fog` Colour=#000000, Near=800, Far=3000. Things far away fade into one colour
+
+**3D, Water**
 - `sea-3d` Look=Real/Drawn, Level=0, Wave Height=30, Scale=300, Time=0 s, Colour=#366966, Deep=#0d2b33, Clear=500, Richness=1, Cut=0, Line Width=8, Bend=1 (0 to 4), Rays=0.5, Light Net=0.5, Places<transforms> → Entity, Afloat[]
 
 **3D, Camera**

@@ -55,3 +55,16 @@ Node `Sea` (`packages/ix-draw/src/three-d/sea.ts`, `sea-real.ts`), all own code.
 From the front the water is about 1.2 ms, inside the wish of 2. Straight down it is probably above it: before the finer net and the longer mirror it was 2.05 and 1.79 in all.
 
 **Not tested:** evening sky, touch on `TouchPlaces` with the sea, a moving `Cut`, memory, a run of days, macOS and Linux, a smaller graphics card.
+
+## Finer waves and laid foam (2026-12-28)
+
+- **Small waves:** a full spectrum on a square of 512 x 512 (about 90,000 waves), added up by a Fourier transform on the card, crests pressed
+  together. From [nalu.js](https://github.com/kylemcdonald/nalu.js) (MIT): the transform, how short waves lose their direction, and the sum over
+  the small sides of the water in a pixel. nalu.js itself is not taken: it owns the whole picture, wants the camera at least 30 cm above the water, and is flat from
+  straight above.
+- **Laid foam** (`foam.ts`): FoamRing, Wake, FoamPatch. Each copy is a flat piece on the calm water, drawn into one sheet of half the size that says
+  how much foam and how pale. The surface reads it there and tears it into lace. So it works from straight above, where the depth along the look says
+  nothing about an upright pile (the old ring needed that), and all copies are one draw.
+- The crests use the same lace: the round white spots are gone.
+- **Not taken:** foam that finds by itself what stands in the water. It would draw the scene a second time, cut at the water.
+- **Cost** of 100 rings at 3840x2160 on an RTX 5090, milliseconds of the card for the whole picture: from the side 3.05 without, 3.11 with; from above 3.16 and 3.21. Not measured on a smaller card, not tried on macOS or Linux.

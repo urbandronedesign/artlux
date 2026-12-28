@@ -3,32 +3,50 @@ import * as THREE from 'three';
 import type { Ctx } from '../api.ts';
 import { pass } from '../core/pass.ts';
 
-const RIPPLES = 44, SIZE = 512, TURN = Math.PI * 2;
-/** The small waves on one square that repeats: how steep along x and z, how high, and how steep in the square, so that a far pixel still knows how rough it is there. */
+const SIZE = 512, TURN = Math.PI * 2, /** After so much of its own time the small water begins again, without a seam: an hour at Scale 300. */ AGAIN = 200;
+/** The small waves on one square that repeats: how steep along x and z, how high, and how steep in the square, so that a far pixel still knows how rough it is there.
+ *  Every wave that fits on the square is in it, each with its own speed, and a Fourier transform on the card adds them up. Then their crests are pressed together, as gravity does it.
+ *  The way of nalu.js (MIT, Copyright (c) 2026 Kyle McDonald, https://github.com/kylemcdonald/nalu.js): its butterfly and how its short waves lose their direction. */
 export class Ripples {
-  private readonly waves: { x: number; z: number; steep: number; from: number }[] = [];
-  private readonly at = Array.from({ length: RIPPLES }, () => new THREE.Vector4());
-  private readonly draw = pass(`varying vec2 vUv; uniform vec4 wave[${RIPPLES}];
-void main() { vec2 p = vUv * ${TURN}; vec3 h = vec3(0.0); for (int i = 0; i < ${RIPPLES}; i++) { float a = dot(wave[i].xy, p) - wave[i].w, l = length(wave[i].xy); h += wave[i].z * vec3(-sin(a) * wave[i].xy / l, cos(a) / l); } gl_FragColor = vec4(h, dot(h.xy, h.xy)); }`, { wave: { value: this.at } });
+  private seeds: THREE.DataTexture | null = null;
+  /** Each wave where it is now, and with it which way it pushes the water. */
+  private readonly start = pass(`uniform sampler2D seeds; uniform float now;
+vec2 wave(ivec2 c) { vec4 s = texelFetch(seeds, c, 0); float a = -s.z * now; return mat2(cos(a), sin(a), -sin(a), cos(a)) * s.xy; }
+void main() { ivec2 c = ivec2(gl_FragCoord.xy), k = (c + ${SIZE / 2}) % ${SIZE} - ${SIZE / 2}; vec2 d = vec2(k) / max(1.0, length(vec2(k))), h = 0.5 * (wave(c) + wave((${SIZE} - c) % ${SIZE}) * vec2(1.0, -1.0));
+  gl_FragColor = vec4(h, -d.x * h.y - d.y * h.x, d.x * h.x - d.y * h.y); }`, { seeds: { value: null }, now: { value: 0 } });
+  private readonly add = pass(`uniform sampler2D map; uniform int wide; uniform bool up;
+void main() { ivec2 c = ivec2(gl_FragCoord.xy), way = up ? ivec2(0, 1) : ivec2(1, 0); int i = up ? c.y : c.x, j = i % wide, k = i / wide * (wide / 2) + j % (wide / 2); vec4 a = texelFetch(map, c + way * (k - i), 0), b = texelFetch(map, c + way * (k + ${SIZE / 2} - i), 0);
+  float turn = ${TURN} * float(j) / float(wide); gl_FragColor = a + cos(turn) * b + sin(turn) * b.yxwz * vec4(-1.0, 1.0, -1.0, 1.0); }`, { map: { value: null }, wide: { value: 2 }, up: { value: false } });
+  /** Which water lies here now: it came from beside, pushed to the crest. From there its height, and how steep it became. */
+  private readonly press = pass(`varying vec2 vUv; uniform sampler2D map; uniform float push;
+void main() { vec2 q = vUv; for (int i = 0; i < 4; i++) q = vUv - push * texture2D(map, q).zw; float e = 1.0 / ${SIZE}.0;
+  vec4 h = texture2D(map, q), x = (texture2D(map, q + vec2(e, 0.0)) - texture2D(map, q - vec2(e, 0.0))) * 0.5 / e, y = (texture2D(map, q + vec2(0.0, e)) - texture2D(map, q - vec2(0.0, e))) * 0.5 / e;
+  vec2 a = vec2(1.0, 0.0) + push * x.zw, b = vec2(0.0, 1.0) + push * y.zw; float all = max(a.x * b.y - a.y * b.x, 0.3); vec2 s = vec2(b.y * x.x - a.y * y.x, a.x * y.x - b.x * x.x) / all / ${TURN}; s *= min(1.0, 5.0 / max(length(s), 1e-5));
+  gl_FragColor = vec4(s, h.x, dot(s, s)); }`, { map: { value: null }, push: { value: 0.055 } });
   private target: THREE.WebGLRenderTarget | null = null; private time = NaN;
-  constructor() {
-    // Always the same waves: whole numbers of them fit on the square, most go with the wind, and the short ones are as steep as the long ones.
-    let seed = 11; const chance = () => (seed = seed * 16807 % 2147483647) / 2147483647, seen = new Set<string>(); let sum = 0;
-    while (this.waves.length < RIPPLES) {
-      const k = 2 * Math.pow(26, (this.waves.length + chance()) / RIPPLES), a = (chance() + chance() + chance() - 1.5) * 1.9, x = Math.round(k * Math.cos(a)), z = Math.round(k * Math.sin(a)), name = `${x} ${z}`;
-      if (!x && !z || seen.has(name)) { chance(); continue; }
-      seen.add(name); const steep = Math.pow(Math.hypot(x, z) / 8, -0.18) * (0.6 + 0.8 * chance()); sum += steep * steep / 2; this.waves.push({ x, z, steep, from: chance() * TURN });
+  private seed(): THREE.DataTexture {
+    // Always the same waves. Each octave is as steep as the next, or a little less; the long ones go with the wind, the short ones go everywhere.
+    const to = new Float32Array(SIZE * SIZE * 4); let seed = 11, sum = 0; const chance = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+      const a = chance() * TURN, g = Math.sqrt(-2 * Math.log(chance())), kx = x < SIZE / 2 ? x : x - SIZE, kz = y < SIZE / 2 ? y : y - SIZE, k = Math.hypot(kx, kz); if (k < 2 || k > 170) continue;
+      const loose = Math.min(0.93, 0.62 * (0.24 + 0.3 * Math.log(k / 2))), off = Math.atan2(kz, kx), with_ = Math.exp(-0.5 * (off / 0.62) ** 2) / (0.62 * Math.sqrt(TURN)), steep = g * Math.pow(k, -1.18) * Math.sqrt(with_ * (1 - loose) + loose / TURN) * Math.exp(-((k / 150) ** 4)), n = (y * SIZE + x) * 4;
+      to[n] = steep / k * Math.cos(a); to[n + 1] = steep / k * Math.sin(a); to[n + 2] = Math.round(0.9 * Math.sqrt(300 * k) * AGAIN / TURN) * TURN / AGAIN; if (k <= 52) sum += steep * steep / 2;
     }
-    for (const w of this.waves) w.steep /= Math.sqrt(sum);
+    for (let n = 0; n < to.length; n += 4) { to[n]! /= Math.sqrt(sum); to[n + 1]! /= Math.sqrt(sum); }
+    const t = new THREE.DataTexture(to, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
   }
   /** `long`: how wide the square is. In deep water long waves go faster, but swing slower. */
   take(ctx: Ctx, time: number, long: number): THREE.Texture {
-    const t = this.target ??= new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), now = time / Math.sqrt(long);
-    if (now !== this.time) { this.time = now; this.waves.forEach((w, i) => this.at[i]!.set(w.x, w.z, w.steep, (w.from + now * 0.9 * Math.sqrt(300 * Math.hypot(w.x, w.z))) % TURN)); ctx.pass(this.draw, t); }
-    return t.texture;
+    const t = this.target ??= new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), now = (time / Math.sqrt(long) % AGAIN + AGAIN) % AGAIN;
+    if (now === this.time) return t.texture;
+    this.time = now; const sheet = () => new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.FloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), two = this.sheets ??= [sheet(), sheet()], u = this.add.uniforms; let at = 0;
+    this.start.uniforms.seeds!.value = this.seeds ??= this.seed(); this.start.uniforms.now!.value = now; ctx.pass(this.start, two[0]);
+    for (const up of [false, true]) for (let wide = 2; wide <= SIZE; wide *= 2) { u.map!.value = two[at]!.texture; u.wide!.value = wide; u.up!.value = up; at = 1 - at; ctx.pass(this.add, two[at]!); }
+    this.press.uniforms.map!.value = two[at]!.texture; ctx.pass(this.press, t); return t.texture;
   }
-  get steps(): THREE.Material[] { return [this.draw]; }
-  dispose(): void { this.draw.dispose(); this.target?.dispose(); this.target = null; }
+  private sheets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  get steps(): THREE.Material[] { return [this.start, this.add, this.press]; }
+  dispose(): void { for (const m of this.steps) m.dispose(); for (const t of [this.target, this.seeds, ...this.sheets ?? []]) t?.dispose(); this.target = this.seeds = this.sheets = null; this.time = NaN; }
 }
 
 /** The tones of three.js with ours in it (surface.ts), for light that this shader makes itself. */
@@ -59,7 +77,7 @@ vec3 turned(sampler2D sky, vec3 r, float turn, float lod) { float c = cos(turn),
 /** The sky where one looks: of the SkyboxLight, or a clear one with a few clouds. */
 vec3 skyAt(vec3 r, float blur) {
   if (hasAround) { float lod = log2(max(blur * aroundWide / TURN, 1.0)); vec3 c = turned(around, r, aroundTurn, lod); if (share2 > 0.0) c = mix(c, turned(around2, r, turn2, lod), share2); return c * aroundPower; }
-  float y = clamp(r.y, 0.0, 1.0); vec3 low = toLight(sky), c = mix(low, low * vec3(0.24, 0.42, 0.72), pow(y, 0.55)); vec2 p = r.xz / (y + 0.12) * 1.6; float n = soft(p + 40.0) * 0.6 + soft(p * 2.7 + 9.0) * 0.28 + soft(p * 6.1) * 0.12;
+  float y = clamp(r.y, 0.0, 1.0); vec3 low = toLight(sky), c = mix(low, low * vec3(0.24, 0.42, 0.72), pow(y, 0.55)); vec2 p = r.xz / (y + 0.12) * 1.6; float fuzzy = blur / (y + 0.12) * 1.6, n = 0.5 + (soft(p + 40.0) - 0.5) * 0.6 * exp(-fuzzy * fuzzy) + (soft(p * 2.7 + 9.0) - 0.5) * 0.28 * exp(-fuzzy * fuzzy * 7.0) + (soft(p * 6.1) - 0.5) * 0.12 * exp(-fuzzy * fuzzy * 37.0);
   return mix(c, low * 1.12, smoothstep(0.5, 0.78, n) * 0.75) + sunLit * 0.25 * pow(max(dot(r, sunWay), 0.0), 24.0);
 }
 `;
@@ -78,14 +96,13 @@ void main() {
   if (from.z > cut && way.z < 0.0) { vec3 g = from + way * (cut - from.z) / way.z; if (g.y < level + waveAt(vec2(g.x, cut)).x) discard; }
   float d = texture2D(deep, uv).r, there = d >= 1.0 ? s + 1e6 : length(place(uv, d) - from), through = there - s; if (through < 0.0) discard;
   float away = length(at.xz - from.xz); vec4 big = waveSeen(at.xz); vec3 w = big.xyz; vec4 small = ripples(at.xz); vec2 g = w.yz + small.xy;
-  float loose = small.w + big.w + 0.0006, spread = sqrt(loose);
+  // And the waves that are finer than the square knows, down to the width of a finger: never seen, but they make the sun in the water wide and soft.
+  float loose = small.w + big.w + 0.0006 + rough * rough * 0.45, spread = sqrt(loose);
   // From high above there is neither haze nor another colour far away: only when one looks along the water.
   float low = 1.0 - smoothstep(0.12, 0.6, -way.y);
-  // Of waves that are too small to be seen, one sees mostly the sides that look back.
-  vec2 back2 = -way.xz / max(length(way.xz), 1e-4); vec3 n = normalize(vec3(-g + back2 * spread * 1.5 * (1.0 - clamp(-way.y * 2.0, 0.0, 1.0)), 1.0).xzy);
-  float facing = clamp(dot(n, -way), 0.02, 1.0), mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0 * exp(-2.69 * spread)) / (1.0 + 22.7 * pow(spread, 1.5));
-  // A side that would mirror what lies below the horizon shows the next wave, not the bright sky over the horizon.
-  vec3 r = reflect(way, n); float open = mix(1.0, smoothstep(-0.22, 0.16, r.y + spread * 0.4), 0.85); r.y = abs(r.y) + 0.02 + spread * 0.25; r = normalize(r); vec3 sky4 = skyAt(r, spread * 1.6 + 0.02), dome = skyAt(vec3(0.0, 1.0, 0.0), 1.2);
+  // A side that turns its back stands behind the one before it. Softly, or its edge would be seen: the slope never goes past the way one looks.
+  vec2 own = g; float along = length(way.xz), sharp = 1.7 / sqrt(loose + 0.004); vec2 ahead2 = way.xz / max(along, 1e-4); float turnsAway = dot(g, ahead2) - way.y / max(along, 1e-3); g += ahead2 * (log(1.0 + exp(clamp(turnsAway * sharp, -40.0, 40.0))) / sharp - min(turnsAway, 40.0 / sharp)) * step(turnsAway * sharp, 40.0);
+  vec3 n = normalize(vec3(-g, 1.0).xzy); float facing = clamp(dot(n, -way), 0.02, 1.0); vec3 dome = skyAt(vec3(0.0, 1.0, 0.0), 1.2);
   // Far away the waves are smaller than a pixel: there a thing stands in the water as a long, faint, soft stripe.
   float stripe = smoothstep(long_ * 4.0, long_ * 12.0, s); vec3 flatter = normalize(vec3(-g * 0.35, 1.0).xzy); vec3 r3 = reflect(way, normalize(mix(n, flatter, stripe))); r3.y = max(r3.y, 0.004); vec4 seen = low > 0.02 ? mirrored(at, normalize(r3), max(long_ * 0.03, s * 0.006)) : vec4(0.0);
   // Light that comes up out of the water: more of it where a wave is thin, at its crest and towards the sun.
@@ -93,23 +110,31 @@ void main() {
   vec3 body = mix(toLight(deepColour) * 0.75, toLight(colour), 0.3 + 0.25 * facing) * day * 0.62; body = mix(body, dot(body, vec3(0.3, 0.6, 0.1)) * vec3(0.72, 0.95, 1.3), smoothstep(2.0, 22.0, away / long_) * 0.7 * low); body += toLight(colour) * vec3(0.9, 1.15, 1.0) * (sunLit * (0.25 + 0.9 * pow(max(dot(way, sunWay), 0.0), 3.0)) + dome * 0.3) * thin * 0.75;
   // A large sea is never of one colour: deeper and flatter places, gusts that make it rough and show more sky, shadows of clouds. None of it is a wave, so it is only seen from afar.
   vec2 land = mat2(0.93, 0.37, -0.37, 0.93) * at.xz / long_; float vast = smoothstep(4.0, 45.0, s / long_), bed = soft(land * 0.021 + 7.0) * 0.6 + soft(land * 0.057 + 19.0) * 0.28 + soft(land * 0.15 + 3.0) * 0.12, gusty = soft(land * vec2(0.09, 0.16) - vec2(tick * 0.5, 0.0)) * 0.6 + soft(land * vec2(0.24, 0.45) - vec2(tick, 4.0)) * 0.4, cloud = smoothstep(0.42, 0.68, soft(land * 0.034 - vec2(tick * 0.15, 40.0)) * 0.65 + soft(land * 0.09 - vec2(tick * 0.4, 11.0)) * 0.25 + soft(land * 0.23 - vec2(tick, 5.0)) * 0.1);
-  body *= mix(vec3(1.0), mix(vec3(0.62, 0.72, 0.85), vec3(1.65, 1.42, 1.12), smoothstep(0.25, 0.75, bed)) * (1.0 - 0.38 * cloud), vast); mirror = min(1.0, mirror + vast * (0.015 + 0.11 * smoothstep(0.35, 0.75, gusty)) * (1.0 - mirror)); float lit = 1.0 - 0.75 * cloud * vast;
-  vec3 c = mix(body, mix(body * 1.15, sky4, open), mirror);
+  body *= mix(vec3(1.0), mix(vec3(0.62, 0.72, 0.85), vec3(1.65, 1.42, 1.12), smoothstep(0.25, 0.75, bed)) * (1.0 - 0.38 * cloud), vast); float lit = 1.0 - 0.75 * cloud * vast;
+  // A pixel shows many small sides of the water. Five of them stand for all, along the way one looks: each counts by how much of it is seen, has its own share of mirror, and shows its own piece of sky.
+  // (The way of nalu.js, MIT.) A side that would mirror what lies below the horizon shows mostly the next wave.
+  vec3 sum = vec3(0.0); float all = 0.0, mirror = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float o = i == 0 ? 0.0 : (i < 3 ? 1.3556262 : 2.8569700) * (i % 2 == 1 ? 1.0 : -1.0), much1 = i == 0 ? 0.5333333 : i < 3 ? 0.2220759 : 0.0112574; vec2 e = g + ahead2 * o * spread; vec3 m = normalize(vec3(-e, 1.0).xzy); float f = -dot(way, m); if (f <= 0.0) continue;
+    much1 *= f / m.y; float share = 0.02 + 0.98 * pow(1.0 - f, 5.0); vec3 r = reflect(way, m); float open = mix(0.35, 1.0, smoothstep(-0.12, 0.06, r.y)); r.y = max(r.y, 0.004);
+    sum += much1 * mix(body, mix(body * 1.15, skyAt(normalize(r), spread * 0.8 + 0.02), open), share); mirror += much1 * share; all += much1;
+  }
+  vec3 c = all > 0.0 ? sum / all : body; mirror = all > 0.0 ? mirror / all : 0.02;
+  float gleam = vast * (0.015 + 0.11 * smoothstep(0.35, 0.75, gusty)) * (1.0 - mirror); c = mix(c, dome, gleam); mirror += gleam;
   // The sun: each small side of the water that looks the right way is a mirror. "loose" says how many do.
-  vec3 h = normalize(sunWay - way); float flat2 = max(h.y, 0.05), t2 = dot(h.xz / flat2 + g, h.xz / flat2 + g), wide = loose * 2.0 + 0.0012, much = exp(-t2 / wide) / (3.14159 * wide * flat2 * flat2 * flat2 * flat2) * (0.02 + 0.98 * pow(1.0 - clamp(dot(h, -way), 0.0, 1.0), 5.0)) / (4.0 * max(facing, 0.06));
+  vec3 h = normalize(sunWay - way); float flat2 = max(h.y, 0.05), t2 = dot(h.xz / flat2 + own, h.xz / flat2 + own), wide = (small.w + big.w) * 2.0 + 0.0024, bare = max(dot(normalize(vec3(-own, 1.0).xzy), -way), 0.0), hidden = 2.0 * bare / (bare + sqrt(wide + 0.02 + bare * bare)), much = hidden * exp(-t2 / wide) / (3.14159 * wide * flat2 * flat2 * flat2 * flat2) * (0.02 + 0.98 * pow(1.0 - clamp(dot(h, -way), 0.0, 1.0), 5.0)) / (4.0 * max(facing, 0.06));
   c += lit * sunLit * 3.14159 * min(much, 60.0) * step(0.0, sunWay.y);
   c = tone(max(c, 0.0)); c = mix(c, seen.rgb, seen.a * max(mirror * smoothstep(0.35, 0.05, spread), 0.6 * stripe * low));
   // Foam: bright where a crest breaks, and behind it what crests left there a moment ago, torn into streaks that thin out. The streaks lie still in the water, the wave runs away under them.
-  vec2 p = vec2(dot(at.xz, wind), dot(at.xz, vec2(-wind.y, wind.x))) / long_, q = p * vec2(6.0, 15.0); float often = soft(p * vec2(0.31, 0.37) - vec2(tick * 0.8, 9.0)) * 0.6 + soft(p * vec2(1.3, 0.9) + vec2(31.0 - tick * 1.5, 0.0)) * 0.4, small2 = smoothstep(0.004, 0.06, sqrt(length(footX) * length(footY)) / long_), needs = mix(2.5, 0.85, foam) + 0.35 * small2 - (often - 0.5) * 3.2, crisp = smoothstep(0.0, 0.9, up - needs), trail = 0.0, torn = 0.0, a = 0.5, b = 0.5;
+  vec2 p = vec2(dot(at.xz, wind), dot(at.xz, vec2(-wind.y, wind.x))) / long_; float often = soft(p * vec2(0.31, 0.37) - vec2(tick * 0.8, 9.0)) * 0.6 + soft(p * vec2(1.3, 0.9) + vec2(31.0 - tick * 1.5, 0.0)) * 0.4, small2 = smoothstep(0.004, 0.06, sqrt(length(footX) * length(footY)) / long_), needs = mix(2.5, 0.85, foam) + 0.35 * small2 - (often - 0.5) * 3.2, crisp = smoothstep(0.0, 0.9, up - needs), trail = 0.0, torn = 0.0;
   if (foam > 0.0 && often > 0.42 - foam * 0.3) {
     for (int i = 1; i < 5; i++) { vec2 o = at.xz + wind * long_ * 0.1 * float(i); float h = 0.0; for (int k = 0; k < 5; k++) h += oneWave(k, o).x; trail = max(trail, smoothstep(-0.1, 0.8, h * 1.15 / max(tall * 0.5, 1e-3) - needs) * (1.0 - 0.21 * float(i))); }
-    q += 1.6 * vec2(soft(p * 4.0 + 5.0), soft(p * 4.0 + 65.0)); mat2 turn = mat2(0.88, 0.47, -0.47, 0.88);
-    for (int i = 0; i < 5; i++) { float see = 1.0 - smoothstep(0.25, 0.9, max(length(dFdx(q)), length(dFdy(q)))); b = mix(0.5, soft(q), see); torn += a * (i < 2 ? b : 1.0 - abs(b * 2.0 - 1.0) * 1.0); a *= 0.62; q = turn * q * 2.1 + 17.0; }
-    torn = torn / 1.19 + 0.02;
   }
-  float lies = max(crisp * 0.86, trail * 0.6);
+  float lies = max(crisp * 0.8, trail * 0.5); vec2 own2 = lies > 0.004 || d < 1.0 ? froth(p * vec2(0.55, 1.25), lies) : vec2(0.0); torn = own2.y;
   // Never thinner than a pixel or two, so that far things have a wet foot too.
-  float ring = d >= 1.0 ? 0.0 : exp(-through / max(long_ * 0.03, min(length(footY) * 1.1, long_ * 2.0) * low)), white = clamp(smoothstep(0.8 - lies * 0.5, 1.15 - lies * 0.45, torn) * smoothstep(0.0, 0.6, lies) * (0.45 + 0.55 * lies) * (1.0 - 0.72 * small2) * min(1.0, foam * 2.5) + ring * (0.25 + 0.6 * torn) * min(1.0, foam * (1.4 + 1.2 * stripe)), 0.0, 1.0);
+  float ring = d >= 1.0 ? 0.0 : exp(-through / max(long_ * 0.03, min(length(footY) * 1.1, long_ * 2.0) * low)), white = clamp(own2.x * (0.55 + 0.45 * lies) * (1.0 - 0.8 * small2) * min(1.0, foam * 2.5) + ring * (0.25 + 0.6 * torn) * min(1.0, foam * (1.4 + 1.2 * stripe)), 0.0, 1.0);
+  // What an author has laid on the water: pale where air is mixed into it, and lace over it.
+  vec2 laid = laidOn(at); if (laid.y > 0.004) { vec2 l2 = froth(at.xz / long_, laid.x); c = mix(c, tone(toLight(colour) * vec3(1.05, 1.35, 1.25) * (dome * 0.6 + sunLit * 0.45)), laid.y * laid.y * (0.3 + 0.5 * soft(at.xz / long_ * 9.0 + tick * 3.0)) * 0.55 * (1.0 - mirror)); torn = max(torn, l2.y * step(white, l2.x)); white = max(white, l2.x * 0.96); }
   c = mix(c, tone((dome * 0.55 + sunLit * max(dot(n, sunWay), 0.0)) * (0.35 + 0.75 * torn)), white);
   // The air before the horizon.
   c = mix(c, tone(skyAt(normalize(vec3(way.x, 0.03, way.z)), 0.06)), (1.0 - exp(-away / 11000.0)) * 0.85 * low * (1.0 - mist.z));

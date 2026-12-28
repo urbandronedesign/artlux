@@ -826,6 +826,26 @@ const SAYS: Record<string, string> = {
     Lean: How much they lean with the wave. 0: they stay upright.
     > Entity: The water, for the Scene of a Renderer. A scene has one. Fog colours it too.
     > Afloat: Each of the Places, lifted by its wave. Wire it to the Transform of a boat.`,
+  'foam-ring': `
+    Transform: Where, and how large. A list makes one ring for each place. Only X and Z count: the foam lies on the water by itself.
+    Radius: How wide the thing is at the water, from its middle.
+    Width: How wide the foam around it is. It gets broader and narrower with the waves.
+    Streak: How long the foam drifts away behind it, the way the waves go (Direction of the Sea). 0 is a ring only.
+    Amount: How much foam. A little is lace with holes, 1 is nearly closed.
+    > Entity: For the Scene of the same Renderer as the Sea, or for a Group.`,
+  wake: `
+    Transform: Where the boat is. Its red side (X) is the bow, and the foam lies behind it.
+    Length: How far one sees the track behind the boat. A quick boat has a long one.
+    Width: How wide the boat is at the water.
+    Spread: How far the two arms open.
+    Amount: How much foam. Wire the speed of the boat here, so that 0 is a boat that lies still.
+    > Entity: For the Scene of the same Renderer as the Sea, or for a Group.`,
+  'foam-patch': `
+    Transform: Where it floats, and how it is turned. A list makes many. Only X and Z count: it lies on the water by itself.
+    Size X: How long the patch is.
+    Size Z: How wide the patch is.
+    Amount: How much foam. A little is lace with holes, 1 is nearly closed.
+    > Entity: For the Scene of the same Renderer as the Sea, or for a Group.`,
   camera: `
     X: Where the camera is from left to right.
     Y: How high the camera is.

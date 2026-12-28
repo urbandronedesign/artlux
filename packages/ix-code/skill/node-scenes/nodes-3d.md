@@ -34,14 +34,19 @@
 - `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1. A surface as in the real world: metal, plastic, stone
 - `glass-material` Colour*=#ffffff, Roughness*=0, Bend=1.5 (1 to 2.33), Thickness=50. Glass or water: one sees through it, bent
 
-**3D, Light**
-- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1 → Entity. Light from far away, like the sun
-- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1 → Entity. Light from one place in all directions, like a bulb
-- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1 → Entity. A cone of light from its place towards the target
-- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6 → Entity. The same light everywhere, without shadows
-- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0, Mix=0 (0 to 2) → Entity. Light and reflections from a panorama, all around the scene
-- `fog` Colour=#000000, Near=800, Far=3000 → Entity. Things far away fade into one colour
+**3D, Light** → Entity
+- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, like the sun
+- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1. Light from one place in all directions, like a bulb
+- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40°, Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from its place towards the target
+- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6. The same light everywhere, without shadows
+- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0, Mix=0 (0 to 2). Light and reflections from a panorama, all around the scene
+- `fog` Colour=#000000, Near=800, Far=3000. Things far away fade into one colour
+
+**3D, Water**
 - `sea-3d` Look=Real/Drawn, Level=0, Wave Height=30, Scale=300, Time=0 s, Colour=#366966, Deep=#0d2b33, Clear=500, Richness=1, Cut=0, Line Width=8, Bend=1 (0 to 4), Rays=0.5, Light Net=0.5, Places<transforms> → Entity, Afloat[]
+- `foam-ring` Transform*<transform>, Radius*=50, Width*=30, Streak*=150, Amount*=0.8 → Entity. White water around what stands in a Sea: a pile, a rock, a pier
+- `wake` Transform*<transform>, Length*=600, Width*=80, Amount*=0.8 → Entity. The white track of a boat on a Sea
+- `foam-patch` Transform*<transform>, Size X*=300, Size Z*=200, Amount*=0.6 → Entity. Foam that floats on a Sea as a patch with a torn edge
 
 **3D, Camera**
 - `camera` X=0, Y=300, Z=1200, Target X=0, Target Y=0, Target Z=0, Angle=45°, Flat=false → Camera. From where one looks at the scene, and to which place

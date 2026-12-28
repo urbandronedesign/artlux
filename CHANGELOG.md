@@ -27,6 +27,10 @@
 - **Give a picture to other programs: the nodes *NDISender* and *SpoutSender*.** Press **+ Sender** in **Outputs**, and wire any
   picture into the node. No window is needed. NDI goes over the network (Windows and macOS), Spout to a program on the same Windows PC.
   It goes out only while **Send to the room** is on. See [a picture for another program](docs/INTERACTIVE-START.md#a-picture-for-another-program).
+- **The water of the *Sea* looks more real.** Tens of thousands of small waves instead of a few, softer light on them, and finer foam on the
+  crests. It repeats nowhere, also from high above. Each project with a *Sea* on *Real* gets it by itself.
+- **White water: the nodes *FoamRing*, *Wake* and *FoamPatch*.** Foam around what stands in a *Sea*, the track of a boat, and foam that
+  floats. One node for a hundred places, from the map down to a close look. See [water](docs/INTERACTIVE-LIVING-SCENES.md#water-and-the-sky).
 - **Choose a live picture from a list.** *NDIReceiver* and *SpoutReceiver* show who sends now. A name can still be written.
 - **A piece knows when a live sender is gone.** *NDIReceiver* and *SpoutReceiver* have a new output **Running**, on while
   pictures arrive.

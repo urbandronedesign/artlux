@@ -21,6 +21,7 @@ import { Flow } from './particles.ts';
 import { touchPlaces, type Cast, type Ground } from './places.ts';
 import { Finish, type Edges } from './finish.ts';
 import { Clear } from './clear.ts';
+import { foams } from './foam.ts';
 import { sea, type Day } from './sea.ts';
 import { copyToPoints, pins, scatter, withPoints, type Points } from './points.ts';
 import { gridParts, gridSurfaces, Things } from './shapes.ts';
@@ -112,7 +113,7 @@ export function threeD(): Part {
     const sun = (s.sun.visible ? s.sun : s.stage.lamps.find(l => l.lamp.kind === 'sun')?.light) as THREE.DirectionalLight | undefined, sky = s.stage.sky;
     const way = sun ? new THREE.Vector3().setFromMatrixPosition(sun.matrixWorld).sub(new THREE.Vector3().setFromMatrixPosition(sun.target.matrixWorld)) : new THREE.Vector3(0, 1, 0); if (way.lengthSq() < 1e-9) way.set(0, 1, 0);
     const mix = sky?.mixed, two = mix && air.mix(ctx.renderer, sky, mix);
-    return { way: way.normalize(), sun: sun ? sun.color.clone().multiplyScalar(sun.intensity / Math.PI) : new THREE.Color(0), second: two ? { around: two.b, turn: THREE.MathUtils.degToRad(mix.b.turn), share: mix.share } : null, around: two ? two.a : sky?.picture ? air.take(ctx.renderer, sky.picture, true, sky.background && !sky.blur).light.texture : null, turn: THREE.MathUtils.degToRad(sky?.turn ?? 0), power: sky?.intensity ?? 1, exposure, haze: s.stage.scene.fog as THREE.Fog | null };
+    return { way: way.normalize(), sun: sun ? sun.color.clone().multiplyScalar(sun.intensity / Math.PI) : new THREE.Color(0), second: two ? { around: two.b, turn: THREE.MathUtils.degToRad(mix.b.turn), share: mix.share } : null, around: two ? two.a : sky?.picture ? air.take(ctx.renderer, sky.picture, true, sky.background && !sky.blur).light.texture : null, turn: THREE.MathUtils.degToRad(sky?.turn ?? 0), power: sky?.intensity ?? 1, exposure, haze: s.stage.scene.fog as THREE.Fog | null, foam: s.stage.foam };
   }
   /** What throws a shadow, when a lamp here lets it. A point lamp has other shaders for that, and they are not asked for beforehand. */
   const throwers = (s: Scene3, ...all: Stage[]): THREE.Mesh[] => ![s.sun, ...all.flatMap(g => g.lamps.map(l => l.light))].some(l => l.visible && l.castShadow && !(l as THREE.PointLight).isPointLight) ? [] : all.at(-1)!.root.children.filter(o => { const m = o as THREE.Mesh; return m.isMesh && m.visible && m.castShadow && !Array.isArray(m.material); }) as THREE.Mesh[];
@@ -324,7 +325,7 @@ export function threeD(): Part {
   /** One looks at the table from far above: straight down is near enough. */
   const down = (s: Stage, g: Ground): Cast => at => s.meet(g, new THREE.Raycaster(new THREE.Vector3(at.x, 1e5, at.y), new THREE.Vector3(0, -1, 0)));
   return {
-    makers: [renderer, ...[...things.makers(), ...around, { ...copyToPoints, update: (ctx: Ctx, s: Parameters<typeof copyToPoints.update>[1], i: Record<string, Value>) => { card.on(ctx.renderer); copyToPoints.update(ctx, s, i); } }, modelParts(things), touchPlaces].map(m => withPoints(m)), colourMaterial, pbrMaterial, glassMaterial, scatter, movePoints, flock, particleSystem(flow), toScreen, sea], look,
+    makers: [renderer, ...[...things.makers(), ...around, { ...copyToPoints, update: (ctx: Ctx, s: Parameters<typeof copyToPoints.update>[1], i: Record<string, Value>) => { card.on(ctx.renderer); copyToPoints.update(ctx, s, i); } }, modelParts(things), touchPlaces, ...foams].map(m => withPoints(m)), colourMaterial, pbrMaterial, glassMaterial, scatter, movePoints, flock, particleSystem(flow), toScreen, sea], look,
     hang(all, key, now, say) {
       let t = tables.get(key);
       if (!t) tables.set(key, t = { stage: new Stage(true, card), used: 0 });
