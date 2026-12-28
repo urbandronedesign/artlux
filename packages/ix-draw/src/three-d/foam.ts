@@ -35,6 +35,8 @@ vec2 froth(vec2 p, float much) {
   vec2 q = p * 20.0; q += 1.5 * vec2(soft(q * 0.31 + tick * vec2(4.0, -3.0)), soft(q * 0.31 + 50.0 - tick * vec2(3.0, 5.0))) + 0.5 * vec2(soft(q * 1.3 - tick * vec2(9.0, 4.0)), soft(q * 1.3 + 90.0 + tick * vec2(5.0, 8.0)));
   float n = 0.0, a = 0.46, all = 0.0; mat2 r = mat2(0.8, 0.6, -0.6, 0.8);
   for (int i = 0; i < 4; i++) { float see = 1.0 - smoothstep(0.3, 1.0, max(length(dFdx(q)), length(dFdy(q)))), x = soft(q); n += a * mix(0.62, 1.0 - abs(x * 2.0 - 1.0), see); all += a; a *= 0.66; q = r * q * 2.03 + 11.0; }
+  // From near, as behind a small boat, finer lace yet: only where it can be seen, so nothing changes from further away.
+  for (int i = 0; i < 3; i++) { float see = 1.0 - smoothstep(0.3, 1.0, max(length(dFdx(q)), length(dFdy(q)))); if (see > 0.0) { n += a * see * (1.0 - abs(soft(q) * 2.0 - 1.0)); all += a * see; } a *= 0.66; q = r * q * 2.03 + 11.0; }
   n /= all; return vec2(smoothstep(1.0 - much * 1.02, 1.3 - much * 0.8, n + 0.1), n);
 }
 `;

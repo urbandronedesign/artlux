@@ -140,7 +140,8 @@ export const shaderMaterial: Maker<State> = {
     if (s.next) go(ctx, s);
     // A program that is deleted while the browser still asks the driver for it gives errors in the console.
     s.old = s.old.filter(o => { if (programs(ctx, o).some(p => !p.isReady())) return true; free(o); return false; });
-    if (s.next || s.old.length) ctx.wait();
+    // The very first code is given to the scene already, and the scene asks the driver itself, with its own lamps. To wait for the ones made apart first took twice as long.
+    if (s.next && s.next !== s.live) ctx.wait(); else if (s.next || s.old.length) ctx.goOn();
     if (s.fault) ctx.problem(s.fault.text, s.fault.line);
   },
   gives: s => s.live.surface,

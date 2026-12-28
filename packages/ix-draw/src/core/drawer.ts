@@ -33,6 +33,8 @@ interface Entry {
   /** When it was told something new itself, or a file of it was; and when the author's view moved. */ told: number; looked: number; /** The page does not want it drawn now. */ aside: boolean;
   guards: { out: Guard; view: Guard }; /** Its size, for one image. */ size: Size | null; sized: number;
   /** How large its last picture was drawn, when that can be less than whole; and why it cannot. */ scale: number; can: boolean; whole: string | null;
+  /** Since when it is wanted and nothing whole was in its picture yet. 0: something was; NaN: it is switched off, or nobody asked. */ blank: number; /** Some of its files were not there when it was drawn. */ half: boolean;
+  /** The image in which somebody goes on showing it. */ wanted: number; /** When it was asked for last, see `moments`. */ moment: number; /** It stays, but things in it are gone: its last picture. */ frozen: boolean; /** What it shows on each pin. */ shown: Map<string, Picture>; /** A picture that is switched off is nothing on the wire: what was on that pin, as long as it stays. */ left: Map<string, Picture>;
 }
 /** A picture that is no node: a film taken in, or a mix. */
 interface Shown extends Texture { target: THREE.WebGLRenderTarget; touched: number; used: number; seen: number; p?: Picture; /** Of a mix: its pictures, each with when it changed. */ of?: unknown[] }
@@ -44,6 +46,7 @@ const FAR_TOO_HEAVY = 1000, TOO_HEAVY = 250, NO_ANSWER = 400;
 const BESIDE = 6; /** So many files of one such thing may be on their way. */ const FILES = 4;
 /** So long an opening piece waits for its flat layers at most. */ const FIRST_MS = 1000;
 /** Times the room that `prepare` gives: until there what is begun is finished, and nothing goes. */ const OVER = 1.15;
+/** So long what was seen stays while the next is made: a large shader takes the driver 10 s and more. And who was asked for in one of so many last moments is seen: counted and not by the clock, for a PC may hang just then. */ const STAY_MS = 20_000, SEEN = 3;
 const DEEPEST = 256, TOO_DEEP = `Too many nodes after each other: only the last ${DEEPEST} are drawn.`;
 const KEEP_MS = 10_000, SWEEP_MS = 1000, DEEP = 12, MANY = 64;
 const words = (e: unknown) => e instanceof Error ? e.message : String(e), side = (v: number) => Math.min(4096, Math.max(16, Math.round(v))), quiet: Say = () => {};
@@ -81,7 +84,7 @@ class Core implements Drawer {
   private readonly looks = new Map<string, Shown>();
   /** `clock`: goes up with everything that changes, so two changes can be compared. */
   hand = UNITS_PER_MM;
-  private image = 0; private news = true; private clock = 1;
+  private image = 0; /** So many different moments were drawn. */ private moments = 0; private news = true; private clock = 1;
   private now: Now = { t: 0, dt: 0, seed: 0 };
   private outs: { key: Key; pin: string; value: Value }[] = []; private events: { key: Key; pin: string; data?: Value }[] = [];
   private readonly held = new Map<string, { to: Key; way: Step[]; at: Point }>();
@@ -136,14 +139,14 @@ class Core implements Drawer {
     for (const d of changed) {
       const key = `${d.run}/${d.node}`, was = this.all.get(key);
       this.news = true;
-      if (was && was.maker?.use === d.use && was.since === d.since) { Object.assign(was, both(d)); was.told = ++this.clock; was.ctx.set = was.set; was.dirty = true; continue; }
+      if (was && was.maker?.use === d.use && was.since === d.since) { const before = was.input; Object.assign(was, both(d)); this.leave(was, before); was.told = ++this.clock; was.ctx.set = was.set; was.dirty = true; continue; }
       if (was) this.free(was);
       this.shape = true;
       this.all.set(key, this.entry(key, d));
     }
   }
   private entry(key: Key, d: Drawn): Entry {
-    const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1, scale: 1, can: false, whole: null };
+    const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1, scale: 1, can: false, whole: null, blank: NaN, half: false, wanted: -1, moment: -Infinity, frozen: false, shown: new Map(), left: new Map() };
     const core = this, say = (text: string, line?: number, of?: object) => { if (core.hidden && !e.drawing) { e.dirty = true; return; } const l = e.drawing ? e.saidDraw : e.said, own = of && core.givers.get(of); if (!l.some(s => s.text === text && s.line === line && s.key === own)) l.push({ text, ...(line !== undefined && { line }), ...(own && { key: own }) }); };
     e.ctx = {
       three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get now() { return core.now; },
@@ -179,7 +182,7 @@ class Core implements Drawer {
     for (const t of e.owned.splice(0)) this.bury(t);
     for (const [name, x] of this.ready) if (x.root === e || x.of.has(e)) { this.ready.delete(name); if (x.root !== e && x.root.made) x.root.maker!.forget?.(x.root.state, name); this.shape = true; } this.held2.delete(e);
     for (const t of [e.picture, e.view]) this.targets.give(targetOf(t)); this.targets.give(e.other);
-    Object.assign(e, { made: false, state: undefined, given: null, picture: null, view: null, other: null, dirty: true, image: -1, drawn: 0, drawnView: 0, drawnImage: -1, reads: [], drawReads: [], waits: false, pending: false, goes: false, copies: 0, self: false, aside: false, guards: { out: guard(), view: guard() }, sized: -1 });
+    Object.assign(e, { made: false, state: undefined, given: null, picture: null, view: null, other: null, dirty: true, image: -1, drawn: 0, drawnView: 0, drawnImage: -1, reads: [], drawReads: [], waits: false, pending: false, goes: false, copies: 0, self: false, aside: false, guards: { out: guard(), view: guard() }, sized: -1, blank: NaN, half: false, frozen: false }); e.shown.clear(); e.left.clear();
     e.files.clear(); this.news = true;
   }
 
@@ -197,12 +200,15 @@ class Core implements Drawer {
     try { return f(); } catch (x) { this.r.setRenderTarget(null); e.ctx.problem(`${what}: ${words(x)}`); return undefined; }
   }
   private settle(e: Entry): void {
-    e.asked = performance.now();
+    const before = e.moment; e.asked = performance.now(); e.moment = this.moments;
     if (e.image === this.image || e.busy) return;
-    const m = e.maker;
+    const m = e.maker; e.frozen = false;
     if (!m || this.hidden && isCode(e)) { e.image = this.image; return; }
-    if (isOff(e) && !this.hidden?.has(e)) {
-      e.image = this.image; e.dirty = true; e.said = []; e.saidDraw = []; e.given = null; e.copies = 0;
+    const off = isOff(e) && !this.hidden?.has(e), stays = off && this.moments - before <= SEEN && this.stays(e);
+    // What was switched off inside of it too would be missing: then its last picture, else it goes on living.
+    if (stays && hiddenIn(this.all, e).some(d => !d.off || d.touched > e.drawn)) { e.frozen = true; e.image = this.image; return; }
+    if (off && !stays) {
+      e.blank = NaN; e.image = this.image; e.dirty = true; e.said = []; e.saidDraw = []; e.given = null; e.copies = 0;
       if (!e.off) { e.off = true; e.touched = ++this.clock; }
       return;
     }
@@ -210,6 +216,7 @@ class Core implements Drawer {
     if (e.off && !this.hidden && this.sender.busy && !this.sender.sky) this.sender.finish();
     e.off = false; e.busy = true;
     try {
+      if (e.left.size && this.deep < DEEPEST) this.keepLeft(e);
       let stale = e.dirty || !e.made || e.pending || e.goes || (typeof m.moves === 'function' ? m.moves(e.input, e.set) : m.moves === true);
       if (!stale) for (const r of e.reads) { const n = this.again(r); if (n.given !== r.given || m.copies && n.touched > e.touched) { stale = true; break; } if (n.touched > e.touched) e.touched = n.touched; }
       if (stale) this.update(e, m);
@@ -257,7 +264,7 @@ class Core implements Drawer {
     if (!isPicture(p)) return null;
     if (p.kind === 'scene' && `${p.run}/${p.node}` === e.key) e.self = true;
     const slot = this.slot(e, p), before = this.opens; this.far = this.opens = false;
-    const t = this.see(p, slot, mips, say); if (this.far) { this.far = false; say(TOO_DEEP); }
+    const old = this.instead(e, p, mips), t = old ? this.see(old.p, old.slot, mips, say) : this.see(p, slot, mips, say); if (this.far) { this.far = false; say(TOO_DEEP); }
     if (this.opens) e.pending = true; this.opens = before;
     this.note(e, { p, slot, mips, given: t }, this.stamp(t));
     return t;
@@ -303,9 +310,10 @@ class Core implements Drawer {
     this.settle(e);
     const m = e.maker;
     // In a ring of wires: that of the image before.
-    if (!m?.draw || e.drawing || e.busy) return e.picture;
+    if (!m?.draw || e.drawing || e.busy || e.frozen) return e.picture;
     const { w, h } = this.size(e), mips = e.mips && !view, was = view ? e.view : e.picture, old = was && was.width === w && was.height === h && targetOf(was)!.texture.generateMipmaps === mips ? was : null;
     if (old && !e.waits && !e.aside && (view ? e.drawnView : e.drawn) >= e.touched && !(e.self && !view && e.drawnImage !== this.image) && !(e.can && !view && e.scale < this.scale)) return old; // A still picture gets whole again as soon as it can.
+    if (!view && !e.off && (Number.isNaN(e.blank) || !was && !e.blank)) e.blank = performance.now();
     if (!e.off && this.stopped(e, !!view) && was) return was;
     let into = targetOf(old);
     // It reads what it writes: two targets by turns.
@@ -320,6 +328,7 @@ class Core implements Drawer {
     // The old picture stays until the new one is whole. The first one is empty: never what somebody else left in this target.
     if (e.waits) { if (was) return back(); this.pass.clear(into); } else if (waited) { this.news = true; e.guards.out.measured = e.guards.view.measured = false; /* A driver ends its work on a new shader in its first drawing: that time says nothing about the next one. */ }
     if (mips) this.mip(into);
+    if (!view && e.blank && !e.waits) { e.half = this.halfOf(e); if (!e.half) e.blank = 0; }
     this.mark(e, view);
     // Who holds a picture asks once if it is whole: when that changes, it is another picture.
     const opaque = m.use === 'artlux/renderer-3d@1' && !e.off && e.made && !(typeof e.input.Opacity === 'number' && e.input.Opacity < 1);
@@ -337,6 +346,52 @@ class Core implements Drawer {
     const gl = this.gl, id = (this.r.properties.get(t.texture) as { __webglTexture?: WebGLTexture }).__webglTexture;
     if (!id) return;
     this.r.state.bindTexture(gl.TEXTURE_2D, id); gl.generateMipmap(gl.TEXTURE_2D); this.r.state.unbindTexture();
+  }
+
+  // ── What was seen stays until the next is there ──
+  /** Wanted, and there is nothing whole to show yet. Not for ever, and not what will not come. */
+  private unready(e: Entry): boolean { return !isOff(e) && e.blank !== 0 && !(performance.now() - e.blank > STAY_MS) && !e.guards.out.heavy && !e.aside; }
+  /** Files of its things are still on their way, or pictures in it are not whole. */
+  private halfOf(e: Entry): boolean { return madeOf(this.all, e, false).some(d => d.pending || this.picturesIn(d).some(x => x !== e && !x.off && (x.waits || x.half))); }
+  private picturesIn(e: Entry): Entry[] { return Object.values(e.input).flatMap(v => (Array.isArray(v) ? v : [v]) as Value[]).flatMap(v => isPicture(v) ? leavesOf(v) : []).flatMap(p => this.drawnBy(p) ?? []); }
+  /** Switched off in the middle of being seen, and what comes in its place is not ready: then it is as if it were still on. */
+  private stays(e: Entry): boolean {
+    if (this.hidden || !e.maker!.draw || e.off || !e.picture || e.blank !== 0) return false;
+    if (e.wanted === this.image) return true;
+    const size = (x: Entry) => { const { w, h } = this.size(x); return w * h; };
+    const next = [...this.all.values()].filter(x => x !== e && !!x.maker?.draw && this.unready(x) && size(x) * 2 >= size(e)); if (!next.length) return false;
+    const together = [...this.all.values()].filter(x => x !== e && !!x.maker?.draw && !isOff(x) && this.moments - x.moment <= SEEN).map(x => this.seenIn(x)).filter(l => l.has(e));
+    return next.some(x => { if (!together.some(l => l.has(x))) return false; if (x.image !== this.image && !x.drawing) this.bring(x); return this.unready(x); });
+  }
+  /** The pictures that meet in the picture of this one, also through filters. */
+  private seenIn(e: Entry): Set<Entry> {
+    const out = new Set<Entry>(), todo = [e];
+    while (todo.length) for (const d of madeOf(this.all, todo.pop()!, false)) for (const x of this.picturesIn(d)) if (x !== e && !out.has(x)) { out.add(x); if (shows(x.maker!).length) todo.push(x); }
+    return out;
+  }
+  /** On these pins there was a picture, and now there is nothing. Whether it stays is seen when it is asked for. */
+  private leave(e: Entry, before: Input): void {
+    for (const k in before) { const v = before[k]; if (e.input[k] != null) e.left.delete(k); else if (e.made && isPicture(v) && leavesOf(v).some(p => this.drawnBy(p))) e.left.set(k, v); }
+    if (e.left.size) e.input = { ...e.input, ...Object.fromEntries(e.left) };
+  }
+  private keepLeft(e: Entry): void {
+    for (const [k, p] of e.left) {
+      const all = leavesOf(p).flatMap(x => this.drawnBy(x) ?? []); let stay = !this.hidden && all.length > 0;
+      for (const d of all) { if (!stay) break; if (d !== e) this.below(() => this.settle(d)); stay = isOff(d) ? !d.off : d.left.size > 0; }
+      if (!stay) { e.left.delete(k); e.input = { ...e.input, [k]: null }; e.dirty = true; }
+    }
+  }
+  /** Another picture came onto a pin and has nothing to show yet: the one before. */
+  private instead(e: Entry, p: Picture, mips: boolean): { p: Picture; slot: string } | null {
+    if (this.hidden) return null;
+    let pin: string | undefined; for (const k in e.input) if (e.input[k] === p) { pin = k; break; }
+    if (pin === undefined) return null;
+    const old = e.shown.get(pin), next = this.drawnBy(p);
+    if (old && next && next !== e && !(old.kind === 'scene' && this.drawnBy(old) === next)) {
+      const l = leavesOf(old).filter(x => x.kind === 'scene').map(x => this.drawnBy(x));
+      if (l.length && l.every(x => x?.picture && x.blank === 0 && x !== next)) { if (mips) next.mips = true; this.bring(next); if (this.unready(next)) { for (const x of l) x!.wanted = this.image; return { p: old, slot: `${e.key}#${pin}` }; } }
+    }
+    e.shown.set(pin, p); return null;
   }
   /** Any picture value, ready to be read. */
   private opens = false; // An image that `see` looked for is still on its way: who reads it is not ready.
@@ -396,7 +451,7 @@ class Core implements Drawer {
         this.pass.lay(t.texture, a, move ? to.premultiply(move) : to, add, into);
       };
       const { parts } = partsOf(q);
-      if (q.kind === 'mix') { const k = share(q.amount); if (isPicture(q.a)) put(q.a, 1 - k, false, null); if (isPicture(q.b)) put(q.b, k, true, null); }
+      if (q.kind === 'mix') { const none = (x: unknown) => isPicture(x) && !!this.drawnBy(x) && this.unready(this.drawnBy(x)!), a = none(q.a), b = none(q.b), k = a === b || !isPicture(q.a) || !isPicture(q.b) ? share(q.amount) : a ? 1 : 0; /* From one that is there to one that is not yet: it stays with the first. */ if (isPicture(q.a)) put(q.a, 1 - k, false, null); if (isPicture(q.b)) put(q.b, k, true, null); }
       else if (q.kind === 'stack') for (const x of parts) put(x.picture, x.opacity, false, null);
       // Seen from above, around the middle: a thousand stands for the height of the picture.
       else if (q.kind === 'placed') { const m = matrixOf(q.transform); if (m && parts[0]) put(parts[0].picture, 1, false, new THREE.Matrix3().set(m[0]!, -m[8]! * h / w, m[12]! * h / 500 / w, -m[2]! * w / h, m[10]!, -m[14]! / 500, 0, 0, 1)); }
@@ -440,7 +495,7 @@ class Core implements Drawer {
     const was = { autoClear: r.autoClear, toneMapping: r.toneMapping, toneMappingExposure: r.toneMappingExposure, outputColorSpace: r.outputColorSpace, sortObjects: r.sortObjects }, shadow = { enabled: sm.enabled, type: sm.type, autoUpdate: sm.autoUpdate }, reset = r.info.autoReset;
     // Asked twice for the same moment, nothing is made twice; but something that was not ready is looked at again.
     if (this.news || now.t !== this.now.t || now.seed !== this.now.seed || [...this.all.values()].some(e => e.waits || e.pending)) { this.image++; this.news = false; this.sender.begin(); }
-    this.now = { ...now };
+    if (now.t !== this.now.t) this.moments++; this.now = { ...now };
     const began = performance.now();
     r.info.autoReset = false; if (reset) r.info.reset();
     const calls = r.info.render.calls, tris = r.info.render.triangles;

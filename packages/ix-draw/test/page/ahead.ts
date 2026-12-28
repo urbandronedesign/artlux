@@ -118,6 +118,14 @@ const far = (a: Img, b: Img) => { let m = 0; for (let i = 0; i < a.length; i++) 
       const early = most; late = most = 0; x.drawer.tell([off(all, 'r', true)], []); image('0/r'); const again = most, waits = x.drawer.waiting().length, picture = x.pixels('0/r'); x.stop(); return { late, most: early, images: waits + 1, picture, again };
     }, a = await go(true), b = await go(false); return { hidden: { ...a, picture: some(a.picture) }, first: { ...b, picture: some(b.picture) }, apart: far(a.picture, b.picture) };
   },
+  /** A driver that never ends its work: which programs with the code of the author was it asked for? */
+  async own() {
+    const x = open(1.5e9), gl = x.renderer.getContext() as WebGL2RenderingContext, link = gl.linkProgram.bind(gl), ask = gl.getProgramParameter.bind(gl), lamps: boolean[] = [], mine = new Set<WebGLProgram>();
+    gl.getProgramParameter = (p, k) => k === 0x91b1 && mine.has(p) ? false : ask(p, k); gl.linkProgram = p => { const s = gl.getAttachedShaders(p)!.map(s => gl.getShaderSource(s)!).join(''); if (/0\.12345/.test(s)) { mine.add(p); lamps.push(/#define USE_FOG/.test(s)); } link(p); };
+    const of = (id: string, more: Record<string, Value>, Material?: Node) => n('renderer-3d', { ...more, Scene: [n('sun-light', {}, 'sun'), n('fog', {}, 'mist'), n('box', { ...(Material && { Material }) } as Record<string, Value | Node>, `${id}-box`)], Width: 480, Height: 270 }, id);
+    const skin = n('shader-material', { Code: 'void main() { colour = vec3(0.12345, 0.5, 0.2); }' }, 'skin'), all = [...new Map([...tree(n('renderer-2d', { Width: 64, Height: 64 }, 'seen')), ...tree(of('asleep', { Enabled: false }, skin))].map(d => [key(d), d])).values()];
+    x.drawer.tell(all, []); for (let i = 0; i < 400; i++) { x.image('0/seen'); await new Promise(q => setTimeout(q, 4)); } x.stop(); return { apart: lamps.filter(f => !f).length, scene: lamps.filter(f => f).length };
+  },
   /** What one sees through and has two sides: three.js counts each drawing as a change of it. `asked`: how often shaders were asked for while nothing changed. */
   async sides() {
     const clear = (id: string, x: number) => n('sphere', { Radius: 60, Transform: at(x), Material: n('pbr-material', { Colour: rgb('#40a0ff'), Opacity: 0.4, 'Both Sides': true } as Record<string, Value>, `${id}-thin`) } as Record<string, Value | Node | Node[]>, `${id}-ball`), lit = () => [n('sun-light', { Shadow: true } as Record<string, Value>, 'sun'), n('ambient-light', {}, 'soft')];

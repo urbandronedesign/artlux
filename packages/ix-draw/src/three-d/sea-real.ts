@@ -120,7 +120,8 @@ void main() {
     sum += much1 * mix(body, mix(body * 1.15, skyAt(normalize(r), spread * 0.8 + 0.02), open), share); mirror += much1 * share; all += much1;
   }
   vec3 c = all > 0.0 ? sum / all : body; mirror = all > 0.0 ? mirror / all : 0.02;
-  float gleam = vast * (0.015 + 0.11 * smoothstep(0.35, 0.75, gusty)) * (1.0 - mirror); c = mix(c, dome, gleam); mirror += gleam;
+  // Looking down from halfway up, one patch would fill the picture and look like a stain: there only their mean is left.
+  float gleam = vast * (0.015 + 0.11 * mix(0.4, smoothstep(0.35, 0.75, gusty), mix(1.0, smoothstep(70.0, 190.0, s / long_), smoothstep(0.25, 0.75, -way.y)))) * (1.0 - mirror); c = mix(c, dome, gleam); mirror += gleam;
   // The sun: each small side of the water that looks the right way is a mirror. "loose" says how many do.
   vec3 h = normalize(sunWay - way); float flat2 = max(h.y, 0.05), t2 = dot(h.xz / flat2 + own, h.xz / flat2 + own), wide = (small.w + big.w) * 2.0 + 0.0024, bare = max(dot(normalize(vec3(-own, 1.0).xzy), -way), 0.0), hidden = 2.0 * bare / (bare + sqrt(wide + 0.02 + bare * bare)), much = hidden * exp(-t2 / wide) / (3.14159 * wide * flat2 * flat2 * flat2 * flat2) * (0.02 + 0.98 * pow(1.0 - clamp(dot(h, -way), 0.0, 1.0), 5.0)) / (4.0 * max(facing, 0.06));
   c += lit * sunLit * 3.14159 * min(much, 60.0) * step(0.0, sunWay.y);
