@@ -1,6 +1,6 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { badDevice, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badDevice, badThing, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
@@ -50,6 +50,21 @@ function checkDevices(devices: Record<string, RoomDevice>, say: Report) {
     const other = ports.get(d.port);
     if (other !== undefined) say('error', `"${other}" and "${d.name}" wait on the same port ${d.port}: give one of them another`, where); else ports.set(d.port, d.name);
   }
+}
+function checkObjects(objects: NonNullable<Project['room']['objects']>, say: Report) {
+  const names = new Set<string>();
+  for (const id of sorted(objects)) {
+    const o = objects[id]!, bad = badThing(o);
+    if (!isId(id)) say('error', `The object "${o.name}" has a bad id "${id}"`);
+    if (bad) say('error', `The object "${o.name}": ${bad}`);
+    if (names.has(o.name)) say('error', `Two objects are named "${o.name}"`);
+    names.add(o.name);
+  }
+}
+function checkObject(ctx: Ctx, node: GraphNode, q: string, where: Where) {
+  const id = get(node.set, 'Object');
+  if (typeof id !== 'string' || id === '') ctx.say('warning', `${q} has no object chosen`, where);
+  else if (!get(ctx.p.room.objects, id)) ctx.say('error', `${q} looks for an object that is not in the room ("${id}")`, where);
 }
 /** A node that speaks with a device of the room. */
 function checkTalk(ctx: Ctx, node: GraphNode, q: string, where: Where) {
@@ -274,6 +289,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
   if (films.length && !films.some(p => isFull(g, id, p)) && isShown(g, id)) ctx.say('warning', `${q}: nothing arrives at ${films.map(p => `"${p}"`).join(' or ')}, so it shows nothing`, where);
   if (node.use === TIMELINE) checkTracks(ctx, g, id, q, where);
   if (Object.hasOwn(TALKS, node.use)) checkTalk(ctx, node, q, where);
+  if (node.use === TABLE_OBJECT) checkObject(ctx, node, q, where);
   if (hasItems(node.use)) { const { wrong } = itemsOf(get(node.set, 'Items')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
   if (Object.hasOwn(WRITES, node.use) || hasItems(node.use)) {
     const channel = get(node.set, 'Channel');
@@ -377,6 +393,7 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
   checkStrips(project.room.outputs, say);
   checkMappings(project.room.outputs, say);
   checkDevices(project.room.devices ?? {}, say);
+  checkObjects(project.room.objects ?? {}, say);
   for (const id of sorted(project.mappingsUnread ?? {})) say('warning', `A saved mapping cannot be read, and stays as it is. ${project.mappingsUnread![id]!.why}`);
 
   const onOutput = new Map<string, string>();

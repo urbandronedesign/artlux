@@ -70,7 +70,8 @@ const BESIDE_MS = 30;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tableOf = (p: Project) => { const t = Object.values(p.room.outputs).find(o => o.kind === 'table'); return { w: t?.widthMm ?? 1660, h: t?.heightMm ?? 930 }; };
 /** A new visit begins with an empty table; the pucks lie down where they were last. */
-const lifted = (v: unknown): unknown => (isObj(v) && isObj(v.pucks) ? { ...v, pucks: Object.fromEntries(Object.entries(v.pucks).map(([k, p]) => [k, isObj(p) ? { ...p, on: false } : p])) } : null);
+const down = (l: object) => Object.fromEntries(Object.entries(l).map(([k, p]) => [k, isObj(p) ? { ...p, on: false } : p]));
+const lifted = (v: unknown): unknown => (isObj(v) && isObj(v.pucks) ? { ...v, pucks: down(v.pucks), ...(isObj(v.objects) && { objects: down(v.objects) }) } : null);
 /** The visits kept by the first versions had pucks that could not turn. */
 const older = (v: unknown): unknown => (isObj(v) ? { pucks: Object.fromEntries(Object.entries(v).map(([k, p]) => [k, isObj(p) ? { angle: 0, ...p } : p])), printed: [1, 2], noise: false, sides: ['bottom', 'top', 'left', 'right'] } : null);
 
@@ -83,7 +84,7 @@ export function run(project: Project, live: Live, saved: string | null, known: K
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
   } catch (e) { lost = e instanceof Error ? e.message : String(e); }
   let is = project.room.devices; const talk = createTalking(sink.session, sink.who !== 'help', () => is);
-  const feed = createFeed(), sim = createSim({ talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), wall, films: () => long.now });
+  const feed = createFeed(), sim = createSim({ talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), objects: project.room.objects, wall, films: () => long.now });
   if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!); /* Only these two are known of the last table. */
   return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, { ...talk, room(r) { is = r.devices; } }, stage), lost };
 }
@@ -103,7 +104,9 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   const av = createAv(sink.who, sink.session), given = () => ({ av: av.facts });
   av.project(project);
   const told = talk.facts();
-  let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }), ...showNow(), ...given(), ...(told && { talk: told }) }) : startPlay(project, 0, { ...given(), ...(told && { talk: told }), chance: crypto.getRandomValues(new Uint32Array(1))[0]!, table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
+  /** One that stands there at the start did not come just now. */
+  const onTable = () => { const l = sim.standing; return l.length ? { objects: l } : {}; };
+  let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], ...onTable(), clock: wall(), ...(long.now && { films: long.now }), ...showNow(), ...given(), ...(told && { talk: told }) }) : startPlay(project, 0, { ...onTable(), ...given(), ...(told && { talk: told }), chance: crypto.getRandomValues(new Uint32Array(1))[0]!, table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
   feed.push(out); talk.said(out.said);
   /** Of the 3D scenes. */
   let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [], bytes = 0, sizes: Running['sizes'] = {}, sizesInRoom: Running['sizes'] = {};
@@ -188,7 +191,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   return {
     get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, get sizes() { return { ...sizes, ...sizesInRoom }; }, sim, feed, link, studio,
     hand: h => sim.hand(h),
-    change(p) { play = changeProject(play, p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); },
+    change(p) { play = changeProject(play, p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); sim.setObjects(p.room.objects); },
     rename(p, from, to) { const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); },
     // The same object as long as nothing changes; a list comes for each file that is touched.
     lengths(f) { if (JSON.stringify(f) !== JSON.stringify(long.now ?? {})) long.now = f; },

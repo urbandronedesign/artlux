@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, StateRef, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badDevice, badPieceName, CHANNEL_NODE, DEVICE_KINDS, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, TALKS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badDevice, badPieceName, badThing, MOST_OBJECTS, CHANNEL_NODE, DEVICE_KINDS, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, TABLE_OBJECT, TALKS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import { stateAt, stateKey, statesFor } from './state-refs.ts';
 import { frameAround, frameNodes, hasRegions, notInRegion, regionOf } from './region-of.ts';
@@ -30,7 +30,7 @@ const FIELDS: Record<Edit['do'], string[]> = {
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
   addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'], setRegion: ['id', 'change'],
-  renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], setDevice: ['id', 'device'], removeDevice: ['id'], renamePiece: ['output', 'from', 'to'],
+  renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], setDevice: ['id', 'device'], removeDevice: ['id'], setObject: ['id', 'object'], removeObject: ['id'], renamePiece: ['output', 'from', 'to'],
   setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'], renameProject: ['name'],
 };
 const onlyFields = (v: unknown, known: string[]) => {
@@ -158,6 +158,7 @@ function knowSetting(p: Project, use: string, name: string, value: unknown) {
   if (name === 'Channel' && (Object.hasOwn(WRITES, use) || hasItems(use) || use === CHANNEL_NODE)) channelOf(p, value as string);
   if (name === 'Output' && get(LIBRARY, use)?.place === 'root' && !get(p.room.outputs, value as string)) no(`The room has no output ${show(value)}`);
   if (name === 'Device' && Object.hasOwn(TALKS, use) && !get(p.room.devices, value as string)) no(`The room has no device ${show(value)}. The author adds one on the page Outputs`);
+  if (name === 'Object' && use === TABLE_OBJECT && !get(p.room.objects, value as string)) no(`The room has no object ${show(value)}. Add one on the page Table, or with setObject`);
   // Broken tracks, and broken pins, are none: written, they would take every wire off the node.
   if (name === 'Code' && typeof value === 'string' && value.length > MAX_CODE) no(`This code has ${value.length} letters, ${MAX_CODE} at most. Put long data into a file of the project`);
   if (name === 'Tracks' && use === TIMELINE) { const { wrong } = readTracks(value); if (wrong) no(wrong); }
@@ -716,6 +717,20 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const { devices, ...room } = p.room, left = without(devices!, e.id);
       // The last one takes the field along: the file is as before the first.
       return { ...p, room: { ...room, ...(Object.keys(left).length && { devices: left }) } };
+    }
+    case 'setObject': {
+      if (!isId(e.id)) no(`${show(e.id)} cannot be an id`);
+      const all = p.room.objects ?? {}, o = take(e.object, shape.thing, 'object', get(all, e.id)), bad = badThing(o);
+      if (bad) no(bad);
+      if (sorted(all).some(id => id !== e.id && all[id]!.name === o.name)) no(`Another object is already named "${o.name}"`);
+      if (!get(all, e.id) && Object.keys(all).length >= MOST_OBJECTS) no(`A room has ${MOST_OBJECTS} objects at most`);
+      return { ...p, room: { ...p.room, objects: { ...all, [e.id]: o } } };
+    }
+    case 'removeObject': {
+      const o = get(p.room.objects, e.id) ?? no(`There is no object "${e.id}"`), uses = nodeUses(p, n => n.use === TABLE_OBJECT && n.set?.Object === e.id);
+      if (uses.length) no(`The object "${o.name}" is used by ${list(uses)}`);
+      const { objects, ...room } = p.room, left = without(objects!, e.id);
+      return { ...p, room: { ...room, ...(Object.keys(left).length && { objects: left }) } };
     }
     case 'renamePiece': return renamePiece(p, e);
     case 'setMapping': {

@@ -17,6 +17,7 @@ import { Lamps, LightPanel } from './light.tsx';
 import { isAddress, isLamps, isShown, moved, newOutput, nodeFor, NOT_LIVE, noWay, orderFrom, ORDERS, placeBack, placeOn, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
 import type { OutputsSide, ScreenPlace, Seen, Strip } from './room.ts';
 import { Problems } from './sign.tsx';
+import { ObjectsList } from './objects.tsx';
 import { TableDetails } from './puck.tsx';
 import { Cut, ReadsPanel } from './strip.tsx';
 import { inputNow, pictureText } from './values.ts';
@@ -234,6 +235,7 @@ export function OutputPanel({ project, id, signs, onNode }: { project: Project; 
     {o.kind === 'screen' && <SendNdi project={project} id={id} o={o} put={put} />}
     {o.kind === 'table' && <TableDetails />}
     {o.kind === 'table' && <Row label="Size, mm"><span className="size"><Num whole label="Width" value={o.widthMm} min={1} onChange={(v, g) => put({ ...o, widthMm: whole(v, 99999) }, g)} />×<Num whole label="Height" value={o.heightMm} min={1} onChange={(v, g) => put({ ...o, heightMm: whole(v, 99999) }, g)} /></span></Row>}
+    {o.kind === 'table' && !onNode && <ObjectsList project={project} />}
     {o.kind === 'light' && <LightPanel key={id} project={project} id={id} o={o} put={put} />}
     {o.kind === 'strip' && <><ReadsPanel project={project} id={id} /><Row label="Pixels"><Num whole label="Pixels" value={o.count} min={1} onChange={(v, g) => put({ ...o, count: whole(v, 100000) }, g)} /></Row>
       <Row label="Address"><Txt label="Address" value={o.host} empty="192.168.1.40" onDone={host => put(moved(project, id, { ...o, host }))} /></Row>{!isAddress(o.host) && <p className="mute">The box of the strip: four numbers.</p>}

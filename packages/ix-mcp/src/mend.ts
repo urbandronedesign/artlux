@@ -1,10 +1,10 @@
 // A small model writes the name of a node where its id is wanted, "film.Film" for a pin, a bare number for an input. When only ONE thing can be meant, it is
 // taken; what could be two things is refused as before. Only an edit that was refused comes here, so a right one is never touched.
-import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
+import { LIBRARY, libraryPins, NEW_THING, TABLE_OBJECT } from '@artlux/ix-contracts';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
 import { applyEdits, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { machineAt } from './place.ts';
-import { channelNames, deviceNames, graphNames, graphOf, nodeNames, outputNames, stateNames } from './say.ts';
+import { channelNames, deviceNames, graphNames, graphOf, nodeNames, objectNames, outputNames, stateNames } from './say.ts';
 import { asStates } from './states.ts';
 import { only } from './text.ts';
 import type { Named } from './text.ts';
@@ -92,7 +92,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     if (n.states !== undefined) n.states = asStates(p, n.states, path);
     machine(n.machine);
     if (typeof n.use === 'string') n.use = only(n.use, [...Object.keys(LIBRARY).flatMap(id => [{ id, name: LIBRARY[id]!.name }, { id, name: id.replace(/^artlux\/|@.*$/g, '') }]), { id: 'automata' }, ...graphNames(p).slice(1)]) ?? n.use;
-    if (isObj(n.set)) for (const [k, known] of [['Channel', channels], ['Output', outputNames(p)], ['Device', deviceNames(p)]] as const) fix(n.set, k, known);
+    if (isObj(n.set)) for (const [k, known] of [['Channel', channels], ['Output', outputNames(p)], ['Device', deviceNames(p)], ['Object', objectNames(p)]] as const) fix(n.set, k, known);
     const l = Object.hasOwn(LIBRARY, String(n.use)) ? libraryPins(n.use, isObj(n.set) ? n.set : {}) : null;
     if (!l) return;
     // Entries, not `set[k] = v`: a key called __proto__ must arrive, to be refused.
@@ -201,6 +201,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
   if (e.do === 'setChannel' && isObj(e.channel)) { if (typeof e.channel.write === 'string' && graphs(p).some(x => x.graph.nodes[e.channel.write]?.machine)) e.channel.write = 'logic'; if (e.channel.of === 'all') e.channel.of = 'table'; }
   // An output that is there keeps what is not said again; a new one gets its id from its name.
   if (e.do === 'setOutput' && isObj(e.output)) { if (e.id === undefined && typeof e.output.name === 'string') e.id = only(e.output.name, outputNames(p)) ?? idFrom(e.output.name); else fix(e, 'id', outputNames(p)); const old = typeof e.id === 'string' && Object.hasOwn(p.room.outputs, e.id) ? p.room.outputs[e.id] : undefined; if (old && (e.output.kind === undefined || e.output.kind === old.kind)) e.output = { ...old, ...e.output }; }
+  if (e.do === 'setObject' && isObj(e.object)) { if (e.id === undefined && typeof e.object.name === 'string') e.id = only(e.object.name, objectNames(p)) ?? idFrom(e.object.name); const old = typeof e.id === 'string' && Object.hasOwn(p.room.objects ?? {}, e.id) ? p.room.objects![e.id] : { width: NEW_THING, depth: NEW_THING }; e.object = { ...old, ...e.object }; }
   if (e.do === 'removeChannel') fix(e, 'id', channels);
   if (e.do === 'removeOutput') fix(e, 'id', outputNames(p));
   // A field of ANOTHER edit says nothing here: it is left out, and the answer tells it. A word that no edit has is a slip of the pen, and refused: what was meant is not known.

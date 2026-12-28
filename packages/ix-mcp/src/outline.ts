@@ -98,6 +98,7 @@ function outputLine(k: string, o: Output): string {
 
 /** Whom the nodes OSCReceiver, WebSocketSender and so on can name in Device. Without an address: that is between the author and the room. */
 const deviceLines = (p: Project): string[] => Object.entries(p.room.devices ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, d]) => `${id(k)} ${quote(d.name, 60)}: ${DEVICE_KINDS[d.kind]}${d.kind === 'osc' ? `, ${[d.listen === undefined ? '' : 'can be heard', d.host && d.port ? 'can be sent to' : ''].filter(Boolean).join(' and ') || 'has no address yet'}` : d.way === 'out' && !d.url ? ', has no address yet' : ''}`);
+const objectLines = (p: Project): string[] => Object.entries(p.room.objects ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, o]) => `${id(k)} ${quote(o.name, 60)}: ${o.width} x ${o.depth} mm`);
 /** The first levels of a project; what is long is cut and says where to look. */
 export function overview(p: Project, problems: Problem[]): string[] {
   const used = new Map<string, number>(), lines: string[] = [], errors = problems.filter(x => x.level === 'error').length;
@@ -114,6 +115,7 @@ export function overview(p: Project, problems: Problem[]): string[] {
   section('channels', Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!)), 1800, '"channels"');
   section('room outputs', Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), 1000, '"room"');
   if (deviceNames(p).length) section('devices', deviceLines(p), 600, '"room"');
+  if (objectLines(p).length) section('objects on the table (TableObject)', objectLines(p), 600, '"room"');
   lines.push(`## check: ${plural(errors, 'error')}, ${plural(problems.length - errors, 'warning')}${problems.length ? ' (tool check)' : ''}`);
   return lines;
 }
@@ -131,7 +133,7 @@ const withoutCode = (n: GraphNode): GraphNode => { if (!hasCode(n.use) || !n.set
 /** One place, in full: what `edit` needs to change it. */
 export function detail(p: Project, at: string, content: Content | null): string[] {
   if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
-  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none'])];
+  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none']), '## objects on the table (setObject)', ...(objectLines(p).length ? objectLines(p) : ['none'])];
   if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
   if (at === 'assets') return contentLines(p, content);
   if (at.startsWith('assets/')) return fileLines(p, at, content);

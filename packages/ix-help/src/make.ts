@@ -1,7 +1,7 @@
 // How a patch of the help is written down: what stands in it, column by column, and the wires. The places come from here, so that all of them look alike.
 import { COUNT, FORMAT, INDEX, IO_BOX, libraryPins, LIGHT, PLAIN_LIGHTS, REGION_EDGE, REGION_PAD, roomPins, writeTracks, writtenIn } from '@artlux/ix-contracts';
 import { ON_PAGE } from '@artlux/ix-graph';
-import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, LightOut, LightProfile, Machine, Output, Part, Piece, Pin, Pins, PinSpec, RoomDevice, Track, Value, ValueKind } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, LightOut, LightProfile, Machine, Output, Part, Piece, Pin, Pins, PinSpec, RoomDevice, TableThing, Track, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -145,8 +145,8 @@ export const part = (id: Id, name: string, inputs: Pin[], outputs: Pin[], d: Dra
 export const puckUI = (id: Id, name: string, things: Record<Id, Bare>, list = '', outputs: Pin[] = [], notes?: string[]): Part =>
   part(id, name, [], [...outputs, { name: 'Puck UI', kind: 'picture' }], { columns: [{ in: { use: 'in' } }, things, { page: node('puck-page', undefined, is({ Page: 'Menu' })) }, { out: { use: 'out' } }], wires: `${list}; page.Puck UI > out.Puck UI`, ...(notes && { notes }) });
 
-export interface Idea extends Drawing { use: string; title: string; tryThis: string; show: HelpPatch['show']; channels?: Record<Id, Channel>; blocks?: Part[]; pucks?: Part[]; /** By output: how a projector is cut and bent. */ cut?: Record<Id, Piece[]>; devices?: Record<Id, RoomDevice> }
-export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, devices, ...d }: Idea): HelpPatch {
+export interface Idea extends Drawing { use: string; title: string; tryThis: string; show: HelpPatch['show']; channels?: Record<Id, Channel>; blocks?: Part[]; pucks?: Part[]; /** By output: how a projector is cut and bent. */ cut?: Record<Id, Piece[]>; devices?: Record<Id, RoomDevice>; objects?: Record<Id, TableThing> }
+export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, devices, objects, ...d }: Idea): HelpPatch {
   const by = (l: Part[]) => Object.fromEntries(l.map(p => [p.id, p])), root = graph(d, by([...blocks, ...pucks])), outputs: Record<Id, Output> = {};
   let strips = 0;
   if (show !== 'outputs' && show !== 'mapping') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
@@ -158,7 +158,7 @@ export function patch({ use, title, tryThis, show, channels = {}, blocks = [], p
     if (use === LIGHT) outputs[id] = { ...lampOf(id, strips++), name: name! };
     if (use === 'artlux/led-strip@1') outputs[id] = { kind: 'strip', name: name!, count: 40, host: '127.0.0.1', universe: strips++, channel: 1, order: 'rgb', protocol: 'artnet' };
   }
-  return { use, title, tryThis, show, project: { format: FORMAT, name: title, root, blocks: by(blocks), pucks: by(pucks), channels, room: { format: FORMAT, outputs, ...(devices && { devices }) } } };
+  return { use, title, tryThis, show, project: { format: FORMAT, name: title, root, blocks: by(blocks), pucks: by(pucks), channels, room: { format: FORMAT, outputs, ...(devices && { devices }), ...(objects && { objects }) } } };
 }
 /** `artlux/lfo@1` is written `lfo` here. */
 export const of = (word: string): string => `artlux/${word}@1`;

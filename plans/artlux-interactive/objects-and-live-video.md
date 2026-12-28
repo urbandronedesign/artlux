@@ -68,11 +68,11 @@ The table shines, the room is dark, and the picture under the object moves. For 
 
 | Pin | Kind | |
 |---|---|---|
-| `Object` (setting) | which one | from the list of the project: **Table ▸ Objects** |
+| `Object` (setting) | which one | from the list of the project: **Outputs**, below the table |
 | **`Here`** | switch | it stands on the table |
 | **`Placed`**, **`Lifted`** | event | for the Automata |
 | **`At`**, **`Angle`** | point, number | in the units of the table, as of a puck |
-| `Turned` (More) | number | since it was placed, over several turns |
+| `Turns` (More) | number | since it was placed, over several turns |
 | `Moving` (More) | switch | |
 | `Near` (More) | switch | a finger is close to it |
 
@@ -233,7 +233,7 @@ Each one is useful alone, and comes with its page, help patch, skill and tests.
 | **1, built** | **NDI out by a tick on a Screen**, and the lists of §6 | tests up to what the engine is told, and **a real picture, by the owner** (28 December). Still to measure: a heavy scene, and a second PC on the network |
 | **2** | ***NDISender*, *SpoutSender*** | sent and received again on one PC, and every picture counted |
 | **3** | **The trial with a real webcam** (§5.7), one hour, before any code. Five printed markers go along in the same films, so way B is judged too | the table of §5.7. **Stop way C here if it is bad** |
-| **4** | ***TableObject*, the list of objects, objects on the simulated table** (§4): the same for all ways | the tests of the pucks, with objects added |
+| **4** | ***TableObject*, the list of objects, objects on the simulated table** (§4): the same for all ways. **Built** 2026-12-28; a real table does not see objects before step 5 or 6 | the tests of the pucks, with objects added |
 | **5** | **By its look** (way C): fit the camera, teach, name, "turn it a little", the operator's list | the films of step 3, played again by every test; then the real table |
 | **6** | **Feet** (way A), teach by placing. **Markers** (way B) only if C fails or things look alike | the tests of the pucks; the films of step 3 |
 | **7** | **A UI around an object** | as for the pucks |
@@ -254,9 +254,12 @@ Each one is useful alone, and comes with its page, help patch, skill and tests.
 | NDI fills the network | one stream of 1920 x 1080 needs a cable, not Wi-Fi. The row in Outputs says how much goes out |
 | Licences | NDI's own library is free but not ours to change: as in Show. `js-aruco2` is MIT: its notice goes along. DINOv2 is Apache-2.0: the same. The ONNX copy we tried names no licence on its page: make our own from the original |
 
-## 10. For the owner to decide
+## 10. Decided by the owner, 2026-12-28
 
-1. **What are the objects**, and how many at once? They must differ **from above**: the camera sees the lid, not the side.
-2. **Must turning an object steer something**, or is it enough to know which one it is and where?
-3. **May two lamps and a webcam hang there** (§5.5)?
-4. **How many points does the glass see?** The app shows it on the page *Table*.
+1. **1 to 3 objects at once, very different from each other.** They must still differ **from above**: the camera sees the lid, not the side.
+2. **Turning an object steers nothing.** Which one it is and where it stands is enough. So way C needs no angle; *Angle* and *Turns* stay for the simulated table, and for feet or markers.
+3. **A webcam and lamps may hang above the table** (§5.5).
+
+Still open:
+
+- **How many points does the glass see?** The app shows it on the page *Table*.

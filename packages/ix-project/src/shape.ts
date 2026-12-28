@@ -200,10 +200,13 @@ export const device: Shape = (v, at, strict) => {
   return `${at || 'it'}: the kind must be osc or websocket`;
 };
 
+/** Its size is for checkProject, as a wrong address is. */
+export const thing: Shape = obj({ name: words(100), width: num, depth: num });
+
 export const projectFile: Shape = obj({ format: whole(1), name: str, root: graph });
 export const channelsFile: Shape = obj({ format: whole(1), channels: record(channel) });
 /** `mapped` is only a sign, so nothing about it can stop a project. */
-export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'devices?': (v, at, strict) => record(device)(v, at, strict), 'mapped?': any });
+export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'devices?': (v, at, strict) => record(device)(v, at, strict), 'objects?': (v, at, strict) => record(thing)(v, at, strict), 'mapped?': any });
 export const onScreens: Shape = record(id);
 export const savedMapping: Shape = obj({ format: whole(1), id: partId, name: must(v => typeof v === 'string' && v.trim() !== '' && v.length <= 80, 'a name of 80 letters at most'), at: must(v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(v), 'a date'),
   screens: (v, at, strict) => record(obj({ name: str, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated }))(v, at, strict) ?? (Object.keys(v as object).length ? null : `${at}: it holds no screen`) });

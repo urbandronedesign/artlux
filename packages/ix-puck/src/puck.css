@@ -68,6 +68,10 @@
     &.lost { opacity: 0.4; }
     &.waits .body { stroke-dasharray: 5 4; } &.waits svg { opacity: 0.6; }
   }
+  .objects { display: flex; gap: 3px; min-width: 0; max-width: 46%; overflow-x: auto; scrollbar-width: none; } .objects .bt { flex: none; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Its front has the thick edge, as the arrow of a puck. */
+  .object { position: absolute; left: 0; top: 0; width: 0; height: 0; touch-action: none; outline: 0; .body { position: absolute; display: grid; place-items: center; box-sizing: border-box; border: 1px solid var(--text-2); border-top: 3px solid var(--text-1); border-radius: 6px; background: color-mix(in srgb, var(--surface-3) 80%, transparent); cursor: grab; } .body:active { cursor: grabbing; } b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; } &:focus-visible .body { outline: 2px solid var(--accent); outline-offset: 2px; } }
+  .object:hover .turn, .object:focus-within .turn { opacity: 1; }
   .turn { position: absolute; width: 24px; height: 24px; margin: -12px; cursor: ew-resize; opacity: 0; } .turn::after { content: ''; position: absolute; left: 50%; top: 50%; width: var(--knob); height: var(--knob); translate: -50% -50%; border-radius: 9px; background: var(--text-1); box-shadow: 0 0 0 2px var(--bg-stage); }
   .puck:hover .turn, .puck.last .turn, .puck:focus-within .turn { opacity: 1; }
   .finger { position: absolute; left: 0; top: 0; width: var(--tip); height: var(--tip); margin: calc(var(--tip) / -2); border-radius: 50%; border: 1.5px solid var(--text-1); background: rgb(255 255 255 / 0.2); pointer-events: none; } .finger.stays { pointer-events: auto; cursor: pointer; border-style: dashed; }

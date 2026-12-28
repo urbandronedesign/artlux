@@ -14,7 +14,7 @@ import { makeRest, REST_TEXT } from './rest.ts';
 import { MAKE_PUCK, makePuck, openHands, pucksOf } from './pucks.ts';
 import { complete, machineAt, placeNodes, placeStates, reopen } from './place.ts';
 import type { Filled, Given } from './place.ts';
-import { channelNames, deviceNames, graphNames, nodeNames, outputNames, stateNames } from './say.ts';
+import { channelNames, deviceNames, graphNames, nodeNames, objectNames, outputNames, stateNames } from './say.ts';
 import { pinText, hasCode } from './outline.ts';
 import { asSetting } from './tracks.ts';
 import { CAME, Other, sceneEdits, SCENES_TEXT } from './scenes.ts';
@@ -23,8 +23,8 @@ import { among, id as word, json, line, only, pin, plural, quote, refuse, senten
 import type { Named } from './text.ts';
 
 /** One right edit of each sort. A test applies them all to the test project, so none can go stale. */
-/** Made by the app or by the author only: where a part came from, how a picture meets a wall, and which device is spoken with. */
-export const CLOSED = ['setOrigin', 'setMapping', 'removeMapping', 'useMapping', 'setDevice', 'removeDevice'] as const;
+/** Made by the app or by the author only: where a part came from, how a picture meets a wall, which device is spoken with, and that a thing on the table is gone: it may have been taught to a camera. */
+export const CLOSED = ['setOrigin', 'setMapping', 'removeMapping', 'useMapping', 'setDevice', 'removeDevice', 'removeObject'] as const;
 export type Do = Exclude<Edit['do'], (typeof CLOSED)[number]> | 'setTracks';
 export const EXAMPLES: { [K in Do]: object } = {
   addNode: { do: 'addNode', graph: 'root', id: 'lfo', node: { use: 'artlux/lfo@1', in: { Speed: { value: 0.2 } } } },
@@ -57,6 +57,7 @@ export const EXAMPLES: { [K in Do]: object } = {
   removeChannel: { do: 'removeChannel', id: 'unused' },
   setOutput: { do: 'setOutput', id: 'back', output: { kind: 'screen', name: 'Back wall', width: 1920, height: 1080 } },
   removeOutput: { do: 'removeOutput', id: 'unused' },
+  setObject: { do: 'setObject', id: 'stone', object: { name: 'Stone', width: 80, depth: 60 } },
   renamePiece: { do: 'renamePiece', output: 'wall', from: 'Door', to: 'Gate' },
   renameProject: { do: 'renameProject', name: 'Evening' },
 };
@@ -83,7 +84,7 @@ export const SHORT = `The changes, done in order. You choose the ids of new thin
 {"do":"makeBlock","name":"Welcome","nodes":["words","sheet"],"play":true}  (nodes of root become a block, wires and all. play: a state plays it)
 ${FRAME_SHORT}
 ${MAKE_PUCK}  (all around a puck, with wires, channels and the Table. use: button, button-ring, radial-menu, carousel, dial (a finger moves along the ring; with "set": {"Turned By": "The puck"} turning the puck does too, one turn from min to max), arc-slider (one finger on a ring), step-ring, time-ring (a time line to turn), toggle, xy-pad, label, gauge, card. It serves both pucks ("puck": 1: one only). "of": "puck" at a thing: a value of their own for each person. A choice writes the chosen WORD into a new "channel".)
-The others, each explained by find with its name: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) setRegion | setChannel removeChannel | setOutput removeOutput renamePiece (one slice) | renameProject | addBlock (a ready block) | makeRest (invites) | makeFit | makeScene bringProject. The code of a ThreeJS node goes with write_code.`;
+The others, each explained by find with its name: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) setRegion | setChannel removeChannel | setOutput removeOutput renamePiece (one slice) setObject | renameProject | addBlock (a ready block) | makeRest (invites) | makeFit | makeScene bringProject. The code of a ThreeJS node goes with write_code.`;
 /** The whole language, in the pieces that `find` gives. */
 export const GRAMMAR = `One edit is {"do": ..., its fields}. You choose the ids of new things (a letter, then letters, digits, - or _), so later edits of the list can use them.
 g (graph) = "root", "block:<id>" or "puck:<id>". m (machine) = {"graph": g, "node": <automata>, "inside"?: [states to go through]}. A pin is "node.Pin Name" or ["node", "Pin Name"], exact name. An input is a value, or {"channel": id}. In addNode the fields of node can stand beside "do". Without graph: root. Leave out "at", the place of a node on the canvas: it is found for you. It counts for one thing only, the order of what lies over each other (Layers): the node that stands highest is behind. New nodes are placed in the order of your wires, so wire the one behind first; or say "at": [x, y], where a smaller y is higher.
@@ -101,8 +102,8 @@ PARTS addPart {as: "block"|"puck", part: {id, name, inputs?: [{name, kind}], out
 ${FRAME_TEXT}
 kinds: number, switch, text, choice, colour {r,g,b 0..1}, point {x,y in mm from the top left corner of the table; 2D nodes: from the middle, 1000 high, and so say Puck and Touches with Units Picture}, list, transform (a place, from Transform (SRT)), content (a file such as "assets/sea.mp4"), picture, event (pins only).
 CHANNELS setChannel {id: "score", channel: {name: "game/score", kind, start, min?, max?, unit?, choices?, of: "table"|"puck", write: "all"|"logic", keep?: true}} | removeChannel {id}. Everywhere else a channel is called by its id ("score"), never by its name ("game/score")
-PROJECT renameProject {name}: its name, when the author asks for another one; the folder keeps its own.
-ROOM setOutput {id, output: {kind: "table", name, widthMm, heightMm} | {kind: "screen", name, width, height} | {kind: "strip", name, count, host, universe, channel, order: "rgb"|"rbg"|"grb"|"gbr"|"brg"|"bgr", protocol: "artnet"|"sacn"}} | removeOutput {id} (never a screen that was fitted, nor a lamp or strip with an address: the author does that) | renamePiece {output, from, to}. A screen may have "pieces", the objects one projector lights: its Screen node then has one input for each, called as the object, and no Picture. An object with "input" is a slice: it reads the input of that name, which several slices share (one wire, one input), and "part" [x, y, width, height] 0..1 is what it takes of that picture. "picture" {width, height} of a screen is the size of its pictures before they are cut; without it, that of the screen. Wire pictures into the inputs; only the author adds, removes or fits them. Rename one with renamePiece only, or its wire is lost. A new strip has the host "127.0.0.1": the author sets the address. Where an output is sent (host, universe, channel, protocol, the mapping, the pieces and the "picture" of a screen) is never yours to change: send those fields as they are`;
+PROJECT renameProject {name}: only when the author asks; the folder keeps its own.
+ROOM setOutput {id, output: {kind: "table", name, widthMm, heightMm} | {kind: "screen", name, width, height} | {kind: "strip", name, count, host, universe, channel, order: "rgb"|"rbg"|"grb"|"gbr"|"brg"|"bgr", protocol: "artnet"|"sacn"}} | setObject {id, object: {name, width, depth}} mm, for TableObject | removeOutput {id} (never a screen that was fitted, nor a lamp or strip with an address: the author does that) | renamePiece {output, from, to}. A screen may have "pieces", the objects one projector lights: its Screen node then has one input for each, called as the object, and no Picture. An object with "input" is a slice: it reads the input of that name, which several slices share (one wire, one input), and "part" [x, y, width, height] 0..1 is what it takes of that picture. "picture" {width, height} of a screen is the size of its pictures before they are cut; without it, that of the screen. Wire pictures into the inputs; only the author adds, removes or fits them. Rename one with renamePiece only, or its wire is lost. A new strip has the host "127.0.0.1": the author sets the address. Where an output is sent (host, universe, channel, protocol, the mapping, the pieces and the "picture" of a screen) is never yours to change: send those fields as they are`;
 
 /** `find` with the name of an edit: how it is written, with all that belongs to it, and a right one. Null: no such edit. */
 export function manual(words: string): string | null {
@@ -151,7 +152,7 @@ export function prepare(p: Project, given: unknown[], places: Given = new Map(),
   const roomy = rooms(p, given.map(full), calls, skip); skip = roomy.skip; given = named(p, whose(roomy.list));
   // Only the app knows from which library a part was taken.
   const lie = given.slice(skip).findIndex(e => (CLOSED as readonly unknown[]).includes((e as Loose | null)?.do));
-  if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : /Device$/.test(d) ? 'for the author only, with the button Devices of the page Outputs: tell them which one is missing' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
+  if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : /Device$/.test(d) ? 'for the author only, with the button Devices of the page Outputs: tell them which one is missing' : d === 'removeObject' ? 'for the author only, below the table on the page Outputs' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
   if (!code) noCode(given.slice(skip));
   const { list, from, made: spreaded } = spread(p, given, skip), recipes = [...calls, ...spreaded], left = new Set<string>(), said: string[] = [], { given: right, ...placed } = place(p, list, places, from, left, said), n = right.length, made = { ...placed, asked: n, said: [...new Set(said)], made: [...recipes, ...new Set(said), ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, n)), ...unseen(placed.project, placed.edits.slice(0, n)), ...pucksOf(placed.project, placed.edits.slice(0, n))] }, no = made.project === p ? null : sending(p, made.project);
   if (!code) {
@@ -587,6 +588,7 @@ function options(p: Project, e: Loose, reason: string): string[] {
   if (channel !== undefined) tell('channel', channel, channelNames(p));
   if (/no output "[^"]*"$/.test(reason) && ('output' in e || e.name === 'Output' || e.do === 'removeOutput' || e.node?.set?.Output !== undefined)) tips.push(among('room output', String(e.do === 'removeOutput' ? e.id : e.value ?? e.node?.set?.Output), outputNames(p)));
   if (/device/i.test(reason) && (e.name === 'Device' || e.node?.set?.Device !== undefined)) tips.push(deviceNames(p).length ? among('device', String(e.value ?? e.node?.set?.Device), deviceNames(p)) : NO_DEVICE);
+  if (/no object/.test(reason) && (e.name === 'Object' || e.node?.set?.Object !== undefined)) tips.push(`${objectNames(p).length ? `${among('object', String(e.value ?? e.node?.set?.Object), objectNames(p))} ` : ''}A new one, earlier in the same list: ${json(EXAMPLES.setObject)}.`);
   return tips.map(t => line(t, 900));
 }
 
@@ -596,7 +598,7 @@ const DID: Record<Edit['do'], [string, (e: any) => string]> = (() => {
   const part = (e: Loose) => word(`${e.as}:${e.part?.id ?? e.id}`), arrow = (e: Loose) => word(String(e.arrow?.id ?? e.id)), own = (e: Loose) => word(e.id);
   return { addNode: ['added', at], removeNode: ['removed', at], moveNode: ['moved', at], renameNode: ['renamed', e => `${at(e)} to ${quote(e.name, 60)}`], setPuck: ['set the puck of', at], setSetting: ['set', e => `${at(e)}.${pin(e.name)}`], setInput: ['set', e => `${at(e)}.${pin(e.name)}`], connect: ['connected', wire], disconnect: ['disconnected', wire],
     addState: ['added state', state], changeState: ['changed state', state], removeState: ['removed state', state], setFirst: ['made first', state], addArrow: ['added arrow', e => `${arrow(e)} (${word(e.arrow.from)} -> ${word(e.arrow.to)})`], changeArrow: ['changed arrow', arrow], moveArrow: ['moved arrow', arrow], removeArrow: ['removed arrow', arrow],
-    addPart: ['added', part], removePart: ['removed', part], renamePart: ['renamed', e => `${part(e)} to ${quote(e.name, 60)}`], setPins: ['set the pins of', part], setSheet: ['described', part], setRegion: ['changed the frame', own], setOrigin: ['set where it comes from:', part], renamePin: ['renamed pin', e => `${part(e)}.${pin(e.from)} to ${pin(e.to)}`], renameWord: ['renamed word', e => `${pin(e.from)} to ${pin(e.to)}`], setChannel: ['set channel', own], removeChannel: ['removed channel', own], setMapping: ['kept mapping', own], removeMapping: ['removed mapping', own], useMapping: ['took mapping', own], setOutput: ['set output', own], removeOutput: ['removed output', own], setDevice: ['set device', own], removeDevice: ['removed device', own], renameProject: ['named the project', e => quote(e.name, 60)], renamePiece: ['renamed object', e => `${quote(e.from, 60)} of ${word(e.output)} to ${quote(e.to, 60)}`] };
+    addPart: ['added', part], removePart: ['removed', part], renamePart: ['renamed', e => `${part(e)} to ${quote(e.name, 60)}`], setPins: ['set the pins of', part], setSheet: ['described', part], setRegion: ['changed the frame', own], setOrigin: ['set where it comes from:', part], renamePin: ['renamed pin', e => `${part(e)}.${pin(e.from)} to ${pin(e.to)}`], renameWord: ['renamed word', e => `${pin(e.from)} to ${pin(e.to)}`], setChannel: ['set channel', own], removeChannel: ['removed channel', own], setMapping: ['kept mapping', own], removeMapping: ['removed mapping', own], useMapping: ['took mapping', own], setOutput: ['set output', own], removeOutput: ['removed output', own], setDevice: ['set device', own], removeDevice: ['removed device', own], setObject: ['set the object', own], removeObject: ['removed the object', own], renameProject: ['named the project', e => quote(e.name, 60)], renamePiece: ['renamed object', e => `${quote(e.from, 60)} of ${word(e.output)} to ${quote(e.to, 60)}`] };
 })();
 /** `edits`: only those that were asked for, and that were accepted. */
 export function did(edits: Edit[]): string {

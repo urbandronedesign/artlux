@@ -5,6 +5,7 @@ import type { Origin, Sheet } from './blocks.ts';
 import type { PinsOf } from './nodes.ts';
 import type { Region } from './regions.ts';
 import type { RoomDevice } from './talk.ts';
+import type { TableThing } from './objects.ts';
 
 /** Which graph: 'root', 'block:<part>' or 'puck:<part>'. */
 export type GraphPath = string;
@@ -52,6 +53,9 @@ export type Edit =
   /** Never from an assistant: an address is for the person at the PC (ix-mcp/src/border.ts). */
   | { do: 'setDevice'; id: Id; device: RoomDevice }
   | { do: 'removeDevice'; id: Id }
+  /** A thing that may stand on the table. */
+  | { do: 'setObject'; id: Id; object: TableThing }
+  | { do: 'removeObject'; id: Id }
   /** One object of a projector, and with it the input of the Screen node: its wire stays. */
   | { do: 'renamePiece'; output: Id; from: string; to: string }
   /** A mapping that is kept by name, whole: a new one, or in the place of the one with this id. */

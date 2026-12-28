@@ -41,6 +41,8 @@ export function sending(was: Project, is: Project): string | null {
     if (a.kind === 'light' && b.kind === 'light' && print({ ...a, name: '' }) !== print({ ...b, name: '' })) return `${q} is a real lamp: of it only the name can be changed. ${yours}`;
     if (a.kind === 'screen' && b.kind === 'screen' && (fitted(a) !== fitted(b) || !readsSame(a, b))) return `${q} would lose or change its "mapping", "pieces", "picture" or "calibrated", which were fitted to the real wall. Send it as it is. ${yours}`;
   }
+  // A real thing lies on their table under this id, and a camera may have learned it.
+  for (const id of Object.keys(was.room.objects ?? {})) if (!Object.hasOwn(is.room.objects ?? {}, id)) return `The object "${id}" would be removed. Only the author removes it, below the table in Outputs. Leave it, and tell them if it is not needed any more`;
   const had = was.room.devices ?? {}, has = is.room.devices ?? {};
   if (had !== has) for (const id of new Set([...Object.keys(had), ...Object.keys(has)])) {
     const a = Object.hasOwn(had, id) ? had[id]! : null, b = Object.hasOwn(has, id) ? has[id]! : null;

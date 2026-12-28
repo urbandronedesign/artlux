@@ -13,6 +13,7 @@ import { TRAVEL } from './travel.ts';
 import { ACTOR } from './actor.ts';
 import { SOUND } from './av.ts';
 import { TALK, TALK_PINS } from './talk.ts';
+import { OBJECTS, TABLE_OBJECT } from './objects.ts';
 import { LIGHT, lightPins } from './light.ts';
 import { DRAW, SHADER, SHADER_MATERIAL, shaderPins } from './draw.ts';
 import { MAX_SIDE, MIN_SIDE, SPACES, THREE_CODE } from './three.ts';
@@ -103,6 +104,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   ...ACTOR,
   ...SOUND,
   ...TALK,
+  ...OBJECTS,
   ...DRAW,
   // It stands in every graph and does nothing: the piece runs the same without it.
   'artlux/note@1': { name: 'Note', category: 'Help', tags: ['comment', 'text', 'words', 'explain', 'write'], about: 'Words on the canvas, for you and for whoever reads the patch. The visitor never sees them. An empty line begins a new paragraph.', in: [], out: [], set: [{ name: 'Text', kind: 'text', value: '', lines: true }, n('Width', 260, { min: 120, max: 900 })] },
@@ -189,7 +191,7 @@ export const PINS_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pi
   ...Object.fromEntries([SHADER, SHADER_MATERIAL].map(use => [use, (set: Record<string, Value>): Pins => { const own = DRAW[use]!; return { ...own, in: [...own.in, ...shaderPins(set.Code)] }; }])),
   ...SMALL_PINS,
   ...TALK_PINS,
-  ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1'].map(use => [use, unitPins(LIBRARY[use]!)])),
+  ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1', TABLE_OBJECT].map(use => [use, unitPins(LIBRARY[use]!)])),
   'artlux/framedelay@1': set => { const d = LIBRARY['artlux/framedelay@1']!, kind = kindOf(set, 'number'); return kind === 'number' ? d : { ...d, in: swap(d.in, ['Input'], kind), out: swap(d.out, ['Output'], kind) }; },
   'artlux/get-slice@1': set => { const d = LIBRARY['artlux/get-slice@1']!, kind = { Text: 'text', Switch: 'switch', Colour: 'colour', Point: 'point', Transform: 'transform' }[set.Kind as string] as ValueKind | undefined; return kind ? { ...d, out: [{ ...d.out[0]!, kind, value: ZERO[kind] ?? null }, d.out[1]!] } : d; },
   'artlux/transition@1': set => {

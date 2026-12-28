@@ -116,7 +116,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
 
   const glass = Object.values(project.room?.outputs ?? {}).find(o => o.kind === 'table'), table = glass?.kind === 'table' && glass.widthMm > 0 && glass.heightMm > 0 ? { width: glass.widthMm, height: glass.heightMm } : undefined;
   const ups = frame.ups ?? [], placed = frame.placed ?? [], resumed = frame.resumed === true;
-  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.waiting); plain(frame.screens); plain(frame.taken);   // from here on nobody can change them
+  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.waiting); plain(frame.screens); plain(frame.taken); plain(frame.objects);   // from here on nobody can change them
 
   // ---- orders: what starts from nothing, and the events of each node
   const fresh = new Set<number>(), events = new Map<string, Event[]>(), heads = new Map<string, NonNullable<NodeCtx['head']>>(), gaves = new Map<string, Values>();
@@ -398,7 +398,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const at = l.run.puck === undefined ? undefined : l.ix.nodes.reduce<NodeIx | undefined>((a, n) => (n.use === 'artlux/puck-page@1' && (!a || cmp(n.id, a.id) < 0) ? n : a), undefined), v = at && last(l, at, `${l.run.id}/${at.id}`)?.['Puck UI'];
     return v && typeof v === 'object' && 'page' in v ? v.page : undefined;
   }
-  const host: CtxHost<Live> = { t, frame, ...(table && { table }), ups, placed, resumed, channel, page: shownBefore, pageNamed: (l, name) => l.ix.part && pageNamed(l.ix.part.graph, name), chance: (run, node, count) => chance(visit.chance, visit.visit, run, node, count),
+  const host: CtxHost<Live> = { t, frame, ...(table && { table }), ...(project.room?.objects && { things: project.room.objects }), ups, placed, resumed, channel, page: shownBefore, pageNamed: (l, name) => l.ix.part && pageNamed(l.ix.part.graph, name), chance: (run, node, count) => chance(visit.chance, visit.visit, run, node, count),
     limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }), ...(c?.write === 'logic' && { locked: true as const }), ...(c?.of === 'puck' && { puck: true as const }) }; } };
   /** What the camera on this wire has in this same frame. */
   const lookedThrough = (v: Value | undefined) => { const r = refsOf(v)[0]; return r ? fedOf(valuesAt(values, `${r.run}/${r.node}`)) : null; };

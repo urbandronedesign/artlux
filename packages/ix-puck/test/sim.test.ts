@@ -159,3 +159,19 @@ test('what the devices of the room said is kept with the visit, and comes again 
   const all = Array.from({ length: 40 }, () => seen(16)).flat().slice(0, -5);
   assert.deepEqual(all.flatMap(f => f?.heard?.map(h => h.value) ?? []).filter(v => v !== 99), [2, 3]); assert.equal(all.find(f => f)!.now!.n, 1);
 });
+
+test('objects: put down, moved and taken away; kept with the table, and played again the same', () => {
+  const base = autumn(), p: Project = { ...base, room: { ...base.room, objects: { stone: { name: 'Stone', width: 80, depth: 60 }, cup: { name: 'Cup', width: 80, depth: 80 } } }, root: { ...base.root, nodes: { ...base.root.nodes, look: { use: 'artlux/table-object@1', set: { Object: 'stone' }, at: [0, 0] } } } };
+  let real = 0; const feed = createFeed(), sim = createSim({ feed, table: { w: 1660, h: 930 }, clock: () => real, objects: p.room.objects });
+  let { play, out } = startPlay(p, 0, { table: sim.settings }); feed.push(out); let seen: string[] = [];
+  const run = (ms: number) => { for (let i = 0; i < Math.round(ms * 60 / 1000); i++) { real += 1000 / 60; for (const f of sim.frames()) { ({ play, out } = playFrame({ ...play, settings: sim.settings }, f)); feed.push(out); const v = out.values['0/look']!, s = JSON.stringify([v.Here, v.At, v.Angle]); if (seen.at(-1) !== s) seen.push(s); } } };
+  run(200); assert.equal(sim.standing.length, 0); sim.placeObject('stone', { on: true, x: 300, y: 200 }); sim.placeObject('ghost', { on: true }); const same = sim.standing; run(100); assert.equal(sim.standing, same, 'the same list while nothing moves'); assert.equal(out.values['0/look']!.Here, true);
+  sim.record(); run(200); seen = []; sim.placeObject('stone', { x: 5000, angle: -90 }); run(200); sim.placeObject('stone', { on: false }); run(200); sim.placeObject('cup', { on: true }); sim.placeObject('stone', { on: true, x: 700 }); run(300); sim.stop();
+  const live = seen.slice(-3); assert.equal(live.length, 3); const file = JSON.parse(JSON.stringify(sim.recording)); assert.deepEqual(sim.standing.map(o => o.object), ['stone', 'cup']);
+  // Whoever plays it again has other things on the table now: they are not in it.
+  sim.placeObject('cup', { on: false }); sim.placeObject('stone', { on: false }); assert.ok(sim.load(file)); seen = []; sim.replay(); sim.placeObject('stone', { x: 1 }); run(300); assert.equal(sim.objects.find(o => o.id === 'stone')!.on, true); run(2500);
+  assert.equal(sim.speed, null); assert.deepEqual(seen.slice(-3), live); assert.deepEqual(sim.standing.map(o => o.object), ['stone', 'cup'], 'the table stays as the replay left it');
+  assert.equal(sim.load({ ...file, items: [{ t: 0, objects: [{ object: 'stone', at: { x: 'a', y: 0 }, angle: 0 }] }] }), false);
+  const back = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, saved: JSON.parse(JSON.stringify(sim.save())), objects: p.room.objects }); assert.deepEqual(back.standing, sim.standing);
+  sim.setObjects({ cup: p.room.objects!.cup! }); assert.deepEqual(sim.standing.map(o => o.object), ['cup']); sim.setObjects(p.room.objects); assert.equal(sim.standing.length, 2, 'Undo brings it back where it was');
+});

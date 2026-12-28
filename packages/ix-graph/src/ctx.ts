@@ -5,7 +5,7 @@ import type { NodeIx } from './graphs.ts';
 
 /** What the image knows. `L`: the run that the node stands in. */
 export interface CtxHost<L> {
-  t: number; frame: FrameIn; table?: { width: number; height: number }; ups: number[]; placed: PuckId[]; resumed: boolean;
+  t: number; frame: FrameIn; table?: { width: number; height: number }; things?: NonNullable<NodeCtx['things']>; ups: number[]; placed: PuckId[]; resumed: boolean;
   channel(id: string, puck: PuckId | undefined, l: L, n: NodeIx): Value;
   limits(id: string): ReturnType<NodeCtx['limits']>;
   page(l: L): string | undefined;
@@ -36,6 +36,8 @@ export class Ctx<L extends { run: { id: number; since: number }; puck?: PuckId }
   get films() { return this.#h.frame.films!; }
   get av() { return this.#h.frame.av!; }
   get talk() { return this.#h.frame.talk!; }
+  get objects() { return this.#h.frame.objects!; }
+  get things() { return this.#h.things!; }
   get show() { return this.#h.frame.show!; }
   get page() { return this.#h.page(this.#l); }
   wired(pin: string) { return this.#n.wired.has(pin); }

@@ -30,7 +30,7 @@ const ownLessons: Lesson[] = [
 const theirs = Object.values(import.meta.glob<{ HELP?: Record<string, HelpPatch>; LESSONS?: Lesson[] }>('../../ix-help/src/index.ts', { eager: true }))[0];
 /** As the app plays the piece itself, only smaller: a table, a visit and a picture of its own. */
 function play(project: Project): HelpRun {
-  const t = Object.values(project.room.outputs).find(o => o.kind === 'table'), feed = createFeed(), sim = createSim({ feed, table: t?.kind === 'table' ? { w: t.widthMm, h: t.heightMm } : { w: 1660, h: 930 }, pucks: pucksOf(project) }), live = createLive(), from = performance.now();
+  const t = Object.values(project.room.outputs).find(o => o.kind === 'table'), feed = createFeed(), sim = createSim({ feed, table: t?.kind === 'table' ? { w: t.widthMm, h: t.heightMm } : { w: 1660, h: 930 }, objects: project.room.objects, pucks: pucksOf(project) }), live = createLive(), from = performance.now();
   let { play: run, out } = startPlay(project, 0, { table: testTable(project), clock: wall() }), hands: Hand[] = [], on = true;
   const image = () => {
     if (!on) return;

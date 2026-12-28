@@ -4,6 +4,7 @@ import type { PinSpec } from './nodes.ts';
 import type { Region } from './regions.ts';
 import type { RoomDevice } from './talk.ts';
 import type { LightProfile } from './light.ts';
+import type { TableThing } from './objects.ts';
 import type { Id, Ms, PinKind, PuckId, Value, ValueKind } from './values.ts';
 
 export const FORMAT = 1;
@@ -196,7 +197,7 @@ export type Output =
   /** A lamp that DMX drives (light.ts), or a row of equal ones, one after the other. `step`: channels from one to the next, when it is not the size of the mode. `enttec`: a box on USB;
    *  then `host` is only its name here: which port that is belongs to this PC, as a monitor does. */
   | { kind: 'light'; name: string; profile: LightProfile; mode: string; count?: number; step?: number; host: string; universe: number; channel: number; protocol: 'artnet' | 'sacn' | 'enttec' };
-export interface Room { format: number; outputs: Record<Id, Output>; /** Boards and programs it speaks with (talk.ts). Absent: none, and the file is that of an older version. */ devices?: Record<Id, RoomDevice>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
+export interface Room { format: number; outputs: Record<Id, Output>; /** Boards and programs it speaks with (talk.ts). Absent: none, and the file is that of an older version. */ devices?: Record<Id, RoomDevice>; /** Things that may stand on its table and are no pucks (objects.ts). Absent: none, as before. */ objects?: Record<Id, TableThing>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
 type ScreenOut = Extract<Output, { kind: 'screen' }>;
 /** How one screen lies on the real thing. Not its monitor, not what it shows. */
 export type SavedScreen = Pick<ScreenOut, 'name' | 'width' | 'height' | 'mapping' | 'pieces' | 'picture' | 'calibrated'>;

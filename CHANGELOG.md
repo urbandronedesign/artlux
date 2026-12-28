@@ -25,6 +25,10 @@
   its window is open and **Send to the room** is on, and that question names it. Up to 1920 x 1080, 30 pictures a second.
   See [live pictures](docs/INTERACTIVE-START.md#live-pictures-from-and-to-other-programs).
 - **Choose a live picture from a list.** *NDIReceiver* and *SpoutReceiver* show who sends now. A name can still be written.
+- **Things on the table that are no pucks: the node *TableObject*.** A stone, a cup or a model has a name and a size in the
+  project, and the node says when it is put down, where it stands and how it is turned. For now only the simulated table
+  gives them: **a real table does not see them yet**.
+  See [things on the table](docs/INTERACTIVE-START.md#things-on-the-table-that-are-no-pucks).
 - **Not tested yet:** NDI with a heavy scene. A real board, a real Wi-Fi. The sketches were not compiled. Also no real DMX lamp and no real USB box.
 - **Repaired after a review of the whole code:**
   - After **Ctrl+S** in a name, the next Backspace could delete the chosen node, widget or track.

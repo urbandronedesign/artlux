@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, PUCKS, REF_KINDS, REGION_NAMES, REGION_SAYS, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, PUCKS, REF_KINDS, REGION_NAMES, REGION_SAYS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -24,6 +24,7 @@ import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePi
 import type { Signs } from './model.ts';
 import { ago, writeValue } from './node.tsx';
 import { HelpMark } from './helper.tsx';
+import { chooseObject, objectOfNode, objectOptions, ObjectPanel } from './objects.tsx';
 import { chooseDevice, deviceNeed, deviceOptions, DevicePanel, showDevice } from './devices.tsx';
 import { OutputPanel, showOutput } from './outputs.tsx';
 import { OutputsContext } from './picture.ts';
@@ -151,6 +152,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     {loop && <details><summary>Its edges</summary><Pins project={project} path={node.use} side="in" /><Pins project={project} path={node.use} side="out" /></details>}
     {part && !edge && !loop && <BlockOrigin key={node.use} project={project} path={path} trail={trail} id={id} use={node.use} />}
     {out && <OutputPanel key={output} project={project} id={output} signs={signs} onNode />}
+    {objectOfNode(project, node) && <><h4>Object</h4><ObjectPanel project={project} id={objectOfNode(project, node)!} /></>}
     {deviceNeed(node.use) && typeof node.set?.Device === 'string' && own(project.room.devices, node.set.Device) && <DevicePanel key={`d ${node.set.Device}`} project={project} id={node.set.Device} signs={signs} onNode />}
     {!edge && <p className="buttons"><Act onClick={() => { if (api.send(removal(g, path, [id]))) api.select(null); }}>Remove</Act></p>}
   </>;
@@ -206,9 +208,10 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
   /** The table, all, or one screen: whose glass is heard. */
   const glass = pin.name === 'Where' && pin.value === ON_TABLE ? [ON_TABLE, ...outputOrder(project.room.outputs).filter(o => project.room.outputs[o]!.kind === 'screen'), ON_ALL].map((o): [string, string] => [o, own(project.room.outputs, o)?.name ?? o]) : null;
   const device = deviceOf(node.use, pin.name), devices = useContext(DevicesContext), feeds = useContext(FeedsContext), from = pin.name !== 'Source' ? null : node.use === NDI ? 'ndi' : node.use === SPOUT ? 'spout' : null;
-  const options: [string, string][] | null = glass ?? (pin.name === 'Device' && deviceNeed(node.use) ? deviceOptions(project, node.use) : pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
+  const options: [string, string][] | null = glass ?? (pin.name === 'Object' && node.use === TABLE_OBJECT ? objectOptions(project) : pin.name === 'Device' && deviceNeed(node.use) ? deviceOptions(project, node.use) : pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
     : channel ? [['+', NEW], ...byName(project).filter(c => node.use === CHANNEL_NODE || project.channels[c]!.kind === 'number').map((c): [string, string] => [c, project.channels[c]!.name])] : pin.name === 'Otherwise' && node.use === 'artlux/puck-page@1' ? otherPages(graphAt(project, path)) : pages.length ? [['', EVERY], ...pages.map((s): [string, string] => [s, s])] : null);
   const choose = (to: string) => {
+    if (pin.name === 'Object' && node.use === TABLE_OBJECT) return chooseObject(api, project, path, id, to);
     if (pin.name === 'Device' && deviceNeed(node.use)) return chooseDevice(api, project, path, id, node, to);
     if (channel && to === '+') { const c = newChannel(project); if (api.send([{ do: 'setChannel', id: c.id, channel: c.channel }, { do: 'setSetting', graph: path, id, name: pin.name, value: c.id }])) api.select({ is: 'channel', id: c.id }); return; }
     if (outputs && outputs !== 'table' && pin.name === 'Output' && to === '+') { const n = newOutput(project, outputs, api.pins, api.lib, side?.places); api.send([n.edits[0], { do: 'setSetting', graph: path, id, name: pin.name, value: n.id }, ...(!node.name || node.name === own(project.room.outputs, text)?.name ? [{ do: 'renameNode', graph: path, id, name: n.output.name } as Edit] : [])]); return; }

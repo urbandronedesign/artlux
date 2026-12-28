@@ -53,7 +53,7 @@ const listening = (p: Project): Project => ({ ...p, root: { ...p.root, nodes: { 
 const first = params.has('frames') ? framed(autumn(), params.get('frames')!) : many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
 const sim: Sim = { ...begun, hands: [], from: performance.now(), pucks: { 1: { on: !many, x: 830, y: 420 }, 2: { on: false, x: 1330, y: 380 }, 3: { on: false, x: 830, y: 700 } } };
 /** The simulated table of the app. Its hands and those of the small table at the right are one visitor. */
-const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 }, pucks: pucksOf(first) });
+const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 }, pucks: pucksOf(first), objects: first.room.objects });
 const watchers = new Set<() => void>();
 let running: readonly Problem[] = [];
 function image() {
@@ -149,7 +149,7 @@ function App() {
   now.current = h;
   const outputs = useOutputs(h.now), show = useShow(params);
   const put = (next: History) => { now.current = next; setH(next); };
-  useEffect(() => { sim.play = changeProject(sim.play, h.now); table.setPucks(pucksOf(h.now)); }, [h.now]);
+  useEffect(() => { sim.play = changeProject(sim.play, h.now); table.setPucks(pucksOf(h.now)); table.setObjects(h.now.room.objects); }, [h.now]);
   useEffect(() => { let seen = running; const f = () => { if (running !== seen) setRun(seen = running); }; watchers.add(f); return () => { watchers.delete(f); }; }, []);
   const checked = useMemo(() => checkProject(h.now, libraryPins), [h.now]), problems = useMemo(() => [...checked, ...fault, ...run.filter(r => !checked.some(c => c.text === r.text))], [checked, run, fault]);
   /** Somebody else changes the project meanwhile. */

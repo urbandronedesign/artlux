@@ -4580,6 +4580,7 @@ Runs what is inside a number of rounds, one after the other in the same image. W
 How people act on the piece.
 
 - **Pucks:** New puck UI, Puck
+- **Objects:** TableObject
 - **Touch:** Touches, TouchGesture, TouchOrbit, HitZone
 - **Devices:** WebSocketReceiver, OSCReceiver
 - **Anyone:** Idle
@@ -4618,6 +4619,32 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 | **A picture makes room for a puck** | Move the puck: the lines make room for it. Turn the puck: they turn too. Lift it: they come back. |
 
 Also found by: object, place, angle, turn, follow, marker, fiducial, tangible, two pucks.
+
+### TableObject
+
+Tells where a thing stands on the table that is no puck, such as a stone, a cup or a model. Placed does not fire for one that is there at the start. Until the real table knows objects, the simulated table gives them.
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Object** | text | empty |  | Which one. It is one of the objects of the room, on the page Table. |
+| **Units** | choice | Millimetres | Millimetres, Picture | Picture: from the middle, 1000 high, for a Renderer. Millimetres: from the top left, for the 3D Scene of the Table. |
+
+| Output | Gives | Limits | Meaning |
+| --- | --- | --- | --- |
+| **Here** | switch |  | On while it stands on the table. |
+| **At** | point, in mm |  | Its middle, as Units says. It stays when the object is gone. |
+| **Angle** | number, in degrees | 0 to 360° | How it is turned, clockwise. 0: its front points to the top of the table. |
+| **Placed** | event |  | Fires when it is put down. |
+| **Lifted** | event |  | Fires when it is taken away. |
+| **Turns** (More) | number, in turns |  | How far it was turned since it was put down. 0.5 is half a turn, below 0 is to the left. |
+| **Moving** (More) | switch |  | On while somebody moves or turns it. |
+| **Near** (More) | switch |  | On while a finger is on the table close to it. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Turn the wheel over the stone: the colour goes with it. Double-click the stone: the strip Here gets cold.
+
+Also found by: object, thing, model, stone, cup, figure, toy, recognise, recognize, detect, track, marker, fiducial, camera, tangible, place, angle, physical.
 
 ### Touches
 

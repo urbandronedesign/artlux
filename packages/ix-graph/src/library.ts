@@ -15,6 +15,7 @@ import { ACTOR_CODE, ACTOR_STEADY } from './actor.ts';
 import { PARTS_CODE } from './parts.ts';
 import { AV_CODE } from './av.ts';
 import { TALK_CODE } from './talk.ts';
+import { OBJECTS_CODE, shortWay } from './objects.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
 import type { Colour, Ms, NodeDef, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
 
@@ -251,6 +252,7 @@ const CODE: Record<string, Code<any>> = {
   ...PARTS_CODE,
   ...AV_CODE,
   ...TALK_CODE,
+  ...OBJECTS_CODE,
   ...LIST_CODE,
   'artlux/preview@1': code({ update: (_, i) => ({ out: { Picture: i.Picture ?? null } }) }),
 
@@ -282,6 +284,8 @@ const CODE: Record<string, Code<any>> = {
         if (!same && (was || !found)) used = true;
       };
       for (const p of [...ctx.pucks, ...ctx.waiting ?? []]) look(`puck ${p.puck}`, p.at, p.turned);
+      // Nobody counts its turns, so 359 and 1 must not be a whole turn apart.
+      for (const p of ctx.objects ?? []) { const key = `object ${p.object}`, was = m.seen && Object.hasOwn(m.seen, key) ? m.seen[key]!.turned : p.angle; look(key, p.at, was + shortWay(was, p.angle)); }
       for (const p of ctx.touches) look(`${p.id}`, p, 0, ctx.resumed);
       if (m.seen && Object.keys(m.seen).some(k => !Object.hasOwn(seen, k) && !ctx.resumed)) used = true;
       if (!m.seen) used = false;   // what lay there before is not somebody who comes

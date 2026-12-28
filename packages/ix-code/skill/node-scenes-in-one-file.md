@@ -276,6 +276,9 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **Controls, Pucks**
 - `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Tells where a puck is and how it is turned
 
+**Controls, Objects**
+- `table-object` Object="", Units=Millimetres/Picture → Here, At, Angle, Turns, Moving, Near
+
 **Controls, Touch**
 - `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button
 
@@ -320,6 +323,7 @@ The person changes nodes by hand; of own code they change only its inputs. **A r
 - `puck` and `touches` count in millimetres at first. Set `Units` to "Picture": then `At` (and `Points` of all fingers) goes straight into `At` or `Points` of 2D nodes, and lies right under the puck.
 - On the touch table, wire the `Picture` of the renderer into `Background` of `table`. The `Picture` of a `three` may go there too.
 - **Things make room:** `push-away`. Its `Places` come from `At`, its `Strength` from `Here` through a `damper`, so that nothing jumps. Two pucks: a second wire into each of the two, in the same order.
+- A thing on the table that is no puck: `setObject`, then `table-object`. `Placed` goes to a word. A real table does not see it yet: say so.
 - Words around a puck: a `card` stands only in a puck UI. Its inputs are `Title` and `Text`.
 
 The fish swim by themselves; puck 1 pushes them away.

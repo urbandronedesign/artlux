@@ -166,7 +166,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
 
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
-- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, nearest, puck, touches
+- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, nearest, puck, table-object, touches
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, world-to-screen, decompose
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table

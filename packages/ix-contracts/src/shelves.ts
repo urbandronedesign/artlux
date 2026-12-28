@@ -18,7 +18,7 @@ export const SHELVES: Shelf[] = [
   { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split', 'distance', 'heading', 'push-away', 'make-room', 'sample-path') }] },
   { name: 'Shaders', about: 'Pictures computed for each pixel', groups: drawn('Shader') },
   { name: 'Lists', about: 'Many at once: a list on a pin makes copies', groups: [{ uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons') }, { name: 'Change and take', uses: a('randomizer', 'get-slice', 'sum', 'random-item', 'relations', 'look-up', 'nearest') }, { name: 'Run many times', uses: ['new foreach', 'new repeat'] }] },
-  { name: 'Controls', about: 'How people act on the piece', groups: [{ name: 'Pucks', uses: ['new puck', ...a('puck')] }, { name: 'Touch', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone') }, { name: 'Devices', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', uses: a('idle') }] },
+  { name: 'Controls', about: 'How people act on the piece', groups: [{ name: 'Pucks', uses: ['new puck', ...a('puck')] }, { name: 'Objects', uses: a('table-object') }, { name: 'Touch', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone') }, { name: 'Devices', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', uses: a('idle') }] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },
     { name: 'Set a value', uses: a('dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad') },

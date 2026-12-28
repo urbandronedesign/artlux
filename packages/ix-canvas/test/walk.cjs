@@ -635,6 +635,17 @@ async function details(b, w, h) {
   });
   await step('the table in the dock, beside the nodes', async () => { await a.rail('Table'); assert.ok(await a.has('.hosts .ixp')); await a.button('Dock in the canvas'); await a.wait(150); assert.ok(await a.has('.dock .hosts .ixp')); assert.ok(await a.has('.cv')); await a.key('e'); assert.equal(await a.has('.dock'), false); });
 
+  await step('a thing on the table: made in the node, named and sized there, put down, and kept while a node looks for it', async () => {
+    await a.rail('Canvas'); const n = await past(), all = () => a.project(p => p.room.objects); await edit([{ do: 'addNode', graph: 'root', id: 'look', node: { use: 'artlux/table-object@1', at: [0, 900] } }]); await a.key('Escape'); await a.button('Fit'); await a.click(head('look'));
+    const k = await past(); await a.choose(field('Object'), '+'); assert.equal(await past(), k + 1, 'one step'); const id = Object.keys(await all())[0]; assert.equal(await a.project(p => p.root.nodes.look.set.Object), id);
+    await a.type(field('Name of the object'), 'Stone'); assert.equal((await all())[id].name, 'Stone'); assert.match(await a.text(node('look')), /Stone/);
+    await a.rail('Outputs'); await a.click(`${card('table')} .name`); assert.match(await a.text('.insp .objects'), /Stone\s*80 × 80/); assert.equal(await a.has('.insp .objects .x'), false, 'a node looks for it'); await a.click('.insp .objects .one'); assert.ok(await a.has('.insp .objects .chip')); if (shots) await a.shot(path.join(shots, `${w}-details-objects.png`));
+    await a.rail('Table'); await a.click('.ixp-table .objects .bt'); await a.wait(120); assert.ok(await a.has('.ixp-table [data-thing]')); if (shots) await a.shot(path.join(shots, `${w}-details-object-on-table.png`));
+    const at = () => a.page.evaluate(() => { const r = document.querySelector('.ixp-table .object .body').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), was = await a.page.evaluate(() => document.querySelector('.ixp-table .object').style.transform), from = await at(); await a.drag(from, [from[0] + 60, from[1] + 30]); await a.wait(400); const to = await at(), where = await a.page.evaluate(() => document.querySelector('.ixp-table .object').style.transform); assert.match(where, /translate\(/); assert.notEqual(where, was);
+    await a.page.mouse.move(...to); await a.page.mouse.wheel({ deltaY: 100 }); await a.wait(80); assert.match(await a.page.evaluate(() => document.querySelector('.ixp-table .object').style.transform), /rotate\((?!0deg)/); await a.page.mouse.click(...to, { count: 2 }); await a.wait(120); assert.equal(await a.has('.ixp-table [data-thing]'), false);
+    await undo(n); assert.equal(await all(), undefined); assert.equal(await a.has('.ixp-table .objects'), false);
+  });
+
   await step('a strip reads a picture: its line, by the hand and by the usual ones', async () => {
     const n = await past(), set = () => a.project(p => p.root.nodes.strip.set); await edit([{ do: 'connect', graph: 'root', from: ['logic', 'Wall'], to: ['strip', 'Picture'] }]); await a.rail('Outputs'); await a.click(`${card('strip')} .name`);
     await a.click(field('Left edge')); assert.deepEqual([(await set()).From, (await set()).To], [{ x: 0, y: 1 }, { x: 0, y: 0 }]); assert.equal(await a.page.evaluate(() => document.querySelector('.insp [aria-label="Left edge"]').getAttribute('aria-pressed')), 'true');

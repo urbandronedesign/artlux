@@ -1,6 +1,6 @@
 // Building blocks (plans/artlux-interactive/building-blocks.md): taken from a library, compared with it, brought up to date, and kept in one.
 // Nothing here writes: each function gives ordinary edits, so all of it is checked and undone like any other.
-import { AUDIO_IN, FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, TALKS, THREE_CODE, VIDEO_IN, wiresInto } from '@artlux/ix-contracts';
+import { AUDIO_IN, FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, THREE_CODE, VIDEO_IN, wiresInto } from '@artlux/ix-contracts';
 import type { BlockCard, Channel, Edit, Graph, GraphNode, GraphPath, Id, LibraryBlock, Machine, MachinePath, Need, Origin, Part, PinRef, Pins, PinsOf, Project, Sheet, State, Value } from '@artlux/ix-contracts';
 import { channelFits, clean, cmp, get, graphAt, graphs, isDeviceName, isObj, jsonBad, machines, nodeName, playedNodes, same, sorted, splitUse, takes, tooNested } from './core.ts';
 import { applyEdits } from './apply.ts';
@@ -295,9 +295,9 @@ function exchange(project: Project, users: { graph: GraphPath; node: Id }[], use
 
 // ── what stays in the project ───────────────────────────────────────
 /** What one PC has and another has not: the name of a live sender, which holds the name of a machine, of a camera or a microphone, and which device of the room it is. By node: the setting, and the word for it. */
-const LIVE: Record<string, [string, NonNullable<Own['live']>]> = { 'artlux/ndi-receiver@1': ['Source', 'sender'], 'artlux/spout-receiver@1': ['Source', 'sender'], [VIDEO_IN]: ['Camera', 'camera'], [AUDIO_IN]: ['Microphone', 'microphone'], ...Object.fromEntries(Object.keys(TALKS).map(use => [use, ['Device', 'device'] as [string, 'device']])) };
+const LIVE: Record<string, [string, NonNullable<Own['live']>]> = { 'artlux/ndi-receiver@1': ['Source', 'sender'], 'artlux/spout-receiver@1': ['Source', 'sender'], [VIDEO_IN]: ['Camera', 'camera'], [AUDIO_IN]: ['Microphone', 'microphone'], ...Object.fromEntries(Object.keys(TALKS).map(use => [use, ['Device', 'device'] as [string, 'device']])), [TABLE_OBJECT]: ['Object', 'object'] };
 /** A film, a picture, a sound, a font of the project, a sender or a device chosen inside a patch. The library never gets it, and an update never takes it. */
-interface Own { node: Id; at: 'set' | 'in' | 'sets'; key: string; value: Value; /** For what a state writes: the states down to it, and which line. */ chain?: Id[]; line?: number; live?: 'sender' | 'camera' | 'microphone' | 'device' }
+interface Own { node: Id; at: 'set' | 'in' | 'sets'; key: string; value: Value; /** For what a state writes: the states down to it, and which line. */ chain?: Id[]; line?: number; live?: 'sender' | 'camera' | 'microphone' | 'device' | 'object' }
 const isFile = (kind: string | undefined) => kind === 'content' || kind === 'picture';
 function ownIn(p: Project, path: string, part: Part, pins: PinsOf): Own[] {
   return sorted(part.graph.nodes).flatMap((node): Own[] => {

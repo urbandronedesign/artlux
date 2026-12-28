@@ -3,6 +3,7 @@ import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
 import type { PinKind } from './values.ts';
 import type { AvFacts } from './av.ts';
 import type { Said, TalkFacts } from './talk.ts';
+import type { ObjectPose, TableThing } from './objects.ts';
 import type { Project } from './document.ts';
 import type { ScreenFinger, TouchFrame, PuckPose } from './table.ts';
 import type { Input, Order, Visit } from './visit.ts';
@@ -107,6 +108,9 @@ export interface NodeCtx {
   show?: ShowFacts;
   av?: AvFacts;
   talk?: TalkFacts;
+  /** Things on the table that are no pucks, and how large each one of the room is. Absent: none. */
+  objects?: readonly ObjectPose[];
+  things?: Readonly<Record<Id, TableThing>>;
   /** From a seed: same visit, same numbers. */
   random: () => number;
 }
@@ -148,6 +152,8 @@ export interface FrameIn {
   av?: AvFacts;
   /** Given by the caller as well: what the devices of the room said since the last image. */
   talk?: TalkFacts;
+  /** Given by the caller as well: the things on the table that are no pucks. */
+  objects?: readonly ObjectPose[];
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
   show?: ShowFacts;
   /** Events that a hand made at a node in a run of a ForEach or Repeat: they come OUT there. The step knows no such run, so they are followed here. */

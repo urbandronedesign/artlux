@@ -1,7 +1,7 @@
 // One node. It is drawn again only when its own box changed; its live texts are written past React.
 import { memo, useEffect, useRef, useState } from 'react';
-import { IO_BOX, TIMELINE } from '@artlux/ix-contracts';
-import type { Id, PinSpec, Project, Value } from '@artlux/ix-contracts';
+import { IO_BOX, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import type { GraphNode, Id, PinSpec, Project, Value } from '@artlux/ix-contracts';
 import { gesture, useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
 import { Num, ValueField } from './fields.tsx';
@@ -24,7 +24,14 @@ import { Runs, useFold } from './region.tsx';
 import { SignMark } from './sign.tsx';
 import { colourText, inputNow, outputNow, textOf } from './values.ts';
 
-interface Props { box: NodeBox; path: string; trail: Id[]; sign: Sign | undefined; proposed?: boolean; /** Only for an Automata: the names in its drawing come from the whole project. */ project?: Project; signs?: Signs; drag: (e: At, on: On) => void; onMoving?: (node: Id, state: Id, dx: number, dy: number) => void }
+/** A node keeps the id of a channel, a device or an object, and shows its name. */
+export function namesOn(p: Project, n: GraphNode): string {
+  const l: (string | undefined)[] = [], of = (all: Readonly<Record<Id, { name: string }>> | undefined, id: unknown) => { if (typeof id === 'string') l.push(own(all, id)?.name); };
+  of(p.channels, n.set?.Channel); of(p.room.devices, n.set?.Device); of(p.room.objects, n.set?.Object);
+  for (const i of Object.values(n.in ?? {})) if ('channel' in i) of(p.channels, i.channel);
+  return l.join('\n');
+}
+interface Props { box: NodeBox; path: string; trail: Id[]; sign: Sign | undefined; proposed?: boolean; /** The names it shows of things that stand elsewhere (`namesOn`): it is drawn again when one is called otherwise. */ names?: string; /** Only for an Automata: the names in its drawing come from the whole project. */ project?: Project; signs?: Signs; drag: (e: At, on: On) => void; onMoving?: (node: Id, state: Id, dx: number, dy: number) => void }
 
 /** *now*, then *3 s ago*, for a minute. */
 export const ago = (ms: number | undefined): string => (ms === undefined || ms < 0 || ms >= 60000 ? '' : ms < 1000 ? '● now' : `${Math.floor(ms / 1000)} s ago`);
@@ -105,7 +112,7 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
     if (side === 'new') { const into = node.use === 'out'; return <div key={i} className={`r ${into ? 'i' : 'o'} new`} {...data} title={into ? 'Drop a wire here: a new output of this patch' : 'Drop a wire here: a new input of this patch'}>{dot}</div>; }
     if (side === 'set' && pin.name === 'Tracks' && node.use === TIMELINE) { const l = lineAt(api.project, path, id, api.pins); return <div key={i} className="r set line-row" {...data}>{l?.wrong ? <span className="mute">cannot be read</span> : l && <MiniLine line={l} path={path} trail={trail} node={id} />}</div>; }
     if (side === 'set') {
-      const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined, device = pin.name === 'Device' ? own(api.project.room.devices, String(v))?.name ?? 'none' : undefined;
+      const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined, device = pin.name === 'Device' ? own(api.project.room.devices, String(v))?.name ?? 'none' : pin.name === 'Object' && node.use === TABLE_OBJECT ? own(api.project.room.objects, String(v))?.name ?? 'none' : undefined;
       // An IOBox is there to be changed where it stands: a field for each kind, and no name.
       if (node.use === IO_BOX) return <div key={i} className="r set io" {...data}><ValueField kind={pin.kind} {...limits} label={name} value={v} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} /></div>;
       return <div key={i} className="r set" {...data}><span className="k" title={pin.about}>{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />

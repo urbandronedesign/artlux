@@ -228,6 +228,30 @@ high. So a drawing lies under the puck when you wire *At* of the *Puck* to *At* 
 **Background** of the *Table*, with its *Size* on *As the screen*. On a screen, *Touches* always says the units of a
 picture.
 
+### Things on the table that are no pucks
+
+A stone, a cup, a model of a house: the node **TableObject** says when such a thing is put down, where it stands and how
+it is turned.
+
+> **A real table does not see these objects yet.** Today only the simulated table gives them. You can already build and
+> try the whole piece. Until then a real thing on a touch table may count as some fingers, or as nothing.
+
+1. Add a **TableObject**. In its details, choose **Object ▸ + new object…**
+2. Give the object a name and its size in mm, seen from above.
+3. In the tab **Table**, press the name of the object to put it down. Drag it. The wheel turns it. A double-click takes it away.
+
+| You want | Take |
+| --- | --- |
+| a story that begins when it is put down | *Placed*, to a word of the *Automata*. *Lifted* when it is taken away |
+| something as long as it stands there | *Here* |
+| a picture under it | *At* and *Angle*. **Units** as with *Puck* |
+| something when a hand comes near | *Near*: a finger up to 60 mm from its edge |
+
+All objects of a project are in **Outputs**, below the settings of the table. An object that a node uses cannot be removed.
+Objects are not pucks: they do not count in *two pucks at once*, and they have no buttons around them.
+
+*Placed* does not fire for an object that stands there when the piece starts. *Here* is on at once.
+
 ### Places that move
 
 | You want | Take |

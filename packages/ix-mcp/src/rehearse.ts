@@ -1,6 +1,6 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
-import { PUCKS, pucksOf, stateOn } from '@artlux/ix-contracts';
+import { PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
 import type { Hand, Id, PlayOut, Project, PuckId, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
@@ -30,7 +30,7 @@ const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet
   SPEAKS = /(words?|says?|tells?|names?|texts?|cards?|mots?|dit|carte|worte?|sagt|karte)\b/i, SEVERAL = /\b(visitors|everybody|everyone|together|people|persons|family|group|players|besucher|alle|gemeinsam|zusammen|leute|visiteurs|ensemble|tous|personnes|famille)\b/i,
   /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
   ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
-  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
 
 /** What one sees and what holds at one moment, by names that are the same in every visit. */
 interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
@@ -145,6 +145,14 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     else if (f) hint(`Turning puck ${k} changes nothing, only a finger moves its dial. ${fix.replace(/^Then /, 'If the puck should turn it: ')}`);
   }
   if (usesPucks) for (const [k, l] of alive) if (l === 'no' && k === 1 && ![...alive.values()].includes('yes')) fault(`Puck ${k} is put down, and nothing appears.`);
+
+  // Each thing that a TableObject looks for, against a table where it never comes.
+  const looked = new Set(graphs(p).flatMap(({ graph }) => Object.values(graph.nodes).flatMap(n => (n.use === TABLE_OBJECT && typeof n.set?.Object === 'string' && p.room.objects?.[n.set.Object] ? [n.set.Object] : []))));
+  for (const o of [...looked].sort()) {
+    if (over()) { not(`the object ${quote(p.room.objects![o]!.name, 60)}`); continue; }
+    const there = await play([{ wait: 1 }, { put: o }, { wait: 0.8 }, L, { wait: 1.5 }, L]), none = await play([{ wait: 1 }, { wait: 0.2 }, { wait: 0.8 }, L, { wait: 1.5 }, L]);
+    if (there.shots.length > 1 && none.shots.length > 1 && !there.shots.some((s, i) => none.shots[i] && differs(s, none.shots[i]!).length)) hint(`${quote(p.room.objects![o]!.name, 60)} is put on the table at the start, and nothing changes. Wire Placed or Here of its TableObject to a word that the first state waits for, or its At to a thing.`);
+  }
 
   const bare = (key: string) => key.replace(/#\d|~\d+/g, '').split('/'), nameOf = (key: string, s: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return quote(m?.states[s]?.name ?? s, 40); }, roots = (key: string) => !key.startsWith('puck:') && key.split('/').length === 2, firstOf = (key: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return m?.first; };
 

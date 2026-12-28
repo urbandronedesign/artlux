@@ -18,6 +18,7 @@ export * from './actor.ts';
 export * from './waves.ts';
 export * from './av.ts';
 export * from './talk.ts';
+export * from './objects.ts';
 export * from './light.ts';
 export * from './widgets.ts';
 export * from './play.ts';

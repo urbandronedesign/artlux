@@ -48,6 +48,7 @@ export function rebased(from: Project, edits: Edit[], now: Project): Edit[] {
   return edits.flatMap((e): Edit[] => {
     switch (e.do) {
       case 'setOutput': { const output = fresh(p => own(p.room.outputs, e.id), e.output); return output ? [{ ...e, output }] : []; }
+      case 'setObject': { const object = fresh(p => own(p.room.objects ?? {}, e.id), e.object); return object ? [{ ...e, object }] : []; }
       case 'setDevice': { const device = fresh(p => own(p.room.devices ?? {}, e.id), e.device); return device ? [{ ...e, device }] : []; }
       case 'setChannel': { const channel = fresh(p => own(p.channels, e.id), e.channel); return channel ? [{ ...e, channel }] : []; }
       case 'setSetting': return [{ ...e, value: merged(own(own(graphAt(from, e.graph)?.nodes, e.id)?.set, e.name), e.value, own(own(graphAt(now, e.graph)?.nodes, e.id)?.set, e.name)) as typeof e.value }];

@@ -24,7 +24,7 @@ import { BlocksContext } from './library.tsx';
 import { addState, MachineView, useRun } from './machine.tsx';
 import { freshId, graphAt, machineAt, machineKey, mayConnect, nodeName, own, partOf, pinKey, pinName, pinText, playedBy, resolve, samePath, shapeOf, sources, splitUse, trailTo, wireEdits, wireKey } from './model.ts';
 import type { Answer, Here, Sign, Signs } from './model.ts';
-import { NodeView } from './node.tsx';
+import { namesOn, NodeView } from './node.tsx';
 import { crossWire, drawnIn, inputFrom, itemKind, pinFor, runIn, wayOf } from './region.ts';
 import { EdgeView, FrameView } from './region.tsx';
 import { mappedBy, openMapping } from './outputs.tsx';
@@ -510,7 +510,7 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
         const sign = signs.node(path, b.id), proposed = !!signs.proposed?.node(path, b.id);
         if (b.edge && part) return <EdgeView key={b.id} box={b} path={path} part={part} />;
         if (b.frame && !b.frame.folded) return <Frame key={b.id} project={project} box={b} path={path} trail={trail} sign={sign} proposed={proposed} pane={pane} signs={signs} stage={stage} hint={hint} over={over} />;
-        return <NodeView key={b.id} box={b} path={path} trail={trail} sign={sign} proposed={proposed} drag={drag} {...(b.machine && { project, signs, onMoving: paintState })} />;
+        return <NodeView key={b.id} box={b} path={path} trail={trail} sign={sign} proposed={proposed} drag={drag} names={namesOn(project, b.node)} {...(b.machine && { project, signs, onMoving: paintState })} />;
       })}
       <svg className="over" aria-hidden><PlayLines graph={graph} lay={lay} path={path} trail={trail} /><path ref={tmp} className="w lit" /></svg>
       <div ref={box} className="frame" />

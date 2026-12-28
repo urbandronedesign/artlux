@@ -20,6 +20,8 @@ export const channelNames = (p: Project): Named[] => Object.keys(p.channels).sor
 export const outputNames = (p: Project): Named[] => Object.keys(p.room.outputs).sort().map(k => ({ id: k, name: p.room.outputs[k]!.name }));
 /** The devices of the room. No address: an assistant needs none. */
 export const deviceNames = (p: Project): Named[] => Object.entries(p.room.devices ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, d]) => ({ id, name: d.name }));
+/** Things that may stand on the table and are no pucks. */
+export const objectNames = (p: Project): Named[] => Object.entries(p.room.objects ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, o]) => ({ id, name: o.name }));
 export const stateNames = (m: Machine): Named[] => Object.keys(m.states).sort().map(k => ({ id: k, name: m.states[k]!.name }));
 export const graphNames = (p: Project): Named[] => [{ id: 'root' }, ...(['block', 'puck'] as const).flatMap(k => Object.keys(p[`${k}s`]).sort().map(i => ({ id: `${k}:${i}`, name: p[`${k}s`][i]!.name })))];
 
