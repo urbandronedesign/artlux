@@ -23,7 +23,7 @@ const NO_SHELF = ['Blocks', 'Logic', 'Interface', 'Channels', 'Help', 'Outputs']
 /** What stands in the text of the skill, or is hardly ever changed. Of a node that draws, what is hidden on the canvas is left out too, but for these. */
 const NO_PIN = new Set(['Enabled', 'Transform In', 'Tracks', 'Ends', 'Fixed', 'Reset']), YES_PIN = new Set(['Target X', 'Target Y', 'Target Z', 'Round', 'Repeat', 'Break']);
 /** In the file of its shelf, but not in the one file for a chat, which has no room for what few scenes want. */
-const NOT_IN_ONE = new Set(['foam-ring', 'wake', 'foam-patch', 'wind-sound', 'turbine-sound', 'water-sound', 'engine-sound', 'noise-sound', 'tone-sound', 'sound-place']);
+const NOT_IN_ONE = new Set(['foam-ring', 'wake', 'foam-patch', 'wind-sound', 'turbine-sound', 'water-sound', 'underwater-sound', 'engine-sound', 'noise-sound', 'tone-sound', 'sound-place']);
 const EXTRA = ['preview', 'screen', 'table'];
 
 const short = (use: string) => use.replace(/^artlux\/|@1$/g, '');
@@ -85,7 +85,7 @@ ${others()}
 
 **Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
 - \`recipes-water.md\`: a lake cut open; platforms and a boat with white water; a shoal that flees
-- \`recipes-particles.md\`: snow, dust or plankton; a stream from one thing to another, faded in and out
+- \`recipes-particles.md\`: snow, dust or plankton; a stream between two things
 - \`recipes-many.md\`: a tree that grows with a puck; a forest, and a camera with two places
 - \`recipes-meadow.md\`: a meadow of flowers made of several parts, each with its own colour, in the wind
 - \`recipes-puck.md\`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others

@@ -1,5 +1,7 @@
 # Where we are
 
+> **2026-12-28, night: sound.** Sounds without a file are built: wind, water, under water, a wind turbine, an engine, noise, a tone, and *SoundPlace* ([sound-effects.md](sound-effects.md)). They are newer than 0.40.0-rc.3, so the installed app does not know them, and **nobody has judged them by ear yet**. The plan for better sounds, a wire that carries sound and a library around it is written and **postponed by the owner**: [sound-library.md](sound-library.md).
+
 > **2026-12-28: [devices, DMX lights, maintenance](../2026-12-28-interactive-devices-lights-session-record.md)**: read this record first. It also has the review of the whole code and the two senders (NDI, Spout). Kept for the week of 2027-01-04: [one code, several apps](../one-code-several-apps.md). NDI output of a screen is built; a plan for the rest: [objects on the table known by their look, NDI and Spout out](objects-and-live-video.md).
 
 > **Before that: [the record of 2026-12-27](../2026-12-27-interactive-first-own-release-session-record.md)**: what is in 0.40.0-rc.1 and rc.2, what is not proven, how to make a release.
@@ -82,6 +84,8 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | [project-and-venue.md](project-and-venue.md) | files and folders | up to date |
 | [venue-mode.md](venue-mode.md) | the locked app on the PC of a venue: starts, watches and repairs itself; one file for a piece | plan of 2026-12-26, the schedule is the only truth; open points in §11 |
 | [detail.md](detail.md) | copies drawn in one call (first), then automatic detail of models: lighter versions made by the app, chosen by their size on the screen | plan of 2026-12-26, yes of the owner; after the lag repairs and "Make it fit" |
+| [sound-effects.md](sound-effects.md) | the sounds that are computed: how they are made, sources, what was measured | built 2026-12-28 |
+| [sound-library.md](sound-library.md) | better sounds, a wire for sound, about 25 more nodes, speakers around a table, in nine steps | plan of 2026-12-28, **postponed**: nothing without a new yes; four decisions in §14 |
 | [tools-and-templates.md](tools-and-templates.md) | node system, templates, skills | up to date |
 | [nodes.md](nodes.md) · [node-standard.md](node-standard.md) | the list (28 in version 1) and the rules for nodes | up to date |
 | [node-design.md](node-design.md) · [sheet](node-design.html) | how nodes look | proposed; *Timeline* not drawn |
@@ -118,6 +122,7 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | **3. Older pages** | Bring them in line with [parts.md §6](parts.md), after the choice of an interface. Several objects on one projector: to prove in A1. |
 | **4. MCP** | Built and in use ([mcp.md](mcp.md)); the chat uses the same tools. |
 | **5. Paper test** | The kit is ready to print (`scenarios/paper-test/`). **The test with five visitors is for the owner to run.** |
+| **6. Sound library** | Postponed by the owner on 2026-12-28. To begin: [sound-library.md](sound-library.md), §14, then step 1. Useful before that: recordings of real sounds, and how many speakers the room has. |
 
 ## 5. Questions for the owner
 

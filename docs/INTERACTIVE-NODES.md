@@ -1360,7 +1360,7 @@ Also found by: hue, saturation, lightness, hsv, rainbow, make, join, color picke
 What one hears, and what the piece hears.
 
 - AudioPlayer, AudioIn
-- **Made sounds:** WindSound, WaterSound, TurbineSound, EngineSound, NoiseSound, ToneSound
+- **Made sounds:** WindSound, WaterSound, UnderwaterSound, TurbineSound, EngineSound, NoiseSound, ToneSound
 - **Place:** SoundPlace
 
 ### AudioPlayer
@@ -1478,6 +1478,35 @@ Water that is computed: the sea around, small waves that slap at a hull, and the
 **Try this (F1):** Tap the table with one finger: you hear the sea, and how it slaps at the boat. Then set Rush to 1: the boat goes fast.
 
 Also found by: water, sea, ocean, waves, surf, lapping, splash, bubbles, boat, hull, bow wave, wake, harbour, lake, river, stream, sound effect, sfx, procedural sound, nature, sound of water, sea sound, wave sound, ocean sound.
+
+### UnderwaterSound
+
+What one hears under the sea: the dull water, the crackle of small animals, a fish that grunts, bubbles. A sea bed full of life is louder than an empty one.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Water** | number | 0.5 | 0 to 1 | How loud the water itself is. 0: only the animals and the bubbles. |
+| **Depth** | number | 0.5 | 0 to 1 | How deep one is. 0 is just under the waves, 1 is far below: darker and calmer. |
+| **Crackle** | number | 0.4 | 0 to 1 | How much the small animals of the sea bed snap and crackle, such as shrimps. |
+| **Fish** | number | 0.2 | 0 to 1 | How often a fish knocks or grunts. |
+| **Bubbles** | number | 0.2 | 0 to 1 | How often bubbles rise. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade In** (More) | number | 1 s | 0 to 60 s | How long it takes to become as loud as Volume. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Seed** (More) | number | 1 | Another number: another run of chance. Give two equal nodes two numbers, or they sound as one. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger: you hear the sea from below, and it begins to crackle. Tap again: it goes. Then set Depth to 1.
+
+Also found by: underwater, under water, diving, submarine, deep sea, reef, sea bed, aquarium, fish, shrimp, crackle, snap, bubbles, rumble, soundscape, ocean, sound effect, sfx, procedural sound, nature, underwater noise, sound of a reef, diving sound, sea bed sound, fish sound.
 
 ### TurbineSound
 

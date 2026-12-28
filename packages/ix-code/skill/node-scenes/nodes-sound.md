@@ -6,6 +6,7 @@
 **Sound, Made sounds**. All have: Volume=1, Pan=0, Fade Out=1 s (0 to 60)
 - `wind-sound` Strength=0.5, Gusts=0.5, Howl=0.2, Fade In=1 s (0 to 60), Seed=1 → Gust, Playing. Wind that is computed, without a recording: it never repeats
 - `water-sound` Sea=0.35, Lapping=0.5, Rush=0, Fade In=1 s (0 to 60), Seed=1 → Rise, Playing
+- `underwater-sound` Water=0.5, Depth=0.5, Crackle=0.4, Fish=0.2, Bubbles=0.2, Fade In=1 s (0 to 60), Seed=1 → Playing
 - `turbine-sound` Speed=10 (-40 to 40), Rotor=0°, Swish=0.5, Hum=0.3, Distance=200, Fade In=1 s (0 to 60), Seed=1 → Angle, Playing
 - `engine-sound` Speed=900, Load=0.4, Fade In=1 s (0 to 60), Cylinders=3 (1 to 12), Seed=1 → Playing. A small diesel engine, as in a fishing boat
 - `noise-sound` Play<event>, Attack=0.01 s (0.002 to 60), Length=0.5 s (0.01 to 60), Low=200, High=4000, Dark=0, Flutter=0, Seed=1 → Playing

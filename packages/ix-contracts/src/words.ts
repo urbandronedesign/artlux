@@ -86,7 +86,7 @@ const WORDS: Record<string, string> = {
   'film-info': 'film length',
   'video-in': 'camera picture!, webcam!, videoin!, photo booth, see myself',
   'audio-player': 'sound!, audio!, music!, play music, volume!, loudness!, jingle, soundtrack, playsound, audio file',
-  'wind-sound': 'sound of wind, wind noise, storm sound', 'water-sound': 'sound of water, sea sound, wave sound, ocean sound', 'turbine-sound': 'sound of a turbine, wind turbine noise', 'engine-sound': 'engine noise, motor sound, boat engine, outboard',
+  'wind-sound': 'sound of wind, wind noise, storm sound', 'water-sound': 'sound of water, sea sound, wave sound, ocean sound', 'underwater-sound': 'underwater noise, sound of a reef, diving sound, sea bed sound, fish sound', 'turbine-sound': 'sound of a turbine, wind turbine noise', 'engine-sound': 'engine noise, motor sound, boat engine, outboard',
   'noise-sound': 'white noise!, oscillator noise, sound filter, rain sound', 'tone-sound': 'synth!, synthesizer!, oscillator!, beep!', 'sound-place': '3d sound!, spatial sound, panner, listener!, sound position',
   'audio-in': 'microphone!, mic!, audioin!, beat!, fft!, spectrum!, audio analysis, sound reactive, vu meter',
   'image-file': 'filetexture, show image, texture!, image!, file',

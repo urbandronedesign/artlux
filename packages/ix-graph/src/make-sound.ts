@@ -126,6 +126,36 @@ const water: Make = (rate, seed) => {
   };
 };
 
+/** Water, Depth, Crackle, Fish, Bubbles. Dull water, snaps near and far, a fish that beats its bladder in quick knocks, and air that rises. */
+const deep: Make = (rate, seed) => {
+  const w = [noise(seed + 1), noise(seed + 2)], rnd = noise(seed + 3), by = (): number => (rnd() + 1) / 2, wait = (): number => -Math.log(Math.max(1e-6, by())), body = glide(rate, 0.2), down = glide(rate, 0.3), snap = glide(rate, 0.2), fish = glide(rate, 0.2), air = glide(rate, 0.2), swell = drift(rnd, rate, 2.6), far = drift(rnd, rate, 0.7);
+  const ear = [0, 1].map(k => ({ own: noise(seed + 5 + k), high: new Filter(rate, 38, 0.6), all: new Filter(rate), rumble: new Filter(rate, 85, 0.7), bed: new Filter(rate, 3600, 0.8), rings: [[2300, 1.6], [3900, 2], [6100, 1.8]].map(([hz, q]) => new Filter(rate, hz, q)), hit: [0, 0, 0], move: drift(rnd, rate, 1.3), g: [new Gain(), new Gain(), new Gain()] }));
+  const bubbles = Array.from({ length: 30 }, () => new Bubble()), later: { t: number; hz: number; loud: number; pan: number }[] = [], calls = Array.from({ length: 2 }, () => ({ f: new Filter(rate), n: 0, t: 0, gap: 0.1, loud: 0, pan: 0.5, hit: 0 }));
+  let next = 0.05, call = 0.4, rise = 0.6, live = 0;
+  return {
+    look(p) {
+      const t = STEP / rate, b = body(lim(p[0]!, 0, 1)), d = down(lim(p[1]!, 0, 1)), c = snap(lim(p[2]!, 0, 1)), f = fish(lim(p[3]!, 0, 1)), a = air(lim(p[4]!, 0, 1)), slow = 1 + (0.45 - 0.3 * d) * swell(), sizzle = 1 + 0.3 * far();
+      for (const e of ear) { e.all.set(950 * 0.24 ** d * (1 + 0.12 * e.move()), 0.6); e.g[0]!.to(0.62 * b * slow * (1 + 0.7 * d)); e.g[1]!.to(1.5 * b * (0.5 + 0.5 * d)); e.g[2]!.to(0.035 * c ** 1.3 * sizzle); }
+      // Many far ones and few near ones: the loud snaps are rare.
+      if (c > 0.004) for (next -= t * 80 * c ** 1.4; next <= 0; next += wait()) { const loud = 1.1 * (0.06 + 0.94 * by() ** 5) * (0.5 + 0.5 * c), pan = by(), k = Math.floor(by() * 3); ear[0]!.hit[k]! += loud * Math.sqrt(1 - pan); ear[1]!.hit[k]! += loud * Math.sqrt(pan); }
+      if ((call -= t * f * 0.55) <= 0) { call = 0.35 + wait(); const q = calls.find(q => q.n === 0); if (q) { const grunt = by() < 0.45; q.n = grunt ? 7 + Math.floor(9 * by()) : 2 + Math.floor(4 * by()); q.gap = grunt ? 0.019 + 0.012 * by() : 0.09 + 0.12 * by(); q.t = 0; q.loud = 3.2 * (0.25 + 0.75 * by()) * (0.5 + 0.5 * f); q.pan = 0.12 + 0.76 * by(); q.f.set(130 * 2.6 ** by(), 3.2); } }
+      for (const q of calls) if (q.n > 0 && (q.t -= t) <= 0) { q.n--; q.t = q.gap * (1 + 0.16 * rnd()); q.hit += q.loud * (0.75 + 0.25 * by()); }
+      if ((rise -= t * a * 0.8) <= 0) { rise = 0.3 + wait(); const pan = 0.1 + 0.8 * by(), hz = 420 * 2.6 ** by(); for (let n = 3 + Math.floor(11 * by()), at = 0; n > 0 && later.length < 40; n--) { later.push({ t: at, hz: hz * 2.4 ** (by() - 0.3), loud: 0.2 * (0.25 + 0.75 * by()) * (0.5 + 0.5 * a), pan: lim(pan + 0.12 * rnd(), 0, 1) }); at += 0.03 + 0.13 * by(); } }
+      for (let i = later.length - 1; i >= 0; i--) if ((later[i]!.t -= t) <= 0) { const q = later[i]!; later[i] = later[later.length - 1]!; later.pop(); bubbles.find(x => !x.on)?.begin(q.hz, q.loud, q.pan, 0.12); }
+      live = 0; for (const x of bubbles) if (x.on) { x.look(rate); if (x.on) live++; }
+    },
+    next(out) {
+      const a = w[0]!(), b = w[1]!();
+      for (let k = 0; k < 2; k++) {
+        const e = ear[k]!, x = e.high.high(k ? 0.45 * a + 0.89 * b : a); let y = e.all.low(x) * e.g[0]!.next() + e.rumble.low(x) * e.g[1]!.next() + e.bed.band(e.own()) * e.g[2]!.next();
+        for (let i = 0; i < 3; i++) { y += e.rings[i]!.band(e.hit[i]! + 1e-20) * 2; e.hit[i] = 0; } out[k] = y;
+      }
+      for (const q of calls) { const y = q.f.band(q.hit + 1e-20); q.hit *= 0.985; if (q.hit < 1e-12) q.hit = 0; out[0]! += y * (1 - q.pan); out[1]! += y * q.pan; }
+      if (live) for (const u of bubbles) if (u.on) { const c2 = u.c * u.rc - u.s * u.rs; u.s = u.c * u.rs + u.s * u.rc; u.c = c2; out[0]! += c2 * u.left; out[1]! += c2 * u.right; }
+    },
+  };
+};
+
 /** Turns a minute, Load, Cylinders. Each cylinder fires once in two turns, each a little differently; the pipe and the hull ring, the injection knocks. */
 const engine: Make = (rate, seed) => {
   const w = noise(seed + 1), rnd = noise(seed + 3), turns = glide(rate, 0.3), load = glide(rate, 0.2), gurgle = drift(rnd, rate, 0.09), hunt = drift(rnd, rate, 0.8), each = Array.from({ length: 12 }, () => 1 + 0.16 * rnd());
@@ -178,7 +208,7 @@ const tone: Make = rate => {
 
 /** All at the most at once would be more than a file or a sound card can hold: what is above 0.6 is bent, never cut. */
 const bend = (x: number): number => (x > 0.6 ? 0.6 + 0.38 * Math.tanh((x - 0.6) / 0.38) : x < -0.6 ? -bend(-x) : x);
-const ALL: Record<MadeKind, Make> = { wind, turbine, water, engine, noise: plain, tone };
+const ALL: Record<MadeKind, Make> = { wind, turbine, water, deep, engine, noise: plain, tone };
 export function createMaker(kind: MadeKind, rate: number, seed: number): Maker {
   const part = ALL[kind](rate, Math.floor(seed) | 0), out = new Float64Array(2); let left = 0;
   return { render(l, r, p) { for (let i = 0; i < l.length; i++) { if (left === 0) { part.look(p); left = STEP; } left--; part.next(out); l[i] = bend(out[0]!); r[i] = bend(out[1]!); } } };

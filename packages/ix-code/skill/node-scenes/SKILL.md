@@ -170,14 +170,14 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, foam-ring, wake, foam-patch, world-to-screen, decompose
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
-- `nodes-sound.md`: wind-sound, water-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place
+- `nodes-sound.md`: wind-sound, water-sound, underwater-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
 **A story, a quiz, a game, several visitors:** `experience.md` first (needs the app).
 
 **Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
 - `recipes-water.md`: a lake cut open; platforms and a boat with white water; a shoal that flees
-- `recipes-particles.md`: snow, dust or plankton; a stream from one thing to another, faded in and out
+- `recipes-particles.md`: snow, dust or plankton; a stream between two things
 - `recipes-many.md`: a tree that grows with a puck; a forest, and a camera with two places
 - `recipes-meadow.md`: a meadow of flowers made of several parts, each with its own colour, in the wind
 - `recipes-puck.md`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others

@@ -4,10 +4,10 @@ import type { LibraryPins } from './library.ts';
 import type { PinSpec } from './nodes.ts';
 import type { PinKind, Value } from './values.ts';
 
-export type MadeKind = 'wind' | 'turbine' | 'water' | 'engine' | 'noise' | 'tone';
+export type MadeKind = 'wind' | 'turbine' | 'water' | 'deep' | 'engine' | 'noise' | 'tone';
 /** The numbers of each, in their order in `Making.p`. */
 export const MADE: Readonly<Record<MadeKind, readonly string[]>> = {
-  wind: ['strength', 'howl'], turbine: ['angle', 'turns a second', 'swish', 'hum', 'metres'], water: ['sea', 'rise', 'lapping', 'rush'], engine: ['turns a minute', 'load', 'cylinders'],
+  wind: ['strength', 'howl'], turbine: ['angle', 'turns a second', 'swish', 'hum', 'metres'], water: ['sea', 'rise', 'lapping', 'rush'], deep: ['water', 'depth', 'crackle', 'fish', 'bubbles'], engine: ['turns a minute', 'load', 'cylinders'],
   noise: ['low', 'high', 'dark', 'flutter', 'struck', 'hits', 'attack', 'length'], tone: ['pitch', 'shape', '', '', 'struck', 'hits', 'attack', 'length'],
 };
 export const MOST_NUMBERS = 8;
@@ -18,7 +18,7 @@ export interface Making {
   /** What the node counts for itself: the time of the gusts, the angle of the rotor. */ own: number[];
 }
 export const SOUND_PLACE = 'artlux/sound-place@1';
-export const MAKES: Readonly<Record<string, MadeKind>> = { 'artlux/wind-sound@1': 'wind', 'artlux/turbine-sound@1': 'turbine', 'artlux/water-sound@1': 'water', 'artlux/engine-sound@1': 'engine', 'artlux/noise-sound@1': 'noise', 'artlux/tone-sound@1': 'tone' };
+export const MAKES: Readonly<Record<string, MadeKind>> = { 'artlux/wind-sound@1': 'wind', 'artlux/turbine-sound@1': 'turbine', 'artlux/water-sound@1': 'water', 'artlux/underwater-sound@1': 'deep', 'artlux/engine-sound@1': 'engine', 'artlux/noise-sound@1': 'noise', 'artlux/tone-sound@1': 'tone' };
 
 type More = Partial<PinSpec>;
 const pin = (name: string, kind: PinKind, about: string, more: More = {}): PinSpec => ({ name, kind, ...(kind !== 'event' && { value: null as Value }), about, ...more });
@@ -44,6 +44,9 @@ export const MADE_NODES: Record<string, LibraryPins> = {
   'artlux/water-sound@1': row('WaterSound', 'water, sea, ocean, waves, surf, lapping, splash, bubbles, boat, hull, bow wave, wake, harbour, lake, river, stream, sound effect, sfx, procedural sound, nature', 'Water that is computed: the sea around, small waves that slap at a hull, and the rush along a boat that moves. It never repeats.',
     heard([n('Sea', 0.35, 'How high the waves are: 0 is a pond, 1 a storm. High waves are deeper.', share), n('Lapping', 0.5, 'How much the water slaps and bubbles at a hull or a quay.', share), n('Rush', 0, 'The water along a boat that moves: 0 it lies still, 1 it goes fast.', share)]),
     [n('Rise', 0, 'The slow swell, -1 to 1. Wire it to the height or the tilt of a boat: it slaps when the boat moves.'), plays], [seed]),
+  'artlux/underwater-sound@1': row('UnderwaterSound', 'underwater, under water, diving, submarine, deep sea, reef, sea bed, aquarium, fish, shrimp, crackle, snap, bubbles, rumble, soundscape, ocean, sound effect, sfx, procedural sound, nature', 'What one hears under the sea: the dull water, the crackle of small animals, a fish that grunts, bubbles. A sea bed full of life is louder than an empty one.',
+    heard([n('Water', 0.5, 'How loud the water itself is. 0: only the animals and the bubbles.', share), n('Depth', 0.5, 'How deep one is. 0 is just under the waves, 1 is far below: darker and calmer.', share), n('Crackle', 0.4, 'How much the small animals of the sea bed snap and crackle, such as shrimps.', share), n('Fish', 0.2, 'How often a fish knocks or grunts.', share), n('Bubbles', 0.2, 'How often bubbles rise.', share)]),
+    [plays], [seed]),
   'artlux/engine-sound@1': row('EngineSound', 'engine, motor, diesel, boat, fishing boat, tractor, truck, car, generator, machine, rpm, idle, chug, sound effect, sfx, procedural sound', 'A small diesel engine, as in a fishing boat. Each cylinder is heard, and none is quite like the others.',
     heard([n('Speed', 900, 'Turns in a minute. 700 is idle, 2500 is fast. Below 150 it is silent, so a slow rise from 0 starts it.', { min: 0, max: 6000, unit: 'per minute' }), n('Load', 0.4, 'How hard it works. More is louder and rougher.', share)]),
     [plays], [n('Cylinders', 3, 'How many cylinders it has. One or two chug, six run smoothly.', { min: 1, max: 12 }), seed]),

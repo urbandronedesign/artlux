@@ -35,6 +35,7 @@ const SAYS: Record<MadeKind, Say> = {
     const t = (own[0] ?? chance(seed, 0) * 600) + dt, sea = num(i.Sea), rise = sea ** 0.7 * (0.55 * Math.sin(t * 1.02) + 0.3 * Math.sin(t * 1.53 + 1) + 0.15 * Math.sin(t * 2.4 + 2)) + 0;
     return { p: [sea, rise, num(i.Lapping), num(i.Rush)], own: [t], out: { Rise: rise } };
   },
+  deep: (_, i) => ({ p: [num(i.Water), num(i.Depth), num(i.Crackle), num(i.Fish), num(i.Bubbles)], own: [] }),
   engine: (ctx, i) => ({ p: [num(i.Speed), num(i.Load), num(ctx.set.Cylinders)], own: [], still: num(i.Speed) < 150 }),
   noise(ctx, i, own, dt) { const o = count(ctx, own, dt); return { p: [num(i.Low), num(i.High), num(i.Dark), num(i.Flutter), ...hits(ctx, i, o)], own: o }; },
   tone(ctx, i, own, dt) { const o = count(ctx, own, dt); return { p: [num(i.Pitch), Math.max(0, SHAPES.indexOf(String(ctx.set.Shape))), 0, 0, ...hits(ctx, i, o)], own: o }; },

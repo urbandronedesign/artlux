@@ -51,6 +51,12 @@ graph counts gusts, swell and rotor, so the picture and the sound are one, and a
 - **Sea.** Small waves have a hump near 1000 Hz, tall ones near 300 Hz. Above 2000 Hz it falls by 5 to 6 dB an octave. Papers of surf at a
   shore in *Canadian Acoustics*.
 - **Bubbles** ring at 3 divided by their radius in metres, in Hz (Minnaert), die away and rise as in van den Doel (2005).
+- **Under water** (built 2026-12-28, later). Sea beds of maerl in the Bay of Brest that are not fished were about three times louder than fished
+  ones, and richer in tones, mostly by snapping shrimps
+  ([Coquereau and others, 2017](https://hal.univ-brest.fr/LEMAR/hal-01483134v1)); fifteen kinds of sound from eight animals of that sea bed,
+  one of them the shrimp *Athanas nitescens* ([2016](https://hal.archives-ouvertes.fr/hal-01447557)). Shrimps fill the high tones, fish the low ones
+  ([Florida Keys](https://pmc.ncbi.nlm.nih.gov/articles/PMC7904201)). So *Crackle* and *Fish* follow life. The tones themselves (snaps
+  around 2300, 3900 and 6100 Hz, a fish at 130 to 340 Hz) were set by hand and not taken from a recording, and the fish is none in particular.
 - **Engine.** It fires turns × cylinders / 120 times a second, and that tone and those above it stand out, as in recordings of small
   fishing boats.
 
@@ -64,6 +70,7 @@ At 48,000 Hz, start values, on one PC. *Of a core*: how much of one core of the 
 | TurbineSound, 200 m | -25 dB | 0.30 | 0.4 % | 500 to 1000 Hz |
 | TurbineSound, 1500 m | -37 dB | 0.09 | 0.4 % | 250 to 500 Hz, and 23 dB less at 4000 |
 | WaterSound | -30 dB | 0.20 | 0.4 % | 1000 Hz |
+| UnderwaterSound | -29 dB | 0.3 | 0.3 % | below 500 Hz |
 | EngineSound | -21 dB | 0.47 | 0.3 % | 63 Hz |
 | NoiseSound | -22 dB | 0.33 | 0.1 % | between *Low* and *High* |
 | ToneSound | -12 dB | 0.35 | 0.1 % | *Pitch* |
@@ -84,3 +91,5 @@ Tests: `packages/ix-graph/test/sound-fx.test.ts`, `tests/interactive/maker-page.
 - No real sound card, no Mac, no Linux.
 - Two runs are the same in the graph. In the sound card the numbers come with each image, so two live runs are alike and not equal to the sample.
 - No rain, thunder, birds, echo or filter for other sounds, and no *Level* output here.
+
+**Next:** better sounds, a wire that carries sound and a library around it: [sound-library.md](sound-library.md) (a plan).

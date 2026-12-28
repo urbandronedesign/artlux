@@ -5,7 +5,7 @@
 - **Sounds without a file: wind, water, an engine, a wind turbine.** The nodes *WindSound*, *WaterSound*, *EngineSound* and
   *TurbineSound* compute their sound, so it never repeats and no recording is needed. They also move the picture: the gust bends
   the grass, the swell lifts the boat, and one hears the blade that one sees. *NoiseSound* and *ToneSound* are for steam,
-  a thud, a beep. *SoundPlace* makes any sound come from its place: far, near, left or right.
+  a thud, a beep. *UnderwaterSound* is the sea from below: dull water, small animals that crackle, a fish, bubbles. *SoundPlace* makes any sound come from its place: far, near, left or right.
   See [sounds without a file](docs/INTERACTIVE-START.md#sounds-without-a-file). **Not tested yet:** nobody has listened to them
   with real speakers.
 - **Water and foam from near and from halfway up.** The foam of a small boat is fine lace when one stands beside it. Looking

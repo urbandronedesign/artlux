@@ -144,6 +144,7 @@ These nodes make their sound themselves. There is no recording, so it never repe
 | --- | --- | --- |
 | **WindSound** | A breeze or a storm. *Howl* is the whistling around ropes and masts. | *Gust*: how strong the wind is now. For grass, trees, sails. |
 | **WaterSound** | The *Sea* all around, *Lapping* at a hull or a quay, *Rush* along a boat that goes. | *Rise*: the slow swell. For the height of a boat. |
+| **UnderwaterSound** | Under the sea: dull *Water*, darker with *Depth*. *Crackle* is small animals such as shrimps, *Fish* knocks and grunts, *Bubbles* rise. | |
 | **TurbineSound** | A wind turbine. Each blade swishes on its way down, and the machine hums. | *Angle*: for *Rotate Z* of the rotor. One hears the blade that one sees. |
 | **EngineSound** | A small diesel engine, as in a fishing boat. | |
 | **NoiseSound** | Steam, a waterfall, a thud. *Low* and *High* say which tones are left. | |
@@ -158,6 +159,8 @@ These nodes make their sound themselves. There is no recording, so it never repe
 - **From a place:** *SoundPlace* takes the *Transform* of a thing and the *Camera*, and gives **Volume** and **Pan** for any
   sound, also for an *AudioPlayer*. *Near* and *Far* say from where it gets quieter, and where it ends. A *TurbineSound* has its own
   *Distance*, which also makes it duller: give it *Distance* and *Pan* from there, and not *Volume*.
+- **A reef that grows:** wire how much has grown into *Crackle* and *Fish* of the *UnderwaterSound*. A sea bed full of life is louder
+  than an empty one. For a sound at one place, set *Water* to 0 and give it a *SoundPlace*.
 - **Two equal nodes** need two different numbers in **Seed**, or they sound as one.
 - **When the block ends**, each fades out, in the time of *Fade Out*. A pause, **Mute**, **Blackout** and the volume in **Outputs ▸ Sound** hold for
   them as for all other sounds. At most 32 sound at once, and they cannot stand in a *ForEach*.

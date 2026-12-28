@@ -9,6 +9,7 @@ Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` 
 | wind, a storm, howling in ropes | `wind-sound`: `Strength`, `Gusts`, `Howl`. `Gust` bends grass, trees, sails |
 | a wind turbine, a large fan | `turbine-sound`: `Angle` turns the rotor of the picture, or a rotor that turns already goes into `Rotor` |
 | sea, a lake, a boat that lies or goes | `water-sound`: `Sea`, `Lapping` at a hull, `Rush` along it. `Rise` lifts the boat |
+| under water: a reef, an aquarium, a dive | `underwater-sound`: more life, more `Crackle` and `Fish`; deeper, more `Depth` |
 | a boat, a tractor, a generator | `engine-sound`: `Speed` through a `damper` from 0 is its start |
 | steam, a waterfall, a thud, a whoosh, a far road | `noise-sound` with `Low` and `High`; a wire on `Play` makes one puff |
 | a beep, a signal, a hum | `tone-sound` |

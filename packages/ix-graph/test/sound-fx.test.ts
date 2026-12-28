@@ -9,8 +9,8 @@ import { event, freeze, json, n, near, part, project, rate, run, visit } from '.
 
 const R = 48000, is = (i: Record<string, Value>): Partial<GraphNode> => ({ in: Object.fromEntries(Object.entries(i).map(([k, value]) => [k, { value }])) });
 /** The usual numbers of each. */
-const USUAL: Record<MadeKind, number[]> = { wind: [0.5, 0.2], turbine: [0, 1 / 6, 0.5, 0.3, 200], water: [0.35, 0, 0.5, 0], engine: [900, 0.4, 3], noise: [200, 4000, 0, 0, 0, 0, 0.01, 1], tone: [440, 0, 0, 0, 0, 0, 0.01, 1] };
-const MOST: Record<MadeKind, number[]> = { wind: [1, 1], turbine: [0, 0.2, 1, 1, 0], water: [1, 1, 1, 1], engine: [3000, 1, 12], noise: [10, 20000, 1, 1, 0, 0, 0.002, 1], tone: [16000, 3, 0, 0, 0, 0, 0.002, 1] };
+const USUAL: Record<MadeKind, number[]> = { wind: [0.5, 0.2], turbine: [0, 1 / 6, 0.5, 0.3, 200], water: [0.35, 0, 0.5, 0], deep: [0.5, 0.5, 0.4, 0.2, 0.2], engine: [900, 0.4, 3], noise: [200, 4000, 0, 0, 0, 0, 0.01, 1], tone: [440, 0, 0, 0, 0, 0, 0.01, 1] };
+const MOST: Record<MadeKind, number[]> = { wind: [1, 1], turbine: [0, 0.2, 1, 1, 0], water: [1, 1, 1, 1], deep: [1, 0, 1, 1, 1], engine: [3000, 1, 12], noise: [10, 20000, 1, 1, 0, 0, 0.002, 1], tone: [16000, 3, 0, 0, 0, 0, 0.002, 1] };
 function sound(kind: MadeKind, p: number[] | ((t: number) => number[]), s: number, o: { seed?: number; block?: number; rate?: number } = {}) {
   const r = o.rate ?? R, m = createMaker(kind, r, o.seed ?? 1), a = new Float32Array(Math.round(s * r)), b = new Float32Array(a.length), n = o.block ?? 128;
   for (let i = 0; i < a.length; i += n) m.render(a.subarray(i, i + n), b.subarray(i, i + n), typeof p === 'function' ? p(i / r) : p); return [a, b] as const;
@@ -38,7 +38,7 @@ test('each maker: heard, never too loud, the same for the same seed and any leng
   }
 });
 test('nothing to hear: silent', () => {
-  for (const [kind, p] of [['wind', [0, 1]], ['turbine', [0.3, 0, 1, 1, 0]], ['water', [0, 0, 0, 0]], ['engine', [0, 1, 3]], ['noise', [200, 4000, 0, 0, 1, 0, 0.01, 1]], ['tone', [440, 0, 0, 0, 1, 0, 0.01, 1]]] as [MadeKind, number[]][]) assert.ok(rms(sound(kind, p, 2)[0], 0.5) < 1e-5, `${kind}: ${rms(sound(kind, p, 2)[0], 0.5)}`);
+  for (const [kind, p] of [['wind', [0, 1]], ['turbine', [0.3, 0, 1, 1, 0]], ['water', [0, 0, 0, 0]], ['deep', [0, 1, 0, 0, 0]], ['engine', [0, 1, 3]], ['noise', [200, 4000, 0, 0, 1, 0, 0.01, 1]], ['tone', [440, 0, 0, 0, 1, 0, 0.01, 1]]] as [MadeKind, number[]][]) assert.ok(rms(sound(kind, p, 2)[0], 0.5) < 1e-5, `${kind}: ${rms(sound(kind, p, 2)[0], 0.5)}`);
 });
 test('a turbine beats three times in a turn, follows the angle it is given, and is duller far away', () => {
   for (const rpm of [6, 10, 15]) { const [d] = sound('turbine', turns(rpm / 60, 0.5, 0, 100), 40), [hz, deep] = beat(band(d, 800)); near(hz, rpm / 20, 0.02); assert.ok(deep > 4 && deep < 11, `${deep} dB`); }
@@ -57,12 +57,17 @@ test('an engine fires once for each cylinder in two turns, and wind and water ge
   // Measured at the shore: the hump goes from about 1000 Hz to about 300 when the waves are tall, and above 2000 it falls by 5 to 6 dB an octave (in bands of the same share).
   const low = sound('water', [0.2, 0, 0, 0], 12)[0], tall = sound('water', [1, 0, 0, 0], 12)[0]; assert.ok(at(tall, 300) - at(tall, 1000) > at(low, 300) - at(low, 1000) + 3); for (const d of [low, tall]) { const f = at(d, 3000) - at(d, 6000); assert.ok(f > 3 && f < 9, `${f} dB an octave`); }
 });
+test('under water: darker with depth, small animals crackle above 2000 Hz, a fish is low, and more life is louder', () => {
+  const deep = (...p: number[]) => sound('deep', p, 20)[0], high = deep(1, 0, 0, 0, 0), low = deep(1, 1, 0, 0, 0); assert.ok(at(high, 1000) - at(low, 1000) > 8, `${at(high, 1000)}, ${at(low, 1000)}`); assert.ok(at(low, 100) >= at(high, 100) - 1);
+  const snaps = deep(0, 0.5, 1, 0, 0), fish = deep(0, 0.5, 0, 1, 0), air = deep(0, 0.5, 0, 0, 1); assert.ok(at(snaps, 3500) > at(snaps, 300) + 15); assert.ok(at(fish, 250) > at(fish, 2500) + 15); assert.ok(at(air, 1000) > at(air, 100) + 10);
+  assert.ok(peak(snaps) > 8 * rms(snaps), 'single snaps stand out'); const empty = dB(rms(deep(0.3, 0.5, 0.05, 0, 0))), full = dB(rms(deep(0.3, 0.5, 1, 1, 0.3))); assert.ok(full > empty + 3, `${empty}, ${full}`);
+});
 test('its numbers may jump and nothing clicks: a pure tone would show it', () => {
   const [d] = sound('tone', t => [t < 1 ? 220 : 440, t < 0.5 ? 0 : t < 1.5 ? 1 : 0, 0, 0, 0, 0, 0.01, 1], 2); let j = 0; for (let i = 1; i < d.length; i++) j = Math.max(j, Math.abs(d[i]! - d[i - 1]!)); assert.ok(j < 0.05, String(j));
   const hits = sound('tone', t => [440, 0, 0, 0, 1, t < 0.5 ? 0 : t < 0.6 ? 1 : 2, 0.005, 0.3], 1.5)[0]; assert.ok(rms(hits, 0, 0.5) < 1e-7); assert.ok(rms(hits, 0.51, 0.7) > 0.05); assert.ok(rms(hits, 1.2, 1.5) < 1e-3);
 });
 test('a day of it costs no more than its beginning: nothing gets so small that the processor is slow', () => {
-  for (const [kind, p] of [['engine', (t: number) => [t < 1 ? 900 : 0, 0.5, 3]], ['tone', () => [440, 0, 0, 0, 1, 1, 0.01, 0.1]], ['water', (t: number) => (t < 1 ? [1, 1, 1, 1] : [0, 0, 0, 0])]] as [MadeKind, (t: number) => number[]][]) { const d = sound(kind, p, 12)[0]; assert.ok(d.subarray(11 * R).every(x => x === 0 || Math.abs(x) > 1e-37), kind); }
+  for (const [kind, p] of [['engine', (t: number) => [t < 1 ? 900 : 0, 0.5, 3]], ['tone', () => [440, 0, 0, 0, 1, 1, 0.01, 0.1]], ['water', (t: number) => (t < 1 ? [1, 1, 1, 1] : [0, 0, 0, 0])], ['deep', (t: number) => (t < 1 ? [1, 0, 1, 1, 1] : [0, 0, 0, 0, 0])]] as [MadeKind, (t: number) => number[]][]) { const d = sound(kind, p, 12)[0]; assert.ok(d.subarray(11 * R).every(x => x === 0 || Math.abs(x) > 1e-37), kind); }
 });
 
 const go = (p: Project, times: number[], o: { v?: ReturnType<typeof visit>; orders?: Order[]; save?: boolean } = {}) => {
