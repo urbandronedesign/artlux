@@ -531,6 +531,8 @@ The picture of a camera of this PC.
 - No camera, or it is taken by another program: nothing, and a problem on the node. It tries again every 3 s. The camera is closed when no node uses it. The project keeps the name, not a number, so another PC finds or misses it honestly.
 - Needs question 2. Use: the visitor stands in the picture as a shadow of stripes.
 
+**As built: sounds without a file (2026-12-28)**: *WindSound*, *WaterSound*, *EngineSound*, *TurbineSound*, *NoiseSound*, *ToneSound* and *SoundPlace*. What was found as open source, why it is own code, and what was measured: [sound-effects.md](sound-effects.md).
+
 **23. `AudioIn`** [Sound] · H · L · lists: `Bands` is one
 How loud it is, in all and by pitch.
 - In: `Gain` (1, 0 to 20). Settings: `Source`: What plays (start), Microphone; `Device` (More); `Band Count` (More, 16; 1 to 64).

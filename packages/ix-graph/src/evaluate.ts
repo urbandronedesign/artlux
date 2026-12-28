@@ -1,6 +1,6 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
 import type { EvaluateFrame, FrameState, Input, NodeCtx, PinSpec, Problem, PuckId, Run, Said, ShowWish, Value, Write } from '@artlux/ix-contracts';
-import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES, stateOn } from '@artlux/ix-contracts';
+import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES, SOUND_PLACE, stateOn } from '@artlux/ix-contracts';
 import { alike } from './alike.ts';
 import { aside } from './aside.ts';
 import { allOf, BAD, convert, cut as first, fits, made, own, plain, takesList } from './convert.ts';
@@ -18,6 +18,7 @@ import type { Had, LaneIndex, LaneView, RegionState, Row } from './regions.ts';
 import { STEADY } from './library.ts';
 import { askFor, refsOf, TO_SCREEN, toScreen } from './screen.ts';
 import { channelNow } from './small.ts';
+import { soundPlace } from './sound-fx.ts';
 import { inside, settings, sideOf } from './size.ts';
 import type { Place } from './size.ts';
 
@@ -418,7 +419,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const out: Values = {}, fires: Fire[] = [], sends: [Write, boolean][] = []; let asks: ShowWish | undefined, tells: Said | undefined;
     try {
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
-      const r = n.use === TO_SCREEN ? toScreen(ctx, input, lookedThrough(input.Camera), m as Value[][] | undefined) : def.update(ctx, input, m);
+      const r = n.use === TO_SCREEN ? toScreen(ctx, input, lookedThrough(input.Camera), m as Value[][] | undefined) : n.use === SOUND_PLACE ? soundPlace(input, lookedThrough(input.Camera)) : def.update(ctx, input, m);
       asks = r.show; tells = r.said;
       if (r.problem) wrong(l, n, r.problem);   // it goes on: only said
       if (r.memory !== undefined) { if (plain(r.memory)) m = r.memory; else bad('remembers something that cannot be saved'); }

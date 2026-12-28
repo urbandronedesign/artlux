@@ -13,7 +13,7 @@ export const SHELVES: Shelf[] = [
   { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'glide', 'actor', 'keys', 'lfo', 'damper', 'wanderer', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
   { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'lerp', 'round', 'random', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine') }, { name: 'Words', uses: a('format-number', 'format-text', 'separate') }] },
   { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'film-info', 'image-file', 'video-in', 'ndi-receiver', 'spout-receiver', 'transform-video', 'fill', 'value-to-colour', 'from-hsl') }] },
-  { name: 'Sound', about: 'What one hears, and what the piece hears', groups: [{ uses: a('audio-player', 'audio-in') }] },
+  { name: 'Sound', about: 'What one hears, and what the piece hears', groups: [{ uses: a('audio-player', 'audio-in') }, { name: 'Made sounds', uses: a('wind-sound', 'water-sound', 'turbine-sound', 'engine-sound', 'noise-sound', 'tone-sound') }, { name: 'Place', uses: a('sound-place') }] },
   { name: '3D', about: 'Things, light and cameras, and the picture of them', groups: [...drawn('3D'), { name: 'Place', uses: a('transform-3d', 'decompose') }, { name: 'Your own', uses: a('three', 'scene-file', 'layer') }] },
   { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split', 'distance', 'heading', 'push-away', 'make-room', 'sample-path') }] },
   { name: 'Shaders', about: 'Pictures computed for each pixel', groups: drawn('Shader') },

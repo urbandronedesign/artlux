@@ -12,6 +12,7 @@ import { TOUCH, unitPins, units } from './touch.ts';
 import { TRAVEL } from './travel.ts';
 import { ACTOR } from './actor.ts';
 import { SOUND } from './av.ts';
+import { MADE_NODES } from './sound-fx.ts';
 import { TALK, TALK_PINS } from './talk.ts';
 import { OBJECTS, TABLE_OBJECT } from './objects.ts';
 import { LIGHT, lightPins } from './light.ts';
@@ -105,6 +106,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   ...TRAVEL,
   ...ACTOR,
   ...SOUND,
+  ...MADE_NODES,
   ...TALK,
   ...OBJECTS,
   ...DRAW,

@@ -14,6 +14,7 @@ import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
 import { ACTOR_CODE, ACTOR_STEADY } from './actor.ts';
 import { PARTS_CODE } from './parts.ts';
 import { AV_CODE } from './av.ts';
+import { MADE_CODE } from './sound-fx.ts';
 import { TALK_CODE } from './talk.ts';
 import { OBJECTS_CODE, shortWay } from './objects.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
@@ -251,6 +252,7 @@ const CODE: Record<string, Code<any>> = {
   ...Object.fromEntries(Object.keys(DRAW).map(use => [use, drawCode(use)])),
   ...PARTS_CODE,
   ...AV_CODE,
+  ...MADE_CODE,
   ...TALK_CODE,
   ...OBJECTS_CODE,
   ...LIST_CODE,

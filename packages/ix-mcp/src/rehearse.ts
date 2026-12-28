@@ -247,7 +247,9 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   const felt = graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => /^artlux\/(touch-3d|touch-2d|touches|touch-gesture|touch-orbit)@/.test(n.use)).map(([i]) => `${path}/${i}`)), byHand = codes.filter(c => /\b(tap|finger)\s*\(|userData\.touch/.test(c.code));
   if (felt.length || byHand.length) not(`a finger on things of the picture (${some([...felt, ...byHand.map(c => c.at)], 4)})`);
   if (codes.length) not(`what is seen of your own code (${some(codes.map(c => c.name), 3)})`);
-  if (all.length > 2) not('three pucks on one table'); if (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => /^artlux\/(audio|video-in|ndi|spout|local-time|osc)/.test(n.use)))) not('sound, cameras, live pictures and other times of the day');
+  if (all.length > 2) not('three pucks on one table'); const has = (r: RegExp) => graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => r.test(n.use)));
+  if (has(/^artlux\/(audio|\w+-sound|video-in|ndi-receiver|spout-receiver|local-time)/)) not('sound, cameras, live pictures and other times of the day');
+  if (has(/^artlux\/(osc|websocket)-receiver@/)) not('what boards and other programs say: simulate it with {"message": "device/name", "to": 12.3}');
   not('more than two people, real hands and a real table');
   if (things) found.tried.push(`${plural(things, 'button or dial', 'buttons and dials')} one by one`); if (turns.size) found.tried.push('each puck put down and turned');
   return found;

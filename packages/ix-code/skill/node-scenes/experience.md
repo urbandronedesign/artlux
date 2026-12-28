@@ -29,18 +29,18 @@ Do not ask about these lines: take the last column, and tell the person in one s
 
 ## Build an experience
 
-Begin from a recipe, then put your pictures in place of its words: "Several people do one thing together", "Everybody answers a question", "A story with answers and points" (one puck decides), "Two people: it waits until both pucks are there" (a game that needs two).
+Begin from a recipe, then put in your pictures: "Several people do one thing together", "Everybody answers a question", "A story with answers and points" (one puck decides), "Two people: it waits until both pucks are there" (a game that needs two).
 
-- **One page for both pucks:** `makePuck` without `"puck"`. `"puck": 1` only when the person speaks of one puck, another page for puck 2 only when the roles differ. A puck without a page is dead: whoever puts it down sees nothing. A node Puck looks at one puck: add one with `"Which": "2"`.
+- **One page for both pucks:** `makePuck` without `"puck"`. `"puck": 1` only when the person speaks of one puck, another page for puck 2 only when the roles differ. A puck without a page is dead. A node Puck looks at one puck: add one with `"Which": "2"`.
 - **Own values:** `"of": "puck"` beside the thing in `makePuck`. Without it two people pull at the same value.
 - **Together:** an arrow with `"who": "every"`. Beside it always one with `{"after": 20000}`, or one person who does nothing holds the others.
 - **Answers:** never let the first tap go to the next question: the second tap would answer what nobody has read. Each answer goes into the channel of its puck; then `every`, or the time, leads on.
-- **Memory:** a channel of the table that a state adds to, and that `rest` sets back.
+- **Memory:** a table channel: a state adds to it, `rest` sets it back.
 - **The way home:** `idle.Goes Idle` to the word `nobody`, with an arrow to `rest` from **every** other state. `idle.Goes Active` leads out of `rest`, or a puck that was left lying there stays dead for the next visitor. `makeRest` adds what is missing. Own code needs an input `Rest` for it (switch).
 - **A new step rests:** nothing important in the first second; no text shorter than its reading time (1 second for 2 words).
-- **Nothing is dead:** what cannot be done now is hidden, or says why.
+- **Nothing is dead:** hide what cannot be done now (`"while": ["logic/quiz"]` in `makePuck`), or say why.
 
-**Boards, programs:** only the person adds a device (Outputs, Devices). None there? Say so.
+**The room:** find "sensor", "real lamp", "live picture". Only the person adds devices, lamps, senders.
 
 ## Try an experience
 

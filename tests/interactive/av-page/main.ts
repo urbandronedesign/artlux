@@ -5,6 +5,7 @@ import type { FilmVoice } from '@artlux/ix-graph';
 import type { FilmSoundIs, FilmSoundPart } from '../../../src/interactive/preload/bridge.ts';
 import { createFilms, PICTURE } from '../../../src/interactive/renderer/film-sound.ts';
 import { createCapture, named } from '../../../src/interactive/renderer/capture.ts';
+import { createMakers } from '../../../src/interactive/renderer/maker.ts';
 import { media } from '../../../src/interactive/renderer/media.ts';
 import { createBus, createMixer, levelsOf } from '../../../src/interactive/renderer/sound.ts';
 import type { Bus } from '../../../src/interactive/renderer/sound.ts';
@@ -118,4 +119,25 @@ async function film(o: Reel) {
   const r = { stood, near, tones, flashes, jump, where, peaks, last: visitOf(d.findLastIndex(x => Math.abs(x) > 1e-4)), first: visitOf(d.findIndex(x => Math.abs(x) > 1e-3)), levels, problems: [...problems], off: films.playing.map(p => p.off), blocks: films.blocks, jumps: films.jumps, facts: Object.fromEntries(Object.entries(films.facts).map(([k, f]) => [k, { ms: f.ms, wrong: f.wrong, none: f.none }])), out: ctx.outputLatency, voices: films.playing.length };
   films.stop(); await new Promise(q => setTimeout(q, 300)); await ctx.close(); return r;
 }
-Object.assign(window, { av: { play, kinds, long, delay, capture, film }, ready: Promise.resolve(true) });
+interface Made { seconds: number; nodes: Record<string, GraphNode>; wires?: Project['root']['wires']; /** s, and what is then another value: `[from, node, pin, value]`. */ later?: [number, string, string, Value][]; /** s, node: Play. */ plays?: [number, string][]; hz?: number; ends?: number; leaves?: [number, number]; mute?: [number, number]; dark?: [number, number]; look?: [node: string, pin: string][] }
+/** The sounds that are computed: the real graph, the real thread and the real mixer, into samples that nobody hears. */
+async function made(o: Made) {
+  const ctx = new OfflineAudioContext(2, Math.round(o.seconds * RATE), RATE), mixer = createMixer(ctx), makers = createMakers(mixer); await makers.ready; if (makers.wrong) throw new Error(makers.wrong);
+  const nodes = structuredClone(o.nodes), later = [...o.later ?? []], visit = (on: boolean): Visit => ({ format: 1, now: 0, visit: 1, nextRun: 9, runs: { 0: { id: 0, part: 'root', node: null, parent: null, since: 0 }, ...(on && { 1: { id: 1, part: 'block:b', node: 'b', parent: 0, since: 0 } }) }, machines: {}, channels: {}, pucks: {} }) as never;
+  let state = startFrame(), most = 0, muted = false, dark = false, plays = [...o.plays ?? []]; const step = 1 / (o.hz ?? 60), seen: Value[][] = [], go = Object.fromEntries([...new Set(plays.map(p => p[1]))].map(k => [`go-${k}`, { use: 'artlux/button@1', at: [0, 0] } as GraphNode]));
+  const wires = [...o.wires ?? [], ...Object.keys(go).map(k => ({ from: [k, 'Pressed'] as [string, string], to: [k.slice(3), 'Play'] as [string, string] }))];
+  for (let t = 0, k = 0; t < o.seconds - 0.01; t = ++k * step) void ctx.suspend(Math.ceil(t * RATE / 128) * 128 / RATE).then(() => {
+    while (later[0] && later[0][0] <= t) { const [, id, name, value] = later.shift()!; nodes[id] = { ...nodes[id]!, in: { ...nodes[id]!.in, [name]: { value } } }; }
+    const now = plays.filter(p => p[0] <= t); plays = plays.filter(p => p[0] > t);
+    const project = { format: 1, name: 'P', root: { nodes: { b: { use: 'block:b', at: [0, 0] } }, wires: [] }, blocks: { b: { format: 1, id: 'b', name: 'b', inputs: [], outputs: [], graph: { nodes: { ...nodes, ...go }, wires } } }, pucks: {}, channels: {}, room: { format: 1, outputs: {} } } as Project;
+    const r = evaluateFrame(project, registry, visit(o.ends === undefined || t < o.ends), state, { t: t * 1000, orders: now.map(p => ({ t: p[0] * 1000, kind: 'event', run: 1, node: p[1], pin: 'Play' })), pucks: [], touches: [] }); state = r.state; if (r.problems.length) throw new Error(JSON.stringify(r.problems));
+    if (o.look) seen.push(o.look.map(([n, pin]) => r.values[`1/${n}`]?.[pin] ?? null));
+    const off = o.mute && t >= o.mute[0] && t < o.mute[1] || false; if (off !== muted) { muted = off; mixer.volume(off ? 0 : 1); } const night = o.dark && t >= o.dark[0] && t < o.dark[1] || false; if (night !== dark) { dark = night; mixer.hush(night ? 0 : 1, 0.2); }
+    makers.play(wantsOf(r.values, state.memory).made, !o.leaves || t < o.leaves[0] || t >= o.leaves[1]); most = Math.max(most, makers.sounding); void ctx.resume();
+  }).catch(e => { problems.push(String(e)); void ctx.resume(); });
+  const problems: string[] = [], begun = performance.now(), out = await ctx.startRendering(), ms = performance.now() - begun; if (problems.length) throw new Error(problems[0]);
+  // 32-bit samples, both sides in turn, as text.
+  const l = out.getChannelData(0), r = out.getChannelData(1), all = new Float32Array(l.length * 2); for (let i = 0; i < l.length; i++) { all[2 * i] = l[i]!; all[2 * i + 1] = r[i]!; } const bytes = new Uint8Array(all.buffer); let text = ''; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return { ms, most, seen, samples: btoa(text) };
+}
+Object.assign(window, { av: { play, kinds, long, delay, capture, film, made }, ready: Promise.resolve(true) });

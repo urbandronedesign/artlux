@@ -1,5 +1,5 @@
 // Is this a frame, where does it stand, and what may stand in it. Apart from the edits of regions.ts, because those ask apply.ts, and apply.ts asks this.
-import { LIBRARY, OSC_IN, OSC_OUT, REGION_NAMES, WS_IN, WS_OUT } from '@artlux/ix-contracts';
+import { LIBRARY, MAKES, OSC_IN, OSC_OUT, REGION_NAMES, WS_IN, WS_OUT } from '@artlux/ix-contracts';
 import type { GraphNode, Id, Part, PinsOf, Project } from '@artlux/ix-contracts';
 import { get, graphAt, graphs, sorted, splitUse } from './core.ts';
 
@@ -27,7 +27,7 @@ const INPUT = '. Put it outside and wire its picture in', ONCE: Record<string, s
 function once(n: GraphNode, pins: PinsOf): string | null {
   if (n.use === 'automata' || n.machine) return '. States belong to the visit: put the Automata outside, or use Damper, Counter and S+H inside';
   if (n.use.startsWith('puck:')) return '. Put it outside';
-  const said = get(ONCE, n.use), lib = get(LIBRARY, n.use);
+  const said = get(ONCE, n.use) ?? (get(MAKES, n.use) && '. Sounds stand outside, once'), lib = get(LIBRARY, n.use);
   if (said) return said;
   if (lib?.place === 'root') return '. It is one output for the whole piece: wire the frame into it';
   if (lib?.place === 'puck' || lib?.category === 'Interface') return '. It has one place on the table: put it outside';

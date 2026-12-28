@@ -170,12 +170,13 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, foam-ring, wake, foam-patch, world-to-screen, decompose
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
+- `nodes-sound.md`: wind-sound, water-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
 **A story, a quiz, a game, several visitors:** `experience.md` first (needs the app).
 
 **Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
-- `recipes-water.md`: a lake cut open with a puck that dives; a shoal that flees from a finger
+- `recipes-water.md`: a lake cut open; platforms and a boat with white water; a shoal that flees
 - `recipes-particles.md`: snow, dust or plankton; a stream from one thing to another, faded in and out
 - `recipes-many.md`: a tree that grows with a puck; a forest, and a camera with two places
 - `recipes-meadow.md`: a meadow of flowers made of several parts, each with its own colour, in the wind
@@ -183,6 +184,9 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `recipes-words.md`: a sentence for each thing and what it does, beside the puck
 - `recipes-light.md`: morning to night with a dial; light as in a photo
 - `recipes-scenes.md`: a house, a room, a drawer: several scenes in one project
+- `recipes-camera.md`: one camera from a map to a close view; how to put a view between two others
+- `recipes-room.md`: a sensor board, a real lamp, a thing on the table, a live picture
+- `recipes-sound.md`: wind, sea, engine, turbine
 - `ready-blocks.md`: blocks of the library for names, a finger and a puck in a 3D scene
 - `from-picture.md`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models
 - `assets.md`: light files: how large pictures and models may be, how to ask for them, many copies, light and full models, baking in Blender, what to do when it is too heavy
@@ -207,6 +211,8 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 | see-through things stay sharp in a blur (not `glass-material`) | `Blur Clear` of `effects` |
 | slow, too heavy, large files | "Make it fit" on the page Content (MCP: makeFit) |
 | several scenes, chapters, two projects in one | `recipes-scenes.md` |
+| from a map to a close view, a view between two others, without a cut | `recipes-camera.md` |
+| a sensor, a real lamp, a stone on the table, NDI | `recipes-room.md` |
 
 Names in "" are blocks of the Library: `ready-blocks.md` says how they go together. A pasted scene cannot bring them.
 

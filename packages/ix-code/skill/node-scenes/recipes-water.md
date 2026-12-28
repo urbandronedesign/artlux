@@ -1,4 +1,4 @@
-# Recipes: water and fish
+# Recipes: water, boats and fish
 
 Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` adds all of one; then change its values. In a chat, answer with the JSON of the scene.
 
@@ -6,7 +6,7 @@ Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` 
 
 Words: lake sea pond ocean water underwater cut section depth deep dive diver puck boat floats waves cross-section
 
-Water seen from the side: the surface is a line, below it one looks into the depth. The puck lies in the picture as in the water, and the deeper it lies, the darker it gets (`Dark` of the `sea-3d`, through a `damper`). The front is cut flat at z = 0, and the level camera stands at Z 1207: so 1 unit is 1 unit of `puck.At`, and what lies under a puck is what one sees there. Change first: `SVG Path` of the bed, `Level`, `Colour`, `Deep`. A boat or a buoy goes through `Places` and `Afloat`. White water around a pile or a rock: a `foam-ring` with the same `Transform`, into the same `Scene`; behind a boat: `wake`, with `Afloat`. One sea in each scene; nothing see-through stands in it.
+Water seen from the side: the surface is a line, below it one looks into the depth. The puck lies in the picture as in the water, and the deeper it lies, the darker it gets (`Dark` of the `sea-3d`, through a `damper`). The front is cut flat at z = 0, and the level camera stands at Z 1207: so 1 unit is 1 unit of `puck.At`, and what lies under a puck is what one sees there. Change first: `SVG Path` of the bed, `Level`, `Colour`, `Deep`. A boat or a buoy goes through `Places` and `Afloat`. White water: the next recipe. One sea in each scene; nothing see-through stands in it.
 
 ```json
 { "scene": "A lake that is cut open, and a puck that dives",
@@ -35,6 +35,59 @@ Water seen from the side: the surface is a line, below it one looks into the dep
     "boatplace.Transform -> sea.Places", "sea.Afloat -> boat.Transform", "wood.Material -> boat.Material", "back.Transform -> bed.Transform",
     "earth.Material -> bed.Material", "sea.Entity -> view.Scene", "bed.Entity -> view.Scene", "boat.Entity -> view.Scene", "sun.Entity -> view.Scene",
     "sky.Entity -> view.Scene", "eye.Camera -> view.Camera", "view.Picture -> table.Background"
+  ] }
+```
+
+## Many platforms in the sea, their white water, and a boat
+
+Words: sea ocean platforms platform piles pillars rocks buoys lighthouse turbines foam white water ring wake track boat ship sails harbour offshore many above
+
+An open sea from above, the water not cut: `Cut` nearer than the camera. The platforms are one list of places: the same `transform-3d` goes into the piles and into ONE `foam-ring`, so a hundred places are still one node. The deck is a second one with another height, fed with the same lists.
+
+- **The ring must be wider than what covers it.** From above one sees only the foam that comes out from under the deck. Here the pile has `Radius` 34 and the deck 95: `Radius` of the foam is that of the pile, and `Width` 115 brings it out to 149. From a high camera wider still, or it is thinner than a line.
+- **A `wake` is straight.** It lies behind the bow (+X of the boat) as if the boat had always gone that way. So give the boat a straight course, and let it begin and end outside of the picture. In a bend or a stop, `Amount` goes to 0 through a `damper`, or `Length` gets short. It takes the same `Afloat` as the boat. Another course: `Rotate Y` of the place, and `Translate X` and `Translate Z` that go the same way.
+- **`foam-patch`** is for lonely foam far from everything: few and pale, `Amount` 0.3.
+- **From the map to a close look** the sizes stay in units of the scene: nothing changes but the camera. Set `Scale` of the sea first, by the boat: the longest wave is one to two boats long.
+
+```json
+{ "scene": "Many platforms in the sea, their white water, and a boat",
+  "nodes": {
+    "clock": { "use": "stopwatch" },
+    "xs": { "use": "cons", "name": "From left to right" },
+    "left": { "use": "linear-spread", "in": {"Count": 4, "Width": 2000, "Centre": 0} },
+    "right": { "use": "linear-spread", "in": {"Count": 4, "Width": 2000, "Centre": 200} },
+    "pileplace": { "use": "transform-3d", "name": "Places of the piles", "in": {"Translate Z": [-900, -900, -900, -900, -250, -250, -250, -250]} },
+    "deckplace": { "use": "transform-3d", "name": "The same, higher", "in": {"Translate Y": 130, "Translate Z": [-900, -900, -900, -900, -250, -250, -250, -250]} },
+    "steel": { "use": "pbr-material", "in": {"Colour": "#e8b23a", "Roughness": 0.6} },
+    "white": { "use": "pbr-material", "in": {"Colour": "#e9edf0", "Roughness": 0.5} },
+    "pile": { "use": "cylinder", "in": {"Radius": 34, "Top": 34, "Height": 260} },
+    "deck": { "use": "cylinder", "in": {"Radius": 95, "Top": 95, "Height": 22} },
+    "foam": { "use": "foam-ring", "name": "White water of all piles", "in": {"Radius": 34, "Width": 115, "Streak": 260} },
+    "patchplace": { "use": "transform-3d", "in": {"Translate X": [-700, 500, 1100], "Translate Z": [450, 700, 150], "Rotate Y": [20, -15, 40]} },
+    "patch": { "use": "foam-patch", "in": {"Size X": 380, "Size Z": 140, "Amount": 0.3} },
+    "sail": { "use": "lfo", "name": "Along its course", "in": {"Speed": 0.03, "Shift": 0.4} },
+    "way": { "use": "map-range", "name": "Straight, from outside to outside", "in": {"Out Min": -2600, "Out Max": 2600} },
+    "boatplace": { "use": "transform-3d", "in": {"Translate Y": 14, "Translate Z": 250} },
+    "hull": { "use": "box", "in": {"Size X": 190, "Size Y": 46, "Size Z": 64, "Round": 20} },
+    "cabinplace": { "use": "transform-3d", "in": {"Translate X": -30, "Translate Y": 42} },
+    "cabin": { "use": "box", "in": {"Size X": 62, "Size Y": 50, "Size Z": 44, "Round": 6} },
+    "boat": { "use": "group-3d", "name": "Boat" },
+    "track": { "use": "wake", "in": {"Length": 900, "Width": 70} },
+    "sea": { "use": "sea-3d", "name": "Sea", "in": {"Wave Height": 16, "Scale": 330, "Cut": 6000, "Foam": 0.2, "Colour": "#2f6f7a", "Deep": "#0c2c3c"} },
+    "sun": { "use": "directional-light", "in": {"X": -1400, "Y": 1600, "Z": 900, "Intensity": 2.4, "Colour": "#fff0d6", "Shadow Area": 3200} },
+    "sky": { "use": "skybox-light", "in": {"Intensity": 0.8} },
+    "eye": { "use": "camera", "in": {"X": 0, "Y": 1150, "Z": 1500, "Target Z": -150} },
+    "view": { "use": "renderer-3d", "in": {"Background": "#bcd3e0"} },
+    "table": { "use": "table" }
+  },
+  "wires": [
+    "clock.Time -> sea.Time", "left.Values -> xs.Input", "right.Values -> xs.Input", "xs.List -> pileplace.Translate X", "xs.List -> deckplace.Translate X",
+    "pileplace.Transform -> pile.Transform", "pileplace.Transform -> foam.Transform", "deckplace.Transform -> deck.Transform", "steel.Material -> pile.Material",
+    "steel.Material -> deck.Material", "patchplace.Transform -> patch.Transform", "sail.Phase -> way.Input", "way.Output -> boatplace.Translate X",
+    "boatplace.Transform -> sea.Places", "sea.Afloat -> boat.Transform", "sea.Afloat -> track.Transform", "white.Material -> hull.Material", "white.Material -> cabin.Material",
+    "cabinplace.Transform -> cabin.Transform", "hull.Entity -> boat.Entities", "cabin.Entity -> boat.Entities", "sea.Entity -> view.Scene", "pile.Entity -> view.Scene",
+    "deck.Entity -> view.Scene", "foam.Entity -> view.Scene", "patch.Entity -> view.Scene", "boat.Entity -> view.Scene", "track.Entity -> view.Scene",
+    "sun.Entity -> view.Scene", "sky.Entity -> view.Scene", "eye.Camera -> view.Camera", "view.Picture -> table.Background"
   ] }
 ```
 

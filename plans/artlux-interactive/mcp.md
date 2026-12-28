@@ -427,3 +427,10 @@ Taken 2026-12-24. **Changed 2026-12-25** by the owner, who wants any assistant t
 | 6. Who may change the picture that everybody shares (2026-12-27) | **together, or 20 s**: small effects at once, for anyone; the story goes on when all who are there have acted, or after 20 seconds. A default: the assistant uses it and says so, and each piece may choose otherwise |
 | 7. No recipe fits (2026-12-27) | **code for now**: one node of own code, with inputs that can be changed, while we add recipes and blocks made of nodes |
 | 8. Steps for one message of the chat (2026-12-27) | **60**. The person can stop at any time; near the end the chat says so, and keeps what is done |
+
+## 12. 2026-12-28: devices, lamps, cameras, foam, sound
+
+- New recipe files: `recipes-camera.md`, `recipes-room.md`, `recipes-sound.md`; `nodes-sound.md` is made from the contracts. Foam is in `recipes-water.md`.
+- A recipe added twice gets channels of its own. `setPuck` takes states alone. The rehearsal names messages of devices that it could not try.
+- The limits are nearly reached: `SKILL.md` 20,990 of 21,000 letters, the skill in one file 44,923 of 45,000. The next addition has to take something out.
+- Not tried yet with a model: only the tests have read these texts.

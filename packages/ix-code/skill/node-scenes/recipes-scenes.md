@@ -10,6 +10,8 @@ A house, a room in it, a drawer in the room. **One block for each scene, one Aut
 
 How each scene is made: build it in root and wire it to the Table or the Screen, then `makeScene`. It becomes a block, a state plays it, and its picture goes out of the Automata `scenes`. Then build the next one. All scenes give the same output, `Table` or the name of the screen, so one wire serves them all.
 
+- **Views of ONE place** (a map, then nearer, then close) are no scenes: one camera flies between them without a cut. "One camera, three views" in `recipes-camera.md`.
+- **One more scene in the middle:** `makeScene`, then `changeArrow` of the arrow that led over it to the new one, and arrows from it to the next, back, and with `nobody`. The others stay as they are.
 - **A scene that is another project:** `{"do":"bringProject","project":"Garden","name":"Garden"}`, when its folder lies beside this one. `makeScene` first, for what stands in root now.
 - **Soft change:** `fade` on the arrow, in ms: 600 for a tap, 1500 for a walk into the next place. Without it, a cut. Going deeper looks right when the camera already moves towards the next place before the change, and the next scene begins from far.
 - **Pucks:** `during` binds a page to a scene (`makePuck`, `setPuck`), `"states": ["scenes/house"]` to states of any Automata. A page without them is there in all scenes that have none for this puck.

@@ -6,7 +6,7 @@ import { codesOf, plain, reordered, unplugged } from './border.ts';
 import { markOf, pngOf, saidOf, sceneOf, useOf, writing } from './code.ts';
 import type { CodeArgs, Tried, TryScene, WriteArgs } from './code.ts';
 import { Other, withOthers } from './scenes.ts';
-import { did, DOS, lostWires, manual, MAX_EDITS, NO_CODE, PLAYED, prepare, SHORT, SUGAR } from './edit.ts';
+import { did, DOS, lostWires, manual, MAX_EDITS, NO_CODE, onlyWhile, PLAYED, prepare, SHORT, SUGAR } from './edit.ts';
 import type { Prepared } from './edit.ts';
 import type { Content } from './content.ts';
 import { eyeOf, FITS, fileNamed, PART, priced, referenceLines, SEE, SMALL, WIDTH } from './eyes.ts';
@@ -91,9 +91,9 @@ const again = (l: Record<string, Schema>): Record<string, Schema> => Object.from
 /** Several things in one move of a visit: one after the other, in the only order that makes sense. */
 function apart(m: unknown): unknown[] {
   if (typeof m !== 'object' || m === null || Array.isArray(m)) return [m];
-  const o = m as Record<string, unknown>, has = ['newVisit', 'clock', 'go', 'place', 'down', 'move', 'set', 'turn', 'press', 'wait', 'tap', 'up', 'until', 'lift', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
+  const o = m as Record<string, unknown>, has = ['newVisit', 'clock', 'go', 'on', 'off', 'put', 'place', 'down', 'move', 'set', 'message', 'turn', 'press', 'wait', 'tap', 'up', 'until', 'lift', 'take', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
   if (!has.length && Array.isArray(o.values) && Object.keys(o).length === 1) return [{ look: true, values: o.values }];
-  if (has.length < 2 || (has.includes('set') && has.includes('turn')) || Object.keys(o).some(k => !has.includes(k) && !all.includes(k))) return [m];
+  if (has.length < 2 || ['set', 'turn', 'message'].filter(v => has.includes(v)).length > 1 || Object.keys(o).some(k => !has.includes(k) && !all.includes(k))) return [m];
   return has.map(v => ({ [v]: o[v], ...Object.fromEntries((WITH[v] ?? []).filter(k => o[k] !== undefined).map(k => [k, o[k]])) }));
 }
 /** What a model writes that is not what the schema says, and can only mean one thing. */
@@ -112,7 +112,7 @@ function lenient(name: string, args: unknown): unknown {
   // The reason belongs to the whole call: written once more in an edit, it says nothing.
   if (Array.isArray(a.edits)) a.edits = a.edits.map(e => (typeof e === 'object' && e !== null && !Array.isArray(e) ? Object.fromEntries(Object.entries(e as Record<string, unknown>).filter(([k, v]) => k !== 'why' && (v !== null || k === 'machine') || NULLS[(e as { do?: string }).do ?? ''] === k)) : e));
   // A puck UI "of no puck" is for both: left out, that is what is meant.
-  if (Array.isArray(a.edits)) a.edits = a.edits.map(e => (typeof e === 'object' && e !== null && (e as { do?: unknown }).do === 'setPuck' && !('puck' in e) && !('during' in e) ? { ...e, puck: null } : e));
+  if (Array.isArray(a.edits)) a.edits = a.edits.map(e => (typeof e === 'object' && e !== null && (e as { do?: unknown }).do === 'setPuck' && !['puck', 'during', 'states', 'while'].some(k => k in e) ? { ...e, puck: null } : e));
   // A long reason is no reason to send everything again.
   if (typeof a.why === 'string' && a.why.length > 160) a.why = `${a.why.slice(0, 157)}…`;
   // The same for a schedule, whose lists hold lists.
@@ -395,6 +395,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const w = a.words ?? '', next = host.tryCode ? 'try_code' : 'write_code'; let how = skill(w, next); if (how !== null) for (const k of ['ThreeJS', 'ShaderMaterial', 'Shader']) if (how.startsWith(`The code of a ${k}.`)) told.add(k);
       // The node itself in short, then how its code is written.
       if (ways !== (host.adds?.() ?? true) && how?.startsWith('The code of a ThreeJS.') && !graphs((await base(await host.project())).p).some(g => Object.values(g.graph.nodes).some(n => hasCode(n.use)))) { ways = host.adds?.() ?? true; how = `${WAYS}\n\n${how}`; }
+      const only = onlyWhile(w); if (only) return `${only}\n\n${search(await host.project(), w, 1)}`;
       return manual(w) ?? (how !== null ? `${nodeFor(w) !== null ? `${search(await host.project(), nodeFor(w)!, 1).replace(/\nReady-made, .*/, '')}\n\n` : ''}${how}` : search(await host.project(), w, a.max ?? 4));
     },
     async write_code(a: WriteArgs, signal) {

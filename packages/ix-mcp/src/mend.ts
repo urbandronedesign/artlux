@@ -130,10 +130,13 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
   const path = String(m ? m.graph : e.graph), g = graphAt(p, path);
   if (e.do === 'addNode') node(e.node, path);
   if (e.do === 'addPart' && isObj(e.part?.graph?.nodes)) for (const n of Object.values(e.part.graph.nodes)) node(n, `${e.as ?? 'block'}:${e.part.id}`);
+  if (e.do === 'setPuck' && e.states === undefined && e.while !== undefined) { e.states = e.while; delete e.while; }
   if (e.do === 'setPuck' && e.states !== undefined && e.states !== null) e.states = asStates(p, e.states, path);
   if (g && !m) {
     const nodes = nodeNames(p, g), of = (id: unknown) => (typeof id === 'string' && Object.hasOwn(g.nodes, id) ? pinsOfNode(p, path, id, libraryPins) : null);
     if (e.do !== 'addNode') { fix(e, 'id', nodes); fix(e, 'node', nodes); }
+    // Only when it is there was said: whose it is stays.
+    if (e.do === 'setPuck' && e.puck === undefined && (e.states !== undefined || e.during !== undefined) && Object.hasOwn(g.nodes, String(e.id))) e.puck = g.nodes[String(e.id)]!.puck ?? null;
     if (e.do === 'connect' || e.do === 'disconnect') for (const [k, side] of [['from', 'out'], ['to', 'in']] as const) {
       const end = e[k], at = typeof end === 'string' ? end.search(/[./]/) : -1, l: unknown[] = Array.isArray(end) ? [...end] : typeof end === 'string' ? (at < 0 ? [end] : [end.slice(0, at), end.slice(at + 1)]) : [];
       if (typeof l[0] !== 'string') continue;

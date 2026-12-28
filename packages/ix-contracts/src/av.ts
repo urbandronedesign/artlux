@@ -17,7 +17,7 @@ export type DeviceIs = 'opening' | 'running' | 'missing' | 'gone' | 'busy' | 're
 export interface CameraFact { is: DeviceIs; width: number; height: number }
 export interface MicFact { is: DeviceIs; level: number; bass: number; middle: number; treble: number }
 /** Given by the caller, never read by a node: so a visit that is played again is the same. By file in small letters, and by the name that the node asks for ('' is the first one). Absent: a preview or a test, and nobody is told that a device is missing. */
-export interface AvFacts { sounds?: Readonly<Record<string, SoundFact>>; cameras?: Readonly<Record<string, CameraFact>>; mics?: Readonly<Record<string, MicFact>> }
+export interface AvFacts { sounds?: Readonly<Record<string, SoundFact>>; cameras?: Readonly<Record<string, CameraFact>>; mics?: Readonly<Record<string, MicFact>>; /** In words: the sounds that are computed cannot be heard on this PC. */ maker?: string }
 
 type More = Partial<PinSpec>;
 const EMPTY: Partial<Record<PinKind, Value>> = { number: 0, switch: false, text: '', point: { x: 0, y: 0 } };

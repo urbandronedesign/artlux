@@ -23,7 +23,7 @@ export interface PinSheet {
 }
 export interface NodeSheet { name: string; category: string; about: string; place: 'root' | 'puck' | undefined; in: PinSheet[]; set: PinSheet[]; out: PinSheet[]; /** Its pins are others when its settings are. */ changes: boolean }
 
-const UNITS: Record<string, string> = { degrees: '°', turns: ' turns', 'per second': ' per second', away: ' away' };
+const UNITS: Record<string, string> = { degrees: '°', turns: ' turns', 'per second': ' per second', 'per minute': ' per minute', away: ' away' };
 const round = (n: number) => String(Math.round(n * 1000) / 1000);
 /** As the fields of the app show it: a length is kept in ms and read in seconds. */
 const amount = (n: number, unit?: string): string => (unit === 'ms' ? `${round(n / 1000)} s` : unit === undefined ? round(n) : `${round(n)}${UNITS[unit] ?? ` ${unit}`}`);

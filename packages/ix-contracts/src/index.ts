@@ -17,6 +17,7 @@ export * from './travel.ts';
 export * from './actor.ts';
 export * from './waves.ts';
 export * from './av.ts';
+export * from './sound-fx.ts';
 export * from './talk.ts';
 export * from './objects.ts';
 export * from './light.ts';

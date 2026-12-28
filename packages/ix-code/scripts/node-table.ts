@@ -8,9 +8,9 @@ import { DRAW, LIBRARY, SHELVES } from '@artlux/ix-contracts';
 import type { PinSpec, Shelf, Value } from '@artlux/ix-contracts';
 
 const at = (name: string) => new URL(`../skill/${name}`, import.meta.url);
-export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
+export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes', 'camera', 'room', 'sound'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
 /** The files of the other nodes, by shelf. A shelf that stands in none of them is an error, not a hole. */
-export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Values', 'Lists', 'Controls'], 'nodes-3d': ['3D'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Shaders', 'Outputs'] };
+export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Values', 'Lists', 'Controls'], 'nodes-3d': ['3D'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Shaders', 'Outputs'], 'nodes-sound': ['Sound'] };
 /** The nodes that most scenes need. For a new one that belongs here, take another one out: the test holds the size. */
 const MAIN = new Set(`lfo damper stopwatch map-range multiply add sine cosine image-file from-hsl
   renderer-3d box sphere plane cylinder quad text-3d group-3d pbr-material directional-light spot-light skybox-light camera orbit-camera effects transform-3d
@@ -23,7 +23,7 @@ const NO_SHELF = ['Blocks', 'Logic', 'Interface', 'Channels', 'Help', 'Outputs']
 /** What stands in the text of the skill, or is hardly ever changed. Of a node that draws, what is hidden on the canvas is left out too, but for these. */
 const NO_PIN = new Set(['Enabled', 'Transform In', 'Tracks', 'Ends', 'Fixed', 'Reset']), YES_PIN = new Set(['Target X', 'Target Y', 'Target Z', 'Round', 'Repeat', 'Break']);
 /** In the file of its shelf, but not in the one file for a chat, which has no room for what few scenes want. */
-const NOT_IN_ONE = new Set(['foam-ring', 'wake', 'foam-patch']);
+const NOT_IN_ONE = new Set(['foam-ring', 'wake', 'foam-patch', 'wind-sound', 'turbine-sound', 'water-sound', 'engine-sound', 'noise-sound', 'tone-sound', 'sound-place']);
 const EXTRA = ['preview', 'screen', 'table'];
 
 const short = (use: string) => use.replace(/^artlux\/|@1$/g, '');
@@ -84,7 +84,7 @@ ${others()}
 **A story, a quiz, a game, several visitors:** \`experience.md\` first (needs the app).
 
 **Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
-- \`recipes-water.md\`: a lake cut open with a puck that dives; a shoal that flees from a finger
+- \`recipes-water.md\`: a lake cut open; platforms and a boat with white water; a shoal that flees
 - \`recipes-particles.md\`: snow, dust or plankton; a stream from one thing to another, faded in and out
 - \`recipes-many.md\`: a tree that grows with a puck; a forest, and a camera with two places
 - \`recipes-meadow.md\`: a meadow of flowers made of several parts, each with its own colour, in the wind
@@ -92,6 +92,9 @@ ${others()}
 - \`recipes-words.md\`: a sentence for each thing and what it does, beside the puck
 - \`recipes-light.md\`: morning to night with a dial; light as in a photo
 - \`recipes-scenes.md\`: a house, a room, a drawer: several scenes in one project
+- \`recipes-camera.md\`: one camera from a map to a close view; how to put a view between two others
+- \`recipes-room.md\`: a sensor board, a real lamp, a thing on the table, a live picture
+- \`recipes-sound.md\`: wind, sea, engine, turbine
 - \`ready-blocks.md\`: blocks of the library for names, a finger and a puck in a 3D scene
 - \`from-picture.md\`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models
 - \`assets.md\`: light files: how large pictures and models may be, how to ask for them, many copies, light and full models, baking in Blender, what to do when it is too heavy`);
@@ -100,7 +103,7 @@ export function made(): Map<URL, string> {
   const lost = groups().map(g => g.shelf).filter(s => !Object.values(FILES).flat().includes(s)); if (lost.length) throw new Error(`${lost[0]}: a shelf without a file, see FILES`);
   const gone = [...MAIN].filter(u => !groups(true).some(g => g.uses.includes(`artlux/${u}@1`))); if (gone.length) throw new Error(`${gone[0]}: not in the library, see MAIN`);
   const skill = skillNow(), legend = /^`Name=value`.*$/m.exec(skill)![0], before = '## When the person brings their nodes';
-  const full = between(skill, nodeTable({ inOne: true })).replace(before, () => `${read(MORE).replace(/^# .*\n+/, '').replace(/^### Points on a ring[^]*?(?=^## )/m, '').trimEnd()}\n\n${read(ASSETS).split(/^(?=## )/m).slice(1).filter(p => !p.startsWith('## Bake')).join('').trimEnd()}\n\n${before}`);
+  const full = between(skill, nodeTable({ inOne: true })).replace(/^\| [^|]* \| `recipes-\w+\.md` \|\n/gm, '' /* That chat reads no file. */).replace(before, () => `${read(MORE).replace(/^# .*\n+/, '').replace(/^### Points on a ring[^]*?(?=^## )/m, '').trimEnd()}\n\n${read(ASSETS).split(/^(?=## )/m).slice(1).filter(p => !p.startsWith('## Bake')).join('').trimEnd()}\n\n${before}`);
   return new Map([[SKILL, skill], [ALL, full], ...Object.entries(FILES).map(([file, shelves]) => [at(`node-scenes/${file}.md`), `<!-- Made by scripts/node-table.ts. Do not edit. -->\n# Nodes: ${shelves.join(', ')}\n\n${legend}\n\n${nodeTable({ shelves })}\n`] as [URL, string])]);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) for (const [file, text] of made()) { writeFileSync(file, text); console.log(`${String(text.length).padStart(6)} letters  ${file.pathname.split('/skill/')[1]}`); }

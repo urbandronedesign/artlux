@@ -1,5 +1,22 @@
 # Changelog
 
+## ArtLux Interactive — unreleased
+
+- **Sounds without a file: wind, water, an engine, a wind turbine.** The nodes *WindSound*, *WaterSound*, *EngineSound* and
+  *TurbineSound* compute their sound, so it never repeats and no recording is needed. They also move the picture: the gust bends
+  the grass, the swell lifts the boat, and one hears the blade that one sees. *NoiseSound* and *ToneSound* are for steam,
+  a thud, a beep. *SoundPlace* makes any sound come from its place: far, near, left or right.
+  See [sounds without a file](docs/INTERACTIVE-START.md#sounds-without-a-file). **Not tested yet:** nobody has listened to them
+  with real speakers.
+- **Water and foam from near and from halfway up.** The foam of a small boat is fine lace when one stands beside it. Looking
+  down on a Sea from a middle height, the patches of wind are no longer grey stains.
+- **The assistant knows the new nodes.** New recipes: one camera with three views, a live picture from outside, the room (lamps,
+  boards, a thing on the table), and foam in the recipes about water. A recipe that is added twice no longer shares its channel.
+- **No empty table at the first look at a new view.** When one picture is switched off and the one that comes in its place is
+  not ready yet, the first stays, at most 20 seconds, and the change comes when the next is whole. Before, a large view with
+  shaders of its own left the table dark for some seconds, once after each start. Such a view is also ready sooner now.
+  See [views that are not seen yet](docs/INTERACTIVE-START.md#views-that-are-not-seen-yet).
+
 ## ArtLux Interactive 0.40.0-rc.3 — pre-release, for testing
 
 - **Boards and other programs can speak with a piece.** *WebSocketReceiver* and *WebSocketSender* for a small board with

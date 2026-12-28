@@ -133,8 +133,10 @@ function free(p: Project, add: unknown, taken = new Set<string>()): unknown {
     let n = 1;
     for (let k = old; Object.hasOwn(there, k) || taken.has(k); k = `${old}${n}`) n++;
     if (n < 2) continue;
+    // Whatever reads or writes it follows, or the second copy moves the first one.
+    if (e.do === 'setChannel') { text = text.replace(`"do":"setChannel","id":"${old}"`, `"do":"setChannel","id":"${old}${n}"`).replace(`"game/${old}"`, `"game/${old}${n}"`).replaceAll(`"channel":"${old}"`, `"channel":"${old}${n}"`).replaceAll(`"Channel":"${old}"`, `"Channel":"${old}${n}"`); continue; }
     text = text.replaceAll(`"id":"${old}"`, `"id":"${old}${n}"`).replace(`"game/${old}"`, `"game/${old}${n}"`);
-    if (e.do === 'addNode' || makes(e)) text = text.replaceAll(`["${old}",`, `["${old}${n}",`).replaceAll(`["${old}"]`, `["${old}${n}"]`).replaceAll(`"${old}.`, `"${old}${n}.`).replaceAll(`"play":"${old}"`, `"play":"${old}${n}"`).replaceAll(`"during":"${old}"`, `"during":"${old}${n}"`);   // its wires
+    if (e.do === 'addNode' || makes(e)) text = text.replaceAll(`["${old}",`, `["${old}${n}",`).replaceAll(`["${old}"]`, `["${old}${n}"]`).replaceAll(`"${old}.`, `"${old}${n}.`).replaceAll(`"play":"${old}"`, `"play":"${old}${n}"`).replaceAll(`"during":"${old}"`, `"during":"${old}${n}"`).replace(/"(?:states|while)":\[[^\]]*\]/g, l => l.replaceAll(`"${old}/`, `"${old}${n}/`));   // its wires, and who waits for its states
     if (e.do === 'makeScene') text = text.replaceAll(`"from":"${old}"`, `"from":"${old}${n}"`).replaceAll(`"to":"${old}"`, `"to":"${old}${n}"`);
     if (e.part || e.do === 'makePuck') text = text.replaceAll(`:${old}"`, `:${old}${n}"`);
   }

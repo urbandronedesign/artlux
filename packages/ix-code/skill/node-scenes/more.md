@@ -4,7 +4,7 @@
 
 - `puck` and `touches` count in millimetres at first. Set `Units` to "Picture": then `At` (and `Points` of all fingers) goes straight into `At` or `Points` of 2D nodes, and lies right under the puck.
 - On the touch table, wire the `Picture` of the renderer, or of a `three`, into `Background` of `table`.
-- For another program or PC: the `Picture` into `spout-sender` or `ndi-sender`. The person first adds a sender in Outputs.
+- For another program or PC: the `Picture` into `spout-sender` or `ndi-sender`. The person first adds a sender in Outputs. `Running` of a receiver: pictures arrive.
 - **Things make room:** `push-away`. Its `Places` come from `At`, its `Strength` from `Here` through a `damper`, so nothing jumps. Two pucks: a second wire into each of the two, in the same order.
 - A thing on the table that is no puck: `setObject`, then `table-object`. `Placed` goes to a word. A real table does not see it yet: say so.
 - Words around a puck: a `card`, only in a puck UI, with `Title` and `Text`.
@@ -52,7 +52,7 @@ Puck 1 pushes the fish away.
 - X, Y, Z of a 3D transform: `decompose`. A text with lines or commas as a list: `separate`.
 - Ready blocks for names, a finger and a puck in a 3D scene: `ready-blocks.md`.
 - From a name to its place, text or colour: `look-up`, with `Keys` (names) and `Values` (one thing for each, same order). Nothing in `Values`: it only asks if a name is there, `Found` 1 or 0. Who has to do with whom: `relations`; its `Partners` go into `Look For`.
-- Two cameras, one after the other: `choose` with Kind "Camera"; `Which` cuts from one to the other. A soft way is one camera whose numbers move.
+- Two cameras, one after the other: `choose` with Kind "Camera"; `Which` cuts from one to the other. A soft way is one camera whose numbers move: `glide`, then `keys`.
 - A word, a line or a ring on something of a 3D scene: `world-to-screen` with the same `Points` or transform and the same `Camera` as the `renderer-3d`; `At` into the shape of a `renderer-2d` that has the 3D picture below. `Scale` times the size of the thing is the size of the ring.
 
 ## Drawings from a drawing program

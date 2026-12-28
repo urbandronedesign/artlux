@@ -136,7 +136,38 @@ takes the light one.
 - **Nothing is recorded, and nothing is sent anywhere.** The app opens a camera or a microphone only while a node of your
   project uses it, and closes it after that. The light of the camera then goes off.
 
-**The sound of a film** comes with the film, from the same place as all other sounds: once, on however many screens or
+### Sounds without a file
+
+These nodes make their sound themselves. There is no recording, so it never repeats, and you can change it while it plays.
+
+| Node | What one hears | What it gives to the picture |
+| --- | --- | --- |
+| **WindSound** | A breeze or a storm. *Howl* is the whistling around ropes and masts. | *Gust*: how strong the wind is now. For grass, trees, sails. |
+| **WaterSound** | The *Sea* all around, *Lapping* at a hull or a quay, *Rush* along a boat that goes. | *Rise*: the slow swell. For the height of a boat. |
+| **TurbineSound** | A wind turbine. Each blade swishes on its way down, and the machine hums. | *Angle*: for *Rotate Z* of the rotor. One hears the blade that one sees. |
+| **EngineSound** | A small diesel engine, as in a fishing boat. | |
+| **NoiseSound** | Steam, a waterfall, a thud. *Low* and *High* say which tones are left. | |
+| **ToneSound** | A beep, a hum, a signal. | |
+
+- **Begin like this:** put a *WindSound* on the canvas. It plays by itself, as long as its block runs. Press F1 on it for a
+  small example, in which the sound waits for your tap.
+- **Once, or all the time?** *NoiseSound* and *ToneSound* sound all the time. With a wire on **Play** they sound once for
+  each touch, for *Length*.
+- **An engine starts** when its *Speed* rises softly from 0. Put a *Damper* before it. Below 150 it is silent.
+- **A rotor that turns already?** Wire its angle into **Rotor** of the *TurbineSound*. Then *Speed* does not count.
+- **From a place:** *SoundPlace* takes the *Transform* of a thing and the *Camera*, and gives **Volume** and **Pan** for any
+  sound, also for an *AudioPlayer*. *Near* and *Far* say from where it gets quieter, and where it ends. A *TurbineSound* has its own
+  *Distance*, which also makes it duller: give it *Distance* and *Pan* from there, and not *Volume*.
+- **Two equal nodes** need two different numbers in **Seed**, or they sound as one.
+- **When the block ends**, each fades out, in the time of *Fade Out*. A pause, **Mute**, **Blackout** and the volume in **Outputs ▸ Sound** hold for
+  them as for all other sounds. At most 32 sound at once, and they cannot stand in a *ForEach*.
+- **They are quiet on purpose.** Choose one for the front, and set *Volume* of the others to 0.2 to 0.5.
+
+The assistant knows a whole scene with all of them: ask for *a boat in front of wind turbines*.
+
+### The sound of a film
+
+It comes with the film, from the same place as all other sounds: once, on however many screens or
 slices the film is.
 
 - The **Timeline** has a switch **Sound** and an input **Volume** (More), and **Level** says how loud its films are now.
@@ -584,6 +615,10 @@ change of view does not stutter. Give a large project some 15 seconds before the
 with an AMD card, this takes about a quarter of the memory of the card; on a Mac, and where the card does not say it, an
 eighth of the memory of the computer; and never more than 2 GB. When that is full, everything still plays; only the first look at a new view may come less smoothly.
 
+If a visitor is faster and the next view is not ready, the one before stays on the table until it is, at most 20 seconds.
+This works when both go into the same picture, the first goes off as the next goes on, and the next is not much
+smaller than the first.
+
 ### If a finger does nothing
 
 | What you see | Look here |
@@ -620,5 +655,5 @@ back. When you report a problem, write the version with it.
 ## What is not tested yet
 
 Nobody has used it yet with a real touch table, real pucks, a projector or lamps, or on a Mac or a Linux PC. Sound,
-camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film with real speakers. Try it in
+camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. Try it in
 your room well before the day you need it.

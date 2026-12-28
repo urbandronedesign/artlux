@@ -8,15 +8,16 @@ const FROM = new URL('../../ix-code/skill/', import.meta.url), TO = new URL('../
 const RECIPE_FILES = readdirSync(new URL('node-scenes/', FROM)).filter(f => /^recipes-.*\.md$/.test(f)).sort();
 /** A colour is written "#ff8800" there, also in a list. */
 const value = (v: unknown): unknown => (typeof v === 'string' && /^#[\da-f]{6}$/i.test(v) ? Object.fromEntries(['r', 'g', 'b'].map((k, i) => [k, Math.round(parseInt(v.slice(1 + 2 * i, 3 + 2 * i), 16) / 2.55) / 100])) : Array.isArray(v) ? v.map(value) : v);
-interface Written { id?: string; graph?: string; use: string; name?: string; in?: Record<string, unknown>; set?: Record<string, unknown> }
+interface Written { id?: string; graph?: string; use: string; name?: string; machine?: unknown; in?: Record<string, unknown>; set?: Record<string, unknown> }
 /** One part of a file of recipes: its search words, its text, and the JSON that the test tries. A node says its settings among its values, as in a scene that is pasted. */
 function recipe(part: string): { name: string; tags: string[]; about: string; add: Record<string, unknown>[] } {
   const name = /^## (.+)/.exec(part)![1]!, tags = /^Words: (.+)$/m.exec(part)?.[1]!.split(' ') ?? [], about = part.replace(/```json\n[^]*?```/g, '').split('\n').slice(1).filter(l => l && !/^(Words:|First, with the app|Then the scene)/.test(l)).join(' ');
   const pin = (s: string) => { const i = s.indexOf('.'); return [s.slice(0, i), s.slice(i + 1)]; };
   const node = (id: string, n: Written) => {
+    if (n.machine) return { do: 'addNode', graph: n.graph ?? 'root', id, node: { use: n.use, ...(n.name && { name: n.name }), machine: n.machine } };
     const use = n.use.startsWith('artlux/') ? n.use : `artlux/${n.use}@1`, l = LIBRARY[use]; if (!l) throw new Error(`${name}: there is no node ${use}`);
     const all = Object.entries({ ...n.set, ...n.in }), isSet = (k: string) => !l.in.some(p => p.name === k), set = all.filter(([k]) => isSet(k)), into = all.filter(([k]) => !isSet(k));
-    return { do: 'addNode', graph: n.graph ?? 'root', id, node: { use, ...(n.name && { name: n.name }), ...(set.length && { set: Object.fromEntries(set.map(([k, v]) => [k, value(v)])) }), ...(into.length && { in: Object.fromEntries(into.map(([k, v]) => [k, v && typeof v === 'object' && 'channel' in v ? v : { value: value(v) }])) }) } };
+    return { do: 'addNode', graph: n.graph ?? 'root', id, node: { use, ...(n.name && { name: n.name }), ...(set.length && { set: Object.fromEntries(set.map(([k, v]) => [k, value(v)])) }), ...(into.length && { in: Object.fromEntries(into.map(([k, v]) => [k, v && typeof v === 'object' && ('channel' in v || 'states' in v) ? v : { value: value(v) }])) }) } };
   };
   const add = [...part.matchAll(/```json\n([^]*?)```/g)].flatMap(m => {
     const j = JSON.parse(m[1]!) as Record<string, any> | Record<string, any>[];

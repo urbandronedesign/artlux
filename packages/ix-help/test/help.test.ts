@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { drawn, lanesIn, nothingDrawn, ON_PAGE, wantedByRoom } from '@artlux/ix-graph';
-import { FORMAT, layerPins, LIBRARY, libraryPins, SHELVES, STARTERS, TALKS, THREE_CODE } from '@artlux/ix-contracts';
+import { drawn, lanesIn, nothingDrawn, ON_PAGE, wantedByRoom, wantsOf } from '@artlux/ix-graph';
+import { FORMAT, layerPins, LIBRARY, libraryPins, MAKES, SHELVES, STARTERS, TALKS, THREE_CODE } from '@artlux/ix-contracts';
 import type { Graph, Hand, HelpPatch, Lesson, PlayOut, Project, ShowFacts, Value } from '@artlux/ix-contracts';
 import { checkProject, graphs, nodeSize, openProject, pinsOfNode, regionOf, saveProject } from '@artlux/ix-project';
 import { handsOf, playFrame, echo, startPlay, TEST_TABLE, testFeet, touchable } from '@artlux/ix-play';
@@ -176,7 +176,7 @@ test('from left to right, and nothing lies on anything', () => {
 // ── it runs ──
 type Out = PlayOut;
 /** The hand of `tryThis`, for what does not move by itself. `tap`: a finger, short. `turn`: the puck. `lift`: the puck away and back. `press`: the first thing that can be touched. */
-const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part' | 'lane' | 'object'> = { 'artlux/table-object@1': 'object', 'how:touch-each': 'lane', 'how:room': 'turn', 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/osc-sender@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'relations', 'hit-zone', 'audio-player', 'video-in', 'audio-in'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
+const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part' | 'lane' | 'object'> = { 'artlux/table-object@1': 'object', 'how:touch-each': 'lane', 'how:room': 'turn', 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/osc-sender@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'relations', 'hit-zone', 'audio-player', 'video-in', 'audio-in', 'engine-sound', 'noise-sound', 'tone-sound', 'sound-place'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
   ...Object.fromEntries(['button', 'radial-menu', 'button-ring', 'toggle', 'carousel', 'dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad'].map(w => [`artlux/${w}@1`, 'press' as const])), ...Object.fromEntries(Object.entries(PUCK_HANDS).map(([use, id]) => [use, id === 'puck' ? 'turn' as const : 'press' as const])) };
 /** These only name something, or draw it: what they give never changes, so that is looked for where it is seen. */
 const NAMES = ['artlux/random-spread@1', 'artlux/film-info@1', 'artlux/video-file@1', 'artlux/image-file@1', 'artlux/ndi-receiver@1', 'artlux/spout-receiver@1', 'artlux/scene-file@1', /* Gives only an event. */ 'artlux/changed@1', NOTE];
@@ -242,4 +242,12 @@ test('ten seconds without a fault, and the node of the patch really does somethi
 });
 test('the lessons run too: with a finger on what can be touched, where there is a puck', () => {
   for (const l of LESSONS) { const r = run(l, /* It swims on the page: the graph knows only of the finger. */ l.id === 'shoal' ? 'place' : l.show === 'outputs' ? undefined : Object.keys(l.project.pucks).length ? 'press' : 'turn'); assert.ok([...r.seen.keys()].some(k => k.startsWith('room ') && r.moved(k)), l.title); }
+});
+test('a help that opens makes no noise: what is computed waits for the tap, and then it is heard', () => {
+  for (const use of Object.keys(MAKES)) {
+    const h = HELP[use]!, base = { table: TEST_TABLE, films: LONG }; let { play, out } = startPlay(h.project, 0, { ...base, clock: { ms: 43_200_000, day: 1 } }); const early: number[] = [], late: number[] = [];
+    // One tap after 3 s.
+    for (let f = 0; f <= 480; f++) { if (f) ({ play, out } = playFrame(play, { ...base, t: f * 1000 / 60, clock: { ms: 43_200_000 + f * 1000 / 60, day: 1 }, hands: [], touch: [...testFeet(1, MIDDLE.x, MIDDLE.y, 0), ...(f > 180 && f < 192 ? [{ id: 7, x: 300, y: 300 }] : [])] })); for (const [k, m] of wantsOf(out.values, play.frame.memory).made) if (out.values[k]!.Playing === true && m.volume * m.fade > 0) (f <= 180 ? early : late).push(f); }
+    assert.deepEqual(early, [], `${h.title}: it sounds by itself`); assert.ok(late.length > 5, `${h.title}: nothing after the tap`);
+  }
 });

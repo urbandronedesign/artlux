@@ -1359,6 +1359,10 @@ Also found by: hue, saturation, lightness, hsv, rainbow, make, join, color picke
 
 What one hears, and what the piece hears.
 
+- AudioPlayer, AudioIn
+- **Made sounds:** WindSound, WaterSound, TurbineSound, EngineSound, NoiseSound, ToneSound
+- **Place:** SoundPlace
+
 ### AudioPlayer
 
 Plays a sound file of the project through the speakers. A Button can start it; with nothing wired to Play it begins with its block, and it ends softly with it.
@@ -1418,6 +1422,199 @@ Listens to a microphone, and says how loud it is. It plays nothing, and nothing 
 **Try this (F1):** Tap the table with one finger: the microphone listens. Clap your hands, then hum. Tap again: it is closed.
 
 Also found by: microphone, mic, listen, hear, voice, clap, sound input, line in, audio input, level, loudness, volume, meter, fft, fft4bands, spectrum, bands, bass, treble, beat, beat detector, audio analyzer, audioanalyzer, reactive, audioin, audio analysis, sound reactive, vu meter.
+
+### WindSound
+
+Wind that is computed, without a recording: it never repeats. Gust says how strong it is at this moment, so that grass, sails or waves move with what one hears.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Strength** | number | 0.5 | 0 to 1 | From no wind at 0 to a storm at 1. |
+| **Gusts** | number | 0.5 | 0 to 1 | How much it comes and goes. 0: it blows evenly. |
+| **Howl** | number | 0.2 | 0 to 1 | How much it whistles, as around ropes, masts and corners. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade In** (More) | number | 1 s | 0 to 60 s | How long it takes to become as loud as Volume. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Seed** (More) | number | 1 | Another number: another run of chance. Give two equal nodes two numbers, or they sound as one. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Gust** | number | How strong the wind is now, 0 to 1, with its gusts. Wire it to what the wind moves. |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger: you hear the wind. Tap again: it fades out. Then set Strength to 1.
+
+Also found by: wind, storm, breeze, gust, howl, weather, air, sound effect, sfx, procedural sound, ambience, nature, synth, noise, sound of wind, wind noise, storm sound.
+
+### WaterSound
+
+Water that is computed: the sea around, small waves that slap at a hull, and the rush along a boat that moves. It never repeats.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Sea** | number | 0.35 | 0 to 1 | How high the waves are: 0 is a pond, 1 a storm. High waves are deeper. |
+| **Lapping** | number | 0.5 | 0 to 1 | How much the water slaps and bubbles at a hull or a quay. |
+| **Rush** | number | 0 | 0 to 1 | The water along a boat that moves: 0 it lies still, 1 it goes fast. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade In** (More) | number | 1 s | 0 to 60 s | How long it takes to become as loud as Volume. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Seed** (More) | number | 1 | Another number: another run of chance. Give two equal nodes two numbers, or they sound as one. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Rise** | number | The slow swell, -1 to 1. Wire it to the height or the tilt of a boat: it slaps when the boat moves. |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger: you hear the sea, and how it slaps at the boat. Then set Rush to 1: the boat goes fast.
+
+Also found by: water, sea, ocean, waves, surf, lapping, splash, bubbles, boat, hull, bow wave, wake, harbour, lake, river, stream, sound effect, sfx, procedural sound, nature, sound of water, sea sound, wave sound, ocean sound.
+
+### TurbineSound
+
+A wind turbine: each of its three blades swishes on its way down, and the generator hums. Angle turns the rotor of the picture, so that one sees the blade that one hears.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Speed** | number | 10 per minute | -40 to 40 per minute | How many turns the rotor makes in a minute. A large one makes 5 to 12. 0: it stands, and is silent. |
+| **Rotor** (More) | number | 0° |  | The angle of a rotor that turns already. With a wire here Speed does not count. |
+| **Swish** | number | 0.5 | 0 to 1 | How much each blade stands out. 0: an even rush, as from very far. |
+| **Hum** | number | 0.3 | 0 to 1 | How loud the machine is. Its tone rises with Speed. |
+| **Distance** | number | 200 | 0 to 20000 | How far away it is, in metres. Farther is quieter and duller. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade In** (More) | number | 1 s | 0 to 60 s | How long it takes to become as loud as Volume. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Seed** (More) | number | 1 | Another number: another run of chance. Give two equal nodes two numbers, or they sound as one. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Angle** | number, in degrees | Where the rotor is now, 0 to 360. Wire it to Rotate Z of the rotor: 0 is one blade straight up. |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger: each blade swishes on its way down. Then set Distance to 1500, and Speed to 15.
+
+Also found by: wind turbine, turbine, windmill, rotor, blades, swish, whoosh, propeller, hum, machine, generator, offshore, wind farm, sound effect, sfx, procedural sound, sound of a turbine, wind turbine noise.
+
+### EngineSound
+
+A small diesel engine, as in a fishing boat. Each cylinder is heard, and none is quite like the others.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Speed** | number | 900 per minute | 0 to 6000 per minute | Turns in a minute. 700 is idle, 2500 is fast. Below 150 it is silent, so a slow rise from 0 starts it. |
+| **Load** | number | 0.4 | 0 to 1 | How hard it works. More is louder and rougher. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade In** (More) | number | 1 s | 0 to 60 s | How long it takes to become as loud as Volume. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Cylinders** | number | 3 | 1 to 12 | How many cylinders it has. One or two chug, six run smoothly. |
+| **Seed** (More) | number | 1 |  | Another number: another run of chance. Give two equal nodes two numbers, or they sound as one. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger: the engine starts, and the lamps get warm. Tap again: it runs down. Then set Cylinders to 1.
+
+Also found by: engine, motor, diesel, boat, fishing boat, tractor, truck, car, generator, machine, rpm, idle, chug, sound effect, sfx, procedural sound, engine noise, motor sound, boat engine, outboard.
+
+### NoiseSound
+
+Plain noise between two tones, to build with: a hiss, a waterfall, steam, a far road. With a wire on Play it is one puff.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Play** | event |  |  | Sounds once, for Length. Nothing wired: it sounds all the time. |
+| **Attack** (More) | number | 0.01 s | 0.002 to 60 s | How long it takes to rise. |
+| **Length** | number | 0.5 s | 0.01 to 60 s | How long one Play sounds until it is silent. |
+| **Low** | number | 200 Hz | 10 to 20000 Hz | What is deeper than this is taken away. |
+| **High** | number | 4000 Hz | 20 to 20000 Hz | What is higher than this is taken away. |
+| **Dark** (More) | number | 0 | 0 to 1 | More of the deep tones: 0 hisses, 1 rumbles. |
+| **Flutter** (More) | number | 0 | 0 to 1 | How restless it is. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Seed** (More) | number | 1 | Another number: another run of chance. Give two equal nodes two numbers, or they sound as one. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger: it hisses once. Then set Low to 40 and High to 300: now it is a dull thud.
+
+Also found by: noise, white noise, pink noise, brown noise, hiss, steam, wash, whoosh, filter, equalizer, lowpass, highpass, bandpass, sound effect, sfx, procedural sound, synth, oscillator noise, sound filter, rain sound.
+
+### ToneSound
+
+One tone, to build with: a beep at a touch, a hum, a signal. Pitch may move while it sounds.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Play** | event |  |  | Sounds once, for Length. Nothing wired: it sounds all the time. |
+| **Attack** (More) | number | 0.01 s | 0.002 to 60 s | How long it takes to rise. |
+| **Length** | number | 0.4 s | 0.01 to 60 s | How long one Play sounds until it is silent. |
+| **Pitch** | number | 440 Hz | 10 to 16000 Hz | How high it is. Twice as much is one octave higher. |
+| **Volume** | number | 1 | 0 to 1 | How loud it is: 0 is silent. |
+| **Pan** (More) | number | 0 | -1 to 1 | Left or right: -1 is left, 0 the middle, 1 right. |
+| **Fade Out** (More) | number | 1 s | 0 to 60 s | How long it takes to fall silent, when it is switched off and at the end of its block. |
+| **Enabled** (More) | switch | on |  | Off: it fades out, and on again it fades in. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Shape** | choice | Sine | Sine, Triangle, Saw, Square | Sine is soft, Triangle clear, Saw and Square are sharp. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Playing** | switch | On while one hears it. |
+
+**Try this (F1):** Tap the table with one finger, five times: the tone goes up, and then it begins again. Then set Shape to Square.
+
+Also found by: tone, beep, note, oscillator, sine, square, saw, triangle, pitch, hum, signal, chime, blip, synth, synthesizer, sound effect, sfx.
+
+### SoundPlace
+
+Makes a sound come from a place: it gives the Volume and the Pan for any sound, from where the thing stands and where one looks from.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Place** | transform or point | nothing |  | Where the sound comes from: the Transform of the thing, or a point. |
+| **Camera** | camera | nothing |  | Where one hears it from: the Camera of the Renderer. |
+| **Listener** (More) | transform or point | nothing |  | The ears at a place instead of a camera, such as a puck. They look to the back. |
+| **Near** | number | 500 | 0.001 or more | Up to this distance it is at full volume, in the units of the scene. |
+| **Far** | number | 10000 | 0.001 or more | From this distance on it is silent. |
+| **Metre** (More) | number | 100 | 0.001 or more | How many units are a metre. Only for Distance. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Volume** | number | Wire it to Volume of the sound. Not for a TurbineSound that has Distance: it would count twice. |
+| **Pan** | number | Wire it to Pan of the sound. |
+| **Distance** | number | How far away it is, in metres. For Distance of a TurbineSound. |
+
+**Try this (F1):** Tap the table with one finger, near the puck and far from it. Tap on its left and on its right. Use two loudspeakers.
+
+Also found by: spatial sound, distance, listener, ears, pan, stereo, attenuation, far, near, left right, audio source, surround, 3d sound, panner, sound position.
 
 ## 3D
 
