@@ -12,7 +12,8 @@ How each scene is made: build it in root and wire it to the Table or the Screen,
 
 - **A scene that is another project:** `{"do":"bringProject","project":"Garden","name":"Garden"}`, when its folder lies beside this one. `makeScene` first, for what stands in root now.
 - **Soft change:** `fade` on the arrow, in ms: 600 for a tap, 1500 for a walk into the next place. Without it, a cut. Going deeper looks right when the camera already moves towards the next place before the change, and the next scene begins from far.
-- **Pucks:** `during` binds a page to a scene (`makePuck`, `setPuck`). A page without it is there in all scenes that have none for this puck.
+- **Pucks:** `during` binds a page to a scene (`makePuck`, `setPuck`), `"states": ["scenes/house"]` to states of any Automata. A page without them is there in all scenes that have none for this puck.
+- **One button only in a state:** `"while": "Quiz"` beside the thing in `makePuck`, or its input `"Show": {"states": ["logic/quiz"]}`; `Enabled` instead of `Show` leaves it there, pale, and it does nothing. No channel, no wire.
 - **Words that stay true in all scenes** (language, hour) are channels of the table. What only one scene knows stays in its block, and begins anew with it.
 - **Back to the beginning:** `idle` gives the word `nobody`, with an arrow from every scene but the first.
 - **Ready before it is needed:** a scene that does not play is not loaded, so a heavy one appears late. Put the large models of the next scenes into one `renderer-3d` in root, each with `Enabled` off, and lay its picture over the table with a `draw-picture` that has `Enabled` off too. They are loaded while the first scene plays, and stay. All scenes together must then fit into the memory: below 1 GB.

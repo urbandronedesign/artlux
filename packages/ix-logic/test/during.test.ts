@@ -23,3 +23,12 @@ test('a puck UI that changes the scene as soon as it begins ends after a few tur
     'one.Go > a.l; two.Go > a.s', { blocks: [part('sea', {}), part('land', {})], pucks: [part('one', {}, 'in.start > out.Go', [{ name: 'Go', kind: 'event' }])] });
   const p = new Play(start); p.place(1); assert.ok(p.v.runs[0]); p.time(1000); sound(p.p, p.v);
 });
+test('a page that comes and goes with a state: before that of a scene, and before one that is always there', () => {
+  const s = (state: string, graph?: string) => [{ ...(graph && { graph }), node: graph ? 'm' : 'a', state }], p = new Play(two({ two: n('puck:two', { states: [...s('y'), ...s('z')] }), one: n('puck:one', { during: 'sea' }), deep: n('puck:one', { puck: 2, states: s('open', 'block:land') }) }));
+  p.place(1).place(2); assert.deepEqual([ui(p, 1), ui(p, 2)], ['one', 'one']); p.fire('b'); assert.deepEqual([ui(p, 1), ui(p, 2)], ['two', 'two']); const run = p.v.pucks[1]!.run; p.fire('b'); assert.deepEqual([ui(p, 1), ui(p, 2)], ['two', 'two']); assert.equal(p.v.pucks[1]!.run, run, 'in the second of its states it goes on'); p.fire('b'); assert.deepEqual([ui(p, 1), ui(p, 2)], ['one', 'one']); sound(p.p, p.v);
+});
+test('a state inside of a block, and a state inside of a state', () => {
+  const p = new Play(proj({ a: auto({ x: { play: 'sea' }, y: { inside: auto({ q: {}, r: {} }, [ar('q>r', { word: 'go' })]).machine! } }, [ar('x>y', { word: 'on' })]), sea: n('block:sea'), b: n('artlux/button@1'), c: n('artlux/button@1'), in1: n('puck:one', { states: [{ graph: 'block:sea', node: 'm', state: 'open' }] }), in2: n('puck:two', { states: [{ node: 'a', inside: ['y'], state: 'r' }] }), rest: n('puck:rest') }, 'b.P > a.go; c.P > a.on',
+    { blocks: [part('sea', { m: auto({ shut: {}, open: {} }, [ar('shut>open', { after: 500 })]) })], pucks: [part('one', {}), part('two', {}), part('rest', {})] }));
+  p.place(1); assert.equal(ui(p, 1), 'rest'); p.time(600); assert.equal(ui(p, 1), 'in1'); p.fire('c'); assert.equal(ui(p, 1), 'rest', 'the block is gone, and its state with it'); p.fire('b'); assert.equal(ui(p, 1), 'in2'); sound(p.p, p.v);
+});

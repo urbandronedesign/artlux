@@ -1,10 +1,11 @@
 // Several scenes in one project: each is one block, played by a state of the Automata *Scenes*. What stands on the first page becomes such a block,
 // and another project comes in as one. The table, the screens, the strips and the pucks stay those of the project that is open.
 import { libraryPins } from '@artlux/ix-contracts';
-import type { Edit, Graph, GraphNode, Id, MachinePath, Output, PinRef, PinsOf, Project } from '@artlux/ix-contracts';
+import type { Edit, Graph, GraphNode, Id, MachinePath, Output, PinRef, PinsOf, Project, StateRef } from '@artlux/ix-contracts';
 import { allStates, get, nodeName, playedNodes, sorted, splitUse, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
-import { bring, clipFiles, copyNodes, extractBlock, freshId, freshName, pasteNodes, refiled } from './clip.ts';
+import { bring, clipFiles, copyNodes, extractBlock, freshId, freshName, pasteNodes, refiled, relinked } from './clip.ts';
+import { playersOf, stateKey, withRefs } from './state-refs.ts';
 import type { No } from './blocks.ts';
 import { pinsOfNode } from './pins.ts';
 import { valueLoops } from './loops.ts';
@@ -73,7 +74,7 @@ function played(w: Writer, node: Id, name: string, feeds: Feed[], pucks: Id[], t
     w.do({ do: 'disconnect', graph: 'root', from: x.from, to: x.to }); feedOne(w, logic, x.from[1], x.to, pins, notes);
   }
   for (const f of feeds) feedOne(w, logic, f.pin, f.to, pins, notes);
-  for (const id of pucks) w.do({ do: 'setPuck', graph: 'root', id, puck: w.p.root.nodes[id]!.puck ?? null, during: node });
+  for (const id of pucks) if (!w.p.root.nodes[id]!.states) w.do({ do: 'setPuck', graph: 'root', id, puck: w.p.root.nodes[id]!.puck ?? null, during: node });
   return { logic, state, notes };
 }
 function feedOne(w: Writer, from: Id, pin: string, to: PinRef, pins: PinsOf, notes: string[]): void {
@@ -109,7 +110,7 @@ export function makeScene(project: Project, name: string, nodes?: readonly Id[],
     const between = (id: Id) => g.nodes[id]!.use === DELAY && g.wires.some(x => x.to[0] === id && mine.has(x.from[0]));
     const ids = nodes ? [...nodes] : sorted(g.nodes).filter(id => !isRoom(g.nodes[id], pins) && !isPuck(g.nodes[id]) && !mine.has(id) && !between(id));
     if (!ids.length) return { reason: 'Nothing stands here that could become a scene' };
-    const chosen = new Set(ids), pucks = sorted(g.nodes).filter(id => isPuck(g.nodes[id]) && g.nodes[id]!.during === undefined && (!nodes || g.wires.some(x => x.from[0] === id && chosen.has(x.to[0]) || x.to[0] === id && chosen.has(x.from[0]))));
+    const chosen = new Set(ids), pucks = sorted(g.nodes).filter(id => isPuck(g.nodes[id]) && g.nodes[id]!.during === undefined && !g.nodes[id]!.states && (!nodes || g.wires.some(x => x.from[0] === id && chosen.has(x.to[0]) || x.to[0] === id && chosen.has(x.from[0]))));
     const { node, part } = asBlock(w, ids, name, pins, id), feeds = feedsOf(w.p, node, pins);
     nameOutputs(w, part, feeds, feeds.map(f => roomName(w.p, f.to)), scenes, pins);
     const r = played(w, node, name, [], pucks, undefined, pins);
@@ -140,7 +141,8 @@ export function bringProject(project: Project, other: Project, o: BringOptions =
       if (!get(other.blocks, o.only)) return { reason: `There is no block "${o.only}" in "${other.name}". It has: ${sorted(other.blocks).slice(0, 40).join(', ') || 'none'}` };
       const stands = sorted(g.nodes).find(k => g.nodes[k]!.use === `block:${o.only}`); node = stands ?? freshId(Object.keys(g.nodes), o.only);
       if (stands === undefined) there.do({ do: 'addNode', graph: 'root', id: node, node: { use: `block:${o.only}`, at: [0, 0] } });
-      pucks = sorted(g.nodes).filter(k => isPuck(g.nodes[k]) && g.nodes[k]!.during === node);
+      const plays = new Set(playersOf(g.nodes, node).map(r => stateKey(r, 'root'))), its = (r: StateRef) => r.graph === `block:${o.only}` || plays.has(stateKey(r, 'root'));
+      pucks = sorted(g.nodes).filter(k => isPuck(g.nodes[k]) && (g.nodes[k]!.states?.some(its) ?? g.nodes[k]!.during === node));
       // A scene of it: what it gives goes out of its Automata there.
       const by = scenesOf(other); if (by !== undefined && playedNodes({ ...g, nodes: { [by]: g.nodes[by]! } }).has(node)) { for (const x of g.wires) if (x.from[0] === by && other.blocks[o.only]!.outputs.some(q => q.name === x.from[1])) { const to = g.nodes[x.to[0]]; if (isRoom(to, pins)) outside.push({ pin: x.from[1], to: x.to }); } }
     } else {
@@ -153,13 +155,14 @@ export function bringProject(project: Project, other: Project, o: BringOptions =
     // Its own clip: what is wired inside goes along, the room does not.
     const got = copyNodes(from, 'root', [node, ...pucks, ...delays], 'other'), files = clipFiles(got, pins), clip = refiled(got, o.files ?? new Map(), pins), play = o.play !== null;
     if (!clip.nodes[node]!.name) clip.nodes[node] = { ...clip.nodes[node]!, name };
-    clip.more!.outputs = {}; if (play) for (const id of pucks) clip.nodes[id] = { ...clip.nodes[id]!, during: node };
-    const w = writer(project, pins), made = bring(project, clip, undefined, Object.keys(project.room.outputs)); w.do(...made.edits);
+    clip.more!.outputs = {}; // Its own states are in the block now and go along. A state of the first page over there stays there: then it is the whole scene.
+    for (const id of pucks) { const { during: _, ...n } = withRefs(clip.nodes[id]!, r => (r.graph?.startsWith('block:') ? r : null)); clip.nodes[id] = n.states || !play ? n : { ...n, during: node }; }
+    const w = writer(project, pins), made = bring(project, clip, undefined, Object.keys(project.room.outputs)); w.do(...relinked(made.edits, n => withRefs(n, r => (r.graph === 'root' ? null : r))));
     const spot = sceneSpot(w.p, 'root', { nodes: made.clip.nodes, wires: clip.wires }), left = Math.min(...Object.values(made.clip.nodes).map(n => n.at[0])), top = Math.min(...Object.values(made.clip.nodes).map(n => n.at[1])), was = new Set(Object.keys(w.p.root.nodes));
     // By a name of its own each, so that the new one is known.
     const own = new Map(Object.keys(made.clip.nodes).map(k => [k, freshId([...was, ...Object.keys(made.clip.nodes).filter(x => x !== k)], k)]));
     const nodes = Object.fromEntries(Object.entries(made.clip.nodes).map(([k, n]) => [own.get(k)!, { ...n, ...(n.during !== undefined && { during: own.get(n.during)! }) }]));
-    const put = pasteNodes(w.p, 'root', { nodes, wires: clip.wires.map(x => ({ from: [own.get(x.from[0])!, x.from[1]], to: [own.get(x.to[0])!, x.to[1]] })) }, [spot[0] - left, spot[1] - top], pins, { made: true });
+    const put = pasteNodes(w.p, 'root', { nodes, wires: clip.wires.map(x => ({ from: [own.get(x.from[0])!, x.from[1]], to: [own.get(x.to[0])!, x.to[1]] })) }, [spot[0] - left, spot[1] - top], pins, { made: true, foreign: true });
     if (!Array.isArray(put)) return put;
     w.do(...put);
     const mine = own.get(node)!, part = splitUse(w.p.root.nodes[mine]!.use)[1], uis = pucks.map(k => own.get(k)!);

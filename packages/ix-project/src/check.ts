@@ -1,10 +1,11 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
 import { badDevice, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
-import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, Value } from '@artlux/ix-contracts';
+import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
 import { pinsOfNode, playedOutputs } from './pins.ts';
+import { stateAt, stateKey, stateName } from './state-refs.ts';
 import { checkMappings } from './mapping.ts';
 import { checkStrips } from './strips.ts';
 import { breaker, loops, valueLoops } from './loops.ts';
@@ -191,7 +192,7 @@ function isShown(g: GraphRef, id: string, pin?: string): boolean {
 }
 const SHOWS = new Set(['artlux/renderer-3d@1', 'artlux/renderer-2d@1', 'artlux/preview@1', 'artlux/puck-page@1']);
 /** An input that has something: a wire, a channel or a value. */
-const isFull = (g: GraphRef, id: string, pin: string): boolean => { const v = get(g.graph.nodes[id]!.in, pin); return g.graph.wires.some(w => w.to[0] === id && w.to[1] === pin) || (!!v && ('channel' in v || !!v.value)); };
+const isFull = (g: GraphRef, id: string, pin: string): boolean => { const v = get(g.graph.nodes[id]!.in, pin); return g.graph.wires.some(w => w.to[0] === id && w.to[1] === pin) || (!!v && (!('value' in v) || !!v.value)); };
 
 /** What is legal and yet not what the author sees in mind: nothing here stops a visit. */
 function checkTracks(ctx: Ctx, g: GraphRef, id: string, q: string, where: Where) {
@@ -242,6 +243,9 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
       if (!c) { ctx.say('error', `${q} follows a channel that is not there ("${value.channel}")`, where); continue; }
       if (spec && !takes(spec, c.kind)) ctx.say('error', `${q}: the channel "${c.name}" is a ${c.kind}, but "${name}" needs a ${spec.kind}`, at);
       if (c.of === 'puck' && value.puck === undefined && !ctx.around.has(g.path)) ctx.say('error', `${q} reads "${c.name}" outside a puck: say which puck`, at);
+    } else if ('states' in value) {
+      if (spec && spec.kind !== 'switch') ctx.say('error', `${q}: "${name}" is a ${spec.kind}, and only a switch can be on while a state is active`, where);
+      gone(ctx, value.states, g.path, `"${name}" of ${q}`, 'on', where);
     } else if (spec) {
       if (!holds(spec, value.value)) ctx.say('error', `${q}: "${name}" needs a ${spec.kind}`, where);
       else if (spec.kind === 'content') badContent(ctx, value.value, q, where);
@@ -324,9 +328,15 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
   }
 }
 
+/** A state that was taken away is not forgotten in silence: what waited for it waits for ever. */
+function gone(ctx: Ctx, refs: StateRef[], path: string, what: string, never: string, where: object) {
+  const lost = refs.filter(r => !stateAt(ctx.p, r, path));
+  if (lost.length) ctx.say(lost.length === refs.length ? 'error' : 'warning', `${what} is ${lost.length === refs.length ? `never ${never}` : `not ${never}`} while "${lost.map(r => stateName(ctx.p, r, path)).join('", "')}": there is no such state any more. Choose another one under While`, where);
+}
+
 /** Which puck UI belongs to which puck, by the rule of the logic (`puckNode`): the one made for a puck goes before the one for every puck. */
 function checkPucks(ctx: Ctx, g: GraphRef, title: (id: string) => string) {
-  const all = sorted(g.graph.nodes).filter(id => splitUse(g.graph.nodes[id]!.use)[0] === 'puck'), scenes = [undefined, ...new Set(all.flatMap(id => g.graph.nodes[id]!.during ?? []))], of = (puck?: number, scene?: string) => all.filter(id => g.graph.nodes[id]!.puck === puck && g.graph.nodes[id]!.during === scene), every = of();
+  const all = sorted(g.graph.nodes).filter(id => splitUse(g.graph.nodes[id]!.use)[0] === 'puck'), free = (id: string) => !g.graph.nodes[id]!.states, scenes = [undefined, ...new Set(all.filter(free).flatMap(id => g.graph.nodes[id]!.during ?? []))], of = (puck?: number, scene?: string) => all.filter(id => free(id) && g.graph.nodes[id]!.puck === puck && g.graph.nodes[id]!.during === scene), every = of();
   const twice = (list: string[], what: string, to = '') => { for (const id of list.slice(1)) ctx.say('error', `"${title(id)}" and "${title(list[0]!)}" are both the page of ${what}${to}`, { part: g.path, node: id }); };
   for (const s of scenes) {
     const when = s === undefined ? '' : ` while "${get(g.graph.nodes, s) ? title(s) : s}" plays`;
@@ -334,6 +344,10 @@ function checkPucks(ctx: Ctx, g: GraphRef, title: (id: string) => string) {
     twice(of(undefined, s), `every puck${when}`, ': choose a puck for each of them');
     if (s !== undefined && splitUse(get(g.graph.nodes, s)?.use ?? '')[0] !== 'block') for (const id of all.filter(id => g.graph.nodes[id]!.during === s)) ctx.say('error', `"${title(id)}" is never seen: it is there while the block "${s}" plays, and there is no such block here`, { part: g.path, node: id });
   }
+  // The same state twice for one puck: only one of the two is ever seen.
+  const at = new Map<string, string[]>();
+  for (const id of all) { const n = g.graph.nodes[id]!; if (!n.states) continue; gone(ctx, n.states, g.path, `"${title(id)}"`, 'seen', { part: g.path, node: id }); for (const r of n.states) { const k = `${n.puck ?? ''} ${stateKey(r, g.path)}`; at.set(k, [...at.get(k) ?? [], id]); } }
+  for (const l of at.values()) { const n = g.graph.nodes[l[0]!]!, r = n.states!.find(r => l.every(id => g.graph.nodes[id]!.states!.some(x => stateKey(x, g.path) === stateKey(r, g.path))))!; twice([...new Set(l)], n.puck ? `puck ${n.puck}` : 'every puck', ` while "${stateName(ctx.p, r, g.path)}"`); }
   const own = pucksOf(ctx.p);
   if (own.every(n => of(n).length)) for (const id of every) ctx.say('warning', `"${title(id)}" is never seen: ${own.length > 2 ? 'puck 1, puck 2 and puck 3' : 'puck 1 and puck 2'} each have a page of their own`, { part: g.path, node: id });
   // Drawn by its run, with a wire or without; so this is no error. But the canvas then shows a table without it.

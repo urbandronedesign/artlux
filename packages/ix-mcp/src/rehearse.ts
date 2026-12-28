@@ -1,6 +1,6 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
-import { PUCKS, pucksOf } from '@artlux/ix-contracts';
+import { PUCKS, pucksOf, stateOn } from '@artlux/ix-contracts';
 import type { Hand, Id, PlayOut, Project, PuckId, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
@@ -52,6 +52,7 @@ function arrives(p: Project, out: PlayOut, run: { id: number; part: string }, no
   const g = graphAt(p, run.part), n = g?.nodes[node], w = g?.wires.find(w => w.to[0] === node && w.to[1] === name), i = n?.in?.[name];
   if (w) return { is: own(own(out.values, `${run.id}/${w.from[0]}`), w.from[1]), live: true };
   if (i && 'channel' in i) { const c = p.channels[i.channel], k = i.puck ?? puckOf(out.visit, out.visit.runs[run.id]) ?? 1; return { is: c && (own(c.of === 'puck' ? out.visit.pucks[k]?.channels : out.visit.channels, i.channel) ?? c.start), live: true }; }
+  if (i && 'states' in i) return { is: i.states.some(s => stateOn(out.visit, s, run.id)), live: true };
   return { is: i && 'value' in i ? i.value : undefined, live: false };
 }
 function shotOf(p: Project, out: PlayOut, t: number): Shot {

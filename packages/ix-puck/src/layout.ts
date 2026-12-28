@@ -45,7 +45,9 @@ function measured(project: Project, graph: Graph, page: string, now: (node: Id) 
     const written = input('Text'), text = typeof written === 'string' && written !== '' ? written : node.name || LIBRARY[node.use]!.name, at = point(node.set?.Place), placed = at.x !== 0 || at.y !== 0;
     if (input('Show') === false) hidden.add(id);
     const s = measure({ project, graph, id, node, set: name => own(node.set, name), input, text, large });
-    return { node: id, use: node.use, kind, text, lines: [text], letters: SMALLEST, cut: false, colour: tint(input('Colour') ?? node.set?.Colour), shape: 'Pill', lit: input('Lit') === true, hidden: false, in: groupOf(graph, id, on), ...at, own: at, placed, ...s, ...(isRing(s) && { x: 0, y: 0, placed: false }) };
+    // The widgets say it themselves; a Button and a Dial have no skin that does.
+    const pale = (kind === 'button' || kind === 'dial') && input('Enabled') === false;
+    return { node: id, use: node.use, kind, text, lines: [text], letters: SMALLEST, cut: false, colour: tint(input('Colour') ?? node.set?.Colour), shape: 'Pill', lit: input('Lit') === true, hidden: false, in: groupOf(graph, id, on), ...at, own: at, placed, ...s, ...(pale && { touch: false, pale }), ...(isRing(s) && { x: 0, y: 0, placed: false }) };
   });
   // A group that is not shown hides all that is in it.
   const gone = (id: Id | undefined): boolean => id !== undefined && (hidden.has(id) || gone(all.find(t => t.node === id)?.in));

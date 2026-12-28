@@ -23,6 +23,8 @@ export { ANOTHER, isExamplePath, isTaken, keepBlock, lacking, makeOwn, printOf, 
 export type { BlockStatus, Changed, KeepFields, Kept, Lack, LibraryLike, Lost, No, TakeTo } from './blocks.ts';
 export { openBlock, openLibrary, saveBlock } from './block-files.ts';
 export type { LibraryOnDisk } from './block-files.ts';
+// What comes and goes with a state: a puck UI, a button, any switch.
+export { playersOf, refsOf, stateAt, stateKey, stateName, statesFor, withRefs } from './state-refs.ts';
 // The frames ForEach and Repeat.
 export { dissolve, moveAcross, toInside, toOutside, wrapNodes } from './regions.ts';
 export { frameAround, notInRegion, regionOf } from './region-of.ts';

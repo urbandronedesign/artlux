@@ -1,6 +1,6 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
 import type { EvaluateFrame, FrameState, Input, NodeCtx, PinSpec, Problem, PuckId, Run, Said, ShowWish, Value, Write } from '@artlux/ix-contracts';
-import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES } from '@artlux/ix-contracts';
+import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES, stateOn } from '@artlux/ix-contracts';
 import { alike } from './alike.ts';
 import { aside } from './aside.ts';
 import { allOf, BAD, convert, cut as first, fits, made, own, plain, takesList } from './convert.ts';
@@ -69,7 +69,7 @@ const had = aside<Values, Had>();
 interface RunView { ix: GraphIx; values: Values[]; had: (Had | undefined)[]; memory: (Kept | undefined)[]; draws: number[]; /** 1: with the same on its wires it needs not be asked. */ calm: Uint8Array }
 const views = aside<FrameState, { runs: Map<number, RunView>; rest: boolean }>();
 /** It looks at nothing but what comes over its wires: with the same on all of them it needs not be asked. */
-const isPlain = (n: NodeIx): boolean => (n.kind === 'out' || n.kind === 'code' && !n.delay && !n.sized && n.use !== TO_SCREEN && (n.steady ??= STEADY.has(n.def!))) && !n.loop && !n.problems.length && n.ins.every(i => i.channel === undefined && (i.from ?? []).every(s => !s.known && !s.node.loop));
+const isPlain = (n: NodeIx): boolean => (n.kind === 'out' || n.kind === 'code' && !n.delay && !n.sized && n.use !== TO_SCREEN && (n.steady ??= STEADY.has(n.def!))) && !n.loop && !n.problems.length && n.ins.every(i => i.channel === undefined && !i.states && (i.from ?? []).every(s => !s.known && !s.node.loop));
 /** Most of a piece rests in most images. What a thousand resting nodes cost is the memory they lie in, all over the place: so whether one rests is seen here, without opening the node, its pins or its wires. */
 function fastOf(g: GraphIx): Fast {
   if (g.fast) return g.fast;
@@ -180,18 +180,18 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   const none = (pin: PinSpec): Value => pin.value ?? (pin.many && pin.kind === 'transform' ? NO_ONE : null);
   /** What arrived for the inputs made last, until `settled` has kept it. */
   let latest: Values | undefined, latestRaw: Value[] | undefined;
-  const arrives = (l: Live, n: NodeIx, i: NodeIx['ins'][number]): Value => (i.from ? i.from.length > 1 ? joined(l, n, i.pin, i.from) : from(l, i.from[0]!) : channel(i.channel!, i.puck ?? l.puck, l, n));
+  const arrives = (l: Live, n: NodeIx, i: NodeIx['ins'][number]): Value => (i.from ? i.from.length > 1 ? joined(l, n, i.pin, i.from) : from(l, i.from[0]!) : i.states ? i.states.some(s => stateOn(visit, s, l.run.id)) : channel(i.channel!, i.puck ?? l.puck, l, n));
   /** `was`: what it had in the image before. When the same arrives, the same object is given. */
   function inputs(l: Live, n: NodeIx, was?: Had): Values {
     if (was?.raw && was.n === n) {
       let same = true, k = 0;
-      for (let j = 0; j < n.ins.length; j++) { const i = n.ins[j]!; if ((i.from || i.channel !== undefined) && arrives(l, n, i) !== was.raw[k++]) { same = false; break; } }
+      for (let j = 0; j < n.ins.length; j++) { const i = n.ins[j]!; if ((i.from || i.states || i.channel !== undefined) && arrives(l, n, i) !== was.raw[k++]) { same = false; break; } }
       if (same) return was.in;
     }
     const v: Values = {}, raw: Value[] = [];
     let clean = true;
     for (const i of n.ins) {
-      if (!i.from && i.channel === undefined) { v[i.pin.name] = i.value; continue; }
+      if (!i.from && !i.states && i.channel === undefined) { v[i.pin.name] = i.value; continue; }
       const r = arrives(l, n, i);
       raw.push(r);
       // What had something to say must say it again in the next image: it is looked at again.
@@ -470,7 +470,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     if (f) {
       if (f === 'repeat') count = Math.max(0, Math.floor(Number(i[COUNT]) || 0));
       // Only what somebody gives counts: with nothing on the edge it runs once, with the start values.
-      else { const given = split.filter(p => n.ins.some(x => x.pin.name === p.name && (x.from || x.channel !== undefined || own(n.node.in, p.name)))), sizes = given.map(p => many(p.name).length); count = !sizes.length ? 1 : sizes.includes(0) ? 0 : Math.max(...sizes); }
+      else { const given = split.filter(p => n.ins.some(x => x.pin.name === p.name && (x.from || x.states || x.channel !== undefined || own(n.node.in, p.name)))), sizes = given.map(p => many(p.name).length); count = !sizes.length ? 1 : sizes.includes(0) ? 0 : Math.max(...sizes); }
       if (split.some(p => !many(p.name).length)) count = 0;
       if (count > REGION_RUNS) { wrong(l, n, `more than ${REGION_RUNS} items come in: the first ${REGION_RUNS} run`, 'warning'); count = REGION_RUNS; }
       if (laneRuns + count > ALL_RUNS) { count = Math.max(0, ALL_RUNS - laneRuns); wrong(l, n, `all frames together have ${ALL_RUNS} runs at most: some of these do not run`, 'warning'); }

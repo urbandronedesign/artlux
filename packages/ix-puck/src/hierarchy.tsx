@@ -19,7 +19,7 @@ export function Hierarchy({ part, page, things, chosen, locked, still, readOnly,
   walk(undefined, 0);
   const rename = (id: Id, name: string | null) => { setWrites(null); list.current?.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus(); if (name?.trim() && name.trim() !== part.graph.nodes[id]?.name) send([{ do: 'renameNode', graph: pathOf(part.id), id, name: name.trim() }]); };
   /** The logic decides whether it is shown: the eye must not cut that. */
-  const wired = (id: Id) => { const s = part.graph.nodes[id]?.in?.Show; return part.graph.wires.some(w => w.to[0] === id && w.to[1] === 'Show') || (!!s && 'channel' in s); };
+  const wired = (id: Id) => { const s = part.graph.nodes[id]?.in?.Show; return part.graph.wires.some(w => w.to[0] === id && w.to[1] === 'Show') || (!!s && !('value' in s)); };
   const eye = (id: Id) => { const s = part.graph.nodes[id]?.in?.Show, off = !!s && 'value' in s && s.value === false; send([{ do: 'setInput', graph: pathOf(part.id), id, name: 'Show', input: { value: off } }]); };
   /** The upper part of a row = above it, the lower part = below; the middle of a group = into it. */
   const find = (y: number, ids: readonly Id[]): Drop | null => {

@@ -1,5 +1,5 @@
 // Live values as short texts. Read from a frame when it is painted, never through React. Pure.
-import { libraryPins, wiresInto } from '@artlux/ix-contracts';
+import { libraryPins, stateOn, wiresInto } from '@artlux/ix-contracts';
 import { valuesAt } from '@artlux/ix-graph';
 import { pinsOfNode } from '@artlux/ix-project';
 import type { Id, Picture, PinSpec, Project, RoomFrame, Value, Visit } from '@artlux/ix-contracts';
@@ -55,6 +55,8 @@ export function inputNow(p: Project, f: LiveFrame | null, path: string, run: num
   if (from) return run === undefined ? undefined : own(at(f, `${run}/${from[0]}`), from[1]);
   const set = own(n.in, pin.name);
   if (set && 'channel' in set) { const r = run === undefined ? undefined : f?.visit.runs[run]; return channelValue(p, f?.visit, set.channel, set.puck ?? r?.puck); }
+  // Before anything plays no state is active: what the state brings is shown then, or a button could not be placed.
+  if (set && 'states' in set) return f ? set.states.some(s => stateOn(f.visit, s, run)) : pin.value;
   return set ? set.value : pin.value;
 }
 export const outputNow = (f: LiveFrame | null, run: number | undefined, node: Id, pin: string): Value | undefined => (run === undefined ? undefined : own(at(f, `${run}/${node}`), pin));

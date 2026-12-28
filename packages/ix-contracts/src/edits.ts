@@ -1,6 +1,6 @@
 // Every change to a document, whoever makes it: the canvas, the inspector, Claude through MCP. Same commands, same checks, one undo.
 import type { Id, PuckId, Value } from './values.ts';
-import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, SavedMapping, State } from './document.ts';
+import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, SavedMapping, State, StateRef } from './document.ts';
 import type { Origin, Sheet } from './blocks.ts';
 import type { PinsOf } from './nodes.ts';
 import type { Region } from './regions.ts';
@@ -17,7 +17,7 @@ export type Edit =
   | { do: 'moveNode'; graph: GraphPath; id: Id; at: [number, number] }
   | { do: 'renameNode'; graph: GraphPath; id: Id; name: string }
   /** null: every puck. */
-  | { do: 'setPuck'; graph: GraphPath; id: Id; puck: PuckId | null; /** The block with which it comes and goes. null: always there. Absent: as it was. */ during?: Id | null }
+  | { do: 'setPuck'; graph: GraphPath; id: Id; puck: PuckId | null; /** The block with which it comes and goes. null: always there. Absent: as it was. */ during?: Id | null; /** The states with which it comes and goes, instead of a block. null: none. Absent: as it was. */ states?: StateRef[] | null }
   | { do: 'setSetting'; graph: GraphPath; id: Id; name: string; value: Value }
   /** null puts back the default. A wire on that input is removed. */
   | { do: 'setInput'; graph: GraphPath; id: Id; name: string; input: InputValue | null }

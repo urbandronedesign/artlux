@@ -60,7 +60,7 @@ export function touchable(project: Project, visit: Visit, values: FrameResult['v
 }
 
 /** A button of a block, or of the piece itself: it lies on the table, around no puck. */
-export interface BlockButton { run: RunId; node: Id; name: string }
+export interface BlockButton { run: RunId; node: Id; name: string; /** It is seen, but a finger does nothing: *Enabled* is off. */ off?: true }
 /**
  * The buttons that lie on the table now: each copy of a block that plays has its own. What *Show* hides is not here, nor what stands in a block
  * inside a puck UI: nothing shows that. None without a *Table*.
@@ -72,7 +72,7 @@ export function blockButtons(project: Project, visit: Visit, values: FrameResult
     const graph = r.part === 'root' ? project.root : r.part.startsWith('block:') ? own(project.blocks, r.part.slice(6))?.graph : undefined;
     return !graph || ofPuck(r) ? [] : Object.entries(graph.nodes).sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([node, n]): BlockButton[] => {
       const now = own(values, `${r.id}/${node}`);
-      return n.use === 'artlux/button@1' && now && now.Show !== false ? [{ run: r.id, node, name: (typeof now.Text === 'string' && now.Text) || n.name || LIBRARY[n.use]!.name }] : [];
+      return n.use === 'artlux/button@1' && now && now.Show !== false ? [{ run: r.id, node, name: (typeof now.Text === 'string' && now.Text) || n.name || LIBRARY[n.use]!.name, ...(now.Enabled === false && { off: true as const }) }] : [];
     });
   });
 }

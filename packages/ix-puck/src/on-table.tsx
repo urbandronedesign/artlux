@@ -17,7 +17,7 @@ export function OnTable(props: OnTableProps) {
   const fingers = useRef(new Map<number, { b: Lying; e: SVGElement; inside: boolean }>());
   const mark = (e: SVGElement, by: number) => { const n = Number(e.dataset.fingers ?? 0) + by; e.dataset.fingers = String(n); e.classList.toggle('down', n > 0); };
   const look = useRef<(f: Frame | null) => void>(() => {});
-  look.current = f => { const { project, table, sides } = latest.current, l = lying(project, f, table, sides, new Set([...fingers.current.values()].map(h => h.b.key))); for (const [id, h] of [...fingers.current]) if (!l.some(b => b.key === h.b.key)) fingers.current.delete(id); setList(l); };
+  look.current = f => { const { project, table, sides } = latest.current, l = lying(project, f, table, sides, new Set([...fingers.current.values()].map(h => h.b.key))); for (const [id, h] of [...fingers.current]) if (!l.some(b => b.key === h.b.key && b.thing.touch)) fingers.current.delete(id); setList(l); };
   useEffect(() => { look.current(feed.now); return feed.subscribe(f => look.current(f)); }, [feed]);
   useEffect(() => { look.current(feed.now); }, [feed, props.project, table, sides]);
   useEffect(() => {
@@ -35,7 +35,7 @@ export function OnTable(props: OnTableProps) {
   }, []);
   const down = (e: React.PointerEvent) => {
     const g = (e.target as Element).closest<SVGGElement>('[data-node]'), run = Number(g?.closest<HTMLElement>('[data-run]')?.dataset.run), b = list.find(b => b.run === run && b.node === g?.dataset.node), face = g?.querySelector<SVGElement>('.in');
-    if (e.button !== 0 || !b || !face) return;
+    if (e.button !== 0 || !b?.thing.touch || !face) return;
     e.preventDefault(); fingers.current.set(e.pointerId, { b, e: face, inside: true }); mark(face, 1);
   };
   // All face one way, or a row of them would be read from two sides.

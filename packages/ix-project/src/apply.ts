@@ -1,8 +1,9 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
-import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
+import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, StateRef, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
 import { badDevice, badPieceName, CHANNEL_NODE, DEVICE_KINDS, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, TALKS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
+import { stateAt, stateKey, statesFor } from './state-refs.ts';
 import { frameAround, frameNodes, hasRegions, notInRegion, regionOf } from './region-of.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
@@ -24,7 +25,7 @@ function take<T>(value: T, is: shape.Shape, what: string, old?: unknown): T {
 
 /** The fields of each edit, so that a typing mistake is never silently left out. */
 const FIELDS: Record<Edit['do'], string[]> = {
-  addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], moveNode: ['graph', 'id', 'at'], renameNode: ['graph', 'id', 'name'], setPuck: ['graph', 'id', 'puck', 'during'],
+  addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], moveNode: ['graph', 'id', 'at'], renameNode: ['graph', 'id', 'name'], setPuck: ['graph', 'id', 'puck', 'during', 'states'],
   setSetting: ['graph', 'id', 'name', 'value'], setInput: ['graph', 'id', 'name', 'input'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
@@ -101,6 +102,9 @@ function knowCond(p: Project, c: Cond | undefined) {
     if (l.op === 'above' || l.op === 'below') { if (channel.kind !== 'number' || typeof l.value !== 'number') no(`"${l.op}" only works with numbers ("${channel.name}")`); }
     else if (!channelFits(channel, l.value)) no(`"${channel.name}" is a ${channel.kind}: it can never be ${show(l.value)}`);
   }
+}
+function knowStates(p: Project, path: string, refs: StateRef[]) {
+  for (const r of refs) if (!stateAt(p, r, path)) no(`There is no state "${[r.node, ...(r.inside ?? []), r.state].join('/')}" in ${r.graph === undefined || r.graph === path ? 'this graph' : graphAt(p, r.graph) ? graphLabel(p, r.graph) : `"${r.graph}", which is not there`}. ${(l => (l.length ? `There are: ${l.slice(0, 12).map(s => stateKey(s, path)).join(', ')}${l.length > 12 ? ` and ${l.length - 12} more` : ''}` : 'There is no Automata with states yet'))(statesFor(p, path))}`);
 }
 function knowSet(p: Project, set: ChannelSet) {
   const c = channelOf(p, set.channel);
@@ -191,7 +195,8 @@ function knowNode(p: Project, path: string, id: string, pins: PinsOf, copy = fal
     if ('channel' in value) {
       const c = channelOf(p, value.channel);
       if (!takes(s, c.kind)) no(`The channel "${c.name}" is a ${c.kind}; "${key}" needs a ${s.kind}`);
-    } else if (!holds(s, value.value)) no(`"${key}" of "${name}" needs a ${s.kind}`);
+    } else if ('states' in value) { if (s.kind !== 'switch') no(`"${key}" of "${name}" is a ${s.kind}: only a switch can be on while a state is active`); if (!copy) knowStates(p, path, value.states); }
+    else if (!holds(s, value.value)) no(`"${key}" of "${name}" needs a ${s.kind}`);
   }
 }
 
@@ -454,9 +459,8 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const players = sorted(g.nodes).filter(id => id !== e.id && g.nodes[id]!.machine)
         .flatMap(id => allStates(g.nodes[id]!.machine!).filter(s => s.play === e.id).map(s => `"${s.name}" of "${label(p, e.graph, id)}"`));
       if (players.length) no(`"${name}" is played by the state ${list(players)}`);
-      // A puck UI that came and went with it stays, and is then always there.
-      const rest = Object.fromEntries(Object.entries(without(g.nodes, e.id)).map(([k, n]) => [k, n.during === e.id ? put(n, 'during', null) : n]));
-      return withGraph(p, e.graph, { ...g, nodes: rest, wires: g.wires.filter(w => w.from[0] !== e.id && w.to[0] !== e.id) });
+      // A puck UI that came and went with it stays, and is not there any more until somebody says when: the check tells it. Always there, it would lie over every scene.
+      return withGraph(p, e.graph, { ...g, nodes: without(g.nodes, e.id), wires: g.wires.filter(w => w.from[0] !== e.id && w.to[0] !== e.id) });
     }
     case 'moveNode': {
       const node = nodeOf(p, e.graph, e.id), at = take(e.at, (v, k) => shape.node({ use: 'x', at: v }, k), 'place');
@@ -472,8 +476,15 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       if (splitUse(node.use)[0] !== 'puck') no(`"${label(p, e.graph, e.id)}" is not a puck UI`);
       if (e.puck !== null && !PUCKS.includes(e.puck)) no('There are puck 1, puck 2 and puck 3');
       if (typeof e.during === 'string') { const with_ = get(graphOf(p, e.graph).nodes, e.during); if (!with_ || splitUse(with_.use)[0] !== 'block' || regionOf(p, with_.use)) no(`A puck UI comes and goes with a block that stands beside it, and ${show(e.during)} is none`); }
-      const next = e.during === undefined ? node : put(node, 'during', e.during);
-      return (node.puck ?? null) === e.puck && node.during === next.during ? p : withNode(p, e.graph, e.id, put(next, 'puck', e.puck));
+      let next = e.during === undefined ? node : put(node, 'during', e.during);
+      if (e.states) {
+        if (typeof e.during === 'string') no('A puck UI comes and goes with a block or with states, not with both');
+        const states = take(e.states, (v, at, strict) => shape.node({ use: 'x', at: [0, 0], states: v }, at, strict && { old: { use: 'x', at: [0, 0], states: strict.old } }), 'states', node.states);
+        knowStates(p, e.graph, states);
+        const own = states.find(s => s.graph === node.use); if (own) no(`"${label(p, e.graph, e.id)}" cannot wait for a state of its own: that begins only when it is there`);
+        next = put(put(next, 'states', states), 'during', null);
+      } else if (e.states === null || typeof e.during === 'string') next = put(next, 'states', null);
+      return (node.puck ?? null) === e.puck && node.during === next.during && same(node.states, next.states) ? p : withNode(p, e.graph, e.id, put(next, 'puck', e.puck));
     }
     case 'setSetting': {
       const node = nodeOf(p, e.graph, e.id), name = label(p, e.graph, e.id);
@@ -502,6 +513,9 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
         if ('channel' in input) {
           const c = channelOf(p, input.channel);
           if (!takes(spec!, c.kind)) no(`The channel "${c.name}" is a ${c.kind}; "${e.name}" needs a ${spec!.kind}`);
+        } else if ('states' in input) {
+          if (spec!.kind !== 'switch') no(`"${e.name}" of "${name}" is a ${spec!.kind}: only a switch can be on while a state is active`);
+          knowStates(p, e.graph, input.states);
         } else if (!holds(spec!, input.value)) no(`"${e.name}" of "${name}" needs a ${spec!.kind}`);
         next = { ...node, in: { ...node.in, [e.name]: input } };
       }

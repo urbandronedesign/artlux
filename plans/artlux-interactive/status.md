@@ -1,6 +1,6 @@
 # Where we are
 
-> **2026-12-28: [devices, DMX lights, maintenance](../2026-12-28-interactive-devices-lights-session-record.md)**: read this record first. It also has the review of the whole code. Kept for the week of 2027-01-04: [one code, several apps](../one-code-several-apps.md).
+> **2026-12-28: [devices, DMX lights, maintenance](../2026-12-28-interactive-devices-lights-session-record.md)**: read this record first. It also has the review of the whole code. Kept for the week of 2027-01-04: [one code, several apps](../one-code-several-apps.md). A plan, not built: [objects on the table, NDI and Spout out](objects-and-live-video.md).
 
 > **Before that: [the record of 2026-12-27](../2026-12-27-interactive-first-own-release-session-record.md)**: what is in 0.40.0-rc.1 and rc.2, what is not proven, how to make a release.
 

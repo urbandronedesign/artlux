@@ -22,7 +22,7 @@ export interface GraphIx {
   /** Blocks that no state plays: they live as long as this graph. */
   free: Id[];
   pucks: Id[];
-  /** One of them comes and goes with a block. */
+  /** One of them comes and goes with a block or a state. */
   during: boolean;
   wires: Map<Id, Map<string, PinRef[]>>;
 }
@@ -55,7 +55,7 @@ function graphIx(g: Graph | undefined, name: string, channels: Index['channels']
   }
   for (const pins of wires.values()) for (const to of pins.values()) to.sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
   const frames = new Set([...nodes].filter(([, n]) => many.has(n.use)).map(([id]) => id));
-  return { name, nodes, machines, frames, wires, ins: of('in').filter(id => nodes.get(id)!.use === 'in'), free: of('block:').filter(id => !played.has(id) && !frames.has(id)), pucks: of('puck:'), during: of('puck:').some(id => nodes.get(id)!.during !== undefined) };
+  return { name, nodes, machines, frames, wires, ins: of('in').filter(id => nodes.get(id)!.use === 'in'), free: of('block:').filter(id => !played.has(id) && !frames.has(id)), pucks: of('puck:'), during: of('puck:').some(id => { const n = nodes.get(id)!; return n.during !== undefined || !!n.states; }) };
 }
 
 /** One level more than may run, so that entering it can say why it is not started. Deeper is not read: a file could overflow the stack. */

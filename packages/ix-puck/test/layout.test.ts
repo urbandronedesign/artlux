@@ -110,3 +110,7 @@ test('a page can always face one side of the table, whoever stands there and how
   // Up on the page is away from the reader.
   assert.deepEqual([up('South'), up('West'), up('North'), up('East')].map(l => [...new Set(l)]), [['0,-1'], ['1,0'], ['0,1'], ['-1,0']]);
 });
+test('Enabled off: a Button and a Dial are there and pale, and no finger moves them', () => {
+  const l = things(withNodes({ a: { use: 'button', in: { Enabled: { value: false } } }, b: { use: 'dial', in: { Enabled: { value: false } } }, c: { use: 'button' } }));
+  assert.deepEqual(l.map(t => [t.node, t.touch, !!t.pale, t.hidden]), [['a', false, true, false], ['b', false, true, false], ['c', true, false, false]]);
+});

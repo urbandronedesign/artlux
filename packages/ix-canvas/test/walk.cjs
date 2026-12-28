@@ -1,6 +1,6 @@
 // What an author does, with a real mouse and keyboard, on the real demo: `npm run walk`. IX_SHOTS=<folder> keeps a picture of each step.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs'), { frames, framesSpeed } = require('./walk-frames.cjs');
+const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs'), { whiles } = require('./walk-while.cjs'), { frames, framesSpeed } = require('./walk-frames.cjs');
 const shots = process.env.IX_SHOTS, SIZES = [[1440, 900], [1366, 768]], began = Date.now();
 const out = side => `.r.o[data-node="${side[0]}"][data-pin="${side[1]}"] .s`, into = side => `.r.i[data-node="${side[0]}"][data-pin="${side[1]}"] .s`;
 const node = id => `[data-n="${id}"]`, head = id => `${node(id)} > .h .nm`, state = id => `[data-state="${id}"]`, arrow = id => `[data-lb="${id}"]`, field = name => `.insp [aria-label="${name}"]`;
@@ -972,10 +972,12 @@ async function speed(b) {
     if (process.argv.includes('frames')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await frames(b, w, h, looks, shots)} steps on ForEach and Repeat`); await framesSpeed(b); return; }
     if (process.argv.includes('code')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`); return; }
     if (process.argv.includes('library')) { for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`); return; }
-    if (process.argv.includes('scenes')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`); return; }
+    if (process.argv.includes('scenes')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await whiles(b, w, h, looks, shots)} steps on While`); return; }
     if (process.argv.includes('looks')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await pictures(b, w, h, looks, shots)} steps on the live pictures`); await many(b); return; }
     if (process.argv.includes('crowded')) { await crowded(b); return; }
     if (process.argv.includes('timeline')) { for (const [w, h] of [...SIZES, [1280, 720]].filter(s => !process.env.IX_SIZE || String(s[0]) === process.env.IX_SIZE)) console.log(`ok  ${w}x${h}: ${await timeline(b, w, h, looks, shots)} steps on the timeline`); return; }
+    if (process.argv.includes('while')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await whiles(b, w, h, looks, shots)} steps on While`); return; }
     if (process.argv.includes('details')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await details(b, w, h)} steps on the details`); return; }
     if (process.argv.includes('windows')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await windows(b, w, h)} steps on the windows`); return; }
     if (process.argv.includes('learn')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await learn(b, w, h)} of the browser and the help`); console.log(`ok  1280x720: ${await helped(b, 1280, 720)} patches of the help`); return; }

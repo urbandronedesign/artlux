@@ -8,6 +8,7 @@ import type { Content } from './content.ts';
 import { trackCount, trackLines, withoutTracks } from './tracks.ts';
 import { among, id, json, only, line, MAX_ANSWER, pin, plural, quote, refuse, sentence, some, value } from './text.ts';
 import { pageLines } from './pucks.ts';
+import { stateWord } from './states.ts';
 
 /** The nodes that hold code, by the name an assistant gives them. */
 export const CODES = { ThreeJS: THREE_CODE, Shader: SHADER, ShaderMaterial: SHADER_MATERIAL } as const;
@@ -49,8 +50,9 @@ function nodeLines(p: Project, path: string, g: Graph, deep = 0): string[] {
     const n = g.nodes[i]!, name = nodeName(p, n, i), more: string[] = [];
     if (n.puck) more.push(`puck ${n.puck} only`);
     if (n.during !== undefined) more.push(`only while ${id(n.during)} plays`);
+    if (n.states) more.push(`only while ${n.states.map(s => stateWord(s, path)).join(' or ')}`);
     for (const [k, v] of Object.entries(n.set ?? {}).sort()) if (n.use !== THREE_CODE || k !== 'Pins') more.push(`${pin(k)}=${k === 'Tracks' && n.use === TIMELINE ? trackCount(v) : k === 'Code' && hasCode(n.use) ? `(${plural(String(v).split('\n').length, 'line')})` : value(v, 60)}`);
-    for (const [k, v] of Object.entries(n.in ?? {}).sort()) more.push('channel' in v ? `${pin(k)}=channel ${id(v.channel)}${v.puck ? ` of puck ${v.puck}` : ''}` : `${pin(k)}=${value(v.value, 60)}`);
+    for (const [k, v] of Object.entries(n.in ?? {}).sort()) more.push('channel' in v ? `${pin(k)}=channel ${id(v.channel)}${v.puck ? ` of puck ${v.puck}` : ''}` : 'states' in v ? `${pin(k)}=while ${v.states.map(s => stateWord(s, path)).join(' or ')}` : `${pin(k)}=${value(v.value, 60)}`);
     if (played.has(i)) more.push('(played by a state)');
     if (n.use === 'in') more.push(regionOf(p, path) ? 'also gives Index, Count and the event start' : 'also gives the event start, when it begins');
     const frame = regionOf(p, n.use); if (frame) more.push(`(${REGION_NAMES[frame.region!.kind]}${edgeOf(frame).map(x => `; ${x}`).join('')})`);

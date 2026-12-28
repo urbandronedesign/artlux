@@ -48,6 +48,8 @@ export interface Thing extends Sized {
   colour: Colour; lit: boolean;
   /** Not shown: only the designer still draws it, pale. */
   hidden: boolean;
+  /** Seen, but a finger does nothing: *Enabled* is off. */
+  pale?: boolean | undefined;
   /** The group it stands in. */
   in?: Id | undefined;
 }

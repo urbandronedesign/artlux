@@ -29,7 +29,7 @@ export const Page = memo(function Page({ things, colour, style = 'Line', scale, 
   return <svg className={`ixp-page ${still ? 'still' : ''}`} data-style={style} width={2 * far * scale} height={2 * far * scale} viewBox={`${-far} ${-far} ${2 * far} ${2 * far}`} style={{ left: -far * scale, top: -far * scale }}>
     {skin && <circle className="underglass" r={wide} style={{ fill: skin['--face'], stroke: skin['--line'] }} />}
     {rim && <circle className="rim" r={PUCK_MM + 2} stroke={css(colour)} />}
-    {things.map(t => { const Draw = FACES[t.kind]?.Draw; return Draw && <g key={t.node} className={`thing ${t.kind} ${t.touch ? 'touch' : ''} ${t.lit ? 'lit' : ''} ${t.hidden ? 'hidden' : ''}`} data-node={t.node} style={{ transform: `translate(${t.x}px, ${t.y}px)` }} {...(t.touch && { role: t.kind === 'button' ? 'button' : 'slider', 'aria-label': t.text })}>
+    {things.map(t => { const Draw = FACES[t.kind]?.Draw; return Draw && <g key={t.node} className={`thing ${t.kind} ${t.touch ? 'touch' : ''} ${t.lit ? 'lit' : ''} ${t.hidden ? 'hidden' : ''} ${t.pale ? 'pale' : ''}`} data-node={t.node} style={{ transform: `translate(${t.x}px, ${t.y}px)` }} {...(t.touch && { role: t.kind === 'button' ? 'button' : 'slider', 'aria-label': t.text })}>
       {/* Two groups: React writes the class of the first, a finger that of the second. */}
       <g className="in"><Draw t={t} colour={colour} style={style} values={values?.(t)} url={url} /></g></g>; })}
   </svg>;

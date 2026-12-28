@@ -496,7 +496,7 @@ export function writeSceneText(project: Project, path: string, chosen?: readonly
   const nodes = ids.map(id => {
     const n = g.nodes[id]!, p = known.get(id)!, ins: Obj = {}, set: Obj = {}, /* Read again, it stays as it is, and does not begin as a new one does. */ own = bornSet(n.use, n.set) === n.set;
     for (const s of p.set ?? []) { const v = get(n.set, s.name) ?? (!own && s.fresh !== undefined ? s.value : undefined); if (v !== undefined && v !== null && holds(s, v)) (p.in.some(i => i.name === s.name) ? set : ins)[s.name] = bare(v, s, wire); }
-    for (const s of p.in) { const v = get(n.in, s.name); if (v && ('channel' in v || (v.value !== null && holds(s, v.value)))) ins[s.name] = 'channel' in v ? v : bare(v.value, s, wire); }
+    for (const s of p.in) { const v = get(n.in, s.name); if (v && (!('value' in v) || (v.value !== null && holds(s, v.value)))) ins[s.name] = !('value' in v) ? v : bare(v.value, s, wire); }
     return `    ${JSON.stringify(id)}: ${line({ use: shortOf(n.use), ...(n.name && { name: n.name }), ...(n.puck && { puck: n.puck }), ...(Object.keys(set).length && { set }), ...(Object.keys(ins).length && { in: ins }), ...(n.machine && { machine: n.machine }) })}`;
   });
   const end = ([id, pin]: PinRef) => `${id}.${pin}`, odd = (s: string) => s !== s.trim() || s.split(ARROW).length > 1 || BACK.test(s), outs = (id: Id) => known.get(id)?.out.map(p => p.name) ?? [];

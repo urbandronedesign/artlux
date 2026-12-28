@@ -8,6 +8,7 @@ import { Num, ValueField } from './fields.tsx';
 import { clamp, NOTE_LEAST, NOTE_MOST, noteText } from './geometry.ts';
 import type { NodeBox, Row } from './geometry.ts';
 import type { At, On } from './gesture.ts';
+import { stateName } from '@artlux/ix-project';
 import { useLive, write } from './live.ts';
 import { lineAt } from './line.ts';
 import { MachineView, useRun } from './machine.tsx';
@@ -134,7 +135,7 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
   const hidden = box.rows.findIndex(r => r.hidden), shown = hidden < 0 ? box.rows : box.rows.slice(0, hidden);
   /** What is set on a pin that is not shown must not be a secret. */
   useEffect(() => { if (hidden < 0) setMore(false); }, [hidden]);
-  const also = box.rows.flatMap(r => { const v = r.hidden && own(node.in, r.pin.name); return v && !('value' in v && same(v.value, r.pin.value)) ? [`${pinName(r.pin.name)}: ${'channel' in v ? own(api.project.channels, v.channel)?.name ?? '?' : textOf(v.value)}`] : []; });
+  const also = box.rows.flatMap(r => { const v = r.hidden && own(node.in, r.pin.name); return v && !('value' in v && same(v.value, r.pin.value)) ? [`${pinName(r.pin.name)}: ${'channel' in v ? own(api.project.channels, v.channel)?.name ?? '?' : 'states' in v ? `while ${v.states.map(s => stateName(api.project, s, path)).join(' or ')}` : textOf(v.value)}`] : []; });
   const fold = `${path} ${id}`, open = useStore(api.view, v => own(v.folds, fold)) ?? box.look?.open ?? false, tall = box.look ? box.h - (box.look.open ? box.look.h : 0) + (open ? box.look.h : 0) : box.h;
   const unfold = useFold(path, id), go = () => api.go(auto ? { at: 'graph', trail, machine: { node: id, inside: [] } } : { at: 'graph', trail: [...trail, id] });
   return <div ref={root} className={`n ${auto ? 'au' : ''} ${sel ? 'sel' : ''} ${linked ? 'chl' : ''} ${proposed ? 'proposed' : ''} ${sign?.level ?? ''}`} data-n={id} data-more={more || undefined} style={{ left: box.x, top: box.y, width: box.w, height: tall }}>

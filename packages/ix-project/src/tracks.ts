@@ -30,7 +30,7 @@ export function tracksOf(project: Project, path: string, id: Id, pins: PinsOf = 
   if (tracks || wrong) return { tracks, wrong, simple: false };
   const length = get(node.set, 'Length') ?? pinsOfNode(project, path, id, pins)?.set?.find(s => s.name === 'Length')?.value;
   // As the node itself sees it: a wire, a channel or a file chosen on the input.
-  const full = (pin: string) => { const v = get(node.in, pin); return graph.wires.some(w => w.to[0] === id && w.to[1] === pin) || (!!v && ('channel' in v || !!v.value)); };
+  const full = (pin: string) => { const v = get(node.in, pin); return graph.wires.some(w => w.to[0] === id && w.to[1] === pin) || (!!v && (!('value' in v) || !!v.value)); };
   return { tracks: simpleTracks(typeof length === 'number' ? length : 0, full), wrong: null, simple: true };
 }
 

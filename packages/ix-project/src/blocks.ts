@@ -64,7 +64,7 @@ export function printOf(part: Part, parts: Parts): string {
     if (!numbers.has(use)) { numbers.set(use, numbers.size); queue.push({ part: there, path: use }); }
     return `#${numbers.get(use)}`;
   };
-  const names = { block: number('block'), puck: number('puck'), output: (id: string) => id, channel: (id: string) => { if (!channels.has(id)) channels.set(id, channels.size); return `#${channels.get(id)}`; } };
+  const names = { block: number('block'), puck: number('puck'), output: (id: string) => id, channel: (id: string) => { if (!channels.has(id)) channels.set(id, channels.size); return `#${channels.get(id)}`; }, graph: (path: string) => { const at = numbers.get(path); return at === undefined ? 'elsewhere' : `#${at}`; } };
   // The queue grows while it is walked: a part in many blocks is told once.
   for (const { part: x, path } of queue) {
     const g = x.graph, nodes = sorted(g.nodes).map(id => {
@@ -304,7 +304,7 @@ function ownIn(p: Project, path: string, part: Part, pins: PinsOf): Own[] {
     const n = part.graph.nodes[node]!, spec = pinsOfNode(p, path, node, pins), kind = (side: 'in' | 'set', k: string) => spec?.[side]?.find(s => s.name === k)?.kind;
     return [
       ...Object.entries(n.set ?? {}).flatMap(([key, value]): Own[] => (get(LIVE, n.use)?.[0] === key ? [{ node, at: 'set', key, value, live: LIVE[n.use]![1] }] : kind('set', key) === 'content' || (isFontPin(n.use, key) && typeof value === 'string' && value.startsWith('assets/')) ? [{ node, at: 'set', key, value }] : [])),
-      ...Object.entries(n.in ?? {}).flatMap(([key, v]): Own[] => ('channel' in v || !isFile(kind('in', key)) ? [] : [{ node, at: 'in', key, value: v.value }])),
+      ...Object.entries(n.in ?? {}).flatMap(([key, v]): Own[] => (!('value' in v) || !isFile(kind('in', key)) ? [] : [{ node, at: 'in', key, value: v.value }])),
       ...(n.machine ? machines(n.machine) : []).flatMap(({ machine, chain }) => sorted(machine.states).flatMap(id => (machine.states[id]!.sets ?? []).flatMap((s, line): Own[] => ('to' in s && s.to !== null && isFile(get(p.channels, s.channel)?.kind) ? [{ node, at: 'sets', key: s.channel, value: s.to, chain: [...chain, id], line }] : [])))),
     ];
   });
@@ -405,7 +405,7 @@ export function makeOwn(project: Project, graph: GraphPath, nodeId: Id, pins: Pi
     if (usesOf(project, it.use).length < 2) return { reason: `"${it.part.name}" is used only here: it is its own already` };
     const id = freshId(Object.keys(project[it.key]), it.id), use = `${it.as}:${id}`, more = needs(project, [node!]);
     const r = exchange(project, [{ graph, node: nodeId }], use, p => bring(p, { nodes: { a: { use: it.use, at: [0, 0] } }, wires: [], more: { ...more, outputs: {} } }, undefined, [],
-      { part: { key: it.key, id: it.id, as: id, name: freshName(Object.values(p[it.key]).map(x => x.name), it.part.name) }, channels: new Map(Object.keys(more.channels).map(c => [c, c])) }).edits, pins);
+      { part: { key: it.key, id: it.id, as: id, name: freshName(Object.values(p[it.key]).map(x => x.name), it.part.name) }, channels: new Map(Object.keys(more.channels).map(c => [c, c])), here: true }).edits, pins);
     return 'reason' in r ? r : { edits: r.edits, use };
   });
 }
@@ -502,7 +502,7 @@ export function lacking(project: Project, pins: PinsOf = libraryPins): Lack[] {
     const n = g.nodes[id]!, it = /^(block|puck):/.test(n.use) ? find(project, n.use) : undefined;
     if (!it) continue;
     const wants = it.part.sheet?.needs ?? [], files = wants.filter(w => w === 'film' || w === 'picture' || w === 'model' || w === 'sound');
-    const empty = it.part.inputs.filter(i => !i.more && (i.kind === 'content' || (i.kind === 'picture' && files.length > 0))).filter(i => { const v = get(n.in, i.name); return !g.wires.some(w => w.to[0] === id && w.to[1] === i.name) && !(v && ('channel' in v || !!v.value)); });
+    const empty = it.part.inputs.filter(i => !i.more && (i.kind === 'content' || (i.kind === 'picture' && files.length > 0))).filter(i => { const v = get(n.in, i.name); return !g.wires.some(w => w.to[0] === id && w.to[1] === i.name) && !(v && (!('value' in v) || !!v.value)); });
     if (empty.length) out.push({ text: files.length === 1 && empty.length === 1 ? `${title(id)} needs ${A[files[0]!]}` : `${title(id)} needs something for ${empty.map(i => `"${i.name}"`).join(', ')}`, graph: 'root', node: id, pin: empty[0]!.name });
     for (const w of wants) { const there = THERE[w]; if (there && !(w === 'touch' && wants.includes('table')) && !Object.values(g.nodes).some(x => there(x.use))) out.push({ text: `${title(id)} needs ${A[w]}`, graph: 'root', node: id }); }
     if (it.as === 'block' && !played.has(id) && !leads(g, id, pins)) out.push({ text: `${title(id)}: no state plays it, and nobody sees it`, graph: 'root', node: id });

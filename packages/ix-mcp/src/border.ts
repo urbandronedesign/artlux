@@ -18,6 +18,12 @@ const own = (o: Record<Id, Output>, id: Id) => (Object.hasOwn(o, id) ? o[id] : u
  * the same id is a change too. Null: nothing of it is touched.
  */
 export function sending(was: Project, is: Project): string | null {
+  // What somebody has fitted by hand, or wired to a real lamp, is not in the piece alone: made again, it would have to be fitted again.
+  for (const [id, a] of Object.entries(was.room.outputs)) {
+    if (own(is.room.outputs, id)) continue;
+    const why = a.kind === 'screen' ? (a.mapping || a.pieces || a.picture || a.calibrated ? 'was fitted to the real wall' : '') : a.kind === 'light' ? (a.host ? 'is a real lamp' : '') : a.kind === 'strip' ? (a.host !== HERE ? 'is a real LED strip' : '') : '';
+    if (why) return `The output "${id}" ${why}, and would be removed. Only the author removes it, in Outputs. Leave it, and tell them if it is not needed any more`;
+  }
   for (const [id, b] of Object.entries(is.room.outputs)) {
     const a = own(was.room.outputs, id), q = `The output "${id}"`, yours = 'Only the author changes that, in the app: tell them what you would change';
     if (a === b) continue;

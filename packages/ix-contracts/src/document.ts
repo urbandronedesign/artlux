@@ -65,13 +65,19 @@ export interface GraphNode {
   puck?: PuckId;
   /** For a `puck:` node: a block of the same graph. The puck has this UI only while that block plays, and then it goes before the others. So a puck means something else in each scene. Absent: always. */
   during?: Id;
+  /** For a `puck:` node, instead of `during`: the puck has this UI only while one of these states is active. It goes before those that come with a block. */
+  states?: StateRef[];
   /** Chosen once by the author. Changing one starts the node again, unless its NodeDef is `live`. */
   set?: Record<string, Value>;
   /** What an input is when no wire arrives: a value, or a channel. */
   in?: Record<string, InputValue>;
   machine?: Machine;
 }
-export type InputValue = { value: Value } | { channel: Id; /** For a channel of a puck, read outside a puck. */ puck?: PuckId };
+export type InputValue = { value: Value } | { channel: Id; /** For a channel of a puck, read outside a puck. */ puck?: PuckId } | { /** Of a switch: on while one of these states is active. */ states: StateRef[] };
+/** One state of an Automata, from anywhere in the project: `inside` are the states to go through. Of a part that runs several times one active state is enough; without `graph` only the own run counts. */
+export interface StateRef { /** 'root', 'block:<part>' or 'puck:<part>'. Absent: the graph in which the node itself stands, so that a copied or renamed part asks its own states. */ graph?: string; node: Id; inside?: Id[]; state: Id }
+/** At most, on one input or one puck UI. */
+export const MAX_STATE_REFS = 40;
 
 /** Order in the file never changes a result. A value input takes one wire; an event input, and one with `many`, takes any number. */
 export interface Wire { from: PinRef; to: PinRef }

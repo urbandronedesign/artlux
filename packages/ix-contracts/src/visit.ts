@@ -1,6 +1,6 @@
 // The VISIT: what happens while the piece runs. One pure function moves it. Undo never touches it.
 import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
-import type { Project } from './document.ts';
+import type { Project, StateRef } from './document.ts';
 
 /** One playing copy of a graph: the project (0), a block that a state plays, or the UI of a puck. */
 export interface Run {
@@ -109,3 +109,13 @@ export const MAX_ROUNDS = 64;
 export const MAX_EVENTS = 10_000;
 /** Timers played in one step, at most: a tight loop after a long sleep must not freeze the app. */
 export const MAX_TIMERS = 1000;
+
+/** Is this state active? `run`: who asks. Inside a run of the same graph only that run counts, so two pucks with the same UI do not see the state of each other; from elsewhere any run does. */
+export function stateOn(v: Visit, ref: StateRef, run?: RunId | null): boolean {
+  const at = (id: RunId) => { const k = [id, ref.node, ...(ref.inside ?? [])].join('/'); return Object.hasOwn(v.machines, k) && v.machines[k]!.at === ref.state; };
+  if (ref.graph !== undefined) for (let r = run === undefined || run === null ? undefined : v.runs[run]; r; r = r.parent === null ? undefined : v.runs[r.parent]) if (r.part === ref.graph) return at(r.id);
+  if (ref.graph === undefined) return at(run ?? 0);
+  if (ref.graph === 'root') return at(0);
+  for (const k in v.runs) if (v.runs[k]!.part === ref.graph && at(v.runs[k]!.id)) return true;
+  return false;
+}

@@ -4,6 +4,7 @@ import type { Edit, Project, Value } from '@artlux/ix-contracts';
 import { freshId, graphs } from '@artlux/ix-project';
 import { arrange, doubts, extent, FINGER_MM, isRing, KINDS, PAGE, thingsOf } from '@artlux/ix-puck/layout';
 import { channelNames } from './say.ts';
+import { asStates } from './states.ts';
 import { among, id as word, json, only, quote, some } from './text.ts';
 
 type Loose = Record<string, any>;
@@ -22,7 +23,8 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
   // One that has an interface keeps it, unless that is taken away first.
   // Another scene has its own: only those of the same one are in the way.
   const during = typeof x.during === 'string' ? x.during.replace(/^root\//, '') : undefined; if (during !== undefined && !was.root.nodes[during]?.use.startsWith('block:')) no(`"during" is the node of a block in root, the scene that this puck UI is there for: ${some(Object.entries(was.root.nodes).filter(([, n]) => n.use.startsWith('block:')).map(([k]) => word(k)), 12)}.`);
-  const there = Object.entries(was.root.nodes).filter(([, n]) => n.use.startsWith('puck:') && n.during === during), mine = there.find(([, n]) => nr !== null && n.puck === nr), all = there.find(([, n]) => !n.puck), edits: Loose[] = [], notes: string[] = [];
+  const wait = (v: unknown, path: string) => (v === undefined || v === null ? undefined : asStates(was, v, path)), states = wait(x.states ?? x.while, 'root'); if (states && during !== undefined) no('"during" is a block and "states" are states: say only one of them');
+  const there = Object.entries(was.root.nodes).filter(([, n]) => n.use.startsWith('puck:') && !states && !n.states && n.during === during), mine = there.find(([, n]) => nr !== null && n.puck === nr), all = there.find(([, n]) => !n.puck), edits: Loose[] = [], notes: string[] = [];
   if (mine) no(`puck ${nr} has the interface ${word(mine[0])} (${mine[1].use}) already. Change that one: look at "${mine[1].use}", then addNode with "graph": "${mine[1].use}" for one more thing. Or remove ${word(mine[0])} first.`);
   if (all && nr === null) no(`all pucks have the interface ${word(all[0])} (${all[1].use}) already. Say "puck": 2 or 3 for a different one, or change that one.`);
   // One for the third puck, or beside a third: the one for all pucks still serves the others.
@@ -31,9 +33,9 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
   const nodes: Record<string, Loose> = {}, wires: Loose[] = [], outs: { name: string; kind: string }[] = [], values: string[] = [], out = (from: [string, string], want: string, kind = 'event') => { let n = want; for (let i = 2; outs.some(o => o.name === n) || n === 'Puck UI'; i++) n = `${want} ${i}`; outs.push({ name: n, kind }); wires.push({ from, to: ['out', n] }); };
   for (const t of things) {
     const asked = String(t.use ?? t.what ?? t.kind ?? '').trim(), low = short(asked.toLowerCase()), use = only(LIKE[low] ? `artlux/${LIKE[low]}@1` : asked, USES.flatMap(u => [{ id: u, name: LIBRARY[u]!.name }, { id: u, name: short(u) }])) ?? no(among('thing', asked, USES.map(u => ({ id: short(u) })))), spec = LIBRARY[use]!;
-    const label = String(t.name ?? t.text ?? (t.items ? 'Choices' : spec.name)).slice(0, 60), set: Loose = { 'On Page': 'Menu', ...t.set }, at = freshId([...Object.keys(nodes), 'page', 'out', 'in'], label.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 24) || 'thing'), inp: Loose = { ...t.in };
+    const label = String(t.name ?? t.text ?? (t.items ? 'Choices' : spec.name)).slice(0, 60), set: Loose = { 'On Page': 'Menu', ...t.set }, at = freshId([...Object.keys(nodes), 'page', 'out', 'in'], label.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 24) || 'thing'), inp: Loose = { ...t.in }; if (t.while !== undefined) inp.Show = { states: wait(t.while, `puck:${id}`) };
     // Beside "set" or in it: only what this thing has.
-    for (const [k, v] of Object.entries(t)) if (!['use', 'what', 'kind', 'name', 'text', 'set', 'in', 'items', 'channel', 'start', 'of', 'puck', 'icons', 'words', 'unit'].includes(k)) { const s = only(k, spec.set!.map(y => ({ id: y.name }))), i = only(k, spec.in.map(y => ({ id: y.name }))); if (s) set[s] = v; else if (i) inp[i] = v; else if (!(k === 'min' || k === 'max')) no(`${short(use)} has no ${quote(k)}. It has: ${some(spec.set!.map(y => y.name), 20)}.`); }
+    for (const [k, v] of Object.entries(t)) if (!['use', 'what', 'kind', 'name', 'text', 'set', 'in', 'items', 'channel', 'start', 'of', 'puck', 'icons', 'words', 'unit', 'while'].includes(k)) { const s = only(k, spec.set!.map(y => ({ id: y.name }))), i = only(k, spec.in.map(y => ({ id: y.name }))); if (s) set[s] = v; else if (i) inp[i] = v; else if (!(k === 'min' || k === 'max')) no(`${short(use)} has no ${quote(k)}. It has: ${some(spec.set!.map(y => y.name), 20)}.`); }
     if (hasItems(use)) {
       const raw = t.items ?? set.Items, l = itemsOf(Array.isArray(raw) ? raw.map(i => (typeof i === 'object' && i ? i.name ?? i.text : i)).join('\n') : raw); if (raw === undefined || l.wrong) no(`${short(use)}: ${l.wrong ?? '"items" is missing'}, such as "items": ["Sea", "Forest"].`);
       set.Items = l.items.join('\n');
@@ -63,7 +65,7 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
     nodes[at] = { use, name: label, set, ...(Object.keys(inp).length && { in: inp }) };
   }
   nodes.page = { use: PAGE, in: { Page: { value: 'Menu' } }, /* Nobody stands north. */ set: { Faces: 'Nearest side, not north', ...x.set } }; wires.push({ from: ['page', 'Puck UI'], to: ['out', 'Puck UI'] });
-  edits.push({ do: 'addPart', as: 'puck', part: { id, name, outputs: [{ name: 'Puck UI', kind: 'picture' }, ...outs], graph: { nodes, wires } } }, { do: 'addNode', graph: 'root', id, node: { use: `puck:${id}`, name, ...(nr && { puck: nr }), ...(during !== undefined && { during }) } });
+  edits.push({ do: 'addPart', as: 'puck', part: { id, name, outputs: [{ name: 'Puck UI', kind: 'picture' }, ...outs], graph: { nodes, wires } } }, { do: 'addNode', graph: 'root', id, node: { use: `puck:${id}`, name, ...(nr && { puck: nr }), ...(during !== undefined && { during }), ...(states !== undefined && { states }) } });
   const ofPuck = (c: string) => (edits.findLast(e => e.do === 'setChannel' && e.id === c)?.channel ?? was.channels[c])?.of === 'puck', kept = outs.filter(o => o.kind === 'text'), events = outs.filter(o => o.kind === 'event');
   return { edits, said: [`Puck UI ${word(id)} for ${nr ? `puck ${nr}` : 'every puck'}.`, ...(kept.length ? [`What is chosen: ${kept.map(o => `${id}.${o.name}`).join(', ')}, a text, empty for none. Wire it to what takes a text. For a condition of an Automata, give the ring a "channel" too.`] : []), ...(events.length ? [`Its events: ${events.map(o => `${id}.${o.name}`).join(', ')}. Connect each one to a word of the Automata, or nothing happens when one presses.`] : []), ...(values.length ? [`It changes the channels ${values.map(word).join(', ')}. To use one, on any input of any node: ${json({ do: 'setInput', graph: 'block:<id>', id: '<node>', name: '<Pin>', input: { channel: values[0], ...(ofPuck(values[0]!) && { puck: 1 }) } })}${ofPuck(values[0]!) ? ', and "puck": 2 for the other person' : ''}`] : []), ...notes].join(' ') };
 }
@@ -136,6 +138,6 @@ export function pageLines(p: Project, id: string): string[] {
 /** Of the puck UIs that these edits touch. */
 export function pucksOf(p: Project, edits: readonly Edit[]): string[] {
   const ids = new Set<string>(); for (const e of edits as readonly Loose[]) { const g = typeof e.graph === 'string' && e.graph.startsWith('puck:') ? e.graph.slice(5) : e.do === 'addPart' && e.as === 'puck' ? e.part?.id : e.machine?.graph?.startsWith?.('puck:') ? e.machine.graph.slice(5) : undefined; if (g && Object.hasOwn(p.pucks, g)) ids.add(g); }
-  const twice = Object.entries(p.root.nodes).filter(([, n]) => n.use.startsWith('puck:')).flatMap(([k, n], i, all) => all.slice(i + 1).filter(([, m]) => n.during === m.during && (!n.puck || !m.puck || m.puck === n.puck)).map(([j]) => `LOOKS WRONG: ${word(k)} and ${word(j)} stand around the same puck. Give each its own with setPuck.`));
+  const twice = Object.entries(p.root.nodes).filter(([, n]) => n.use.startsWith('puck:')).flatMap(([k, n], i, all) => all.slice(i + 1).filter(([, m]) => !n.states && !m.states && n.during === m.during && (!n.puck || !m.puck || m.puck === n.puck)).map(([j]) => `LOOKS WRONG: ${word(k)} and ${word(j)} stand around the same puck. Give each its own with setPuck.`));
   return [...[...ids].flatMap(i => pageLines(p, i)), ...(ids.size ? twice : [])];
 }

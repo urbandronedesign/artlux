@@ -59,7 +59,7 @@ export function channels(p: Project, v: Visit, all: boolean): string[] {
 }
 
 /** A Button of a block that plays lies flat on the table, on no page. */
-export const onTable = (p: Project, v: Visit, values: PlayOut['values'], r: Run, node: string): boolean => blockButtons(p, v, values).some(b => b.run === r.id && b.node === node);
+export const onTable = (p: Project, v: Visit, values: PlayOut['values'], r: Run, node: string): boolean => blockButtons(p, v, values).some(b => b.run === r.id && b.node === node && !b.off);
 /** The page each puck shows, and what a hand can touch: the rule is the one of the app (ix-play). */
 export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null, waiting?: PlayOut['waiting']): string[] {
   const all = values ? touchable(p, v, values) : [], touch = (part: string, nodes: string[][]) => some(nodes.map(([n, item]) => (item === undefined ? `${line(part, 80)}/${id(n!)}` : quote(`${part}/${n}/${item}`, 200))), 16);
@@ -69,7 +69,7 @@ export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null, wa
     return `puck ${k}: ${line(r.part, 80)}${page !== null ? ` shows page ${quote(page, 40)}, to touch: ${touch(r.part, all.filter(x => x.run === r.id).flatMap(x => (x.items ? [...(x.kind === 'dial' ? [[x.node]] : []), ...(x.front !== undefined ? [x.front] : x.items).map(i => [x.node, i])] : [[x.node]])))}` : values ? ' shows no page (no PuckPage): nothing to touch' : ''}`;
   });
   // A block has its own buttons, flat on the table, for as long as it runs.
-  const flat = values ? blockButtons(p, v, values) : [], parts = [...new Set(flat.map(b => v.runs[b.run]!.part))].sort().map(part => ({ part, buttons: [...new Set(flat.filter(b => v.runs[b.run]!.part === part).map(b => b.node))].sort() }));
+  const flat = values ? blockButtons(p, v, values).filter(b => !b.off) : [], parts = [...new Set(flat.map(b => v.runs[b.run]!.part))].sort().map(part => ({ part, buttons: [...new Set(flat.filter(b => v.runs[b.run]!.part === part).map(b => b.node))].sort() }));
   return [...list, ...(waiting ?? []).map(q => `puck ${q.puck}: lies there and waits, for two others play`), ...parts.filter(x => x.buttons.length).map(x => `${line(x.part, 80)} runs, to touch on the table: ${touch(x.part, x.buttons.map(b => [b]))}`)];
 }
 

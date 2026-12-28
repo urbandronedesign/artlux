@@ -267,6 +267,7 @@ the app. It is not saved.
 - It cannot save, and it cannot open, change or delete your files.
 - It cannot send anything to the lamps or the projectors, or press *Send to the room*.
 - It cannot change where something is sent: an address, a port, a display.
+- It cannot remove a screen that you have fitted, nor a lamp or LED strip that has an address. Do that yourself in **Outputs**.
 - It cannot start, stop or darken a show. While a show plays, the chat is not on the screen.
 
 A model makes mistakes. Read the lines of the card, and try it before you accept.

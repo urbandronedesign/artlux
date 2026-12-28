@@ -4862,6 +4862,7 @@ A button in a puck UI, or in a block: then it lies on the table while the block 
 | **Lit** (More) | switch | off | On: it is bright, to show that it is chosen. |
 | **Text** (More) | text | empty | The words on it. No wire: the name of the node. An empty text from a wire hides the button. |
 | **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
+| **Enabled** (More) | switch | on | Off: it is pale, and nobody can touch it. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -5075,6 +5076,7 @@ It stands only inside a puck UI.
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
 | **Show** (More) | switch | on | Off: it is not there, and nobody can touch it. |
+| **Enabled** (More) | switch | on | Off: it is pale, and nobody can touch it. |
 | **Text** (More) | text | empty | The words beside the number. No wire: the name of the node. An empty text from a wire: no words. |
 | **Show Text** (More) | switch | on | Off: only the number, without words. |
 | **Lowest** (More) | number | 0 | The number that one reads at the beginning. Lowest and Highest both 0: the value of the channel. |

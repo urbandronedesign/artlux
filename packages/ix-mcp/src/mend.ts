@@ -5,6 +5,7 @@ import type { PinSpec, Project } from '@artlux/ix-contracts';
 import { applyEdits, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { machineAt } from './place.ts';
 import { channelNames, deviceNames, graphNames, graphOf, nodeNames, outputNames, stateNames } from './say.ts';
+import { asStates } from './states.ts';
 import { only } from './text.ts';
 import type { Named } from './text.ts';
 
@@ -71,7 +72,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     const h = typeof v === 'string' ? /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v) : null; if (h) return { r: parseInt(h[1]!, 16) / 255, g: parseInt(h[2]!, 16) / 255, b: parseInt(h[3]!, 16) / 255 };
     return isObj(v) && !('channel' in v) && Object.keys(v).length && Object.keys(v).every(k => 'rgb'.includes(k)) ? { r: 0, g: 0, b: 0, ...v } : v;
   };
-  const input = (v: unknown) => { if (isObj(v) && 'channel' in v) { fix(v, 'channel', channels); return v; } return isObj(v) && 'value' in v || v === null ? v : { value: v }; };
+  const input = (v: unknown, path: string) => { if (isObj(v) && ('states' in v || 'while' in v)) return { states: asStates(p, v.states ?? v.while, path) }; if (isObj(v) && 'channel' in v) { fix(v, 'channel', channels); return v; } return isObj(v) && 'value' in v || v === null ? v : { value: v }; };
   /** What a state writes, as a small model says it: {"score": 0}, or under another name. */
   const sets = (s: unknown): void => {
     if (!isObj(s)) return;
@@ -86,8 +87,9 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     if (Array.isArray(x.arrows)) for (const a of x.arrows) if (isObj(a)) { fix(a, 'from', names); fix(a, 'to', names); if (a.if === null) delete a.if; arrowRight(a, true); a.id ??= fresh(x.arrows); }
   };
   const fresh = (l: unknown[]) => { const had = new Set(l.map(a => (isObj(a) ? a.id : undefined))); let n = 1; while (had.has(`a${n}`)) n++; return `a${n}`; };
-  const node = (n: unknown) => {
+  const node = (n: unknown, path: string) => {
     if (!isObj(n)) return;
+    if (n.states !== undefined) n.states = asStates(p, n.states, path);
     machine(n.machine);
     if (typeof n.use === 'string') n.use = only(n.use, [...Object.keys(LIBRARY).flatMap(id => [{ id, name: LIBRARY[id]!.name }, { id, name: id.replace(/^artlux\/|@.*$/g, '') }]), { id: 'automata' }, ...graphNames(p).slice(1)]) ?? n.use;
     if (isObj(n.set)) for (const [k, known] of [['Channel', channels], ['Output', outputNames(p)], ['Device', deviceNames(p)]] as const) fix(n.set, k, known);
@@ -99,7 +101,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
       const asIn = only(k, pins(l.in)), asSet = only(k, pins(l.set)), into = side === 'in' ? (asIn ?? !asSet) : !asSet && asIn;
       // An empty field for what takes no words, or an empty channel: nothing stands there yet.
       if (into && (isObj(v) && v.channel === '' || (isObj(v) ? v.value : v) === '' && !['text', undefined].includes(l.in.find(y => y.name === asIn)?.kind))) continue;
-      if (into) ins.push([asIn ?? k, input(colour(v, l.in.find(y => y.name === asIn)?.kind))]); else set.push([asSet ?? k, colour(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, l.set?.find(y => y.name === asSet)?.kind)]);
+      if (into) ins.push([asIn ?? k, input(colour(v, l.in.find(y => y.name === asIn)?.kind), path)]); else set.push([asSet ?? k, colour(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, l.set?.find(y => y.name === asSet)?.kind)]);
     }
     if (set.length) n.set = Object.fromEntries(set); else delete n.set;
     if (ins.length) n.in = Object.fromEntries(ins); else delete n.in;
@@ -126,8 +128,9 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
   const m = isObj(e.machine) ? e.machine : null;
   if (m) { if (m.graph === undefined && e.graph === undefined) { const l = graphs(p).filter(x => x.graph.nodes[String(m.node)]?.machine); if (l.length === 1) m.graph = l[0]!.path; } m.graph ??= e.graph ?? 'root'; delete e.graph; graph(m); }
   const path = String(m ? m.graph : e.graph), g = graphAt(p, path);
-  if (e.do === 'addNode') node(e.node);
-  if (e.do === 'addPart' && isObj(e.part?.graph?.nodes)) for (const n of Object.values(e.part.graph.nodes)) node(n);
+  if (e.do === 'addNode') node(e.node, path);
+  if (e.do === 'addPart' && isObj(e.part?.graph?.nodes)) for (const n of Object.values(e.part.graph.nodes)) node(n, `${e.as ?? 'block'}:${e.part.id}`);
+  if (e.do === 'setPuck' && e.states !== undefined && e.states !== null) e.states = asStates(p, e.states, path);
   if (g && !m) {
     const nodes = nodeNames(p, g), of = (id: unknown) => (typeof id === 'string' && Object.hasOwn(g.nodes, id) ? pinsOfNode(p, path, id, libraryPins) : null);
     if (e.do !== 'addNode') { fix(e, 'id', nodes); fix(e, 'node', nodes); }
@@ -154,7 +157,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     if (e.do === 'setInput' || e.do === 'setSetting') {
       const have = of(e.id), v = e.do === 'setInput' ? e.input : e.value;
       const asIn = typeof e.name === 'string' ? only(e.name, pins(have?.in)) : undefined, asSet = typeof e.name === 'string' ? only(e.name, pins(have?.set)) : undefined;
-      if (asIn !== undefined && (e.do === 'setInput' || asSet === undefined)) { e.do = 'setInput'; e.name = asIn; e.input = input(colour(v ?? e.value ?? null, have?.in.find(y => y.name === asIn)?.kind)); delete e.value; }
+      if (asIn !== undefined && (e.do === 'setInput' || asSet === undefined)) { e.do = 'setInput'; e.name = asIn; e.input = input(colour(v ?? e.value ?? null, have?.in.find(y => y.name === asIn)?.kind), path); delete e.value; }
       else if (asSet !== undefined) { e.do = 'setSetting'; e.name = asSet; e.value = colour(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, have?.set?.find(y => y.name === asSet)?.kind); delete e.input; if (asSet === 'Channel') fix(e, 'value', channels); if (asSet === 'Output') fix(e, 'value', outputNames(p)); }
     }
   }

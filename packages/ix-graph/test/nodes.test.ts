@@ -58,7 +58,7 @@ test('Dial reads its channel, of its own puck when it is one; what stands on a p
   const p = project({ puck: n('puck:m'), d: n('dial', { set: { Channel: 'h' } }), b: n('button') }, '', { channels: { h: chan({ start: 7 }), z: chan({ of: 'puck', start: 2 }) }, pucks: { m: part('m', [], [], { z: n('dial', { set: { Channel: 'z' } }) }) } });
   const v = visit([run(1, 'puck:m', 'puck', { puck: 1 }), run(2, 'puck:m', 'puck', { puck: 2 })], { channels: { h: 9 }, pucks: { 1: { here: true, run: 1, channels: { z: 5 } }, 2: { here: true, run: 2, channels: {} } } });
   const r = play(p, v, [1]).last;
-  assert.deepEqual([r.values['0/d']!.Value, r.values['1/z']!.Value, r.values['2/z']!.Value, r.values['0/b']], [9, 5, 2, { Lit: false, Text: '', Show: true }]);
+  assert.deepEqual([r.values['0/d']!.Value, r.values['1/z']!.Value, r.values['2/z']!.Value, r.values['0/b']], [9, 5, 2, { Lit: false, Text: '', Show: true, Enabled: true }]);
   assert.equal(play(p, visit(), [1]).last.values['0/d']!.Value, 7, 'the first value while nobody wrote');
   assert.match(play(one('dial', { set: { Channel: 'gone' } }), visit(), [1]).problems[0]!.text, /gone/);
 });

@@ -98,6 +98,7 @@ test('a button of a block lies on the table while its block plays; two copies ha
   p.root.wires = [{ from: ['au', 'Yes'], to: ['au', 'first'] }];
   let { play, out } = startPlay(p, 0, { table: TEST_TABLE }), t = 0; const image = (hands: Hand[] = []) => { t += 1000 / 60; ({ play, out } = playFrame(play, { t, hands, touch: [] })); }, now = () => blockButtons(p, out.visit, out.values);
   const press = () => { const l = now(); assert.equal(l.length, 1); assert.equal(l[0]!.name, 'Yes'); image([{ t, kind: 'press', run: l[0]!.run, node: l[0]!.node, pin: 'Pressed' }]); image(); image(); return l[0]!.run; };
+  const pale = structuredClone(p); pale.blocks.ask!.graph.nodes.yes!.in = { Enabled: { value: false } }; const there = playFrame(startPlay(pale, 0, { table: TEST_TABLE }).play, { t: 17, hands: [], touch: [] }).out; assert.deepEqual(blockButtons(pale, there.visit, there.values).map(b => [b.name, b.off]), [['Yes', true]], 'seen, but not to touch');
   image(); const first = press(); assert.equal(out.visit.machines['0/au']!.at, 'two'); assert.notEqual(press(), first); assert.equal(out.visit.machines['0/au']!.at, 'end'); assert.deepEqual(now(), [], 'nothing plays');
   delete p.root.nodes.table; assert.deepEqual(blockButtons(p, startPlay(p, 0, { table: TEST_TABLE }).out.visit, out.values), []);
 });

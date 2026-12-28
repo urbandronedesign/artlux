@@ -1,7 +1,7 @@
 // A document made ready for the frames: wires resolved, constants converted, nodes in the order they can be computed, loops found.
 // Done once per Project object. Everything is sorted by id first, so the order in the file cannot be seen from here on.
 import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, regionPins, roomPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
-import type { Graph, GraphNode, Id, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, Value } from '@artlux/ix-contracts';
+import type { Graph, GraphNode, Id, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, StateRef, Value } from '@artlux/ix-contracts';
 import { BAD, convert, own, plain } from './convert.ts';
 import { DELAY } from './library.ts';
 import { FEEDBACK } from './draw.ts';
@@ -14,7 +14,7 @@ export const ON_PAGE: ReadonlySet<string> = new Set([...Object.keys(WIDGETS), ..
 /** Drawn by a page that reads their inputs in `values`, beside their outputs. */
 const SHOWN = new Set([...ON_PAGE, LAYER, THREE_CODE]);
 
-export interface InputIx { pin: PinSpec; /** One, or several for a pin with `many`, in their order. Never empty. */ from?: Source[]; channel?: Id; puck?: PuckId; /** Used when neither. */ value: Value }
+export interface InputIx { pin: PinSpec; /** One, or several for a pin with `many`, in their order. Never empty. */ from?: Source[]; channel?: Id; puck?: PuckId; /** Of a switch: on while one of them is active. */ states?: StateRef[]; /** Used when none of them. */ value: Value }
 export interface Source { node: NodeIx; pin: string; /** Width and Height of a Renderer: known before anything is computed, so nobody waits for them. */ known?: true }
 export interface NodeIx {
   i: number; id: Id; use: string; name: string; path: string; node: GraphNode;
@@ -128,6 +128,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
       return there.length ? { pin, from: there, value: start } : { pin, value: start };
     }
     if (!set) return { pin, value: start };
+    if ('states' in set) return { pin, states: set.states, value: start };
     if ('channel' in set) return { pin, channel: set.channel, ...(set.puck !== undefined && { puck: set.puck }), value: start };
     const v = convert(set.value, pin);
     if (v === BAD) say(n, `${n.name}: ${pin.name} cannot use this value`);

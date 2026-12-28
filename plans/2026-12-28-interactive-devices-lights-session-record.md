@@ -48,8 +48,20 @@ Five agents (Sonnet) read one part each and repaired what they could show with a
 - Checked at the end: 3,240 tests, three type checks, 12 + 463 + plugin checks, and six hidden walks on a fresh build (app 46 steps, chat 15, devices, lights, own lamps, HAP).
 - **Not read line by line:** `ix-mcp` rehearse, schedule and library; `ix-puck` widgets and simulator; parts of the shaders in `ix-draw`.
 - **Suspected, not shown:** a simulated finger may stay down when its page closes; the zoom of the timeline may not be remembered; a table page that dies again and again writes endless log lines; shadows of moving models may be cut.
-- **For the owner to decide:** a puck UI that belongs to a scene stays visible always when that scene is put into a new block (`ix-project/src/apply.ts`); the assistant may propose to remove a fitted screen or a real lamp.
+- Decided by the owner, and built: the assistant refuses to remove a fitted screen, or a lamp or strip with an address (`sending` in `ix-mcp/src/border.ts`). Puck pages of a scene in a new block: solved below.
 - A damaged HAP film would probably close ArtLux Show (read in `native/hap/src/mov.rs`, not tried): in [the plan for one code](one-code-several-apps.md).
+
+## Buttons and pages that wait for a state
+
+The owner asked for it: *buttons should be enabled by states*. A puck page, one widget, or any switch can name states (`StateRef` in `ix-contracts/src/document.ts`; `states` on a `puck:` node and on an input).
+
+- **Order for a puck page:** state, then scene (`during`), then always; a page for this puck before one for every puck (`ix-logic`).
+- **No `graph` in a `StateRef`** means the graph where the asker stands, so a copy of a block asks its own states.
+- **Links follow** on rename, copy, wrap, unwrap, import and update (`ix-project/src/state-refs.ts`, `clip.ts`). A scene that is put into a new block takes its puck pages' links along.
+- **Changed on purpose:** the page of a deleted scene no longer becomes *always*. It waits, and the check says so.
+- *Button* and *Dial* had no **Enabled**; the newer widgets did. Now they have it: pale, and a finger does nothing. Also for a button that lies on the table.
+- **The assistant:** `states` in `makePuck` and `setPuck`, `while` beside a thing, `{"states": [...]}` as an input.
+- Tests: `states.test.ts`, `while.test.ts`, `during.test.ts`, `join.test.ts`, and `node packages/ix-canvas/test/walk.cjs while`.
 
 ## Not proven
 

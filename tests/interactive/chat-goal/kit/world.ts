@@ -151,7 +151,7 @@ export class World {
     for (const x of all) if (x.kind === 'button' && re.test(x.name)) return does(x, {});
     for (const x of all) if (x.kind === 'toggle' && re.test(x.name)) return does(x, { to: !(this.look().channels[this.project.channels[x.channel ?? '']?.name ?? ''] === true) });
     if (puck !== undefined) return false;
-    const lies = blockButtons(this.project, this.out.visit, this.out.values).find(b => re.test(b.name)); if (lies) { this.hands.push({ kind: 'press', run: lies.run, node: lies.node, pin: 'Pressed' }); await this.wait(150); return true; }
+    const lies = blockButtons(this.project, this.out.visit, this.out.values).find(b => !b.off && re.test(b.name)); if (lies) { this.hands.push({ kind: 'press', run: lies.run, node: lies.node, pin: 'Pressed' }); await this.wait(150); return true; }
     const at = this.spots().find(o => o.words.some(w => re.test(w))); if (!at) return false;
     await this.tap(at); return true;
   }

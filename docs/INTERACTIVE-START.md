@@ -72,6 +72,19 @@ state that plays it set a channel to on, wire that channel to **Busy** of *Idle*
 has this page in every scene that has no page of its own for it. With *House plays* (the name of your scene), the page
 comes and goes with that scene.
 
+**A page, or one button, only in a state.** The same list has every state of every Automata by its name, such as *Scenes: Quiz*.
+Choose one: the page is there while that state is active. *or…* adds another state, ✕ takes one away. A page with a state goes
+before a page with a scene, and that one before *always*. One button, dial or menu has its own **While**, without a channel and
+without a wire:
+
+- *shown*: it is there only then.
+- *works*: it is always there. In the other states it is pale, and a finger does nothing.
+
+Any other switch can do the same: open the list beside its value and choose *while* with a state.
+
+The link stays when you rename the state, copy the page, or put the scene into a new block. If you delete the state or the
+scene, the page does not come up any more, and the list of problems says so. Choose another state, or *always*.
+
 **Another project as a scene.** Put its folder beside the folder of this project. Then say in the chat: *Bring in the project
 Garden as a scene*. Before you accept, you read what comes:
 

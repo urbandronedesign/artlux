@@ -38,6 +38,12 @@ test('every field of every output: only the free ones can be changed, in one edi
     }
   }
 });
+test('a fitted screen, a lamp and a strip with an address are not removed; what nobody has fitted yet may go', () => {
+  const p = room(), without = (id: string) => [...Object.entries(p.root.nodes).filter(([, n]) => n.set?.Output === id).map(([node]) => ({ do: 'removeNode', graph: 'root', id: node })), { do: 'removeOutput', id }];
+  for (const id of ['wall', 'side', 'strip', 'lamp']) { assert.match(sending(p, put(p, without(id)))!, /would be removed\. Only the author/, id); const t = tried(p, without(id)); assert.match(t.no, /Only the author removes it/, id); assert.equal(t.project, p); }
+  const q = put(p, [{ do: 'setOutput', id: 'plain', output: { kind: 'screen', name: 'Plain', width: 1920, height: 1080 } }, { do: 'setOutput', id: 'here', output: { ...OUT.strip, name: 'Here', host: '127.0.0.1' } }, { do: 'setOutput', id: 'later', output: { ...OUT.lamp, name: 'Later', host: '' } }]);
+  for (const id of ['plain', 'here', 'later']) { const t = tried(q, [{ do: 'removeOutput', id }]); assert.equal(t.no, '', id); assert.ok(!t.project.room.outputs[id]); }
+});
 test('no device is made, changed or removed, and no kind of edit that is closed gets in by another door', () => {
   const p = room();
   for (const k of CLOSED) assert.match(tried(p, [EXAMPLES.setChannel, { do: k, id: 'osc' }]).no, /for the author only|made by the app only/, k);

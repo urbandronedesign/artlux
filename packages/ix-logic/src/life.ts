@@ -1,5 +1,5 @@
 // Runs and machines: what starts when a state is entered, and that nothing is left when it is left.
-import { MAX_DEPTH, PUCKS } from '@artlux/ix-contracts';
+import { MAX_DEPTH, PUCKS, stateOn } from '@artlux/ix-contracts';
 import type { Arrow, Id, MachineKey, MachineRun, PuckId, Run, RunId } from '@artlux/ix-contracts';
 import { opens } from './channels.ts';
 import { graphOf, machineName, machines, nodeName, nodeOf, place, puckOf, queue, runDepth, runIds, runName, say, stateOf } from './draft.ts';
@@ -114,11 +114,11 @@ export function reread(d: Draft): void {
   }
 }
 
-/** The UI of this puck: that of the scene that plays now, else one that is always there; and of those the node made for it, else the one for every puck. A PuckRun holds one run, so one node wins, by id. */
+/** The UI of this puck: that of a state that is active now, else that of the scene that plays now, else one that is always there; and of those the node made for it, else the one for every puck. A PuckRun holds one run, so one node wins, by id. */
 export function puckNode(d: Draft, puck: PuckId): Id | undefined {
   const g = d.ix.graphs.get('root')!, playing = g.during ? new Set(Object.values(d.v.runs).filter(r => r.parent === 0).map(r => r.node)) : null;
-  const of = (p: PuckId | undefined, scene: boolean) => g.pucks.filter(n => { const x = g.nodes.get(n)!; return (x.puck ?? undefined) === p && (x.during !== undefined) === scene && (!scene || playing!.has(x.during!)); });
-  const all = [of(puck, true), of(undefined, true), of(puck, false), of(undefined, false)].find(l => l.length) ?? [];
+  const of = (p: PuckId | undefined, when: 'state' | 'scene' | 'always') => g.pucks.filter(n => { const x = g.nodes.get(n)!; return (x.puck ?? undefined) === p && (x.states ? when === 'state' && x.states.some(s => stateOn(d.v, s, 0)) : x.during !== undefined ? when === 'scene' && playing!.has(x.during) : when === 'always'); });
+  const all = (['state', 'scene', 'always'] as const).flatMap(w => [of(puck, w), of(undefined, w)]).find(l => l.length) ?? [];
   for (const n of all.slice(1)) say(d, 'refused', `${nodeName(d, 0, n)} is not started: puck ${puck} already has ${nodeName(d, 0, all[0]!)}`);
   return all[0];
 }

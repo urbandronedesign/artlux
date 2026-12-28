@@ -16,6 +16,11 @@
 - **OSC to another PC or board is asked once too.** Tick **Send to it** in the device. This PC itself needs no question.
 - **The assistant can use a device of the room, and never adds one or changes an address.** It says which one is missing, and
   can try a visit with made-up messages.
+- **Buttons and pages that wait for a state.** **While** in the details of a puck page now lists the states by name, beside the
+  scenes. One button, dial or menu has the same choice: *shown* or *works*. No channel and no wire is needed. The link stays
+  when you rename, copy, or put a scene into a new block. *Button* and *Dial* have a new input **Enabled**.
+- **A page of a scene that was deleted waits, and says so.** Before, it was suddenly there always.
+- **The assistant never removes a screen you have fitted, nor a lamp or LED strip that has an address.** It tells you instead.
 - **Not tested yet:** a real board, a real Wi-Fi. The sketches were not compiled. Also no real DMX lamp and no real USB box.
 - **Repaired after a review of the whole code:**
   - After **Ctrl+S** in a name, the next Backspace could delete the chosen node, widget or track.

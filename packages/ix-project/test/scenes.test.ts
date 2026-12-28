@@ -33,8 +33,8 @@ test('another project comes in as the next scene: clashing names get a new one, 
   // One wire serves all scenes; what the scenes say to their own pucks stays apart.
   assert.equal(q.root.wires.filter(w => w.to[0] === 'wall').length, 1); assert.equal(q.root.wires.filter(w => w.to[0] === 'table' && w.to[1] === 'Background').length, 1); const outs = pinsOfNode(q, 'root', 'scenes', pins)!.out.map(o => o.name); assert.ok(outs.includes('Words') && outs.includes('Room: Words'), outs.join());
   const third = ok(q, fine(bringProject(q, piece('Drawer', 'assets/a.png'))).edits); assert.deepEqual(errors(third), []); assert.equal(Object.keys(third.root.nodes.scenes!.machine!.states).length, 3);
-  // Taken away again, its puck UI is no longer bound to anything.
-  const gone = ok(q, [{ do: 'removeState', machine: { graph: 'root', node: 'scenes' }, id: 'room' }, { do: 'removeNode', graph: 'root', id: 'room' }]); assert.equal(gone.root.nodes[my]!.during, undefined);
+  // Taken away again, its puck UI does not lie over the other scenes: it waits, and that is told.
+  const gone = ok(q, [{ do: 'removeState', machine: { graph: 'root', node: 'scenes' }, id: 'room' }, { do: 'removeNode', graph: 'root', id: 'room' }]); assert.equal(gone.root.nodes[my]!.during, 'room'); assert.ok(errors(gone).some(t => /never seen.*no such block/.test(t)));
 });
 test('one block of it, a screen that is not here, a block that no state plays', () => {
   const p = piece('House', 'assets/a.png'), one = fine(bringProject(p, piece('Room', 'assets/b.png'), { only: 'card', play: null })), q = ok(p, one.edits); assert.deepEqual([q.root.nodes[one.node]!.use, Object.keys(q.blocks).length, one.pucks, one.files], ['block:card_2', 2, [], []]);

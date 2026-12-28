@@ -9,6 +9,7 @@ import { copies } from './copies.ts';
 import { valueLoops } from './loops.ts';
 import { regionOf } from './region-of.ts';
 import { pinsOfNode } from './pins.ts';
+import { movedRefs } from './state-refs.ts';
 
 /** A place on the canvas around the frame, as one inside it, and back. */
 export const toInside = (frame: readonly [number, number], at: readonly [number, number]): [number, number] => [at[0] - frame[0] - REGION_EDGE, at[1] - frame[1] - REGION_HEAD];
@@ -107,7 +108,7 @@ export function moveAcross(project: Project, graphPath: GraphPath, frame: Id, no
         const src = feeds(w.from[1]), pin = part.inputs.find(p => p.name === w.from[1]), said = get(node.in, w.from[1]), value: InputValue | undefined = said ?? (pin?.value !== undefined ? { value: pin.value } : undefined), into = specIn(inPath, ...w.to);
         for (const x of src) outerNew.push({ from: x.from, to: there(w.to) });
         // With no wire it had a value there: it keeps it.
-        if (!src.length && value && into && ('channel' in value || holds(into, value.value))) values.push({ do: 'setInput', graph: graphPath, id: map[w.to[0]]!, name: w.to[1], input: value });
+        if (!src.length && value && into && ('channel' in value || ('states' in value ? into.kind === 'switch' : holds(into, value.value)))) values.push({ do: 'setInput', graph: graphPath, id: map[w.to[0]]!, name: w.to[1], input: value });
         else if (!src.length && !value && !pin) say(w.from[1], title(w.to[0]));
         if (pin && !inner.wires.some(x => x.from[0] === inId && x.from[1] === w.from[1] && !moving.has(x.to[0]))) freed.in.add(w.from[1]);
       } else if (a && w.to[0] === outId) {
@@ -147,8 +148,10 @@ export function moveAcross(project: Project, graphPath: GraphPath, frame: Id, no
     done.add(k);
     if (!g.wires.some(x => key(x.from) === key(w.from) && key(x.to) === key(w.to))) joined.push({ do: 'connect', graph: path, from: w.from, to: w.to });
   }
-  const edits = [...base, ...joined, ...tail], tried = applyEdits(project, edits, pins);
+  const edits = [...base, ...joined, ...tail]; let tried = applyEdits(project, edits, pins);
   if (!tried.ok) return { reason: tried.reason };
+  const follow = movedRefs(tried.project, from, goal, new Map(Object.entries(map)));
+  if (follow.length) { edits.push(...follow); tried = applyEdits(project, edits, pins); if (!tried.ok) return { reason: tried.reason }; }
   const loop = newLoop(project, tried.project, [graphPath, ...(dissolve ? [] : [inPath])], pins);
   return loop ? { reason: loop } : { edits, ids: map, lost: [...new Set(lost)] };
 }

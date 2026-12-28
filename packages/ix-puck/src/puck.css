@@ -5,7 +5,7 @@
   .thing { transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
   &.still .thing { transition: none; }
   .in { transition: transform 90ms ease-out; }
-  .thing.hidden { opacity: 0.3; }
+  .thing.hidden { opacity: 0.3; } .thing.pale > .in { opacity: 0.38; filter: saturate(0.3); }
   .words { white-space: pre; } .under-text { fill-opacity: 0.86; } .under-text ~ .words { stroke: none; }
   /* On a film or a 3D scene a text needs an edge of its own. */
   .label .words, .dial .words { paint-order: stroke; stroke: rgb(0 0 0 / 0.55); stroke-width: 0.9px; stroke-linejoin: round; }
