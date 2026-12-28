@@ -91,6 +91,7 @@ if (WINDOWS && !DIR && !CI) {
   if (DLSS) run('node scripts/fetch-dlss.cjs');
   if (!flags.includes('--no-engine')) run('node scripts/build-engine.cjs', DLSS ? { ARTLUX_ENGINE_DLSS: '1', NGX_SDK_DIR: at('build/ngx-sdk') } : { ARTLUX_ENGINE_DLSS: '0' });
   run('node scripts/build-feeds.cjs');
+  run('cargo build --release --manifest-path native/hap/Cargo.toml'); fs.copyFileSync(at('native/hap/target/release/artlux_hap.dll'), at('native/hap/hap.node'));
 }
 if (!flags.includes('--no-build')) run('node node_modules/electron-vite/bin/electron-vite.js build -c electron.vite.interactive.config.ts -l warn', { ARTLUX_IX_OUT: OUT, ARTLUX_DLSS: DLSS ? '1' : '0' });
 // npm fetches only the installer of Electron; its licences come with the program.

@@ -131,7 +131,7 @@ jobs:
       - name: Build the reader of HAP films (Windows)
         if: runner.os == 'Windows'
         shell: bash
-        run: cargo build --release --manifest-path native/hap/Cargo.toml && node scripts/copy-native.cjs
+        run: cargo build --release --manifest-path native/hap/Cargo.toml && cp native/hap/target/release/artlux_hap.dll native/hap/hap.node
 
       # No native engine off Windows (owner 2026-11-26): lamps and HAP films go through these two addons.
       - name: Build the addons (macOS, Linux)
