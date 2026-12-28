@@ -1,5 +1,7 @@
 # Where we are
 
+> **2026-12-28, night: a plan for SDF** ([sdf.md](sdf.md)): shapes, assets and worlds computed on the graphics card. Started: step 1, the proof in our scene. Beside it an agent studies readable patches (subpatches).
+>
 > **2026-12-28, night: sound.** Sounds without a file are built: wind, water, under water, a wind turbine, an engine, noise, a tone, and *SoundPlace* ([sound-effects.md](sound-effects.md)). They are newer than 0.40.0-rc.3, so the installed app does not know them, and **nobody has judged them by ear yet**. The plan for better sounds, a wire that carries sound and a library around it is written and **postponed by the owner**: [sound-library.md](sound-library.md).
 
 > **2026-12-28: [devices, DMX lights, maintenance](../2026-12-28-interactive-devices-lights-session-record.md)**: read this record first. It also has the review of the whole code and the two senders (NDI, Spout). Kept for the week of 2027-01-04: [one code, several apps](../one-code-several-apps.md). NDI output of a screen is built; a plan for the rest: [objects on the table known by their look, NDI and Spout out](objects-and-live-video.md).
