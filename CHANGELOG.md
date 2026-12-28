@@ -17,6 +17,17 @@
 - **The assistant can use a device of the room, and never adds one or changes an address.** It says which one is missing, and
   can try a visit with made-up messages.
 - **Not tested yet:** a real board, a real Wi-Fi. The sketches were not compiled. Also no real DMX lamp and no real USB box.
+- **Repaired after a review of the whole code:**
+  - After **Ctrl+S** in a name, the next Backspace could delete the chosen node, widget or track.
+  - A click beside a dialog threw away a name you had just typed.
+  - A saved mapping larger than 32 MB was damaged when its project was added to a show.
+  - One damaged HAP film made all projectors black. Now only that film is left out, and the app says which one.
+  - A damaged JPEG, film or 3D model could hold the app for a long time or fill its memory.
+  - A puck's buttons lost their scene when its block was updated or put back.
+  - **Make a scene** accepted wires that go round in a circle. Now it refuses.
+  - A third puck that waited was forgotten.
+  - The chat could stay stuck, or give an answer that was cut off as if it were complete.
+  - Moving 300 nodes at once is about twice as fast.
 
 ## ArtLux Show — unreleased
 

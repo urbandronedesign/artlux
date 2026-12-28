@@ -67,6 +67,15 @@ for (const kind of KINDS) {
   test(`${kind}: an answer that was cut off for its length runs no tool`, async () => {
     const s = await set(kind, (a, n) => (n ? { text: 'ok' } : { calls: [{ name: 'edit', args: RENAME }], why: kind === 'claude' ? 'max_tokens' : 'length' })); assert.equal((await s.talk.say('x')).end, 'done'); assert.equal(s.proposals.length, 0); assert.match(told(s.m.asked[1]!), /too long/); s.m.stop();
   });
+  test(`${kind}: words that were cut off for their length are said again, shorter, and not for ever`, async () => {
+    const why = kind === 'claude' ? 'max_tokens' : 'length'; let dropped = 0;
+    let s = await set(kind, (a, n) => (n ? { text: 'A pond with a frog.' } : { text: 'You will see a pond with a', why })); assert.deepEqual(await s.talk.say('x', { onDrop: () => { dropped++; } }), { end: 'done' }); assert.equal(s.m.asked.length, 2); assert.equal(dropped, 1); assert.match(told(s.m.asked[1]!), /cut off/); s.m.stop();
+    s = await set(kind, () => ({ text: 'and and and', why })); assert.equal((await s.talk.say('x')).end, 'failed'); assert.equal(s.m.asked.length, 6); s.m.stop();
+  });
+  test(`${kind}: the window that does not answer in the rehearsal is no fault of the model`, async () => {
+    const d = desk(), away: Tools = { ...d.tools, finish: async () => { throw new Error('the window of the app does not answer'); } }, edits = ['a', 'b', 'c'].map(id => ({ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } }));
+    const s = await set(kind, (a, n) => (n ? { text: 'It is there.' } : { calls: [{ name: 'edit', args: { edits, why: 'Three' } }] }), { tools: away }); assert.deepEqual(await s.talk.say('x'), { end: 'done' }); s.m.stop();
+  });
   test(`${kind}: Stop works at once, in the middle of a word, and the chat goes on after it`, async () => {
     const s = await set(kind, (a, n) => (n ? { text: 'again' } : { text: 'a b c d e f g h i j', slow: 40 })), c = new AbortController(), start = performance.now(); let got = '';
     const p = s.talk.say('x', { signal: c.signal, onText: t => { got += t; if (got.length > 5) c.abort(); } }); assert.deepEqual(await p, { end: 'stopped' }); assert.ok(performance.now() - start < 5000);
@@ -90,6 +99,15 @@ for (const kind of KINDS) {
   });
 }
 
+test('claude: thinking that was cut off before its signature does not go back', async () => {
+  const s = await set('claude', (a, n) => (n ? { text: 'ok' } : { unsigned: true, why: 'max_tokens' })); assert.deepEqual(await s.talk.say('x'), { end: 'done' }); assert.doesNotMatch(JSON.stringify(s.m.asked[1]!.messages), /"thinking"|half a tho/); await s.talk.say('again'); assert.match(JSON.stringify(s.m.asked[2]!.messages), /"signature":"sig2"/, 'a whole one does'); s.m.stop();
+});
+test('the wish that the app plays and answers is only what the person said, or a German one gets an English invitation', async () => {
+  const d = desk(), wishes: string[] = [], tools: Tools = { ...d.tools, finish: async w => { wishes.push(w); return null; } }, edits = ['a', 'b', 'c'].map(id => ({ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } }));
+  const s = await set('openai', (a, n) => (n === 1 ? { calls: [{ name: 'edit', args: { edits, why: 'Drei' } }] } : { text: 'Es ist da.' }), { tools }), first = 'Ein Ball auf der Leinwand Halle', second = 'Und wenn man den Tisch berührt, springt er';
+  await s.talk.say(first); await s.talk.say(`[ArtLux: the person accepted "x".]\n${second}\n[ArtLux: answer in the language of these words, whatever was spoken before.]`); s.m.stop();
+  assert.match(JSON.stringify(s.talk.turns), /no screen or strip in the room has this name/); assert.deepEqual([...new Set(wishes)], [`${first}\n${second}`]);
+});
 test('a model that cannot use tools is told from one that forgot once', async () => {
   let s = await set('openai', () => ({ status: 400, body: '{"error":{"message":"false does not support tools"}}' })); await assert.rejects(s.talk.say('x'), trouble('no-tools')); s.m.stop();
   s = await set('openai', () => ({ text: '{"name": "look", "arguments": {}}' })); await assert.rejects(s.talk.say('x'), trouble('no-tools')); assert.equal(s.m.asked.length, 2); s.m.stop();

@@ -7,7 +7,7 @@ export interface Answer {
   text?: string; calls?: { name: string; args?: object; /** Instead of arguments. */ raw?: string }[];
   /** Instead of an answer. */ status?: number; body?: string;
   /** Ends in the middle. */ cut?: boolean; /** Never ends. */ hang?: boolean; /** Waits so long before each word. */ slow?: number;
-  /** The reason at the end. */ why?: string; redirect?: string;
+  /** The reason at the end. */ why?: string; /** Claude: its thinking ends before its signature. */ unsigned?: boolean; redirect?: string;
 }
 export async function falseModel(answer: (asked: Asked, n: number) => Answer, o: { key?: string; models?: string[] } = {}) {
   const asked: Asked[] = [], heads: Record<string, unknown>[] = [];
@@ -32,7 +32,7 @@ export async function falseModel(answer: (asked: Asked, n: number) => Answer, o:
       if (claude) {
         send({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', content: [], usage: { input_tokens: 1, output_tokens: 1 } } }); send({ type: 'ping' }); send({ type: 'something_new', x: 1 });
         let i = 0;
-        send({ type: 'content_block_start', index: i, content_block: { type: 'thinking', thinking: '', signature: '' } }); send({ type: 'content_block_delta', index: i, delta: { type: 'signature_delta', signature: `sig${asked.length}` } }); send({ type: 'content_block_stop', index: i++ });
+        send({ type: 'content_block_start', index: i, content_block: { type: 'thinking', thinking: '', signature: '' } }); send({ type: 'content_block_delta', index: i, delta: a.unsigned ? { type: 'thinking_delta', thinking: 'half a tho' } : { type: 'signature_delta', signature: `sig${asked.length}` } }); send({ type: 'content_block_stop', index: i++ });
         if (words.length) { send({ type: 'content_block_start', index: i, content_block: { type: 'text', text: '' } }); for (const w of words) { await rest(); if (r.destroyed) return; send({ type: 'content_block_delta', index: i, delta: { type: 'text_delta', text: w } }); } send({ type: 'content_block_stop', index: i++ }); }
         for (const c of calls) { const t = json(c); send({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: `t${asked.length}_${i}`, name: c.name, input: {} } }); for (let k = 0; k < t.length; k += 7) send({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: t.slice(k, k + 7) } }); if (a.cut) { await new Promise(ok => setTimeout(ok, 50)); r.destroy(); return; } send({ type: 'content_block_stop', index: i++ }); }
         if (a.cut) { r.end(); return; } if (a.hang) return;

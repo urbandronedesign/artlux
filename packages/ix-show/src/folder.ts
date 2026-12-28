@@ -1,9 +1,10 @@
 // A show on the disk: `show.json`, and below it the projects that it plays. All of it lies in one folder, so that it can be carried away in one piece.
 // Nothing here writes into a project, nothing is ever written over, and to read a show changes nothing.
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, statfs } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { hasProject, readFolder, why, writeSafe } from '@artlux/ix-files';
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, statfs } from 'node:fs/promises';
+import { basename, dirname, join, sep } from 'node:path';
+import { code, copy, equal, hasProject, isStand, patiently, readFolder, Said, sizeInWords as mb, Stopped, sweep, why, within, writeSafe } from '@artlux/ix-files';
+import type { Part } from '@artlux/ix-files';
 import { checkShow, isProjectPath, newShow } from './check.ts';
 import type { ShowFile } from './types.ts';
 
@@ -15,18 +16,11 @@ export type ShowSaved = { ok: true; text: string } | { ok: false; reason: string
 export interface Found { /** As a row says it: `projects/Autumn table`. */ project: string; name: string; /** Where it lies, for a list: '' is the folder itself. */ rel: string }
 
 /** Large enough for any list, and far from a film with a wrong name. */
-const MOST = 1e6, PIECE = 1 << 20, OFTEN_MS = 100, OLD_MS = 24 * 3600_000;
-const HALF = /^\.artlux-bring-[0-9a-f-]{36}\.tmp$/;
+const MOST = 1e6, OFTEN_MS = 100, OLD_MS = 24 * 3600_000;
 /** As in Show (projectScanner.ts): never a project, and often very large. */
 const SKIP = new Set(['node_modules', 'assets', '$recycle.bin', 'system volume information', 'windows', 'program files', 'program files (x86)', 'appdata', '__pycache__']), DEEP = 6, LIMIT = 500;
-class Said extends Error {}
-class Stopped extends Error {}
-const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code, kind = (p: string) => lstat(p).catch(e => { if (code(e) === 'ENOENT' || code(e) === 'ENOTDIR') return null; throw e; });
+const kind = (p: string) => lstat(p).catch(e => { if (code(e) === 'ENOENT' || code(e) === 'ENOTDIR') return null; throw e; });
 const low = (s: string) => s.normalize('NFC').toLowerCase();
-const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
-const within = (dir: string, p: string) => { const r = relative(dir, p); return r === '..' || r.startsWith(`..${sep}`) || isAbsolute(r) ? null : r; };
-/** An antivirus looks at each new file for a moment. */
-async function patiently<T>(f: () => Promise<T>): Promise<T> { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n >= 6 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e) ?? '')) throw e; await new Promise(r => setTimeout(r, 40 * 2 ** n)); } }
 
 /** The folder of the project of a row, or why it cannot be found. No link is followed: what it leads to would stay behind when the show is carried away. */
 export async function projectFolder(dir: string, project: string): Promise<{ ok: true; path: string } | No> {
@@ -133,7 +127,6 @@ export async function listProjects(dir: string): Promise<{ projects: Found[]; mo
 export interface Add { /** The folder of the show. */ dir: string; /** The folder of the project, anywhere on this PC. */ from: string; signal?: AbortSignal; progress?: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
 /** `copied`: false when it lay in the show already, or was copied before and is still the same. `reason` is '' when it was stopped. */
 export type Added = { ok: true; project: string; copied: boolean } | No;
-interface Part { from: string; to: string; size: number; at: number }
 /** The project itself is not in the row yet: that is an `edit`. */
 export async function addProject({ dir, from, signal, progress = () => {}, free = async d => { const s = await statfs(d); return s.bavail * s.bsize; } }: Add): Promise<Added> {
   let half: string | null = null;
@@ -165,7 +158,7 @@ export async function addProject({ dir, from, signal, progress = () => {}, free 
     let had = await look();
     if (had !== null) return { ok: true, project: had, copied: false };
 
-    await sweep(root);
+    await sweep(root, OLD_MS);
     const room = await free(root).catch(() => Infinity);
     if (room < total + 5e6) throw new Said(`The disk of the show is too full: "${name}" needs ${mb(total)}, and ${room < 1e6 ? 'nothing' : mb(room)} is free.`);
     // Beside `projects`, so that nobody finds half a project there.
@@ -174,7 +167,11 @@ export async function addProject({ dir, from, signal, progress = () => {}, free 
     for (const f of folders) await mkdir(join(half, ...f.split('/')));
     let done = 0;
     for (const p of parts) await copy(p, join(half, ...p.to.split('/')), go, k => tell(done += k));
-    for (const [p, text] of Object.entries(texts)) { go(); const to = join(half, ...p.split('/')); await mkdir(dirname(to), { recursive: true }); await writeSafe(to, text); }
+    for (const [p, text] of Object.entries(texts)) {
+      go(); const to = join(half, ...p.split('/')); await mkdir(dirname(to), { recursive: true });
+      // Too large to be read (a saved mapping): what stands for it is not its text, so the file itself goes along.
+      if (isStand(p, text)) { const src = join(real, ...p.split('/')), s = await stat(src); await copy({ from: src, to: p, size: s.size, at: s.mtimeMs }, to, go, () => {}); } else await writeSafe(to, text);
+    }
     for (;;) {
       if ((had = await look()) !== null) return { ok: true, project: had, copied: false };
       const to = join(home, named());
@@ -218,43 +215,7 @@ async function same(at: string, texts: Record<string, string>, parts: Part[], go
     if (Object.keys(has).length !== k.length || !k.every(p => has[p] === texts[p])) return false;
     const there = (await assetsOf(at, go)).parts, key = (l: Part[]) => l.map(p => `${p.to}\n${p.size}`).sort().join('\n');
     if (key(there) !== key(parts)) return false;
-    for (const p of parts) if (!(await equal(p, join(at, ...p.to.split('/')), go))) return false;
+    for (const p of parts) if (!(await equal(p.from, join(at, ...p.to.split('/')), go))) return false;
     return true;
   } catch (e) { if (e instanceof Stopped) throw e; return false; }
-}
-async function equal(p: Part, other: string, go: () => void): Promise<boolean> {
-  const a = await open(p.from, 'r');
-  try {
-    const b = await open(other, 'r');
-    try {
-      const x = Buffer.allocUnsafe(PIECE), y = Buffer.allocUnsafe(PIECE);
-      for (let at = 0; at < p.size;) { go(); const n = (await a.read(x, 0, PIECE, at)).bytesRead, m = (await b.read(y, 0, PIECE, at)).bytesRead; if (!n || m !== n || x.compare(y, 0, n, 0, n) !== 0) return false; at += n; }
-      return true;
-    } finally { await b.close(); }
-  } finally { await a.close(); }
-}
-async function copy(p: Part, to: string, go: () => void, wrote: (n: number) => void): Promise<void> {
-  const a = await open(p.from, 'r');
-  try {
-    const b = await open(to, 'wx');
-    try {
-      const x = Buffer.allocUnsafe(PIECE);
-      let at = 0;
-      for (;;) {
-        go();
-        const n = (await a.read(x, 0, PIECE, at)).bytesRead;
-        if (!n) break;
-        // A disk that gets full may take only a part, without an error.
-        for (let k = 0; k < n;) k += (await b.write(x, k, n - k, at + k)).bytesWritten;
-        at += n; wrote(n);
-      }
-      const s = await a.stat();
-      if (at !== p.size || s.size !== p.size || s.mtimeMs !== p.at) throw new Said(`"${basename(p.from)}" was changed while it was copied. Is another program still writing it?`);
-      await b.sync();
-    } finally { await b.close(); }
-  } finally { await a.close(); }
-}
-/** Of an app that ended in the middle. */
-async function sweep(root: string): Promise<void> {
-  for (const n of await readdir(root).catch(() => [] as string[])) if (HALF.test(n)) { const s = await stat(join(root, n)).catch(() => null); if (s && Date.now() - s.mtimeMs > OLD_MS) await rm(join(root, n), { recursive: true, force: true }).catch(() => {}); }
 }

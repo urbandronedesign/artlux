@@ -10,7 +10,7 @@ interface PictureWeight { key: string; width: number; height: number; hdr?: true
 interface Weight { triangles?: number; pieces?: number; size?: number; moves?: true; pictures: PictureWeight[] }
 const PICTURES = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.hdr'], MODELS = ['.glb', '.gltf'];
 /** Larger ones are not read: nobody waits minutes for a hint. */
-const MOST = { plan: 32 << 20, picture: 128 << 20, images: 500 };
+const MOST = { plan: 32 << 20, picture: 128 << 20, images: 500, /* boxes of one model that are moved to find its size */ boxes: 1_000_000 };
 
 /** Width and height out of the bytes of a picture; null: not known. */
 export function pictureSize(b: Buffer): { width: number; height: number } | null {
@@ -65,7 +65,8 @@ function trianglesOf(plan: Record<string, unknown>): number {
 }
 /** The longest side in metres, as the drawing measures it (`setFromObject`): the box of each mesh, moved by its nodes. Bones move a mesh in another way: then nothing is said. */
 function sizeOf(plan: Record<string, unknown>): number | null {
-  const nodes = rows(plan.nodes), meshes = rows(plan.meshes), points = rows(plan.accessors), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]; let steps = 0;
+  const nodes = rows(plan.nodes), meshes = rows(plan.meshes), points = rows(plan.accessors), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]; let steps = 0, boxes = 0;
+  /* Read once: one mesh may stand very often. */ const read = new Map<number, [number[], number[]][]>();
   const list = (v: unknown, n: number): number[] | null => (Array.isArray(v) && v.length === n && v.every(x => Number.isFinite(x)) ? v : null), MOST_OF: Record<number, number> = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
   const own = (x: Record<string, any>): number[] => {
     const m = list(x.matrix, 16); if (m) return m;
@@ -76,16 +77,18 @@ function sizeOf(plan: Record<string, unknown>): number | null {
   const walk = (at: unknown, up: number[] | null, deep: number): void => {
     const x = nodes[Number(at)]; if (!x || deep > 100 || ++steps > 100_000) return;
     const m = up ? times(up, own(x)) : own(x);
-    for (const p of rows(meshes[Number(x.mesh ?? -1)]?.primitives)) {
-      const a = points[Number(p.attributes?.POSITION ?? -1)], lo = list(a?.min, 3), hi = list(a?.max, 3); if (!lo || !hi) continue;
-      const by = a!.normalized ? MOST_OF[a!.componentType] ?? 1 : 1;
-      for (let c = 0; c < 8; c++) { const v = [0, 1, 2].map(k => (c >> k & 1 ? hi : lo)[k]! / by); for (let k = 0; k < 3; k++) { const y = m[k]! * v[0]! + m[4 + k]! * v[1]! + m[8 + k]! * v[2]! + m[12 + k]!; low[k] = Math.min(low[k]!, y); high[k] = Math.max(high[k]!, y); } }
+    const mesh = Number(x.mesh ?? -1);
+    let all = read.get(mesh);
+    if (!all) read.set(mesh, all = rows(meshes[mesh]?.primitives).flatMap(p => { const a = points[Number(p.attributes?.POSITION ?? -1)], lo = list(a?.min, 3), hi = list(a?.max, 3), by = a?.normalized ? MOST_OF[a.componentType] ?? 1 : 1; return lo && hi ? [[lo.map(v => v / by), hi.map(v => v / by)] as [number[], number[]]] : []; }));
+    if ((boxes += all.length) > MOST.boxes) return;
+    for (const [lo, hi] of all) {
+      for (let c = 0; c < 8; c++) { const v = [0, 1, 2].map(k => (c >> k & 1 ? hi : lo)[k]!); for (let k = 0; k < 3; k++) { const y = m[k]! * v[0]! + m[4 + k]! * v[1]! + m[8 + k]! * v[2]! + m[12 + k]!; low[k] = Math.min(low[k]!, y); high[k] = Math.max(high[k]!, y); } }
     }
     if (Array.isArray(x.children)) for (const k of x.children) walk(k, m, deep + 1);
   };
   if (nodes.some(x => typeof x.skin === 'number')) return null;
   const roots = rows(plan.scenes)[Number(plan.scene ?? 0)]?.nodes; if (Array.isArray(roots)) for (const r of roots) walk(r, null, 0);
-  const side = Math.max(...high.map((h, k) => h - low[k]!)); return Number.isFinite(side) && side > 0 ? side : null;
+  const side = Math.max(...high.map((h, k) => h - low[k]!)); return boxes <= MOST.boxes && Number.isFinite(side) && side > 0 ? side : null;
 }
 async function model(f: FileHandle, size: number): Promise<Weight | null> {
   const b = await read(f, 0, 20), binary = b.length === 20 && b.toString('latin1', 0, 4) === 'glTF', n = binary ? b.readUInt32LE(12) : size, from = binary ? 20 : 0;
@@ -98,8 +101,8 @@ async function model(f: FileHandle, size: number): Promise<Weight | null> {
     const bytes = text ? Buffer.from(x!.uri.slice(text[0].length), 'base64') : binary && v && (v.buffer ?? 0) === 0 && at >= 0 && long > 0 && long <= MOST.picture && data + at + long <= size ? await read(f, data + at, long) : null;
     if (bytes) for (const use of uses) { const p = weighed(bytes, use); if (p && !pictures.some(q => q.key === p.key)) pictures.push(p); }
   }
-  const meshes = rows(plan.meshes), nodes = rows(plan.nodes), moves = nodes.some(x => typeof x.skin === 'number') || meshes.some(m => rows(m.primitives).some(p => rows(p.targets).length > 0)), whole = sizeOf(plan);
-  return { triangles: trianglesOf(plan), pieces: nodes.reduce((k, x) => k + rows(meshes[Number(x.mesh ?? -1)]?.primitives).length, 0), ...(whole && { size: whole }), ...(moves && { moves: true as const }), pictures };
+  const meshes = rows(plan.meshes), nodes = rows(plan.nodes), count = meshes.map(m => rows(m.primitives).length), moves = nodes.some(x => typeof x.skin === 'number') || meshes.some(m => rows(m.primitives).some(p => rows(p.targets).length > 0)), whole = sizeOf(plan);
+  return { triangles: trianglesOf(plan), pieces: nodes.reduce((k, x) => k + (count[Number(x.mesh ?? -1)] ?? 0), 0), ...(whole && { size: whole }), ...(moves && { moves: true as const }), pictures };
 }
 
 const known = new Map<string, { stamp: string; w: Weight | null }>();

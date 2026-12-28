@@ -99,7 +99,7 @@ function CutStage({ lay, sel, input, size, box, fixed, grid, tool = null, used, 
   };
   // The piece is locked in the middle of a drag: what is reached stays.
   useEffect(() => { if (fixed) { pull.current = null; end(); } }, [fixed]);
-  const start = (e: PointerEvent, how: Pick<Drag, 'pull' | 'from' | 'click'>) => { const at = place(e); drag.current = { ...how, id: e.pointerId, made: null, before: now.current, sel, at, by: [0, 0], last: at, name: gesture(), moved: false }; e.currentTarget.setPointerCapture(e.pointerId); };
+  const start = (e: PointerEvent, how: Pick<Drag, 'pull' | 'from' | 'click'>) => { const at = place(e); drag.current = { ...how, id: e.pointerId, made: null, before: now.current, sel, at, by: [0, 0], last: at, name: gesture(), moved: false }; /* The pane holds the hand: a grip goes away when its slice gets small. */ pane.current!.setPointerCapture(e.pointerId); };
   const down = (e: PointerEvent) => {
     if (e.button || drag.current || pull.current) return;
     setWhy(''); e.preventDefault(); e.stopPropagation(); pane.current!.parentElement!.focus({ preventScroll: true });

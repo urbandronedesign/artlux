@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import type { Id, Layer, Line, Project, RoomFrame } from '../../packages/ix-contracts/src/index.ts';
 import { startRoomEngine } from '../../packages/ix-engine/src/index.ts';
@@ -170,12 +170,14 @@ test('a test picture lies on its own screen, goes with a blackout, and with the 
   const dir = mkdtempSync(join(tmpdir(), 'ix-lines-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), uv = join(dir, 'a.uv'), here: Record<string, Record<Id, Line>> = { old: { wall: { file: 'C:\\room\\left.mpcdi', region: 'P1' } } }, asked: [string, string | null][] = [];
   writeFileSync(uv, Buffer.alloc(2 * 2 * 12));
-  let n = 0;
-  const b = bench({}, { is: true }, { test: p => { const f = join(dir, `test${++n}.png`); writeFileSync(f, p); return f; },
+  let n = 0; const unused: string[] = [];
+  const b = bench({}, { is: true }, { untest: f => { unused.push(basename(f)); }, test: p => { const f = join(dir, `test${++n}.png`); writeFileSync(f, p); return f; },
     lines: { old: p => here[p ?? ''] ?? {}, keep: (p, l) => { here[p] = l; }, ready: (l, root) => { asked.push([l.file, root]); return l.region === 'P1' ? { key: 'k', w: 2, h: 2, uv } : 'There is no such projector'; } } });
   const seen = (text: string) => JSON.stringify(b.made.at(-1)?.of('doc').at(-1) ?? null).includes(text) || b.values().includes(text), test_ = (png: Uint8Array | null) => { b.act({ do: 'test', output: 'wall', test: png && { png } }); b.play(); };
   b.open('p'); b.place('wall', window()); test_(png); assert.ok(seen('test1.png'));
   test_(png); assert.ok(seen('test2.png') && !seen('test1.png'), 'a new picture is a new file');
+  // While a mapping is dragged a picture comes with each step: the one before must not stay until the app ends.
+  assert.deepEqual(unused, ['test1.png']); test_(null); assert.deepEqual(unused, ['test1.png', 'test2.png']); test_(png); n = 1; test_(png);
   b.act({ do: 'dark', on: true }); b.play(); assert.ok(!seen('test2.png'), 'black is black'); b.act({ do: 'dark', on: false }); b.play(); assert.ok(seen('test2.png'));
   b.o.hello(); b.play(); assert.ok(!seen('test2.png'), 'the window that asked for it is a new one');
   assert.deepEqual(b.now.is.lines, {}); assert.deepEqual(asked, []);

@@ -299,7 +299,7 @@ export function stepTable(settings: TableSettings, state: TableState, frame: Tou
     pucks = pucks.filter(p => p.puck !== g.puck);
     if (old && g.near) {
       const turned = old.turned + shortest(old.angle, g.angle), far = dist(g.at, old.at);
-      pucks.push({ ...base, turned, placedAt: old.placedAt, foundAt: far > NEAR_MM ? t : old.foundAt, shown: far > SNAP_MM ? { ...old.shown, at: g.at, turned } : old.shown });
+      pucks.push({ ...base, turned, placedAt: old.placedAt, foundAt: far > NEAR_MM ? t : old.foundAt, shown: far > SNAP_MM ? { ...old.shown, at: g.at, turned } : old.shown, ...(old.waits && { waits: true as const }) });
       continue;
     }
     // Only one object of each shape exists: seen elsewhere, it was carried there.

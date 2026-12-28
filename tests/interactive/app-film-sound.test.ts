@@ -45,3 +45,21 @@ test('another version, a file that is in the way, and broken ones', async t => {
     for (let i = 0; i < 150; i++) { const c = Buffer.from(b); for (let k = 0; k < 4; k++) c[dice(c.length)] = dice(256); await writeFile(bad, i % 3 ? c : c.subarray(0, dice(c.length))); await createFilmSound().look(bad); await createFilmSound().read(bad, 0.5, 1.5).catch(() => null); }
   }
 });
+test('a small file that says it holds millions of packets takes no memory', async t => {
+  const box = (name: string, ...b: Buffer[]) => { const d = Buffer.concat(b), h = Buffer.alloc(8); h.writeUInt32BE(d.length + 8); h.write(name, 4, 'latin1'); return Buffer.concat([h, d]); }, n = (...l: number[]) => { const b = Buffer.alloc(l.length * 4); l.forEach((x, i) => b.writeUInt32BE(x, i * 4)); return b; };
+  const e = Buffer.alloc(36), chunks = 10_000; e.writeUInt32BE(36); e.write('Opus', 4, 'latin1'); e.writeUInt16BE(2, 24); e.writeUInt32BE(48000 * 65536, 32);
+  const stbl = box('stbl', box('stsd', n(0, 1), e), box('stts', n(0, 1, 0xffffffff, 1)), box('stsc', n(0, 1, 1, 4096, 1)), box('stsz', n(0, 1, 0xffffffff)), box('stco', n(0, chunks), Buffer.alloc(chunks * 4)));
+  const dir = await mkdtemp(join(tmpdir(), 'ix-film-')), p = join(dir, 'a.mp4'); t.after(() => rm(dir, { recursive: true, force: true })); await writeFile(p, box('moov', box('mvhd', n(0, 0, 0, 1000, 0)), box('trak', box('mdia', box('mdhd', n(0, 0, 0, 48000, 0)), box('hdlr', n(0, 0), Buffer.from('soun')), box('minf', stbl)))));
+  // Before, 40 kB took 800 MB, and 400 kB more than the PC has.
+  const before = process.memoryUsage().arrayBuffers, x = await createFilmSound().look(p); assert.match(x!.inside!, /Opus/); assert.ok(x!.ms < 1000, `${x!.ms}`); assert.ok(process.memoryUsage().arrayBuffers - before < 20e6);
+});
+test('packets that lie far apart are not read with all that lies between them', async t => {
+  const box = (name: string, ...b: Buffer[]) => { const d = Buffer.concat(b), h = Buffer.alloc(8); h.writeUInt32BE(d.length + 8); h.write(name, 4, 'latin1'); return Buffer.concat([h, d]); }, n = (...l: number[]) => { const b = Buffer.alloc(l.length * 4); l.forEach((x, i) => b.writeUInt32BE(x, i * 4)); return b; };
+  // 2,000 packets of one byte, 60 kB from each other: read in one that was 120 MB, and a little more of it was more than the PC has.
+  const e = Buffer.alloc(36), chunks = 2000; e.writeUInt32BE(36); e.write('Opus', 4, 'latin1'); e.writeUInt16BE(2, 24); e.writeUInt32BE(48000 * 65536, 32);
+  const stbl = box('stbl', box('stsd', n(0, 1), e), box('stts', n(0, 1, chunks, 48)), box('stsc', n(0, 1, 1, 1, 1)), box('stsz', n(0, 1, chunks)), box('stco', n(0, chunks, ...Array.from({ length: chunks }, (_, i) => i * 60_000))));
+  const dir = await mkdtemp(join(tmpdir(), 'ix-film-')), p = join(dir, 'a.mp4'); t.after(() => rm(dir, { recursive: true, force: true })); await writeFile(p, box('moov', box('mvhd', n(0, 0, 0, 1000, 0)), box('trak', box('mdia', box('mdhd', n(0, 0, 0, 48000, 0)), box('hdlr', n(0, 0), Buffer.from('soun')), box('minf', stbl)))));
+  const real = Buffer.alloc; let most = 0; Buffer.alloc = ((size: number, ...a: []) => { most = Math.max(most, size); return real(size, ...a); }) as typeof real;
+  try { const x = await createFilmSound().read(p, 0, 2); assert.equal(x?.is, 'packets'); assert.equal(x!.data.length, chunks); } finally { Buffer.alloc = real; }
+  assert.ok(most < 9e6, `${most}`);
+});

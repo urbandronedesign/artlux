@@ -116,7 +116,7 @@ export function modelParts(_things: Things): Maker<State> {
         n += sizeOf(e); return e;
       };
       s.e.kids = kids.map(k => twin(k, false)); s.made = made; s.e.on = on ? s.picker : null; if (!on) s.picker.drop(); s.e.stamp = stamp();
-      for (const [of, l] of s.looks) if (!used.has(of) && s.looks.size > 64) { s.looks.delete(of); void l; }
+      for (const [of, l] of s.looks) if (!used.has(of) && s.looks.size > 64) { s.looks.delete(of); ctx.drop(l.lit.material); ctx.drop(l.dim.material); }
       const names = listOf(all), told = names.join('\0'); if (told !== s.names && names.length) { s.names = told; ctx.out('Parts', forWire(names)); }
       if (some && !found && names.length) ctx.problem(`This model has no part "${c.part}". It has: ${names.slice(0, 12).join(', ')}${names.length > 12 ? '…' : ''}.`);
       // Somebody asks where another part is, or the one that is shown has moved.

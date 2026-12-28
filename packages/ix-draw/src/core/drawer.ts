@@ -166,6 +166,7 @@ class Core implements Drawer {
       },
       own: t => { e.owned.push(t); return t; },
       fresh: () => { for (const t of e.owned.splice(0)) core.bury(t); },
+      drop: t => { const i = e.owned.indexOf(t); if (i >= 0) core.bury(e.owned.splice(i, 1)[0]!); },
       get hand() { return core.hand; }, tap: (p, at, kind, finger) => core.into(e, p, at, kind, finger),
       wait: () => { if (e.drawing) e.waits = true; else e.pending = true; }, goOn: () => { e.goes = true; }, copies: n => { e.copies = n; }, problem: say,
       out: (pin, value) => { if (core.hidden) return; const j = JSON.stringify(value); if (e.outs.get(pin) !== j) { e.outs.set(pin, j); core.outs.push({ key, pin, value }); } },

@@ -143,7 +143,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
       // One file that cannot be opened stops every screen and every lamp, so it is taken out, and the last frame goes again without it.
       const sent = last?.sent.memory, bad = (sent ? drawnIn(sent) : []).find(d => d.path && (e.text.includes(d.path) || e.text.includes(`surface layer:${d.key}:`)));
       if (bad) {
-        media.mark(bad.path, `${bad.path.split(/[\\/]/).at(-1)} cannot be shown: ${e.text}`); cured = true;
+        /* The name is enough: the path is long, may be spelled with dots (media.ts), and this text goes to others. */ media.mark(bad.path, `${bad.path.split(/[\\/]/).at(-1)} cannot be shown: ${e.text.replace(`${bad.path}: `, '')}`); cured = true;
         memory = without(memory, bad.path);
         push(last!.frame);
         o.on({ kind: 'problem', text: `The engine cannot open ${bad.path}: ${e.text}. It is left out.` }); return true;

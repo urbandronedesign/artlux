@@ -105,3 +105,7 @@ test('carried to another place, all of it is there', async () => {
   for (const w of r.file.rows) { const p = await projectFolder(r.dir, w.project); assert.ok(p.ok && p.path.startsWith(r.dir)); assert.ok(fs.readFileSync(join(p.path, 'assets/films/sea.mp4')).equals(film)); }
   assert.equal(Object.values(was).some(t => t.includes(tmp) || t.includes(tmp.replaceAll('\\', '\\\\'))), false, 'no path of this PC');
 });
+test('a mapping that is too large to be read goes into the show as it is', async () => {
+  const s = await show('huge'), from = project(at('src-huge/Big')), big = Buffer.alloc(33e6, 32); put(join(from, 'mappings/big.json'), big);
+  assert.deepEqual(await addProject({ dir: s.dir, from }), { ok: true, project: 'projects/Big', copied: true }); assert.ok(fs.readFileSync(join(s.dir, 'projects/Big/mappings/big.json')).equals(big));
+});

@@ -36,6 +36,8 @@ export interface OutputsOptions {
   ports?: { of: () => Record<string, string>; set: (box: string, port: string | null) => void };
   /** Writes a test picture, and says where: each one in a file of its own, because the engine keeps a picture by its path. */
   test?: (png: Uint8Array) => string;
+  /** Nothing shows this test picture any more. Without this a long day of mapping fills the disk. */
+  untest?: (path: string) => void;
   tell: (now: OutputsNow) => void;
   /** The sound goes with the light of the room: to nothing (0) or back (1), in `ms`. It is not Mute: the piece goes on unheard, and nothing begins anew. */
   hush?: (to: number, ms: number) => void;
@@ -150,6 +152,7 @@ export function createOutputs(o: OutputsOptions) {
   const covered = (): boolean => { const all = o.monitors(); return Object.values(held).some(p => onDesk(p, !p.window, all)) || (heldSeat !== null && onDesk(heldSeat.place, heldSeat.full !== null, all)) || table().some(t => shown(t.id, all) && onApp(t.id, all)) || running !== null && engine.up && screens().some(s => own(engine.refused, s.id) === undefined && shown(s.id, all) && onApp(s.id, all)); };
   /** A copy: after *Save As* the places of the old project stay as they were. */
   const save = () => { if (path !== null) o.keep(path, structuredClone(places)); };
+  const untested = (id: Id) => { const t = own(tests, id); if (t) o.untest?.(t.path); delete tests[id]; };
   /** The engine wants the whole list each time, and forgets it when it ends. A test picture lies over everything, so a blackout takes it away. */
   const give = () => { const r = running; if (r) unfit = { ...unread, ...unnamed(r.calibrations(named(ready))), ...unnamed(r.aids(dark ? {} : named(tests))) }; };
   /** Read once: a file has some megabytes. */
@@ -293,7 +296,7 @@ export function createOutputs(o: OutputsOptions) {
     for (const id of new Set([...Object.keys(places), ...Object.keys(tests)])) if (!screen(r.outputs, id)) {
       const x = screen(was, id), p = own(places, id);
       if (x) left.set(id, { is: JSON.stringify(x), place: p ? { ...p, open: false } : null });
-      delete places[id]; delete tests[id]; seated.delete(id); any = true; give();
+      delete places[id]; untested(id); seated.delete(id); any = true; give();
     }
     if (was) for (const id of Object.keys(r.outputs)) { const x = screen(r.outputs, id), l = left.get(id); if (!x || !l || screen(was, id)) continue; left.delete(id); if (l.is === JSON.stringify(x)) { if (l.place) places[id] = l.place; any = true; } }
     return any;
@@ -302,7 +305,7 @@ export function createOutputs(o: OutputsOptions) {
   /** Of the project of the author, while a show has the room: one that was never saved has them nowhere else. */
   let aside: { n: number; path: string | null; places: Record<Id, ScreenPlace>; old: Record<Id, Line> } | null = null;
   const putAside = () => { if (session >= 0) aside = { n: session, path, places: structuredClone(places), old: structuredClone(old) }; };
-  const reset = (sent = false) => { places = {}; left.clear(); tests = {}; old = o.lines?.old(path) ?? {}; readLines(true); const k = path === null ? null : o.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) { const p = placeOf(v); if (p) places[id] = p; } live = sent; dark = false; const all = o.monitors(); appOn = all.find(m => m.app)?.id ?? null; noSurprise(all); };
+  const reset = (sent = false) => { places = {}; left.clear(); Object.keys(tests).forEach(untested); old = o.lines?.old(path) ?? {}; readLines(true); const k = path === null ? null : o.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) { const p = placeOf(v); if (p) places[id] = p; } live = sent; dark = false; const all = o.monitors(); appOn = all.find(m => m.app)?.id ?? null; noSurprise(all); };
 
   return {
     /** `again`: the same project, after only the window of the app has died. The room never stopped. */
@@ -382,7 +385,7 @@ export function createOutputs(o: OutputsOptions) {
       else if (a.do === 'test') {
         const t = a.test, png = t?.png;
         if (x!.kind !== 'screen' || (t && !(png instanceof Uint8Array && png.length < 3e7))) return;
-        delete tests[a.output];
+        untested(a.output);
         if (png && o.test) tests[a.output] = { path: o.test(png), ...(typeof t!.over === 'number' && Number.isFinite(t!.over) && { over: Math.min(1, Math.max(0, t!.over)) }), ...(typeof t!.piece === 'string' && { piece: t!.piece }) };
         give(); show(); tell();
       }
@@ -409,7 +412,7 @@ export function createOutputs(o: OutputsOptions) {
     /** The way out. */
     uncover() { const all = o.monitors(); for (const s of boards()) if (onApp(s.id, all)) places[s.id] = { ...places[s.id]!, open: false }; for (const [n, p] of Object.entries(held)) if (onDesk(p, !p.window, all)) { delete held[n]; stub = null; } if (heldSeat && onDesk(heldSeat.place, heldSeat.full !== null, all)) heldSeat = lastSeat = null; refresh(); save(); },
     /** For a window that has just begun: it knows nothing yet. */
-    hello() { told = ''; if (Object.keys(tests).length) { tests = {}; give(); show(); } tell(); },
+    hello() { told = ''; if (Object.keys(tests).length) { Object.keys(tests).forEach(untested); give(); show(); } tell(); },
     async stop() { over = true; if (fading) clearInterval(fading.timer); window?.show(null); const e = end(lit); await Promise.race([e, new Promise(r => setTimeout(r, 3000))]); },
   };
 }

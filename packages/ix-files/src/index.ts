@@ -2,11 +2,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { code, patiently } from './copy.ts';
 import { BUSY, lock, locked, patience, quiet } from './lock.ts';
 export { hasFile, listAssets, listReferences } from './look.ts';
 export { pictureSize, weighFile, weighFiles } from './weigh.ts';
 export * from './library.ts';
 export { copyFrom, namesFor, projectsBeside } from './other.ts';
+export * from './copy.ts';
 
 /** Path in the project, with `/`, → text. */
 export type Files = Record<string, string>;
@@ -16,11 +18,10 @@ const TOP = ['project.json', 'channels.json', 'room.json'], PARTS = ['blocks', '
 const OURS = /^(?:(?:project|channels|room)\.json|(?:blocks|pucks|mappings)\/[A-Za-z][A-Za-z0-9_-]*\.json)$/;
 /** A project of 1,000 nodes is far below 1 MB. */
 const LARGE = 32e6;
-const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
 const names = (dir: string) => readdir(dir).catch(e => { if (code(e) === 'ENOENT') return [] as string[]; throw e; });
 /** What stands for a mapping that is too large to read. It says the size, so that another one is another text. Never written: the file itself stays, or is copied. */
 const stands = (size: number) => `too large for a mapping: ${Math.round(size / 1e6)} MB (${size})\n`;
-const isStand = (p: string, t: string | null | undefined) => !!t && p.startsWith('mappings/') && /^too large for a mapping: \d+ MB(?: \(\d+\))?\n$/.test(t);
+export const isStand = (p: string, t: string | null | undefined) => !!t && p.startsWith('mappings/') && /^too large for a mapping: \d+ MB(?: \(\d+\))?\n$/.test(t);
 const refuse = (files: Files) => { const bad = Object.keys(files).find(p => !OURS.test(p)); if (bad !== undefined) throw new Error(`"${bad}" is not the name of a project file`); };
 
 /**
@@ -69,10 +70,6 @@ async function look(dir: string): Promise<Files> {
 }
 export const hasProject = (dir: string) => stat(join(dir, 'project.json')).then(s => s.isFile(), () => false);
 
-/** An antivirus or a cloud folder may hold a file for a moment. */
-async function patiently<T>(f: () => Promise<T>, tries = 6): Promise<T> {
-  for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n >= tries || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e) ?? '')) throw e; await new Promise(r => setTimeout(r, 40 * 2 ** n)); }
-}
 const gone = (path: string) => rm(path, { force: true }).catch(() => {});
 async function put(path: string, text: string, tmp = `${path}.tmp`): Promise<string> {
   try {

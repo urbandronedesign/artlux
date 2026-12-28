@@ -9,7 +9,7 @@ import type { ContentItem, Done } from '@artlux/ix-contracts';
 import { namesFor } from '@artlux/ix-files';
 import { probe } from '@artlux/ix-engine';
 import type { Given } from '../preload/given.ts';
-import { code, namesake, partsOf, Said, within } from './bring.ts';
+import { code, namesake, partsOf, safe, Said, within } from './bring.ts';
 import type { Bring } from './bring.ts';
 import { bringAll, found, kindOf } from './content.ts';
 import type { Found } from './content.ts';
@@ -67,7 +67,7 @@ export function createGiven(o: { /** The folder of the project of this session; 
   const of = (session: number): Map<string, Kept> => { let m = all.get(session); if (!m) { all.set(session, m = new Map()); while (all.size > SESSIONS) all.delete(all.keys().next().value!); } return m; };
   /** A name that nobody has: no file of the project, and nothing else that was given. */
   async function free(session: number, m: Map<string, Kept>, f: Found): Promise<string> {
-    const root = o.root(session), scene = f.kind === 'scene', thing = scene ? dirname(f.from) : f.from, name = basename(thing).normalize('NFC').replace(/[\\:\0]/g, '-'), end = scene ? '' : extname(name), stem = end ? name.slice(0, -end.length) : name;
+    const root = o.root(session), scene = f.kind === 'scene', thing = scene ? dirname(f.from) : f.from, name = safe(basename(thing).normalize('NFC')), end = scene ? '' : extname(name), stem = end ? name.slice(0, -end.length) : name;
     if (root !== null) { const own = within(join(realpathSync(root), 'assets'), realpathSync(thing)); if (own) return `assets/${own.split(sep).join('/')}`; }
     for (let n = 1; ; n++) { const file = `${f.to}/${n === 1 ? stem : `${stem}-${n}`}${end}`; if (![...m.keys()].some(k => k.toLowerCase() === file.toLowerCase()) && !(root !== null && await namesake(join(root, ...file.split('/'))))) return file; }
   }

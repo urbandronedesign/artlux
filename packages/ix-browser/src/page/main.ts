@@ -5,6 +5,7 @@ import type { Doc, FromPage, PortFor, Projector, Reads, Tick, ToPage } from '../
 import { AT_REST, Painter, placeOf, plain, tooLarge } from './gl.ts';
 import type { BakedMap, Layer, Tex } from './gl.ts';
 import { hearFingers } from './glass.ts';
+import { hapTurns } from './hap-turns.ts';
 import { byteOf, cellOf, ledsOf } from './leds.ts';
 import { isOpen, open } from './sources.ts';
 import type { Line, Source } from './sources.ts';
@@ -19,7 +20,7 @@ const queue: FromPage[] = [], tell = (m: FromPage, give: Transferable[] = []) =>
 const canvas = new OffscreenCanvas(16, 16);
 let paint: Painter | null = null;
 
-const lines = new Map<string, { line: Line; take(p: MessagePort): void }>();
+const lines = new Map<string, { line: Line; take(p: MessagePort): void; lose(): void }>();
 /** Another process may end and come again: then all that is wanted is asked for once more. */
 function lineTo(what: 'hap' | 'ndi' | 'spout'): Line {
   const had = lines.get(what); if (had) return had.line;
@@ -28,12 +29,15 @@ function lineTo(what: 'hap' | 'ndi' | 'spout'): Line {
     send(m) { put(m); },
     hear(key, f) { const all = ears.get(key) ?? new Set(); ears.set(key, all.add(f)); if (feeds && all.size === 1) want(); return () => { all.delete(f); if (!all.size) { ears.delete(key); if (feeds) want(); } }; },
   };
-  lines.set(what, { line, take(n) { p?.close(); p = n;
-    // The process that receives live pictures may die; one for HAP takes this page along (browser-output.ts).
-    n.addEventListener('close', () => { if (p !== n || !feeds) return; p = null; setTimeout(() => tell({ kind: 'needs', port: what }), AGAIN[Math.min(fell++, AGAIN.length - 1)]); });
-    n.onmessage = e => { const m = e.data as { source?: string; film?: string; picture?: unknown }; if (m.picture) fell = 0; for (const f of [...ears.get(m.source ?? m.film ?? '') ?? []]) f(m); }; if (feeds) want(); else for (const m of late.splice(0)) n.postMessage(m); } });
+  const need = () => setTimeout(() => tell({ kind: 'needs', port: what }), AGAIN[Math.min(fell++, AGAIN.length - 1)]), turns = feeds ? null : hapTurns(line);
+  lines.set(what, { line: turns ?? line,
+  // The process for HAP has ended (the app says so): another one is asked for, and the film that ends it is looked for.
+  lose() { p?.close(); p = null; late.length = 0; turns?.lost(); need(); }, take(n) { p?.close(); p = n;
+    // The process that receives live pictures may die.
+    n.addEventListener('close', () => { if (p !== n || !feeds) return; p = null; need(); });
+    n.onmessage = e => { const m = e.data as { source?: string; film?: string; picture?: unknown; data?: unknown }; if (m.picture || m.data) fell = 0; for (const f of [...ears.get(m.source ?? m.film ?? '') ?? []]) f(m); }; if (feeds) want(); else for (const m of late.splice(0)) n.postMessage(m); } });
   tell({ kind: 'needs', port: what });
-  return line;
+  return turns ?? line;
 }
 
 // ── the document ──
@@ -112,6 +116,7 @@ function windows(list: { id: string; name: string; w: number; h: number }[]): vo
     }
     Object.assign(o, { id: x.id, w: x.w, h: x.h, is: '' });
   }
+  paint!.sizes([...outs.values()]);
   const w = Math.max(16, ...[...outs.values()].map(o => o.w)), h = Math.max(16, ...[...outs.values()].map(o => o.h));
   // The largest for all of them: another size for each window would make the card's memory new at every picture.
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -222,6 +227,7 @@ function hear(m: ToPage, ports: readonly MessagePort[]): void {
   else if (m.kind === 'windows') { hidden = m.hidden; windows(m.list); }
   else if (m.kind === 'scene') scene(m.n, m.image, m.of); else if (m.kind === 'sceneGone') { paint!.drop(scenes.get(m.key)?.tex); scenes.delete(m.key); }
   else if (m.kind === 'free') free(m.image);
+  else if (m.kind === 'hapGone') lines.get('hap')?.lose();
   else if (m.kind === 'port') { if (m.for === 'studio') studio(ports[0]!); else { lineTo(m.for); lines.get(m.for)!.take(ports[0]!); } }
   else if (m.kind === 'shoot') { const o = [...outs.values()].find(x => x.id === m.id); if (!o || !now || !project(o)) tell({ kind: 'shot', ask: m.ask, w: 0, h: 0, rgba: null }); else tell({ kind: 'shot', ask: m.ask, w: o.w, h: o.h, rgba: paint!.read(o.w, o.h) }); }
 }

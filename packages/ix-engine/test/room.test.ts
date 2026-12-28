@@ -109,6 +109,17 @@ test('too large, damaged or cut off: found before the engine hears of it', () =>
   const q = structuredClone(autumn()); Object.assign(q.room.outputs.wall!, { width: 8193 }); const b = toEngine(q, { media: mediaIn(dir, () => 0) }); assert.match(b.problems[0]!.text, /8193.*8192/); assert.ok(!b.screens.some(s => s.id === 'wall'));
 });
 
+test('a file of fill bytes or of tiny boxes does not hold up the app', () => {
+  const fill = Buffer.alloc(4 << 20, 0xff); fill[1] = 0xd8;
+  const tiny = Buffer.alloc(32 << 20); for (let at = 0; at < tiny.length; at += 8) { tiny.writeUInt32BE(8, at); tiny.write('free', at + 4); }
+  const plain = jpg(640, 480), filled = Buffer.concat([plain.subarray(0, 2), Buffer.alloc(100_000, 0xff), plain.subarray(2)]);
+  put('fill.jpg', fill); put('tiny.mp4', tiny); put('filled.jpg', filled);
+  const from = Date.now();
+  assert.match(String(probe(join(dir, 'assets', 'fill.jpg'))), /not complete/); assert.match(String(probe(join(dir, 'assets', 'tiny.mp4'))), /not a film/);
+  assert.deepEqual(probe(join(dir, 'assets', 'filled.jpg')), { kind: 'image', alpha: false, wide: 4 / 3 });
+  assert.ok(Date.now() - from < 3000, `${Date.now() - from} ms`);
+});
+
 const image = (n: string): Layer => ({ key: `image:${n}`, picture: { kind: 'image', file: `assets/${n}` }, opacity: 1 });
 const lit = (f: Fake, id = 'strip:0') => f.of('tick').at(-1)!.lights[id] as number[] | undefined;
 

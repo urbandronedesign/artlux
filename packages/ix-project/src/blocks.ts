@@ -257,6 +257,8 @@ function exchange(project: Project, users: { graph: GraphPath; node: Id }[], use
     copies.add(node);
     return { do: 'addNode', graph: u.graph, id: u.node, node };
   }), p);
+  // A puck UI that comes and goes with it lost its scene when it was taken away. A ForEach is no scene.
+  if (as === 'block' && !made.region) p = go(users.flatMap(u => Object.entries(graphAt(project, u.graph)!.nodes).flatMap(([id, x]): Edit[] => (x.during === u.node ? [{ do: 'setPuck', graph: u.graph, id, puck: x.puck ?? null, during: u.node }] : []))), p);
   const wires: Edit[] = [];
   for (const graph of new Set(users.map(u => u.graph))) {
     const full = new Set<string>();

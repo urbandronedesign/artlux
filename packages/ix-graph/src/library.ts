@@ -162,7 +162,7 @@ const CODE: Record<string, Code<any>> = {
       let time = (m?.time ?? 0) + (was + speed) / 2 * ctx.dt / 1000;
       // Counted from the moment of the event, not from the frame that hears of it, which is a little later.
       if (reset) { const since = Math.max(0, ctx.t - reset.t), here = Math.min(since, ctx.dt), then = ctx.dt ? speed + (was - speed) * here / ctx.dt : speed; time = ((then + speed) / 2 * here + was * (since - here)) / 1000; }
-      return { out: { Time: time }, memory: { time, speed } };
+      return { out: { Time: time }, memory: { time: time + 0, speed } };   // never -0: a save would change it
     },
   }),
   'artlux/local-time@1': code({

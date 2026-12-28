@@ -34,11 +34,11 @@ const written = (all: string, names: string[], text = all.slice(0, 4000)) => /["
 
 /** "a screen Hall", "un écran Mur et un ruban de LED Ruban": the names that a person gives to screens and strips. */
 export function namesSaid(text: string): string[] {
-  const kind = "(?:screens?|projectors?|strips?|écrans?|projecteurs?|rubans?|bandeaux?|Bildschirme?|Leinwand|Beamer|LED-Streifen|Streifen)", glue = "(?:\\s+(?:de|d['’]|à|of|with)?\\s*LEDs?)?(?:\\s+(?:called|named|appelée?s?|nommée?s?|qui s['’]appelle|namens|genannt))?", name = "[\"“«]?\\s?(\\p{Lu}[\\p{L}\\p{N}]*)(?:\\s?[\"”»])?";
-  return [...new Set([...text.matchAll(new RegExp(`(?<![\\p{L}])(?:${kind}|${kind[0]!.toUpperCase()}${kind.slice(1)})${glue}\\s+${name}(?:\\s+(?:and|et|und)\\s+${name})?`, 'gu'))].flatMap(m => [m[1]!, m[2]]).filter((n): n is string => !!n && !/^LEDs?$/i.test(n)))];
+  const kind = "(?:[Ss]creens?|[Pp]rojectors?|[Ss]trips?|[éÉ]crans?|[Pp]rojecteurs?|[Rr]ubans?|[Bb]andeaux?|Bildschirme?|Leinwand|Beamer|LED-Streifen|Streifen)", glue = "(?:\\s+(?:de|d['’]|à|of|with)?\\s*LEDs?)?(?:\\s+(?:called|named|appelée?s?|nommée?s?|qui s['’]appelle|namens|genannt))?", name = "[\"“«]?\\s?(\\p{Lu}[\\p{L}\\p{N}]*)(?:\\s?[\"”»])?";
+  return [...new Set([...text.matchAll(new RegExp(`(?<![\\p{L}])${kind}${glue}\\s+${name}(?:\\s+(?:and|et|und)\\s+${name})?`, 'gu'))].flatMap(m => [m[1]!, m[2]]).filter((n): n is string => !!n && !/^LEDs?$/i.test(n)))];
 }
-/** Without what the app has put before the words of the person. */
-const ownWords = (t: string) => t.replace(/^\[ArtLux: another model has talked[^]*?The person says now:\]\n/, '').replace(/^(?:\[ArtLux: [^\n]*\]\n)+/, '');
+/** Without what the app has put before the words of the person, and behind them. */
+const ownWords = (t: string) => t.replace(/^\[ArtLux: another model has talked[^]*?The person says now:\]\n/, '').replace(/^(?:\[ArtLux: [^\n]*\]\n)+/, '').replace(/\n\[ArtLux: [^\n]*\]$/, '');
 /** What is sent of a chat that is longer than the model: first the old answers of tools go, then the oldest messages. Never for Claude: it refuses a history that was changed, and has room enough. */
 export function fitted(turns: readonly Turn[], letters: number): Turn[] {
   const size = (t: Turn) => (t.who === 'person' ? t.text.length + (t.pictures?.length ?? 0) * PICTURE : t.who === 'model' ? t.text.length + JSON.stringify(t.calls).length : t.results.reduce((n, r) => n + r.text.length + (r.png ? PICTURE : 0), 0)), all = (l: Turn[]) => l.reduce((n, t) => n + size(t), 0);
@@ -59,7 +59,8 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
     // Three letters to a token: German and French are longer than English, and a chat that is cut off in silence by the server is worse than a short one.
     return fitted(turns, o.model.room ? Math.max(6000, (o.model.room - maxOut) * 3 - fixed) : lim.chat);
   };
-  const wishes = () => turns.flatMap(t => (t.who === 'person' && !t.text.startsWith('[ArtLux: before') ? [ownWords(t.text)] : [])).join('\n').slice(-4000), canPlay = (tools: Tools) => tools.list.some(t => t.name === 'check' && t.inputSchema.properties?.visits);
+  /** All that the person has said. What the app alone has said is no wish: its English would choose the language of the piece. */
+  const said = () => turns.flatMap(t => { const own = t.who === 'person' ? ownWords(t.text) : ''; return !own || own.startsWith('[ArtLux:') ? [] : [own]; }).join('\n'), wishes = () => said().slice(-4000), canPlay = (tools: Tools) => tools.list.some(t => t.name === 'check' && t.inputSchema.properties?.visits);
   /** Each call needs its answer, or the next request is refused. */
   const answers = (r: Reply, text: string): Turn => ({ who: 'tools', results: r.calls.map(c => ({ id: c.id, text, isError: true })) });
 
@@ -75,7 +76,7 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
     try {
       const tools = await o.tools(), names = tools.list.map(t => t.name);
       /** What a new piece lacks of a beginning and an end goes in first, so that it is played too. */ let added: string | null = null;
-      const visits = () => stopped(async () => { added = await tools.finish?.(wishes(), signal) ?? null; return tools.call('check', { visits: true, wish: wishes() }, signal); }), told = () => (added ? `The app has added this to your proposal, for nobody had said it: ${added} If the wish wants it otherwise, or other words fit better, change it.\n` : '');
+      const visits = () => stopped(async () => { added = await tools.finish?.(wishes(), signal).catch(() => null) ?? null; return tools.call('check', { visits: true, wish: wishes() }, signal); }), told = () => (added ? `The app has added this to your proposal, for nobody had said it: ${added} If the wish wants it otherwise, or other words fit better, change it.\n` : '');
       for (let step = 0; ; step++) {
         if (over()) return ended();
         if (step >= lim.steps) return { end: 'limit', what: 'steps' };
@@ -86,14 +87,15 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
         letters += r.size;
         turns.push({ who: 'model', text: r.text, calls: r.calls, ...(r.raw?.length && { raw: r.raw as never }) });
         partial = '';
-        if (r.end === 'cut' && r.calls.length) { turns.push(answers(r, 'Your answer was too long and was cut off, so nothing was done. Make a smaller call.')); if (++failed > lim.returns) return { end: 'failed', why: 'its answers are too long' }; continue; }
+        // Half a sentence is no last word, and a model that only thought until its end has said nothing at all.
+        if (r.end === 'cut') { if (r.calls.length) turns.push(answers(r, 'Your answer was too long and was cut off, so nothing was done. Make a smaller call.')); else { h.onDrop?.(); turns.push({ who: 'person', text: '[ArtLux: your answer was too long and was cut off, so the person has not got it. Think less, and go on: the next call, or your last words in at most three sentences.]' }); } if (++failed > lim.returns) return { end: 'failed', why: 'its answers are too long' }; continue; }
         if (!r.calls.length) {
           const call = written(r.text, names);
           if (call === undefined || !names.includes(call)) {
             // Models stop when the edit is taken, and half of a long wish is missing. Asked once, they find it.
             // They look for their own word in the room: a piece on "Wall" is lost for whoever said "Hall".
             if (wrote && !named && names.includes('look') && step + 2 <= lim.steps) {
-              named = true; const room = await tools.call('look', { at: ['room'] }, signal), low = room.text.toLowerCase(), gone = room.isError ? [] : namesSaid(turns.flatMap(t => { const own = t.who === 'person' ? ownWords(t.text) : ''; return own.startsWith('[ArtLux:') ? [] : [own]; }).join('\n')).filter(n => !low.includes(`"${n.toLowerCase()}`));
+              named = true; const room = await tools.call('look', { at: ['room'] }, signal), low = room.text.toLowerCase(), gone = room.isError ? [] : namesSaid(said()).filter(n => !low.includes(`"${n.toLowerCase()}`));
               if (gone.length) { h.onDrop?.(); turns.push({ who: 'person', text: `[ArtLux: the person speaks of ${gone.slice(0, 4).map(n => `"${n}"`).join(' and ')}, and no screen or strip in the room has this name, so they will not find it. If it is the name of one, give it with renameOutput, such as {"do":"renameOutput","id":"wall","name":"${gone[0]!}"}. Then say your last words again, in the language of the person, without a word about this.]` }); continue; }
             }
             const time = step + 4 <= lim.steps && now() - start - spare <= lim.ms * 0.7;

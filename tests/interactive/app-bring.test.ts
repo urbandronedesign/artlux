@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { createAssets } from '../../src/interactive/main/assets.ts';
-import { bringIn } from '../../src/interactive/main/bring.ts';
+import { bringIn, safe } from '../../src/interactive/main/bring.ts';
 import type { Bring } from '../../src/interactive/main/bring.ts';
+import { badName } from '../../src/interactive/main/content.ts';
 import { fitting } from '../../src/interactive/renderer/files.ts';
 
 const HELP = join(import.meta.dirname, '../../packages/ix-help'), OF = join(HELP, 'assets');
@@ -71,4 +72,9 @@ test('to choose from: what fits, and the textures of a scene are none', async t 
   mkdirSync(b.at('assets/scenes'), { recursive: true }); cpSync(join(OF, 'scenes/kite'), b.at('assets/scenes/kite'), { recursive: true }); cpSync(join(OF, 'hills.jpg'), b.at('assets/scenes/kite/t.jpg')); cpSync(join(OF, 'hills.jpg'), b.at('assets/Hills.JPG')); writeFileSync(b.at('assets/notes.txt'), ''); cpSync(join(OF, 'waves.mp4'), b.at('assets/w.mp4')); for (const f of ['assets/M.GLB', 'assets/scenes/kite/part.glb']) cpSync(join(OF, 'mill.glb'), b.at(f)); writeFileSync(b.at('assets/F.OTF'), '');
   const l = await a.files(1), names = (k: Exclude<Bring['kind'], 'calibration'>) => fitting(l, k).map(f => f.file); assert.deepEqual([names('film'), names('image'), names('scene'), names('model'), names('font')], [['assets/w.mp4'], ['assets/Hills.JPG'], ['assets/scenes/kite'], ['assets/M.GLB'], ['assets/F.OTF']]); assert.ok(fitting(l, 'film')[0]!.size > 1000);
   assert.deepEqual(fitting(await a.files(0), 'scene').map(f => f.file), ['assets/scenes/kite'], 'those of the help are asked by its number'); a.stop();
+});
+test('a name that only macOS and Linux allow becomes one that every PC takes', async t => {
+  const b = bench(t), p = b.src('Sea.png', 'arrow.png'); assert.deepEqual(await b.bring('image', p, { as: 'What? 1:2.png' }), { ok: true, file: 'assets/What- 1-2.png' });
+  for (const n of ['What?.mp4', 'a*b<c>|"d".png', 'tab\there.png', 'aux.mp4', 'COM1', 'Reef.', 'Reef ', '...', '?']) { const x = safe(n); assert.equal(badName(x), null, `${n} → ${x}`); assert.equal(safe(x), x, 'and stays'); }
+  for (const n of ['Été nº1.mp4', 'gull (512).glb', 'a.b-c_d.png', 'auxiliary.png']) assert.equal(safe(n), n);
 });

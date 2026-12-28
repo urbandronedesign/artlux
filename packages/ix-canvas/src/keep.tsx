@@ -34,6 +34,8 @@ function Keeping({ project, use }: { project: Project; use: string }) {
   useEffect(() => { if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true }); }, [stop]);
   // The folder may be gone while the dialog is open.
   useEffect(() => { if (!view && hosts[0]) setTo(hosts[0].id); }, [view, hosts]);
+  // A click beside is a no, as for every question. Not once something is written: it would be gone. Then Escape and the buttons, and the keys stay here.
+  const beside = (e: React.PointerEvent) => { if (name === part.name && about === (sheet.about ?? '')) return close(); e.preventDefault(); e.stopPropagation(); box.current?.focus({ preventScroll: true }); };
   const twin = !was && view?.blocks.some(b => b.card.name === name.trim());
   const keep = async () => {
     if (busy || stop || !side || !view || 'reason' in made) return;
@@ -45,7 +47,7 @@ function Keeping({ project, use }: { project: Project; use: string }) {
     if (partOf(api.project, use)) api.send([{ do: 'setSheet', as, id, sheet: made.block.card.sheet }, { do: 'setOrigin', as, id, from: made.origin! }]);
     api.say(`${made.block.card.name} is in the Library, under ${view.name}`); close();
   };
-  return <><div className="away dim" onPointerDown={close} /><form ref={box} tabIndex={-1} className="keeper" role="dialog" aria-modal aria-label="Keep in the Library" onSubmit={e => { e.preventDefault(); void keep(); }}
+  return <><div className="away dim" onPointerDown={beside} /><form ref={box} tabIndex={-1} className="keeper" role="dialog" aria-modal aria-label="Keep in the Library" onSubmit={e => { e.preventDefault(); void keep(); }}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } if (e.key === 'Tab') { const l = [...box.current!.querySelectorAll<HTMLElement>('input, textarea, select, button')].filter(x => !(x as HTMLButtonElement).disabled), end = e.shiftKey ? l[0] : l.at(-1); if (document.activeElement === end) { e.preventDefault(); (e.shiftKey ? l.at(-1) : l[0])?.focus(); } } }}>
     <h3>Keep in the Library</h3>
     <label><span>Name</span><input value={name} maxLength={60} spellCheck={false} onChange={e => setName(e.currentTarget.value)} /></label>

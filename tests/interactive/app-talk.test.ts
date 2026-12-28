@@ -55,7 +55,7 @@ test('who may connect: a board, and never a page', () => {
 });
 test('a board connects to us: both ways, and the value of now for the next one', async () => {
   const port = await freeTcp(), r = talk({ b: wsIn(port) }); await sleep(30);
-  const a = board(port, { Origin: 'file://', 'User-Agent': 'arduino-WebSocket-Client' }); await until('it is open', () => r.open.b);
+  const a = board(port, { Origin: 'file://', 'User-Agent': 'arduino-WebSocket-Client' }); await until('it is open', () => r.open.b && a.is === 'open');
   a.ws.send('{"distance": 1}'); a.ws.send('{"distance": 2, "button": true}'); await until('heard', () => r.heard.b!.length === 3);
   assert.deepEqual(r.now.b, { distance: 2, button: true }); r.say('b', 'led', true); await until('said', () => a.got.length); assert.deepEqual(a.got, ['{"led":true}']);
   const links = r.batches.at(-1)!.devices.b?.links; const c = board(port); await until('the second', () => c.is === 'open' && r.t.now().b!.links === 2); await sleep(20); assert.ok((r.batches.at(-1)!.devices.b!.links) > (links ?? 0), 'a sender hears of it');
@@ -92,7 +92,7 @@ test('OSC both ways, several devices on one port, and a port that is taken until
 });
 test('the room is off: nothing goes out, by nobody; it still hears', async () => {
   const far = await udp(), port = await freeTcp(); let n = 0; far.on('message', () => n++);
-  const r = talk({ d: { kind: 'osc', name: 'Desk', host: '127.0.0.1', port: far.address().port }, b: wsIn(port) }, { live: false }); await sleep(30); const a = board(port); await until('there', () => r.t.now().b!.links === 1);
+  const r = talk({ d: { kind: 'osc', name: 'Desk', host: '127.0.0.1', port: far.address().port }, b: wsIn(port) }, { live: false }); await sleep(30); const a = board(port); await until('there', () => a.is === 'open' && r.t.now().b!.links === 1);
   r.say('d', '/a', 1); r.say('b', 'a', 1); r.t.act(1, { do: 'try', device: 'd', name: '/a', value: 1 }); a.ws.send('5'); await until('heard', () => r.heard.b!.length); await sleep(50); assert.equal(n, 0); assert.deepEqual(a.got, []); assert.equal(r.open.b, false);
   r.is.live = true; r.t.changed(); await until('open', () => r.open.b && r.open.d); r.t.act(1, { do: 'try', device: 'd', name: '/a', value: 1 }); await until('sent', () => n === 1);
   r.t.hear({ is: 'said', session: 2, said: [{ device: 'd', name: '/a', value: 1 }] }); await sleep(30); assert.equal(n, 1, 'a visit that has not the room');
@@ -131,7 +131,7 @@ test('OSC to a name: while it is looked up the last value of each address waits,
   await until('both', () => got.some(m => m.name === '/b')); await sleep(50); assert.deepEqual(got.sort((x, y) => (x.name < y.name ? -1 : 1)), [{ name: '/a', value: 3 }, { name: '/b', value: 7 }]);
 });
 test('a flood of many names: the last value of each one counts, not only that of the last message', async () => {
-  const port = await freeTcp(), r = talk({ b: wsIn(port) }); await sleep(30); const a = board(port); await until('open', () => r.open.b);
+  const port = await freeTcp(), r = talk({ b: wsIn(port) }); await sleep(30); const a = board(port); await until('open', () => r.open.b && a.is === 'open');
   for (let i = 1; i <= MOST.second * 2; i++) a.ws.send(`{"noise":${i}}`); a.ws.send('{"fader":1}'); for (let i = 1; i <= 500; i++) a.ws.send(`{"noise":${-i}}`);
   await until('the noise', () => r.now.b!.noise === -500); assert.equal(r.now.b!.fader, 1); assert.ok(r.heard.b!.some(m => m.name === 'fader'), 'also as an event');
 });
@@ -145,6 +145,14 @@ test('one that asks and never listens is sent away before its answers fill the m
   s.write('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n'); await until('there', () => r.t.now().b!.links === 1);
   const ping = Buffer.alloc(131); ping[0] = 0x89; ping[1] = 0x80 | 125; const many = Buffer.concat(Array.from({ length: 8000 }, () => ping)); let i = 0; for (; i < 200 && r.t.now().b!.links; i++) { s.write(many); await sleep(5); }
   assert.ok(i < 200, 'while it still asks');
+});
+test('one that pings much and reads its answers stays; one that never reads gets no more than the last values, whatever we say', async () => {
+  const port = await freeTcp(), r = talk({ b: wsIn(port) }); await sleep(30); const good = board(port); await until('open', () => good.is === 'open'); let pongs = 0; good.ws.on('pong', () => { pongs++; });
+  for (let k = 0; k < 20; k++) { for (let i = 0; i < 40; i++) good.ws.ping(); await until('answered', () => pongs === (k + 1) * 40); } assert.equal(good.is, 'open'); good.ws.terminate(); await until('gone', () => !r.t.now().b!.links);
+  const s = connect(port, '127.0.0.1'); s.on('error', () => {}); s.pause(); ends.push(() => s.destroy()); s.write('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n'); await until('there', () => r.t.now().b!.links === 1);
+  const real = WebSocket.prototype.send; let most = 0, sent = 0; WebSocket.prototype.send = function (this: WebSocket, ...a: unknown[]) { (real as (...a: unknown[]) => void).apply(this, a); sent++; most = Math.max(most, this.bufferedAmount); } as typeof real;
+  try { const long = 'x'.repeat(9000); for (let i = 0; i < 6000; i++) { r.say('b', `n${i % 5}`, `${i}${long}`); if (i % 200 === 0) await sleep(1); } } finally { WebSocket.prototype.send = real; }
+  assert.ok(sent > 5 && sent < 3000, `it went out ${sent} times`); assert.ok(most < 100_000, `${most} bytes waited`);
 });
 
 /** The devices, the projects and what is kept, wired as in main/index.ts, with a disk of their own. `wide` is 127.0.0.2. */

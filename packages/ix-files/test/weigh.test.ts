@@ -43,3 +43,11 @@ test('broken files, other files and ways out of the project say nothing', () => 
 test('a file that was saved again is read again', () => folder({ 'a.png': png(2048, 2048) }, async root => {
   const p = join(root, 'assets/a.png'); assert.equal((await weighFile(p))!.pictures[0]!.width, 2048); await writeFile(p, Buffer.concat([png(512, 512), Buffer.alloc(3)])); assert.equal((await weighFile(p))!.pictures[0]!.width, 512);
 }));
+
+// A model is read in the main process: one that says the same mesh of many pieces many times must not hold the app.
+const many = JSON.stringify({ scene: 0, scenes: [{ nodes: Array.from({ length: 10_000 }, (_, i) => i) }], nodes: Array.from({ length: 10_000 }, () => ({ mesh: 0 })), meshes: [{ primitives: Array.from({ length: 10_000 }, () => ({ attributes: { POSITION: 0 } })) }], accessors: [{ count: 3, min: [0, 0, 0], max: [1, 1, 1] }] });
+test('a model with a mesh of very many pieces that stands very often is weighed at once, without its size', () => folder({ 'many.gltf': many }, async root => {
+  const from = Date.now(), w = (await weighFiles(root, ['assets/many.gltf']))['assets/many.gltf']!;
+  /* 0.3 s alone, 36 s piece by piece; a busy PC needs a few. */ assert.ok(Date.now() - from < 10_000, `${Date.now() - from} ms`);
+  assert.equal(w.pieces, 100_000_000); assert.equal(w.triangles, 100_000_000); assert.equal(w.size, undefined);
+}));

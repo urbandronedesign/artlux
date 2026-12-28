@@ -164,6 +164,10 @@ test('where something is sent is never changed from here', async () => {
   assert.match(await d.noEdit([set('new', { ...strip, name: 'New', host: '10.0.0.4', universe: 40 })]), /its host must be "127\.0\.0\.1"/);
   await d.edit([set('new', { ...strip, name: 'New', host: '127.0.0.1', universe: 40 }), set('strip', { ...strip, name: 'Edge', order: 'bgr' }), set('wall', { name: 'Big wall', mapping: { cornerPin: { bl: [0, 1], br: [1, 1], tr: [1, 0], tl: [0.1, 0] } }, height: 1080, width: 1920, kind: 'screen' })]);
   await d.edit([{ do: 'removeOutput', id: 'new' }]);
+  // The calibration file is the fit of a screen too.
+  const lit = autumn(); lit.room.outputs.wall = { ...lit.room.outputs.wall!, calibrated: { file: 'assets/room.mpcdi', region: 'a' } } as never; const c = new Desk(lit);
+  for (const calibrated of [true, { file: 'assets/other.mpcdi', region: 'a' }, { file: 'assets/room.mpcdi', region: 'b' }]) assert.match(await c.noEdit([set('wall', { calibrated })]), /fitted to the real wall/);
+  await c.edit([set('wall', { name: 'Lit wall' })]);
 });
 test('a thread of its own: the same answer, and ended when it does not end by itself', async () => {
   const go = apart(new URL('../src/worker.ts', import.meta.url)), script = [{ place: 1 as const }, { press: 'puck:menu/start' }, { wait: 5 }], here = await simulate(autumn(), script, { maxMs: 60_000, now: () => performance.now() });

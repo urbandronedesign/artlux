@@ -37,10 +37,11 @@ export function Hierarchy({ part, page, things, chosen, locked, still, readOnly,
     const free = ids.filter(id => !still.includes(id));
     if (more || readOnly || still.includes(t.node)) { if (!more && was && chosen.length > 1) select([t.node]); return; }
     let began = false, now: Drop | null = null;
-    const move = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId || (!began && Math.hypot(ev.clientX - x0, ev.clientY - y0) < START_PX)) return; began = true; now = find(ev.clientY, free); setDrop(now); };
-    const end = (keep: boolean) => { w.removeEventListener('pointermove', move); w.removeEventListener('pointerup', up); w.removeEventListener('pointercancel', no); w.removeEventListener('keydown', esc, true); setDrop(null); if (!keep) return; if (began && now) send(regroup(part, things, free, now.into, now.before)); else if (!began && was && chosen.length > 1) select([t.node]); };
+    // The button is up already, or another window is in front: it was let go where nobody saw it, and the next click would move them.
+    const move = (ev: PointerEvent) => { if (ev.pointerId === e.pointerId && !ev.buttons) return end(false); if (ev.pointerId !== e.pointerId || (!began && Math.hypot(ev.clientX - x0, ev.clientY - y0) < START_PX)) return; began = true; now = find(ev.clientY, free); setDrop(now); };
+    const end = (keep: boolean) => { w.removeEventListener('pointermove', move); w.removeEventListener('pointerup', up); w.removeEventListener('pointercancel', no); w.removeEventListener('blur', no); w.removeEventListener('keydown', esc, true); setDrop(null); if (!keep) return; if (began && now) send(regroup(part, things, free, now.into, now.before)); else if (!began && was && chosen.length > 1) select([t.node]); };
     const up = (ev: PointerEvent) => { if (ev.pointerId === e.pointerId) end(true); }, no = () => end(false), esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); end(false); } };
-    w.addEventListener('pointermove', move); w.addEventListener('pointerup', up); w.addEventListener('pointercancel', no); w.addEventListener('keydown', esc, true);
+    w.addEventListener('pointermove', move); w.addEventListener('pointerup', up); w.addEventListener('pointercancel', no); w.addEventListener('blur', no); w.addEventListener('keydown', esc, true);
   };
   /** Up and down go through the rows, left to the group, right into it, as in every tree. The row that has the keyboard is the one that is chosen. */
   const at = rows.findIndex(r => r.t.node === chosen.at(-1)), key = (e: React.KeyboardEvent) => {

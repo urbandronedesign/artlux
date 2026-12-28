@@ -36,5 +36,5 @@ test('a proposal is tried before a person sees it', async () => {
   assert.match((await createCheck(async () => { throw new Error('too large'); })(was, other, []))!, /too large/);
 });
 test('the names that a person gives to screens and strips are heard, and what is no name is not', () => {
-  for (const [t, n] of [['J’ai un écran Mur et un ruban de LED Ruban avec 60 points.', ['Mur', 'Ruban']], ['I have two screens Left and Right, a LED strip Edge with 60 lights', ['Left', 'Right', 'Edge']], ['Ich habe einen Bildschirm Halle und einen LED-Streifen Rand', ['Halle', 'Rand']], ['a screen called "Hall"', ['Hall']], ['The screen shows Rain, the LED strip is red. Put it on the screen.', []]] as const) assert.deepEqual(namesSaid(t), n, t);
+  for (const [t, n] of [['J’ai un écran Mur et un ruban de LED Ruban avec 60 points.', ['Mur', 'Ruban']], ['I have two screens Left and Right, a LED strip Edge with 60 lights', ['Left', 'Right', 'Edge']], ['Ich habe einen Bildschirm Halle und einen LED-Streifen Rand', ['Halle', 'Rand']], ['a screen called "Hall"', ['Hall']], ['Screen Hall shows rain. Écran Mur. Strip Edge glows.', ['Hall', 'Mur', 'Edge']], ['The screen shows Rain, the LED strip is red. Put it on the screen.', []]] as const) assert.deepEqual(namesSaid(t), n, t);
 });

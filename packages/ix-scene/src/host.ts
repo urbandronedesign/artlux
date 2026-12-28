@@ -17,7 +17,7 @@ import { Pictures, samples } from './pictures.ts';
 import { cannotDraw, doubts, drawn, nameOf, noticed, tame, whereNow, type Drawn } from './inspect.ts';
 import { isGlass, Kiln, NO_GOAL, type Goal } from './kiln.ts';
 import type { Guests } from './guests.ts';
-import { chance, endings, FAULTS, Health, KEPT_BYTES, layerSeed, LeakWatch, plan, type LayerIn } from './life.ts';
+import { chance, endings, FAULTS, Health, KEPT_BYTES, layerSeed, LeakWatch, plan, Said, type LayerIn } from './life.ts';
 import { byRun, layerKey, shares, weigh } from './mix.ts';
 import { own, putBack, remember, strays, trespass, wasPutBack } from './shared-page.ts';
 import { Timers } from './table-page/timers.ts';
@@ -357,15 +357,15 @@ export class SceneHost {
     const { about, wrong } = text ? aboutOf(text.pins) : readAbout(await assets.text('scene.json')), what = text ? 'The code' : 'scene.js';
     if (!about) throw new Error(wrong.join(' '));
     const src = await assets.code();
-    const say = (x: string) => { if (!wrong.includes(x)) wrong.push(x); }, helpers = await helpersFor(text?.code ?? await assets.text('scene.js'), text ? text.width / text.height : 1, say);
+    const say = (x: string) => { if (wrong.length < 40 && !wrong.includes(x)) wrong.push(x); }, helpers = await helpersFor(text?.code ?? await assets.text('scene.js'), text ? text.width / text.height : 1, say);
     // What stands outside of its functions runs in here, but others may run meanwhile: so it is only a guess.
     this.runsNow(file, true);
     const module = await import(/* @vite-ignore */ src).finally(() => this.runsNow('')) as { default?: MakeScene };
     if (typeof module.default !== 'function') throw new Error(`${what} must begin with: export default function make({ THREE, assets, table, stage }) { … }`);
     this.others();
-    const note = new Set<string>(), timers = got.timers = this.timers(file, note, [], x => { if (!wrong.includes(x)) wrong.push(x); });
+    const timers = got.timers = this.timers(file, new Said(), [], say);
     this.gap = '';
-    const make = module.default, three = this.strict ? askedThree(THREE, (x, gone) => { if (gone) this.gap = x; if (!wrong.includes(x)) wrong.push(x); }) : THREE, begun = this.during(file, () => timers.in(() => make({ THREE: three, assets, table: this.tableFor(this.table), stage: this.stageFor(text, say), ...helpers }))), changed = new Set(putBack(true));
+    const make = module.default, three = this.strict ? askedThree(THREE, (x, gone) => { if (gone) this.gap = x; say(x); }) : THREE, begun = this.during(file, () => timers.in(() => make({ THREE: three, assets, table: this.tableFor(this.table), stage: this.stageFor(text, say), ...helpers }))), changed = new Set(putBack(true));
     wrong.push(...trespass().map(x => `It ${x}`));
     const made = got.made = await begun;
     for (const x of putBack(true)) changed.add(x);
@@ -419,7 +419,7 @@ export class SceneHost {
 
   // ── Layers ──
   protected begin(l: LayerIn & { file: string }, from: Loaded, visitSeed: number): Live {
-    const seed = layerSeed(visitSeed, l.run, l.node), films: Screen[] = [], spans: Span[] = [], said = new Set<string>(), timers = this.timers(from.file, said, spans), stop = () => { timers.end(); for (const f of films) f.close(); };
+    const seed = layerSeed(visitSeed, l.run, l.node), films: Screen[] = [], spans: Span[] = [], said = new Said(), timers = this.timers(from.file, said, spans), stop = () => { timers.end(); for (const f of films) f.close(); };
     let layer: SceneLayer;
     try { layer = this.noting(from.file, said, spans, () => timers.in(() => from.assets.lending(films, () => from.made.layer({ seed, random: chance(seed) }))), true); } catch (e) { stop(); throw e; }
     const wrong = typeof (layer as unknown as { then?: unknown } | undefined)?.then === 'function' ? 'layer() cannot be async: a block must not wait. Load everything in make().'

@@ -48,6 +48,9 @@ export class Health {
   skipped(): void { this.row++; }
 }
 
+/** What is said of one piece of code, each thing once, and only the first ones: a text with a number in it is another one in each image, and all are said again in each. */
+export class Said extends Set<string> { override add(x: string): this { return this.size < 20 ? super.add(x) : this; } }
+
 export interface Memory { geometries: number; textures: number; bytes?: number }
 /** A file may keep what it makes late for its next layers, such as a picture for each label: that comes to an end by itself. */
 const KEPT = 64;

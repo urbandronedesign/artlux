@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DRAW, type Picture, type Value } from '@artlux/ix-contracts';
 import { partsOf, THROUGH, under } from '../src/core/picture.ts';
 import { Targets, weight } from '../src/core/targets.ts';
-import { floats } from '../src/core/files.ts';
+import { Files, floats } from '../src/core/files.ts';
 import * as THREE from 'three';
 
 const near = (a: { x: number; y: number } | undefined, x: number, y: number) => assert.ok(a && Math.abs(a.x - x) < 1e-6 && Math.abs(a.y - y) < 1e-6, `${JSON.stringify(a)} is not ${x}, ${y}`);
@@ -50,4 +50,11 @@ test('a model: whole numbers become floats, or Direct3D writes the shader anew i
   floats(new THREE.Group().add(new THREE.Mesh(g)));
   const s = g.getAttribute('skinIndex'); assert.ok(s.array instanceof Float32Array); assert.deepEqual([...s.array], [0, 7, 200, 3]); assert.deepEqual([...g.getAttribute('joint').array], [1, 300]);
   assert.equal(g.getAttribute('color'), colour); assert.equal(g.getAttribute('position'), place);
+});
+test('after the graphics context was lost, files are still prepared beforehand', async () => {
+  const came: string[] = [], f = new Files(async () => new TextEncoder().encode('x'), id => came.push(id)), soon = () => new Promise(r => setTimeout(r, 50));
+  f.ask('a', 'text', true); await Promise.resolve(); await Promise.resolve();
+  // Its turn is set, and has not come.
+  f.dispose(); f.ask('b', 'text', true); await soon();
+  assert.deepEqual(came, ['text b']);
 });

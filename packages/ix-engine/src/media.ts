@@ -25,7 +25,8 @@ const child = (b: Buffer, of: Box | undefined, type: string): Box | undefined =>
 
 function film(fd: number, length: number): Known | string {
   const head = Buffer.alloc(16);
-  for (let at = 0; at + 8 <= length;) {
+  // A film has a handful of boxes at the top.
+  for (let at = 0, i = 0; at + 8 <= length && i < 10_000; i++) {
     if (readSync(fd, head, 0, 16, at) < 8) break;
     const type = head.toString('latin1', 4, 8);
     let size = head.readUInt32BE(0);
@@ -79,14 +80,17 @@ function image(fd: number, length: number, b: Buffer, n: number): Known | string
     return sized(b.readUInt32BE(16), b.readUInt32BE(20), b[25] !== 0 && b[25] !== 2);
   }
   if (n > 3 && b[0] === 0xff && b[1] === 0xd8) {
-    for (let p = 2; ;) {
+    // As for a PNG: a file from somebody else must not hold up the app.
+    for (let p = 2, i = 0; i < 10_000; i++) {
       const h = at(p, 9), m = h?.[1] ?? 0;
       if (!h) return 'is not complete';
       if (h[0] !== 0xff) return 'is a damaged image';
-      if (m === 0xff) { p++; continue; }
+      // Fill bytes, however many: read in one piece.
+      if (m === 0xff) { const c = Buffer.alloc(65536), k = readSync(fd, c, 0, c.length, p); let f = 1; while (f < k && c[f] === 0xff) f++; p += f - 1; continue; }
       if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return sized(h.readUInt16BE(7), h.readUInt16BE(5), false);
       p += 2 + h.readUInt16BE(2);
     }
+    return 'is a damaged image';
   }
   if (n >= 30 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
     if (b.readUInt32LE(4) + 8 > length) return 'is not complete';

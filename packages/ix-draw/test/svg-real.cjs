@@ -1,5 +1,5 @@
-// SVGFile in a window that nobody sees: `node packages/ix-draw/test/svg-real.cjs [same|pins|speed] [--out=<folder>]`. It ends with 1 when something is not as it has to be.
-const assert = require('node:assert/strict'), path = require('node:path'), args = process.argv.slice(2), out = args.find(a => a.startsWith('--out='))?.slice(6), want = args.filter(a => !a.startsWith('--')), all = ['same', 'pins', 'speed'];
+// SVGFile in a window that nobody sees: `node packages/ix-draw/test/svg-real.cjs [same|pins|fade|speed] [--out=<folder>]`. It ends with 1 when something is not as it has to be.
+const assert = require('node:assert/strict'), path = require('node:path'), args = process.argv.slice(2), out = args.find(a => a.startsWith('--out='))?.slice(6), want = args.filter(a => !a.startsWith('--')), all = ['same', 'pins', 'fade', 'speed'];
 const near = (a, b, what, by = 3) => a.forEach((v, i) => v.forEach((x, k) => assert.ok(Math.abs(x - b[i][k]) <= by, `${what}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`))), no = [0, 0, 0, 0], red = [239, 71, 111, 255], gold = [255, 209, 102, 255];
 const CHECK = {
   // The browser is the judge. The edges of two ways to draw are never the same to the last step.
@@ -10,6 +10,7 @@ const CHECK = {
     assert.deepEqual(r.wrongPart, ['This drawing has no part "Lef". It has: "Left", "Right".']); assert.match(r.bad[0], /^bad\.svg: This is no SVG drawing/); assert.equal(r.gone.length, 1); assert.deepEqual(r.words, ['Not all of this drawing can be drawn. Missing: text: "Title", turn it into paths in the drawing program.']);
     assert.deepEqual([r.taps, r.which], [[true, true, false, false], [1]]); assert.ok(r.edge[0] < 4000 && r.edge[1] > 1e5, String(r.edge));
   },
+  fade(r) { assert.deepEqual(r, { before: 0, after: 0 }); },
   speed(r) { assert.ok(r['heart x 300'].mid < 33 && r['icon x 300'].mid < 33, 'too slow'); },
 };
 (async () => {

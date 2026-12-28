@@ -11,8 +11,8 @@ import { copies, places } from './shapes.ts';
 
 /** More shapes than this in all the copies together: each copy is a picture of the drawing, made once. */
 export const MANY_SHAPES = 600;
-/** Such a picture is at the most so large, in pixels; and there are at the most so many, for sizes and colours. */
-const MOST_PIXELS = 4e6, MOST_STAMPS = 24;
+/** Such a picture is at the most so large, in pixels; and there are at the most so many, for sizes and colours. What was not used for so many ms makes room: a colour that has run through many others needs a picture again. */
+const MOST_PIXELS = 4e6, MOST_STAMPS = 24, STALE_MS = 1000;
 
 // ── What is counted once for a thing of the file ──
 interface Known { path: Path2D; lines: number[][]; box: Box | null; length: number }
@@ -129,13 +129,13 @@ function within(s: SvgShape, x: number, y: number, slack: number): boolean {
 }
 
 // ── The node ──
-class Drawing extends Leaf { art: SvgArt | null = null; part = ''; share = 1; shown: SvgGroup | null = null; stamps = new Map<string, { c: OffscreenCanvas; k: number }>(); was = ''; /** When it last moved. */ at: number | null = null }
+class Drawing extends Leaf { art: SvgArt | null = null; part = ''; share = 1; shown: SvgGroup | null = null; stamps = new Map<string, { c: OffscreenCanvas; k: number; used: number }>(); was = ''; /** When it last moved. */ at: number | null = null }
 /** The drawing as a picture, for a copy that is drawn `k` times as large. A little larger than it is needed, so that a drawing that grows slowly does not ask for a new one in each image. */
 function stampOf(l: Drawing, how: How, k: number): { c: OffscreenCanvas; k: number } | null {
   const b = boxOf(l.shown!); if (!b) return null; const step = 2 ** (Math.ceil(Math.log2(k) * 4 - 1e-6) / 4), w = Math.ceil((b.x1 - b.x0) * step) + 4, h = Math.ceil((b.y1 - b.y0) * step) + 4;
-  if (!(w * h <= MOST_PIXELS)) return null; const name = `${step} ${how.css}`; let s = l.stamps.get(name);
-  if (!s) { if (l.stamps.size >= MOST_STAMPS) return null; const c = new OffscreenCanvas(w, h), g = c.getContext('2d')!; group(g, l.shown!, [step, 0, 0, step, 2 - b.x0 * step, 2 - b.y0 * step], how, 1); l.stamps.set(name, s = { c, k: step }); }
-  return s;
+  if (!(w * h <= MOST_PIXELS)) return null; const name = `${step} ${how.css}`, now = performance.now(); let s = l.stamps.get(name);
+  if (!s) { if (l.stamps.size >= MOST_STAMPS) for (const [n, x] of l.stamps) if (now - x.used > STALE_MS) l.stamps.delete(n); if (l.stamps.size >= MOST_STAMPS) return null; const c = new OffscreenCanvas(w, h), g = c.getContext('2d')!; group(g, l.shown!, [step, 0, 0, step, 2 - b.x0 * step, 2 - b.y0 * step], how, 1); l.stamps.set(name, s = { c, k: step, used: now }); }
+  s.used = now; return s;
 }
 export const svgFile: Maker<Drawing> = {
   use: 'artlux/svg-file@1', make: () => new Drawing(), gives: l => l, free: l => { l.stamps.clear(); },

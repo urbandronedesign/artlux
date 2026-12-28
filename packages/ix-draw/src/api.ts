@@ -55,6 +55,8 @@ export interface Ctx {
   own<T extends { dispose(): void }>(thing: T): T;
   /** Frees all that was owned until now. */
   fresh(): void;
+  /** One of them is not needed any more: freed now. */
+  drop(thing: { dispose(): void }): void;
   /** Not ready yet (a shader that the driver still makes): the last picture stays, and `draw` is asked again. Say it instead of drawing. In `update`: that runs again for the next image. */
   wait(): void;
   /** In `update`: something still moves by itself, so that runs again for the next image. Unlike `wait`, the picture is ready as it is. */

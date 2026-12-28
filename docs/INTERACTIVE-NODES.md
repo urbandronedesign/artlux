@@ -113,6 +113,8 @@ switches it off, **nothing in the block is worked out**.
 
 - Its outputs stay what they were, and time stands still inside. Switched on again, it goes on from there.
 - Its pictures stay prepared, so it comes back at once.
+- **It does nothing inside a *ForEach* or *Repeat*.** Put the whole frame into the block that sleeps: then all its copies
+  stop.
 - An event that arrives is still heard.
 - Sound and films are only told nothing new: stop them yourself, before you switch the block off.
 - Switch it on a moment **before** one sees it, and off when it has gone completely. The number that fades it in is right

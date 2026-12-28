@@ -5,6 +5,9 @@ import { aside } from './aside.ts';
 
 /** Not null: null is a value, "nothing arrives". */
 export const BAD = Symbol('bad');
+/** Stands for an item that is missing in a list, so that the others keep their places. */
+const ONES = Object.freeze({ kind: 'transform' as const, m: Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) as unknown as number[] });
+export const EMPTY: Partial<Record<string, Value>> = { number: 0, switch: false, text: '', choice: '', colour: Object.freeze({ r: 0, g: 0, b: 0 }), point: Object.freeze({ x: 0, y: 0 }), transform: ONES };
 const PICTURES = new Set(['film', 'image', 'fill', 'mix', 'placed', 'scene', 'page', 'live', 'stack']);
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isColour = (v: unknown): v is Colour => obj(v) && typeof v.r === 'number' && typeof v.g === 'number' && typeof v.b === 'number';
@@ -75,7 +78,8 @@ function slices(l: Value[], pin: PinSpec): Value[] | typeof BAD {
   const by = markOf(l).by ??= new Map();
   const known = by.get(pin);
   if (known !== undefined) return known;
-  const one: PinSpec = { ...pin, many: undefined, also: pin.also?.filter(k => k !== 'list') };
+  // The start value of a pin that takes many is a list: it is no item.
+  const one: PinSpec = { ...pin, many: undefined, also: pin.also?.filter(k => k !== 'list'), ...(Array.isArray(pin.value) && { value: EMPTY[pin.kind] }) };
   let out: Value[] | typeof BAD = l;
   for (let i = 0; i < l.length; i++) {
     const c = convert(l[i]!, one);

@@ -40,6 +40,7 @@ export class Ground implements Hears {
   }
   /** Places of the table for a picture that fills it, and places of a picture for the table. */
   private turned(p: Point, mm: boolean): Point { const t = this.table; if (mm === !!t) return p; const { to, back } = pictureOf(t ?? undefined); return mm ? back(p) : to(p); }
+  get held(): boolean { return this.all.length > 0; }
   /** Switched off: nobody is there any more. */
   rest(): void { this.all = []; this.wired = []; this.asked = []; this.seen.clear(); this.tell(); }
   leave(source: string): void { this.seen.delete(source); const n = this.all.length; this.all = this.all.filter(o => o.source !== source); if (n !== this.all.length) this.tell(); }

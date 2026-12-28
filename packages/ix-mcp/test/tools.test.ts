@@ -10,7 +10,9 @@ import { applyEdits } from '@artlux/ix-project';
 import { playFrame, startPlay } from '@artlux/ix-play';
 import { HELP } from '@artlux/ix-help';
 import { example } from '../src/outline.ts';
-import { CLOSED, DOS, EXAMPLES, GRAMMAR, prepare } from '../src/edit.ts';
+import { CLOSED, DOS, EXAMPLES, GRAMMAR, manual, prepare } from '../src/edit.ts';
+import { REST_TEXT } from '../src/rest.ts';
+import { SKILLS } from '../src/skills.ts';
 import { CALLS, createTools, INSTRUCTIONS } from '../src/tools.ts';
 import { wrong } from '../src/text.ts';
 import { openFolder } from '../bin/folder.ts';
@@ -328,6 +330,14 @@ test('each field of each edit is named in the schema, and null in a field that s
   const items = createTools({ project: autumn, propose: () => ({ ok: true as const, id: '1' }) }).list.find(t => t.name === 'edit')!.inputSchema.properties!.edits!.items!, known = Object.keys(items.properties!);
   for (const [k, e] of Object.entries(EXAMPLES)) { assert.ok(items.properties!.do!.enum!.includes(k), k); for (const f of [...Object.keys(e), ...Object.keys(brief(e) as object)]) assert.ok(known.includes(f), `${k}: ${f}`); }
   for (const s of [items, items.properties!.node!, items.properties!.in!]) assert.notEqual(s.additionalProperties, false);
+});
+test('what the skills, the help and the app show as an edit has only fields that the schema names', () => {
+  const known = Object.keys(createTools({ project: autumn, propose: () => ({ ok: true as const, id: '1' }) }).list.find(t => t.name === 'edit')!.inputSchema.properties!.edits!.items!.properties!), wrongs = new Set<string>(); let n = 0;
+  for (const t of [...Object.values(SKILLS), GRAMMAR, INSTRUCTIONS, REST_TEXT, manual('makeRest') ?? '', '{"do":"makeRest","text":"…","seconds":60,"back":true}']) for (const m of t.matchAll(/\{\s*"do"\s*:/g)) {
+    // Only what stands in the edit itself, not what is inside one of its fields.
+    let deep = 0, own = ''; for (const q of t.slice(m.index).matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}[\]]/g)) { if (/^[{[]/.test(q[0])) deep++; else if (/^[}\]]/.test(q[0])) { if (!--deep) break; } else if (deep === 1 && q[1]) { own = JSON.parse(q[0].slice(0, -q[1].length)); n++; if (!known.includes(own)) wrongs.add(`${own} in ${t.slice(m.index, m.index + 60)}`); } }
+  }
+  assert.ok(n > 12, String(n)); assert.deepEqual([...wrongs], []);
 });
 test('what is the author\'s alone is refused, also when the contract knows it', () => {
   for (const x of CLOSED) { assert.ok(!(DOS as string[]).includes(x)); assert.throws(() => prepare(autumn(), [{ do: x, id: 'wall' }]), /(made by the app only|for the author only).*Nothing was changed/); }

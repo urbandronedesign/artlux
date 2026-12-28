@@ -119,7 +119,7 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   const { cv, cam, zoom, whole, pan, drag } = stage, world = around ? innerWorld : stage.world, field = around ? inner : cv;
   if (all) all.current = () => [...latest.current.lay.values()];
   /** Its own things only: a frame has the ids of another graph. */
-  const isMine = (e: Element) => e.closest('[data-level]') === field.current, list = <E extends Element = HTMLElement>(css: string) => [...world.current!.querySelectorAll<E>(css)].filter(isMine), byNode = (id: Id) => list(`[data-n="${id}"]`)[0];
+  const isMine = (e: Element) => e.closest('[data-level]') === field.current, list = <E extends Element = HTMLElement>(css: string) => [...world.current!.querySelectorAll<E>(css)].filter(isMine), byNode = (id: Id) => list(`[data-n="${id}"]`)[0]; const byNodes = () => new Map(list('[data-n]').map(e => [e.dataset.n!, e]));
   /** What of this level lies at a point: over an open frame, the frame. */
   const at = (x: number, y: number, css: string): HTMLElement | null => { for (const e of pile(x, y)) { let t = e.closest<HTMLElement>(css); while (t && world.current!.contains(t) && !isMine(t)) t = t.parentElement!.closest<HTMLElement>(css); if (t && world.current!.contains(t)) return t; } return null; };
   const toWorld = (ev: { clientX: number; clientY: number }): XY => { if (!around) return stage.toWorld(ev); const r = innerWorld.current!.getBoundingClientRect(), z = zoom(); return [(ev.clientX - r.left) / z, (ev.clientY - r.top) / z]; };
@@ -192,7 +192,8 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   // ---- moving nodes: only their own page elements and their wires are touched until the hand lets go
   const paintMoved = (ids: ReadonlySet<Id>, dx: number, dy: number) => {
     const { lay, graph } = latest.current, put = (id: Id) => { const b = lay.get(id); return b && ids.has(id) ? { ...b, x: b.x + dx, y: b.y + dy } : b; };
-    for (const id of ids) { const e = byNode(id); if (e) { e.style.translate = dx || dy ? `${dx}px ${dy}px` : ''; e.classList.toggle('held', !!(dx || dy)); } }
+    // One look for all of them: asked one by one, a few hundred cost more than a frame at each move.
+    const els = byNodes(); for (const id of ids) { const e = els.get(id); if (e) { e.style.translate = dx || dy ? `${dx}px ${dy}px` : ''; e.classList.toggle('held', !!(dx || dy)); } }
     const byId = new Map(graph.wires.filter(x => ids.has(x.from[0]) || ids.has(x.to[0])).map(x => [wireId(x), x]));
     list<SVGPathElement>('path[data-wire]').forEach(e => { const x = byId.get(e.dataset.wire!), a = x && end(put(x.from[0]), 'out', x.from[1]), b = x && end(put(x.to[0]), 'in', x.to[1]); if (a && b) e.setAttribute('d', wirePath(a, b)); });
     list<SVGPathElement>('path.pw').forEach(e => { const b = put(e.dataset.block!), a = put(e.dataset.auto!); if (b && a && (ids.has(b.id) || ids.has(a.id))) e.setAttribute('d', playPath(b, a, e.dataset.state!)); });
@@ -250,7 +251,7 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   type Over = { e: HTMLElement; way: Id[]; path: string; says: string } & ({ go: (by: XY) => ReturnType<typeof moveAcross> } | { reason: string });
   const crossing = (ev: PointerEvent, ids: ReadonlySet<Id>, known: Map<string, Over | null>): Over | null => {
     if (ev.altKey || zoom() < FAR) return null;
-    const held = [...ids].map(byNode), e = pile(ev.clientX, ev.clientY).find(t => cv.current!.contains(t) && !held.some(h => h?.contains(t))), l = e?.closest<HTMLElement>('[data-level]');
+    const els = byNodes(), held = [...ids].map(id => els.get(id)), e = pile(ev.clientX, ev.clientY).find(t => cv.current!.contains(t) && !held.some(h => h?.contains(t))), l = e?.closest<HTMLElement>('[data-level]');
     // Over the head or the edge of the frame it stands in: still in it.
     if (!l || l === field.current || field.current!.closest('.n')?.contains(e!)) return null;
     const k = l.dataset.level!, had = known.get(k);

@@ -46,6 +46,10 @@ test('the third one waits: no placed, no finger, no tap; also when it is carried
   }
 });
 
+test('the waiting third one is not seen for a moment and is found where it lay: it goes on waiting', () => {
+  for (const ms of [34, 200, 700]) for (const left of [0, 1]) { const k = table(); k.rest([...A, ...B], 400); k.rest([...A, ...B, ...C], 400); k.rest([...A, ...B, ...C.slice(0, left)], ms); k.rest([...A, ...B, ...C], 400); assert.deepEqual([k.here(), k.waits(), k.pucks()], [['1 here', '2 here'], [3], ['placed 1', 'placed 2']], `${ms} ms, ${left} foot left`); }
+});
+
 test('one is lifted beside a third that lies there: the third plays as soon as it counts as lifted, turned by nothing yet', () => {
   const k = table(); k.rest([...A, ...B], 400); k.rest([...A, ...B, ...C], 400); for (let n = 0; n < 60; n++) k.send([...A, ...B, ...feet(three, 500, 600, 200 + n)]);
   const from = k.t; const D = feet(three, 500, 600, 259); k.rest([...A, ...D], 1300); assert.deepEqual(k.pucks(), ['placed 1', 'placed 2', 'lifted 2', 'placed 3']);

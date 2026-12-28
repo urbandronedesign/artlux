@@ -34,6 +34,8 @@ export type ToPage =
   | { kind: 'doc'; doc: Doc }
   | { kind: 'tick'; tick: Tick }
   | { kind: 'ping'; n: number }
+  /** The process that reads HAP films has ended; the page asks for a way to a new one. */
+  | { kind: 'hapGone' }
   /** All that are wanted, in real pixels. One that is not in it any more is closed. */
   | { kind: 'windows'; list: { id: string; name: string; w: number; h: number }[]; /** A test: nothing is handed to a window that nobody sees. */ hidden: boolean }
   /** Copy these places of image `image`, and answer `sceneFree` with `n`. */

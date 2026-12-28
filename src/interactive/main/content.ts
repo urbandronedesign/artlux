@@ -10,7 +10,7 @@ import { probe } from '@artlux/ix-engine';
 import { readAbout } from '@artlux/ix-scene/file';
 import { isReference } from '@artlux/ix-contracts';
 import { ENDS } from '../preload/bridge.ts';
-import { bringIn, code, copyTo, fits, folder as realFolder, halfIn, namesake, part, partsOf, patiently, Said, same, settle, Stopped, teller, there, within } from './bring.ts';
+import { bringIn, code, copyTo, fits, folder as realFolder, halfIn, namesake, part, partsOf, patiently, safe, Said, same, settle, Stopped, teller, there, within } from './bring.ts';
 import type { Bring } from './bring.ts';
 import { factsOf, modelOf, skyOf, svgOf } from './facts.ts';
 import type { Facts } from './facts.ts';
@@ -232,7 +232,7 @@ export async function found(paths: readonly string[], folder: string, go: () => 
     const name = basename(p), is = await lstat(p).catch(() => null), s = is?.isSymbolicLink() && deep === 0 ? await stat(p).catch(() => null) : is;
     if (s?.isDirectory()) {
       if (await there(join(p, 'scene.json'))) { all.push({ from: join(p, 'scene.json'), kind: 'scene', to }); return; }
-      for (const e of (await readdir(p)).sort(byName)) if (!e.startsWith('.')) await look(join(p, e), `${to}/${name}`, deep + 1);
+      for (const e of (await readdir(p)).sort(byName)) if (!e.startsWith('.')) await look(join(p, e), `${to}/${safe(name)}`, deep + 1);
       return;
     }
     if (name.toLowerCase() === 'scene.json') { all.push({ from: p, kind: 'scene', to }); return; }

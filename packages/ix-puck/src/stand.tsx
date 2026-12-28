@@ -13,7 +13,8 @@ export function MiniTable({ table, stand, onStand }: { table: Table; stand: Stan
     e.stopPropagation(); e.preventDefault();
     const view = e.currentTarget.ownerDocument.defaultView!, now = stand ?? { at: middle, other: null };
     const put = (ev: { clientX: number; clientY: number }) => { const b = box.current!.getBoundingClientRect(), p = clamp({ x: (ev.clientX - b.left) / b.width * w, y: (ev.clientY - b.top) / b.height * h }); onStand(which === 'at' ? { ...now, at: p } : { ...now, other: p }); };
-    const move = (ev: PointerEvent) => { if (ev.pointerId === e.pointerId) put(ev); }, up = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; view.removeEventListener('pointermove', move); view.removeEventListener('pointerup', up); view.removeEventListener('pointercancel', up); };
+    // Without its button it was let go where nobody saw it, as over another window: it must not stay in the hand.
+    const move = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; if (ev.buttons) put(ev); else up(ev); }, up = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; view.removeEventListener('pointermove', move); view.removeEventListener('pointerup', up); view.removeEventListener('pointercancel', up); };
     put(e); view.addEventListener('pointermove', move); view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
   };
   const at = stand?.at ?? middle, other = stand?.other ?? null;

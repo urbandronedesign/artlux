@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fits, importsOf, inside, plain, readAbout, relink, valuesFor, whereIn } from '../src/file.ts';
-import { chance, endings, FAULTS, Health, layerSeed, LeakWatch, plan, type LayerIn } from '../src/life.ts';
+import { chance, endings, FAULTS, Health, layerSeed, LeakWatch, plan, Said, type LayerIn } from '../src/life.ts';
 import { Fingers } from '../src/touch.ts';
 
 const l = (run: number, o: Partial<LayerIn> = {}): LayerIn => ({ run, node: 'n', file: 'a', since: 0, inputs: {}, ...o }), alive = (x: LayerIn) => ({ ...x, file: x.file! });
@@ -79,4 +79,8 @@ test('files stay inside the folder; the code is put together', () => {
   const code = `import a, { b } from './a.js';\n// import c from 'three';\nimport "./d.js"; export * from './e.js'; const f = await import('./f.js');\nconst from = 'x';`;
   assert.deepEqual(importsOf(code), ['./a.js', './d.js', './e.js', './f.js']); assert.match(relink(code, p => p === './a.js' ? 'blob:1' : undefined), /from 'blob:1';\n\/\/ import c/);
   assert.equal(whereIn('Error: x\n    at layer (stones/scene.js:12:5)\n', 'assets/scenes/stones'), 'stones/scene.js, line 12'); assert.equal(whereIn('Error at host.ts:3:1', 'stones'), '');
+});
+test('code that says something else in each image does not fill the list', () => {
+  const s = new Said(); for (let i = 0; i < 1000; i++) { s.add(`no value ${i}`); s.add('no value 3'); }
+  assert.equal(s.size, 20); assert.equal([...s][0], 'no value 0');
 });

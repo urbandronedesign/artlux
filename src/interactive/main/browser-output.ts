@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, MessageChannelMain, screen, utilityProcess } from 'electron';
 import type { Display, MessagePortMain, Session, UtilityProcess } from 'electron';
 import { createBrowserChild } from '@artlux/ix-browser';
-import type { FromPage, Host, PortFor, Rect, Wanted } from '@artlux/ix-browser';
+import type { FromPage, Host, PortFor, Rect, ToPage, Wanted } from '@artlux/ix-browser';
 import type { Child, Painted } from '@artlux/ix-engine';
 import type { From } from '../preload/feeds.ts';
 import { MAC, WIN } from './os.ts';
@@ -111,7 +111,7 @@ export function createBrowserOutput(o: Options): BrowserOutput {
           if (what === 'studio') return;
           const { port1: a, port2: b } = new MessageChannelMain(); ways(what, a);
           if (what !== 'hap') { o.feeds.port(what, b); return; }
-          if (!hap) { const p = hap = utilityProcess.fork(join(__dirname, 'hap.js'), [JSON.stringify([addon('hap', 'hap.node')])], { serviceName: 'ArtLux Interactive HAP films', stdio: 'inherit' }); p.on('exit', code => { if (hap === p) hap = null; if (code && !over) { console.error(`[browser-output] hap ended: ${code}`); /* The page asks again for all its films only as a new one. */ gone('The process that reads HAP films ended.'); } }); p.postMessage({ files }); }
+          if (!hap) { const p = hap = utilityProcess.fork(join(__dirname, 'hap.js'), [JSON.stringify([addon('hap', 'hap.node')])], { serviceName: 'ArtLux Interactive HAP films', stdio: 'inherit' }); p.on('exit', code => { /* One that we end is not `hap` any more. A process that is killed has no code on every system. */ const died = hap === p; if (died) hap = null; if (died && !over) { console.error(`[browser-output] hap ended: ${code}`); /* The page stays, asks for a new one and finds the film that does this (page/hap-turns.ts). */ port?.postMessage({ kind: 'hapGone' } satisfies ToPage); } }); p.postMessage({ files }); }
           hap.postMessage({}, [b]);
         },
         close() { over = true; o.unpainted(); if (page === w) { page = null; wayTo = null; hello = null; } port?.close(); port = null; const h = hap; hap = null; h?.kill(); if (!w.isDestroyed()) { /* One that hangs would live on. */ try { c.forcefullyCrashRenderer(); } catch { /* It is gone already. */ } away(w); } },

@@ -1,9 +1,10 @@
 // The files of another project that comes into this one. What is equal is kept once, what only has the same name gets a new one, and nothing here is ever written over. No link is followed, on either side.
 import { randomUUID } from 'node:crypto';
-import { constants, copyFile, link, lstat, mkdir, open, readdir, rename, rm, statfs } from 'node:fs/promises';
+import { constants, copyFile, link, lstat, mkdir, readdir, rename, rm, statfs } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
+import { code, equal } from './copy.ts';
 
-const PIECE = 1 << 20, MOST = 4000, code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
+const MOST = 4000;
 const kind = (p: string) => lstat(p).catch(e => { if (['ENOENT', 'ENOTDIR'].includes(code(e) ?? '')) return null; throw e; });
 /** The parts of `assets/sea.mp4`. Null: a project may say any text, and this one leads somewhere else. */
 const wayOf = (file: string): string[] | null => { const w = file.split('/'); return w[0] === 'assets' && w.length > 1 && w.every(s => s !== '' && !/^\.{1,2}$|[\\:*?"<>|\0-\x1f]|[. ]$/.test(s)) && w[1]!.toLowerCase() !== '.references' ? w : null; };
@@ -27,17 +28,6 @@ async function inside(dir: string, at = '', out: { to: string; size: number }[] 
     if (e.isDirectory()) await inside(dir, to, out); else if (e.isFile()) out.push({ to, size: (await lstat(join(dir, to))).size }); else throw new Error(`"${e.name}" in "${basename(dir)}" is a link to another place`);
   }
   return out;
-}
-async function equal(a: string, b: string): Promise<boolean> {
-  const x = await open(a, 'r');
-  try {
-    const y = await open(b, 'r');
-    try {
-      if ((await x.stat()).size !== (await y.stat()).size) return false;
-      const p = Buffer.allocUnsafe(PIECE), q = Buffer.allocUnsafe(PIECE);
-      for (let at = 0; ;) { const n = (await x.read(p, 0, PIECE, at)).bytesRead, m = (await y.read(q, 0, PIECE, at)).bytesRead; if (n !== m || p.compare(q, 0, n, 0, n) !== 0) return false; if (!n) return true; at += n; }
-    } finally { await y.close(); }
-  } finally { await x.close(); }
 }
 type Found = { path: string; folder: boolean };
 async function alike(a: Found, b: Found): Promise<boolean> {

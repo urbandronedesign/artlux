@@ -8,7 +8,7 @@ export const HERE = '127.0.0.1';
 const print = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? '';
 type Screen = Extract<Output, { kind: 'screen' }>;
 /** Where the light of a projector falls, and which part of a picture it is. The name of an object, and if it is shown, are not that. */
-const fitted = (s: Screen) => print([s.mapping, s.picture, s.pieces?.map(({ name: _n, hidden: _h, input: _i, ...place }) => place)]);
+const fitted = (s: Screen) => print([s.mapping, s.picture, s.calibrated, s.pieces?.map(({ name: _n, hidden: _h, input: _i, ...place }) => place)]);
 /** Every object reads the input it read. One that is alone on the input of its own name takes that along when it is called otherwise. */
 const readsSame = (a: Screen, b: Screen) => { const alone = (s: Screen, i: number) => { const p = s.pieces![i]!; return inputOf(p) === p.name && s.pieces!.every((x, k) => k === i || inputOf(x) !== p.name); }; return (a.pieces ?? []).every((p, i) => inputOf(p) === inputOf(b.pieces![i]!) || (alone(a, i) && alone(b, i))); };
 const own = (o: Record<Id, Output>, id: Id) => (Object.hasOwn(o, id) ? o[id] : undefined);
@@ -31,7 +31,7 @@ export function sending(was: Project, is: Project): string | null {
     }
     // Another mode or another number of lamps writes other channels: a head may move, and a fog machine start.
     if (a.kind === 'light' && b.kind === 'light' && print({ ...a, name: '' }) !== print({ ...b, name: '' })) return `${q} is a real lamp: of it only the name can be changed. ${yours}`;
-    if (a.kind === 'screen' && b.kind === 'screen' && (fitted(a) !== fitted(b) || !readsSame(a, b))) return `${q} would lose or change its "mapping", "pieces" or "picture", which were fitted to the real wall. Send it as it is. ${yours}`;
+    if (a.kind === 'screen' && b.kind === 'screen' && (fitted(a) !== fitted(b) || !readsSame(a, b))) return `${q} would lose or change its "mapping", "pieces", "picture" or "calibrated", which were fitted to the real wall. Send it as it is. ${yours}`;
   }
   const had = was.room.devices ?? {}, has = is.room.devices ?? {};
   if (had !== has) for (const id of new Set([...Object.keys(had), ...Object.keys(has)])) {

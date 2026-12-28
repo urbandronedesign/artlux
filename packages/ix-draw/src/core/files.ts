@@ -83,7 +83,7 @@ export class Files {
   /** Only these are still used. Our font stays: it is small. */
   keep(used: Set<string>): void { for (const id of [...this.all.keys()]) if (!used.has(id) && id !== 'letters ' && id !== 'font ') this.drop(id); }
   private drop(id: string): void { const h = this.all.get(id)!; this.all.delete(id); if (!h.coming) h.free?.(); }
-  dispose(): void { clearTimeout(this.clock); for (const id of [...this.all.keys()]) this.drop(id); }
+  dispose(): void { clearTimeout(this.clock); /* It may be used again, after the card was lost. */ this.clock = undefined; this.line = []; for (const id of [...this.all.keys()]) this.drop(id); }
 }
 
 async function gltf(bytes: ArrayBuffer) {

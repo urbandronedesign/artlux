@@ -55,6 +55,31 @@ const renamed = (h: History, name: string): History => { const f = (p: Project) 
 const ANYWAY = 'Save anyway';
 /** A field gives its text when it is left. A command must not go past what the author has just typed. */
 const takeText = () => { flushCode(); if (document.activeElement?.matches('input,textarea')) (document.activeElement as HTMLElement).blur(); };
+/** A save took a field away that cannot be opened again (a name in the list of a puck page, on its face, of a track): they may still be correcting a letter. Until the next click or Escape, Delete and Backspace delete nothing. */
+const holdDelete = (e: Event) => {
+  if (e instanceof KeyboardEvent && e.key !== 'Escape') { if ((e.key === 'Delete' || e.key === 'Backspace') && !(e.target as Element).matches('input,textarea,[contenteditable="true"]')) { e.preventDefault(); e.stopPropagation(); } return; }
+  removeEventListener('keydown', holdDelete, true); removeEventListener('pointerdown', holdDelete, true);
+};
+/** A save takes the text too, and they write on. Without the field the canvas would take the next Backspace for the chosen node. A Note and a number close when they are left: they are opened again. */
+const takeAndGoOn = () => {
+  const e = document.activeElement, field = e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement ? e : null, note = field?.closest('.note'), box = field?.parentElement, at = field && box ? [...box.children].indexOf(field) : -1, from = field?.selectionStart ?? null, to = field?.selectionEnd ?? null;
+  takeText();
+  // After React has drawn what the field gave.
+  if (field) queueMicrotask(() => {
+    // What stands in its place now: the Note, the number, or the same field made anew.
+    const next = field.isConnected ? field : note ?? (box?.isConnected ? box.children[at] : null);
+    if (document.activeElement === document.body && next instanceof HTMLElement && next.matches('input,textarea,.note,.num')) {
+      next.focus({ preventScroll: true });
+      if (next.matches('.note,.num')) next.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    }
+    // React draws what the double click opens a moment later.
+    queueMicrotask(() => {
+      const now = document.activeElement;
+      if ((now instanceof HTMLInputElement || now instanceof HTMLTextAreaElement) && (note ?? box)?.contains(now)) { if (from !== null) now.setSelectionRange(from, to); }
+      else if (!field.isConnected) { addEventListener('keydown', holdDelete, true); addEventListener('pointerdown', holdDelete, true); }
+    });
+  });
+};
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** What was kept on this PC may be of another version, or damaged: a place without a number would show an empty canvas. */
 function kept(v: unknown): Partial<View> | undefined {
@@ -206,7 +231,7 @@ export function App() {
         if (typing()) document.execCommand(c); else if (document.querySelector('.helpbox')) return; else if ((!busy || ((line[0] === 'save' || (typeof line[0] === 'object' && 'turn' in line[0])) && !document.querySelector('dialog[open]'))) && doc.current) put((c === 'undo' ? undo : redo)(doc.current.h));
         return;
       }
-      takeText();
+      if (c === 'save' || c === 'saveAs') takeAndGoOn(); else takeText();
       act.noteView();
       // A save that runs has already taken its text: what was changed since needs another one.
       if (!(typeof c === 'object' && 'turn' in c) && line.some((x, i) => JSON.stringify(x) === JSON.stringify(c) && !(i === 0 && c === 'save'))) return;
@@ -296,7 +321,7 @@ export function App() {
   }, [keep]);
   useEffect(() => {
     // Saving goes before everything that holds keys, a text field too: what stands in it is taken first. The menu only shows this key.
-    const saves = (e: KeyboardEvent) => { if (e.key.toLowerCase() !== 's' || !mod(e) || e.altKey) return; e.preventDefault(); e.stopPropagation(); if (e.repeat || blocked.current || !doc.current || document.querySelector('dialog[open]')) return; takeText(); void command(e.shiftKey ? 'saveAs' : 'save'); };
+    const saves = (e: KeyboardEvent) => { if (e.key.toLowerCase() !== 's' || !mod(e) || e.altKey) return; e.preventDefault(); e.stopPropagation(); if (e.repeat || blocked.current || !doc.current || document.querySelector('dialog[open]')) return; void command(e.shiftKey ? 'saveAs' : 'save'); };
     // The canvas hears these when it has the focus; here is for the rest of the window. In a text field they belong to the text.
     const steps = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (e.defaultPrevented || !e.isTrusted || !mod(e) || e.altKey || typing() || (k !== 'z' && k !== 'y')) return; e.preventDefault(); void command(k === 'y' || e.shiftKey ? 'redo' : 'undo'); };
     addEventListener('keydown', saves, true); addEventListener('keydown', steps);

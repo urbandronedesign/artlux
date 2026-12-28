@@ -113,6 +113,9 @@ export function makeScene(project: Project, name: string, nodes?: readonly Id[],
     const { node, part } = asBlock(w, ids, name, pins, id), feeds = feedsOf(w.p, node, pins);
     nameOutputs(w, part, feeds, feeds.map(f => roomName(w.p, f.to)), scenes, pins);
     const r = played(w, node, name, [], pucks, undefined, pins);
+    // What reads from the scenes, or feeds one of them, cannot be one of them: the Automata would feed itself.
+    const was = new Set(valueLoops(project, 'root', pins).map(l => l.join())), loop = valueLoops(w.p, 'root', pins).find(l => !was.has(l.join()));
+    if (loop) return { reason: `These would feed each other in a loop: ${loop.join(', ')}` };
     return { edits: w.edits, node, use: `block:${part}`, ...r };
   });
 }

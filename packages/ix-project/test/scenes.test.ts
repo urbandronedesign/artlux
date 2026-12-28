@@ -50,3 +50,9 @@ test('While, by hand: only a block that stands beside it, and a clear word when 
   const broken = structuredClone(q); broken.root.nodes.menu!.during = 'gone'; assert.ok(errors(broken).some(t => /never seen.*no such block/.test(t)));
   const twice = ok(q, [{ do: 'addNode', graph: 'root', id: 'b', node: n('puck:menu', 0, { puck: 1 }) }]); assert.deepEqual(errors(twice).filter(t => /both the page/.test(t)), []); const clash = ok(twice, [{ do: 'setPuck', graph: 'root', id: 'b', puck: 1, during: 'card' }]); assert.ok(errors(clash).some(t => /both the page of puck 1 while "Card" plays/.test(t)), errors(clash).join('\n'));
 });
+test('what reads from the scenes, or feeds one of them, cannot become a scene: said, and nothing is made', () => {
+  const p = ok(piece('House', 'assets/a.png'), fine(makeScene(piece('House', 'assets/a.png'), 'House')).edits), from = p.root.wires.find(w => w.to[0] === 'menu-later')!.from, q = ok(p, [{ do: 'addNode', graph: 'root', id: 'reader', node: n('block:card') }, { do: 'connect', graph: 'root', from, to: ['reader', 'Words'] }]);
+  const feeds = ok(p, [{ do: 'addNode', graph: 'root', id: 'teller', node: n('block:card') }, { do: 'connect', graph: 'root', from: ['teller', 'Words'], to: ['house', 'Words'] }]);
+  assert.deepEqual([errors(q), errors(feeds), from[0]], [[], [], 'scenes']);
+  for (const x of [q, feeds]) assert.match((makeScene(x, 'Next') as { reason: string }).reason ?? 'made', /feed each other in a loop/);
+});

@@ -275,7 +275,8 @@ async function readClaude(l: AsyncGenerator<string>, onText: (s: string) => void
   for (const [b, input] of handed(raw).map(b => [b, inputs[raw.indexOf(b)] ?? ''] as const)) {
     if (b.type === 'tool_use') { const a = argsOf(input); calls.push({ id: str(b.id), name: str(b.name), ...a }); blocks.push({ ...b, input: a.args }); }
     // An empty text is given and not taken back.
-    else if (b.type !== 'text' || str(b.text).trim()) blocks.push(b);
+    // Thinking that was cut off has no signature, and goes back only whole: without it the whole next question is refused.
+    else if (b.type === 'text' ? str(b.text).trim() : b.type !== 'thinking' || str(b.signature)) blocks.push(b);
   }
   return { text: blocks.filter(b => b.type === 'text').map(b => str(b.text)).join(''), calls, end: why === 'tool_use' ? 'calls' : why === 'max_tokens' ? 'cut' : 'done', raw: blocks, size };
 }

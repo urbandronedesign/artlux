@@ -9,6 +9,7 @@ import { orbit, usualEye } from '../src/three-d/around.ts';
 import { placed, sized, times, type Entity, type Eye, type Lamps, type Shape } from '../src/three-d/entity.ts';
 import { threeD } from '../src/three-d/index.ts';
 import { inPicture, middleOf, offAxis, point, Stage } from '../src/three-d/stage.ts';
+import { modelParts } from '../src/three-d/parts.ts';
 
 const at = (x: number, y = 0, z = 0, s = 1) => ({ kind: 'transform' as const, m: [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x, y, z, 1] }), part = threeD(), close = (a: ArrayLike<number>, b: number[], what = '') => b.forEach((v, i) => assert.ok(Math.abs(a[i]! - v) < 1e-4, `${what} ${Array.from(a)} is not ${b}`));
 /** A node without a core: names on wires are the things themselves. */
@@ -114,4 +115,12 @@ test('At in 3D, as in 2D: it goes with the finger of Which, also beside the thin
 test('a finger that comes down twice lets the first thing go', () => {
   const boxes = [-300, 300].map(x => node<Entity>('touch-3d', { Entities: [node('box', { Transform: at(x) }).it] })), root = part.hang!(boxes.map(b => b.it), 'two', { t: 0, dt: 0, seed: 0 }, () => {})[0]!, l = root.children as THREE.InstancedMesh[], now = { t: 0, dt: 0, seed: 0 };
   part.touch!(l[0]!, 0, 'down', 1, now); part.touch!(l[0]!, 1, 'down', 1, now); assert.deepEqual(boxes[0]!.outs, ['Which 0', 'Down true', 'Down false']); part.touch!(l[0]!, 1, 'up', 1, now); assert.deepEqual(boxes[1]!.outs.slice(-3), ['Down false', 'Which 0', 'Tapped']);
+});
+test('ModelParts: a model that is changed again and again leaves no materials behind', () => {
+  const live = new Set<THREE.Material>(), owned = new Set<unknown>(), make = modelParts({} as never);
+  const ctx = { own: <T>(t: T) => { owned.add(t); live.add(t as THREE.Material); (t as THREE.Material).addEventListener('dispose', () => live.delete(t as THREE.Material)); return t; }, drop: (t: THREE.Material) => { owned.delete(t); t.dispose(); }, all: <T>(v: unknown) => v as T, get: () => null, out() {}, problem() {}, hand: 1, now: { t: 0, dt: 0 } } as unknown as Ctx;
+  const s = make.make(ctx, {}), geometry = new THREE.BoxGeometry(); geometry.computeBoundingSphere();
+  // Each file that is loaded brings its own surfaces.
+  for (let k = 0; k < 500; k++) make.update(ctx, s, { Entities: [{ is: 'shape', stamp: k, copies: 1, shadow: true, parts: [{ geometry, surface: { material: new THREE.MeshStandardMaterial() }, m: new Float32Array(new THREE.Matrix4().elements), count: 1, names: ['Wheel'] }] }] as never, '#part': 'Wheel', '#which': -1 });
+  assert.ok(live.size <= 130 && owned.size === live.size, `${live.size} materials are held`);
 });

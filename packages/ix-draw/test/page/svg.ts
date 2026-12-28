@@ -61,4 +61,11 @@ const speed = async (images = 40) => {
   const spot = (k: number, i: number, turn = 0, size = 1) => srt((k * 137.7 + i) % 1700 - 850, k * 91.3 % 940 - 470, turn, size) as Value, t0 = performance.now(); await ix.draw(sheet(n('svg-file', { File: 'assets/large.svg' }), clear)); const first = performance.now() - t0;
   return { 'MB': +(files['assets/large.svg']!.length / 1e6).toFixed(2), 'large, first image': +first.toFixed(0), 'heart x 300': await time('heart', 300, spot), 'icon x 300': await time('icon', 300, spot), 'icon x 300, turning': await time('icon', 300, (k, i) => spot(k, i, k + i)), 'icon x 300, growing': await time('icon', 300, (k, i) => spot(k, i, 0, 0.5 + (k % 7) / 5 + i / 60)), 'icon x 1, 900 high': await time('icon', 1, spot, { Size: 900 }), 'large x 1, 900 high': await time('large', 1, spot, { Size: 900 }), 'large x 5': await time('large', 5, spot, { Size: 300 }) };
 };
-Object.assign(window, { svg: { same, pins, speed } });
+/** Many copies are painted from a picture of the drawing. After a colour that ran through many others there must be one again: how many lines and shapes are painted for an image. */
+const fade = async () => {
+  const s = n('svg-file', { File: 'assets/icon.svg', Size: 60 }), x = sheet(s, { Transparent: true, Width: 960, Height: 540 }), proto = OffscreenCanvasRenderingContext2D.prototype, was = proto.fill; let shapes = 0, i = 0;
+  proto.fill = function (this: OffscreenCanvasRenderingContext2D, ...a: unknown[]) { shapes++; return (was as (...a: unknown[]) => void).apply(this, a); } as typeof was;
+  const image = (Colour: Value): number => { shapes = 0; i++; ix.drawer.tell([{ run: s.run, node: s.node, use: s.use, set: s.set, since: 0, in: { ...s.in, Colour, Transform: Array.from({ length: 30 }, (_, k) => srt(k * 20 - 300 + i, 0) as Value) } }], []); ix.drawer.pictures([key(x)], { t: i * 16, dt: 16, seed: 1 }); return shapes; };
+  try { await ix.draw(x); const red = rgb('#ff0000') as Value; image(red); const before = image(red); for (let k = 0; k < 40; k++) image({ r: 0, g: k / 40, b: 1 }); await ix.wait(1100); image({ r: 0, g: 1, b: 0 }); return { before, after: image({ r: 0, g: 1, b: 0 }) }; } finally { proto.fill = was; forget(x); }
+};
+Object.assign(window, { svg: { same, pins, fade, speed } });

@@ -60,7 +60,8 @@ export function threeD(): Part {
     sun.castShadow = true; stage.scene.add(sun, sun.target, both);
     const s: Scene3 = { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, dome: both, back: backdrop(), all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, edges: 'Automatic', fits: true, coarse: { at: -Infinity, why: null }, signs: '', shades: { sign: '', all: [] }, helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set(), later: new Map(), steps: 0, calm: '' }; scenes.add(s); return s;
   };
-  const end = (s: Scene3): void => { for (const g of s.grounds) { g.leave(s.key); g.leave(`${s.key}#view`); } for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.dome.geometry.dispose(); s.dome.material.dispose(); s.back.geometry.dispose(); s.back.material.dispose(); drop(s.shades.all); s.stage.dispose(); for (const t of s.behind) t.dispose(); for (const l of s.later.values()) l.stage?.dispose(); s.later.clear(); scenes.delete(s); };
+  const leave = (s: Scene3, g: Ground): void => { g.leave(s.key); g.leave(`${s.key}#view`); s.grounds.delete(g); };
+  const end = (s: Scene3): void => { for (const g of s.grounds) leave(s, g); for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.dome.geometry.dispose(); s.dome.material.dispose(); s.back.geometry.dispose(); s.back.material.dispose(); drop(s.shades.all); s.stage.dispose(); for (const t of s.behind) t.dispose(); for (const l of s.later.values()) l.stage?.dispose(); s.later.clear(); scenes.delete(s); };
 
   /** Which camera, for a picture of this shape. It sees from close before it to behind the last thing. */
   function aim(s: Scene3, eye: Eye, view: View | null, w: number, h: number): Camera {
@@ -171,6 +172,8 @@ export function threeD(): Part {
     if (o.view?.helpers) (s.helpers ??= new Helpers(things)).show(s.stage, o.view.camera ? o.eye : null, w / h); else if (s.helpers) s.helpers.root.visible = false;
     const camera = aim(s, o.eye, o.view, w, h);
     s.stage.arrange(camera, s.sun.visible ? s.sun : null);
+    // Blocks come and go all day: what does not stand here any more, and has no finger to be lifted, is forgotten.
+    if (!o.still) for (const g of s.grounds) if (!s.stage.grounds.has(g) && !g.held) leave(s, g);
     if (!o.still && s.stage.grounds.size) { const sign = `${w / h} ${camera.matrixWorld.elements.join()} ${[5, 8, 9, 12, 13].map(k => camera.projectionMatrix.elements[k]).join()}`; s.key = ctx.key; for (const g of s.stage.grounds.keys()) { s.grounds.add(g); g.look(o.view ? `${ctx.key}#view` : ctx.key, sign, !!o.view, through(s, camera, g, w, h), false); } }
     const sharp = o.look.blur > 0 && o.look.clear, was = { target: r.getRenderTarget(), tone: r.toneMapping, exposure: r.toneMappingExposure, colour: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha() };
     r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = exposure;

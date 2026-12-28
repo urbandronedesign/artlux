@@ -8,7 +8,7 @@ import type { FilmSoundIs, FilmSoundPart } from '../preload/bridge.ts';
 import { boxes } from './facts.ts';
 
 /** The plan of the longest film we ever saw is 20 MB. */
-const MOST_PLAN = 128 << 20, MOST_KEPT = 24, /** One stretch, in s. */ MOST_S = 10, MOST_BYTES = 64 << 20, /** Parts so close to one another are read in one. */ NEAR = 64 << 10, MOST_CHANNELS = 64;
+const MOST_PLAN = 128 << 20, /** Two days of AAC. When all are of one size the plan says only how many: a small file could ask for all the memory of the PC. */ MOST_PACKETS = 8 << 20, MOST_KEPT = 24, /** One stretch, in s. */ MOST_S = 10, MOST_BYTES = 64 << 20, /** Parts so close to one another are read in one. */ NEAR = 64 << 10, /** But no more than this, with all that lies between them. */ MOST_READ = 8 << 20, MOST_CHANNELS = 64;
 type Pcm = NonNullable<Extract<FilmSoundPart, { is: 'pcm' }>['form']>;
 interface Plan {
   is: FilmSoundIs; pcm: Pcm | null; scale: number; /** Samples of the film before the sound begins, and where in the sound it begins then: s. */ late: number; skip: number;
@@ -64,7 +64,7 @@ function entry(stsd: Buffer): { is: FilmSoundIs; pcm: Pcm | null } | null {
   return { is: is(`Uncompressed ${f.bytes * 8} bit`), pcm: { ...f, channels } };
 }
 
-function planOf(trak: Buffer, whole: number): Plan | null {
+function planOf(trak: Buffer, whole: number, bytes: number): Plan | null {
   const mdia = one(trak, 'mdia'), hdlr = one(mdia, 'hdlr'), mdhd = one(mdia, 'mdhd'), stbl = one(mdia, 'minf', 'stbl');
   if (!hdlr || word(hdlr, 8) !== 'soun' || !mdhd || !stbl) return null;
   const t = inside(stbl), of = (k: string) => t.get(k)?.[0], stsd = of('stsd'), stts = of('stts'), stsc = of('stsc'), stsz = of('stsz'), stco = of('stco'), co64 = of('co64');
@@ -80,7 +80,7 @@ function planOf(trak: Buffer, whole: number): Plan | null {
     for (let i = 0, r = 0; i < count; i++) { while (r + 1 < rows && first(r + 1) <= i) r++; plan.at[i] = chunk(i); plan.size[i] = per(r) * wide; plan.when[i + 1] = plan.when[i]! + per(r); }
   } else {
     if (!stsz || !stts) return null;
-    const same = stsz.readUInt32BE(4), n = Math.min(stsz.readUInt32BE(8), same ? count * 4096 : Math.floor((stsz.length - 12) / 4)); plan.at = new Float64Array(n); plan.size = new Uint32Array(n); plan.when = new Float64Array(n + 1);
+    const same = stsz.readUInt32BE(4), n = Math.min(stsz.readUInt32BE(8), same ? Math.min(MOST_PACKETS, Math.floor(bytes / same)) : Math.floor((stsz.length - 12) / 4)); plan.at = new Float64Array(n); plan.size = new Uint32Array(n); plan.when = new Float64Array(n + 1);
     let k = 0; for (let i = 0, r = 0; i < count && k < n; i++) { while (r + 1 < rows && first(r + 1) <= i) r++; for (let j = 0, p = chunk(i); j < per(r) && k < n; j++, k++) { plan.at[k] = p; p += plan.size[k] = same || stsz.readUInt32BE(12 + k * 4); } }
     let i = 0; for (let r = 0; r < Math.min(stts.readUInt32BE(4), Math.floor((stts.length - 8) / 8)) && i < n; r++) for (let c = stts.readUInt32BE(8 + r * 8), d = stts.readUInt32BE(12 + r * 8); c > 0 && i < n; c--, i++) plan.when[i + 1] = plan.when[i]! + d;
     for (; i < n; i++) plan.when[i + 1] = plan.when[i]!;
@@ -96,7 +96,7 @@ async function plan(path: string): Promise<Plan | null> {
   try {
     const { size } = await f.stat(), [m] = await boxes(f, 0, size, ['moov']); if (!m || m.to - m.from > MOST_PLAN) return null;
     const b = Buffer.alloc(m.to - m.from); await f.read(b, 0, b.length, m.from);
-    const top = inside(b), mvhd = top.get('mvhd')?.[0], whole = mvhd?.readUInt32BE(mvhd[0] === 1 ? 20 : 12) || 1000, all = (top.get('trak') ?? []).map(t => { try { return planOf(t, whole); } catch { return null; } }).filter(p => p !== null);
+    const top = inside(b), mvhd = top.get('mvhd')?.[0], whole = mvhd?.readUInt32BE(mvhd[0] === 1 ? 20 : 12) || 1000, all = (top.get('trak') ?? []).map(t => { try { return planOf(t, whole, size); } catch { return null; } }).filter(p => p !== null);
     // Some have a second one for other players: the first that plays is taken.
     return all.find(p => !p.is.wrong) ?? all[0] ?? null;
   } finally { await f.close().catch(() => {}); }
@@ -107,7 +107,7 @@ const upTo = (a: Float64Array, v: number): number => { let lo = 0, hi = a.length
 async function gather(f: FileHandle, parts: readonly { at: number; size: number }[]): Promise<Buffer> {
   const all = Buffer.alloc(parts.reduce((n, p) => n + p.size, 0));
   for (let i = 0, to = 0; i < parts.length;) {
-    let k = i, end = parts[i]!.at + parts[i]!.size; while (k + 1 < parts.length && parts[k + 1]!.at >= end && parts[k + 1]!.at - end < NEAR) { k++; end = parts[k]!.at + parts[k]!.size; }
+    let k = i, end = parts[i]!.at + parts[i]!.size; while (k + 1 < parts.length && parts[k + 1]!.at >= end && parts[k + 1]!.at - end < NEAR && end - parts[i]!.at < MOST_READ) { k++; end = parts[k]!.at + parts[k]!.size; }
     const from = parts[i]!.at, b = Buffer.alloc(end - from); await f.read(b, 0, b.length, from);
     for (; i <= k; i++) { b.copy(all, to, parts[i]!.at - from, parts[i]!.at - from + parts[i]!.size); to += parts[i]!.size; }
   }

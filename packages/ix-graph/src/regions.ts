@@ -3,6 +3,7 @@
 import { MAX_COPIES, MAX_DEPTH, THREE_CODE } from '@artlux/ix-contracts';
 import type { Ms, RunId, Value } from '@artlux/ix-contracts';
 import { aside } from './aside.ts';
+import { EMPTY } from './convert.ts';
 import type { GraphIx, NodeIx } from './graphs.ts';
 
 type Values = Record<string, Value>;
@@ -91,8 +92,6 @@ export function keysFor(list: Value[], count: number): { keys: string[]; twice: 
   return { keys, twice };
 }
 
-const ONES = Object.freeze({ kind: 'transform' as const, m: Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) as unknown as number[] });
-const EMPTY: Partial<Record<string, Value>> = { number: 0, switch: false, text: '', choice: '', colour: Object.freeze({ r: 0, g: 0, b: 0 }), point: Object.freeze({ x: 0, y: 0 }), transform: ONES };
 /** What the lanes gave on one output, laid flat. A value that is missing keeps its place, a thing that is missing leaves no hole. */
 export function gathered(kind: string, all: (Value | undefined)[]): { list: Value[]; cut: boolean } {
   const list: Value[] = [], empty = EMPTY[kind];

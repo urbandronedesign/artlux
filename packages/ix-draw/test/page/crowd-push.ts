@@ -2,6 +2,7 @@
 import type { Drawn, Point, Value } from '@artlux/ix-contracts';
 import * as THREE from 'three';
 import { awayOf, type Move } from '../../src/three-d/crowd.ts';
+import { Ground } from '../../src/three-d/places.ts';
 import { Trails } from '../../src/three-d/spots.ts';
 import { copy, eye, lit, pbr, scatter } from './cases-scatter.ts';
 import { at, scene } from './cases-three-d.ts';
@@ -45,5 +46,10 @@ export async function places() {
   await ix.draw(x); const tap = (a: number, b: number, kind: 'down' | 'move' | 'up' | 'cancel', id: number) => ix.drawer.tap(key(x), { x: a, y: b }, kind, id); step(() => tap(-450, 0, 'down', 1)); step(() => tap(0, 0, 'move', 1)); step(() => tap(30, 30, 'down', 2)); step(() => tap(450, 0, 'move', 1)); step(() => tap(10, 0, 'move', 1)); step(() => change(t, { Fingers: false })); step(() => change(t, { Fingers: true })); step(() => tap(0, 0, 'cancel', 1)); step(() => tap(0, 0, 'up', 2)); ix.drawer.tell([], tree(x).map(key));
   const h = n('sphere', { Radius: 200, Transform: at(700, 0, 400) as never }), q = n('touch-places', { Entities: [h], Points: [{ x: 700, y: 400 }] as never }), all = () => { ix.drawer.tell([], []); return ix.drawer.entities([wire(q)] as never, { t: 1, dt: 16, seed: 1 }); }; ix.drawer.tell(tree(q), []); const things = all(), outs: Record<string, Value> = {}, hear = () => { for (const o of ix.drawer.said().outs) outs[o.pin] = o.value; }; hear(); const wired = [outs.X, outs.Y, outs.Z];
   let mesh: THREE.Object3D | null = null; for (const o of things) o.traverse(m => { if (m.userData.touch) mesh = m; }); ix.drawer.touch(mesh!, 0, 'down', 3, { x: 760, y: 400 }); hear(); const two = outs.Count, first = [outs.X, outs.Y, outs.Z]; ix.drawer.touch(things[0]!, undefined, 'move', 3, { x: 700, y: 460 }); hear(); const moved = [outs.X, outs.Y, outs.Z]; ix.drawer.touch(things[0]!, undefined, 'up', 3); hear(); ix.drawer.tell([], tree(q).map(key));
-  return { out, counts, table: { wired, first, moved, count: [two, outs.Count] } };
+  // A scene that stays while blocks with places come and go all day: what has gone is held by nobody.
+  const all1: WeakRef<Ground>[] = [], was = Ground.prototype.look, stays = scene([], { Camera: eye(0, 0.25) } as never), put = async (e: Node[]) => { ix.drawer.tell(e.flatMap(q => tree(q)), []); change(stays, { Scene: e.map(wire) as never }); await ball(stays); };
+  Ground.prototype.look = function (this: Ground, ...a) { if (!all1.some(r => r.deref() === this)) all1.push(new WeakRef(this)); was.apply(this, a); };
+  try { await ix.draw(stays); for (let k = 0; k < 6; k++) { const t = n('touch-places', { Entities: [n('plane', { Width: 300, Height: 300 })] }); await put([t]); ix.drawer.tap(key(stays), { x: 0, y: 0 }, 'down', 9); ix.drawer.tap(key(stays), { x: 0, y: 0 }, 'up', 9); await put([]); ix.drawer.tell([], tree(t).map(key)); await ball(stays); } } finally { Ground.prototype.look = was; }
+  for (let i = 0; i < 5; i++) { (window as unknown as { gc(): void }).gc(); await ix.wait(20); } ix.drawer.tell([], [key(stays)]);
+  return { out, counts, stay: [all1.length, all1.filter(r => r.deref()).length], table: { wired, first, moved, count: [two, outs.Count] } };
 }

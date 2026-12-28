@@ -222,9 +222,9 @@ export class Painter {
 
   /** Edges are drawn with four points for each pixel, then made one. */
   private edges(w: number, h: number, kinds: readonly number[]): Smooth {
-    const { gl } = this, key = `${kinds.length}`, had = this.smooth.get(key);
-    if (had && had.w === w && had.h === h) return had;
-    if (had) { gl.deleteFramebuffer(had.many); gl.deleteFramebuffer(had.one); for (const b of had.bufs) gl.deleteRenderbuffer(b); for (const t of had.tex) gl.deleteTexture(t); }
+    // One for each size: with one for all, two projectors of different sizes would throw it away and make it new at every picture.
+    const { gl } = this, key = `${w} ${h} ${kinds.length}`, had = this.smooth.get(key);
+    if (had) return had;
     const s: Smooth = { w, h, many: gl.createFramebuffer()!, one: gl.createFramebuffer()!, bufs: [], tex: [] };
     kinds.forEach((kind, i) => {
       const b = gl.createRenderbuffer()!, t = gl.createTexture()!; s.bufs.push(b); s.tex.push(t);
@@ -286,8 +286,14 @@ export class Painter {
   }
   dropBaked(b: BakedMap): void { this.gl.deleteTexture(b.map); if (b.alpha) this.gl.deleteTexture(b.alpha); }
 
-  private one: Tex | null = null;
-  private single(w: number, h: number): Tex { if (this.one?.w !== w || this.one.h !== h) { this.drop(this.one); this.one = this.texture(w, h, 1); } return this.one; }
+  private readonly ones = new Map<string, Tex>();
+  private single(w: number, h: number): Tex { const key = `${w} ${h}`; let t = this.ones.get(key); if (!t) this.ones.set(key, t = this.texture(w, h, 1)); return t; }
+  /** The windows that there are now: what was made for another size goes. */
+  sizes(all: readonly { w: number; h: number }[]): void {
+    const { gl } = this, used = (x: { w: number; h: number }) => all.some(a => a.w === x.w && a.h === x.h);
+    for (const [k, s] of this.smooth) if (!used(s)) { this.smooth.delete(k); gl.deleteFramebuffer(s.many); gl.deleteFramebuffer(s.one); for (const b of s.bufs) gl.deleteRenderbuffer(b); for (const t of s.tex) gl.deleteTexture(t); }
+    for (const [k, t] of this.ones) if (!used(t)) { this.ones.delete(k); this.drop(t); }
+  }
   private last: { t: WebGLTexture; w: number; h: number } | null = null;
   /** What was drawn last onto the canvas, at its top left; nothing: black. */
   show(canvas: { height: number }, w: number, h: number): void {

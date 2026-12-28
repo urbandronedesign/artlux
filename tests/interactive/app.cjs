@@ -148,9 +148,67 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     // With Caps Lock the letter is a large one.
     await a.drag(head('quiz'), 8, -40); await a.titled(/^● Autumn/); await press('S'); await a.titled(/^Autumn - /); assert.equal(await saves(), 2);
     await a.page.click(head('quiz')); await a.see(name); await a.page.click(name, { count: 3 }); await a.page.keyboard.type('Puzzles'); await press('s'); await until('it is on the disk', () => disk() === 'Puzzles'); await a.titled(/^Autumn - /);
+    // They write on: the next Backspace is for the word, and not for the chosen node.
+    const written = () => a.page.evaluate(() => document.activeElement.value); assert.equal(await written(), 'Puzzles'); await a.page.keyboard.press('Backspace'); await wait(150); assert.equal(await written(), 'Puzzle'); assert.ok(await a.has(head('quiz')));
     await a.page.click(name, { count: 3 }); await a.page.keyboard.type('Questions'); await a.button('Save'); await until('the button too', () => disk() === 'Questions'); await a.titled(/^Autumn - /); assert.equal(await saves(), 4);
     // *Save As* with Shift; the author gives up. In a question the key does nothing.
     await a.folder(null); await press('S', ['Shift']); await until('asked', async () => (await saves()) === 5); await a.drag(head('quiz'), 8, 40); await a.titled(/^● Autumn/); await a.menu('new'); await a.see('dialog[open]'); await press('s'); await wait(200); assert.equal(await saves(), 5); await a.button('Cancel'); await a.menu('save'); await a.titled(/^Autumn - /);
+  });
+  await step('after Ctrl+S one writes on, in a Note and in a number', async () => {
+    const press = async k => { await a.page.keyboard.down('Control'); await a.page.keyboard.press(k); await a.page.keyboard.up('Control'); }, written = () => a.page.evaluate(() => document.activeElement.value), nodes = () => a.page.evaluate(() => document.querySelectorAll('.cv .n').length);
+    /** Writes, saves, and takes one letter back: it must be a letter that goes, and no node. */
+    const on = async (field, text) => { await a.see(field); await a.page.keyboard.type(text); const was = await written(), many = await nodes(); await press('s'); await a.titled(/^Autumn - /); await wait(150); assert.equal(await written(), was); await a.page.keyboard.press('Backspace'); await wait(150); assert.equal((await written()).length, was.length - 1); assert.equal(await nodes(), many); await a.page.keyboard.press('Escape'); await a.menu('undo'); await a.menu('save'); await a.titled(/^Autumn - /); };
+    // A Note, at a free place of the canvas.
+    const free = await a.page.evaluate(() => { const r = document.querySelector('.cv').getBoundingClientRect(); for (let y = r.bottom - 60; y > r.top + 40; y -= 40) for (let x = r.left + 40; x < r.right - 200; x += 60) if (document.elementFromPoint(x, y)?.classList.contains('cv')) return [x, y]; return null; });
+    await a.page.mouse.click(...free, { count: 2 }); await a.page.keyboard.type('Note'); await a.page.keyboard.press('Enter'); await a.see('.cv .note');
+    if (!(await a.has('.note textarea'))) await a.page.click('.cv .note', { count: 2 });
+    await on('.note textarea', 'xy'); await a.menu('undo'); await a.menu('save'); await a.titled(/^Autumn - /);
+    await a.page.click(head('water'), { count: 2 }); await a.see(head('mul')); await a.page.click(head('mul'));
+    const B = '.insp [role="spinbutton"][aria-label="B"]'; await a.see(B); await a.page.click(B, { count: 2 }); await on('input.num.typing', '12');
+    await a.button('↑ Back'); await a.see(head('quiz'));
+  });
+  await step('a name that a save closes: the next Backspace deletes nothing', async () => {
+    const press = async k => { await a.page.keyboard.down('Control'); await a.page.keyboard.press(k); await a.page.keyboard.up('Control'); }, rows = () => a.page.evaluate(() => document.querySelectorAll('[role=treeitem]').length);
+    await a.button('Controls'); await a.see('[role=treeitem]'); const many = await rows();
+    await a.page.click('[role=treeitem] .nm', { count: 2 }); await a.see('input.words'); await a.page.keyboard.type('Hello'); await press('s'); await a.titled(/^Autumn - /); await wait(150);
+    for (const k of ['Backspace', 'Backspace', 'Delete']) await a.page.keyboard.press(k); await wait(200); assert.equal(await rows(), many);
+    // After a click the keys are what they were.
+    await a.page.click('[role=treeitem] .nm'); await a.page.keyboard.press('Delete'); await until('gone', async () => (await rows()) === many - 1);
+    await a.menu('undo'); await a.menu('undo'); await a.menu('save'); await a.titled(/^Autumn - /); await a.button('Canvas'); await a.see(head('quiz'));
+  });
+  await step('what is typed is not lost by a click beside, by scrolling, or by another window in front', async () => {
+    const assets = path.join(example, 'assets'), pic = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), many = Array.from({ length: 150 }, (_, i) => `p${String(i).padStart(3, '0')}.png`), m = a.page.mouse;
+    // A click beside the dialog closes it, but not once something is written.
+    const beside = () => m.click(5, 300), open = async () => { await a.page.click(head('quiz')); await a.button('Keep in the Library…'); await a.see('.keeper'); };
+    await open(); await beside(); await until('closed', async () => !(await a.has('.keeper')));
+    await open(); await a.page.type('.keeper textarea', 'A long sentence'); await beside(); await wait(150); assert.equal(await a.page.evaluate(() => document.querySelector('.keeper textarea')?.value), 'A long sentence');
+    await a.page.keyboard.press('Escape'); await until('Escape closes it', async () => !(await a.has('.keeper')));
+    // The same for the name of a saved mapping.
+    await a.button('Mapping'); await a.button('Save mapping…'); await a.see('dialog.saved-maps input'); await a.page.keyboard.type('Hall'); await beside(); await wait(150); assert.equal(await a.page.evaluate(() => document.querySelector('dialog.saved-maps input')?.value), 'Hall');
+    await a.page.keyboard.press('Escape'); await until('Escape closes it', async () => !(await a.has('dialog.saved-maps'))); await a.button('Canvas'); await a.see(head('quiz'));
+    // The list of a puck page, in the hand while another window comes in front: nothing moves at the next click.
+    await a.button('Controls'); await a.see('[role=treeitem]');
+    const rows = () => a.page.evaluate(() => [...document.querySelectorAll('[role=treeitem]')].map(r => r.dataset.row).join()), was = await rows(), [first, last] = await a.page.evaluate(() => [...document.querySelectorAll('[role=treeitem]')].map(r => { const b = r.getBoundingClientRect(); return [b.x + 40, b.y + b.height / 2]; }));
+    await m.move(...first); await m.down(); await m.move(last[0], last[1] + 8, { steps: 4 }); await a.page.evaluate(() => dispatchEvent(new Event('blur'))); await m.up(); await wait(200); assert.equal(await rows(), was);
+    // The puck of the little table *Place* lets go as well, when nobody saw the button come up.
+    await a.see('.mini svg'); assert.equal(await a.page.evaluate(async () => {
+      const svg = document.querySelector('.mini svg'), b = svg.getBoundingClientRect(), x = () => svg.querySelector('.first').getAttribute('cx'), rest = () => new Promise(r => setTimeout(r, 100));
+      const at = (type, on, dx, buttons) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, buttons, clientX: b.x + dx, clientY: b.y + b.height / 2 }));
+      at('pointerdown', svg, b.width / 2, 1); await rest(); const was = x(); at('pointermove', window, b.width * 0.8, 0); await rest(); const is = x(); at('pointerup', window, b.width * 0.8, 0); return is === was;
+    }), true); await a.button('Done');
+    await a.button('Canvas'); await a.see(head('quiz'));
+    // A name of a file is being written, and one scrolls.
+    for (const f of many) fs.writeFileSync(path.join(assets, f), pic);
+    await a.button('Content'); const tile = '[data-key="file:assets/p000.png"]'; await a.see(tile); await a.page.click(tile); await a.page.keyboard.press('F2'); await a.see('.f-naming input'); await a.page.keyboard.type('mine');
+    const scroll = async y => { await a.page.evaluate(y => { document.querySelector('.f-list').scrollTop = y; }, y); await wait(300); };
+    await scroll(1e6); await scroll(0); assert.equal(await a.page.evaluate(() => document.activeElement.value), 'mine'); await a.page.keyboard.press('Escape');
+    // A picture of a sketch that is read after its page was left is not kept in memory.
+    await a.main.run(`(() => { const all = electron.ipcMain._invokeHandlers, f = all.get('ix:reference-picture'); all.set('ix:reference-picture', async (...x) => { await new Promise(r => setTimeout(r, 900)); return f(...x); }); return true; })()`);
+    await a.page.evaluate(() => { const made = URL.createObjectURL, freed = URL.revokeObjectURL; window.sketches = new Set(); URL.createObjectURL = b => { const u = made.call(URL, b); if (b.type === '') window.sketches.add(u); return u; }; URL.revokeObjectURL = u => { window.sketches.delete(u); freed.call(URL, u); }; });
+    fs.writeFileSync(at('sketch.png'), pic); await a.folder(at('sketch.png')); await a.button('Add a sketch…'); await until('it is shown', () => a.has('.f-sketches img'));
+    await a.button('Canvas'); await a.see(head('quiz')); await a.button('Content'); await wait(300); await a.button('Canvas'); await wait(1500); assert.equal(await a.page.evaluate(() => window.sketches.size), 0);
+    for (const f of many) fs.rmSync(path.join(assets, f)); fs.rmSync(path.join(example, '.artlux-cache'), { recursive: true, force: true });
+    await a.menu('save'); await a.titled(/^Autumn - /);
   });
   await step('what one did not want to save can be brought back', async () => {
     const name = '.insp input[aria-label="Name"]', disk = () => project(example).blocks.quiz.name, seen = () => a.page.evaluate(s => document.querySelector(s).textContent, head('quiz'));

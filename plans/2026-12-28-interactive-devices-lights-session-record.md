@@ -39,6 +39,18 @@ Both are only on this branch. They still have to reach `dev`.
 
 3,204 tests, three type checks, 12 checks of the docs, 463 rules, the plugins. Hidden app: devices, lights, own lamps, chat, help. A trial package for Windows starts and has the library and the licences.
 
+## Review of the whole code, the same evening
+
+Five agents (Sonnet) read one part each and repaired what they could show with a test; Opus read every change. What a person would notice is in `CHANGELOG.md`. Also:
+
+- `ws` 8.23.4 (a known memory fault). One copy of the file helpers now: `packages/ix-files/src/copy.ts`.
+- New tests: every node with strange values (`ix-graph/test/strange.test.ts`), what the assistant may touch (`ix-mcp/test/border.test.ts`), HAP films that end their reader (`tests/interactive/hap-app.cjs`; needs ffmpeg, `output-engine.node` and `hap.node`).
+- Checked at the end: 3,240 tests, three type checks, 12 + 463 + plugin checks, and six hidden walks on a fresh build (app 46 steps, chat 15, devices, lights, own lamps, HAP).
+- **Not read line by line:** `ix-mcp` rehearse, schedule and library; `ix-puck` widgets and simulator; parts of the shaders in `ix-draw`.
+- **Suspected, not shown:** a simulated finger may stay down when its page closes; the zoom of the timeline may not be remembered; a table page that dies again and again writes endless log lines; shadows of moving models may be cut.
+- **For the owner to decide:** a puck UI that belongs to a scene stays visible always when that scene is put into a new block (`ix-project/src/apply.ts`); the assistant may propose to remove a fitted screen or a real lamp.
+- A damaged HAP film would probably close ArtLux Show (read in `native/hap/src/mov.rs`, not tried): in [the plan for one code](one-code-several-apps.md).
+
 ## Not proven
 
 - A real ESP32, Wi-Fi, lamp, Art-Net or sACN box, USB-DMX box. The sketches were never compiled.
@@ -60,4 +72,4 @@ Both are only on this branch. They still have to reach `dev`.
 - **Cameo Auro Spot Z300** (2 modes) still rests at one end: its default in the library is 0.002, probably 128 of 8 bit divided by the 16 bit maximum. The repair belongs to the library data (`scripts/build-fixture-library.mjs`) and changes Show too.
 - Show's part of today (OSC reader, `gdtf.ts`, the field `aim` in `shared/protocol.ts`) to `dev`.
 - The next release, 0.40.0-rc.3: only on the owner's word, better after a try with a real board and a real lamp.
-- Later: one copy of the helpers in `ix-show/src/folder.ts` and `main/bring.ts`; recipes for the chat.
+- Later: recipes for the chat.

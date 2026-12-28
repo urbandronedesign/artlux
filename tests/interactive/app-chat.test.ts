@@ -55,6 +55,9 @@ test('a wish becomes a proposal; nothing changes before Accept; it is one step o
   await b.say('thank you'); assert.match(JSON.stringify(b.m.asked[3]!.messages.at(-1)), /\[ArtLux: the person accepted [^\]]*Call it first/);
   await b.say('another'); b.desk.refuse(b.waiting()); await wait(60); assert.deepEqual(b.is(), ['accepted', 'refused']); await b.say('no'); assert.match(JSON.stringify(b.m.asked[6]!.messages.at(-1)), /said no to/);
 });
+test('a model that has only looked and then says nothing is not silence for the person', async () => {
+  const b = await (await bench((a, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : {}))).ready(); assert.match(JSON.stringify((await b.say('a channel')).at(-1)), /gave an empty answer/);
+});
 test('after the rehearsal of a larger wish the last words stand there once', async () => {
   const three = { calls: [{ name: 'edit', args: { why: 'Three', edits: ['a', 'b', 'c'].map(id => ({ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } })) } }] };
   const b = await (await bench((a, n) => [{ text: 'I look. ', calls: [{ name: 'look', args: {} }] }, three, { text: 'It is ready.' }, { text: 'It is ready.' }][n]!)).ready(), l = await b.say('three channels'), said = l.flatMap(x => (x.who === 'model' ? [x.text.trim()] : []));
@@ -175,6 +178,13 @@ test('a sketch: its own mark, kept in the project before the message goes, told 
   let n = await chat.act({ role: id, sees: true, goes: true, sketch: true }); assert.deepEqual([n.given[0]!.sees, n.given[0]!.goes, n.given[0]!.sketch], [true, false, true]); n = await chat.act({ role: id, sees: false, goes: false, sketch: true }); assert.equal(n.given[0]!.sees, false, 'a sketch need not be shown at once'); await chat.act({ role: id, sees: true, goes: false, sketch: true });
   await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => now?.lines.some(l => l.who === 'trouble' && /not sent.*Save it first/.test(l.text)), 'said'); assert.equal(m.asked.length, before); assert.equal(now!.given.length, 1, 'it still waits');
   at = root; await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => m.asked.length > before && !now!.busy && !now!.given.length, 'answered'); const t = told(m.asked.at(-1)!); assert.match(t, /built from a sketch, kept in the project as "assets\/\.references\/hill\.png"/); assert.doesNotMatch(t, /Accept copies/); assert.ok((await readFile(join(root, 'assets/.references/hill.png'))).length > 0); assert.equal(now!.given.length, 0);
+});
+test('a sketch that cannot be kept for a reason that nobody thought of does not close the chat for ever', async () => {
+  const dir = await mkdtemp(join(tmp, 'broken-')), png = join(dir, 'hill.png'); await writeFile(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+  let now: ChatNow | null = null; const m = await falseModel(() => ({ text: 'yes' }), { models: ['small'] }), given = { ...createGiven({ root: () => dir }), sketch: async () => { throw new Error('EPERM: the drive has gone'); } };
+  const chat = createChat({ file: join(dir, 'c.json'), seal: SEAL, given, inside: async () => ({ list: [], call: async () => ({ text: '', isError: false }) }) as never, check: async () => null, tell: n => { now = n; }, listen: () => () => {}, find: async () => {} }); ends.push(() => { chat.stop(); m.stop(); });
+  chat.opened(1, null); await chat.act({ choose: { kind: 'other', address: m.url } }); await agree(chat); const id = (await chat.act({ give: [png], way: 'file' })).given[0]!.id; await wait(200); await chat.act({ role: id, sees: false, goes: false, sketch: true });
+  await chat.act({ say: 'Build this' }); await wait(200); const n = await chat.act('state'); assert.equal(n.busy, false, 'one can write again'); assert.match(JSON.stringify(n.lines.at(-1)), /not sent/); assert.equal(n.given.length, 1, 'it still waits'); assert.ok(now);
 });
 test('four pictures at most, a path in the words is only for the piece, a paste only for the eyes', async () => {
   const b = await bench(() => ({ text: 'x' })), dir = await mkdtemp(join(tmp, 'many-')), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), all = Array.from({ length: 6 }, (_, i) => join(dir, `p${i}.png`)); for (const f of all) await writeFile(f, png);

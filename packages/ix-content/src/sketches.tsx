@@ -9,7 +9,7 @@ export type Sketches = NonNullable<ContentSide['sketches']>;
 export function SketchBar({ of, readOnly, busy, run }: { of: Sketches; readOnly: boolean; busy: boolean; run: (what: string, f: (w: Work) => Promise<Done<object>>) => void }) {
   const [list, setList] = useState<{ is: Reference; url: string | null }[]>([]), [over, setOver] = useState(false), alive = useRef(true), urls = useRef(new Map<string, string>());
   const load = useCallback(async () => {
-    const all = await of.list().catch(() => []), next = await Promise.all(all.map(async is => { const k = `${is.size} ${is.file}`; if (!urls.current.has(k)) { const b = await of.read(is.file).catch(() => null); if (b) urls.current.set(k, URL.createObjectURL(new Blob([b as BlobPart], { type: /\.svg$/i.test(is.file) ? 'image/svg+xml' : '' }))); } return { is, url: urls.current.get(k) ?? null }; }));
+    const all = await of.list().catch(() => []), next = await Promise.all(all.map(async is => { const k = `${is.size} ${is.file}`; if (!urls.current.has(k)) { const b = await of.read(is.file).catch(() => null); /* Read after the bar was closed: nobody would ever free it. Two readings at once: one address. */ if (b && alive.current && !urls.current.has(k)) urls.current.set(k, URL.createObjectURL(new Blob([b as BlobPart], { type: /\.svg$/i.test(is.file) ? 'image/svg+xml' : '' }))); } return { is, url: urls.current.get(k) ?? null }; }));
     if (alive.current) setList(next);
   }, [of]);
   useEffect(() => { alive.current = true; void load(); const again = () => void load(); addEventListener('focus', again); const all = urls.current; return () => { alive.current = false; removeEventListener('focus', again); for (const u of all.values()) URL.revokeObjectURL(u); all.clear(); }; }, [load]);

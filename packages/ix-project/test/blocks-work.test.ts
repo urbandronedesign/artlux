@@ -78,3 +78,9 @@ test('what the Logic gives of a block may lead back into that block', () => {
   const p = ok(at, ...t.edits, { do: 'connect', graph: 'root', from: ['logic', 'Tapped'], to: [t.node, 'Again'] }), two = ok(p, { do: 'addNode', graph: 'root', id: 'second', node: { use: t.use, at: [500, 500] } });
   for (const [was, r] of [[p, updateBlock(p, id, next(b1), 'mine')], [p, putBack(p, id, b1, 'mine')], [two, makeOwn(two, 'root', t.node)]] as const) assert.deepEqual(ok(was, ...fine(r).edits).root.wires, p.root.wires);
 });
+test('a puck UI that comes and goes with a scene still does so after an update, Put it back and a copy of its own', () => {
+  const b1 = through(block([part('m')])), t = take(empty(), b1), menu = part('menu'), p = ok(t.p, { do: 'addPart', as: 'puck', part: menu }, { do: 'addNode', graph: 'root', id: 'ui', node: { ...n('puck:menu'), puck: 1, during: t.node } });
+  assert.equal(p.root.nodes.ui!.during, t.node);
+  const changed = ok(p, { do: 'addNode', graph: `block:${t.id}`, id: 'x', node: n('artlux/box@1') }), two = ok(p, { do: 'addNode', graph: 'root', id: 'second', node: n(`block:${t.id}`) });
+  for (const [what, from, r] of [['update', p, updateBlock(p, t.id, next(b1), 'mine')], ['put back', changed, putBack(changed, t.id, b1, 'mine')], ['own copy', two, makeOwn(two, 'root', t.node)]] as const) { const q = ok(from, ...fine(r as { edits: any[] }).edits); assert.deepEqual([q.root.nodes.ui!.during, q.root.nodes.ui!.puck], [t.node, 1], what); }
+});

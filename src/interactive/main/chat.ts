@@ -178,7 +178,7 @@ export function createChat(o: ChatOptions) {
     const sketches: string[] = [];
     if (drawn.length) {
       const stop = new AbortController(), w: Waits = waiting = { room: r, gone: false, stop: () => { w.gone = true; stop.abort(); } }; let bad = ''; changed();
-      for (const f of drawn) { const k = w.gone ? null : await o.given!.sketch(n, f.id, stop.signal); if (k?.ok) sketches.push(k.file); else { bad ||= k?.reason ?? ''; break; } }
+      for (const f of drawn) { const k = w.gone ? null : await o.given!.sketch(n, f.id, stop.signal).catch((e: unknown) => ({ ok: false as const, reason: why(e) })); if (k?.ok) sketches.push(k.file); else { bad ||= k?.reason ?? ''; break; } }
       waiting = null; if (over) return;
       if (w.gone) { putBack(r, files); if (room() !== r) r.chips = []; add(r, { who: 'note', text: 'Stopped. This message was not sent.' }); return; }
       if (sketches.length < drawn.length) return no(`This message was not sent. ${bad}`);
@@ -219,7 +219,7 @@ export function createChat(o: ChatOptions) {
     if (end?.end === 'stopped') add(r, { who: 'note', text: 'Stopped.' });
     else if (end?.end === 'limit') add(r, { who: 'trouble', text: LIMIT[end.what] + (part ?? AGAIN) });
     else if (end?.end === 'failed') add(r, { who: 'trouble', text: `I tried ${(o.limits?.returns ?? 5) + 1} times, ${part ? 'and one more part of it does not work yet.' : 'and it still does not work, so you do not see it.'}${part ?? AGAIN}`, detail: plain(end.why, 300) });
-    else if (end && r.lines.at(-1)?.who === 'me') add(r, { who: 'trouble', text: `${name} gave an empty answer. Try again, or choose another model.` });
+    /* One that has only looked has left a line, and no word. */ else if (end && !r.lines.slice(r.lines.indexOf(said) + 1).some(l => l.who !== 'did' && l.who !== 'note')) add(r, { who: 'trouble', text: `${name} gave an empty answer. Try again, or choose another model.` });
     tryEyes(); changed();
   }
 
