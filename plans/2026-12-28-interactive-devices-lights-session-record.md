@@ -85,3 +85,10 @@ The owner asked for it: *buttons should be enabled by states*. A puck page, one 
 - Show's part of today (OSC reader, `gdtf.ts`, the field `aim` in `shared/protocol.ts`) to `dev`.
 - The next release, 0.40.0-rc.3: only on the owner's word, better after a try with a real board and a real lamp.
 - Later: recipes for the chat.
+
+## Later the same day: pictures out to other programs
+
+- **`NDISender` and `SpoutSender`** (step 2 of [objects and live video](artlux-interactive/objects-and-live-video.md)): any picture of a piece goes to another program. New in Outputs: **+ Sender**. `NDIReceiver` and `SpoutReceiver` have **Running**.
+- **How:** a second hidden drawing page draws only what is sent, and one small process for each sender hands it on. A crash of either does not stop the screens or the lamps. Blackout sends black; *Send to the room* off sends nothing.
+- **Measured** (RTX card, one PC, small piece): 1920 x 1080 about 55 pictures a second by Spout and 30 by NDI (its limit); 3840 x 2160 about 24 and 22. NDI only with a stand-in.
+- **Not proven:** real NDI out of the new node, a second PC, a heavy scene, macOS and Linux, the packaged app.

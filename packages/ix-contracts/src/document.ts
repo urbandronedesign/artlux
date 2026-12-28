@@ -185,6 +185,7 @@ export interface Piece extends Pick<Mapping, 'cornerPin' | 'warp' | 'softEdge' |
   /** The part of that picture it takes: x, y, width, height, 0 to 1 from the top left. Absent: all of it. Soft edge and mask count inside this part. */ part?: [number, number, number, number] }
 /** A calibration file of the project, `assets/….mpcdi`, and which projector of it: one file may hold several. */
 export interface Line { file: string; region: string }
+export type SendBy = 'ndi' | 'spout';
 /** Where the room is described. The device part comes from a Show venue or the simple room (room.md). */
 export type Output =
   | { kind: 'table'; name: string; widthMm: number; heightMm: number }
@@ -193,6 +194,8 @@ export type Output =
     /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone, unless it is a slice (`input` or `part`). */ pieces?: Piece[];
     /** How many pixels the pictures have before they are cut: a wide picture, of which each slice takes a part, stays sharp. Absent: as many as the screen itself. */ picture?: { width: number; height: number };
     /** Its picture also goes to the network as NDI, where everybody can see it: only while its window is open and *Send to the room* is on. */ ndi?: true }
+  /** A picture for other programs: over the network (NDI), or to those on this PC (Spout, only on Windows). It has no window. Only while *Send to the room* is on. */
+  | { kind: 'sender'; name: string; by: SendBy; width: number; height: number }
   | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' }
   /** A lamp that DMX drives (light.ts), or a row of equal ones, one after the other. `step`: channels from one to the next, when it is not the size of the mode. `enttec`: a box on USB;
    *  then `host` is only its name here: which port that is belongs to this PC, as a monitor does. */
@@ -214,12 +217,15 @@ export function nameOrder(a: string, b: string): number {
 /** The Outputs in the order in which they are listed: by name. */
 export const outputOrder = (outputs: Room['outputs']): Id[] => Object.keys(outputs).sort((a, b) => nameOrder(outputs[a]!.name, outputs[b]!.name) || nameOrder(a, b));
 
-/** What the others see in their list of NDI senders, by screen. Two of one name cannot both send, so the second one is counted. */
-export function ndiNames(outputs: Room['outputs']): Record<Id, string> {
+/** What the others see in their list of senders, by output. Two of one name cannot both send, so the second one is counted. Spout knows only plain letters: `É` would be something else in each program. */
+export const ndiNames = (outputs: Room['outputs']): Record<Id, string> => sentNames(outputs, 'ndi');
+export function sentNames(outputs: Room['outputs'], by: SendBy): Record<Id, string> {
   const taken = new Set<string>(), names: Record<Id, string> = {};
-  for (const id of outputOrder(outputs)) { const o = outputs[id]!; if (o.kind !== 'screen' || !o.ndi) continue; const name = `ArtLux Interactive - ${o.name.trim() || id}`; let k = name; for (let n = 2; taken.has(k); n++) k = `${name} ${n}`; taken.add(k); names[id] = k; }
+  for (const id of outputOrder(outputs)) { const o = outputs[id]!; if (!(o.kind === 'sender' ? o.by === by : o.kind === 'screen' && o.ndi && by === 'ndi')) continue; const plain = (by === 'spout' ? o.name.normalize('NFD').replace(/[^\x20-\x7e]/g, '') : o.name).trim().slice(0, 150), name = `ArtLux Interactive - ${plain || id}`; let k = name; for (let n = 2; taken.has(k); n++) k = `${name} ${n}`; taken.add(k); names[id] = k; }
   return names;
 }
+/** So large is what a sender sends at most, each way. Each picture goes through the memory. */
+export const MOST_SENT = 4096;
 /** The size that is sent: that of the screen, inside 1920 x 1080 (an upright one inside 1080 x 1920). Never made larger. */
 export function ndiSize(o: { width: number; height: number }): { width: number; height: number } {
   const [w, h] = o.width >= o.height ? [1920, 1080] : [1080, 1920], by = Math.min(1, w / o.width, h / o.height), even = (n: number) => Math.max(2, Math.round(n * by / 2) * 2);

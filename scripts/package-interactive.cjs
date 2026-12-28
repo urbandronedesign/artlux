@@ -42,7 +42,7 @@ function notices() {
   parts.push(['AMD FidelityFX Super Resolution 1 (enlarging 3D pictures)', fs.readFileSync(at('packages/ix-draw/LICENSE-fsr1.txt'), 'utf8').trim()]);
   // Its text speaks of both; on macOS only NDI is there, on Linux neither.
   if (WINDOWS || MAC) parts.push(['Live pictures: Spout and NDI', fs.readFileSync(at('native/spout-preview/LICENSES.txt'), 'utf8').trim()]);
-  const native = WINDOWS ? [{ manifest: at('engine/artlux-engine/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/ndi/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/spout-preview/Cargo.toml') }]
+  const native = WINDOWS ? [{ manifest: at('engine/artlux-engine/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/ndi/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/spout-preview/Cargo.toml') }, { manifest: at('native/hap/Cargo.toml') }]
     : [{ manifest: at('native/output-engine/Cargo.toml') }, { manifest: at('native/hap/Cargo.toml') }, ...(MAC ? [{ manifest: at('native/ndi/Cargo.toml'), features: ['ndi'] }] : [])];
   try { const c = require('./crate-licences.cjs').crateLicences(native); parts.push(...c.parts); console.log(`[package] interactive: licences of ${c.count} Rust crates`); } catch (e) {
     // The folder is a trial on this PC. What is given to others must name everything.
@@ -68,7 +68,7 @@ const config = {
   npmRebuild: false,
   // The library of lamps, without its pictures of gobos: those are drawn by ArtLux Show only.
   extraResources: [{ from: path.join(staged, 'THIRD-PARTY.txt'), to: 'THIRD-PARTY.txt' }, { from: 'resources/fixture-library', to: 'fixture-library', filter: ['**/*', '!gobos/**'] }],
-  win: { icon: 'src/interactive/main/icon.ico', target: ['nsis'], extraResources: [...['artlux-engine.exe', 'dxcompiler.dll', 'dxil.dll', ...(DLSS ? DLSS_FILES : [])].map(engine), ...['LICENSE-MS.txt', 'LICENSE-LLVM.txt', 'LICENSE-MIT.txt'].map(dxc), feed('ndi', 'ndi.node'), feed('spout-preview', 'spout-preview.node'),
+  win: { icon: 'src/interactive/main/icon.ico', target: ['nsis'], extraResources: [...['artlux-engine.exe', 'dxcompiler.dll', 'dxil.dll', ...(DLSS ? DLSS_FILES : [])].map(engine), ...['LICENSE-MS.txt', 'LICENSE-LLVM.txt', 'LICENSE-MIT.txt'].map(dxc), feed('ndi', 'ndi.node'), feed('spout-preview', 'spout-preview.node'), /* For what goes to other programs: a page of ours draws it, also here. */ addon('hap', 'hap.node'),
     // For the installer alone (build/installer-interactive.nsh).
     ...(DIR ? [] : [{ from: 'build/vcredist/vc_redist.x64.exe', to: 'vc_redist.x64.exe' }, { from: 'build/ndi/NDI-Runtime.exe', to: 'NDI-Runtime.exe' }])] },
   // For the whole PC, as Show: the two runtimes need an administrator anyway.

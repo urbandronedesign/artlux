@@ -42,6 +42,8 @@ export async function endOld(file: string): Promise<void> {
   try { process.kill(pid); } catch { /* It went by itself. */ }
   for (let i = 0; i < 40 && alive(pid); i++) await new Promise(r => setTimeout(r, 50));
 }
+/** What goes to other programs: always drawn by a page of ours. */
+export const senderEngine = (page: BrowserOutput): NonNullable<OutputsOptions['send']>['engine'] => o => startRoomEngine({ ...o, path: 'browser', spawn: () => page.spawn(), ...process.env.ARTLUX_IX_SOFTWARE === '1' && { ready: 60_000 } });
 /** `hidden`: a test. It never gets the real engine, which would open windows on the screen of whoever works there: only a script that plays one, or the browser output, whose windows are then never shown. `browser`: this one draws the outputs here. It is a part of the app and ends with it, so nothing is written down for `endOld`. */
 export function engineFor(hidden: boolean, file: string, browser: BrowserOutput | null): OutputsOptions['engine'] {
   /** Written down for `endOld`, each time another one runs. */

@@ -175,3 +175,14 @@ test('objects: put down, moved and taken away; kept with the table, and played a
   const back = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, saved: JSON.parse(JSON.stringify(sim.save())), objects: p.room.objects }); assert.deepEqual(back.standing, sim.standing);
   sim.setObjects({ cup: p.room.objects!.cup! }); assert.deepEqual(sim.standing.map(o => o.object), ['cup']); sim.setObjects(p.room.objects); assert.equal(sim.standing.length, 2, 'Undo brings it back where it was');
 });
+
+test('the live senders that run: in each image, and a kept visit has its own, not those of the day it is played', () => {
+  const p: Project = { ...autumn(), root: { ...autumn().root, nodes: { ...autumn().root.nodes, cam: { use: 'artlux/ndi-receiver@1', set: { Source: 'Cam' }, at: [0, 0] } } } };
+  let real = 0, on: readonly string[] = ['ndi/Cam']; const feed = createFeed(), sim = createSim({ feed, table: { w: 1660, h: 930 }, clock: () => real, feeds: () => on });
+  let { play, out } = startPlay(p, 0, { table: sim.settings, feeds: on }); feed.push(out); const seen: unknown[] = [];
+  const run = (ms: number) => { for (let i = 0; i < Math.round(ms * 60 / 1000); i++) { real += 1000 / 60; for (const f of sim.frames()) { ({ play, out } = playFrame({ ...play, settings: sim.settings }, f)); feed.push(out); const v = out.values['0/cam']!.Running; if (seen.at(-1) !== v) seen.push(v); } } };
+  sim.record(); run(200); on = []; run(200); on = ['ndi/Cam']; run(200); sim.stop(); assert.deepEqual(seen, [true, false, true]);
+  const file = JSON.parse(JSON.stringify(sim.recording)); on = []; run(100); assert.ok(sim.load(file)); seen.length = 0; sim.replay(); run(3000); assert.equal(sim.speed, null);
+  assert.deepEqual(seen, [true, false, true, false], 'as it was, and then as it is now');
+  assert.equal(sim.load({ ...file, feeds: [1] }), false); assert.equal(sim.load({ ...file, items: [{ t: 0, feeds: 'ndi/Cam' }] }), false);
+});

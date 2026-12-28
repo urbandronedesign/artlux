@@ -127,6 +127,12 @@ jobs:
           ARTLUX_ENGINE_DLSS: ${{ env.ARTLUX_RELEASE_DLSS == '1' && '1' || '0' }}
           ARTLUX_ENGINE_NDI: '1'
 
+      # NDISender and SpoutSender are drawn without the native engine, also on Windows, and may show a HAP film.
+      - name: Build the reader of HAP films (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cargo build --release --manifest-path native/hap/Cargo.toml && node scripts/copy-native.cjs
+
       # No native engine off Windows (owner 2026-11-26): lamps and HAP films go through these two addons.
       - name: Build the addons (macOS, Linux)
         if: runner.os != 'Windows'

@@ -1,7 +1,7 @@
 // Is this data the shape of the contract? Used on files AND on edits, so nothing gets in by an edit that an open would refuse.
 // Only shape: a pointer to something that is not there is for checkProject, which can show it on the canvas.
 // Unknown fields pass (a newer version may have written them); jsonBad has already looked at them.
-import { badPieceName, BLOCK_SHELVES, MAX_PIECES, MAX_STATE_REFS, NEEDS, PATCH_SHELF, PUCKS, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
+import { badPieceName, BLOCK_SHELVES, MAX_PIECES, MAX_STATE_REFS, MOST_SENT, NEEDS, PATCH_SHELF, PUCKS, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
 import type { Pin } from '@artlux/ix-contracts';
 import { badName, fits, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
 
@@ -21,6 +21,8 @@ const name = must(v => typeof v === 'string' && v !== '' && !badName(v), 'a name
 const num = must(Number.isFinite, 'a number');
 const whole = (min: number) => must(v => Number.isInteger(v) && (v as number) >= min, `a whole number from ${min}`);
 const pixels = must(v => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 8192, 'a whole number from 1 to 8192');
+/** Of what is sent to other programs: each picture goes through the memory. */
+const sendable = must(v => Number.isInteger(v) && (v as number) >= 16 && (v as number) <= MOST_SENT, `a whole number from 16 to ${MOST_SENT}`);
 const positive = must(v => Number.isFinite(v) && (v as number) > 0, 'a number above 0');
 const id = must(isId, 'an id (a letter, then letters, digits, - or _)');
 const yes = must(v => v === true, 'true or absent');
@@ -189,7 +191,8 @@ export const output: Shape = (v, at, strict) => {
   // Where a strip lands (count, channel, universe, overlaps) is for checkProject: the author must be able to open and repair it.
   if (kind === 'strip') return obj({ ...common, count: num, host: str, universe: whole(0), channel: whole(0), order: oneOf('rgb', 'rbg', 'grb', 'gbr', 'brg', 'bgr'), protocol: oneOf('artnet', 'sacn') })(v, at, strict);
   if (kind === 'light') return obj({ ...common, profile, mode: str, 'count?': num, 'step?': num, host: str, universe: whole(0), channel: whole(0), protocol: oneOf('artnet', 'sacn', 'enttec') })(v, at, strict);
-  return `${at || 'it'}: the kind must be table, screen, strip or light`;
+  if (kind === 'sender') return obj({ ...common, by: oneOf('ndi', 'spout'), width: sendable, height: sendable })(v, at, strict);
+  return `${at || 'it'}: the kind must be table, screen, sender, strip or light`;
 };
 
 /** A port that is taken twice, or an address that is none, is for checkProject: the author must be able to open and repair it. */

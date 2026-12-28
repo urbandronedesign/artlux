@@ -2,7 +2,7 @@
 // The project knows names and sizes; where a screen is on THIS PC, and whether anything is really sent, belongs to the app and comes in as `OutputsSide`.
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { inputsOf, ndiNames, ndiSize, outputOrder } from '@artlux/ix-contracts';
+import { inputsOf, MOST_SENT, ndiNames, ndiSize, outputOrder, sentNames } from '@artlux/ix-contracts';
 import type { Id, Layer, Output, Project } from '@artlux/ix-contracts';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
@@ -14,8 +14,8 @@ import { outputKind, own } from './model.ts';
 import type { Signs } from './model.ts';
 import { OutputsContext, paintLayers, urlOf } from './picture.ts';
 import { Lamps, LightPanel } from './light.tsx';
-import { isAddress, isLamps, isShown, moved, newOutput, nodeFor, NOT_LIVE, noWay, orderFrom, ORDERS, placeBack, placeOn, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
-import type { OutputsSide, ScreenPlace, Seen, Strip } from './room.ts';
+import { hasPlace, isAddress, isLamps, isShown, moved, newOutput, nodeFor, NOT_LIVE, noWay, orderFrom, ORDERS, placeBack, placeOn, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
+import type { NewKind, OutputsSide, ScreenPlace, Seen, Sender, Strip } from './room.ts';
 import { Problems } from './sign.tsx';
 import { ObjectsList } from './objects.tsx';
 import { TableDetails } from './puck.tsx';
@@ -26,19 +26,19 @@ import type { LiveFrame } from './values.ts';
 export type Screen = Extract<Output, { kind: 'screen' }>;
 /** What has a window or a display of its own. */
 export type Shown = Extract<Output, { kind: 'screen' | 'table' }>;
-export const sorted = (p: Project) => { const l = outputOrder(p.room.outputs), of = (k: Output['kind']) => l.filter(id => p.room.outputs[id]!.kind === k); return { big: [...of('table'), ...of('screen')], strips: of('strip'), lights: of('light') }; };
+export const sorted = (p: Project) => { const l = outputOrder(p.room.outputs), of = (k: Output['kind']) => l.filter(id => p.room.outputs[id]!.kind === k); return { big: [...of('table'), ...of('screen')], sent: of('sender'), strips: of('strip'), lights: of('light') }; };
 const monitor = (side: OutputsSide, p: ScreenPlace) => (p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined);
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="row"><span className="k">{label}</span>{children}</div>;
 
 /** `out`: for a window that shows its picture here all the same. There *closed* and *preview* say nothing. */
 export function StateWord({ id, o, out }: { id: Id; o: Output; out?: boolean }) {
-  const side = useContext(OutputsContext), s = stateOf(side, id, o), at = side && !isLamps(o) && s.word !== 'closed' ? monitor(side, placeOn(side, id))?.name : undefined;
+  const side = useContext(OutputsContext), s = stateOf(side, id, o), at = side && hasPlace(o) && s.word !== 'closed' ? monitor(side, placeOn(side, id))?.name : undefined;
   return s.word && !(out && (s.word === 'closed' || s.word === 'preview')) ? <span className={`state ${s.level ?? ''}`} title={s.text}><i />{s.word}{at !== undefined && ` · ${at}`}</span> : null;
 }
 
 // ── the picture ─────────────────────────────────────────────────────
 /** The layers of a screen: of each picture that its objects read, back to front, or of its one picture. */
-export const objectsOf = (room: NonNullable<LiveFrame['room']>, id: Id, o: Screen): Layer[][] => { const of = o.pieces && own(room.pieces ?? {}, id); return o.pieces ? inputsOf(o.pieces.filter(x => !x.hidden)).map(k => (of && own(of, k)) ?? []) : [own(room.screens, id) ?? []]; };
+export const objectsOf = (room: NonNullable<LiveFrame['room']>, id: Id, o: Screen | Sender): Layer[][] => { if (o.kind === 'sender') return [own(room.screens, id) ?? []]; const of = o.pieces && own(room.pieces ?? {}, id); return o.pieces ? inputsOf(o.pieces.filter(x => !x.hidden)).map(k => (of && own(of, k)) ?? []) : [own(room.screens, id) ?? []]; };
 function playsText(p: Project, f: LiveFrame | null, id: Id, o: Output): string {
   const node = senders(p, id).find(s => s.path === 'root')?.node, from = p.root.wires.find(w => w.to[0] === node)?.from;
   const now = (name: string) => (node === undefined ? undefined : inputNow(p, f, 'root', 0, node, { name, kind: 'picture', many: true })), one = (v: unknown) => (v && typeof v === 'object' && 'kind' in v ? pictureText(v as Layer['picture']) : '');
@@ -47,12 +47,12 @@ function playsText(p: Project, f: LiveFrame | null, id: Id, o: Output): string {
   const read = f?.room?.sampled && own(f.room.sampled, id);
   if (read && seenText(read.layers) !== 'black') return seenText(read.layers);
   if (o.kind === 'strip') return from ? `from ${own(p.root.nodes, from[0])?.name ?? from[0]} › ${from[1]}` : '';
-  if (o.kind === 'screen') { const l = f?.room && objectsOf(f.room, id, o); return (l ? l.map(seenText) : (o.pieces ? inputsOf(o.pieces.filter(x => !x.hidden)) : ['Picture']).map(k => one(now(k)))).filter((t, i, all) => t && t !== 'black' && all.indexOf(t) === i).join(' + ') || 'black'; }
+  if (o.kind === 'screen' || o.kind === 'sender') { const l = f?.room && objectsOf(f.room, id, o); return (l ? l.map(seenText) : (o.kind === 'screen' && o.pieces ? inputsOf(o.pieces.filter(x => !x.hidden)) : ['Picture']).map(k => one(now(k)))).filter((t, i, all) => t && t !== 'black' && all.indexOf(t) === i).join(' + ') || 'black'; }
   const pages = now('Puck UI'), n = Array.isArray(pages) ? pages.length : pages ? 1 : 0;
   return [one(now('3D Scene')), n ? `${n} puck UI` : ''].filter(Boolean).join(' + ') || 'black';
 }
 /** Something is in it that we cannot draw: its name is written in the picture. */
-const isNamed = (side: OutputsSide | undefined, f: LiveFrame | null, id: Id, o: Output) => o.kind === 'table' || (o.kind === 'screen' && (!f?.room || objectsOf(f.room, id, o).flat().some(l => l.opacity > 0 && l.picture.kind !== 'fill' && !urlOf(side, l))));
+const isNamed = (side: OutputsSide | undefined, f: LiveFrame | null, id: Id, o: Output) => o.kind === 'table' || ((o.kind === 'screen' || o.kind === 'sender') && (!f?.room || objectsOf(f.room, id, o).flat().some(l => l.opacity > 0 && l.picture.kind !== 'fill' && !urlOf(side, l))));
 /** Painted past React, with each image of the piece. */
 export const Picture = memo(function Picture({ id, o, project }: { id: Id; o: Output; project: Project }) {
   const side = useContext(OutputsContext), box = useRef<HTMLDivElement>(null), names = useRef<HTMLSpanElement>(null), row = useRef<HTMLCanvasElement>(null);
@@ -67,7 +67,7 @@ export const Picture = memo(function Picture({ id, o, project }: { id: Id; o: Ou
       c.putImageData(img, 0, 0);
       return;
     }
-    const e = box.current, layers = f?.room && o.kind === 'screen' ? objectsOf(f.room, id, o).flat() : [];
+    const e = box.current, layers = f?.room && (o.kind === 'screen' || o.kind === 'sender') ? objectsOf(f.room, id, o).flat() : [];
     if (!e) return;
     paintLayers(e, layers, side);
     write(names.current, isNamed(side, f, id, o) ? playsText(project, f, id, o) : '');
@@ -75,7 +75,7 @@ export const Picture = memo(function Picture({ id, o, project }: { id: Id; o: Ou
   if (o.kind === 'light') return <Lamps id={id} o={o} />;
   if (o.kind === 'strip') return <div className="lit" title="A preview of its lights"><canvas ref={row} className="lights" width={1} height={1} aria-hidden /><Cut id={id} /></div>;
   const ratio = o.kind === 'table' ? o.widthMm / o.heightMm : o.width / o.height;
-  return <div className={`scr ${o.kind}`} style={{ aspectRatio: ratio, '--w': ratio } as CSSProperties}><div ref={box} className="layers" /><span ref={names} className="says" /></div>;
+  return <div className={`scr ${o.kind === 'sender' ? 'screen' : o.kind}`} style={{ aspectRatio: ratio, '--w': ratio } as CSSProperties}><div ref={box} className="layers" /><span ref={names} className="says" /></div>;
 });
 
 // ── where a screen is ───────────────────────────────────────────────
@@ -90,7 +90,7 @@ const Mode = ({ full }: { full?: boolean }) => <svg viewBox="0 0 26 18" aria-hid
 export function useWhere(id: Id, o: Shown, project: Project) {
   const api = useApi(), side = useContext(OutputsContext), [asks, ask] = useState<ScreenPlace | null>(null);
   if (!side || side.still) return null;
-  const p = placeOn(side, id), free = side.displays.filter(d => !d.table), there = monitor(side, p), others = Object.keys(project.room.outputs).filter(x => x !== id && !isLamps(project.room.outputs[x]));
+  const p = placeOn(side, id), free = side.displays.filter(d => !d.table), there = monitor(side, p), others = Object.keys(project.room.outputs).filter(x => x !== id && hasPlace(project.room.outputs[x]));
   const holds = (x: Id, display: string) => { const q = placeOn(side, x); return q.as === 'full' && q.open && q.display === display; };
   const put = (next: ScreenPlace) => {
     const says: string[] = [], d = monitor(side, next);
@@ -172,7 +172,7 @@ function ToMapping({ id, o }: { id: Id; o: Screen }) {
   return !side?.map || there ? null : <div className="buttons to-map"><Bt title="Cut the picture into slices, and bend each one" onClick={() => openMapping(api, id)}>{MAPPING}</Bt>{n > 0 && <span className="mute">{n === 1 ? '1 part' : `${n} parts`}</span>}</div>;
 }
 export function choose(api: CanvasApi, id: Id): void { api.select({ is: 'output', id }); api.view.set({ inspector: true }); }
-export function add(api: CanvasApi, kind: 'screen' | 'strip' | 'light', side: OutputsSide | undefined): void {
+export function add(api: CanvasApi, kind: NewKind, side: OutputsSide | undefined): void {
   const n = newOutput(api.project, kind, api.pins, api.lib, side?.places);
   if (!api.send(n.edits)) return;
   choose(api, n.id);
@@ -180,8 +180,8 @@ export function add(api: CanvasApi, kind: 'screen' | 'strip' | 'light', side: Ou
 }
 /** On is asked, off is not. */
 export function Send({ project, side }: { project: Project; side: OutputsSide }) {
-  const [asks, ask] = useState(false), ready = { ...side, live: true, dark: false }, not = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => { const why = !isLamps(o) && !placeOn(side, id).open ? null : whyNot(ready, id, o); return why === null ? [] : [[id, o.name, why]]; }), to = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => (isLamps(o) ? (noWay(side, o) === null ? [[id, o.name, o.protocol === 'enttec' ? own(side.ports ?? {}, o.host) ?? '' : o.host]] : []) : !isShown(side, id) && isShown(ready, id) ? [[id, o.name, monitor(side, placeOn(side, id))!.name]] : []));
-  const net = side.noNdi ? [] : Object.entries(project.room.outputs).filter(([id, o]) => o.kind === 'screen' && o.ndi && isShown(ready, id));
+  const [asks, ask] = useState(false), ready = { ...side, live: true, dark: false }, not = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => { const why = hasPlace(o) && !placeOn(side, id).open ? null : whyNot(ready, id, o); return why === null ? [] : [[id, o.name, why]]; }), to = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => (isLamps(o) ? (noWay(side, o) === null ? [[id, o.name, o.protocol === 'enttec' ? own(side.ports ?? {}, o.host) ?? '' : o.host]] : []) : o.kind === 'sender' ? (o.by === 'spout' && !side.noSend?.spout ? [[id, o.name, 'other programs on this PC']] : []) : !isShown(side, id) && isShown(ready, id) ? [[id, o.name, monitor(side, placeOn(side, id))!.name]] : []));
+  const net = Object.entries(project.room.outputs).filter(([id, o]) => (o.kind === 'sender' ? o.by === 'ndi' && !side.noSend?.ndi : o.kind === 'screen' && o.ndi && !side.noNdi && isShown(ready, id)));
   return <span className="send"><button className={`sw ${side.live ? 'on' : ''}`} role="switch" aria-checked={side.live} title="Full screen on other displays, and the lamps" onClick={() => (side.live ? side.setLive(false) : ask(!asks))}><i />Send to the room</button>
     <Bt on={side.dark} title="Screens and lights are black, and all sound is silent. The table and the piece go on." onClick={() => side.setDark(!side.dark)}>Blackout</Bt>
     {asks && !side.live && <Ask className="ask" label="Send to the room" yes="Send" onYes={() => { ask(false); side.setLive(true); }} onNo={() => ask(false)}><p>{to.length ? 'These light up for real:' : net.length ? 'No lamp, and no other display.' : 'No lamp, and nothing that is open on another display.'}</p>
@@ -219,19 +219,25 @@ function SendNdi({ project, id, o, put }: { project: Project; id: Id; o: Screen;
   const { ndi: _, ...rest } = o, size = ndiSize(o), why = side.noNdi ?? lacks ?? (!placeOn(side, id).open ? 'Open its window: NDI sends what is in it.' : !side.live ? `${NOT_LIVE}.` : null);
   return <div className="ndi"><Tick on={on} onPut={v => put(v ? { ...o, ndi: true } : rest)}>Send as NDI</Tick>{on && <p className="mute">{why ?? <>Everybody in this network can see it, as <b>{ndiNames(project.room.outputs)[id]}</b>, {size.width} × {size.height}.</>}</p>}</div>;
 }
+/** What others look for, and in one line why nothing goes out. */
+function SentAs({ project, id, o }: { project: Project; id: Id; o: Sender }) {
+  const side = useContext(OutputsContext), why = side && !side.still ? whyNot(side, id, o) : null, name = sentNames(project.room.outputs, o.by)[id]!;
+  return <><p className="mute">{o.by === 'ndi' ? 'Everybody in this network can see it' : 'Every program on this PC can take it'}, as <b className="sent-as">{name}</b>.</p>{why !== null && <p className="mute">{why}.</p>}</>;
+}
 /** `onNode`: shown for its node, which already has the name, and whose removal is its own. */
 export function OutputPanel({ project, id, signs, onNode }: { project: Project; id: Id; signs: Signs; onNode?: true }) {
   const api = useApi(), side = useContext(OutputsContext), o = project.room.outputs[id]!, by = senders(project, id), [asks, ask] = useState(false), state = stateOf(side, id, o), trouble = side && own(side.states, id)?.state !== 'sending' && own(side.states, id) ? state.text : undefined;
   const put = (output: Output, merge?: string) => api.send([{ do: 'setOutput', id, output }], merge), whole = (v: number, most: number) => Math.min(most, Math.max(1, Math.round(v)));
   const remove = () => { if (api.send(removed(project, id))) api.select(null); };
   return <>
-    {onNode ? <><h4>In the room</h4><div className="pic"><Picture id={id} o={o} project={project} /></div><div className="foot"><StateWord id={id} o={o} /></div>{!isLamps(o) ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>}</>
-      : <label className="title">{{ table: 'Table', screen: 'Screen', strip: 'Strip', light: 'Light' }[o.kind]}<Txt label="Name" value={o.name} onDone={name => name && api.send(renamed(project, id, name))} /></label>}
-    {!onNode && (!isLamps(o) ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>)}
+    {onNode ? <><h4>In the room</h4><div className="pic"><Picture id={id} o={o} project={project} /></div><div className="foot"><StateWord id={id} o={o} /></div>{hasPlace(o) ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>}</>
+      : <label className="title">{{ table: 'Table', screen: 'Screen', strip: 'Strip', light: 'Light', sender: o.kind === 'sender' && o.by === 'spout' ? 'Spout sender' : 'NDI sender' }[o.kind]}<Txt label="Name" value={o.name} onDone={name => name && api.send(renamed(project, id, name))} /></label>}
+    {!onNode && (hasPlace(o) ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>)}
     {o.kind === 'screen' && <ToMapping id={id} o={o} />}
     {trouble !== undefined && <p className={`problem ${state.level ?? ''}`}>{trouble}</p>}
     <Problems sign={signs.of(`o ${id}`)} />
     {o.kind === 'screen' && <Row label="Size"><span className="size"><Num whole label="Width" value={o.width} min={1} onChange={(v, g) => put({ ...o, width: whole(v, 8192) }, g)} />×<Num whole label="Height" value={o.height} min={1} onChange={(v, g) => put({ ...o, height: whole(v, 8192) }, g)} /></span></Row>}
+    {o.kind === 'sender' && <><Row label="Size"><span className="size"><Num whole label="Width" value={o.width} min={16} onChange={(v, g) => put({ ...o, width: Math.max(16, whole(v, MOST_SENT)) }, g)} />×<Num whole label="Height" value={o.height} min={16} onChange={(v, g) => put({ ...o, height: Math.max(16, whole(v, MOST_SENT)) }, g)} /></span></Row><SentAs project={project} id={id} o={o} /></>}
     {o.kind === 'screen' && <SendNdi project={project} id={id} o={o} put={put} />}
     {o.kind === 'table' && <TableDetails />}
     {o.kind === 'table' && <Row label="Size, mm"><span className="size"><Num whole label="Width" value={o.widthMm} min={1} onChange={(v, g) => put({ ...o, widthMm: whole(v, 99999) }, g)} />×<Num whole label="Height" value={o.heightMm} min={1} onChange={(v, g) => put({ ...o, heightMm: whole(v, 99999) }, g)} /></span></Row>}

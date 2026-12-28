@@ -24,7 +24,7 @@ export const SHELVES: Shelf[] = [
     { name: 'Set a value', uses: a('dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad') },
     { name: 'Show', uses: a('label', 'card', 'picture', 'arc-label', 'gauge', 'countdown', 'badges') },
     { name: 'Page', uses: a('puck-page', 'group') }] },
-  { name: 'Outputs', about: 'Where it is seen', groups: [{ uses: a('table', 'screen', 'led-strip', 'dmx-light', 'preview') }, { name: 'Devices', uses: a('websocket-sender', 'osc-sender') }] },
+  { name: 'Outputs', about: 'Where it is seen', groups: [{ uses: a('table', 'screen', 'led-strip', 'dmx-light', 'preview') }, { name: 'Other programs', uses: a('ndi-sender', 'spout-sender') }, { name: 'Devices', uses: a('websocket-sender', 'osc-sender') }] },
   { name: 'Channels', about: 'Values with a name, for everybody', groups: [{ uses: ['new channel', ...a('channel')] }] },
   { name: 'Help', about: 'Words on the canvas', groups: [{ uses: a('note', 'io-box') }] },
 ];

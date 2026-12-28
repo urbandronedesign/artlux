@@ -84,7 +84,7 @@ const SAID_MS = 5000;
 /** Less than this is a foot that trembles, not a hand. From the last place that counted: who moves slowly gets there too. */
 const STILL_MM = 3, STILL_DEGREES = 3;
 
-const receiver = (from: 'ndi' | 'spout', source: Value | undefined): Picture | null => typeof source === 'string' && source.trim() ? { kind: 'live', from, source: source.trim() } : null;
+const receiver = (from: 'ndi' | 'spout') => code({ live: true, update: ctx => { const source = typeof ctx.set.Source === 'string' ? ctx.set.Source.trim() : ''; return { out: { Picture: source ? { kind: 'live', from, source } satisfies Picture : null, Running: source !== '' && (ctx.feeds?.includes(`${from}/${source}`) ?? true) } }; } });
 
 const CODE: Record<string, Code<any>> = {
   'artlux/film-info@1': code({ update: (ctx, i) => ({ out: { Length: (typeof i.Film === 'string' ? own(ctx.films, i.Film.toLowerCase()) ?? 0 : 0) / 1000 } }) }),
@@ -302,9 +302,9 @@ const CODE: Record<string, Code<any>> = {
 
   // `live`: an edit of Length, Loop or the tracks changes what plays, it does not start it again.
   'artlux/timeline@1': code({ live: true, create: createTimeline, update: updateTimeline }),
-  // Whoever sends is another program: nobody here knows if it is there. Without a name nothing is asked for.
-  'artlux/ndi-receiver@1': code({ live: true, update: ctx => ({ out: { Picture: receiver('ndi', ctx.set.Source) } }) }),
-  'artlux/spout-receiver@1': code({ live: true, update: ctx => ({ out: { Picture: receiver('spout', ctx.set.Source) } }) }),
+  // Whoever sends is another program: only the caller knows if its pictures arrive (`feeds`). Without a name nothing is asked for.
+  'artlux/ndi-receiver@1': receiver('ndi'),
+  'artlux/spout-receiver@1': receiver('spout'),
 
   'artlux/hour-to-value@1': code({ update: (_, i) => ({ out: { Value: each(i, i => (1 - Math.cos(Math.PI * num(i.Hour) / 12)) / 2) } }) }),
   // What stands on a page is drawn and touched by the app: it reads their inputs in `values`. `live`: a thing moved by the author while the piece runs just moves.
@@ -324,6 +324,8 @@ const CODE: Record<string, Code<any>> = {
   // The room reads their inputs; they have nothing to do.
   'artlux/table@1': code({ update: () => ({ out: {} }) }),
   'artlux/screen@1': code({ update: () => ({ out: {} }) }),
+  'artlux/ndi-sender@1': code({ update: () => ({ out: {} }) }),
+  'artlux/spout-sender@1': code({ update: () => ({ out: {} }) }),
   'artlux/led-strip@1': code({ update: () => ({ out: {} }) }),
   'artlux/dmx-light@1': code({ update: () => ({ out: {} }) }),
 };

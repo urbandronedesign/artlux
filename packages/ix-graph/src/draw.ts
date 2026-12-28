@@ -1,5 +1,5 @@
 // The nodes that draw (plans/artlux-interactive/draw.md): the graph gives names, and tells the page flat what each node of a picture has now.
-import { codeScene, DRAW, givesSize, isRef, REF_KINDS, waveAt, wavesOf } from '@artlux/ix-contracts';
+import { codeScene, DRAW, givesSize, isRef, REF_KINDS, SENDERS, waveAt, wavesOf } from '@artlux/ix-contracts';
 import type { Drawn, Ms, NodeCtx, NodeDef, NodeOut, Picture, PinSpec, Project, Ref, RefKind, Transform, Value } from '@artlux/ix-contracts';
 import { aside } from './aside.ts';
 import { fits, own } from './convert.ts';
@@ -113,7 +113,7 @@ export function wantedByRoom(project: Project, values: Record<string, Values>): 
   for (const [id, n] of Object.entries(project.root.nodes)) if (ROOM.has(n.use)) { const v = own(values, `0/${id}`); if (v) out.push(...Object.values(v)); }
   return out;
 }
-const ROOM = new Set(['artlux/table@1', 'artlux/screen@1', 'artlux/led-strip@1', 'artlux/dmx-light@1']);
+const ROOM = new Set(['artlux/table@1', 'artlux/screen@1', 'artlux/led-strip@1', 'artlux/dmx-light@1', ...Object.keys(SENDERS)]);
 
 /**
  * Every node that draws and is needed for what is wanted, with its inputs as they were evaluated. What did not change is the same object as before.

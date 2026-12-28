@@ -24,10 +24,11 @@ const BLUE = [0, 0, 255], YELLOW = [255, 255, 0], RED = [255, 0, 0], GREEN = [0,
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, 'data/grey.mp4'), path.join(dir, 'assets/grey.mp4')); fs.copyFileSync(path.join(root, 'packages/ix-help/assets/hills.jpg'), path.join(dir, 'assets/hills.jpg'));
   const wire = (f, fp, t, tp) => ({ from: [f, fp], to: [t, tp] }), node = (use, x, y, set) => ({ use: `artlux/${use}@1`, at: [x, y], ...(set && { set }) });
-  const files = saveProject({ format: 1, name: 'Pièce', blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }, side: { kind: 'screen', name: 'Side', width: 1920, height: 1080 }, lamps: { kind: 'strip', name: 'Lamps', count: 60, host: '127.0.0.1', universe: 0, channel: 1, order: 'rgb', protocol: 'artnet' } } },
+  const files = saveProject({ format: 1, name: 'Pièce', blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }, side: { kind: 'screen', name: 'Side', width: 1920, height: 1080 }, lamps: { kind: 'strip', name: 'Lamps', count: 60, host: '127.0.0.1', universe: 0, channel: 1, order: 'rgb', protocol: 'artnet' }, told: { kind: 'strip', name: 'Told', count: 10, host: '127.0.0.1', universe: 1, channel: 1, order: 'rgb', protocol: 'artnet' } } },
     root: { nodes: { film: node('video-file', 0, 0, { File: 'assets/grey.mp4' }), card: node('image-file', 0, 160, { File: 'assets/hills.jpg' }), cam: node('ndi-receiver', 0, 320, { Source: 'TEST (camera)' }), spout: node('spout-receiver', 0, 480, { Source: SPOUT }),
-      line: node('timeline', 300, 0, { Length: 8000, Loop: true, Tracks: JSON.stringify(tracks) }), wall: node('screen', 600, 0, { Output: 'wall' }), side: node('screen', 600, 160, { Output: 'side' }), lamps: node('led-strip', 600, 320, { Output: 'lamps' }) },
-    wires: [wire('film', 'Film', 'line', 'Sea'), wire('card', 'Picture', 'line', 'Card'), wire('cam', 'Picture', 'line', 'Camera'), wire('line', 'Picture', 'wall', 'Picture'), wire('line', 'Picture', 'lamps', 'Picture'), wire('spout', 'Picture', 'side', 'Picture')] } });
+      line: node('timeline', 300, 0, { Length: 8000, Loop: true, Tracks: JSON.stringify(tracks) }), wall: node('screen', 600, 0, { Output: 'wall' }), side: node('screen', 600, 160, { Output: 'side' }), lamps: node('led-strip', 600, 320, { Output: 'lamps' }),
+      lit: node('value-to-colour', 300, 480), told: node('led-strip', 600, 480, { Output: 'told' }) },
+    wires: [wire('film', 'Film', 'line', 'Sea'), wire('card', 'Picture', 'line', 'Card'), wire('cam', 'Picture', 'line', 'Camera'), wire('line', 'Picture', 'wall', 'Picture'), wire('line', 'Picture', 'lamps', 'Picture'), wire('spout', 'Picture', 'side', 'Picture'), wire('cam', 'Running', 'lit', 'Value'), wire('lit', 'Colour', 'told', 'Colour')] } });
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text);
   a = await launch(profile, [dir]); await a.titled(/^Pièce - /).catch(async e => { throw new Error(`${e.message}: ${await a.page.evaluate(() => document.body.innerText)}`); }); await a.see('.rail'); await a.button('Outputs'); await a.see('[data-output="wall"] canvas.preview');
   await shot('l1-start');
@@ -36,6 +37,7 @@ const BLUE = [0, 0, 255], YELLOW = [255, 255, 0], RED = [255, 0, 0], GREEN = [0,
     await until('the film', async () => { const c = await pixel('wall', 0.5, 0.5); return c && c[0] > 15 && c[0] < 200 && Math.abs(c[0] - c[2]) < 6; });
     await until('the feed, by its two halves', async () => like(await pixel('wall', 0.1, 0.5), BLUE) && like(await pixel('wall', 0.9, 0.5), YELLOW), 12000); await shot('l2-feed');
     await until('the lamps read it', async () => { const l = await pixel('lamps', 0.1, 0), r = await pixel('lamps', 0.9, 0); return like(l, BLUE, 30) && like(r, YELLOW, 30); }, 12000);
+    await until('Running of the feed is on', async () => (await pixel('told', 0.5, 0))?.[0] > 200);
   });
   await step('Spout: a sender that is not there is said, and is seen as soon as it is', async () => {
     await until('said', async () => (await says('side')) === `${SPOUT} does not send now.`, 6000); assert.deepEqual(await a.page.evaluate(() => window.ix.senders('ndi')), { names: ['TEST (camera)', 'TEST (dies)'], why: null });
@@ -87,8 +89,9 @@ const BLUE = [0, 0, 255], YELLOW = [255, 255, 0], RED = [255, 0, 0], GREEN = [0,
     a = await launch(profile, [dir]); await a.titled(/^Pièce - /); await a.see('.tl .clip[data-i="c1"]'); await wait(300); assert.ok(Math.abs(await at() - after) < 40, `${await at()} ${after}`); assert.equal(await a.page.evaluate(() => Math.round(document.querySelector('.tl').getBoundingClientRect().height)), high);
     await until('it plays again', async () => like(await pixel('wall', 0.1, 0.5), BLUE) && like(await pixel('wall', 0.9, 0.5), YELLOW), 12000);
   });
-  await step('nobody looks: nothing is received', async () => {
-    await a.button('Canvas'); await a.page.click('.dock [title="Close"]'); await until('its processes end', async () => !/ndi|spout/.test(await a.main.run('electron.app.getAppMetrics().filter(m => m.name && /live pictures/.test(m.name)).map(m => m.name).join()')), 20000);
+  await step('nobody looks: nothing is received, but for a sender whose Running is wired', async () => {
+    const open = () => a.main.run('electron.app.getAppMetrics().filter(m => m.name && /live pictures/.test(m.name)).map(m => m.name).join()');
+    await a.button('Canvas'); await a.page.click('.dock [title="Close"]'); await until('the Spout process ends', async () => !/spout/.test(await open()), 20000); assert.match(await open(), /ndi/);
   });
   await a.close(); await a.end(); assert.deepEqual(a.errors, []);
   console.log(`${done} steps, all true, in ${((Date.now() - began) / 1000).toFixed(1)} s`);

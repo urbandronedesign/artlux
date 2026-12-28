@@ -6,7 +6,8 @@ import { libraryPins, plainProfile } from '@artlux/ix-contracts';
 import type { Edit, Layer, LightOut, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, checkProject } from '@artlux/ix-project';
-import { after, bandOf, findLamps, isAddress, isShown, lineOf, LINES, moved, moveEnd, moveLine, newOutput, nextFree, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seen, seenText, senders, stateOf, whyNot } from '../src/room.ts';
+import { after, bandOf, findLamps, hasPlace, isAddress, isShown, lineOf, LINES, moved, moveEnd, moveLine, newOutput, nextFree, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seen, seenText, senders, stateOf, whyNot } from '../src/room.ts';
+import { fitsOutput } from '../src/model.ts';
 import type { LampRow, OutputsSide, Strip } from '../src/room.ts';
 
 const ok = (p: Project, edits: Edit[]): Project => { const r = applyEdits(p, edits, libraryPins); assert.ok(r.ok, r.ok ? '' : r.reason); return r.project; };
@@ -49,7 +50,7 @@ test('the order, from what one sees: for every order sent and every strip', () =
 });
 
 test('an output comes with its node, unwired, and goes with it', () => {
-  for (const kind of ['screen', 'strip', 'light'] as const) {
+  for (const kind of ['screen', 'strip', 'light', 'ndi', 'spout'] as const) {
     const p = autumn(), n = newOutput(p, kind, libraryPins), q = ok(p, [...n.edits]), by = senders(q, n.id);
     assert.equal(by.length, 1); assert.equal(by[0]!.wired, false); assert.equal(by[0]!.name, n.output.name);
     const back = ok(q, removed(q, n.id));
@@ -132,6 +133,13 @@ test('a light on USB waits for its port, and that is of this PC', () => {
   const side = (ports?: Record<string, string>): OutputsSide => ({ displays: [], places: {}, live: true, dark: false, states: {}, ...(ports && { ports }) } as unknown as OutputsSide), o = { ...(newOutput(autumn(), 'light').output as LightOut), protocol: 'enttec' as const, host: 'USB' };
   assert.equal(whyNot(side(), 'l', o), 'Choose its USB port first'); assert.equal(stateOf(side({ Other: 'COM3' }), 'l', o).word, 'no port'); assert.equal(whyNot(side({ USB: 'COM3' }), 'l', o), null);
   assert.equal(whyNot(side(), 'l', { ...o, protocol: 'artnet', host: '' }), 'It needs an address first');
+});
+test('a sender has no window: it says why nothing goes out, and its node takes only a sender of its way', () => {
+  const p = ok(autumn(), [...newOutput(autumn(), 'ndi', libraryPins).edits]), n = newOutput(p, 'spout', libraryPins), q = ok(p, [...n.edits]), o = n.output, side = (more: object): OutputsSide => ({ displays: [], places: {}, live: true, dark: false, states: {}, ...more } as unknown as OutputsSide);
+  assert.deepEqual(o, { kind: 'sender', name: 'SpoutSender', by: 'spout', width: 1920, height: 1080 }); assert.equal(q.root.nodes[senders(q, n.id)[0]!.node]!.use, 'artlux/spout-sender@1');
+  assert.equal(hasPlace(o), false); assert.equal(whyNot(side({}), 's', o), null); assert.equal(whyNot(side({ noSend: { spout: 'Only on Windows' } }), 's', o), 'Only on Windows'); assert.match(whyNot(side({ live: false }), 's', o)!, /Send to the room/);
+  assert.equal(stateOf(side({}), 's', o).word, 'not sent'); assert.equal(stateOf(side({ states: { s: { state: 'sending' } } }), 's', o).word, 'sending'); assert.equal(stateOf(side({ noSend: { spout: 'x' } }), 's', o).word, 'not possible');
+  assert.ok(fitsOutput('artlux/spout-sender@1', o) && !fitsOutput('artlux/ndi-sender@1', o) && !fitsOutput('artlux/screen@1', o));
 });
 test('a lamp is found by its maker, its name and its kind', () => {
   const rows = JSON.parse(readFileSync(new URL('../../../resources/fixture-library/index.json', import.meta.url), 'utf8')) as LampRow[], names = (t: string) => findLamps(rows, t).map(r => r.id);

@@ -48,12 +48,13 @@ async function send(path: string, type: string, range: string | null, origin: st
   return new Response(body, { status: m ? 206 : 200, headers: { ...headers, 'content-length': String(size ? to - from + 1 : 0), ...(m && { 'content-range': `bytes ${from}-${to}/${size}` }) } });
 }
 /** What the outputs show now, by the numbers of the addresses. */
-let shown: ReadonlyMap<number, string> = new Map();
-export const showFiles = (all: ReadonlyMap<number, string>) => { shown = all; };
+const shown: Record<Side, ReadonlyMap<number, string>> = { 0: new Map(), 1: new Map() };
+/** `side` 1: what goes to other programs. Its page has numbers of its own. */
+export const showFiles = (all: ReadonlyMap<number, string>, side: Side = 0) => { shown[side] = all; };
 /** `root`: with `renderer`, `table`, `studio` and `output` in it. `asset`: where a file of the open project is; it throws when there is none. */
 export function serve(root: string, asset: (session: number, name: string) => Promise<string>, look: (key: string) => Promise<string>, picture: (project: string) => Promise<{ type: string; bytes: Uint8Array } | null> = async () => null): void {
   const dev = devUrl(), policy: Record<string, string> = { interactive: CSP, table: tablePolicy(TABLE, dev ? `${HOST} ${new URL(dev).origin}` : HOST), studio: studioPolicy('app://studio'), output: OUTPUT_CSP }, dirs: Record<string, string> = { interactive: join(root, 'renderer'), table: join(root, 'table'), studio: join(root, 'studio'), output: join(root, 'output') };
-  const answer = async (q: Request): Promise<Response> => {
+  const answer = async (q: Request, side: Side = 0): Promise<Response> => {
     const url = new URL(q.url), none = new Response('', { status: 404 }), give = (b: Uint8Array, type: string, csp: string) => new Response(new Uint8Array(b), { headers: { 'content-type': type, 'content-security-policy': csp, 'x-content-type-options': 'nosniff', 'x-dns-prefetch-control': 'off' } });
     let path: string;
     try { path = decodeURIComponent(url.pathname); } catch { return none; }
@@ -61,7 +62,7 @@ export function serve(root: string, asset: (session: number, name: string) => Pr
       const [, n, name] = /^\/(\d+)\/(assets\/.+)$/.exec(path) ?? [], type = PICTURES[extname(path).toLowerCase()];
       return n && name && type ? asset(Number(n), name).then(p => send(p, type, q.headers.get('range'), dev ? new URL(dev).origin : HOST)).catch(() => none) : none;
     }
-    if (url.host === 'output' && url.href.startsWith(FILES)) { const file = shown.get(Number(url.href.slice(FILES.length))); return file === undefined ? none : send(file, PICTURES[extname(file).toLowerCase()] ?? 'application/octet-stream', q.headers.get('range'), OUTPUT).catch(() => none); }
+    if (url.host === 'output' && url.href.startsWith(FILES)) { const file = shown[side].get(Number(url.href.slice(FILES.length))); return file === undefined ? none : send(file, PICTURES[extname(file).toLowerCase()] ?? 'application/octet-stream', q.headers.get('range'), OUTPUT).catch(() => none); }
     if (url.host === 'show') return picture(path.slice(1)).then(p => (p ? give(p.bytes, p.type, "default-src 'none'") : new Response(null, { status: 204 })), () => none);
     if (url.host === 'library') return look(path.slice(1)).then(p => send(p, PICTURES[extname(p)]!, q.headers.get('range'), dev ? new URL(dev).origin : HOST)).catch(() => none);
     if (url.host === 'nothing') return give(Buffer.from('<!doctype html><html lang="en"><title>Table</title><style>html{background:#000}</style></html>'), TYPES['.html']!, "default-src 'none'; style-src 'unsafe-inline'");
@@ -71,8 +72,8 @@ export function serve(root: string, asset: (session: number, name: string) => Pr
     if (!type || !file.startsWith(dir + sep)) return none;
     return readFile(file).then(b => give(b, type, policy[url.host]!), () => none);
   };
-  protocol.handle('app', answer);
-  for (const [host, s] of [['table', tableSession()], ['table', tableSession(1)], ['studio', studioSession()], ['studio', studioSession(1)], ['output', outputSession()]] as const) s.protocol.handle('app', q => (new URL(q.url).host === host || (host === 'table' && q.url === NOTHING) ? answer(q) : new Response('', { status: 404 })));
+  protocol.handle('app', q => answer(q));
+  for (const [host, s, side] of [['table', tableSession()], ['table', tableSession(1)], ['studio', studioSession()], ['studio', studioSession(1)], ['output', outputSession()], ['output', outputSession(1), 1]] as [string, Session, Side?][]) s.protocol.handle('app', q => (new URL(q.url).host === host || (host === 'table' && q.url === NOTHING) ? answer(q, side) : new Response('', { status: 404 })));
 }
 /**
  * Another session is another process: a scene that hangs in the picture inside of the app must not stop the table in the room, and Chromium would put two frames of one address together.
@@ -80,10 +81,10 @@ export function serve(root: string, asset: (session: number, name: string) => Pr
  */
 const alone = (name: string): Session => { const s = session.fromPartition(name); s.setPermissionRequestHandler((_w, _p, answer) => answer(false)); s.setPermissionCheckHandler(() => false); return s; };
 /** `side`: while a show plays, the next project gets ready beside the one that plays, and neither finds what the other has kept. */
-export const tableSession = (side: Side = 0): Session => alone(side ? 'persist:table-2' : 'persist:table'), studioSession = (side: Side = 0): Session => alone(side ? 'persist:studio-2' : 'persist:studio'), outputSession = (): Session => alone('persist:output');
+export const tableSession = (side: Side = 0): Session => alone(side ? 'persist:table-2' : 'persist:table'), studioSession = (side: Side = 0): Session => alone(side ? 'persist:studio-2' : 'persist:studio'), outputSession = (side: Side = 0): Session => alone(side ? 'persist:sent' : 'persist:output');
 /** Once, for all sessions: what a scene could do beside its policy. */
 export function shut(/** Asked before anything else is let through (devices.ts). */ check: (permission: string, d: Electron.PermissionCheckHandlerHandlerDetails, or: boolean) => boolean = (p, _d, or) => p !== 'media' && or): void {
-  const own = [tableSession(), tableSession(1), studioSession(), studioSession(1), outputSession()];
+  const own = [tableSession(), tableSession(1), studioSession(), studioSession(1), outputSession(), outputSession(1)];
   for (const x of [...own, session.defaultSession]) x.on('will-download', e => e.preventDefault());
   // The frame of the table stands in the session of the app.
   session.defaultSession.setPermissionCheckHandler((_w, p, from, d) => { const or = !from.startsWith(TABLE); return check(p, d, or) && or; });

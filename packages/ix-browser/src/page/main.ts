@@ -8,6 +8,7 @@ import { hearFingers } from './glass.ts';
 import { hapTurns } from './hap-turns.ts';
 import { byteOf, cellOf, ledsOf } from './leds.ts';
 import { isOpen, open } from './sources.ts';
+import { createSends } from './sends.ts';
 import type { Line, Source } from './sources.ts';
 
 /** New images are waited for so long; until then the old picture stays. The engine reads them at once, so it waits as well. */
@@ -60,7 +61,7 @@ function change(): void {
   for (const [k, c] of comps) if (sources[k]?.kind !== 'comp') { paint!.drop(c.tex); comps.delete(k); }
   for (const [k, b] of maps) if (!projectors.some(p => p.baked?.key === k)) { if (b.map) paint!.dropBaked(b.map); maps.delete(k); }
   paint!.forget(k => projectors.some(p => k.startsWith(`${p.id}/`)));
-  asked = null;
+  asked = null; sends.want(now!.doc.sends);
 }
 const waits = () => !!next && [...next.src.values()].some(s => !s.ready) && performance.now() - next.since < READING;
 
@@ -162,8 +163,9 @@ function read(t: Tick): void {
   reading.push({ rev, n: t.n, fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), of }); gl.flush();
 }
 let looking = false;
+const sends = createSends({ paint: () => paint!, need: by => tell({ kind: 'needs', port: `send-${by}` }) });
 function look(): void {
-  const { gl } = paint!;
+  const { gl } = paint!, more = sends.look();
   while (reading.length) {
     const x = reading[0]!;
     if (x.fence) { const s = gl.clientWaitSync(x.fence, 0, 0); if (s === gl.TIMEOUT_EXPIRED) break; gl.deleteSync(x.fence); if (s === gl.WAIT_FAILED) { reading.shift(); continue; } }
@@ -172,7 +174,7 @@ function look(): void {
     const rows = x.of.map(y => (y.buf ? paint!.take(y.buf, y.c.w * 16) : null));
     tell({ kind: 'leds', rev: x.rev, n: x.n, leds: Object.fromEntries(x.of.map(y => [y.r.id, ledsOf(rows[y.from]!, y.c.w, y.c.cells, y.r)])) });
   }
-  if (reading.length && !looking) { looking = true; setTimeout(() => { looking = false; safely(look); }, 1); }
+  if ((reading.length || more) && !looking) { looking = true; setTimeout(() => { looking = false; safely(look); }, 1); }
 }
 
 // ── a frame ──
@@ -183,11 +185,11 @@ function tick(t: Tick): void {
   if (held) { tell({ kind: 'drew', n: held.n, drawn: false }); held = null; }
   if (next && t.rev === next.doc.rev) { if (waits()) { held = t; for (const [key, s] of Object.entries(next.doc.sources)) if (s.kind === 'hap') next.src.get(nameOf(key, s))!.now(t.at[key]); setTimeout(safely, 5, again); return; } change(); }
   if (!now || t.rev !== now.doc.rev || busy()) return tell({ kind: 'drew', n: t.n, drawn: false });
-  const { gl } = paint!, { sources, projectors, reads } = now.doc;
+  const { gl } = paint!, { sources, projectors, reads, sends: sent } = now.doc;
   for (const [key, s] of Object.entries(sources)) if (isOpen(s)) now.src.get(nameOf(key, s))!.now(t.at[key]);
-  for (const key of new Set([...projectors.flatMap(p => (p.pieces ? p.pieces.map(q => q.surface) : [p.surface])), ...reads.map(r => r.surface)])) compose(key, t);
+  for (const key of new Set([...projectors.flatMap(p => (p.pieces ? p.pieces.map(q => q.surface) : [p.surface])), ...reads.map(r => r.surface), ...sent.map(s => s.surface)])) compose(key, t);
   // First: they are waited for, and the windows are not.
-  read(t);
+  read(t); sends.go(s => comps.get(s.surface));
   for (const o of outs.values()) present(o);
   const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (f) fences.push(f); gl.flush();
   for (const [id, x] of spare) if (x.until < performance.now()) { spare.delete(id); x.s.close(); }
@@ -228,7 +230,7 @@ function hear(m: ToPage, ports: readonly MessagePort[]): void {
   else if (m.kind === 'scene') scene(m.n, m.image, m.of); else if (m.kind === 'sceneGone') { paint!.drop(scenes.get(m.key)?.tex); scenes.delete(m.key); }
   else if (m.kind === 'free') free(m.image);
   else if (m.kind === 'hapGone') lines.get('hap')?.lose();
-  else if (m.kind === 'port') { if (m.for === 'studio') studio(ports[0]!); else { lineTo(m.for); lines.get(m.for)!.take(ports[0]!); } }
+  else if (m.kind === 'port') { if (m.for === 'studio') studio(ports[0]!); else if (m.for === 'send-ndi' || m.for === 'send-spout') sends.port(m.for === 'send-ndi' ? 'ndi' : 'spout', ports[0]!); else { lineTo(m.for); lines.get(m.for)!.take(ports[0]!); } }
   else if (m.kind === 'shoot') { const o = [...outs.values()].find(x => x.id === m.id); if (!o || !now || !project(o)) tell({ kind: 'shot', ask: m.ask, w: 0, h: 0, rgba: null }); else tell({ kind: 'shot', ask: m.ask, w: o.w, h: o.h, rgba: paint!.read(o.w, o.h) }); }
 }
 

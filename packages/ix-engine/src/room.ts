@@ -4,13 +4,13 @@ import { statSync } from 'node:fs';
 import { mediaIn, probe } from './media.ts';
 import { startEngine } from './process.ts';
 import { createScenes } from './scenes.ts';
-import type { Scenes } from './scenes.ts';
+import type { Scenes, Sheet } from './scenes.ts';
 import type { EngineEvent, EngineProcess, ProcessOptions } from './process.ts';
 import { dress, drawnIn, feedIs, filmFailed, filmIsReady, fit, frameToEngine, layersOn, left, opening, startMemory, toEngine, wires, without } from './translate.ts';
 import { atRest, dimmed } from '@artlux/ix-room';
 import type { Aid, Base, Calibration, EngineOptions, FrameMessages, Wire } from './translate.ts';
 
-export interface RoomEngineOptions extends Omit<ProcessOptions, 'greet'>, Omit<EngineOptions, 'media' | 'scenes'> { /** The project folder. */ folder: string }
+export interface RoomEngineOptions extends Omit<ProcessOptions, 'greet'>, Omit<EngineOptions, 'media' | 'scenes'> { /** The project folder. */ folder: string; /** Beside another engine: the sheet of that one (scenes.ts). */ follow?: () => Sheet | null; numbers?: { n: number } }
 export interface RoomEngine {
   readonly engine: EngineProcess;
   /** Problems to show on the outputs. The same ones come back in every frame while they last. */
@@ -23,6 +23,8 @@ export interface RoomEngine {
   aids(a: Record<string, Aid>): Record<string, string>;
   /** The calibration files of this PC, by screen. The engine reads one when the window of its screen opens; a new one opens the window again. Given back: those that are left out, with the reason. */
   calibrations(c: Record<string, Calibration>): Record<string, string>;
+  /** Which screens are sent to other programs, how, and by which name (only the browser output can). Those need no window. */
+  sends?(s: NonNullable<EngineOptions['sends']>): void;
   /** The serial port of each DMX box on USB, by the name it has in the room. */
   ports?(p: Record<string, string>): void;
   /** Another project, in the folder `dir`. The engine and its windows stay; no picture, film or fault of the one before is known any more. The next `show` brings the first image. */
@@ -43,7 +45,7 @@ const SOON = 3000, FALLS = 3, GOODBYE = 1000, DARK = 150, DARK_LIMIT = 5000, COR
 export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
   const now = o.clock?.now ?? (() => performance.now()), after = o.clock?.after ?? ((ms: number, f: () => void) => { setTimeout(f, ms); });
   let media = mediaIn(o.folder, now);
-  const scenes = createScenes({ now, send: m => engine.can.includes('scene') && engine.send(m) });
+  const scenes = createScenes({ now, send: m => engine.can.includes('scene') && engine.send(m), ...o.follow && { follow: o.follow }, ...o.numbers && { numbers: o.numbers } });
   let options: EngineOptions = { ...o, media, scenes: scenes.look }, base: Base | null = null, stale = false, of: Project | null = null, memory = startMemory(), last: { frame: RoomFrame; sent: FrameMessages } | null = null;
   const corrected = new Map<string, { n: number; at: number }>();
   // Lamps that left the room, still to be darkened.
@@ -203,6 +205,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
     front: screen => !!options.displays?.[screen]?.window && engine.send({ type: 'outputFront', id: screen }),
     aids(a) { lostAids.clear(); const [aids, bad] = sound(a, x => { const p = probe(x.path); return typeof p === 'string' ? `The test picture ${p}` : p.kind === 'image' ? '' : 'The test picture is not an image'; }); options = { ...options, aids }; stale = true; return bad; },
     calibrations(c) { const [calibrations, bad] = sound(c, x => Math.max(x.w, x.h, x.alpha?.w ?? 1, x.alpha?.h ?? 1) > 8192 ? 'The calibration file is too large: 8192 points each way are the most' : long(x.uv, x.w * x.h * 12) && (!x.alpha || long(x.alpha.file, x.alpha.w * x.alpha.h)) ? '' : 'The calibration file is not complete'); options = { ...options, calibrations }; stale = true; return bad; },
+    sends(s) { if (JSON.stringify(s) === JSON.stringify(options.sends ?? {})) return; options = { ...options, sends: { ...s } }; stale = true; },
     ports(p) { if (JSON.stringify(p) === JSON.stringify(options.ports ?? {})) return; options = { ...options, ports: { ...p } }; stale = true; },
     folder(dir) {
       media = mediaIn(dir, now); scenes.end(); options = { ...options, media, aids: {}, calibrations: {} }; stale = true;

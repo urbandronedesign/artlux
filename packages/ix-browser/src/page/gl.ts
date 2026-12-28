@@ -301,6 +301,8 @@ export class Painter {
     if (this.last) { this.bind(0, this.last.t, this.near); this.program('copy').use({ down }, ['src']); this.all(); }
   }
   dark(): void { this.last = null; }
+  /** For whoever knows no transparency: on black. Its colours are already less where it is see-through. */
+  solid(t: Tex): void { const { gl } = this; this.into(t.t); gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true); }
   /** For the tests: what was drawn last, the first row on top. */
   read(w: number, h: number): Uint8Array {
     const { gl } = this, px = new Uint8Array(w * h * 4), out = new Uint8Array(px.length); if (!this.last) { for (let i = 3; i < out.length; i += 4) out[i] = 255; return out; }

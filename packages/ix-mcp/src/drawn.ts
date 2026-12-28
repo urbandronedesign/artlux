@@ -1,5 +1,5 @@
 // The half of the rehearsal that needs a page that draws: own code and things on the table are known only there. Fingers are put on each thing that takes one, and it is asked what of it is seen, what covers it, and what comes to rest where nobody sees it.
-import { pucksOf } from '@artlux/ix-contracts';
+import { pucksOf, SENDERS } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import type { Host } from './host.ts';
@@ -19,8 +19,8 @@ const size = (t: Thing) => t.w * t.h;
 const TABLE = /touch[- ]?(table|screen)s?/gi, HEAVY = /Too heavy: the graphics card/;
 /** A screen on which nothing is ever seen: with nobody there, with a puck, and after a tap on things that answer. Said as a question: a wall may wait for something that this visit did not do. */
 async function looked(p: Project, see: NonNullable<Host['see']>, signal: AbortSignal | undefined, r: Pick<Found, 'hints' | 'tried' | 'untried'>, wrong: (l: readonly string[]) => void, on: Thing[]): Promise<void> {
-  // Only a screen that a wire goes to: the room can have more of them than the piece needs.
-  const shows = Object.values(p.root.nodes).flatMap(n => (n.use === 'artlux/screen@1' ? [String(n.set?.Output ?? '')] : [])).flatMap(k => { const x = p.room.outputs[k]; return x?.kind === 'screen' && Object.entries(p.root.nodes).some(([i, n]) => n.set?.Output === k && p.root.wires.some(w => w.to[0] === i)) ? [x] : []; }), table = Object.values(p.room.outputs).find(x => x.kind === 'table'), L: Move = { look: true }; if (!shows.length) return;
+  // Only a screen or a sender that a wire goes to: the room can have more of them than the piece needs.
+  const shows = Object.values(p.root.nodes).flatMap(n => (n.use === 'artlux/screen@1' || Object.hasOwn(SENDERS, n.use) ? [String(n.set?.Output ?? '')] : [])).flatMap(k => { const x = p.room.outputs[k]; return (x?.kind === 'screen' || x?.kind === 'sender') && Object.entries(p.root.nodes).some(([i, n]) => n.set?.Output === k && p.root.wires.some(w => w.to[0] === i)) ? [x] : []; }), table = Object.values(p.room.outputs).find(x => x.kind === 'table'), L: Move = { look: true }; if (!shows.length) return;
   const at = (x: number, y: number): Move => ({ tap: [Math.round(x), Math.round(y)] }), taps = !table ? [] : on.length ? on.slice(0, 3).map(t => at(t.tap!.x, t.tap!.y)) : [[0.5, 0.5], [0.3, 0.4], [0.7, 0.6]].map(([x, y]) => at(table.widthMm * x!, table.heightMm * y!)), puck: Move[] = table ? [{ place: 1, at: [Math.round(table.widthMm * 0.4), Math.round(table.heightMm * 0.6)] }, { wait: 1 }] : [];
   // Each picture takes most of a second. The first and the last one say enough, unless a screen is black in both.
   const visit = (all: boolean) => see({ project: p, quick: true, script: [{ wait: 2 }, L, ...puck, ...taps.flatMap((m): Move[] => [m, { wait: 0.7 }, ...(all ? [L] : [])]), { wait: 6 }, L], maxMs: 60_000 }, signal).catch(() => null), black = (l: readonly string[], s: { name: string }) => { const mine = l.filter(t => t.startsWith(`${s.name}, `)); return mine.length > 0 && mine.every(t => /NOTHING TO SEE/.test(t)); };
@@ -28,7 +28,7 @@ async function looked(p: Project, see: NonNullable<Host['see']>, signal: AbortSi
   if (!x || x.refused !== undefined) { r.untried.push('the pictures: the page that draws gave no answer'); return; }
   // Here it is drawn without a graphics card, so "too heavy" says nothing about the room; and a node that was stopped for it is black for no other reason.
   wrong(x.problems); if (x.problems.some(t => HEAVY.test(t))) { r.untried.push('what the screens show: too much to draw without a graphics card'); return; }
-  let any = false; for (const s of shows) { if (!x.says.some(t => t.startsWith(`${s.name}, `))) continue; any = true; if (black(x.says, s)) r.hints.push(`The screen ${JSON.stringify(s.name.slice(0, 60))} showed nothing in this visit, neither at rest nor with somebody there. If it should: follow its wire back. Does the last node draw, and does its own code put its things into the group that it gives back?`); }
+  let any = false; for (const s of shows) { if (!x.says.some(t => t.startsWith(`${s.name}, `))) continue; any = true; if (black(x.says, s)) r.hints.push(`The ${s.kind} ${JSON.stringify(s.name.slice(0, 60))} showed nothing in this visit, neither at rest nor with somebody there. If it should: follow its wire back. Does the last node draw, and does its own code put its things into the group that it gives back?`); }
   if (any) r.tried.push('whether each screen shows anything');
 }
 

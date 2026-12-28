@@ -2,7 +2,7 @@
 // Where the windows stand is how one looks at it, on this PC: it is in the View, never in the project.
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Id, Output, Project } from '@artlux/ix-contracts';
+import type { Id, Output, Project, SendBy } from '@artlux/ix-contracts';
 import { gesture, useApi, useStore } from './api.ts';
 import { cleanDesk, covered, DESK, GRIPS, heightOf, inside, keyOf, moved, places, resized, shapeOf, spotOf } from './desk.ts';
 import type { Desk, Grip, Rect, Thing } from './desk.ts';
@@ -14,7 +14,7 @@ import { OutputsContext } from './picture.ts';
 import { PuckContext, TablePage } from './puck.tsx';
 import type { LookName } from './puck.tsx';
 import { lampsWide } from './light.tsx';
-import { isLamps, readerOf, removed, senders, whyNot } from './room.ts';
+import { hasPlace, readerOf, removed, senders, whyNot } from './room.ts';
 import { SignMark } from './sign.tsx';
 import { DevicesButton } from './devices.tsx';
 import { SoundButton } from './sound.tsx';
@@ -22,7 +22,7 @@ import { Reads } from './strip.tsx';
 
 /** The bar of the simulated table. */
 const BAR = 40, WIDE = 16 / 9;
-const things = (p: Project, desk: Desk, bare: boolean, still: boolean): Thing[] => { const { big, strips, lights } = sorted(p); return [...big, ...strips, ...lights].map((id): Thing => { const o = p.room.outputs[id]!; return o.kind === 'table' ? { id, ratio: o.widthMm / o.heightMm, main: true, ...(!bare && !still && { bar: BAR }) } : o.kind === 'screen' ? { id, ratio: shapeOf(o.width / o.height) } : o.kind === 'light' ? { id, ratio: shapeOf(lampsWide(o)) } : { id, lights: bare ? 22 : 56, ...(desk.lines.includes(id) && readerOf(p, id) && { ratio: WIDE }) }; }); };
+const things = (p: Project, desk: Desk, bare: boolean, still: boolean): Thing[] => { const { big, sent, strips, lights } = sorted(p); return [...big, ...sent, ...strips, ...lights].map((id): Thing => { const o = p.room.outputs[id]!; return o.kind === 'table' ? { id, ratio: o.widthMm / o.heightMm, main: true, ...(!bare && !still && { bar: BAR }) } : o.kind === 'screen' || o.kind === 'sender' ? { id, ratio: shapeOf(o.width / o.height) } : o.kind === 'light' ? { id, ratio: shapeOf(lampsWide(o)) } : { id, lights: bare ? 22 : 56, ...(desk.lines.includes(id) && readerOf(p, id) && { ratio: WIDE }) }; }); };
 
 const DRAWN = { full: 'M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3', out: 'M9 2h5v5M14 2L8 8M12 9v5H2V4h5', small: 'M3 12h10', back: 'M9 2v5h5M14 2L9 7M7 14V9H2M2 14l5-5', line: 'M2 3h12v10H2zM4 11l8-6', map: 'M2 3.500l5-1.500v11l-5-1.500zM9 4l5-2v12l-5-2z' };
 const Tool = ({ of, name, word, on, onClick }: { of: keyof typeof DRAWN; name: string; /** Beside the sign, where there is room. */ word?: string; on?: boolean; onClick: () => void }) => <button className={`tool t-${of}`} aria-label={name} title={name} aria-pressed={on} onClick={onClick}><svg viewBox="0 0 16 16" aria-hidden><path d={DRAWN[of]} /></svg>{word && <span>{word}</span>}</button>;
@@ -59,7 +59,7 @@ const Body = memo(function Body({ id, o, project, line, bare, look, onLook }: { 
   const side = useContext(OutputsContext), puck = useContext(PuckContext);
   if (o.kind === 'table') return puck?.sim ? <TablePage project={project} framed={bare ? 'bare' : 'bar'} look={look} onLook={onLook} /> : <Picture id={id} o={o} project={project} />;
   const live = o.kind === 'light' ? null : side?.preview?.(id);
-  const ratio = o.kind === 'screen' ? o.width / o.height : 1, odd = shapeOf(ratio) !== ratio;
+  const ratio = o.kind === 'screen' || o.kind === 'sender' ? o.width / o.height : 1, odd = shapeOf(ratio) !== ratio;
   return <>{line && <div className="line-on"><Reads project={project} id={id} /></div>}<div className={odd ? 'live odd' : 'live'} style={odd ? { aspectRatio: ratio, [ratio > 1 ? 'width' : 'height']: '100%' } : undefined}>{live ?? <Picture id={id} o={o} project={project} />}</div></>;
 });
 
@@ -67,7 +67,7 @@ interface WinProps { id: Id; o: Output; project: Project; signs: Signs; rect: Re
 interface Does { raise: (id: Id) => void; grab: (id: Id, e: React.PointerEvent, grip: Grip | null) => void; big: (id: Id) => void; small: (id: Id, on: boolean) => void; line: (id: Id) => void; nudge: (id: Id, dx: number, dy: number, size: boolean) => void }
 const Win = memo(function Win({ id, o, project, signs, rect, z, hidden, line, big, proposed, bare, does }: WinProps) {
   const api = useApi(), side = useContext(OutputsContext), sel = useStore(api.now, n => n.sel?.is === 'output' && n.sel.id === id), [view, setView] = useState<LookName>('whole'), sim = useContext(PuckContext)?.sim, table = o.kind === 'table' && !!sim, [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [chooses, setChooses] = useState(false), [drops, setDrops] = useState(false), root = useRef<HTMLElement>(null);
-  const uses = senders(project, id), by = uses[0], reads = o.kind === 'strip' && !!readerOf(project, id), where = useWhere(id, o as Shown, project), out = isLamps(o) ? null : where, p = out?.p;
+  const uses = senders(project, id), by = uses[0], reads = o.kind === 'strip' && !!readerOf(project, id), where = useWhere(id, o as Shown, project), out = hasPlace(o) ? where : null, p = out?.p;
   const remove = () => { setDrops(false); if (api.send(removed(project, id))) api.select(null); };
   const settings = () => { api.select({ is: 'output', id }); api.view.set({ inspector: true }); }, identify = () => { const why = whyNot(side!, id, o); if (why === null) side!.identify(id); else api.say(why); };
   const full = () => { if (p!.open && p!.as === 'full') out!.go({ ...p!, open: false }); else if (out!.free.length) setChooses(true); else api.say('There is no display for it'); }, own = () => { if (p!.open && p!.as === 'window') out!.go({ ...p!, open: false }); else out!.window(); };
@@ -77,7 +77,7 @@ const Win = memo(function Win({ id, o, project, signs, rect, z, hidden, line, bi
     if (by) does.nudge(id, by[0], by[1], e.shiftKey); else if (e.key === 'Enter' || (e.key === 'Escape' && big)) { api.select({ is: 'output', id }); does.big(id); } else if (e.key === 'ContextMenu') setMenu({ x: 8, y: 34 }); else return;
     e.preventDefault(); e.stopPropagation();
   };
-  return <section ref={root} className={`win ${o.kind} ${sel ? 'sel' : ''} ${proposed ? 'proposed' : ''} ${hidden ? 'off' : ''}`} data-output={id} role="group" tabIndex={0} aria-label={`${o.name}, ${{ table: 'table', screen: 'screen', strip: 'strip', light: 'light' }[o.kind]}${proposed ? ', proposed' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: z }}
+  return <section ref={root} className={`win ${o.kind} ${sel ? 'sel' : ''} ${proposed ? 'proposed' : ''} ${hidden ? 'off' : ''}`} data-output={id} role="group" tabIndex={0} aria-label={`${o.name}, ${{ table: 'table', screen: 'screen', strip: 'strip', light: 'light', sender: 'sender' }[o.kind]}${proposed ? ', proposed' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: z }}
     onPointerDownCapture={() => does.raise(id)} onFocus={e => { if (e.target === root.current) does.raise(id); }} onKeyDown={key}
     onContextMenu={e => { if ((e.target as Element).closest('.ixp')) return; e.preventDefault(); const r = root.current!.getBoundingClientRect(); api.select({ is: 'output', id }); setMenu({ x: Math.min(e.clientX - r.left, Math.max(0, r.width - 160)), y: e.clientY - r.top }); }}>
     <header className="bar" title={proposed ? `${o.name}, proposed` : o.name} onPointerDown={e => { if (e.button || (e.target as Element).closest('button.tool, .quiet')) return; api.select({ is: 'output', id }); if (!big) does.grab(id, e, null); }} onDoubleClick={e => { if (!(e.target as Element).closest('button.tool, .quiet')) does.big(id); }}>
@@ -143,8 +143,10 @@ export const Outputs = memo(function Outputs({ project, signs, area }: { project
   }, [api, area]);
   // New, or chosen somewhere else, such as in a list of problems: it must be there to see, before the others and not behind a large one.
   useEffect(() => { if (sel === null) return; if (small.some(t => t.id === sel)) does.small(sel, false); if (desk.big !== undefined && desk.big !== sel) does.big(desk.big); does.raise(sel); }, [sel]);
+  const [ways, setWays] = useState(false), WAYS: [SendBy, string, string][] = [['ndi', 'NDI', 'to this network'], ['spout', 'Spout', 'on this PC']];
   const open = list.filter(t => rects.has(t.id)).map(t => t.id).sort();
-  return <div className="outs"><div className="does"><Act onClick={() => add(api, 'screen', side)}>+ Screen</Act><Act onClick={() => add(api, 'strip', side)}>+ Strip</Act><Act title="A lamp that DMX drives, from a plain one to a moving head" onClick={() => add(api, 'light', side)}>+ Light</Act><Bt title="Side by side, as large as possible" onClick={() => api.view.set({ desk: { ...api.view.get().desk, [area]: { ...DESK, lines: desk.lines } } })}>Arrange</Bt><span className="tray" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{small.map(t => { const { name } = project.room.outputs[t.id]!; return <button key={t.id} className="bt" data-small={t.id} title={`Open ${name} again`} onClick={() => does.small(t.id, false)}>{name}</button>; })}</span>{!side?.still && <DevicesButton project={project} signs={signs} />}{side?.sound && !side.still && <SoundButton side={side.sound} />}{side && !side.still ? <Send project={project} side={side} /> : <span className="mute">Preview</span>}</div>
+  return <div className="outs"><div className="does"><Act onClick={() => add(api, 'screen', side)}>+ Screen</Act><Act onClick={() => add(api, 'strip', side)}>+ Strip</Act><Act title="A lamp that DMX drives, from a plain one to a moving head" onClick={() => add(api, 'light', side)}>+ Light</Act><Act title="A picture for another program" onClick={() => setWays(true)}>+ Sender</Act><Bt title="Side by side, as large as possible" onClick={() => api.view.set({ desk: { ...api.view.get().desk, [area]: { ...DESK, lines: desk.lines } } })}>Arrange</Bt><span className="tray" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{small.map(t => { const { name } = project.room.outputs[t.id]!; return <button key={t.id} className="bt" data-small={t.id} title={`Open ${name} again`} onClick={() => does.small(t.id, false)}>{name}</button>; })}</span>{!side?.still && <DevicesButton project={project} signs={signs} />}{side?.sound && !side.still && <SoundButton side={side.sound} />}{side && !side.still ? <Send project={project} side={side} /> : <span className="mute">Preview</span>}</div>
     <div ref={box} className={`desk ${area === 'dock' ? 'in-dock' : ''}`}>{!list.length && <p className="none">Add a screen, a strip or a light</p>}
+      {ways && <Menu label="Send by" at={{ x: 240, y: 4 }} onClose={() => setWays(false)}>{WAYS.map(([by, name, where]) => <Item key={by} onClick={() => add(api, by, side)}>{name}<small>{side?.noSend?.[by] ?? where}</small></Item>)}</Menu>}
       {open.map(id => <Win key={id} id={id} o={project.room.outputs[id]!} project={project} signs={signs} rect={rects.get(id)!} z={order.indexOf(id) + 1} hidden={hidden.has(id)} line={desk.lines.includes(id) && !!readerOf(project, id)} big={desk.big === id} proposed={!!signs.proposed?.of(`o ${id}`)} bare={area === 'dock'} does={does} />)}</div></div>;
 });

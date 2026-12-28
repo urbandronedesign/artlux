@@ -1,8 +1,8 @@
 // The edits of the contract, tried on a copy. A refusal says which one, why, what is there, and how a right one looks.
-import { LIBRARY, libraryPins, PUCKS } from '@artlux/ix-contracts';
-import type { Arrow, Edit, Machine, Pins, Project, PuckId } from '@artlux/ix-contracts';
+import { LIBRARY, libraryPins, PUCKS, SENDERS } from '@artlux/ix-contracts';
+import type { Arrow, Edit, Machine, Pins, Project, PuckId, SendBy } from '@artlux/ix-contracts';
 import { applyEdits, freshId, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
-import { HERE, codesOf, reordered, sending } from './border.ts';
+import { ADDS_SENDER, HERE, codesOf, reordered, sending } from './border.ts';
 import { fitPlan, noFit, SIZES } from '@artlux/ix-content/fit';
 import { brief, full } from './brief.ts';
 import { MAKE_ONE, makeOne } from './one.ts';
@@ -14,7 +14,7 @@ import { makeRest, REST_TEXT } from './rest.ts';
 import { MAKE_PUCK, makePuck, openHands, pucksOf } from './pucks.ts';
 import { complete, machineAt, placeNodes, placeStates, reopen } from './place.ts';
 import type { Filled, Given } from './place.ts';
-import { channelNames, deviceNames, graphNames, nodeNames, objectNames, outputNames, stateNames } from './say.ts';
+import { channelNames, deviceNames, graphNames, nodeNames, objectNames, outputNames, sentBy, stateNames } from './say.ts';
 import { pinText, hasCode } from './outline.ts';
 import { asSetting } from './tracks.ts';
 import { CAME, Other, sceneEdits, SCENES_TEXT } from './scenes.ts';
@@ -103,7 +103,7 @@ ${FRAME_TEXT}
 kinds: number, switch, text, choice, colour {r,g,b 0..1}, point {x,y in mm from the top left corner of the table; 2D nodes: from the middle, 1000 high, and so say Puck and Touches with Units Picture}, list, transform (a place, from Transform (SRT)), content (a file such as "assets/sea.mp4"), picture, event (pins only).
 CHANNELS setChannel {id: "score", channel: {name: "game/score", kind, start, min?, max?, unit?, choices?, of: "table"|"puck", write: "all"|"logic", keep?: true}} | removeChannel {id}. Everywhere else a channel is called by its id ("score"), never by its name ("game/score")
 PROJECT renameProject {name}: only when the author asks; the folder keeps its own.
-ROOM setOutput {id, output: {kind: "table", name, widthMm, heightMm} | {kind: "screen", name, width, height} | {kind: "strip", name, count, host, universe, channel, order: "rgb"|"rbg"|"grb"|"gbr"|"brg"|"bgr", protocol: "artnet"|"sacn"}} | setObject {id, object: {name, width, depth}} mm, for TableObject | removeOutput {id} (never a screen that was fitted, nor a lamp or strip with an address: the author does that) | renamePiece {output, from, to}. A screen may have "pieces", the objects one projector lights: its Screen node then has one input for each, called as the object, and no Picture. An object with "input" is a slice: it reads the input of that name, which several slices share (one wire, one input), and "part" [x, y, width, height] 0..1 is what it takes of that picture. "picture" {width, height} of a screen is the size of its pictures before they are cut; without it, that of the screen. Wire pictures into the inputs; only the author adds, removes or fits them. Rename one with renamePiece only, or its wire is lost. A new strip has the host "127.0.0.1": the author sets the address. Where an output is sent (host, universe, channel, protocol, the mapping, the pieces and the "picture" of a screen) is never yours to change: send those fields as they are`;
+ROOM setOutput {id, output: {kind: "table", name, widthMm, heightMm} | {kind: "screen", name, width, height} | {kind: "strip", name, count, host, universe, channel, order: "rgb"|"rbg"|"grb"|"gbr"|"brg"|"bgr", protocol: "artnet"|"sacn"}} | setObject {id, object: {name, width, depth}} mm, for TableObject | removeOutput {id} (never a screen that was fitted, nor a sender, nor a lamp or strip with an address: the author does that) | renamePiece {output, from, to}. A screen may have "pieces", the objects one projector lights: its Screen node then has one input for each, called as the object, and no Picture. An object with "input" is a slice: it reads the input of that name, which several slices share (one wire, one input), and "part" [x, y, width, height] 0..1 is what it takes of that picture. "picture" {width, height} of a screen is the size of its pictures before they are cut; without it, that of the screen. Wire pictures into the inputs; the author adds, removes, fits them. Rename one with renamePiece only, or its wire is lost. A new strip has the host "127.0.0.1": the author sets the address. Where an output is sent (host, universe, channel, protocol, the mapping, the pieces and the "picture" of a screen) is never yours to change: send those fields as they are`;
 
 /** `find` with the name of an edit: how it is written, with all that belongs to it, and a right one. Null: no such edit. */
 export function manual(words: string): string | null {
@@ -307,8 +307,13 @@ function ready(p: Project, x: Loose, before: unknown[], nr: number): Exclude<Ret
   const left = b.inputs.filter(i => !names.includes(i.name)), ask = left.find(i => i.kind === 'text') ?? left.find(i => i.kind !== 'event');
   return { ...b, edits: [...b.edits, ...more], said: ask ? ` ${names.length ? 'Not filled yet' : 'To fill it'}: ${pinsOfBlock(left)}. Such as ${json({ do: 'setInput', id: b.node, name: ask.name, input: ask.kind === 'text' ? '…' : ask.value ?? 'assets/sea.jpg' })}.` : '' };
 }
+/** What a node of the room shows on. A sender counts by its way: NDISender cannot use one for Spout. */
+type Shows = 'table' | 'screen' | 'strip' | 'light' | SendBy;
+const sortOf = (o: Loose): string => (o.kind === 'sender' ? o.by : o.kind);
+/** Which lamp it is, and who outside looks at a picture, is never made up. */
+const makes = (k: Shows | undefined): k is keyof typeof NEW => k !== undefined && Object.hasOwn(NEW, k);
 /** A new Screen, Table or LEDStrip gets the output that alone can be meant, as when a person puts one down. In a room without one: the edit that makes it. */
-const SHOWS: Record<string, 'table' | 'screen' | 'strip' | 'light'> = { 'artlux/dmx-light@1': 'light', 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
+const SHOWS: Record<string, Shows> = { ...SENDERS, 'artlux/dmx-light@1': 'light', 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
 const NEW = {
   table: { id: 'table', output: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 }, said: 'The room had no table, so one of 1660 x 930 mm is made. Is the real one another size? setOutput widthMm, heightMm.' },
   screen: { id: 'wall', output: { kind: 'screen', name: 'Wall' }, said: 'The room had no screen, so one of 1920 x 1080 pixels is made: "wall". The author chooses its display in Outputs.' },
@@ -317,23 +322,23 @@ const NEW = {
 function into(p: Project, before: unknown[], all: unknown[], e: unknown): { make: Loose | null; said: string } | null {
   const x = e as Loose | null, n = x?.do === 'addNode' ? x.node as Loose | undefined : undefined, kind = n && Object.hasOwn(SHOWS, String(n.use)) ? SHOWS[n.use] : undefined;
   if (!kind) return null;
-  const there = new Map(Object.entries(p.room.outputs).map(([k, o]) => [k, o.kind as string])); for (const b of [...before, ...all] as (Loose | null)[]) if (b?.do === 'setOutput' && b.output) there.set(b.id, b.output.kind);
+  const there = new Map(Object.entries(p.room.outputs).map(([k, o]) => [k, sortOf(o)])); for (const b of [...before, ...all] as (Loose | null)[]) if (b?.do === 'setOutput' && b.output) there.set(b.id, sortOf(b.output));
   // One that is there, also by its name, stays. A name that was made up says nothing.
   const said = n!.set?.Output; if (said && (there.has(said) || only(String(said), Object.entries(p.room.outputs).map(([id, o]) => ({ id, name: o.name }))) !== undefined)) return null;
   const used = [...Object.entries(p.root.nodes).filter(([k]) => !(before as (Loose | null)[]).some(b => b?.do === 'removeNode' && b.id === k)).map(([, y]) => y), ...(before as (Loose | null)[]).flatMap(b => (b?.do === 'addNode' ? [b.node as Loose] : []))], taken = (k: string) => used.some(y => y?.set?.Output === k);
-  const l = [...there].filter(([, k]) => k === kind).map(([k]) => k), id = l.length === 1 ? l[0]! : l.length ? l.filter(k => !taken(k)).length === 1 ? l.find(k => !taken(k))! : null : kind === 'light' ? null : freshId([...there.keys()], NEW[kind].id);
+  const l = [...there].filter(([, k]) => k === kind).map(([k]) => k), id = l.length === 1 ? l[0]! : l.length ? l.filter(k => !taken(k)).length === 1 ? l.find(k => !taken(k))! : null : makes(kind) ? freshId([...there.keys()], NEW[kind].id) : null;
+  if (!l.length && Object.hasOwn(SENDERS, String(n!.use))) return { make: null, said: `${word(String(x!.id))} sends nothing yet: the room has no ${sentBy(SENDERS[n!.use]!)} sender. ${ADDS_SENDER}.` };
   if (id === null) return null;
   // Two nodes for one output is a fault: the second one is left open, and the check says so.
   if (taken(id)) return null;
   n!.set = { ...n!.set, Output: id };
-  if (l.length > 1) return { make: null, said: `${word(String(x!.id))} shows on ${word(id)}, the only ${kind} that had no node yet.` };
-  // Which lamp it is, and where it hangs, is never made up.
-  return l.length || kind === 'light' ? null : { make: output(Object.values(p.room.outputs), false, { do: 'setOutput', id, output: { ...NEW[kind].output } }), said: NEW[kind].said };
+  if (l.length > 1) return { make: null, said: `${word(String(x!.id))} shows on ${word(id)}, the only ${Object.hasOwn(SENDERS, String(n!.use)) ? `${sentBy(SENDERS[n!.use]!)} sender` : kind} that had no node yet.` };
+  return l.length || !makes(kind) ? null : { make: output(Object.values(p.room.outputs), false, { do: 'setOutput', id, output: { ...NEW[kind].output } }), said: NEW[kind].said };
 }
 /** A wire to "wall", where that is an output of the room and no node: the node that shows it is meant, and it is made if there is none. */
 function shown(p: Project, before: unknown[], all: unknown[], e: unknown): Loose | null {
   const x = e as Loose | null; if (x?.do !== 'connect' || (x.graph ?? 'root') !== 'root' || !Array.isArray(x.to) || typeof x.to[0] !== 'string') return null;
-  const id = x.to[0], o = Object.hasOwn(p.room.outputs, id) ? p.room.outputs[id]! : undefined, news = [...before, ...all] as (Loose | null)[], use = o && Object.keys(SHOWS).find(k => SHOWS[k] === o.kind);
+  const id = x.to[0], o = Object.hasOwn(p.room.outputs, id) ? p.room.outputs[id]! : undefined, news = [...before, ...all] as (Loose | null)[], use = o && Object.keys(SHOWS).find(k => SHOWS[k] === sortOf(o));
   if (!use || Object.hasOwn(p.root.nodes, id) || news.some(b => b?.do === 'addNode' && b.id === id)) return null;
   const there = Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.set?.Output === id && !news.some(b => b?.do === 'removeNode' && b.id === k)) ?? news.find(b => b?.do === 'addNode' && b.node?.set?.Output === id)?.id;
   if (there !== undefined) { x.to = [there, x.to[1]]; return null; }
@@ -362,7 +367,7 @@ function intoBlock(p: Project, x: Loose, before: unknown[], nr: number): { edits
     else if (a) {
       const key = w.from.join(), kind = pinOf(w.from[0], 'out', w.from[1])?.kind ?? 'number'; let o = outs.get(key);
       // On a screen it is called Wall, as in all blocks: the Automata gives the same output, whichever of them plays.
-      if (!o) { outs.set(key, o = { name: free(outs, kind === 'picture' && now.root.nodes[w.to[0]]?.use === 'artlux/screen@1' ? 'Wall' : w.from[1]), kind }); wires.push({ from: w.from, to: ['out', o.name] }); }
+      if (!o) { outs.set(key, o = { name: free(outs, kind === 'picture' && now.root.wires.some(y => y.from.join() === key && now.root.nodes[y.to[0]]?.use === 'artlux/screen@1') ? 'Wall' : w.from[1]), kind }); wires.push({ from: w.from, to: ['out', o.name] }); }
       again.push({ do: 'connect', graph: 'root', from: [logic !== null && kind !== 'event' ? logic : id, o.name], to: w.to });
     }
   }
@@ -386,17 +391,17 @@ const GONE = {};
 /** One edit can become two, or none: `skip` counts with them, or an old edit is taken for a new one. */
 function rooms(p: Project, given: unknown[], said: string[], skip: number): { list: unknown[]; skip: number } {
   const now = new Map<string, Loose>(Object.entries(p.room.outputs)), find = (x: unknown) => (typeof x !== 'string' ? undefined : now.has(x) ? x : only(x, [...now].map(([id, o]) => ({ id, name: String(o.name) }))));
-  const nodeKind = (y: Loose | null) => { const u = y?.do === 'addNode' ? String(y.node?.use ?? y.use) : ''; return SHOWS[only(u, Object.keys(SHOWS).map(id => ({ id, name: LIBRARY[id]!.name }))) ?? u]; };
+  const nodeKind = (y: Loose | null): Shows | undefined => { const u = y?.do === 'addNode' ? String(y.node?.use ?? y.use) : ''; return SHOWS[only(u, Object.keys(SHOWS).map(id => ({ id, name: LIBRARY[id]!.name }))) ?? u]; };
   let first = 0;
   const one = (g: unknown): unknown[] => {
     let x = g as Loose | null;
     // The output that `into` would make for a Screen in a room without one: made here when another edit speaks of it, such as to give it a name.
-    const shows = nodeKind(x); if (shows && shows !== 'light' && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
+    const shows = nodeKind(x); if (makes(shows) && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
       const id = freshId([...now.keys()], NEW[shows].id), made = output([...now.values()], false, { do: 'setOutput', id, output: { ...NEW[shows].output } });
       if (given.some(y => /^(renameOutput|setOutput)$/.test(String((y as Loose | null)?.do)) && [(y as Loose).id, (y as Loose).output].includes(id))) { now.set(id, made.output); return [made, x]; }
     }
     // A new output without its kind: the node of the same id says it.
-    if (x?.do === 'setOutput' && typeof x.output === 'object' && x.output && x.output.kind === undefined && find(x.id) === undefined) { const k = given.map(y => ((y as Loose | null)?.id === x!.id ? nodeKind(y as Loose) : undefined)).find(Boolean); if (k && k !== 'light') x = { ...x, output: { ...NEW[k].output, ...x.output } }; }
+    if (x?.do === 'setOutput' && typeof x.output === 'object' && x.output && x.output.kind === undefined && find(x.id) === undefined) { const k = given.map(y => ((y as Loose | null)?.id === x!.id ? nodeKind(y as Loose) : undefined)).find(Boolean); if (makes(k)) x = { ...x, output: { ...NEW[k].output, ...x.output } }; }
     // "Call this screen Hall". Small models take renamePiece for it, whose name says "piece". Without a screen it can be the whole project that is meant.
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined), slice = (o: Loose | undefined, n: unknown) => !!(o?.pieces as Loose[] | undefined)?.some(y => y.name === n);
     if (x?.do === 'renamePiece' && x.output === undefined && typeof x.from === 'string') { const l = [...now].filter(([, o]) => slice(o, x!.from)); if (l.length === 1) x = { ...x, output: l[0]![0] }; }
@@ -417,6 +422,7 @@ function rooms(p: Project, given: unknown[], said: string[], skip: number): { li
     // With its kind and a name of its own it is a new one, though its id is like the name of another.
     const id = same !== undefined && (o.kind === undefined || low(same) === low(x.id) || (x.name ?? o.name) === undefined || low(x.name ?? o.name) === low(now.get(same)!.name)) ? same : x.id, had = now.get(id);
     const r = had && (o.kind === undefined || o.kind === had.kind) ? { do: 'setOutput', id, output: { ...had, ...o, name: x.name ?? o.name ?? had.name } } : output([...now].flatMap(([k, y]) => (k === id ? [] : [y])), Object.hasOwn(p.room.outputs, String(id)), { ...x, id }) as Loose;
+    if (o.kind === 'sender' && had?.kind !== 'sender') refuse(`${had ? `The output "${id}" is a ${had.kind}, and stays one. ` : ''}${ADDS_SENDER}. Nothing was changed.`);
     const other = o.kind ?? (o.count !== undefined ? 'strip' : undefined);
     if (had && other !== undefined && other !== had.kind) refuse(`The output "${id}" is a ${had.kind}, and stays one. Make another one: ${json({ do: 'setOutput', output: { kind: other, ...o, name: o.name ?? x.name ?? 'Edge' } })}. Nothing was changed.`);
     if (typeof id === 'string' && r.output) now.set(id, r.output);

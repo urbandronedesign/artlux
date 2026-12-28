@@ -32,7 +32,7 @@ import { findModels, listenFarms } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
 import { apart } from '@artlux/ix-mcp';
 import { BROWSER_OUTPUT, createBrowserOutput } from './browser-output.ts';
-import { deskOf, endOld, engineFor, monitors } from './desk.ts';
+import { deskOf, endOld, engineFor, monitors, senderEngine } from './desk.ts';
 import ico from './icon.ico?asset';
 import png from '../../../build/icon-interactive.png?asset';
 import { factsOf } from './facts.ts';
@@ -120,7 +120,9 @@ async function start(): Promise<void> {
   /** The outputs take the live pictures as large as they come; the previews do not. So each has its own. */
   const large = BROWSER_OUTPUT ? createFeeds(fake, 4096) : null;
   const browser = large && createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(), files: showFiles, feeds: large, painted: p => outputs.painted(p), unpainted: () => outputs.unpainted(), closing });
-  const outputs = createOutputs({ ndi: HIDDEN ? 'A test sends nothing to the network' : BROWSER_OUTPUT ? 'Only the app on Windows can send NDI for now' : null, table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places), ports: { of: () => keeper.state.boxes, set: (box, port) => keeper.box(box, port) },
+  /** What goes to other programs is drawn by a page of its own on every system: the engine of the screens draws only what is in a window. */
+  const forSend = createFeeds(fake, 4096, s => outputs.sent(s)), sender = createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(1), lamps: false, files: all => showFiles(all, 1), feeds: forSend, painted: p => outputs.paintedOut(p), unpainted: () => outputs.unpaintedOut(), closing });
+  const outputs = createOutputs({ send: { engine: senderEngine(sender), end: () => forSend.unsend(), no: { ...(HIDDEN && !fake?.ndi ? { ndi: 'A test sends nothing to the network' } : !WIN && !MAC && !HIDDEN ? { ndi: 'NDI does not work on Linux yet' } : {}), ...!WIN && { spout: 'Spout exists only on Windows' } } }, ndi: HIDDEN ? 'A test sends nothing to the network' : BROWSER_OUTPUT ? 'Only the app on Windows can send NDI for now' : null, table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places), ports: { of: () => keeper.state.boxes, set: (box, port) => keeper.box(box, port) },
     lines: { old: p => oldLines(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: (l, root) => { let file: string; try { file = root === null ? l.file : lineAt(root, l.file); } catch (e) { return e instanceof Error && !('code' in e) ? e.message : why(e); } const r = readCalibration(file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
     // A moment later: the engine may still be reading it.
@@ -128,12 +130,12 @@ async function start(): Promise<void> {
     tell: now => { win?.webContents.send('ix:outputs', now); talk.changed(); wayOut(); }, hush: (to, ms) => win?.webContents.send('ix:hush', { to, ms }), touch: createTouch, fingers: (n, f) => { win?.webContents.send('ix:fingers', { session: n, ...f }); },
     sheet: sheet => { studios?.[air].sheet(sheet); win?.webContents.send('ix:studio-sheet', { who: air, sheet }); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
-  const toBrowser = () => browser?.studio(p => { if (studios) studios[air].out(p); else p.close(); });
+  const toBrowser = () => { browser?.studio(p => { if (studios) studios[air].out(p); else p.close(); }); sender.studio(p => { if (studios) studios[air].out(p, true); else p.close(); }); };
   /** Boards and programs in the room. In a test nothing is ever opened to the network. */
   const talk = createTalk({ live: () => outputs.live, allowed: p => find(keeper.state.nets, p), allow: (p, grant) => keeper.nets(p, grant), give: b => win?.webContents.send('ix:talk', b), tell: (session, now) => win?.webContents.send('ix:devices-now', { session, now }), log: t => console.error(`[devices] ${t}`), mine: () => adapters().map(a => a.address), ...(HIDDEN && { wide: '127.0.0.1' }) });
   studios = Object.fromEntries(STUDIOS.map(who => [who, createStudio({ preload: join(__dirname, '../preload/studio.js'), session: studioSession(who === 'next' ? 1 : 0), tell: what => { win?.webContents.send('ix:studio-page', { who, what }); if (who === air && what === 'wants') win?.webContents.send('ix:studio-sheet', { who, sheet: outputs.sheet }); },
     // Only the piece reaches the room, or that project of a show which plays.
-    ...(who !== 'help' && { died: () => stage.died(who === 'next' ? 1 : 0), gone: () => { if (who === air) outputs.unpainted(); }, ...(browser ? { ready: () => { if (who === air) toBrowser(); } } : { painted: p => { if (who === air) outputs.painted(p); else p.release(); } }) }) })])) as Record<Who, Studio>;
+    ...(who !== 'help' && { died: () => stage.died(who === 'next' ? 1 : 0), gone: () => { if (who === air) outputs.unpainted(); }, ready: () => { if (who === air) toBrowser(); }, ...(!browser && { painted: (p: Parameters<typeof outputs.painted>[0]) => { if (who === air) outputs.painted(p); else p.release(); } }) }) })])) as Record<Who, Studio>;
   /** Live pictures for the previews. */
   const feeds = createFeeds(fake);
   // The clipboard belongs to whoever works on this PC, not to a test.
@@ -204,11 +206,11 @@ async function start(): Promise<void> {
     began = Date.now();
     app.once('will-quit', () => mark('will-quit')); app.once('quit', () => mark('quit')); process.once('exit', () => mark('exit'));
     clearTimeout(waiting);
-    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); outTries.stop(); outLooks.stop(); assets.stop(); feeds.stop(); large?.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
+    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); outTries.stop(); outLooks.stop(); assets.stop(); feeds.stop(); large?.stop(); forSend.unsend(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('room', outputs.stop().then(() => browser?.stop())), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('room', outputs.stop().then(() => { browser?.stop(); sender.stop(); forSend.stop(); })), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };

@@ -4,6 +4,7 @@ import { hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MAX_VALUES, oscAddress
 import type { Graph, Hand, LogLine, ObjectPose, PlayOut, Project, PuckId, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
 import { handsOf, playFrame, shownPage, startPlay, testFeet, testTable, touchable } from '@artlux/ix-play';
 import { graphAt, pinsOfNode } from '@artlux/ix-project';
+import { feedsOf } from '@artlux/ix-graph';
 import { INTO_PUCK } from './loose.ts';
 import { hasCode } from './outline.ts';
 import { channelAt, deviceNames, find, objectNames } from './say.ts';
@@ -15,8 +16,8 @@ import { channels, onTable, outputs, pucks, puckOf, room, runsOf, states } from 
 
 export const MAX_SECONDS = 600, MAX_MOVES = 100;
 const FRAME = 1000 / 30, WORK_MS = 40;
-export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string }
-const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take'] as const;
+export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string; off?: string; on?: string }
+const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take', 'off', 'on'] as const;
 /** "puck:menu/Films": the item of the only menu that has it. */
 function itemName(p: Project, s: string): string {
   const [, id, name] = /^puck:([^/]+)\/([^/]+)$/.exec(s) ?? [], g = id !== undefined && Object.hasOwn(p.pucks, id) ? p.pucks[id]!.graph : null;
@@ -29,14 +30,15 @@ export const WITH: Record<string, string[]> = { until: ['within'], place: ['at',
 const puck: Schema = { type: 'integer', enum: [...PUCKS] };
 export const MOVE: Schema = { type: 'object', additionalProperties: false, properties: {
   wait: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'seconds' }, until: { type: 'string', description: 'a state, as "root/logic/quiz": waits until it is entered' }, within: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'with until: seconds at most (30). With move: how long the way takes' },
-  place: { ...puck, description: 'puts this puck on the table, or moves it. Two play, a third waits' }, at: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'with place, down and move: mm from the top left corner' }, angle: { type: 'number', minimum: -3600, maximum: 3600, description: 'with place: degrees' }, lift: puck,
-  tap: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'a finger touches the table there, in mm. Things in a 3D scene hear it only with the tool see' }, hold: { type: 'number', minimum: 0, maximum: 60, description: 'with tap: the finger stays so many seconds, the next moves go on. To see what flees from it: [{"tap": [830, 465], "hold": 3}, {"wait": 1.5}, {"look": true}]' }, who: { type: 'string', maxLength: 20, description: 'with tap: whose finger' },
-  down: { type: 'string', maxLength: 20, description: 'a finger with a name of yours stays: {"down": "ana", "at": [400, 300]}' }, move: { type: 'string', maxLength: 20, description: 'this finger goes on to "at"' }, up: { type: 'string', maxLength: 20, description: 'this finger leaves' },
+  place: { ...puck, description: 'puts this puck on the table, or moves it. At most two play' }, at: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'with place, down and move: mm from the top left corner' }, angle: { type: 'number', minimum: -3600, maximum: 3600, description: 'with place: degrees' }, lift: puck,
+  tap: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'a finger touches the table there, in mm. Things in a 3D scene hear it only with the tool see' }, hold: { type: 'number', minimum: 0, maximum: 60, description: 'with tap: the finger stays so many seconds, the next moves go on. To see what flees from it: [{"tap": [830, 465], "hold": 3}, {"wait": 1.5}, {"look": true}]' }, who: { type: 'string', maxLength: 20, description: 'whose finger' },
+  down: { type: 'string', maxLength: 20, description: 'a finger with a name of yours stays: {"down": "ana", "at": [400, 300]}' }, move: { type: 'string', maxLength: 20, description: 'this finger goes on to "at"' }, up: { type: 'string', maxLength: 20 },
   press: { type: 'string', description: 'a button, as "puck:menu/start", one item of a menu, as "puck:menu/choices/Films", or an event that your own code gives, as "root/stones/Found"' }, turn: { type: 'string', description: 'a dial, slider, toggle, pad or carousel, as "puck:menu/hour". Or "puck": the puck itself, "to" degrees since it was put down, to the right' }, to: { description: 'with turn or set: the new value; for a toggle true or false, for an XYPad {"x": 0.5, "y": 0.5}, for a Carousel the name of an item' }, puck: { ...puck, description: 'whose, when there are several' },
-  set: { type: 'string', description: 'a channel id: the author tries a value' }, go: { type: 'string', description: 'a state, as "root/logic/quiz": the author jumps there' }, newVisit: { type: 'boolean', enum: [true] },
+  set: { type: 'string', description: 'a channel id: tries a value' }, go: { type: 'string', description: 'a state, as "root/logic/quiz": the author jumps there' }, newVisit: { type: 'boolean', enum: [true] },
   message: { type: 'string', maxLength: 300, description: 'device/name' }, put: { type: 'string', description: 'an object comes on the table' }, take: { type: 'string' },
-  clock: { type: 'string', maxLength: 8, description: 'the time of day, as "17:59" (at first 12:00, Monday)' }, day: { type: 'integer', minimum: 1, maximum: 7 },
-  look: { type: 'boolean', enum: [true], description: 'tells screens, strips, pucks and states at this moment' }, values: { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 20, description: 'with look: also what these nodes give, as "block:water/lfo"' },
+  off: { type: 'string', description: 'a live Source stops sending; "on": again' }, on: { type: 'string' },
+  clock: { type: 'string', maxLength: 8, description: 'as "17:59" (at first 12:00, Monday)' }, day: { type: 'integer', minimum: 1, maximum: 7 },
+  look: { type: 'boolean', enum: [true], description: 'tells what is on at this moment' }, values: { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 20, description: 'with look: also what these nodes give, as "block:water/lfo"' },
 } };
 
 /** "17:59", in ms since midnight. */
@@ -64,6 +66,7 @@ function messageOf(p: Project, s: string): { device: string; name: string } | nu
 }
 /** What a board can say: a number, a text, true or false, or a list of those. */
 const sayable = (v: unknown): v is TalkValue => { const one = (x: unknown) => typeof x === 'string' && x.length <= MAX_TEXT || typeof x === 'boolean' || typeof x === 'number' && Number.isFinite(x); return Array.isArray(v) ? v.length <= MAX_VALUES && v.every(one) : one(v); };
+const senderOf = (feed: string) => feed.slice(feed.indexOf('/') + 1);
 /** Everything a script names is looked at before it starts: a wrong name in the tenth move should not cost nine. */
 function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
   if (m.look !== undefined) delete m.puck; /* A look shows every puck. */
@@ -82,6 +85,7 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
     if (m.to !== undefined && !sayable(m.to)) refuse(`${at}: "to" is a number, a text, true, false, or a list of those.`);
   }
   if (v === 'put' || v === 'take') { const o = only(m[v]!, objectNames(p)); if (o === undefined) refuse(`${at}: ${objectNames(p).length ? among('object', m[v]!, objectNames(p)) : 'the room has no object. Make one with the edit setObject, and a node TableObject that looks for it.'}`); m[v] = o; }
+  if ((v === 'off' || v === 'on') && !feedsOf(p).some(k => senderOf(k) === m[v])) refuse(`${at}: ${feedsOf(p).length ? among('sender', m[v]!, feedsOf(p).map(k => ({ id: senderOf(k) }))) : 'no NDIReceiver or SpoutReceiver has a Source yet.'}`);
   for (const s of m.values ?? []) if (!framePlace(p, s) && !find(p, s).id) refuse(`${at}: ${quote(s)} is a graph. Name a node, as "block:water/lfo".`);
   const place = v === 'go' || v === 'until' ? find(p, m[v]!) : null;
   if (place && (v === 'go' || v === 'until') && !place.state) refuse(`${at}: ${quote(m[v])} is not a state. Write graph/automata/state, as "root/logic/rest".`);
@@ -161,6 +165,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   const sent = new Map<string, string>();
   const tells = () => (sent.size ? [`sent to devices: ${some([...sent].map(([k, x]) => `${k} = ${x}`), 12)}`] : []);
   let objects: readonly ObjectPose[] = [];
+  const silent = new Set<string>();
   let facts = facts0, loud = false; const quietly = (): TalkFacts => Object.fromEntries(Object.entries(facts!).map(([k, { heard: _, ...f }]) => [k, f]));
   const hear = (x: PlayOut) => {
     for (const s of x.said ?? []) if (sent.size < 200 || sent.has(`${id(s.device)} ${quote(s.name, 60)}`)) sent.set(`${id(s.device)} ${quote(s.name, 60)}`, value(s.value as never, 60));
@@ -180,7 +185,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
     if (stopped) return;
     t += dt;
     for (const [k, f] of fingers) if (t >= f.until) { fingers.delete(k); left = t; }
-    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(facts && { talk: facts }), ...(objects.length && { objects }), touch: [...Object.values(touch).flat(), ...[...fingers.values(), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
+    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...fingers.values(), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
     hear(out); if (loud) { facts = quietly(); loud = false; }
     // A finger on the page of a puck is for that page: nothing that lies under it is touched.
     await o.eyes?.image(p, out.touches.some(e => e.kind === 'finger' && e.id >= PAGE) ? { ...out, touches: out.touches.filter(e => e.kind !== 'finger' || e.id < PAGE) } : out, t);
@@ -287,6 +292,10 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
       objects = [...objects.filter(x => x.object !== o), ...(v === 'put' ? [{ object: o, at: m.at ? { x: m.at[0], y: m.at[1] } : was?.at ?? { x: size.widthMm / 2, y: size.heightMm / 2 }, angle: m.angle ?? was?.angle ?? 0 }] : [])];
       await run(200); act('an object', `${v} ${id(o)}`, said > 0 || null);
       if (!news && !stopped) lines.push('  no logic answered it: is there a TableObject with this Object? Look, with that node in "values"');
+    }
+    else if (v === 'off' || v === 'on') {
+      say(`the sender ${quote(m[v], 80)} ${v === 'off' ? 'stops' : 'sends'}`); if (v === 'off') silent.add(m[v]!); else silent.delete(m[v]!);
+      await hand(null); if (!news && !stopped) lines.push('  no logic answered it: is Running of its receiver wired? Look, with that node in "values"');
     }
     else if (v === 'newVisit') { say('a new visit'); await hand(null, { t, kind: 'newVisit' }); }
     else { say('look'); if (left >= 0) { lines.push(`  the finger left at ${(left / 1000).toFixed(2)} s, so this look is without it: a longer "hold" keeps it there`); left = -1; } if (fingers.size) lines.push(`  fingers on the table: ${some([...fingers].map(([k, f]) => `${k.startsWith('tap ') ? 'one' : line(k, 20)} at ${Math.round(f.x)}, ${Math.round(f.y)}`), 10)}`); under([...room(p, out.room, out.visit, out.values), ...pucks(p, out.visit, out.values, out.waiting), ...states(p, out.visit).filter(l => !l.startsWith('  ')), ...tells(), ...outputs(p, out.visit, out.values, m.values ?? [])]); }

@@ -17,7 +17,7 @@ import type { Told } from '../studio.ts';
 import { graphOf } from '../table-page/read.ts';
 import type { FromStudio, Key, Part, Sheet, ToStudio, Want } from './messages.ts';
 
-export { HELLO, OUT, PORT } from './messages.ts';
+export { HELLO, OUT, PORT, SENT } from './messages.ts';
 export type { LinkFiles, LiveLook } from '../link-parts.ts';
 export type { Finger, View, View as AuthorView } from '@artlux/ix-draw/api';
 export interface StudioOptions {

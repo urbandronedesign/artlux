@@ -2,7 +2,7 @@
 import { DEVICE_KINDS, libraryPins, lightMode, lightPlan, lightRow, REGION_NAMES, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
 import type { Channel, Graph, GraphNode, HelpPatch, LightOut, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
 import { graphAt, graphs, nodeName, pinsOfNode, playedNodes, regionOf, splitUse } from '@artlux/ix-project';
-import { arrowText, channelAt, channelNames, deviceNames, find, nodeNames, outputNames, uses } from './say.ts';
+import { arrowText, channelAt, channelNames, deviceNames, find, nodeNames, outputNames, sentBy, uses } from './say.ts';
 import { contentLines, fileLines } from './content.ts';
 import type { Content } from './content.ts';
 import { trackCount, trackLines, withoutTracks } from './tracks.ts';
@@ -92,6 +92,7 @@ function lampLine(o: LightOut): string {
 }
 function outputLine(k: string, o: Output): string {
   if (o.kind === 'light') return `${id(k)} ${quote(o.name, 60)}: DMX light, ${lampLine(o)}`;
+  if (o.kind === 'sender') return `${id(k)} ${quote(o.name, 60)}: ${sentBy(o.by)} sender, a picture for other programs, ${o.width} x ${o.height}`;
   const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}${o.picture ? `, its pictures ${o.picture.width} x ${o.picture.height}` : ''}${o.ndi ? ', "ndi": true' : ''}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
   return `${id(k)} ${quote(o.name, 60)}: ${o.kind}, ${size}`;
 }

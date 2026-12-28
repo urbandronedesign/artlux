@@ -1,6 +1,6 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { badDevice, badThing, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badDevice, badThing, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
@@ -14,7 +14,7 @@ import { checkDepth } from './depth.ts';
 import { frameAround, frameNodes, notInRegion, regionOf } from './region-of.ts';
 
 /** Which output each room node can feed. */
-const ROOM: Record<string, string> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip', 'artlux/dmx-light@1': 'light' };
+const ROOM: Record<string, string> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip', 'artlux/dmx-light@1': 'light', 'artlux/ndi-sender@1': 'sender', 'artlux/spout-sender@1': 'sender' };
 type Where = Partial<Pick<Problem, 'part' | 'node' | 'state' | 'arrow' | 'channel' | 'output' | 'device'>>;
 type Report = (level: Problem['level'], text: string, where?: Where) => void;
 
@@ -424,6 +424,7 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
           const to = get(project.room.outputs, output), taken = onOutput.get(output);
           if (!to) say('error', `"${title(id)}" uses an output that is not in the room ("${output}")`, on);
           else if (to.kind !== kind) say('error', `"${title(id)}" needs a ${kind}, but "${to.name}" is a ${to.kind}`, on);
+          else if (to.kind === 'sender' && to.by !== SENDERS[node.use]) say('error', `"${title(id)}" cannot use "${to.name}": it sends by ${to.by === 'ndi' ? 'NDI. Use NDISender' : 'Spout. Use SpoutSender'}`, on);
           if (taken !== undefined) say('error', `"${title(id)}" and "${taken}" both send to "${to?.name ?? output}"`, on);
           else onOutput.set(output, title(id));
         }

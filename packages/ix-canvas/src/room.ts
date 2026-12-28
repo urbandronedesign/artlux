@@ -1,7 +1,7 @@
 // The outputs of the room, as facts: where a strip lands, what a new one gets, which order its colours have, what a screen shows. Pure.
 import type { ReactNode } from 'react';
-import { LIGHT, lightRow, PLAIN_LIGHTS } from '@artlux/ix-contracts';
-import type { Done, Edit, GraphNode, Id, Layer, LightOut, LightProfile, Output, PinsOf, Point, Project, Sampled, SavedMapping, TalkValue } from '@artlux/ix-contracts';
+import { LIGHT, lightRow, PLAIN_LIGHTS, senderUse } from '@artlux/ix-contracts';
+import type { Done, Edit, GraphNode, Id, Layer, LightOut, LightProfile, Output, PinsOf, Point, Project, Sampled, SavedMapping, SendBy, TalkValue } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { layout } from './geometry.ts';
 import { freshId, freshName, nodeName, outputKind, removal } from './model.ts';
@@ -12,7 +12,10 @@ export type Strip = Extract<Output, { kind: 'strip' }>;
 /** All that is lit by DMX. Those on one box share its channels. */
 export type Lamps = Strip | LightOut;
 export const isLamps = (o: Output | undefined): o is Lamps => o?.kind === 'strip' || o?.kind === 'light';
-const FIRST = { artnet: 0, sacn: 1, enttec: 0 } as const, NODE: Record<Output['kind'], string> = { table: 'artlux/table@1', screen: 'artlux/screen@1', strip: 'artlux/led-strip@1', light: LIGHT };
+export type Sender = Extract<Output, { kind: 'sender' }>;
+/** It has a window or a display of its own. A lamp has none, and a sender goes to other programs. */
+export const hasPlace = (o: Output | undefined): o is Extract<Output, { kind: 'screen' | 'table' }> => o?.kind === 'screen' || o?.kind === 'table';
+const FIRST = { artnet: 0, sacn: 1, enttec: 0 } as const, NODE: Record<Exclude<Output['kind'], 'sender'>, string> = { table: 'artlux/table@1', screen: 'artlux/screen@1', strip: 'artlux/led-strip@1', light: LIGHT };
 
 // ── where a strip lands ─────────────────────────────────────────────
 interface Spot { universe: number; channel: number }
@@ -67,11 +70,13 @@ export const senders = (p: Project, output: Id): { path: string; node: Id; name:
 export function nodeFor(p: Project, id: Id, o: Output, pins?: PinsOf, lib?: Library): Edit {
   const boxes = [...layout(p, 'root', p.root, undefined, pins, lib).values()], room = boxes.filter(b => b.family === 'room');
   const x = room.length ? Math.max(...room.map(b => b.x)) : boxes.length ? Math.max(...boxes.map(b => b.x + b.w)) + 96 : 0, over = boxes.filter(b => b.x < x + 216 && x < b.x + b.w), snap = (v: number) => Math.ceil(v / 8) * 8;
-  return { do: 'addNode', graph: 'root', id: freshId(p.root.nodes, id), node: { use: NODE[o.kind], at: [snap(x), over.length ? snap(Math.max(...over.map(b => b.y + b.h)) + 24) : 0], name: o.name, set: { Output: id } } };
+  return { do: 'addNode', graph: 'root', id: freshId(p.root.nodes, id), node: { use: o.kind === 'sender' ? senderUse(o.by) : NODE[o.kind], at: [snap(x), over.length ? snap(Math.max(...over.map(b => b.y + b.h)) + 24) : 0], name: o.name, set: { Output: id } } };
 }
 /** `places`: a removed output may have left its place on this PC. A new one must not open there by itself. */
-export function newOutput(p: Project, kind: 'screen' | 'strip' | 'light', pins?: PinsOf, lib?: Library, places: object = {}): { id: Id; output: Output; edits: [Edit, Edit] } {
-  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind), name = freshName(all.map(o => o.name), { screen: 'Screen', strip: 'LEDStrip', light: 'DMXLight' }[kind]);
+/** What can be added. A sender by its way: that never changes, its node is another one. */
+export type NewKind = 'screen' | 'strip' | 'light' | SendBy;
+export function newOutput(p: Project, kind: NewKind, pins?: PinsOf, lib?: Library, places: object = {}): { id: Id; output: Output; edits: [Edit, Edit] } {
+  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind === 'ndi' || kind === 'spout' ? 'sender' : kind), name = freshName(all.map(o => o.name), { screen: 'Screen', strip: 'LEDStrip', light: 'DMXLight', ndi: 'NDISender', spout: 'SpoutSender' }[kind]);
   // One more strip hangs most often on the same box, and is wired in the same order.
   if (kind === 'light') {
     // One more light is most often the same lamp, on the same wire.
@@ -80,7 +85,7 @@ export function newOutput(p: Project, kind: 'screen' | 'strip' | 'light', pins?:
     return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
   }
   const last = all.filter((o): o is Strip => o.kind === 'strip').at(-1), box = { host: last?.host ?? '', protocol: last?.protocol ?? 'artnet' as const };
-  const output: Output = kind === 'screen' ? { kind, name, width: 1920, height: 1080 } : { kind, name, count: 60, ...box, ...nextFree(p, box), order: last?.order ?? 'rgb' };
+  const output: Output = kind === 'ndi' || kind === 'spout' ? { kind: 'sender', name, by: kind, width: 1920, height: 1080 } : kind === 'screen' ? { kind, name, width: 1920, height: 1080 } : { kind, name, count: 60, ...box, ...nextFree(p, box), order: last?.order ?? 'rgb' };
   return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
 }
 /** The nodes that have the same name follow: for the author it is one thing. Two outputs never have one name: nobody could tell them apart in the room. */
@@ -197,6 +202,8 @@ export interface OutputsSide {
   ports?: Record<string, string>; setPort?(box: string, port: string | null): void;
   /** Why no picture can go out as NDI on this PC. Absent: it can. */
   noNdi?: string;
+  /** Why a sender of this way sends nothing on this PC. No entry: it can. */
+  noSend?: Partial<Record<SendBy, string>>;
   /** The serial ports that this PC has now. Asked only when the author opens the list. */
   serial?(): Promise<string[]>;
   /** Only what the page cannot know: a strip that is sent to, a monitor that is gone, a trouble. No entry: nothing to say. */
@@ -231,6 +238,7 @@ export const NOT_LIVE = 'Nothing goes to the room yet: switch on "Send to the ro
 /** Why nothing of it can be seen in the room now. Null: it can. */
 export function whyNot(side: OutputsSide, id: Id, o: Output): string | null {
   if (isLamps(o)) return noWay(side, o) !== null ? noWay(side, o) : !side.live ? NOT_LIVE : side.dark ? 'Blackout is on' : null;
+  if (o.kind === 'sender') return side.noSend?.[o.by] ?? (!side.live ? NOT_LIVE : side.dark ? 'Blackout is on' : null);
   const p = placeOn(side, id), d = p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined;
   if (!p.open) return 'It is closed: open it first';
   if (p.as === 'full' && (!d || (Object.hasOwn(side.states, id) && side.states[id]!.state === 'missing'))) return 'Its display is not there';
@@ -247,6 +255,7 @@ export function stateOf(side: OutputsSide | undefined, id: Id, o: Output): { wor
     if (s?.state === 'missing') return { word: 'missing', level: 'warning', ...text };
     return !side.live ? { word: 'preview' } : side.dark ? { word: 'dark' } : noWay(side, o) !== null ? { word: o.protocol === 'enttec' ? 'no port' : 'no address', level: 'warning', text: noWay(side, o)! } : s ? { word: 'sending', level: 'on', ...text } : { word: 'not sent' };
   }
+  if (o.kind === 'sender') return side.noSend?.[o.by] !== undefined ? { word: 'not possible', level: 'warning', text: side.noSend[o.by]! } : !side.live ? { word: 'preview' } : side.dark ? { word: 'dark' } : s ? { word: 'sending', level: 'on', ...text } : { word: 'not sent' };
   const p = placeOn(side, id);
   if (!p.open) return { word: 'closed' };
   if (s?.state === 'missing' || (p.as === 'full' && !side.displays.some(d => d.id === p.display))) return { word: 'missing', level: 'warning', text: 'Its display is not there', ...text };

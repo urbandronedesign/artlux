@@ -164,7 +164,41 @@ slices the film is.
 Windows PC, and *VideoIn* a camera or a capture card. Click the node: the list shows what is there now. **Write a name…** is
 for a sender that is off today.
 
-**Out, as NDI (Windows).** Another PC, OBS, vvvv, TouchDesigner or ArtLux Show can then use what a screen shows.
+Each of them has an output **Running**: on while pictures arrive. Wire it, for example to *Switch*, and the piece shows
+something else when the camera or the other program is gone. It is off until the first picture has come, and goes off a few
+seconds after the last one.
+
+**Out.** Another program, such as OBS, vvvv, TouchDesigner or ArtLux Show, can use a picture of your piece. **NDI** carries
+it over the network, also to another PC. **Spout** gives it to a program on the same Windows PC. There are two ways out: a
+**sender**, and the tick **Send as NDI** on a screen.
+
+### A picture for another program
+
+1. Press **+ Sender** in **Outputs**. Choose NDI or Spout. Its name and its size stand in the details.
+2. Wire a picture into its node, *NDISender* or *SpoutSender*. What can go into a *Screen* can go there.
+3. Switch on **Send to the room**. The question names what goes to the network.
+4. In the other program, look for the name *ArtLux Interactive - Stream*, where *Stream* is the name of your sender.
+
+- **It needs no window.** What you send can be another picture than the one on the wall.
+- **Nothing goes out while Send to the room is off**, and that switch is off again each time you open a project.
+- **Everybody in the same network can see an NDI picture.** Spout stays on this PC.
+- Each picture goes through the memory of the PC, so a large one costs time. A sender is at most 4096 pixels wide and high.
+  On one PC with a fast graphics card we counted at 1920 × 1080 about 30 pictures a second by NDI and 55 by Spout, and at
+  3840 × 2160 about 22 by either.
+- **Spout** is only on Windows. **NDI** is on Windows, where it needs the free *NDI Tools*, and on macOS. On Linux there is neither.
+- A picture that lies on the table can go into a sender too. **The pages around the pucks are not in it**, and neither are the
+  things in its *3D Scene*.
+- A new name of the sender is also a new name outside: the others must choose it again.
+- The assistant can wire a picture into a sender that is there. Only you add, change or remove one.
+
+| | A sender | **Send as NDI** on a screen |
+| --- | --- | --- |
+| What goes out | the picture that you wire into its node | what the window of the screen shows, with its slices and corners |
+| Needs an open window | no | yes |
+| Ways | NDI and Spout | NDI |
+| Where | Windows, and NDI also on macOS | Windows |
+
+### What a projector shows: Send as NDI (Windows)
 
 1. Choose the screen in **Outputs**, and tick **Send as NDI**.
 2. Open its window, or put it full screen on a display. NDI sends what is in it, with its slices and corners.
@@ -177,7 +211,7 @@ for a sender that is off today.
 - **Blackout** sends black. The others keep the sender in their list.
 - A new name of the screen is also a new name in the network: the others must choose it again.
 - The assistant never switches it on or off. A screen that you copy into another project does not send there.
-- On macOS and Linux the tick is not there yet. **The table** cannot be sent yet.
+- On macOS and Linux the tick is not there yet. A table has no such tick: use a sender for its picture.
 
 ## Touch with many fingers
 
@@ -571,6 +605,7 @@ eighth of the memory of the computer; and never more than 2 GB. When that is ful
 | The lamps stay dark | Is **Send to the room** on, and **Blackout** off? |
 | You hear nothing | **Outputs ▸ Sound**: is it muted, and does **Test** sound? Is **Blackout** off? Is the node on, and its **Volume** above 0? For a film: is **Sound** of its Timeline on, and does **Content** say that the film has a sound? |
 | Nobody finds the NDI picture | Is its window open, and **Send to the room** on? The line below **Send as NDI** says what is missing. Both PCs must be in the same network, and the firewall must let the app through. |
+| Another program does not find a sender | Is **Send to the room** on? Look for a name that begins with *ArtLux Interactive*. NDI on Windows needs the free *NDI Tools*, and both PCs must be in the same network. Spout works only on the same Windows PC. |
 | The camera is black, or its node has a red mark | The node says why: refused by the system, used by another program, or not on this PC. It tries again by itself. |
 | The chat does not connect, or gives an error | [The chat ▸ If it does not work](INTERACTIVE-CHAT.md#if-it-does-not-work) |
 | A board or another program is not heard | [Devices ▸ If it does not work](INTERACTIVE-DEVICES.md#if-it-does-not-work) |
@@ -585,5 +620,5 @@ back. When you report a problem, write the version with it.
 ## What is not tested yet
 
 Nobody has used it yet with a real touch table, real pucks, a projector or lamps, or on a Mac or a Linux PC. Sound,
-camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, and nobody has listened to a film with real speakers. Try it in
+camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film with real speakers. Try it in
 your room well before the day you need it.

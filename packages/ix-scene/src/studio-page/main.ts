@@ -5,7 +5,7 @@ import { askFiles, openPort } from '../page-port.ts';
 import { free, only, stand } from '../shared-page.ts';
 import { Studio } from '../studio.ts';
 import type { Place } from '../studio.ts';
-import { HELLO, OUT, PORT } from './messages.ts';
+import { HELLO, OUT, PORT, SENT } from './messages.ts';
 import { VIEW } from '@artlux/ix-draw/api';
 import type { FromStudio, Out, Part, Sheet, ToStudio, Want } from './messages.ts';
 import { pack } from './pack.ts';
@@ -21,25 +21,26 @@ let away = false;
 /** When each preview was sent last. */
 const sent = new Map<string, number>();
 const post = openPort(HELLO, PORT, m => hear(m as ToStudio)), say = (m: Say, give: Transferable[] = []) => post({ ...m, session }, give), files = askFiles(m => say(m));
-/** The way to the browser output. `going`: one is on its way. `newest`: drawn since then; it goes when that one is taken, also when the clock of the visit stands still. */
-let way: MessagePort | null = null, going = false, newest: Out | null = null;
-const forgetOut = () => { newest?.image.close(); newest = null; going = false; };
-const give = (p: MessagePort, o: Out) => { going = true; p.postMessage(o, [o.image]); };
+/** The ways to the browser output and to the page that draws for other programs. `going`: one is on its way. `newest`: drawn since then; it goes when that one is taken, also when the clock of the visit stands still. */
+interface Way { port: MessagePort; going: boolean; newest: Out | null }
+const ways = new Map<string, Way>();
+const forget = (w: Way | undefined) => { w?.newest?.image.close(); if (w) w.newest = null; };
+const give = (w: Way, o: Out) => { w.going = true; w.port.postMessage(o, [o.image]); };
 addEventListener('message', e => {
   // As in page-port.ts. In a frame it is only a picture in the app: no room looks at it.
-  if (e.data !== OUT || e.source !== window || parent !== window || !e.ports[0]) return;
-  way?.close(); forgetOut();
-  const p = way = e.ports[0];
-  p.onmessage = () => { if (p !== way) return; going = false; const o = newest; newest = null; if (o) give(p, o); };
+  const word = e.data as string; if ((word !== OUT && word !== SENT) || e.source !== window || parent !== window || !e.ports[0]) return;
+  const old = ways.get(word), w: Way = { port: e.ports[0], going: false, newest: null }; old?.port.close(); forget(old); ways.set(word, w);
+  w.port.onmessage = () => { if (ways.get(word) !== w) return; w.going = false; const o = w.newest; w.newest = null; if (o) give(w, o); };
+  // Its page is gone: no picture is made for nobody.
+  w.port.addEventListener('close', () => { if (ways.get(word) === w) { forget(w); ways.delete(word); } });
 });
 /** The canvas as it stands now, in the same step in which it was drawn: later it may be empty. */
 function outwards({ n, width, height }: Sheet, c: HTMLCanvasElement): void {
-  const p = way, mine = session;
-  if (!p) return;
-  createImageBitmap(c, 0, 0, width, height).then(image => {
+  const mine = session;
+  for (const [word, w] of ways) createImageBitmap(c, 0, 0, width, height).then(image => {
     // Another project, or another output page, since then.
-    if (mine !== session || p !== way) { image.close(); return; }
-    if (going) { newest?.image.close(); newest = { image, n }; } else give(p, { image, n });
+    if (mine !== session || ways.get(word) !== w) { image.close(); return; }
+    if (w.going) { forget(w); w.newest = { image, n }; } else give(w, { image, n });
   }, () => { /* The card is lost: the page is made again. */ });
 }
 // Not requestAnimationFrame: nobody sees this page, and the browser would give it none.
@@ -47,7 +48,7 @@ const door = new MessageChannel();
 door.port1.onmessage = () => draw();
 
 function begin(m: Extract<ToStudio, { kind: 'start' }>): void {
-  session = m.session; start = m; next = null; sheet = null; told = ''; wants = '[]'; away = false; sent.clear(); files.forget(); newest?.image.close(); newest = null;
+  session = m.session; start = m; next = null; sheet = null; told = ''; wants = '[]'; away = false; sent.clear(); files.forget(); for (const w of ways.values()) forget(w);
   const old = studio;
   studio = null; old?.dispose(); old?.renderer.forceContextLoss(); if (old) { free(old.canvas); old.canvas.remove(); }
   const canvas = document.createElement('canvas');

@@ -36,14 +36,16 @@ const AGAIN: Ms = 1000, LATE: Ms = 500, NOWHERE: Box = { x: 0, y: 0, w: 0, h: 0 
 /** `on`: the engine has a picture of it. `got`: from the place where it is now. */
 interface One { scene: WantedScene; used: Ms; asked: Ms; box: Box; from: number; ready: Ms | null; on: boolean; got: boolean }
 
-export function createScenes(o: { now(): Ms; send(m: object): boolean; pid?: number }) {
+/** `follow`: another one has its engine too, and says where each picture stands: there is one page, and one sheet. Null: it says nothing now, and we decide. */
+export function createScenes(o: { now(): Ms; send(m: object): boolean; pid?: number; follow?: () => Sheet | null; /** One count for both: when the other one leads, an answer to an older sheet is never taken for one to the new. */ numbers?: { n: number } }) {
+  const numbers = o.numbers ?? { n: 0 };
   const all = new Map<string, One>();
-  let sheet: Sheet | null = null, images = 0, sheets = 0, told = '', beat = -Infinity, asked = -Infinity, wrong = '', since = 0, rest = -Infinity;
+  let sheet: Sheet | null = null, images = 0, told = '', beat = -Infinity, asked = -Infinity, wrong = '', since = 0, rest = -Infinity;
   let flying: { p: Painted; n: number; keys: string[] } | null = null, waiting: Painted | null = null, kept: Painted | null = null;
   const drop = (p: Painted | null | undefined) => { try { p?.release(); } catch { /* Its window is gone, and the texture with it. */ } };
   const hex = (h: Uint8Array) => { let s = ''; for (let i = h.length; i--;) s += h[i]!.toString(16).padStart(2, '0'); return `0x${s}`; };
   const alive = () => o.now() - beat <= SILENT;
-  const inside = (x: One, p: Painted) => x.ready !== null && o.now() >= x.ready && x.box.x + x.box.w <= p.width && x.box.y + x.box.h <= p.height;
+  const inside = (x: One, p: Painted) => x.box.w > 0 && x.ready !== null && o.now() >= x.ready && x.box.x + x.box.w <= p.width && x.box.y + x.box.h <= p.height;
   const fly = (p: Painted) => {
     const of = [...all].filter(([, x]) => inside(x, p));
     if (of.length && o.send({ type: 'scene', n: ++images, ...(p.image !== undefined ? { image: p.image } : { pid: o.pid ?? process.pid, handle: hex(p.handle!) }), of: of.map(([key, x]) => ({ key, ...x.box })) })) { flying = { p, n: images, keys: of.map(([k]) => k) }; return; }
@@ -68,11 +70,17 @@ export function createScenes(o: { now(): Ms; send(m: object): boolean; pid?: num
       for (const [key, x] of all) if (x.used !== now) { if (now - x.used >= KEEP) { away(key, x); all.delete(key); } else if (x.scene.shown) x.scene = { ...x.scene, shown: false }; }
       if (!alive() || (wrong && now - since > SILENT)) for (const [key, x] of all) if (x.on) away(key, x);
       const sizes = [...all].map(([key, { scene: s }]) => [key, { w: s.width, h: s.height }] as const).sort(([a], [b]) => a < b ? -1 : 1), t = JSON.stringify(sizes);
-      if (t !== told) {
-        told = t; sheets++;
+      const lead = o.follow?.() ?? null;
+      if (lead) {
+        told = '';
+        for (const [k, x] of all) { const p = lead.places.find(p => p.key === k), b: Box = p ? { x: p.x, y: p.y, w: p.w, h: p.h } : NOWHERE; if (b.x !== x.box.x || b.y !== x.box.y || b.w !== x.box.w || b.h !== x.box.h) { x.box = b; x.from = lead.n; x.ready = null; x.got = false; } }
+        sheet = all.size ? lead : null;
+        if (!all.size) { letGo(); beat = -Infinity; wrong = ''; }
+      } else if (t !== told) {
+        told = t; numbers.n++;
         const at = arrange(sizes, new Map([...all].map(([k, x]) => [k, x.box]))), { w, h } = bounds([...at.values()]);
-        for (const [k, x] of all) { const b = at.get(k)!; if (b !== x.box) { x.box = b; x.from = sheets; x.ready = null; x.got = false; } }
-        sheet = all.size ? { n: sheets, width: w, height: h, places: [...all].map(([key, x]) => ({ key, run: x.scene.run, node: x.scene.node, ...x.box })) } : null;
+        for (const [k, x] of all) { const b = at.get(k)!; if (b !== x.box) { x.box = b; x.from = numbers.n; x.ready = null; x.got = false; } }
+        sheet = all.size ? { n: numbers.n, width: w, height: h, places: [...all].map(([key, x]) => ({ key, run: x.scene.run, node: x.scene.node, ...x.box })) } : null;
         if (!all.size) { letGo(); beat = -Infinity; wrong = ''; }
       }
       pump();

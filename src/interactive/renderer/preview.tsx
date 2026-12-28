@@ -130,8 +130,8 @@ export function screenPicture(running: Running, pictures: Pictures, output: Id, 
   const all = new Map<string | undefined, CanvasRenderingContext2D>();
   return input => {
     const o = own(running.play.project.room.outputs, output);
-    if (o?.kind !== 'screen') return null;
-    const size = pictureSize(o), w = 1280, h = Math.max(1, Math.round((w * size.height) / size.width));
+    if (o?.kind !== 'screen' && o?.kind !== 'sender') return null;
+    const size = o.kind === 'sender' ? o : pictureSize(o), w = 1280, h = Math.max(1, Math.round((w * size.height) / size.width));
     const layers = (input === undefined ? own(running.out.room.screens, output) : own(own(running.out.room.pieces, output), input)) ?? [];
     // An object that gets nothing covers nothing.
     if (input !== undefined && !layers.length) return null;
@@ -188,17 +188,17 @@ export const Preview = memo(function Preview({ running, pictures, output, dark }
         if (read) text = sampled(pictures, read, img.data, n, small, row);
         if (dark.current) for (let i = 0; i < n * 4; i++) if (i % 4 !== 3) img.data[i] = 0;
         c.putImageData(img, 0, 0);
-      } else if (o?.kind === 'screen') {
+      } else if (o?.kind === 'screen' || o?.kind === 'sender') {
         const k = Math.min(1, WIDEST / box.w) * devicePixelRatio, w = Math.max(1, Math.round(box.w * k)), h = Math.max(1, Math.round(box.h * k));
         if (e.width !== w || e.height !== h) { e.width = w; e.height = h; }
         c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
-        if (o.pieces) {
+        if (o.kind === 'screen' && o.pieces) {
           missing = null;
           // One picture for all the slices that read it.
           const made = new Map<string, HTMLCanvasElement | null>();
           for (const p of o.pieces) { if (p.hidden) continue; const k = inputOf(p); if (!made.has(k)) made.set(k, whole(k)); const e = made.get(k); if (e) lay(c, e, p); }
           text = missing;
-        } else if (o.picture) { missing = null; const e = whole(); if (e) c.drawImage(e, 0, 0, w, h); text = missing; } else text = pictures.draw(c, own(f.screens, output) ?? [], true);
+        } else if (o.kind === 'screen' && o.picture) { missing = null; const e = whole(); if (e) c.drawImage(e, 0, 0, w, h); text = missing; } else text = pictures.draw(c, own(f.screens, output) ?? [], true);
         if (dark.current) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); }
       }
       if (dark.current) text = 'Blackout';

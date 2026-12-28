@@ -23,9 +23,10 @@ pub struct Small {
 #[cfg(windows)]
 mod imp {
     use super::Small;
-    use spout2::dx::Receiver;
+    use spout2::dx::{Receiver, Sender};
     use std::cell::RefCell;
     use std::collections::HashMap;
+    use std::mem::ManuallyDrop;
     use windows::core::Interface;
     use windows::Win32::Foundation::{HANDLE, HMODULE};
     use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
@@ -40,9 +41,11 @@ mod imp {
         level: u32, lw: u32, lh: u32, /* A picture is on its way back. */ asked: bool,
     }
     #[derive(Default)]
-    struct All { names: Option<Receiver>, cards: Vec<Card>, open: HashMap<String, Open> }
+    struct All { names: Option<Receiver>, cards: Vec<Card>, open: HashMap<String, Open>, /* Ours, that others see. */ sent: HashMap<String, Sender> }
     // All calls come from the one JS thread of its process.
-    thread_local!(static ALL: RefCell<All> = RefCell::default());
+    // Never given back at the end of the thread: Windows has then already ended the threads of the graphics driver, and the process falls (exit code 122, or a fault with a sender).
+    // Windows takes it all with the process. Our names: who sends calls `unsend` before it ends (feeds.worker.ts does).
+    thread_local!(static ALL: RefCell<ManuallyDrop<All>> = RefCell::default());
 
     fn cards() -> Vec<Card> {
         let Ok(f) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return Vec::new() };
@@ -128,6 +131,24 @@ mod imp {
             r
         }
     }
+    impl All {
+        fn send(&mut self, name: &str, px: &[u8], w: u32, h: u32) -> Result<String, String> {
+            if !self.sent.contains_key(name) {
+                // Asking for the list takes the names of the dead out of it. A process of ours that fell would else leave its name taken, and the next one would be `name_1`, that nobody looks for.
+                if let Some(r) = self.names() { r.sender_list(); }
+                let mut s = Sender::new(name).map_err(|e| e.to_string())?;
+                // RGBA, as the pixels come: nobody has to turn them.
+                s.set_format(28);
+                self.sent.insert(name.into(), s);
+            }
+            let s = self.sent.get_mut(name).unwrap();
+            // The card was lost: at the next picture it begins anew.
+            if let Err(e) = s.send_image(px, w, h) { self.sent.remove(name); return Err(e.to_string()); }
+            Ok(s.name())
+        }
+    }
+    pub fn send(name: &str, px: &[u8], w: u32, h: u32) -> Result<String, String> { ALL.with_borrow_mut(|a| a.send(name, px, w, h)) }
+    pub fn unsend(name: &str) { ALL.with_borrow_mut(|a| { a.sent.remove(name); }) }
     pub fn senders() -> Vec<String> { ALL.with_borrow_mut(|a| a.names().map(|r| r.sender_list()).unwrap_or_default()) }
     pub fn frame(name: &str, max: u32) -> Result<Option<Small>, String> { ALL.with_borrow_mut(|a| a.frame(name, max)) }
     pub fn close(name: &str) { ALL.with_borrow_mut(|a| { a.open.remove(name); if a.open.is_empty() { a.cards.clear(); } }) }
@@ -138,6 +159,8 @@ mod imp {
     pub fn senders() -> Vec<String> { Vec::new() }
     pub fn frame(_: &str, _: u32) -> Result<Option<Small>, String> { Ok(None) }
     pub fn close(_: &str) {}
+    pub fn send(_: &str, _: &[u8], _: u32, _: u32) -> Result<String, String> { Err("Spout exists only on Windows".into()) }
+    pub fn unsend(_: &str) {}
 }
 
 /// Who sends now.
@@ -148,3 +171,9 @@ pub fn senders() -> Vec<String> { imp::senders() }
 pub fn frame(name: String, max: u32) -> napi::Result<Option<Small>> { imp::frame(&name, max).map_err(napi::Error::from_reason) }
 #[napi]
 pub fn close(name: String) { imp::close(&name) }
+/// A picture for other programs, by this name: RGBA, the first row on top. The sender begins with its first picture, and gives the name that others see: `name_1` when another program has it already.
+#[napi]
+pub fn send(name: String, data: Buffer, width: u32, height: u32) -> napi::Result<String> { imp::send(&name, &data, width, height).map_err(napi::Error::from_reason) }
+/// It is gone from the lists of the others.
+#[napi]
+pub fn unsend(name: String) { imp::unsend(&name) }

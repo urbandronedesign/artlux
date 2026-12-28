@@ -1,6 +1,6 @@
 // The words for the things of a project, the same in every tool, and the one way to name a place in it.
 import { CHANNEL_NODE, hasItems, WRITES } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Cond, Graph, GraphNode, Machine, Project, State, When } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, Graph, GraphNode, Machine, Project, SendBy, State, When } from '@artlux/ix-contracts';
 import { graphAt, graphs, machines, nodeName, writesChannel } from '@artlux/ix-project';
 import { among, id, only, pin, quote, refuse, value } from './text.ts';
 import type { Named } from './text.ts';
@@ -17,6 +17,8 @@ export const arrowText = (a: Arrow): string => whenText(a.when) + (a.if ? ` if $
 
 export const nodeNames = (p: Project, g: Graph): Named[] => Object.keys(g.nodes).sort().map(k => ({ id: k, name: nodeName(p, g.nodes[k]!, k) }));
 export const channelNames = (p: Project): Named[] => Object.keys(p.channels).sort().map(k => ({ id: k, name: p.channels[k]!.name }));
+/** How a sender gives its picture to other programs, as a person says it. */
+export const sentBy = (by: SendBy): string => (by === 'ndi' ? 'NDI' : 'Spout');
 export const outputNames = (p: Project): Named[] => Object.keys(p.room.outputs).sort().map(k => ({ id: k, name: p.room.outputs[k]!.name }));
 /** The devices of the room. No address: an assistant needs none. */
 export const deviceNames = (p: Project): Named[] => Object.entries(p.room.devices ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, d]) => ({ id, name: d.name }));

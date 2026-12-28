@@ -214,10 +214,12 @@ The page for the table, the program that reads the films and the full report are
 - **The table:** its picture can be sent. The pages around the pucks are drawn on top by the table window and are not in it at first.
 - **The assistant** may wire a sender that exists. It never adds one.
 
+**Built** 2026-12-28. The size and the name stand on the output, not on the node. The engine draws only what is in a window [checked], so senders have a page of their own on every system: a second one of the page that draws the outputs on macOS and Linux (`packages/ix-browser`). It reads each picture back from the card and gives it to a process of its own (`src/interactive/main/feeds.worker.ts`), which sends it. The hidden page of the scenes gives its sheet to both. Counted on one PC with an RTX card, sent and received again: 1920 x 1080 gives 55 pictures a second by Spout and 30 by NDI (its limit), 3840 x 2160 about 22 to 24 by either. NDI was counted with a stand-in: the real one was not tried from this node yet.
+
 | | Way | |
 |---|---|---|
 | NDI of a Screen, Windows | the engine, as in Show | **built**: at most 30 pictures a second, as large as the screen up to 1920 x 1080. It needs an open window. Still to measure: the cost with a heavy scene |
-| *NDISender* without a window | the engine can draw only into a window today [to check]. If so: the process for live pictures sends it (`native/ndi`: `send_create`, `send_frame` exist) | |
+| *NDISender* without a window | the process for live pictures sends it (`native/ndi`) | **built** |
 | Spout | the same process; our own small `native/spout-preview` gets a sender. Its library has one [code] | the picture goes through memory once; measured before we promise a size |
 | macOS | NDI by the same process; Spout does not exist there | |
 | Linux | neither, as today | |
@@ -231,7 +233,7 @@ Each one is useful alone, and comes with its page, help patch, skill and tests.
 | | Step | Proven by |
 |---|---|---|
 | **1, built** | **NDI out by a tick on a Screen**, and the lists of §6 | tests up to what the engine is told, and **a real picture, by the owner** (28 December). Still to measure: a heavy scene, and a second PC on the network |
-| **2** | ***NDISender*, *SpoutSender*** | sent and received again on one PC, and every picture counted |
+| **2, built** | ***NDISender*, *SpoutSender***, and *Running* on the two receivers | `tests/interactive/senders-app.cjs`: sent and received again on one PC, and every picture counted |
 | **3** | **The trial with a real webcam** (§5.7), one hour, before any code. Five printed markers go along in the same films, so way B is judged too | the table of §5.7. **Stop way C here if it is bad** |
 | **4** | ***TableObject*, the list of objects, objects on the simulated table** (§4): the same for all ways. **Built** 2026-12-28; a real table does not see objects before step 5 or 6 | the tests of the pucks, with objects added |
 | **5** | **By its look** (way C): fit the camera, teach, name, "turn it a little", the operator's list | the films of step 3, played again by every test; then the real table |

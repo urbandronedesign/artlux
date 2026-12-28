@@ -8,7 +8,7 @@ import { HELP, LESSONS } from '../src/index.ts';
 
 const NOTE = 'artlux/note@1';
 /** Words with a large letter that are no name in the app: short forms, makers, keys. */
-const FREE = new Set('I GLSL HSL LED LEDs RGB HDR PBR USB NDI OBS DMX GPU UI Library Learn Delete Enter Ctrl Shift G WHY Blender TouchDesigner'.split(' '));
+const FREE = new Set('I GLSL HSL LED LEDs RGB HDR PBR USB NDI OBS DMX GPU UI Library Learn Delete Enter Ctrl Shift G WHY Blender TouchDesigner Windows'.split(' '));
 const parts = (s: string): string[] => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const pinsOf = (l: LibraryPins): PinSpec[] => [...l.in, ...(l.set ?? []), ...l.out];
 /** A choice is not here: there is a Clock among the wipes, and that says nothing about a note on a lamp. */

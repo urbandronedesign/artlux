@@ -1,5 +1,5 @@
 // What each output of the room shows now. Pure: values in, description out; the engine package turns it into messages.
-import { inputsOf, LIBRARY, LIGHT, packLight } from '@artlux/ix-contracts';
+import { inputsOf, LIBRARY, LIGHT, packLight, SENDERS } from '@artlux/ix-contracts';
 import type { EvaluateRoom, Graph, GraphNode, Id, Layer, Output, Point, Problem, Sampled } from '@artlux/ix-contracts';
 import { flatten, num } from './picture.ts';
 import type { Flat } from './picture.ts';
@@ -12,9 +12,11 @@ export type { Lamps, UniverseSlice } from './strip.ts';
 
 // By character code, never by the language of the PC, and never by the order in the file.
 const sorted = <T>(r: Record<string, T>): [string, T][] => Object.entries(r).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-const NODES: Record<string, { kind: 'screen' | 'strip' | 'light'; pin: string; name: string }> = {
+const NODES: Record<string, { kind: 'screen' | 'strip' | 'light' | 'sender'; pin: string; name: string }> = {
   'artlux/screen@1': { kind: 'screen', pin: 'Picture', name: 'Screen' },
   'artlux/led-strip@1': { kind: 'strip', pin: 'Colour', name: 'LEDStrip' },
+  'artlux/ndi-sender@1': { kind: 'sender', pin: 'Picture', name: 'NDISender' },
+  'artlux/spout-sender@1': { kind: 'sender', pin: 'Picture', name: 'SpoutSender' },
   [LIGHT]: { kind: 'light', pin: 'Dimmer', name: 'DMXLight' },
 };
 
@@ -48,6 +50,7 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
     if (!Object.hasOwn(outputs, id)) { say(`The room has no output "${id}".`); continue; }
     const output = outputs[id]!;
     if (output.kind !== want.kind) { say(`${want.name} cannot use "${output.name}": it is a ${output.kind}.`); continue; }
+    if (output.kind === 'sender' && output.by !== SENDERS[use]) { say(`${want.name} cannot use "${output.name}": it sends by ${output.by === 'ndi' ? 'NDI' : 'Spout'}.`); continue; }
     const first = feeds.get(id);
     if (first) { say(`"${output.name}" is already used by the node ${first.node}.`); continue; }
     const key = `0/${node}`, has = Object.hasOwn(values, key) ? values[key] : undefined;
@@ -61,10 +64,10 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
   };
 
   // Every screen and strip of the room is listed, fed or not: an output that is left out would keep what it showed last.
-  const screens: [Id, Layer[]][] = [], strips: [Id, number[]][] = [], sampled: [Id, Sampled][] = [], pieces: [Id, Record<string, Layer[]>][] = [];
+  const screens: [Id, Layer[]][] = [], sent: [Id, Layer[]][] = [], strips: [Id, number[]][] = [], sampled: [Id, Sampled][] = [], pieces: [Id, Record<string, Layer[]>][] = [];
   for (const [id, output] of sorted(outputs)) {
     const feed = feeds.get(id), say = (text: string, level: Problem['level'] = 'warning') => { if (feed) problems.push({ level, text, node: feed.node }); };
-    if (output.kind === 'screen') {
+    if (output.kind === 'screen' || output.kind === 'sender') {
       const look = (what: string, value: unknown): Layer[] => {
         const f = flatten(value), { layers, wrong, gap, amount, opacity, full, lost } = f;
         code(what, f, 'it is not there', say);
@@ -76,6 +79,7 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
         if (full) say(`${what} got too large a mix: only its first layers are shown.`, 'error');
         return layers;
       };
+      if (output.kind === 'sender') { sent.push([id, look(`"${output.name}"`, feed?.value)]); continue; }
       const all = feed?.all;
       if (output.pieces) pieces.push([id, Object.fromEntries(inputsOf(output.pieces).map(k => [k, look(`"${k}" on "${output.name}"`, all && Object.hasOwn(all, k) ? all[k] : undefined)]))]);
       screens.push([id, output.pieces ? [] : look(`"${output.name}"`, feed?.value)]);
@@ -103,6 +107,6 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
       strips.push([id, bytes]);
     }
   }
-  const scenes = wanted([...screens.map(s => s[1]), ...pieces.flatMap(p => Object.values(p[1])), ...sampled.map(s => s[1].layers)].flat());
-  return { t, screens: Object.fromEntries(screens), strips: Object.fromEntries(strips), ...pieces.length && { pieces: Object.fromEntries(pieces) }, ...sampled.length && { sampled: Object.fromEntries(sampled) }, ...scenes.length && { scenes }, problems };
+  const scenes = wanted([...screens.map(s => s[1]), ...pieces.flatMap(p => Object.values(p[1])), ...sampled.map(s => s[1].layers)].flat(), sent.flatMap(s => s[1]));
+  return { t, screens: Object.fromEntries([...screens, ...sent]), strips: Object.fromEntries(strips), ...pieces.length && { pieces: Object.fromEntries(pieces) }, ...sampled.length && { sampled: Object.fromEntries(sampled) }, ...scenes.length && { scenes }, problems };
 };

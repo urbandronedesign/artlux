@@ -99,7 +99,8 @@ const ROW = `
     > Values: The list. On a node that draws it makes that many copies.`;
 const LIVE = `
     Source: The name of the sender. Empty: no picture.
-    > Picture: The live picture. It is empty while nobody sends.`;
+    > Picture: The live picture. It is empty while nobody sends.
+    > Running: On while pictures of this sender arrive. Off until the first one has come, and a few seconds after the last one.`;
 const TOUCHED = `
     > Down: On as long as a finger is on it.
     > Which: Which one was touched last, when there are many: 0 is the first.
@@ -443,6 +444,12 @@ const SAYS: Record<string, string> = {
   screen: `
     Picture: What it shows. Nothing wired: black.
     Output: Which screen this is, in Outputs.`,
+  'ndi-sender': `
+    Picture: What is sent. Nothing wired: black.
+    Output: Which sender this is, in Outputs. Its name is what the other programs find.`,
+  'spout-sender': `
+    Picture: What is sent. Nothing wired: black.
+    Output: Which sender this is, in Outputs. Its name is what the other programs find.`,
   'led-strip': `
     Colour: One colour for all lights, or a list that is stretched along the strip.
     Picture: The lights read their colours from this picture. Nothing wired: only Colour.

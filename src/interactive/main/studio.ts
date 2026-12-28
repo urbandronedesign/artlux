@@ -9,7 +9,7 @@ import { unseen } from './unseen.ts';
 
 /** To the visit: a page is there and needs a port; it has died and is loaded again. */
 export type StudioNews = 'wants' | 'lost';
-export interface Studio { /** The project has nodes that draw, or none any more. Also said by a visit that has just begun: then a page that stands already asks again. */ want(on: boolean): void; port(p: MessagePortMain): void; /** The page of the outputs takes the sheet over this way (browser-output.ts), and no paint of the window. */ out(p: MessagePortMain): void; /** It does not answer: code that never ends. */ dead(): void; /** What the outputs need now; null: nobody but the app looks. */ sheet(s: Sheet | null): void; /** Another project is about to come: the page goes, and nothing of the old one is written any more. The next `want` opens a new one. */ stop(): void }
+export interface Studio { /** The project has nodes that draw, or none any more. Also said by a visit that has just begun: then a page that stands already asks again. */ want(on: boolean): void; port(p: MessagePortMain): void; /** The page of the outputs takes the sheet over this way (browser-output.ts), and no paint of the window. `sent`: the one that draws for other programs, beside it. */ out(p: MessagePortMain, sent?: boolean): void; /** It does not answer: code that never ends. */ dead(): void; /** What the outputs need now; null: nobody but the app looks. */ sheet(s: Sheet | null): void; /** Another project is about to come: the page goes, and nothing of the old one is written any more. The next `want` opens a new one. */ stop(): void }
 
 const MINUTE = 60_000, OFTEN = 3, FPS = 60;
 
@@ -68,7 +68,7 @@ export function createStudio(o: { preload: string; session: Session; tell: (what
   return {
     want(on) { wanted = on; if (!on) close(); else if (!w) open(); else if (hello) o.tell('wants'); },
     port(p) { if (w && hello) w.webContents.postMessage('ix-studio:port', null, [p]); else p.close(); },
-    out(p) { if (w && hello) w.webContents.postMessage('ix-studio:out', null, [p]); else p.close(); },
+    out(p, sent) { if (w && hello) w.webContents.postMessage(sent ? 'ix-studio:sent' : 'ix-studio:out', null, [p]); else p.close(); },
     dead() { if (w && hello) { ended = true; hello = false; w.webContents.forcefullyCrashRenderer(); } },
     sheet(s) { sheet = s; fit(); },
     stop() { wanted = false; close(); },

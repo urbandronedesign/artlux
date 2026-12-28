@@ -321,12 +321,13 @@ The person changes nodes by hand; of own code they change only its inputs. **A r
 ## At a puck or a finger
 
 - `puck` and `touches` count in millimetres at first. Set `Units` to "Picture": then `At` (and `Points` of all fingers) goes straight into `At` or `Points` of 2D nodes, and lies right under the puck.
-- On the touch table, wire the `Picture` of the renderer into `Background` of `table`. The `Picture` of a `three` may go there too.
-- **Things make room:** `push-away`. Its `Places` come from `At`, its `Strength` from `Here` through a `damper`, so that nothing jumps. Two pucks: a second wire into each of the two, in the same order.
+- On the touch table, wire the `Picture` of the renderer, or of a `three`, into `Background` of `table`.
+- For another program or PC: the `Picture` into `spout-sender` or `ndi-sender`. The person first adds a sender in Outputs.
+- **Things make room:** `push-away`. Its `Places` come from `At`, its `Strength` from `Here` through a `damper`, so nothing jumps. Two pucks: a second wire into each of the two, in the same order.
 - A thing on the table that is no puck: `setObject`, then `table-object`. `Placed` goes to a word. A real table does not see it yet: say so.
-- Words around a puck: a `card` stands only in a puck UI. Its inputs are `Title` and `Text`.
+- Words around a puck: a `card`, only in a puck UI, with `Title` and `Text`.
 
-The fish swim by themselves; puck 1 pushes them away.
+Puck 1 pushes the fish away.
 
 ```json
 { "scene": "Fish make room for a puck",
@@ -358,7 +359,7 @@ The fish swim by themselves; puck 1 pushes them away.
 
 - Along a line: give `sample-path` the same `SVG Path` text as the `path` that draws the line, and `Phase` of an `lfo` into `Part`. `Points` goes into `At` of a `transform-2d`, `Angle` into its `Rotation`.
 - Freely: `Points` of a `wanderer` into `heading`, its `Transform` straight into the shape, and nothing into the `At` of that shape.
-- Both count angles from the right: 0 looks right, 90 down. Draw the thing so that it looks to the right.
+- Both count angles from the right: 0 looks right, 90 down. Draw the thing looking to the right.
 
 - Fish, birds or small lights in a group: `flock`, its `Points` into `copy-to-points`. One of them is `Length` long, so give a `model-file` the same `Size`; its nose looks along +X. One `flock` for each kind. `Come To` gathers them, `Flee From` frightens them, `Others` takes the `Points` of another kind.
 - Dust, snow, bubbles, sparks, or a stream from one thing to another: `particle-system`, never hundreds of copies. Read `recipes-particles.md`.

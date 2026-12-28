@@ -107,7 +107,7 @@ export function createBrowserChild(host: Host): Child {
     const lights = new Set(d.lights as string[]), reads = (d.fixtures as Json[] ?? []).filter(f => lights.has(f.id) && typeof f.surfaceId === 'string').map(f => ({ id: f.id, surface: f.surfaceId, count: f.ledCount, x: f.x, width: f.width }));
     host.files(new Map([...shows].map(path => [files.get(path)!, path])));
     windows(d.projectors as Json[] ?? []);
-    page.post({ kind: 'doc', doc: { rev, sources, projectors, reads } });
+    page.post({ kind: 'doc', doc: { rev, sources, projectors, reads, sends: (d.sends as Doc['sends'] | undefined) ?? [] } });
   };
   /** Before the document: its first picture then already has the right size. */
   const windows = (all: Json[]) => {

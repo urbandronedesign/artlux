@@ -28,7 +28,7 @@ export type Saved = { ok: true; path: string; name: string; /** The calibration 
 export interface Kept { session: number; project?: Project | null; visit?: string }
 
 /** The outputs on this PC, as the page shows them. `wants`: an engine plays the room, and needs every image of the visit. */
-export type OutputsNow = Pick<OutputsSide, 'displays' | 'places' | 'live' | 'dark' | 'states' | 'ports' | 'noNdi'> & { wants: boolean; /** The names of the calibration files in use. */ lines: Record<Id, string> };
+export type OutputsNow = Pick<OutputsSide, 'displays' | 'places' | 'live' | 'dark' | 'states' | 'ports' | 'noNdi' | 'noSend'> & { wants: boolean; /** The names of the calibration files in use. */ lines: Record<Id, string> };
 export type OutputAct = { do: 'place'; output: Id; place: ScreenPlace } | { do: 'identify' | 'front'; output: Id } | { do: 'light'; output: Id; rgb: [number, number, number] | null; /** Of a row of lights: only this one, from 0. */ at?: number }
   /** Which serial port a DMX box on USB is on this PC. */
   | { do: 'port'; box: string; port: string | null } | { do: 'live' | 'dark'; on: boolean }

@@ -24,7 +24,12 @@
 - **A screen can go to the network as NDI (Windows).** Tick **Send as NDI** on a screen in **Outputs**. It goes out only while
   its window is open and **Send to the room** is on, and that question names it. Up to 1920 x 1080, 30 pictures a second.
   See [live pictures](docs/INTERACTIVE-START.md#live-pictures-from-and-to-other-programs).
+- **Give a picture to other programs: the nodes *NDISender* and *SpoutSender*.** Press **+ Sender** in **Outputs**, and wire any
+  picture into the node. No window is needed. NDI goes over the network (Windows and macOS), Spout to a program on the same Windows PC.
+  It goes out only while **Send to the room** is on. See [a picture for another program](docs/INTERACTIVE-START.md#a-picture-for-another-program).
 - **Choose a live picture from a list.** *NDIReceiver* and *SpoutReceiver* show who sends now. A name can still be written.
+- **A piece knows when a live sender is gone.** *NDIReceiver* and *SpoutReceiver* have a new output **Running**, on while
+  pictures arrive.
 - **Things on the table that are no pucks: the node *TableObject*.** A stone, a cup or a model has a name and a size in the
   project, and the node says when it is put down, where it stands and how it is turned. For now only the simulated table
   gives them: **a real table does not see them yet**.

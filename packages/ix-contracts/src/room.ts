@@ -17,7 +17,7 @@ export interface RoomFrame {
   /** The pictures that a page must draw for the outputs now, each once. */
   scenes?: WantedScene[];
   t: Ms;
-  /** For each screen, bottom layer first. Empty: black. */
+  /** For each screen, and for each sender (`Output`), bottom layer first. Empty: black. */
   screens: Record<Id, Layer[]>;
   /** The screens that light several objects or slices: the same for each INPUT of their node *Screen* (`inputOf`), once, however many slices read it. Such a screen is empty in `screens`. */
   pieces?: Record<Id, Record<string, Layer[]>>;
@@ -31,4 +31,4 @@ export interface RoomFrame {
 export type EvaluateRoom = (project: Project, values: FrameResult['values'], t: Ms) => RoomFrame;
 
 /** A picture `scene` with a size, that an output shows or soon will. `key` is `<run>/<node>`. */
-export interface WantedScene { key: string; run: RunId; node: Id; width: number; height: number; /** False: it is needed soon. */ shown: boolean }
+export interface WantedScene { key: string; run: RunId; node: Id; width: number; height: number; /** False: it is needed soon. */ shown: boolean; /** Only what is sent to other programs needs it. */ sent?: true }

@@ -1251,6 +1251,7 @@ A live picture from another machine or program, over the network (NDI).
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The live picture. It is empty while nobody sends. |
+| **Running** | switch | On while pictures of this sender arrive. Off until the first one has come, and a few seconds after the last one. |
 
 **Try this (F1):** Click NDIReceiver. Choose a sender in Source. When the lamps are lit, the wall shows its picture.
 
@@ -1267,6 +1268,7 @@ A live picture from another program on this PC (Spout), without delay.
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Picture** | picture | The live picture. It is empty while nobody sends. |
+| **Running** | switch | On while pictures of this sender arrive. Off until the first one has come, and a few seconds after the last one. |
 
 **Try this (F1):** Click SpoutReceiver. Choose a sender in Source. Its picture covers the film, and the lamps take its colours.
 
@@ -5488,6 +5490,7 @@ Also found by: layout, ring, arc, row, stack, column, container, box, arrange.
 Where it is seen.
 
 - Table, Screen, LEDStrip, DMXLight, Preview
+- **Other programs:** NDISender, SpoutSender
 - **Devices:** WebSocketSender, OSCSender
 
 ### Table
@@ -5588,6 +5591,42 @@ Shows a picture on the canvas before it goes to a screen. The picture goes on un
 **Try this (F1):** Remove the wire to the Wall. The screen is black, and the Preview still shows the film.
 
 Also found by: window, viewer, monitor, see, texture, look, texture window, see picture.
+
+### NDISender
+
+Sends its picture over the network (NDI), to other programs and other PCs. No window is needed.
+
+It stands on the first page of the project, not inside a block.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Picture** | picture | nothing | What is sent. Nothing wired: black. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Output** | text | empty | Which sender this is, in Outputs. Its name is what the other programs find. |
+
+**Try this (F1):** Compare Wall and Stream. Then set Speed of the LFO to 1: the film in Stream changes its size faster.
+
+Also found by: output, ndi, network, stream, send, share, obs, resolume, another pc.
+
+### SpoutSender
+
+Gives its picture to other programs on this PC (Spout, only on Windows). No window is needed.
+
+It stands on the first page of the project, not inside a block.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Picture** | picture | nothing | What is sent. Nothing wired: black. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Output** | text | empty | Which sender this is, in Outputs. Its name is what the other programs find. |
+
+**Try this (F1):** Watch Feed change its colour. Then click ValueToColour and choose another Colour 1.
+
+Also found by: output, spout, send, share, program, vvvv, touchdesigner, resolume, same pc.
 
 ### WebSocketSender
 

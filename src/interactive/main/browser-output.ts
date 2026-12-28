@@ -7,7 +7,6 @@ import type { Display, MessagePortMain, Session, UtilityProcess } from 'electron
 import { createBrowserChild } from '@artlux/ix-browser';
 import type { FromPage, Host, PortFor, Rect, ToPage, Wanted } from '@artlux/ix-browser';
 import type { Child, Painted } from '@artlux/ix-engine';
-import type { From } from '../preload/feeds.ts';
 import { MAC, WIN } from './os.ts';
 
 /** Where nothing else can: the native engine is for Windows only. */
@@ -16,9 +15,9 @@ export const OUTPUT_PAGE = 'app://output/';
 export interface BrowserOutput { /** For ix-engine, in the place of a process. */ spawn(): Child; /** The hidden page of the pictures has one for us, over this way. */ studio(give: (p: MessagePortMain) => void): void; /** Every page and window. Before the app forgets what they kept. */ stop(): void }
 interface Options {
   /** A test: no window is ever seen. */
-  hidden: boolean; preload: string; icon: string; session: Session;
+  hidden: boolean; preload: string; icon: string; session: Session; /** False: it lights no lamps, and the addon for them is never loaded. */ lamps?: boolean;
   files(all: ReadonlyMap<number, string>): void;
-  feeds: { port(from: From, p: MessagePortMain): void };
+  feeds: { port(what: Exclude<PortFor, 'studio' | 'hap'>, p: MessagePortMain): void };
   painted(p: Painted): void; /** The images that the page kept are gone with it: a new one counts from 1 again. */ unpainted(): void;
   /** The app is being closed: a window that goes now was not closed by the author. */
   closing(): boolean;
@@ -37,7 +36,7 @@ const pixels = (r: Rect, d: Display) => (WIN ? { w: r.width, h: r.height } : { w
 export function createBrowserOutput(o: Options): BrowserOutput {
   let lamps: Lamps | null | undefined, lampsWhy = '';
   /** Its sender cannot be started twice in one program: it is loaded when the first room needs it, and then stays. */
-  const sender = () => { if (lamps === undefined) try { lamps = createRequire(__filename)(addon('output-engine', 'output-engine.node')) as Lamps; } catch (e) { lamps = null; lampsWhy = 'a part of the app is missing (output-engine). Install the app again'; console.error('[browser-output] lamps:', e); } return lamps; };
+  const sender = () => { if (o.lamps === false) return null; if (lamps === undefined) try { lamps = createRequire(__filename)(addon('output-engine', 'output-engine.node')) as Lamps; } catch (e) { lamps = null; lampsWhy = 'a part of the app is missing (output-engine). Install the app again'; console.error('[browser-output] lamps:', e); } return lamps; };
   let page: BrowserWindow | null = null, hello: (() => void) | null = null, seats = new Map<string, Seat>(), old: BrowserWindow[] = [], hap: UtilityProcess | null = null, files: [string, string][] = [], give: ((p: MessagePortMain) => void) | null = null, wayTo: ((what: PortFor, p: MessagePortMain) => void) | null = null;
   const away = (w: BrowserWindow | null | undefined) => { if (w && !w.isDestroyed()) w.destroy(); };
   ipcMain.on('ix-output:hello', e => { if (page && !page.isDestroyed() && e.sender === page.webContents && e.senderFrame === e.sender.mainFrame) hello?.(); });

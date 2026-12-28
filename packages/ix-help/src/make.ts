@@ -1,7 +1,7 @@
 // How a patch of the help is written down: what stands in it, column by column, and the wires. The places come from here, so that all of them look alike.
-import { COUNT, FORMAT, INDEX, IO_BOX, libraryPins, LIGHT, PLAIN_LIGHTS, REGION_EDGE, REGION_PAD, roomPins, writeTracks, writtenIn } from '@artlux/ix-contracts';
+import { COUNT, FORMAT, INDEX, IO_BOX, libraryPins, LIGHT, PLAIN_LIGHTS, REGION_EDGE, REGION_PAD, roomPins, SENDERS, writeTracks, writtenIn } from '@artlux/ix-contracts';
 import { ON_PAGE } from '@artlux/ix-graph';
-import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, LightOut, LightProfile, Machine, Output, Part, Piece, Pin, Pins, PinSpec, RoomDevice, TableThing, Track, Value, ValueKind } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, LightOut, LightProfile, Machine, Output, Part, Piece, Pin, Pins, PinSpec, RoomDevice, SendBy, TableThing, Track, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -22,6 +22,8 @@ export const screen = (name = 'Wall'): Bare => node('screen', ...at(name));
 export const strip = (name = 'Lamps', set?: Record<string, Value>, more?: Partial<Bare>): Bare => node('led-strip', ...at(name, set, more));
 /** `Head` is a moving head, all others are a row of six plain lamps. */
 export const light = (name: string, more?: Partial<Bare>): Bare => node('dmx-light', ...at(name, undefined, more));
+/** A picture for other programs: over the network, or on this PC. */
+export const sender = (by: SendBy, name: string): Bare => node(`${by}-sender`, ...at(name));
 const deep = (key: string, label: string, reach: number) => ({ key, label, role: key, resolution: 2, default: 0.5, min: -reach, max: reach, unit: 'deg' });
 const plainOf = (key: string) => ({ key, label: key[0]!.toUpperCase() + key.slice(1), role: key, resolution: 1, default: 0 });
 /** No real product: enough of one to see it move. */
@@ -154,6 +156,7 @@ export function patch({ use, title, tryThis, show, channels = {}, blocks = [], p
   for (const { use, name, set } of d.columns.flatMap(c => Object.values(c))) {
     const id = set?.Output as string;
     if (use === 'artlux/screen@1') outputs[id] = { kind: 'screen', name: name!, width: 1920, height: 1080, ...(cut[id] && { pieces: cut[id] }) };
+    if (Object.hasOwn(SENDERS, use)) outputs[id] = { kind: 'sender', name: name!, by: SENDERS[use]!, width: 1920, height: 1080 };
     // Each on its own universe: no two of them share an address. Nothing is sent anywhere: this is the PC itself.
     if (use === LIGHT) outputs[id] = { ...lampOf(id, strips++), name: name! };
     if (use === 'artlux/led-strip@1') outputs[id] = { kind: 'strip', name: name!, count: 40, host: '127.0.0.1', universe: strips++, channel: 1, order: 'rgb', protocol: 'artnet' };

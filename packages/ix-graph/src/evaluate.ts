@@ -116,7 +116,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
 
   const glass = Object.values(project.room?.outputs ?? {}).find(o => o.kind === 'table'), table = glass?.kind === 'table' && glass.widthMm > 0 && glass.heightMm > 0 ? { width: glass.widthMm, height: glass.heightMm } : undefined;
   const ups = frame.ups ?? [], placed = frame.placed ?? [], resumed = frame.resumed === true;
-  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.waiting); plain(frame.screens); plain(frame.taken); plain(frame.objects);   // from here on nobody can change them
+  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.waiting); plain(frame.screens); plain(frame.taken); plain(frame.objects); plain(frame.feeds);   // from here on nobody can change them
 
   // ---- orders: what starts from nothing, and the events of each node
   const fresh = new Set<number>(), events = new Map<string, Event[]>(), heads = new Map<string, NonNullable<NodeCtx['head']>>(), gaves = new Map<string, Values>();

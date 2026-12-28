@@ -11,6 +11,8 @@ type Screen = Extract<Output, { kind: 'screen' }>;
 const fitted = (s: Screen) => print([s.mapping, s.picture, s.calibrated, s.pieces?.map(({ name: _n, hidden: _h, input: _i, ...place }) => place)]);
 /** Every object reads the input it read. One that is alone on the input of its own name takes that along when it is called otherwise. */
 const readsSame = (a: Screen, b: Screen) => { const alone = (s: Screen, i: number) => { const p = s.pieces![i]!; return inputOf(p) === p.name && s.pieces!.every((x, k) => k === i || inputOf(x) !== p.name); }; return (a.pieces ?? []).every((p, i) => inputOf(p) === inputOf(b.pieces![i]!) || (alone(a, i) && alone(b, i))); };
+/** Also what `edit` and `find` answer. */
+export const ADDS_SENDER = 'Only the author adds a sender, on the page Outputs with the button + Sender. Tell them which one is missing: NDI or Spout, and its name';
 const own = (o: Record<Id, Output>, id: Id) => (Object.hasOwn(o, id) ? o[id] : undefined);
 
 /**
@@ -21,12 +23,14 @@ export function sending(was: Project, is: Project): string | null {
   // What somebody has fitted by hand, or wired to a real lamp, is not in the piece alone: made again, it would have to be fitted again.
   for (const [id, a] of Object.entries(was.room.outputs)) {
     if (own(is.room.outputs, id)) continue;
-    const why = a.kind === 'screen' ? (a.mapping || a.pieces || a.picture || a.calibrated ? 'was fitted to the real wall' : a.ndi ? 'is sent to the network as NDI' : '') : a.kind === 'light' ? (a.host ? 'is a real lamp' : '') : a.kind === 'strip' ? (a.host !== HERE ? 'is a real LED strip' : '') : '';
+    const why = a.kind === 'screen' ? (a.mapping || a.pieces || a.picture || a.calibrated ? 'was fitted to the real wall' : a.ndi ? 'is sent to the network as NDI' : '') : a.kind === 'light' ? (a.host ? 'is a real lamp' : '') : a.kind === 'strip' ? (a.host !== HERE ? 'is a real LED strip' : '') : a.kind === 'sender' ? 'gives its picture to other programs' : '';
     if (why) return `The output "${id}" ${why}, and would be removed. Only the author removes it, in Outputs. Leave it, and tell them if it is not needed any more`;
   }
   for (const [id, b] of Object.entries(is.room.outputs)) {
     const a = own(was.room.outputs, id), q = `The output "${id}"`, yours = 'Only the author changes that, in the app: tell them what you would change';
     if (a === b) continue;
+    // Whoever looks at it stands outside of this room, and nobody here sees that they do.
+    if (b.kind === 'sender' && a?.kind !== 'sender') return `${q} ${a ? `is a ${a.kind}, and stays one` : 'would be a new sender'}. ${ADDS_SENDER}`;
     if (!a) { if (b.kind === 'strip' && b.host !== HERE) return `${q} is new: its host must be "${HERE}", so that nothing is sent anywhere yet. The author sets the address of the lamps`; /* One that comes with another project has no address yet. */ if (b.kind === 'screen' && b.ndi) return `${q} is new and has "ndi": leave that out. Only the author sends a picture to the network`; if (b.kind === 'light' && b.host !== '') return `${q} would be a new light. Only the author adds one, in Outputs: which lamp it is, and where it is sent, nobody else can know. Tell them what is missing`; continue; }
     if (a.kind !== b.kind) return `${q} is a ${a.kind}, and stays one. Make another output with another id`;
     if (a.kind === 'strip' && b.kind === 'strip') {
@@ -35,6 +39,7 @@ export function sending(was: Project, is: Project): string | null {
       // Each light more writes three channels more, and other lamps may listen there.
       if (b.count > a.count && a.host !== HERE) return `${q} with ${b.count} lights would write channels it does not write now, which may belong to other lamps. ${yours}`;
     }
+    if (a.kind === 'sender' && print(a) !== print(b)) return `${q} gives its picture to other programs, which look for its name: its name, its way and its size stay as they are. ${yours}`;
     // Everybody in the network can look at it.
     if (a.kind === 'screen' && b.kind === 'screen' && !!a.ndi !== !!b.ndi) return `${q} would ${b.ndi ? 'be sent to the network as NDI' : 'no longer be sent as NDI: send "ndi": true along, as it is'}. ${yours}`;
     // Another mode or another number of lamps writes other channels: a head may move, and a fog machine start.

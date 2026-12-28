@@ -1,6 +1,6 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
-import { canSplit, CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Cond, CondLine, Edit, Graph, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, PuckId, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
+import { canSplit, CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames, SENDERS } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Edit, Graph, Id, LibraryPins, Machine, MachinePath, Output, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, PuckId, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
 import type { Viewer } from './viewers.tsx';
 import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, regionOf, splitUse, writesChannel } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
@@ -80,12 +80,14 @@ export const about = (use: string, lib: Library = LIBRARY): string => ({
 } as Record<string, string>)[splitUse(use)[0]] ?? own(lib, use)?.about ?? 'This version does not have this node.';
 
 /** Which outputs of the room a node of the room stands for. */
-const OUTPUTS: Record<string, 'table' | 'screen' | 'strip' | 'light'> = { 'artlux/dmx-light@1': 'light', 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
+const OUTPUTS: Record<string, Output['kind']> = { 'artlux/ndi-sender@1': 'sender', 'artlux/spout-sender@1': 'sender', 'artlux/dmx-light@1': 'light', 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
 export const outputKind = (use: string) => own(OUTPUTS, use);
+/** This node can give its picture to this output. */
+export const fitsOutput = (use: string, o: Output | undefined): boolean => !!o && o.kind === outputKind(use) && (o.kind !== 'sender' || o.by === own(SENDERS, use));
 /** One that nothing sends to yet. */
 export function freeOutput(p: Project, use: string): Id | undefined {
-  const kind = outputKind(use), taken = new Set(Object.values(p.root.nodes).map(n => n.set?.Output));
-  return Object.keys(p.room.outputs).sort().find(o => p.room.outputs[o]!.kind === kind && !taken.has(o));
+  const taken = new Set(Object.values(p.root.nodes).map(n => n.set?.Output));
+  return Object.keys(p.room.outputs).sort().find(o => fitsOutput(use, p.room.outputs[o]) && !taken.has(o));
 }
 /** A name for a new pin. Three are kept for the logic. */
 export const freePin = (pins: readonly { name: string }[], name: string): string => { const taken = (s: string) => ['start', 'State', 'finished'].includes(s) || pins.some(p => p.name === s); let s = name; for (let i = 2; taken(s); i++) s = `${name} ${i}`; return s; };

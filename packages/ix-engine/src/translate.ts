@@ -8,7 +8,7 @@
 import { atRest, dimmed, isLamps, toUniverses } from '@artlux/ix-room';
 import type { Lamps } from '@artlux/ix-room';
 import { inputOf, inputsOf, isReference, ndiNames, ndiSize, pictureSize } from '@artlux/ix-contracts';
-import type { Id, Layer, Mapping, Ms, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
+import type { Id, Layer, Mapping, Ms, Piece, Problem, Project, RoomFrame, Sampled, SendBy } from '@artlux/ix-contracts';
 import { enlarged, placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
 import type { Reading } from './strip.ts';
@@ -51,6 +51,8 @@ export interface EngineOptions {
   /** Where each screen opens, in real pixels of the desktop. A screen that is not here opens NO window: it is only computed. */
   displays?: Record<Id, Place>;
   artnetPort?: number;
+  /** What goes to other programs, by screen. */
+  sends?: Record<Id, { by: SendBy; name: string }>;
   /** The serial port of each DMX box on USB, by the name it has in the room. Of this PC. */
   ports?: Record<string, string>;
   /** While nothing new comes, the last light is said again so many times a second. No limit: new light goes out at once. */
@@ -181,7 +183,8 @@ export function toEngine(project: Project, options: EngineOptions): Base {
       toUniverses(o, rest).forEach((u, i) => fixtures.push({ id: `${id}:${i}`, name: o.name, controllerId: id, universe: u.universe, startAddress: u.start, ledCount: 1, x: 0, y: 0, width: 0, height: 0 }));
     }
   }
-  base.fixed = { surfaces, fixtures, controllers, projectors, lights: fixtures.map(f => f.id), defaults: { protocol: 'artnet', ip: '127.0.0.1', broadcast: false }, gamma: GAMMA, filmReady: true, windowsAsAsked: true, port: options.artnetPort ?? 6454, outputEnabled: true };
+  const sent = Object.entries(options.sends ?? {}).filter(([id]) => base.screens.some(s => s.id === id)).map(([id, s]) => ({ id, surface: `screen:${id}`, ...s }));
+  base.fixed = { ...sent.length && { sends: sent }, surfaces, fixtures, controllers, projectors, lights: fixtures.map(f => f.id), defaults: { protocol: 'artnet', ip: '127.0.0.1', broadcast: false }, gamma: GAMMA, filmReady: true, windowsAsAsked: true, port: options.artnetPort ?? 6454, outputEnabled: true };
   return base;
 }
 

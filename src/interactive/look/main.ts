@@ -98,7 +98,9 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
   const ready = async (x: PlayOut) => { const end = performance.now() + READY_MS; for (;;) { await draw(x); if (!waiting.length && (!wants || tableDrawn.ready && !tableDrawn.waiting.length) || performance.now() > end) { if (waiting.length || wants && (!tableDrawn.ready || tableDrawn.waiting.length)) fault(`Not ready after ${READY_MS / 1000} s, so it is not in the picture: ${[...waiting, ...tableDrawn.waiting, ...(wants && !tableDrawn.ready ? ['the table'] : [])].slice(0, 6).join(', ')}`); return; } await sleep(20); } };
   const tiles: Tile[] = [], seen = new Set<string>(); let last = -Infinity, step = o.quick ? 125 : 60, first = true;
 
-  const screen = async (id: string, x: PlayOut, o: Extract<Project['room']['outputs'][string], { kind: 'screen' }>): Promise<HTMLCanvasElement> => {
+  /** A screen or a sender: a flat picture with a size. */
+  type Flat = Pick<Extract<Project['room']['outputs'][string], { kind: 'screen' }>, 'name' | 'width' | 'height'>;
+  const screen = async (id: string, x: PlayOut, o: Flat): Promise<HTMLCanvasElement> => {
     const layers: Layer[] = [...(x.room.screens[id] ?? []), ...Object.values(x.room.pieces?.[id] ?? {}).flat()], w = WIDE, h = Math.min(480, Math.round(WIDE * o.height / o.width)), c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true })!; g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
     const scenes = layers.flatMap(l => (l.picture.kind === 'scene' ? [l.picture] : [])), looks = () => scenes.map(s => studio.look(s.run, s.node, WIDE));
@@ -128,7 +130,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
   };
   /** `less`: why it is smaller than was asked for. */
   type Taken = { c: HTMLCanvasElement; s: Shot; less: string | null };
-  const ofScreen = async (id: string, x: PlayOut, out: Extract<Out, { kind: 'screen' }>, part: Eye['part'], width: number, cam?: { run: number; node: string; from: NonNullable<View['from']>; held: boolean }): Promise<Taken> => {
+  const ofScreen = async (id: string, x: PlayOut, out: Flat, part: Eye['part'], width: number, cam?: { run: number; node: string; from: NonNullable<View['from']>; held: boolean }): Promise<Taken> => {
     const layers: Layer[] = cam ? [{ key: 'seen from', picture: { kind: 'scene', run: cam.run, node: cam.node }, opacity: 1 }] : [...(x.room.screens[id] ?? []), ...Object.values(x.room.pieces?.[id] ?? {}).flat()].filter(l => l.opacity), frame = frameOf(out.width, out.height), want = shot(frame, part, width);
     const scenes = layers.flatMap(l => (l.picture.kind === 'scene' ? [{ l, run: l.picture.run, node: l.picture.node }] : [])), turned = (q: { run: number; node: string }, more?: Partial<View>) => studio.view(q.run, q.node, { helpers: false, ...(cam && { from: cam.from, held: cam.held }), ...more });
     if (cam) turned(cam);
@@ -208,7 +210,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
     return l.length ? { x0: Math.min(...l.map(q => q.x0)), y0: Math.min(...l.map(q => q.y0)), x1: Math.max(...l.map(q => q.x1)) + 1, y1: Math.max(...l.map(q => q.y1)) + 1 } : null;
   };
   const large = async (x: PlayOut, at: number, e: Eye): Promise<Shown> => {
-    const out = p.room.outputs[e.output]!, says: string[] = [], isTable = out.kind === 'table', cam = e.camera ? await camera(x, e) : null, where = cam?.name ?? out.name, take = (part: Eye['part'], width: number) => (cam ? ofScreen(e.output, x, { kind: 'screen', name: cam.name, width: cam.width, height: cam.height }, part, width, cam) : out.kind === 'screen' ? ofScreen(e.output, x, out, part, width) : ofTable(x, part, width));
+    const out = p.room.outputs[e.output]!, says: string[] = [], isTable = out.kind === 'table', cam = e.camera ? await camera(x, e) : null, where = cam?.name ?? out.name, take = (part: Eye['part'], width: number) => (cam ? ofScreen(e.output, x, { name: cam.name, width: cam.width, height: cam.height }, part, width, cam) : out.kind === 'screen' || out.kind === 'sender' ? ofScreen(e.output, x, out, part, width) : ofTable(x, part, width));
     if (isTable && !cam && !wants) throw new Error('Nothing is wired to the table, so it is empty.');
     let part = e.part;
     if (e.around) {
@@ -236,8 +238,9 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
       await ready(x);
       if (o.things) { listed.push({ t: at, ...await table.things() ?? { things: [], cut: true }, taken: taken.splice(0).length, said: heard.splice(0) }); return; }
       if (o.eye) { newest = x; if (++nth === total) shown = await large(x, at, o.eye).catch((e: unknown): Shown => ({ says: [], refused: e instanceof Error ? e.message : String(e) })); return; }
-      for (const [id, o] of out) {
-        if (o.kind !== 'screen' || tiles.length >= MANY) continue;
+      // The screens first: there is room for a few only.
+      for (const [id, o] of [...out].sort(([, a], [, b]) => Number(a.kind === 'sender') - Number(b.kind === 'sender'))) {
+        if (o.kind !== 'screen' && o.kind !== 'sender' || tiles.length >= MANY) continue;
         const c = await screen(id, x, o), name = `${o.name}, ${(at / 1000).toFixed(1)} s`; seen.add(id); tiles.push({ name, canvas: c, says: measured(c) });
       }
     },

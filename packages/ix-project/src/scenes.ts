@@ -50,7 +50,7 @@ const feedsOf = (p: Project, node: Id, pins: PinsOf): Feed[] => p.root.wires.fil
 function roomName(p: Project, [node, pin]: PinRef): string {
   const n = p.root.nodes[node]!, o = typeof n.set?.Output === 'string' ? get(p.room.outputs, n.set.Output) : undefined;
   if (n.use === 'artlux/table@1') return pin === 'Background' ? 'Table' : pin;
-  return o?.kind === 'screen' ? (pin === 'Picture' ? o.name : `${o.name}: ${pin}`) : `${o?.name ?? nodeName(p, n, node)}${pin === 'Colour' ? '' : ` ${pin}`}`;
+  return o?.kind === 'screen' || o?.kind === 'sender' ? (pin === 'Picture' ? o.name : `${o.name}: ${pin}`) : `${o?.name ?? nodeName(p, n, node)}${pin === 'Colour' ? '' : ` ${pin}`}`;
 }
 /** The Automata whose states are the scenes: every state plays a block or nothing, and a puck UI or its own name says that it is that one. */
 export function scenesOf(p: Project): Id | undefined {

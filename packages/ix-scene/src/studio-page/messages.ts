@@ -17,6 +17,8 @@ import type { StudioOut, Told } from '../studio.ts';
 export const HELLO = 'artlux-studio hello', PORT = 'artlux-studio port';
 /** Beside it, only where the browser output draws the room (ix-browser): with this word comes a port that gets the sheet itself, as `Out`, each time it is drawn. The other side says `taken` when it needs no more of one: until then no other is sent. */
 export const OUT = 'artlux-studio out';
+/** The same for the page that draws what goes to other programs: both may stand at once. */
+export const SENT = 'artlux-studio sent';
 /** The whole sheet `n`, see-through as it is drawn. */
 export interface Out { image: ImageBitmap; n: number }
 

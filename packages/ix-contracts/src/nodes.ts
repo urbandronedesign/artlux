@@ -111,6 +111,8 @@ export interface NodeCtx {
   /** Things on the table that are no pucks, and how large each one of the room is. Absent: none. */
   objects?: readonly ObjectPose[];
   things?: Readonly<Record<Id, TableThing>>;
+  /** The live senders that give pictures now, as `ndi/<name>` or `spout/<name>`. Absent: nobody can tell, and each chosen one counts. */
+  feeds?: readonly string[];
   /** From a seed: same visit, same numbers. */
   random: () => number;
 }
@@ -154,6 +156,8 @@ export interface FrameIn {
   talk?: TalkFacts;
   /** Given by the caller as well: the things on the table that are no pucks. */
   objects?: readonly ObjectPose[];
+  /** Given by the caller as well: see `NodeCtx.feeds`. */
+  feeds?: readonly string[];
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
   show?: ShowFacts;
   /** Events that a hand made at a node in a run of a ForEach or Repeat: they come OUT there. The step knows no such run, so they are followed here. */

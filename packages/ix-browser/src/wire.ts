@@ -23,13 +23,17 @@ export type Source =
   | { kind: 'comp'; w: number; h: number; layers: { key: string; blend: string }[] };
 /** Lamps that read a picture: one fixture of the document. `x`, `width`: its place across the surface. */
 export interface Reads { id: string; surface: string; count: number; x: number; width: number }
-export interface Doc { rev: number; sources: Record<string, Source>; projectors: Projector[]; reads: Reads[] }
+/** A picture that goes to other programs, by `name`. */
+export interface Sends { id: string; surface: string; by: 'ndi' | 'spout'; name: string }
+export interface Doc { rev: number; sources: Record<string, Source>; projectors: Projector[]; reads: Reads[]; sends: Sends[] }
+/** On the way to the process that sends. `want`: all that are sent now. The answer to each picture is `got`. */
+export type SendAsk = { want: string[] } | { name: string; w: number; h: number; /** RGBA, the first row on top. */ data: Uint8Array };
 /** The part of a tick that the page needs. `n`: of this page, 1, 2, 3 … */
 export interface Tick { n: number; rev: number; comp: Record<string, Record<string, number>>; place: Record<string, Record<string, unknown>>; at: Record<string, number>; colour: Record<string, number[]> }
 export interface Place { key: string; x: number; y: number; w: number; h: number }
 
 /** `studio` carries ImageBitmaps of the pictures that the hidden page draws, `hap` the images of HAP films, `ndi` and `spout` live pictures. */
-export type PortFor = 'studio' | 'hap' | 'ndi' | 'spout';
+export type PortFor = 'studio' | 'hap' | 'ndi' | 'spout' | /** Out, to the process that sends. */ 'send-ndi' | 'send-spout';
 export type ToPage =
   | { kind: 'doc'; doc: Doc }
   | { kind: 'tick'; tick: Tick }
