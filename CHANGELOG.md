@@ -1,6 +1,6 @@
 # Changelog
 
-## ArtLux Interactive — unreleased
+## ArtLux Interactive 0.40.0-rc.3 — pre-release, for testing
 
 - **Boards and other programs can speak with a piece.** *WebSocketReceiver* and *WebSocketSender* for a small board with
   Wi-Fi such as an ESP32, *OSCReceiver* and *OSCSender* for another program. The devices stand in **Outputs ▸ Devices**,
@@ -48,6 +48,7 @@
   - A puck's buttons lost their scene when its block was updated or put back.
   - **Make a scene** accepted wires that go round in a circle. Now it refuses.
   - A third puck that waited was forgotten.
+  - When the engine cannot start, the app now always says why.
   - The chat could stay stuck, or give an answer that was cut off as if it were complete.
   - Moving 300 nodes at once is about twice as fast.
 

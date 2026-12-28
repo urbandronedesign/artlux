@@ -90,9 +90,11 @@ export function startEngine(o: ProcessOptions): EngineProcess {
   let pong = 0, lastTick = -Infinity, waitingSince: Ms | null = null, drew = false, owns: boolean | null = null, pings = 0, windows = false;
   let stats = { frames: 0, dropped: 0, packetsPerSecond: 0, universes: 0 }, can: string[] = [];
   let refusal = '', heal: (() => void) | null = null, cured = false, free = false, mute = false;
+  let late: Child | null = null;
   let cancels: (() => void)[] = [], restart: (() => void) | null = null, gone: (() => void)[] = [];
   const quiet = () => { for (const c of cancels) c(); cancels = []; heal?.(); heal = null; };
   const be = (s: EngineState, text: string) => { state = s; return o.on({ kind: 'state', state: s, pid: child?.pid ?? null, text }); };
+  const refuse = () => be('refused', `The engine refuses to start: ${tail.at(-1) ?? 'no usable graphics card'}. It is tried again every minute.`);
   const write = (line: string): boolean => { if (!child) return false; try { child.stdin.write(line + '\n'); return true; } catch { return false; } };
   // A second reason not to send is news too: the first one may be taken away already.
   const lamps = (has: boolean, text: string) => { if (owns !== has || (!has && text !== refusal)) { owns = has; refusal = text; o.on({ kind: 'lamps', owns: has, text }); } };
@@ -184,6 +186,7 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     c.stderr.on('data', lines(l => {
       tail.push(l); if (tail.length > 200) tail.shift();
       card ||= l.includes('GPU LOST');
+      if (c === late && !child && state === 'refused') refuse();   // `exit` can come before its last words
       const bad = /frame failed: (.*)/.exec(l);
       if (bad && c === child) { mute = true; cured = o.on({ kind: 'failed', text: bad[1]! }) === true; if (!heal) watchFailure(c, clock.now()); }
     }));
@@ -200,7 +203,7 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     if (!wanted) be('off', 'The engine is stopped.');
     else if (code === 'ENOENT') { wanted = false; be('missing', `The engine is not installed (${o.path}).`); }
     // It would refuse again at once. But after a power cut the graphics driver can come later than we do.
-    else if (code === REFUSED) { be('refused', `The engine refuses to start: ${tail.at(-1) ?? 'no usable graphics card'}. It is tried again every minute.`); restart = clock.after(REFUSAL, begin); }
+    else if (code === REFUSED) { late = c; refuse(); restart = clock.after(REFUSAL, begin); }
     else {
       // Never given up: nobody is beside an installation at night. The pauses grow, and shrink again after a calm minute. After three deaths it is once a minute:
       // each start asks the same of the graphics card, and a driver that resets again and again takes the whole PC along.

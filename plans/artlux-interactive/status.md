@@ -34,7 +34,7 @@
 
 ## 1b. The app today
 
-As of 2026-12-28, after 0.40.0-rc.2.
+As of 2026-12-28, 0.40.0-rc.3.
 
 | Part | State |
 |---|---|

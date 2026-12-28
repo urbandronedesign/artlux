@@ -73,6 +73,12 @@ test('refused is tried again each minute, missing is not; start() tries at once'
   const c = run(); c.now().exit(2); await c.e.stop(); c.clock.go(100_000); assert.equal(c.made.length, 1); assert.equal(c.e.state, 'off');
 });
 
+test('the reason of a refusal that is read after the end is told all the same', async () => {
+  const s = run(), first = s.now(); first.exit(2); assert.match(s.texts('state').at(-1)!, /no usable graphics card/);
+  first.print('artlux-engine: no adapter'); assert.match(s.texts('state').at(-1)!, /no adapter/); assert.equal(s.made.length, 1);
+  await s.e.stop(); const n = s.events.length; first.print('later still'); assert.equal(s.events.length, n);
+});
+
 test('stop: asks, then kills after 2 s; nothing comes back', async () => {
   const s = up(); await s.e.stop(); assert.equal(s.now().kills, 0); assert.ok(s.now().ended); assert.equal(s.e.state, 'off');
   s.clock.go(100_000); assert.equal(s.made.length, 1); assert.equal(s.clock.waiting, 0);

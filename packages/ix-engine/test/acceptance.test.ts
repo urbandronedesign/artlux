@@ -191,7 +191,7 @@ describe('the room engine as a child process', { concurrency: true }, () => {
     await until('refused', () => r.room.engine.state === 'refused');
     await sleep(700);
     assert.equal(r.children.length, 1);
-    assert.match(r.text(), /refuses to start.*no usable hardware adapter/);
+    await until('its reason', () => /refuses to start.*no usable hardware adapter/.test(r.text()));
     await r.room.stop();
   });
 

@@ -83,7 +83,7 @@ The owner asked for it: *buttons should be enabled by states*. A puck page, one 
 
 - **Cameo Auro Spot Z300** (2 modes) still rests at one end: its default in the library is 0.002, probably 128 of 8 bit divided by the 16 bit maximum. The repair belongs to the library data (`scripts/build-fixture-library.mjs`) and changes Show too.
 - Show's part of today (OSC reader, `gdtf.ts`, the field `aim` in `shared/protocol.ts`) to `dev`.
-- The next release, 0.40.0-rc.3: only on the owner's word, better after a try with a real board and a real lamp.
+- A try with a real board and a real lamp: 0.40.0-rc.3 goes out without one.
 - Later: recipes for the chat.
 
 ## Later the same day: pictures out to other programs
@@ -92,3 +92,9 @@ The owner asked for it: *buttons should be enabled by states*. A puck page, one 
 - **How:** a second hidden drawing page draws only what is sent, and one small process for each sender hands it on. A crash of either does not stop the screens or the lamps. Blackout sends black; *Send to the room* off sends nothing.
 - **Measured** (RTX card, one PC, small piece): 1920 x 1080 about 55 pictures a second by Spout and 30 by NDI (its limit); 3840 x 2160 about 24 and 22. NDI only with a stand-in.
 - **Not proven:** real NDI out of the new node, a second PC, a heavy scene, macOS and Linux, the packaged app.
+
+## Evening: water, foam, 0.40.0-rc.3
+
+- **The Sea looks more real**, and *FoamRing*, *Wake* and *FoamPatch* lay foam on it: [water](artlux-interactive/water.md), last section.
+- **0.40.0-rc.3**: the owner said yes to publish it and to install it on their PC. It has everything of this page.
+- Repaired on the way: when the engine refused to start, its reason could be lost. This also failed a test on Linux now and then.
