@@ -12,7 +12,7 @@ class Line implements Transport {
   constructor(d = new Desk(autumn())) { this.server = serve(d.tools, this); }
   send(t: string) { assert.ok(!t.includes('\n')); this.out.push(JSON.parse(t)); }
   onMessage(f: (t: string) => void) { this.hear = f; }
-  async raw(t: string) { const n = this.out.length; this.hear(t); for (let i = 0; i < 400 && this.out.length === n; i++) await new Promise(r => setTimeout(r, 2)); return this.out[n]; }
+  async raw(t: string) { const n = this.out.length; this.hear(t); for (const end = performance.now() + 30_000; this.out.length === n && performance.now() < end;) await new Promise(r => setTimeout(r, 2)); return this.out[n]; }
   ask(id: unknown, method: string, params?: object) { return this.raw(JSON.stringify({ jsonrpc: '2.0', id, method, ...(params && { params }) })); }
 }
 test('the version of 2026-07-28: no handshake, each request carries its version', async () => {

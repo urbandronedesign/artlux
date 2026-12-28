@@ -1,8 +1,7 @@
 // A fade through the whole chain: hands, logic, graph and room (build.md §5).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Hand, Picture, PlayOut, Project } from '@artlux/ix-contracts';
-import { evaluateRoom } from '@artlux/ix-room';
+import type { Hand, PlayOut, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { playFrame, restorePlay, savePlay, startPlay } from '../src/index.ts';
 import { freeze, json } from './help.ts';

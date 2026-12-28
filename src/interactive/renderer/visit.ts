@@ -14,6 +14,8 @@ import type { Who } from '../preload/bridge.ts';
 import { createAv, liveLook } from './av.ts';
 import { forget, reload } from './glass.tsx';
 import { createPressed, onFingers } from './pressed.ts';
+import { createTalking } from './talk.ts';
+import type { Talk } from './talk.ts';
 import { createStudioSide } from './studio.ts';
 import type { StudioSide } from './studio.ts';
 
@@ -80,9 +82,10 @@ export function run(project: Project, live: Live, saved: string | null, known: K
     const s = JSON.parse(saved) as { play: PlaySave; sim?: SimSave; pucks?: unknown; ending?: LayerIn[]; films?: Films }, r = restorePlay(project, s.play, { table: testTable(project) });
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
   } catch (e) { lost = e instanceof Error ? e.message : String(e); }
-  const feed = createFeed(), sim = createSim({ feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), wall, films: () => long.now });
+  let is = project.room.devices; const talk = createTalking(sink.session, sink.who !== 'help', () => is);
+  const feed = createFeed(), sim = createSim({ talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), wall, films: () => long.now });
   if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!); /* Only these two are known of the last table. */
-  return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, stage), lost };
+  return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, { ...talk, room(r) { is = r.devices; } }, stage), lost };
 }
 
 /** The clock of the visit. Held, it stands still, and afterwards it goes on from there. */
@@ -93,14 +96,15 @@ function createTime(held: boolean) {
 /** By the local clock, so summer time is right. */
 const wall = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: d.getDay() || 7 }; };
 
-function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: { now: Films | undefined }, time: ReturnType<typeof createTime>, stage?: Onstage): Running {
+function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: { now: Films | undefined }, time: ReturnType<typeof createTime>, talk: Talk & { room(r: Project['room']): void }, stage?: Onstage): Running {
   /** A project that is edited belongs to no show. */
   function showNow(): { show?: ShowFacts } { const show = stage?.facts(!time.held); return show ? { show } : {}; }
   /** Sound, cameras and microphones. */
   const av = createAv(sink.who, sink.session), given = () => ({ av: av.facts });
   av.project(project);
-  let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }), ...showNow(), ...given() }) : startPlay(project, 0, { ...given(), chance: crypto.getRandomValues(new Uint32Array(1))[0]!, table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
-  feed.push(out);
+  const told = talk.facts();
+  let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }), ...showNow(), ...given(), ...(told && { talk: told }) }) : startPlay(project, 0, { ...given(), ...(told && { talk: told }), chance: crypto.getRandomValues(new Uint32Array(1))[0]!, table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
+  feed.push(out); talk.said(out.said);
   /** Of the 3D scenes. */
   let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [], bytes = 0, sizes: Running['sizes'] = {}, sizesInRoom: Running['sizes'] = {};
   const studio = createStudioSide(sink.who, { files, table: () => link.ready || !!real?.ready, hands: l => { if (!time.held) for (const h of l) sim.hand(h); }, problems: p => { pictures = p; said = ''; } });
@@ -161,12 +165,13 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
         ({ play, out } = playFrame({ ...play, settings: sim.settings }, { ...f, ...given(), ...(stage && showNow()) }));
         pressed.image(play.project, out, f.screens);
         for (const w of out.show ?? []) stage?.wish(w);
+        talk.said(out.said);
         stage?.played(play, out);
         feed.push(out); glass(out); log.push(...out.log);
         av.project(play.project); av.image(out, play.frame.memory, stage?.air() ?? true, sim.speed);
         for (const x of f.hands) if (x.kind === 'press') fired.push({ run: x.run, node: x.node, pin: x.pin });
       }
-      if (play.project.room !== room) { room = play.project.room; sink.room(room); }
+      if (play.project.room !== room) { room = play.project.room; talk.room(room); sink.room(room); }
       sink.frame(out.room);
       if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired });
       const text = JSON.stringify(out.problems);
@@ -191,6 +196,6 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     waits: missing, release() { time.go(); },
     save: () => JSON.stringify({ play: savePlay(play), sim: sim.save(), ending: link.ending, ...(long.now && { films: long.now }) }),
     subscribe(f) { watchers.add(f); return () => { watchers.delete(f); }; },
-    stop() { off(); deaf(); av.stop(); cancelAnimationFrame(next); clearInterval(timer); link.stop(); forget(link); studio.stop(); real?.stop(); real = null; watchers.clear(); live.push(null); feed.push(null); },
+    stop() { off(); deaf(); talk.stop(); av.stop(); cancelAnimationFrame(next); clearInterval(timer); link.stop(); forget(link); studio.stop(); real?.stop(); real = null; watchers.clear(); live.push(null); feed.push(null); },
   };
 }

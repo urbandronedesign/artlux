@@ -5,9 +5,10 @@
 // stretched over the whole screen. What is not ready is skipped, never waited for.
 // Of a stack, a layer that lies on others (`over`) has nothing under it: where it is transparent, faded or not there, they are seen.
 // A strip that reads a picture has a small `comp` of its own, read by its lights (strip.ts).
-import { toUniverses } from '@artlux/ix-room';
+import { atRest, dimmed, isLamps, toUniverses } from '@artlux/ix-room';
+import type { Lamps } from '@artlux/ix-room';
 import { inputOf, inputsOf, isReference, pictureSize } from '@artlux/ix-contracts';
-import type { Id, Layer, Mapping, Ms, Output, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
+import type { Id, Layer, Mapping, Ms, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
 import { enlarged, placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
 import type { Reading } from './strip.ts';
@@ -50,6 +51,8 @@ export interface EngineOptions {
   /** Where each screen opens, in real pixels of the desktop. A screen that is not here opens NO window: it is only computed. */
   displays?: Record<Id, Place>;
   artnetPort?: number;
+  /** The serial port of each DMX box on USB, by the name it has in the room. Of this PC. */
+  ports?: Record<string, string>;
   /** While nothing new comes, the last light is said again so many times a second. No limit: new light goes out at once. */
   lampFps?: number;
   /** The engine does not say when a film has its first image. For this long after it appears, what was there before stays under it. */
@@ -57,15 +60,14 @@ export interface EngineOptions {
 }
 export interface OutputMessage { type: 'output'; broadcast: false; fps: number; keepAlive: true; sync: false }
 interface Json { [k: string]: unknown }
-type Strip = Extract<Output, { kind: 'strip' }>;
 /** All that depends on the project alone. */
 /** One picture to compose: that of a screen, or of one input of a screen with several objects. `id` is then `<screen>/<input>`; neither has a `/`. `cut`: only this part of it, stretched over all: under a test picture that lies on one slice. */
 export interface Canvas { id: Id; of: Id; input?: string; cut?: readonly [number, number, number, number]; width: number; height: number; aid?: Aid & { width: number; height: number } }
-export interface Base { /** Without any picture: strips read none either. */ bare?: boolean; screens: Canvas[]; /** The outputs that have a window, however many objects are on them. */ walls: { id: Id; width: number; height: number }[]; strips: { id: Id; output: Strip; count: number }[]; fixed: Json; output: OutputMessage; problems: Problem[];
+export interface Base { /** Without any picture: strips read none either. */ bare?: boolean; screens: Canvas[]; /** The outputs that have a window, however many objects are on them. */ walls: { id: Id; width: number; height: number }[]; strips: { id: Id; output: Lamps; /** Where it goes: an address, or the serial port of a box on USB. */ to: string; count: number }[]; fixed: Json; output: OutputMessage; problems: Problem[];
   /** Black for lamps that left the room, by light. */
   black?: Record<string, number[]> }
 /** Channels of one lamp box that we send to. */
-export interface Wire { light: string; protocol: string; ip: string; universe: number; start: number; length: number; until: Ms }
+export interface Wire { light: string; protocol: string; ip: string; universe: number; start: number; length: number; until: Ms; /** What is dark there; absent: 0. The lens of some lamps is open at 0. */ dark?: readonly number[] }
 
 /** One layer as drawn. `path`, `at` (µs): a film or an image. `colour`: a plain colour. `black`: put black behind it first. */
 interface Drawn { key: string; kind: Media['kind'] | 'fill' | 'live'; path: string; at: number; colour: readonly number[]; black: boolean; opacity: number; wide?: number;
@@ -165,13 +167,15 @@ export function toEngine(project: Project, options: EngineOptions): Base {
             : { surfaceId: surface(held), output: lays({ ...machineOf(o.mapping ?? {}), ...held } as Mapping, aid) };
         projectors.push({ id, name: o.name, surfaceId: `screen:${id}`, ...window ? { window: rect, title: o.name } : { bounds: rect }, css: [at.width, at.height], ...shows });
       }
-    } else if (o.kind === 'strip') {
-      if (!isAddress(o.host)) { say(id, `"${o.name}" has no valid address ("${o.host}"): it needs four numbers, like 192.168.1.40.`); continue; }
-      controllers.push({ id, protocol: o.protocol, ip: o.host, broadcast: false });
+    } else if (isLamps(o)) {
+      const usb = o.protocol === 'enttec', to = usb ? (options.ports && Object.hasOwn(options.ports, o.host) ? options.ports[o.host]! : '') : o.host;
+      if (usb && !to) { say(id, `"${o.name}" goes to the USB box "${o.host}", and nobody has said yet which one that is on this PC.`); continue; }
+      if (!usb && !isAddress(o.host)) { say(id, `"${o.name}" has no valid address ("${o.host}"): it needs four numbers, like 192.168.1.40.`); continue; }
+      controllers.push({ id, protocol: o.protocol, ip: to, ...usb && { port: to }, broadcast: false });
       // As LIGHTS: the engine puts the bytes of a light on the wire as they come. A pixel fixture would be sampled and gamma-corrected.
-      const count = whole(o.count, 1, 100_000) ? o.count : 170;
-      base.strips.push({ id, output: o, count });
-      toUniverses(o, new Array<number>(count * 3).fill(0)).forEach((u, i) => fixtures.push({ id: `${id}:${i}`, name: o.name, controllerId: id, universe: u.universe, startAddress: u.start, ledCount: 1, x: 0, y: 0, width: 0, height: 0 }));
+      const rest = atRest(o);
+      base.strips.push({ id, output: o, to, count: rest.length / 3 });
+      toUniverses(o, rest).forEach((u, i) => fixtures.push({ id: `${id}:${i}`, name: o.name, controllerId: id, universe: u.universe, startAddress: u.start, ledCount: 1, x: 0, y: 0, width: 0, height: 0 }));
     }
   }
   base.fixed = { surfaces, fixtures, controllers, projectors, lights: fixtures.map(f => f.id), defaults: { protocol: 'artnet', ip: '127.0.0.1', broadcast: false }, gamma: GAMMA, filmReady: true, windowsAsAsked: true, port: options.artnetPort ?? 6454, outputEnabled: true };
@@ -194,14 +198,14 @@ export function fit(r: Rect, size: { width: number; height: number }, was: Rect)
   return { x: r.x !== was.x && right === was.x + was.width ? right - width : r.x, y: r.y !== was.y && bottom === was.y + was.height ? bottom - height : r.y, width, height };
 }
 
-/** All channels that a room sends to. */
-export const wires = (b: Base, until: Ms): Wire[] => b.strips.flatMap(({ id, output: o, count }) => toUniverses(o, new Array<number>(count * 3).fill(0)).map((u, i) => ({ light: `${id}:${i}`, protocol: o.protocol, ip: o.host, universe: u.universe, start: u.start, length: u.bytes.length, until })));
+/** All channels that a room sends to. `now`: what is sent, so that a head goes dark where it stands. */
+export const wires = (b: Base, until: Ms, now: RoomFrame['strips'] = {}): Wire[] => b.strips.flatMap(({ id, output: o, to }) => toUniverses(o, dimmed(o, now[id]?.length === atRest(o).length ? now[id] : atRest(o), 0)).map((u, i) => ({ light: `${id}:${i}`, protocol: o.protocol, ip: to, universe: u.universe, start: u.start, length: u.bytes.length, until, ...o.kind === 'light' && { dark: u.bytes } })));
 /** What of `old` nobody sends to any more. A lamp box keeps its last light, so somebody has to darken it. */
 export function left(old: readonly Wire[], b: Base): Wire[] {
   const out: Wire[] = [], taken = wires(b, 0);
   for (const w of old) {
     const over = [...taken, ...out].filter(x => x.ip === w.ip && x.protocol === w.protocol && x.universe === w.universe), free = (c: number) => !over.some(x => c >= x.start && c < x.start + x.length);
-    for (let c = w.start, end = w.start + w.length; c < end; c++) if (free(c)) { const from = c; while (c < end && free(c)) c++; out.push({ ...w, start: from, length: c - from }); }
+    for (let c = w.start, end = w.start + w.length; c < end; c++) if (free(c)) { const from = c; while (c < end && free(c)) c++; out.push({ ...w, start: from, length: c - from, ...w.dark && { dark: w.dark.slice(from - w.start, c - w.start) } }); }
   }
   return out;
 }
@@ -211,9 +215,9 @@ export function dress(b: Base, old: readonly Wire[], bare: boolean): Base {
   const f = b.fixed as { fixtures: Json[]; controllers: Json[]; lights: string[] }, fixtures = [...f.fixtures], controllers = [...f.controllers], black: Record<string, number[]> = {};
   old.forEach((w, i) => {
     const id = fixtures.some(x => x.id === w.light) ? `${w.light}~${i}` : w.light;
-    controllers.push({ id: `old~${i}`, protocol: w.protocol, ip: w.ip, broadcast: false });
+    controllers.push({ id: `old~${i}`, protocol: w.protocol, ip: w.ip, ...w.protocol === 'enttec' && { port: w.ip }, broadcast: false });
     fixtures.push({ id, name: id, controllerId: `old~${i}`, universe: w.universe, startAddress: w.start, ledCount: 1, x: 0, y: 0, width: 0, height: 0 });
-    black[id] = new Array<number>(w.length).fill(0);
+    black[id] = w.dark ? [...w.dark] : new Array<number>(w.length).fill(0);
   });
   return { ...b, black, ...bare && { screens: [], bare }, fixed: { ...b.fixed, ...bare && { surfaces: [], projectors: [] }, fixtures, controllers, lights: fixtures.map(x => x.id) } };
 }
@@ -304,6 +308,7 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
   const nameOf = (d: Drawn) => d.path.split(/[\\/]/).at(-1), unable = (output: Id, d: Drawn, rest: string) => { const why = memory.failed.get(`layer:${d.key}|${d.path}`); if (why !== undefined) say(output, `${nameOf(d)} cannot be shown: ${why}${rest}`); return why !== undefined; };
   for (const { id, of } of base.screens) for (const d of shown[id]!) if (d.kind === 'mp4') unable(of, d, '');
   for (const { id, output, count } of base.strips) {
+    if (output.kind === 'light') { lit[id] = frame.strips[id] ?? atRest(output); continue; }
     const s = base.bare ? undefined : frame.sampled?.[id], here: Drawn[] = [], live = frame.strips[id] ?? [], was = memory.read[id];
     for (const l of s?.layers ?? []) { const d = draw(l); if (typeof d === 'string') say(id, d.replace('black there', 'the strip shows its colour')); else here.push(d); }
     for (const d of here) if (d.kind === 'mp4') born.set(bornKey(d), born.get(bornKey(d)) ?? memory.born.get(bornKey(d)) ?? now);

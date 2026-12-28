@@ -1,6 +1,6 @@
 // ModelParts: the parts of a model, by their names: which one a finger has tapped, which one is shown, and where it is.
 import * as THREE from 'three';
-import { HAND, type Point, type Value } from '@artlux/ix-contracts';
+import { HAND, type Point } from '@artlux/ix-contracts';
 import { forWire, type Ctx, type Maker, type Surface } from '../api.ts';
 import { num, tint } from '../core/copies.ts';
 import { isObject, light, stamp, times, type Entity, type Part3, type Shape, type Touchable } from './entity.ts';

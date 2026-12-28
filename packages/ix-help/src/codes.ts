@@ -2,7 +2,7 @@
 import { STARTERS } from '@artlux/ix-contracts';
 import type { Value } from '@artlux/ix-contracts';
 
-/** A mill whose wheel turns once in 4 seconds. Made by test/make-mill.ts. */
+/** A mill whose wheel turns once in 4 seconds. Made by scripts/make-mill.ts. */
 export const MILL = 'assets/mill.glb';
 /** The one that a new ThreeJS node begins with: what one reads here, one meets again in one's own. Here it also says what each part is for; a test holds the rest of it to the starter. */
 export const THREE: Record<string, Value> = { Space: '3D', Pins: STARTERS['3D'].pins, Code: `// 3D: y goes up. The camera is yours.

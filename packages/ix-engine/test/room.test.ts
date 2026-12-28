@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Layer, RoomFrame } from '@artlux/ix-contracts';
+import type { Layer, Output, RoomFrame } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { mediaIn, probe, startRoomEngine, toEngine } from '../src/index.ts';
 import { stage } from './help.ts';
@@ -252,4 +252,21 @@ test('another project in the same engine: its folder counts, nothing of the one 
   r.folder(two); r.show(autumn(), frame({ ...film('a'), key: 'film:b' }));
   assert.equal(src()['layer:film:b'].path, join(two, 'assets', 'a.mp4')); assert.equal(src()['layer:film:a'], undefined); assert.deepEqual(r.waits, [join(two, 'assets', 'a.mp4')]);
   assert.equal(s.made.length, 1); s.now().say({ type: 'filmFailed', key: 'layer:film:b', path: join(two, 'assets', 'a.mp4'), text: 'no' }); assert.deepEqual(r.waits, []);
+});
+
+test('a lamp that leaves the room, and the end of the app: its light goes out by the profile, and its head stays where it was', async () => {
+  const pan = { key: 'pan', label: 'Pan', role: 'pan', resolution: 1, default: 0.5 }, shutter = { key: 'sh', label: 'Shutter', role: 'shutter', resolution: 1, default: 0, ranges: [{ from: 0, to: 99, label: 'Open' }, { from: 100, to: 255, label: 'Closed' }] }, dimmer = { key: 'dimmer', label: 'Dimmer', role: 'dimmer', resolution: 1, default: 0 };
+  const head = { kind: 'light', name: 'Head', profile: { id: 'x/head', manufacturer: 'X', model: 'Head', channels: [pan, shutter, dimmer], modes: [{ key: 'all', name: '3ch', footprint: 3, slots: ['pan', 'sh', 'dimmer'].map(channelKey => ({ channelKey, byte: 0 })) }] }, mode: 'all', host: '127.0.0.1', universe: 9, channel: 1, protocol: 'artnet' } as Output;
+  const s = stage(), r = startRoomEngine({ ...s.options, folder: dir }), p = autumn(); p.room.outputs.head = head; const f = { ...frame(), strips: { ...frame().strips, head: [200, 50, 255] } }, lit = () => s.now().of('tick').at(-1)!.lights as Record<string, number[]>;
+  r.show(p, f); s.now().hello(); r.show(p, f); assert.deepEqual(lit()['head:0'], [200, 50, 255]);
+  const none = structuredClone(p); delete none.room.outputs.head; r.show(none, frame()); const black = lit()['head:0']!; assert.ok(black[1]! >= 100, `closed: ${black}`); assert.equal(black[2], 0);
+  s.clock.go(1000); r.show(none, frame()); assert.equal(lit()['head:0'], undefined);
+  r.show(p, f); assert.deepEqual(lit()['head:0'], [200, 50, 255]); const e = r.stop({ dark: true }); for (let i = 0; i < 12; i++) s.clock.go(16); assert.deepEqual([lit()['head:0']![0], lit()['head:0']![2]], [200, 0]); assert.ok(lit()['head:0']![1]! >= 100); for (let i = 0; i < 100; i++) s.clock.go(50); await e;
+});
+test('a head that nobody turned looks straight ahead from its first image to its last: not used, lit, removed, and at the end of the app', async () => {
+  const profile = { id: 'x/idle', manufacturer: 'X', model: 'Idle', channels: [{ key: 'pan', label: 'Pan', role: 'pan', resolution: 2, default: 0, min: 0, max: 540, unit: 'deg' }, { key: 'dimmer', label: 'Dimmer', role: 'dimmer', resolution: 1, default: 0 }], modes: [{ key: 'all', name: '3ch', footprint: 3, slots: [{ channelKey: 'pan', byte: 0 }, { channelKey: 'pan', byte: 1 }, { channelKey: 'dimmer', byte: 0 }] }] };
+  const s = stage(), r = startRoomEngine({ ...s.options, folder: dir }), p = autumn(), lit = () => (s.now().of('tick').at(-1)!.lights as Record<string, number[]>)['idle:0'], f = (idle?: number[]) => ({ ...frame(), strips: { ...frame().strips, ...(idle && { idle }) } }); p.room.outputs.idle = { kind: 'light', name: 'Idle', profile, mode: 'all', host: '127.0.0.1', universe: 9, channel: 1, protocol: 'artnet' } as Output;
+  r.show(p, f()); s.now().hello(); r.show(p, f()); assert.deepEqual(lit(), [128, 0, 0]); r.show(p, f([128, 0, 255])); assert.deepEqual(lit(), [128, 0, 255]);
+  const none = structuredClone(p); delete none.room.outputs.idle; r.show(none, frame()); assert.deepEqual(lit(), [128, 0, 0]); s.clock.go(1000); r.show(p, f());
+  const e = r.stop({ dark: true }); for (let i = 0; i < 12; i++) s.clock.go(16); assert.deepEqual(lit(), [128, 0, 0]); for (let i = 0; i < 100; i++) s.clock.go(50); await e;
 });

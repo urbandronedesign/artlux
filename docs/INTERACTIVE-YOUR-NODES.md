@@ -55,8 +55,9 @@ change in all. Only the values at their inputs are their own. Do you want one th
 
 ### Keep it for the next project
 
-Click the block, then **Keep in the Library…** in *Details*. Write a name and a sentence, and choose a shelf. *Mine* is
-for you, on this PC. A team folder is for all who can open that folder. The key **B** opens the Library.
+Click the block, then **Keep in the Library…** in *Details*. Write a name and a sentence, and choose a **Shelf**. At
+**Where**, *Mine, on this PC* is for you, and a team folder is for all who can open that folder. Then press **Keep**. The key
+**B** opens the Library.
 
 Films and images do not go with it. So give the block an input for them. The window says what is missing.
 
@@ -77,6 +78,7 @@ with an example. Then write your own words, and wire your own pictures.
 | Explore | **Object** | A 3D thing that one turns. |
 | | **Before and after** | Two pictures and a line between them. A finger pulls the line, or a tap puts it there. The puck moves it too. |
 | | **Through time** | A curve of five values. A finger or the puck moves a point on it, and the year and the number follow. |
+| | **Model Viewer** | A model on the table. Fingers go around it, zoom, and select its parts. |
 | Play | **Quiz** | Three questions, answers and a score. |
 | | **Find them all** | Up to six things in a picture. One touches them, and it counts them. |
 | Mood | **Living pattern** | Clouds, cells, water, colours or stripes that move. *Mirror* makes a flower of them. |
@@ -84,6 +86,9 @@ with an example. Then write your own words, and wire your own pictures.
 | Controls | **Menu** | Buttons around the puck. They change with what is on the wall. |
 | | **Dial** | A ring around the puck that changes a number, from *Lowest* to *Highest*. It shows this number, with its *Unit*. |
 | | **Language** | One button for each language, around the puck. |
+
+The Library has more: the blocks for [a 3D scene that tells something](INTERACTIVE-START.md#a-3d-scene-that-tells-something),
+**Things and actions** on the shelf *Controls*, and small ones for the inside of your own blocks on the shelf *Patches*.
 
 - **Finished.** Blocks that wait for a person have *Wait* under *More*: when nobody does anything for so long, they say
   `finished`. So the next visitor begins at the beginning. *Wait* 0 waits for ever.

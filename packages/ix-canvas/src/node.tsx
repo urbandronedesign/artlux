@@ -104,11 +104,11 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
     if (side === 'new') { const into = node.use === 'out'; return <div key={i} className={`r ${into ? 'i' : 'o'} new`} {...data} title={into ? 'Drop a wire here: a new output of this patch' : 'Drop a wire here: a new input of this patch'}>{dot}</div>; }
     if (side === 'set' && pin.name === 'Tracks' && node.use === TIMELINE) { const l = lineAt(api.project, path, id, api.pins); return <div key={i} className="r set line-row" {...data}>{l?.wrong ? <span className="mute">cannot be read</span> : l && <MiniLine line={l} path={path} trail={trail} node={id} />}</div>; }
     if (side === 'set') {
-      const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined;
+      const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined, device = pin.name === 'Device' ? own(api.project.room.devices, String(v))?.name ?? 'none' : undefined;
       // An IOBox is there to be changed where it stands: a field for each kind, and no name.
       if (node.use === IO_BOX) return <div key={i} className="r set io" {...data}><ValueField kind={pin.kind} {...limits} label={name} value={v} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} /></div>;
       return <div key={i} className="r set" {...data}><span className="k" title={pin.about}>{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />
-        : channel ? <em title={channel.name}>{channel.name}</em> : <span className="v">{textOf(v)}</span>}</div>;
+        : channel ? <em title={channel.name}>{channel.name}</em> : <span className="v">{device ?? textOf(v)}</span>}</div>;
     }
     if (side === 'in') {
       const set = own(node.in, pin.name), follows = !row.wired && set && 'channel' in set ? own(api.project.channels, set.channel) : undefined, /* Null: nothing is written there, and that is not 0. */ constant = !row.wired && !follows && pin.kind === 'number' && (pin.value !== null && node.use !== IO_BOX || set !== undefined);

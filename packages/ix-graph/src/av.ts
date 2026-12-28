@@ -1,6 +1,6 @@
 // AudioPlayer, VideoIn and AudioIn. No device and no sound card here: these say what should sound and which devices are wanted, and the window that runs the visit does it.
 import { AUDIO_IN, AUDIO_PLAYER, LEVEL_HZ, MAX_VOICES, VIDEO_IN } from '@artlux/ix-contracts';
-import type { AvFacts, DeviceIs, Filming, FrameState, Listening, MicFact, NodeCtx, NodeDef, Playing, SoundFact, Value, Voice } from '@artlux/ix-contracts';
+import type { AvFacts, DeviceIs, Filming, FrameState, Listening, MicFact, NodeDef, Playing, SoundFact, Value, Voice } from '@artlux/ix-contracts';
 import { own } from './convert.ts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;

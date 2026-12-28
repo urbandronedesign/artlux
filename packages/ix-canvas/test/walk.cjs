@@ -495,7 +495,7 @@ async function outputs(b, w, h) {
     await go('Outputs');
     assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.rail button')].map(e => e.textContent)), ['Canvas', 'Tree', 'Controls', 'Logic', 'Channels', 'Table', 'Outputs', 'Timeline', 'Learn']);
     const [words, controls] = await a.page.evaluate(() => { const p = document.querySelector('.outs'), seen = [...p.querySelectorAll('button, select, input')].filter(e => !e.closest('.ixp') && e.getClientRects().length); return [[...p.querySelectorAll('.does, .bar')].filter(e => !e.closest('.ixp')).map(e => e.innerText).join(' ').split(/\s+/).filter(x => /\w/.test(x)).length, seen.length]; });
-    assert.ok(words <= 20 && controls <= 16, `${words} words, ${controls} controls`);
+    assert.ok(words <= 20 && controls <= 17, `${words} words, ${controls} controls`);
     assert.deepEqual([await st('wall'), await st('side'), await st('strip'), await st('table')], [null, null, null, null]); assert.equal(await a.has('.sw.on'), false); assert.equal(await past(), 0);
     // The colours of the strip are those of the piece.
     const same = () => a.page.evaluate(() => { const c = document.querySelector('canvas.lights'), x = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), d = (x.drawImage(c, 0, 0), [...x.getImageData(0, 0, 1, 1).data]).slice(0, 3), s = window.demo.sim.out.room.strips.strip.slice(0, 3); return c.width === 120 && d.every((v, i) => Math.abs(v - s[i]) < 12); });
@@ -839,7 +839,7 @@ async function learn(b, w, h) {
   await step('the shelves, with the keys alone', async () => {
     await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', 'Sound', '3D', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
     assert.equal(await shelf(), 'Blocks'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
-    await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'LFO'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
+    await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'Glide'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
     const was = await nodes(); await a.key('Enter'); assert.equal(await nodes(), was + 1); assert.equal(await a.has('.add'), false);
   });
   await step('the last used stand on top', async () => {

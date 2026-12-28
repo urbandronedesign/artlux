@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { Point, Project, PuckId } from '@artlux/ix-contracts';
 import { Disc } from './disc.tsx';
-import { facesOn, nearestSide, pageAngle, pageNode, PUCK_MM, sidesFor } from './layout.ts';
+import { facesOn, nearestSide, pageAngle, PUCK_MM, sidesFor } from './layout.ts';
 import type { Feed } from './shown.ts';
 import type { Sim } from './sim.ts';
 

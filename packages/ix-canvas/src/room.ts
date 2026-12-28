@@ -1,6 +1,7 @@
 // The outputs of the room, as facts: where a strip lands, what a new one gets, which order its colours have, what a screen shows. Pure.
 import type { ReactNode } from 'react';
-import type { Done, Edit, GraphNode, Id, Layer, Output, PinsOf, Point, Project, Sampled, SavedMapping } from '@artlux/ix-contracts';
+import { LIGHT, lightRow, PLAIN_LIGHTS } from '@artlux/ix-contracts';
+import type { Done, Edit, GraphNode, Id, Layer, LightOut, LightProfile, Output, PinsOf, Point, Project, Sampled, SavedMapping, TalkValue } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { layout } from './geometry.ts';
 import { freshId, freshName, nodeName, outputKind, removal } from './model.ts';
@@ -8,7 +9,10 @@ import type { Library } from './model.ts';
 import { pictureText } from './values.ts';
 
 export type Strip = Extract<Output, { kind: 'strip' }>;
-const FIRST = { artnet: 0, sacn: 1 } as const, NODE: Record<Output['kind'], string> = { table: 'artlux/table@1', screen: 'artlux/screen@1', strip: 'artlux/led-strip@1' };
+/** All that is lit by DMX. Those on one box share its channels. */
+export type Lamps = Strip | LightOut;
+export const isLamps = (o: Output | undefined): o is Lamps => o?.kind === 'strip' || o?.kind === 'light';
+const FIRST = { artnet: 0, sacn: 1, enttec: 0 } as const, NODE: Record<Output['kind'], string> = { table: 'artlux/table@1', screen: 'artlux/screen@1', strip: 'artlux/led-strip@1', light: LIGHT };
 
 // ── where a strip lands ─────────────────────────────────────────────
 interface Spot { universe: number; channel: number }
@@ -19,13 +23,27 @@ export function after(s: Pick<Strip, 'universe' | 'channel' | 'count'>): Spot {
   const p = rest <= 0 ? { universe: s.universe, channel: s.channel + s.count * 3 } : { universe: s.universe + full, channel: (rest - (full - 1) * 170) * 3 + 1 };
   return p.channel > 510 ? { universe: p.universe + 1, channel: 1 } : p;
 }
-const beside = (p: Project, s: Pick<Strip, 'host' | 'protocol'>, not?: Id) => Object.entries(p.room.outputs).flatMap(([id, o]) => (o.kind === 'strip' && id !== not && o.host === s.host && o.protocol === s.protocol ? [o] : []));
-/** The next free channel on that box: after the last strip there. */
-export const nextFree = (p: Project, s: Pick<Strip, 'host' | 'protocol'>, not?: Id): Spot => beside(p, s, not).map(after).reduce((a, b) => (at(b) > at(a) ? b : a), { universe: FIRST[s.protocol], channel: 1 });
-/** A strip that goes to another box, or speaks another language, keeps its channels unless somebody has them there. */
-export function moved(p: Project, id: Id, s: Strip): Strip {
-  const taken = beside(p, s, id).some(o => at(o) < at(after(s)) && at(s) < at(after(o)));
-  return taken || s.universe < FIRST[s.protocol] ? { ...s, ...nextFree(p, s, id) } : s;
+/** The first channel after a light, or after the last one of a row: each whole in its universe, as `toUniverses` of ix-room sends them. */
+function afterLight(o: LightOut): Spot {
+  const { count, step, unit } = lightRow(o);
+  let { universe, channel } = o, end = channel;
+  for (let k = 0; k < count; k++, channel += step) { if (channel + unit > 513) { universe++; channel = 1; } end = channel + unit; }
+  return end > 512 ? { universe: universe + 1, channel: 1 } : { universe, channel: end };
+}
+const end = (o: Lamps): Spot => (o.kind === 'light' ? afterLight(o) : after(o));
+/** How many channels stand together: one light of a strip, or a whole lamp. */
+const least = (o: Partial<Lamps>): number => (o.kind === 'light' ? lightRow(o as LightOut).unit : 3);
+type Box = { host: string; protocol: Lamps['protocol'] };
+const beside = (p: Project, s: Box, not?: Id) => Object.entries(p.room.outputs).flatMap(([id, o]) => (isLamps(o) && id !== not && o.host === s.host && o.protocol === s.protocol ? [o] : []));
+/** The next free channel on that box: after the last one there. A box on USB has no second universe: there it stays in the first, and the check says that it does not fit. */
+export function nextFree(p: Project, s: Box & Partial<Lamps>, not?: Id): Spot {
+  const free = beside(p, s, not).map(end).reduce((a, b) => (at(b) > at(a) ? b : a), { universe: FIRST[s.protocol], channel: 1 });
+  return free.channel + least(s) <= 513 ? free : { universe: free.universe + 1, channel: 1 };
+}
+/** One that goes to another box, or speaks another language, keeps its channels unless somebody has them there. */
+export function moved<T extends Lamps>(p: Project, id: Id, s: T): T {
+  const taken = beside(p, s, id).some(o => at(o) < at(end(s)) && at(s) < at(end(o)));
+  return taken || s.universe < FIRST[s.protocol] || (s.protocol === 'enttec' && s.universe > 0) ? { ...s, ...nextFree(p, s, id) } : s;
 }
 /** The engine takes nothing else: a name would be looked up again for every packet. */
 export const isAddress = (h: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) && h.split('.').every(n => Number(n) < 256);
@@ -52,9 +70,15 @@ export function nodeFor(p: Project, id: Id, o: Output, pins?: PinsOf, lib?: Libr
   return { do: 'addNode', graph: 'root', id: freshId(p.root.nodes, id), node: { use: NODE[o.kind], at: [snap(x), over.length ? snap(Math.max(...over.map(b => b.y + b.h)) + 24) : 0], name: o.name, set: { Output: id } } };
 }
 /** `places`: a removed output may have left its place on this PC. A new one must not open there by itself. */
-export function newOutput(p: Project, kind: 'screen' | 'strip', pins?: PinsOf, lib?: Library, places: object = {}): { id: Id; output: Output; edits: [Edit, Edit] } {
-  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind), name = freshName(all.map(o => o.name), kind === 'screen' ? 'Screen' : 'LEDStrip');
+export function newOutput(p: Project, kind: 'screen' | 'strip' | 'light', pins?: PinsOf, lib?: Library, places: object = {}): { id: Id; output: Output; edits: [Edit, Edit] } {
+  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind), name = freshName(all.map(o => o.name), { screen: 'Screen', strip: 'LEDStrip', light: 'DMXLight' }[kind]);
   // One more strip hangs most often on the same box, and is wired in the same order.
+  if (kind === 'light') {
+    // One more light is most often the same lamp, on the same wire.
+    const same = all.filter((o): o is LightOut => o.kind === 'light').at(-1), near = same ?? all.filter(isLamps).at(-1), first = PLAIN_LIGHTS.find(l => l.id === 'plain/dimmer-rgb')!;
+    const is = { kind, name, profile: same?.profile ?? first, mode: same?.mode ?? first.modes[0]!.key, host: near?.host ?? '', protocol: near?.protocol ?? 'artnet' as const }, output: LightOut = { ...is, ...nextFree(p, { ...is, universe: 0, channel: 1 }) };
+    return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
+  }
   const last = all.filter((o): o is Strip => o.kind === 'strip').at(-1), box = { host: last?.host ?? '', protocol: last?.protocol ?? 'artnet' as const };
   const output: Output = kind === 'screen' ? { kind, name, width: 1920, height: 1080 } : { kind, name, count: 60, ...box, ...nextFree(p, box), order: last?.order ?? 'rgb' };
   return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
@@ -128,7 +152,28 @@ export interface MappingPlace { /** Every screen of the room, in their order. */
 export interface SoundNow { /** The sound outputs of this PC, by name. */ devices: readonly string[]; /** '': the one that the system uses. */ name: string; volume: number; mute: boolean; /** Ms all sounds come later, or the films earlier (below 0). */ delay: number; /** Blackout is on: nobody hears anything now. */ dark: boolean; /** In words: the chosen one is not there, or there is none. */ says: string | null }
 /** The sound of this PC (`src/sound.tsx`). `now` gives the same object until `on` calls. */
 export interface SoundSide { now(): SoundNow; on(f: () => void): () => void; set(part: Partial<Pick<SoundNow, 'name' | 'volume' | 'mute' | 'delay'>>): void; /** Two short tones. */ test(): void }
+/** One lamp of the library, enough to find it. */
+export interface LampRow { id: string; manufacturer: string; model: string; aliases?: string[]; categories?: string[]; modes: { name: string; footprint: number }[]; /** The person added it, here or in ArtLux Show. `unchecked`: a draft that nobody compared with the manual. */ own?: 'mine' | 'unchecked' }
+export interface LampLibrary { list(): Promise<LampRow[]>; /** All of one. Null: it cannot be read. */ get(id: string): Promise<LightProfile | null>; /** A new one from a .gdtf file, dropped or chosen by the person (null). Null: they gave up. Absent: no such button. */ bring?(from: File | null): Promise<{ profile: LightProfile } | { why: string } | null> }
+/** What fits every word that was written, best first: by maker, name and kind. */
+export function findLamps(rows: readonly LampRow[], text: string, most = 30): LampRow[] {
+  const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''), words = plain(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return rows.flatMap(row => {
+    const name = plain(`${row.manufacturer} ${row.model}`), all = plain([name, ...row.aliases ?? [], ...row.categories ?? []].join(' ')), tight = all.replace(/[^a-z0-9]/g, '');
+    if (!words.every(w => all.includes(w) || (w.replace(/[^a-z0-9]/g, '') && tight.includes(w.replace(/[^a-z0-9]/g, ''))))) return [];
+    return [{ row, name, rank: words.reduce((n, w) => n + (name.split(' ').some(x => x.startsWith(w)) ? 0 : name.includes(w) ? 1 : 2), 0) }];
+  }).sort((a, b) => a.rank - b.rank || (a.name < b.name ? -1 : 1)).slice(0, most).map(x => x.row);
+}
+/** How one device of the room is now. The app says it (main/talk.ts). */
+export interface DeviceState {
+  /** `off`: no address yet. `waits`: nobody is there. `asks`: it needs the network, and nobody has allowed it. */ is: 'off' | 'waits' | 'there' | 'asks' | 'wrong'; /** In words. */ why: string | null;
+  /** The person at this PC has said yes. */ allowed: boolean; /** Also to sending there by OSC. Null: no question. */ sends: boolean | null; /** Where the device connects or sends to, the best one first. */ at: string[]; /** So many boards are connected. */ links: number;
+  /** The last message each way. `ago`: in ms. */ heard: { ago: number; text: string; perSecond: number } | null; said: { ago: number; text: string } | null;
+}
+export interface TalkSide { now(): Readonly<Record<Id, DeviceState>>; on(f: () => void): () => void; /** The network may reach its port on this PC, or this PC may connect to it. Kept on this PC, never in the project. */ allow(device: Id, on: boolean, /** To sending there by OSC. */ sends?: true): void; /** One message, now. */ send(device: Id, name: string, value: TalkValue): void }
 export interface OutputsSide {
+  /** Absent: a preview. Then the devices are only names and addresses. */ talk?: TalkSide;
   /** Absent: no such button. */ sound?: SoundSide;
   /** In the help: only its pictures. Nothing can be opened, sent or made dark. */ still?: true;
   /** The monitors of this PC. `table`: it is the table's, and is not offered. `app`: the window of the app is on it. */
@@ -144,8 +189,14 @@ export interface OutputsSide {
   /** All outputs in the room are black; the piece goes on, and so does the table in the app. */
   dark: boolean; setDark(on: boolean): void;
   identify(output: Id): void;
-  /** A whole strip in one colour, 0 to 1 each, sent in the order the project gives it now. Null: back to what it plays. */
-  light(output: Id, rgb: [number, number, number] | null): void;
+  /** A whole strip in one colour, 0 to 1 each, sent in the order the project gives it now. Null: back to what it plays. `at`: of a row of lights only this one, from 0; the others are dark. */
+  light(output: Id, rgb: [number, number, number] | null, at?: number): void;
+  /** The library of lamps. Absent: only the plain ones. */
+  lamps?: LampLibrary;
+  /** The DMX boxes on USB, by the name that the room gives them: their ports on this PC. Absent: none can be used here. */
+  ports?: Record<string, string>; setPort?(box: string, port: string | null): void;
+  /** The serial ports that this PC has now. Asked only when the author opens the list. */
+  serial?(): Promise<string[]>;
   /** Only what the page cannot know: a strip that is sent to, a monitor that is gone, a trouble. No entry: nothing to say. */
   states: Record<Id, { state: 'sending' | 'missing' | 'problem'; text?: string }>;
   /** The live picture of a screen or a strip: an element that fills its parent, draws by itself, and says in one line what it cannot show. Asked once for each window; it draws nothing while its parent is not displayed. Absent: the canvas draws a simple one. */
@@ -172,10 +223,12 @@ export function isShown(side: Pick<OutputsSide, 'places' | 'displays' | 'live'>,
   const p = placeOn(side, id), d = p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined;
   return p.open && (p.as === 'window' || (!!d && !d.table && (side.live || !!d.app)));
 }
+/** Is it known where the bytes for these lamps go? A box on USB has a port on this PC, all others an address in the room. Null: yes. */
+export const noWay = (side: Pick<OutputsSide, 'ports'> | undefined, o: Lamps): string | null => (o.protocol === 'enttec' ? (side?.ports && Object.hasOwn(side.ports, o.host) ? null : 'Choose its USB port first') : isAddress(o.host) ? null : 'It needs an address first');
 export const NOT_LIVE = 'Nothing goes to the room yet: switch on "Send to the room"';
 /** Why nothing of it can be seen in the room now. Null: it can. */
 export function whyNot(side: OutputsSide, id: Id, o: Output): string | null {
-  if (o.kind === 'strip') return !isAddress(o.host) ? 'It needs an address first' : !side.live ? NOT_LIVE : side.dark ? 'Blackout is on' : null;
+  if (isLamps(o)) return noWay(side, o) !== null ? noWay(side, o) : !side.live ? NOT_LIVE : side.dark ? 'Blackout is on' : null;
   const p = placeOn(side, id), d = p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined;
   if (!p.open) return 'It is closed: open it first';
   if (p.as === 'full' && (!d || (Object.hasOwn(side.states, id) && side.states[id]!.state === 'missing'))) return 'Its display is not there';
@@ -188,9 +241,9 @@ export function stateOf(side: OutputsSide | undefined, id: Id, o: Output): { wor
   const s = side && Object.hasOwn(side.states, id) ? side.states[id] : undefined, text = s?.text !== undefined ? { text: s.text } : {};
   if (!side || side.still) return { word: 'preview' };
   if (s?.state === 'problem') return { word: 'problem', level: 'error', ...text };
-  if (o.kind === 'strip') {
+  if (isLamps(o)) {
     if (s?.state === 'missing') return { word: 'missing', level: 'warning', ...text };
-    return !side.live ? { word: 'preview' } : side.dark ? { word: 'dark' } : !isAddress(o.host) ? { word: 'no address', level: 'warning', text: 'It needs an address first' } : s ? { word: 'sending', level: 'on', ...text } : { word: 'not sent' };
+    return !side.live ? { word: 'preview' } : side.dark ? { word: 'dark' } : noWay(side, o) !== null ? { word: o.protocol === 'enttec' ? 'no port' : 'no address', level: 'warning', text: noWay(side, o)! } : s ? { word: 'sending', level: 'on', ...text } : { word: 'not sent' };
   }
   const p = placeOn(side, id);
   if (!p.open) return { word: 'closed' };

@@ -4579,6 +4579,7 @@ How people act on the piece.
 
 - **Pucks:** New puck UI, Puck
 - **Touch:** Touches, TouchGesture, TouchOrbit, HitZone
+- **Devices:** WebSocketReceiver, OSCReceiver
 - **Anyone:** Idle
 
 ### New puck UI
@@ -4766,6 +4767,57 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 **Try this (F1):** Put one finger on the kite and hold it: the kite shines. Go away with the finger: it is dark again.
 
 Also found by: zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop.
+
+### WebSocketReceiver
+
+Hears one value from a small board or a program, such as {"distance": 12.3}. The device connects to this PC, or this PC to it: that is in the room.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Enabled** (More) | switch | on | Off: it hears nothing, and keeps its last value. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Device** | text | empty |  | Who sends. It is one of the devices of the room, on the page Outputs. |
+| **Name** | text | value |  | The name in the message: distance for {"distance": 12.3}. A message without a name is called value. |
+| **Kind** | choice | Number | Number, Switch, Text, List, Event | What comes. Event: only that it came, such as a button that is pressed. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number | The last value that came. It stays until the next one. |
+| **Received** | event | Fires for each message, also when the value is the same. |
+| **Connected** | switch | On while the device is there. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** The strip follows the sensor. Then click WebSocketReceiver and write another Name, such as light: it hears nothing now, and the strip stands still.
+
+Also found by: websocket, web socket, ws, wifi, receive, message, sensor, arduino, esp32, esp8266, microcontroller, distance, button, potentiometer, input, external, device, iot.
+
+### OSCReceiver
+
+Hears one OSC address from a device or another program, such as /sensor/distance. The device and its port are in the room, and several nodes share one.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Enabled** (More) | switch | on | Off: it hears nothing, and keeps its last value. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Device** | text | empty |  | Who sends. It is one of the devices of the room, on the page Outputs. |
+| **Address** | text | /value |  | The OSC address it listens to, such as /sensor/distance. |
+| **Kind** | choice | Number | Number, Text, List | What comes. Number takes the first one of several; List takes them all. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Value** | number | The last value that came. It stays until the next one. |
+| **Received** | event | Fires for each message, also when the value is the same. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** The strip follows the fader. Then click the sender and change its Address to /fader/2: the receiver still listens to /fader/1, so the strip stands still.
+
+Also found by: osc, open sound control, udp, wifi, receive, message, sensor, arduino, esp32, esp8266, touchdesigner, max msp, puredata, qlab, ableton, console, phone, touchosc, remote, input, external, device.
 
 ### Idle
 
@@ -5404,6 +5456,9 @@ Also found by: layout, ring, arc, row, stack, column, container, box, arrange.
 
 Where it is seen.
 
+- Table, Screen, LEDStrip, DMXLight, Preview
+- **Devices:** WebSocketSender, OSCSender
+
 ### Table
 
 The touch table. Wire here what one sees on it: a picture, things in 3D, and the pucks with their menus.
@@ -5468,6 +5523,25 @@ It stands on the first page of the project, not inside a block.
 
 Also found by: output, light, light strip, dmx, led, film, sample, ambilight, artnet, art-net, sacn, lamps, leds, neopixel.
 
+### DMXLight
+
+A real light, from a plain lamp to a moving head. Choose it in Outputs, from a library of lamps: its inputs are what that lamp can do. A list gives each of several equal lights its own value.
+
+It stands on the first page of the project, not inside a block.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Dimmer** | number, or a list | 0 | 0 to 1 | The brightness, 0 to 1. Left alone it is full, as soon as Colour is used. Both alone: dark. |
+| **Colour** | colour, or a list | white |  | The colour, made with what the lamp has. Left alone it is white, as soon as Dimmer is used. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Output** | text | empty | Which light this is, in Outputs. |
+
+**Try this (F1):** No lamp is needed: the windows show the light. Change Count of the LinearSpread, then the Tilt of the head.
+
+Also found by: output, dmx, light, lamp, fixture, moving head, par, spot, wash, beam, dimmer, gobo, pan, tilt, movinghead, lyre, scanner, projector lamp, stage light, spotlight, enttec, usb dmx, artnet, sacn, rgbw, strobe, fog machine, hazer, gdtf, fixture library, fixture profile, my lamps.
+
 ### Preview
 
 Shows a picture on the canvas before it goes to a screen. The picture goes on unchanged.
@@ -5483,6 +5557,48 @@ Shows a picture on the canvas before it goes to a screen. The picture goes on un
 **Try this (F1):** Remove the wire to the Wall. The screen is black, and the Preview still shows the film.
 
 Also found by: window, viewer, monitor, see, texture, look, texture window, see picture.
+
+### WebSocketSender
+
+Sends a value to a small board or a program, such as {"led": true}. It goes out only while the room is on, as with the lamps.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Value** | number, text, switch, point or colour, or a list | 0 | What is sent: a number, a text, a switch, a point, a colour or a list. A list goes as one message. |
+| **Send** (More) | event |  | Sends the value now. Nothing wired: it is sent each time it changes. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Device** | text | empty |  | Who gets it. It is one of the devices of the room, on the page Outputs. |
+| **Name** | text | value |  | The name in the message: led gives {"led": true}. Empty: only the value is sent. |
+| **Most Per Second** (More) | number | 30 | 1 to 60 | Never more messages than this. The last value always arrives. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Connected** | switch | On while the device is there. |
+
+**Try this (F1):** Each time the wave goes above 0.5, the sender says {"led": true}. Then set Limit to 0.8: the lamp is on for a shorter time.
+
+Also found by: websocket, web socket, ws, wifi, send, message, arduino, esp32, esp8266, microcontroller, led, motor, servo, relay, output, external, device, iot.
+
+### OSCSender
+
+Sends a value to a device or another program by OSC. It goes out only while the room is on, as with the lamps. Where it goes is in the room.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Value** | number, text, switch, point or colour, or a list | 0 | What is sent: a number, a text, a switch, a point, a colour or a list. A list goes as one message. |
+| **Send** (More) | event |  | Sends the value now. Nothing wired: it is sent each time it changes. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Device** | text | empty |  | Who gets it. It is one of the devices of the room, on the page Outputs. |
+| **Address** | text | /value |  | The OSC address it is sent to, such as /cue/1/start. |
+| **Most Per Second** (More) | number | 30 | 1 to 60 | Never more messages than this. The last value always arrives. |
+
+**Try this (F1):** Tap the table with one finger. Each tap sends the next number to /cue/start, and the strip flashes when it arrives.
+
+Also found by: osc, open sound control, udp, wifi, send, message, arduino, esp32, esp8266, touchdesigner, max msp, puredata, qlab, ableton, resolume, light desk, console, cue, output, external, device.
 
 ## Channels
 

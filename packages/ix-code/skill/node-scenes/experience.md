@@ -40,6 +40,8 @@ Begin from a recipe, then put your pictures in place of its words: "Several peop
 - **A new step rests:** nothing important in the first second; no text shorter than its reading time (1 second for 2 words).
 - **Nothing is dead:** what cannot be done now is hidden, or says why.
 
+**Boards, programs:** only the person adds a device (Outputs, Devices). None there? Say so.
+
 ## Try an experience
 
 `check` with `{"visits": true}` plays the visits: each button and thing, one person alone, two together, one who is silent, one who comes late, one who leaves, and everybody gone. Repair its faults. What it lists as NOT TRIED you say to the person. Then `see` at rest, at the first act, and at the turning point: does one read at rest what to do? Is each text upright for somebody in the south, west or east?

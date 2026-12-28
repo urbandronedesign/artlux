@@ -17,7 +17,7 @@ function make() {
   const did: string[] = [], broken: string[] = []; let now: StageNow | null = null;
   const s = createStage({ outputs: { swap: (_n, path) => { did.push(`swap ${path?.at(-1) ?? 'nothing'}`); }, fade: async (to, ms) => { did.push(`fade ${to}`); await wait(ms); }, waits: () => [], dark: on => { if (on !== shut) { shut = on; did.push(on ? 'dark' : 'light'); } } }, table: () => null, assets: { ahead: () => {}, opened: () => {} }, clean: async () => {}, air: () => {}, known: () => null, tell: x => { now = x; }, said: () => {}, broken: r => { broken.push(r); } });
   const run = (r: string) => now?.runs.find(x => x.row === r), ready = (r: string) => { s.said(run(r)!.n, { is: 'waits', waits: [], table: true }); };
-  const until = async (f: () => unknown) => { for (let i = 0; i < 200 && !f(); i++) await wait(10); assert.ok(f()); };
+  const until = async (f: () => unknown) => { for (const end = performance.now() + 30_000; performance.now() < end && !f();) await wait(10); assert.ok(f()); };
   const plays = async (name: string) => { const p = s.go(row(name), 0), h = setInterval(() => { if (run(row(name).row)) ready(row(name).row); }, 20); try { return await p; } finally { clearInterval(h); } };
   s.begin(dir, false); return { s, did, broken, run, ready, until, plays };
 }

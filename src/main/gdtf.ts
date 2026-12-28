@@ -70,20 +70,24 @@ const all = (n: XNode | undefined, tag: string): XNode[] =>
  * A GDTF DMX value is `value/bytes` — "255/1" is 8-bit full, "32768/2" is 16-bit half. Normalised
  * to 0..1 against the resolution it was WRITTEN at, which is the same trap the OFL converter hit:
  * dividing an 8-bit default by 65535 puts a head against its end stop.
+ *
+ * A trailing `s` is BYTE SHIFTING: "128/1s" on a 16-bit channel is 32768, not the mirrored 32896. Only
+ * that form needs `width`, the bytes of the channel itself.
  */
-function dmxValue01(raw: string | undefined): number | undefined {
+function dmxValue01(raw: string | undefined, width = 1): number | undefined {
   if (!raw) return undefined;
-  const m = /^(-?\d+)\s*\/\s*(\d+)$/.exec(raw.trim());
+  const m = /^(-?\d+)\s*\/\s*(\d+)(s)?$/.exec(raw.trim());
   if (!m) return undefined;
-  const value = Number(m[1]);
-  const bytes = Math.max(1, Math.min(4, Number(m[2])));
+  const written = Math.max(1, Math.min(4, Number(m[2])));
+  const bytes = m[3] ? Math.max(written, Math.min(4, width)) : written;
+  const value = Number(m[1]) * 256 ** (bytes - written);
   const max = 256 ** bytes - 1;
   return max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
 }
 
 /** The DMX byte a value maps to, for a discrete range boundary. */
-function dmxByte(raw: string | undefined): number | undefined {
-  const v = dmxValue01(raw);
+function dmxByte(raw: string | undefined, width = 1): number | undefined {
+  const v = dmxValue01(raw, width);
   return v === undefined ? undefined : Math.round(v * 255);
 }
 
@@ -148,6 +152,19 @@ const roleOf = (attribute: string | undefined): ChannelRole => {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
 
+/**
+ * A slug for a NAME A PERSON WROTE. `slug` keeps a-z and digits only, so every maker and model written in another
+ * script became the same 'x' and the second such fixture overwrote the first. Those get a number made from the name:
+ * the same for the same file. A name with a Latin letter in it keeps exactly the slug it always had — ids are stored in projects.
+ */
+const nameSlug = (s: string): string => {
+  const plain = slug(s);
+  if (/[a-z]/i.test(s) || (plain !== 'x' && !/\p{L}/u.test(s))) return plain;
+  let h = 0x811c9dc5;                                      // FNV-1a
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return `${plain}-${h.toString(16).padStart(8, '0')}`;
+};
+
 export interface GdtfImport {
   profile: FixtureProfile;
   /** Warnings worth showing the operator — an import that half-worked must say so. */
@@ -173,7 +190,7 @@ export async function importGdtf(filePath: string): Promise<GdtfImport> {
   const notes: string[] = [];
   const manufacturer = ft.attrs.Manufacturer || 'Unknown';
   const model = ft.attrs.LongName || ft.attrs.Name || 'Fixture';
-  const id = `gdtf/${slug(manufacturer)}-${slug(model)}`;
+  const id = `gdtf/${nameSlug(manufacturer)}-${nameSlug(model)}`;
 
   // ── models: name → file stem ───────────────────────────────────────────────────────────────
   const modelFile = new Map<string, string>();
@@ -209,6 +226,8 @@ export async function importGdtf(filePath: string): Promise<GdtfImport> {
   // ── DMX modes ──────────────────────────────────────────────────────────────────────────────
   const channels: ProfileChannel[] = [];
   const byKey = new Map<string, ProfileChannel>();
+  const banded = new Set<string>();                        // keys whose channel has several functions
+  const variants = new Map<string, Map<string, string>>(); // key → what the channel is → the key it got
   const modes: ProfileMode[] = [];
   // Which geometry each axis-driving attribute targets — this is how an <Axis> learns it is Pan.
   const axisRole = new Map<string, 'pan' | 'tilt'>();
@@ -227,7 +246,10 @@ export async function importGdtf(filePath: string): Promise<GdtfImport> {
       const logical = find(ch, 'LogicalChannel');
       const fn = find(logical, 'ChannelFunction');
       const attribute = logical?.attrs.Attribute ?? fn?.attrs.Attribute;
-      const role = roleOf(attribute);
+      const width = Math.min(3, offsets.length) as 1 | 2 | 3;
+      const { fns, initial } = functionsOf(ch, width);
+      const multi = fns.length > 1;                        // one left may be another than the first: see ModeMaster
+      const role = multi ? roleOfAll(attribute, fns) : roleOf(attribute);
 
       // THE AXIS RESOLUTION. A Pan channel whose Geometry is "Yoke" is what makes the Yoke the pan
       // axis; GDTF never states it directly. Get this backwards and the head yaws while the yoke
@@ -235,24 +257,42 @@ export async function importGdtf(filePath: string): Promise<GdtfImport> {
       if ((role === 'pan' || role === 'tilt') && ch.attrs.Geometry) axisRole.set(ch.attrs.Geometry, role);
 
       const label = fn?.attrs.Name || attribute || `Ch ${offsets[0]}`;
-      let key = slug(`${label}-${role}`);
-      if (byKey.has(key) && byKey.get(key)!.label !== label) key = slug(`${label}-${offsets[0]}`);
+      let key = slug(`${nameSlug(label)}-${role}`);
+      if (byKey.has(key) && byKey.get(key)!.label !== label) key = slug(`${nameSlug(label)}-${offsets[0]}`);
+
+      // THE REST VALUE. `InitialFunction` names the function a console starts in, and its Default is where the channel
+      // rests. Before GDTF 1.1 the Default stood on the DMXChannel, and there was no InitialFunction.
+      const rest = dmxValue01(initial?.node.attrs.Default, width) ?? dmxValue01(ch.attrs.Default, width)
+        ?? (multi && initial && !HAZARD.test(bandLabel(undefined, initial)) ? initial.from : 0);
+      const bands = multi ? functionRanges(fns, role) : channelSets(fns[0]?.node);
+      // Two control channels may both begin with a function called "No function". Sharing one key would give the second
+      // one the bands of the first — and hide a Reset. Same name, same bands is the same channel in another mode.
+      const known = variants.get(key) ?? new Map<string, string>();
+      const what = JSON.stringify([role, Math.round(rest * 255), bands]);
+      variants.set(key, known);
+      if (multi) banded.add(key);
+      if (banded.has(key) && known.size) {
+        const base = key;
+        key = known.get(what) ?? '';
+        for (let n = known.size + 1; !key || (byKey.has(key) && !known.has(what)); n++) key = `${base}-${n}`;
+      }
+      if (!known.has(what)) known.set(what, key);
 
       let channel = byKey.get(key);
       if (!channel) {
-        const resolution = Math.min(3, offsets.length) as 1 | 2 | 3;
-        channel = { key, label, role, resolution, default: dmxValue01(fn?.attrs.Default) ?? 0 };
-        const highlight = dmxValue01(ch.attrs.Highlight);
+        channel = { key, label, role, resolution: width, default: rest };
+        const highlight = dmxValue01(ch.attrs.Highlight, width);
         if (highlight !== undefined) channel.highlight = highlight;
 
         // PhysicalFrom/To are the real-world range — degrees for pan/tilt, which is exactly what a
         // take stores and what the 3D scene aims with.
-        const from = Number(fn?.attrs.PhysicalFrom), to = Number(fn?.attrs.PhysicalTo);
+        const [from, to, aim] = multi ? wholeRange(fns, role, width)
+          : [Number(fns[0]?.node.attrs.PhysicalFrom), Number(fns[0]?.node.attrs.PhysicalTo)];
         if (Number.isFinite(from) && Number.isFinite(to) && (role === 'pan' || role === 'tilt' || role === 'zoom')) {
           channel.min = from; channel.max = to; channel.unit = 'deg';
+          if (aim && role !== 'zoom') channel.aim = aim;
         }
-        const ranges = channelSets(fn);
-        if (ranges) channel.ranges = ranges;
+        if (bands) channel.ranges = bands;
         if (ch.attrs.Geometry) channel.geometry = ch.attrs.Geometry;
 
         channels.push(channel);
@@ -263,7 +303,7 @@ export async function importGdtf(filePath: string): Promise<GdtfImport> {
 
     if (!slots.length) continue;
     modes.push({
-      key: slug(mode.attrs.Name || 'default'),
+      key: nameSlug(mode.attrs.Name || 'default'),
       name: mode.attrs.Name || 'Default',
       footprint: slots.length,
       slots,
@@ -322,6 +362,126 @@ export async function importGdtf(filePath: string): Promise<GdtfImport> {
   await writeFile(join(await ensureUserDir(), `${slug(id)}.json`), `${JSON.stringify(profile, null, 1)}\n`, 'utf8');
   invalidateUserProfiles();
   return { profile, notes };
+}
+
+// ── A CHANNEL WITH SEVERAL FUNCTIONS ─────────────────────────────────────────────────────────
+// A shutter is usually not one function with sets, but three functions on one channel: Closed 0–9, Open 10–19, Strobe
+// 20–255. Reading only the first said "a shutter, resting at 0" and nothing about where it opens, so an imported head
+// stayed dark. Each function runs from its DMXFrom to the next one's (DIN SPEC 15800, "Channel Function"); it states no
+// end. All logical channels of one DMX channel share that one scale, so their functions are read together.
+
+interface Fn {
+  node: XNode;
+  attribute: string;
+  from: number;                                            // 0..1 over the whole channel
+  byte: number;
+  group: string;                                           // '' or the condition it holds under (ModeMaster)
+}
+
+/** What must never be hidden behind the label of a neighbour: it moves, resets or switches off the real fixture. */
+const HAZARD = /reset|lamp|shut ?down|calib/i;
+
+function functionsOf(ch: XNode, width: number): { fns: Fn[]; initial: Fn | undefined } {
+  const list: Fn[] = [];
+  let initial: Fn | undefined;
+  // "Head_Shutter1.Shutter1.Open": DMX channel, logical channel, function. A name cannot contain a dot.
+  const [wantLogical, wantName] = (ch.attrs.InitialFunction ?? '').split('.').slice(-2);
+  for (const logical of all(ch, 'LogicalChannel')) {
+    all(logical, 'ChannelFunction').forEach((node, i) => {
+      const attribute = node.attrs.Attribute ?? logical.attrs.Attribute ?? '';
+      const a = node.attrs;
+      const f: Fn = {
+        node, attribute, from: dmxValue01(a.DMXFrom, width) ?? 0, byte: dmxByte(a.DMXFrom, width) ?? 0,
+        group: a.ModeMaster ? `${a.ModeMaster}|${a.ModeFrom ?? ''}|${a.ModeTo ?? ''}` : '',
+      };
+      list.push(f);
+      if (!initial && wantName && (logical.attrs.Attribute ?? '') === wantLogical
+        && (a.Name || `${attribute} ${i + 1}`) === wantName) initial = f;
+    });
+  }
+  initial ??= list[0];
+  // ModeMaster: a function that counts only while ANOTHER channel stands somewhere (gobo index OR gobo rotation on one
+  // scale). A profile has one list of bands, so it describes the state the fixture starts in.
+  const fns = list
+    .filter((f) => !f.group || f.group === initial?.group || HAZARD.test(`${f.attribute} ${f.node.attrs.Name ?? ''}`))
+    .sort((x, y) => x.from - y.from);
+  return { fns, initial };
+}
+
+/**
+ * The role of a channel with several functions. The first logical channel decides, as it always did — but not when it
+ * says "NoFeature", and brightness wins over the shutter it shares a channel with (the same order as the library's).
+ */
+function roleOfAll(attribute: string | undefined, fns: Fn[]): ChannelRole {
+  const role = roleOf(attribute);
+  const roles = fns.map((f) => roleOf(f.attribute));
+  if ((role === 'shutter' || role === 'strobe') && roles.includes('dimmer')) return 'dimmer';
+  if (role === 'unknown' && (!attribute || attribute === 'NoFeature')) return roles.find((r) => r !== 'unknown') ?? role;
+  return role;
+}
+
+/**
+ * The words the rest of the app reads a band by. A maker may call a strobe "slow to fast" and leave its meaning to the
+ * attribute; without the word it would look like a place where the light is simply on.
+ */
+function bandLabel(name: string | undefined, f: Fn, set?: XNode): string {
+  const from = Number(set?.attrs.PhysicalFrom ?? f.node.attrs.PhysicalFrom ?? NaN);
+  const to = Number(set?.attrs.PhysicalTo ?? f.node.attrs.PhysicalTo ?? NaN);
+  const word = /Strobe/.test(f.attribute) ? 'Strobe' : /Reset$/.test(f.attribute) ? 'Reset'
+    : /^LampOff/.test(f.attribute) ? 'Lamp off' : f.attribute === 'Dimmer' ? 'Dimmer'
+      // The physical value of a shutter is its opening: 0 closed, 1 open.
+      : /^Shutter\d*$/.test(f.attribute) && from === to ? (from === 0 ? 'Closed' : from === 1 ? 'Open' : '') : '';
+  const label = name || f.node.attrs.Name || f.attribute || 'No function';
+  return word && !label.toLowerCase().includes(word.toLowerCase()) ? `${word} ${label}` : label;
+}
+
+/** Every band of a channel with several functions, none over another. */
+function functionRanges(fns: Fn[], role: ChannelRole): ProfileRange[] | undefined {
+  // A head is aimed in degrees. Bands would turn its Pan into a list of names.
+  if (role === 'pan' || role === 'tilt') return undefined;
+  const marks: Array<{ from: number; label: string }> = [];
+  fns.forEach((f, i) => {
+    const end = i + 1 < fns.length ? fns[i + 1].byte : 256;
+    if (end <= f.byte) return;                             // less than one byte wide: nothing 8 bits can select
+    const inside: typeof marks = [{ from: f.byte, label: bandLabel(undefined, f) }];
+    // The brightness part of a channel stays ONE band, whatever its maker named inside it ("closed", "open").
+    if (f.attribute !== 'Dimmer') {
+      for (const s of all(f.node, 'ChannelSet')) {
+        const from = Math.max(f.byte, dmxByte(s.attrs.DMXFrom) ?? 0);
+        if (from >= end) continue;
+        // A set without a name ends the one before it; there the function speaks for itself. What a name leaves out of a
+        // Reset or a Lamp off ("Fixture", "after 5 s") the function has to say too.
+        const own = s.attrs.Name;
+        const label = own && HAZARD.test(bandLabel(undefined, f)) && !HAZARD.test(own)
+          ? `${bandLabel(undefined, f)}: ${own}` : bandLabel(own, f, s);
+        const at = inside.findIndex((m) => m.from === from);
+        if (at >= 0) inside[at] = { from, label }; else inside.push({ from, label });
+      }
+      inside.sort((x, y) => x.from - y.from);
+    }
+    marks.push(...inside);
+  });
+  const joined = marks.filter((m, i) => i === 0 || m.label !== marks[i - 1].label);
+  return joined.length > 1
+    ? joined.map((m, i) => ({ from: m.from, to: (joined[i + 1]?.from ?? 256) - 1, label: m.label })) : undefined;
+}
+
+/**
+ * The physical range of the WHOLE channel. PhysicalFrom/To belong to one function, and that one may end where the next
+ * begins; stretching its line to both ends of the channel keeps every angle inside it true.
+ */
+function wholeRange(fns: Fn[], role: ChannelRole, width: number): [number, number, [number, number]?] {
+  const i = fns.findIndex((f) => roleOf(f.attribute) === role);
+  const f = fns[i];
+  const from = Number(f?.node.attrs.PhysicalFrom), to = Number(f?.node.attrs.PhysicalTo);
+  const next = fns.find((o) => o.from > (f?.from ?? 1))?.from;
+  const end = next === undefined ? 1 : next - 1 / (256 ** width - 1);
+  if (!f || !Number.isFinite(from) || !Number.isFinite(to) || end <= f.from) return [NaN, NaN];
+  const slope = (to - from) / (end - f.from), start = from - slope * f.from;
+  if (next === undefined && f.from === 0) return [from, to];
+  // One 8-bit step before the next function: a mode that sends only the coarse byte must not round into it.
+  const last = next === undefined ? 1 : next - 1 / 255;
+  return last > f.from ? [start, start + slope, [f.from, last]] : [NaN, NaN];
 }
 
 /** Discrete slots from a channel function's ChannelSets. */

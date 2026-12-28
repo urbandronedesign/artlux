@@ -14,7 +14,7 @@ import { makeRest, REST_TEXT } from './rest.ts';
 import { MAKE_PUCK, makePuck, openHands, pucksOf } from './pucks.ts';
 import { complete, machineAt, placeNodes, placeStates, reopen } from './place.ts';
 import type { Filled, Given } from './place.ts';
-import { channelNames, graphNames, nodeNames, outputNames, stateNames } from './say.ts';
+import { channelNames, deviceNames, graphNames, nodeNames, outputNames, stateNames } from './say.ts';
 import { pinText, hasCode } from './outline.ts';
 import { asSetting } from './tracks.ts';
 import { CAME, Other, sceneEdits, SCENES_TEXT } from './scenes.ts';
@@ -23,8 +23,8 @@ import { among, id as word, json, line, only, pin, plural, quote, refuse, senten
 import type { Named } from './text.ts';
 
 /** One right edit of each sort. A test applies them all to the test project, so none can go stale. */
-/** Made by the app or by the author only: where a part came from, and how a picture meets a wall. */
-export const CLOSED = ['setOrigin', 'setMapping', 'removeMapping', 'useMapping'] as const;
+/** Made by the app or by the author only: where a part came from, how a picture meets a wall, and which device is spoken with. */
+export const CLOSED = ['setOrigin', 'setMapping', 'removeMapping', 'useMapping', 'setDevice', 'removeDevice'] as const;
 export type Do = Exclude<Edit['do'], (typeof CLOSED)[number]> | 'setTracks';
 export const EXAMPLES: { [K in Do]: object } = {
   addNode: { do: 'addNode', graph: 'root', id: 'lfo', node: { use: 'artlux/lfo@1', in: { Speed: { value: 0.2 } } } },
@@ -61,6 +61,7 @@ export const EXAMPLES: { [K in Do]: object } = {
   renameProject: { do: 'renameProject', name: 'Evening' },
 };
 export const DOS = Object.keys(EXAMPLES) as Do[];
+export const NO_DEVICE = 'The room has no device yet. Only the author adds one: the button Devices on the page Outputs. Leave the setting Device out, and tell them which device is missing and what it sends or gets.';
 /** What is written shorter than the contract says it. */
 /** The change that an addBlock stands in. */
 const WIRED = new WeakMap<object, readonly unknown[]>();
@@ -150,7 +151,7 @@ export function prepare(p: Project, given: unknown[], places: Given = new Map(),
   const roomy = rooms(p, given.map(full), calls, skip); skip = roomy.skip; given = named(p, whose(roomy.list));
   // Only the app knows from which library a part was taken.
   const lie = given.slice(skip).findIndex(e => (CLOSED as readonly unknown[]).includes((e as Loose | null)?.do));
-  if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
+  if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : /Device$/.test(d) ? 'for the author only, with the button Devices of the page Outputs: tell them which one is missing' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
   if (!code) noCode(given.slice(skip));
   const { list, from, made: spreaded } = spread(p, given, skip), recipes = [...calls, ...spreaded], left = new Set<string>(), said: string[] = [], { given: right, ...placed } = place(p, list, places, from, left, said), n = right.length, made = { ...placed, asked: n, said: [...new Set(said)], made: [...recipes, ...new Set(said), ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, n)), ...unseen(placed.project, placed.edits.slice(0, n)), ...pucksOf(placed.project, placed.edits.slice(0, n))] }, no = made.project === p ? null : sending(p, made.project);
   if (!code) {
@@ -306,7 +307,7 @@ function ready(p: Project, x: Loose, before: unknown[], nr: number): Exclude<Ret
   return { ...b, edits: [...b.edits, ...more], said: ask ? ` ${names.length ? 'Not filled yet' : 'To fill it'}: ${pinsOfBlock(left)}. Such as ${json({ do: 'setInput', id: b.node, name: ask.name, input: ask.kind === 'text' ? '…' : ask.value ?? 'assets/sea.jpg' })}.` : '' };
 }
 /** A new Screen, Table or LEDStrip gets the output that alone can be meant, as when a person puts one down. In a room without one: the edit that makes it. */
-const SHOWS: Record<string, 'table' | 'screen' | 'strip'> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
+const SHOWS: Record<string, 'table' | 'screen' | 'strip' | 'light'> = { 'artlux/dmx-light@1': 'light', 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
 const NEW = {
   table: { id: 'table', output: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 }, said: 'The room had no table, so one of 1660 x 930 mm is made. Is the real one another size? setOutput widthMm, heightMm.' },
   screen: { id: 'wall', output: { kind: 'screen', name: 'Wall' }, said: 'The room had no screen, so one of 1920 x 1080 pixels is made: "wall". The author chooses its display in Outputs.' },
@@ -319,13 +320,14 @@ function into(p: Project, before: unknown[], all: unknown[], e: unknown): { make
   // One that is there, also by its name, stays. A name that was made up says nothing.
   const said = n!.set?.Output; if (said && (there.has(said) || only(String(said), Object.entries(p.room.outputs).map(([id, o]) => ({ id, name: o.name }))) !== undefined)) return null;
   const used = [...Object.entries(p.root.nodes).filter(([k]) => !(before as (Loose | null)[]).some(b => b?.do === 'removeNode' && b.id === k)).map(([, y]) => y), ...(before as (Loose | null)[]).flatMap(b => (b?.do === 'addNode' ? [b.node as Loose] : []))], taken = (k: string) => used.some(y => y?.set?.Output === k);
-  const l = [...there].filter(([, k]) => k === kind).map(([k]) => k), id = l.length === 1 ? l[0]! : l.length ? l.filter(k => !taken(k)).length === 1 ? l.find(k => !taken(k))! : null : freshId([...there.keys()], NEW[kind].id);
+  const l = [...there].filter(([, k]) => k === kind).map(([k]) => k), id = l.length === 1 ? l[0]! : l.length ? l.filter(k => !taken(k)).length === 1 ? l.find(k => !taken(k))! : null : kind === 'light' ? null : freshId([...there.keys()], NEW[kind].id);
   if (id === null) return null;
   // Two nodes for one output is a fault: the second one is left open, and the check says so.
   if (taken(id)) return null;
   n!.set = { ...n!.set, Output: id };
   if (l.length > 1) return { make: null, said: `${word(String(x!.id))} shows on ${word(id)}, the only ${kind} that had no node yet.` };
-  return l.length ? null : { make: output(Object.values(p.room.outputs), false, { do: 'setOutput', id, output: { ...NEW[kind].output } }), said: NEW[kind].said };
+  // Which lamp it is, and where it hangs, is never made up.
+  return l.length || kind === 'light' ? null : { make: output(Object.values(p.room.outputs), false, { do: 'setOutput', id, output: { ...NEW[kind].output } }), said: NEW[kind].said };
 }
 /** A wire to "wall", where that is an output of the room and no node: the node that shows it is meant, and it is made if there is none. */
 function shown(p: Project, before: unknown[], all: unknown[], e: unknown): Loose | null {
@@ -388,12 +390,12 @@ function rooms(p: Project, given: unknown[], said: string[], skip: number): { li
   const one = (g: unknown): unknown[] => {
     let x = g as Loose | null;
     // The output that `into` would make for a Screen in a room without one: made here when another edit speaks of it, such as to give it a name.
-    const shows = nodeKind(x); if (shows && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
+    const shows = nodeKind(x); if (shows && shows !== 'light' && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
       const id = freshId([...now.keys()], NEW[shows].id), made = output([...now.values()], false, { do: 'setOutput', id, output: { ...NEW[shows].output } });
       if (given.some(y => /^(renameOutput|setOutput)$/.test(String((y as Loose | null)?.do)) && [(y as Loose).id, (y as Loose).output].includes(id))) { now.set(id, made.output); return [made, x]; }
     }
     // A new output without its kind: the node of the same id says it.
-    if (x?.do === 'setOutput' && typeof x.output === 'object' && x.output && x.output.kind === undefined && find(x.id) === undefined) { const k = given.map(y => ((y as Loose | null)?.id === x!.id ? nodeKind(y as Loose) : undefined)).find(Boolean); if (k) x = { ...x, output: { ...NEW[k].output, ...x.output } }; }
+    if (x?.do === 'setOutput' && typeof x.output === 'object' && x.output && x.output.kind === undefined && find(x.id) === undefined) { const k = given.map(y => ((y as Loose | null)?.id === x!.id ? nodeKind(y as Loose) : undefined)).find(Boolean); if (k && k !== 'light') x = { ...x, output: { ...NEW[k].output, ...x.output } }; }
     // "Call this screen Hall". Small models take renamePiece for it, whose name says "piece". Without a screen it can be the whole project that is meant.
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined), slice = (o: Loose | undefined, n: unknown) => !!(o?.pieces as Loose[] | undefined)?.some(y => y.name === n);
     if (x?.do === 'renamePiece' && x.output === undefined && typeof x.from === 'string') { const l = [...now].filter(([, o]) => slice(o, x!.from)); if (l.length === 1) x = { ...x, output: l[0]![0] }; }
@@ -584,6 +586,7 @@ function options(p: Project, e: Loose, reason: string): string[] {
   const channel = /There is no channel "([^"]*)"/.exec(reason)?.[1];
   if (channel !== undefined) tell('channel', channel, channelNames(p));
   if (/no output "[^"]*"$/.test(reason) && ('output' in e || e.name === 'Output' || e.do === 'removeOutput' || e.node?.set?.Output !== undefined)) tips.push(among('room output', String(e.do === 'removeOutput' ? e.id : e.value ?? e.node?.set?.Output), outputNames(p)));
+  if (/device/i.test(reason) && (e.name === 'Device' || e.node?.set?.Device !== undefined)) tips.push(deviceNames(p).length ? among('device', String(e.value ?? e.node?.set?.Device), deviceNames(p)) : NO_DEVICE);
   return tips.map(t => line(t, 900));
 }
 
@@ -593,7 +596,7 @@ const DID: Record<Edit['do'], [string, (e: any) => string]> = (() => {
   const part = (e: Loose) => word(`${e.as}:${e.part?.id ?? e.id}`), arrow = (e: Loose) => word(String(e.arrow?.id ?? e.id)), own = (e: Loose) => word(e.id);
   return { addNode: ['added', at], removeNode: ['removed', at], moveNode: ['moved', at], renameNode: ['renamed', e => `${at(e)} to ${quote(e.name, 60)}`], setPuck: ['set the puck of', at], setSetting: ['set', e => `${at(e)}.${pin(e.name)}`], setInput: ['set', e => `${at(e)}.${pin(e.name)}`], connect: ['connected', wire], disconnect: ['disconnected', wire],
     addState: ['added state', state], changeState: ['changed state', state], removeState: ['removed state', state], setFirst: ['made first', state], addArrow: ['added arrow', e => `${arrow(e)} (${word(e.arrow.from)} -> ${word(e.arrow.to)})`], changeArrow: ['changed arrow', arrow], moveArrow: ['moved arrow', arrow], removeArrow: ['removed arrow', arrow],
-    addPart: ['added', part], removePart: ['removed', part], renamePart: ['renamed', e => `${part(e)} to ${quote(e.name, 60)}`], setPins: ['set the pins of', part], setSheet: ['described', part], setRegion: ['changed the frame', own], setOrigin: ['set where it comes from:', part], renamePin: ['renamed pin', e => `${part(e)}.${pin(e.from)} to ${pin(e.to)}`], renameWord: ['renamed word', e => `${pin(e.from)} to ${pin(e.to)}`], setChannel: ['set channel', own], removeChannel: ['removed channel', own], setMapping: ['kept mapping', own], removeMapping: ['removed mapping', own], useMapping: ['took mapping', own], setOutput: ['set output', own], removeOutput: ['removed output', own], renameProject: ['named the project', e => quote(e.name, 60)], renamePiece: ['renamed object', e => `${quote(e.from, 60)} of ${word(e.output)} to ${quote(e.to, 60)}`] };
+    addPart: ['added', part], removePart: ['removed', part], renamePart: ['renamed', e => `${part(e)} to ${quote(e.name, 60)}`], setPins: ['set the pins of', part], setSheet: ['described', part], setRegion: ['changed the frame', own], setOrigin: ['set where it comes from:', part], renamePin: ['renamed pin', e => `${part(e)}.${pin(e.from)} to ${pin(e.to)}`], renameWord: ['renamed word', e => `${pin(e.from)} to ${pin(e.to)}`], setChannel: ['set channel', own], removeChannel: ['removed channel', own], setMapping: ['kept mapping', own], removeMapping: ['removed mapping', own], useMapping: ['took mapping', own], setOutput: ['set output', own], removeOutput: ['removed output', own], setDevice: ['set device', own], removeDevice: ['removed device', own], renameProject: ['named the project', e => quote(e.name, 60)], renamePiece: ['renamed object', e => `${quote(e.from, 60)} of ${word(e.output)} to ${quote(e.to, 60)}`] };
 })();
 /** `edits`: only those that were asked for, and that were accepted. */
 export function did(edits: Edit[]): string {

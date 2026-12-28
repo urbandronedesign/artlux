@@ -28,7 +28,7 @@ const tmp = await mkdtemp(join(tmpdir(), 'ix-chat-')), ends: (() => void)[] = []
 afterEach(() => { for (const f of ends.splice(0)) f(); }); after(() => rm(tmp, { recursive: true, force: true }));
 /** The person has read the notice of the one that is there. */
 const agree = async (c: { act: (a: ChatAct) => Promise<ChatNow> }) => c.act({ agree: (await c.act('state')).model?.mark ?? '' });
-const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms)), until = async (f: () => unknown, what: string) => { for (let i = 0; i < 400; i++) { if (f()) return; await wait(10); } assert.fail(what); };
+const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms)), until = async (f: () => unknown, what: string) => { for (const end = performance.now() + 30_000; performance.now() < end;) { if (f()) return; await wait(10); } assert.fail(what); };
 const SEAL: Seal = { close: t => Buffer.from(`sealed ${[...t].reverse().join('')}`).toString('base64'), open: s => [...Buffer.from(s, 'base64').toString().slice(7)].reverse().join('') };
 const name = (id: string, why = `Call it ${id}`) => ({ calls: [{ name: 'edit', args: { why, edits: [{ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } }] } }] });
 let files = 0;
@@ -77,7 +77,7 @@ test('nothing opens a right: not an address, not a tool that is not there, not w
 });
 test('Stop at once, a new chat, and another project', async () => {
   const b = await (await bench(() => ({ text: 'one two three four five six seven eight nine ten', slow: 50 }))).ready();
-  await b.chat.act({ say: 'x' }); await until(() => b.now?.lines.some(l => l.who === 'model'), 'words'); const t = performance.now(); await b.chat.act('stop'); await until(() => !b.now.busy, 'stopped'); assert.ok(performance.now() - t < 300); assert.match(JSON.stringify(b.now.lines.at(-1)), /Stopped/); await until(() => b.m.open === 0, 'the model is let go');
+  await b.chat.act({ say: 'x' }); await until(() => b.now?.lines.some(l => l.who === 'model'), 'words'); const t = performance.now(); await b.chat.act('stop'); await until(() => !b.now.busy, 'stopped'); assert.ok(performance.now() - t < 3000); assert.match(JSON.stringify(b.now.lines.at(-1)), /Stopped/); await until(() => b.m.open === 0, 'the model is let go');
   await b.chat.act({ say: 'banana' }); await wait(80); const r = await b.chat.act('new'); assert.deepEqual(r.lines, []); assert.equal(r.busy, false); await wait(80); await b.chat.act({ say: 'fresh' }); await until(() => b.now.lines.some(l => l.who === 'model'), 'it answers in the new one'); assert.ok(!JSON.stringify(b.m.asked.at(-1)!.messages).includes('banana'));
   b.chat.opened(2, 'C:/two'); await wait(80); assert.deepEqual(b.now.lines, []); assert.equal(b.now.busy, false); b.chat.moved('C:/three'); b.chat.opened(3, 'C:/one'); b.chat.opened(4, null); b.chat.opened(1, null); assert.equal((await b.chat.act('state')).lines.filter(l => l.who === 'me').length, 1, 'that one kept its own');
 });

@@ -1518,6 +1518,9 @@ export interface ProfileChannel {
   min?: number; max?: number; unit?: string;
   ranges?: ProfileRange[];  // present ⇒ this is a discrete channel (author picks a slot, not a %)
   geometry?: string;        // GDTF geometry node this channel drives (pan → yoke, tilt → head)
+  // GDTF only, pan/tilt: the part of the channel (0..1) that AIMS, when another function on it spins the head endlessly.
+  // `min`/`max` still span the whole channel. ArtLux Interactive keeps a head inside it.
+  aim?: [number, number];
 }
 
 // A GDTF-imported mesh + its articulation. Absent ⇒ the renderer draws a procedural archetype

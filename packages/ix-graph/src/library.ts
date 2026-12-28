@@ -14,8 +14,9 @@ import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
 import { ACTOR_CODE, ACTOR_STEADY } from './actor.ts';
 import { PARTS_CODE } from './parts.ts';
 import { AV_CODE } from './av.ts';
+import { TALK_CODE } from './talk.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
-import type { Colour, Ms, NodeCtx, NodeDef, NodeOut, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
+import type { Colour, Ms, NodeDef, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
 const code = <M>(c: Code<M>): Code<M> => c;
@@ -249,6 +250,7 @@ const CODE: Record<string, Code<any>> = {
   ...Object.fromEntries(Object.keys(DRAW).map(use => [use, drawCode(use)])),
   ...PARTS_CODE,
   ...AV_CODE,
+  ...TALK_CODE,
   ...LIST_CODE,
   'artlux/preview@1': code({ update: (_, i) => ({ out: { Picture: i.Picture ?? null } }) }),
 
@@ -319,6 +321,7 @@ const CODE: Record<string, Code<any>> = {
   'artlux/table@1': code({ update: () => ({ out: {} }) }),
   'artlux/screen@1': code({ update: () => ({ out: {} }) }),
   'artlux/led-strip@1': code({ update: () => ({ out: {} }) }),
+  'artlux/dmx-light@1': code({ update: () => ({ out: {} }) }),
 };
 
 export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map(([use, l]) => {

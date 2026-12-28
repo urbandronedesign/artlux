@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
 import type { FrameIn, FrameResult, GraphNode, Part, Pin, Project, Region, Value, Visit } from '@artlux/ix-contracts';
 import { drawn, evaluateFrame, laneInputs, lanesIn, nothingDrawn, registry, startFrame, valuesAt } from '../src/index.ts';
-import { chan, event, freeze, json, n, part, pin, play as run1, project, rate, run, visit, wires } from './help.ts';
+import { chan, event, freeze, json, n, part, pin, play as run1, project, rate, run, visit } from './help.ts';
 
 const split = (name: string, kind: Pin['kind'] = 'number'): Pin => ({ name, kind, edge: 'split' }), carry = (name: string, kind: Pin['kind'] = 'number'): Pin => ({ name, kind, edge: 'carry' });
 const frame = (id: string, inputs: Pin[], outputs: Pin[], nodes: Record<string, GraphNode>, w: string, kind: Region['kind'] = 'each'): Part => ({ ...part(id, inputs, outputs, nodes, w), format: 2, region: { kind, size: [200, 100] } });

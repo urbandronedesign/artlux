@@ -8,7 +8,7 @@ is round, one is slanted, one is bent.
 
 ## Two slices in one minute
 
-1. Click **Mapping** at the left.
+1. Open **Mapping**.
 2. Choose your screen in the list. The film plays there, twice: **From the picture** and **On the wall**.
 3. Press **Split…**, then **Split into 2**.
 4. Pull the corners of the first slice, in the picture *On the wall*.
@@ -23,7 +23,7 @@ That is all. Both follow your hand on the projector too, when the screen is open
 | **The list** | All screens, and the slices of the one you chose. Double-click a slice to give it a name. The eye hides it. |
 | **From the picture** | The picture, flat. Here you choose which part each slice takes. |
 | **On the wall** | The light of the projector. Here you choose where each part goes, and how it is bent. |
-| **At the right** | The tools and the numbers of the chosen slice, and below them the screen: its window, its size. |
+| **The tools** | The tools and the numbers of the chosen slice, and the screen: its window, its size. |
 
 Choose a slice in one place, and it is chosen in the others.
 
@@ -76,7 +76,8 @@ the app says why.
 **A mask stays.** What a mask made dark stays dark when you draw a shape over it: it becomes a hole. When the mask only
 partly lies in the new shape, the app asks you to take the mask away first.
 
-**Make a hole in it.** Open **Mask**, and click around what stays dark. **Reset** in *Mask* makes the slice a rectangle again.
+**Make a hole in it.** Open **Mask**, and click around what stays dark. On a rectangle, first choose **Cut**: what is inside
+your points stays dark. **Keep** does the opposite: only what is inside is lit. **Reset** in *Mask* takes the mask away.
 
 ## Split it at once
 
@@ -149,6 +150,7 @@ calibration file. It does not keep the display a screen stands on, nor what is s
 
 - **One wire.** All slices of a picture come from one input of the *Screen*. The picture is made only once.
 - **16 at most** on one projector, slices and other objects together.
+- **A second picture on the same screen:** press **Picture** below the list. It has a wire of its own.
 - **Not with a calibration file.** A screen uses the file, or slices, not both.
 - **A calibration file goes with the project.** *Calibration file…* in **Slices** copies it into `assets/calibration`.
   Which monitor a screen is on stays on this PC: choose it again on another one.

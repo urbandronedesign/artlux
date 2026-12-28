@@ -89,6 +89,7 @@ const WORDS: Record<string, string> = {
   'audio-in': 'microphone!, mic!, audioin!, beat!, fft!, spectrum!, audio analysis, sound reactive, vu meter',
   'image-file': 'filetexture, show image, texture!, image!, file',
   'led-strip': 'artnet, art-net, sacn, light!, lamps, leds, neopixel',
+  'dmx-light': 'dmx!, moving head!, movinghead, fixture!, par!, wash!, dimmer!, lyre, scanner, projector lamp, stage light, spotlight, enttec, usb dmx, artnet, sacn, rgbw, strobe, fog machine, hazer, gdtf, fixture library, fixture profile, my lamps',
   dial: 'knob, fader',
   toggle: 'checkbox, on off, tick',
   button: 'click, bang, press!, trigger',
@@ -132,7 +133,7 @@ export const untaught = (library: Record<string, LibraryPins>): string[] => { co
 /** What nobody has built, or what is made in another way. Only said when no node has the word itself. Never a wrong node instead. */
 const ANSWERS: [words: string, say: string][] = [
   ['physics, collision, spring, bounce, gravity, ragdoll', 'There is no physics yet. A soft movement: Damper, or Wanderer.'],
-  ['arduino, serial, sensor, udp, tcp, http, websocket, mqtt, osc, network message', 'No node speaks with other devices yet. Live pictures come in with NDIReceiver and SpoutReceiver.'],
+  ['serial, usb serial, tcp, http, mqtt, bluetooth', 'No node speaks over a USB cable, MQTT, HTTP or Bluetooth yet. A board with Wi-Fi can use WebSocketReceiver and WebSocketSender, a program OSCReceiver and OSCSender.'],
   ['midi, keyboard, gamepad, joystick, keypress', 'No node hears a keyboard, a gamepad or MIDI yet. Use Button, Dial or a puck.'],
   ['skeleton, body tracking, face, face tracking, pose', 'No node finds a face or a body in a picture yet. VideoIn shows the camera, and FrameDifference shows what moves.'],
   ['synth, synthesizer, tone, oscillator sound, reverb, echo sound, equalizer, mixer sound', 'No node makes a sound or changes one yet. AudioPlayer plays a file.'],

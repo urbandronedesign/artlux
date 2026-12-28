@@ -13,7 +13,7 @@ import { createLink, markOf, sameName } from './farm-link.ts';
 import type { LinkOptions } from './farm-link.ts';
 import type { GivenDesk } from './given.ts';
 import { SHOWN } from '../preload/given.ts';
-import type { Chip, Given, Way } from '../preload/given.ts';
+import type { Chip, Given } from '../preload/given.ts';
 import { why, writeSafe } from './files.ts';
 import { answers } from './models-near.ts';
 

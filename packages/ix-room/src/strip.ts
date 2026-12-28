@@ -1,8 +1,12 @@
 // A strip of lights: what arrives → bytes in the order of the strip, and those bytes → DMX universes.
-import type { Colour, Output } from '@artlux/ix-contracts';
+import { dimLight, lightRow, packLight } from '@artlux/ix-contracts';
+import type { Colour, LightOut, Output } from '@artlux/ix-contracts';
 import { colour, num } from './picture.ts';
 
 export type Strip = Extract<Output, { kind: 'strip' }>;
+/** All that gets its light by DMX. */
+export type Lamps = Strip | LightOut;
+export const isLamps = (o: Output | undefined): o is Lamps => o?.kind === 'strip' || o?.kind === 'light';
 // Far above any real strip; it only keeps a damaged room file from asking for more memory than there is.
 const MAX_LIGHTS = 100_000;
 const ORDERS = { rgb: ['r', 'g', 'b'], rbg: ['r', 'b', 'g'], grb: ['g', 'r', 'b'], gbr: ['g', 'b', 'r'], brg: ['b', 'r', 'g'], bgr: ['b', 'g', 'r'] } as const;
@@ -40,11 +44,25 @@ export function paint(strip: Strip, value: unknown): { bytes: number[]; wrong: b
 
 export interface UniverseSlice { universe: number; /** First DMX channel, from 1. */ start: number; bytes: number[] }
 
+/** What an output sends at rest: a strip is dark, a light too, and its head stands where it stands when nobody moves it. */
+export const atRest = (o: Lamps): number[] => (o.kind === 'light' ? packLight(o, undefined, new Set()).bytes : new Array<number>(lights(o.count).count * 3).fill(0));
+/** The same light, less of it: 0 is dark. The bytes of a strip are light, those of a light are not all. */
+export const dimmed = (o: Lamps, bytes: readonly number[], level: number): number[] => (o.kind === 'light' ? dimLight(o, bytes, level) : bytes.map(b => Math.round(b * Math.min(1, Math.max(0, level)))));
+
 /** A light is never cut in two: what does not fit whole starts the next universe at channel 1. */
-export function toUniverses(output: Strip, bytes: readonly number[]): UniverseSlice[] {
+export function toUniverses(output: Lamps, bytes: readonly number[]): UniverseSlice[] {
   let universe = num(output.universe) ? Math.max(0, Math.floor(output.universe)) : 0;
   let start = num(output.channel) ? Math.min(512, Math.max(1, Math.floor(output.channel))) : 1;
   const out: UniverseSlice[] = [];
+  if (output.kind === 'light') {
+    const { unit, step } = lightRow(output);
+    for (let i = 0; unit && i + unit <= bytes.length; i += unit, start += step) {
+      if (start + unit > 513) { universe++; start = 1; }
+      const last = out.at(-1), own = bytes.slice(i, i + unit);
+      if (last && last.universe === universe && last.start + last.bytes.length === start) last.bytes.push(...own); else out.push({ universe, start, bytes: own });
+    }
+    return out;
+  }
   for (let i = 0; i < bytes.length; universe++, start = 1) {
     const take = Math.min(bytes.length - i, Math.floor((513 - start) / 3) * 3);
     if (take > 0) out.push({ universe, start, bytes: bytes.slice(i, i + take) });

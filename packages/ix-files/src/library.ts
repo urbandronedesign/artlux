@@ -8,7 +8,7 @@
 // either the old one, or a new one that is complete and is read as the block.
 import { createHash, randomUUID } from 'node:crypto';
 import type { Dirent, Stats } from 'node:fs';
-import { constants, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { constants, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { BUSY, lock, patience, quiet } from './lock.ts';
 import type { Held } from './lock.ts';

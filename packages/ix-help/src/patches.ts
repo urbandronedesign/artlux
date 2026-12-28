@@ -2,7 +2,7 @@
 // ONE idea each. The node it is about stands in the middle: what comes in on its left, what it does with it on its right, and it is SEEN on a lamp, a screen or the table.
 // Where a node changes a value, the value before it has a lamp too: the difference between the two is the node.
 import type { HelpPatch, Piece } from '@artlux/ix-contracts';
-import { ASIDE, automata, channel, clips, coldToWarm, COLD, colours, DARK, film, FILM_MS, follows, image, is, layer, machine, node, of, part, patch, puckUI, rainbow, rgb, scene, screen, strip, table, tracked, WARM } from './make.ts';
+import { ASIDE, automata, channel, clips, coldToWarm, COLD, colours, DARK, film, FILM_MS, follows, image, is, layer, light, machine, node, of, part, patch, puckUI, rainbow, rgb, scene, screen, strip, table, tracked, WARM } from './make.ts';
 
 const START = { name: 'Start', kind: 'event' as const };
 /** A puck with one button. */
@@ -152,6 +152,10 @@ export const NODE_HELP: HelpPatch[] = [
   patch({ use: of('led-strip'), title: 'LEDStrip: a colour, or a film', show: 'outputs', tryThis: 'Compare the two strips. Then click the strip Film and pull the two round handles: its lights read another place.',
     notes: ['Colour gives all lights the same colour.', 'Picture gives each light its own colour, read from the film along a line. Here it is the lower edge.'],
     columns: [{ wave: node('lfo', undefined, is({ Speed: 0.2 })) }, { film: film('embers'), mix: coldToWarm() }, { play: node('timeline', { Length: FILM_MS, Loop: true }), plain: strip('Plain') }, { wall: screen(), read: strip('Film', { From: { x: 0, y: 0.85 }, To: { x: 1, y: 0.85 }, Width: 0.2 }) }], wires: 'film.Film > play.Film 1; play.Picture > wall.Picture; play.Picture > read.Picture; wave.Wave > mix.Value; mix.Colour > plain.Colour' }),
+  patch({ use: of('dmx-light'), title: 'DMXLight: lamps, and a moving head', show: 'outputs', tryThis: 'No lamp is needed: the windows show the light. Change Count of the LinearSpread, then the Tilt of the head.',
+    notes: ['Row is one output with six equal lamps. A list gives each lamp its own value: here its colour, and its place in the wave.', 'Head turns: Pan and Tilt are degrees. The window shows it from above, and the disc is where its light falls.', 'Which lamp it is, and its DMX address, stand in Outputs. The inputs of the node come from there.'],
+    columns: [{ six: node('linear-spread', undefined, is({ Centre: 0.5, Width: 1, Count: 6 })) }, { wave: node('lfo', undefined, is({ Speed: 0.3 })), slow: node('lfo', undefined, is({ Speed: 0.1 })) }, { all: rainbow(), round: node('map-range', undefined, is({ 'Out Min': -90, 'Out Max': 90 })) }, { row: light('Row'), head: light('Head', is({ Dimmer: 1, Colour: WARM, Tilt: 50 })) }],
+    wires: 'six.Values > wave.Shift; six.Values > all.Value; wave.Wave > row.Dimmer; all.Colour > row.Colour; slow.Wave > round.Input; round.Output > head.Pan' }),
   // ── channels ──
   patch({ use: 'channel', title: 'Channel: a value with a name', show: 'table', tryThis: 'Pull the knob around the puck. Both strips follow, and no wire goes from the puck to them.',
     notes: ['A channel is a value that everybody can read. This one is called "light".', 'The Dial on the puck writes it. Two inputs follow it: Value and Colour. That is all.'],

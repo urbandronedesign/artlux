@@ -1,7 +1,7 @@
 // Values of channels, and the conditions that look at them. The only place where a channel is written.
-import type { Arrow, Channel, ChannelSet, Cond, CondLine, Id, PuckId, RunId, Value, Write } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Id, PuckId, RunId, Value, Write } from '@artlux/ix-contracts';
 import { byPlace, nodeName, puckOf, pucksHere, say } from './draft.ts';
-import type { Draft, Place, View } from './draft.ts';
+import type { Draft, View } from './draft.ts';
 import { cmp, condLines, own } from './model.ts';
 
 export function same(a: unknown, b: unknown): boolean {

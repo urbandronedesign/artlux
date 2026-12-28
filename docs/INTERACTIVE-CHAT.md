@@ -14,8 +14,8 @@ yes for a private network. If the machine goes away, the chat says so, and conne
 ### Choose the model
 
 Click the name beside **Send**. One list shows every model of every machine in your network, by its real name, and
-Claude. A green dot: it is free. A yellow one: it is busy, and the list says how many wait. *Long memory* means that a
-long chat fits in. **Automatic** connects by itself, as at the first time.
+Claude. A green dot: it is free. A yellow one: it is busy, and the list says how many wait. *long memory* means that a
+long chat fits in, and *short memory* that only a short one does. **Automatic** connects by itself, as at the first time.
 
 You can change the model in the middle of a talk. The new one gets the last messages, so it knows what was said. If you
 do not want that, press **New chat** first.
@@ -219,7 +219,7 @@ comes late, one leaves early, and then nobody is there. They turn each puck and 
 is dead, when no table shows its buttons, when a line is too long for the wall, or when a story for several people does not
 go back to its start, the model must repair it. That is why a large wish takes longer.
 At the end the chat says what nobody has tried. The app never tries more than two people, and it has no hands: try your
-piece on the real table. **Details**, under an answer, shows the technical side. You never need it.
+piece on the real table. Under an error, **Details** shows the technical side.
 
 ### A beginning and an end
 

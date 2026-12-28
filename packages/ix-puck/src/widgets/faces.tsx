@@ -3,11 +3,11 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { itemValue, mayTap } from '@artlux/ix-contracts';
 import type { Point, Value } from '@artlux/ix-contracts';
-import { LETTERS, PUCK_MM, RING_HALF, SMALLEST } from '../arrange.ts';
+import { PUCK_MM, RING_HALF } from '../arrange.ts';
 import { TURN } from '../element.ts';
 import type { Thing } from '../element.ts';
 import type { DrawProps, Face, Finger, Hold, Url, Values } from '../face.tsx';
-import { LINE, textWidth, wrap } from '../text.ts';
+import { LINE, textWidth } from '../text.ts';
 import type { Lines } from '../text.ts';
 import { Icon } from './icons.tsx';
 import { badgeAt, cardAt, cardInner, dotsAt, cardLetters, cardWords, caught, CORNER, iconAt, inRound, INNER, more, namesOf, PLATE, shiftOf, SLICE_GAP, slicesOf, spotsOf } from './items.ts';

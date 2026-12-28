@@ -330,6 +330,18 @@ which would mean reconciling two descriptions of the same fixture that nobody co
 marked `verified: true`: a GDTF is the manufacturer's own description, as authoritative as the
 shipped library.
 
+### A channel with several functions
+
+A maker often writes one channel as several functions: *Closed* from 0, *Open* from 10, *Strobe* from 20. The import reads
+all of them, and the named steps inside each, as one list for the channel.
+
+- The channel rests where the file says: at the default of the function it starts in.
+- **Pan** and **Tilt** stay a number in degrees, also when a second function on the channel makes the head spin.
+- A function that counts only while *another* channel has a certain value is read only when it fits the start of the
+  lamp. Resets are always listed.
+- A fixture you imported earlier keeps the description it got then. Import the file again to replace it. A channel may
+  then have another name inside, so check the values of that fixture in your project.
+
 ### A GDTF does not ship one mesh
 
 Every geometry node has its **own** model file (`Body.glb`, `Yoke.glb`, …) and the tree says how they

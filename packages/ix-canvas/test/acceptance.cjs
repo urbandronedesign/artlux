@@ -6,7 +6,7 @@ const puppeteer = require('puppeteer-core');
 // The places of the rail: Canvas, Tree, Puck UI, Logic, Channels, Table, Outputs.
 const CHANNELS = 4;
 const root = path.join(__dirname, '../../..'), pkg = process.env.IX_PKG || path.join(__dirname, '..'), shots = process.env.IX_SHOTS;
-const PORT = Number(process.env.IX_PORT || 5217), began = Date.now();
+let PORT = Number(process.env.IX_PORT || 0); const began = Date.now();
 const only = process.env.IX_ONLY?.split(','), SIZES = (process.env.IX_SIZES || '1440x900,1366x768').split(',').map(s => s.split('x').map(Number));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const chrome = () => [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
@@ -234,7 +234,7 @@ async function run(browser, url, w, h, profile) {
     await a.click(`.chr[data-channel="${id}"] .name`);
     await edit('its first value', async () => { await a.twice(field('First value')); await page.keyboard.type('0.25'); await a.key('Enter'); }, p => p.channels[id].start === 0.25 || p.channels[id].start);
     await ok((await a.visit()).p[0]?.[id] === v, 'undo changed the value of the puck');
-    await a.click('.sim .puck', 0); await wait(1300);
+    await a.click('.sim .puck', 0); for (const end = Date.now() + 30_000; await page.evaluate(() => Object.values(window.demo.sim.play.visit.pucks).some(p => p?.here)) && Date.now() < end;) await wait(50);
     await nothing('with no puck nothing is changed', async () => { const q = await a.at(`.chr[data-channel="${id}"] .num`); await a.drag(q, [q[0] + 30, q[1]]); });
     await ok(/none is on the table/.test((await a.text('.toast')) ?? ''), `no puck, and nothing is said (${await a.text('.toast')})`);
   });
@@ -518,6 +518,7 @@ async function random(a, page, ok) {
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-accept-'));
   const { createServer } = await import(pathToFileURL(require.resolve('vite', { paths: [root] }).replace(/index\.cjs$/, 'dist/node/index.js')));
+  while (!PORT || [5199, 5217, 6454, 41870].includes(PORT)) PORT = await new Promise((ok, no) => { const s = require('node:net').createServer().on('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
   const server = await createServer({ configFile: path.join(pkg, 'vite.config.ts'), cacheDir: path.join(temp, 'vite'), logLevel: 'error', server: { port: PORT, strictPort: true, hmr: false, watch: null, fs: { allow: [root] } } });
   const browsers = [];
   try {

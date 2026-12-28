@@ -113,7 +113,7 @@ export function wantedByRoom(project: Project, values: Record<string, Values>): 
   for (const [id, n] of Object.entries(project.root.nodes)) if (ROOM.has(n.use)) { const v = own(values, `0/${id}`); if (v) out.push(...Object.values(v)); }
   return out;
 }
-const ROOM = new Set(['artlux/table@1', 'artlux/screen@1', 'artlux/led-strip@1']);
+const ROOM = new Set(['artlux/table@1', 'artlux/screen@1', 'artlux/led-strip@1', 'artlux/dmx-light@1']);
 
 /**
  * Every node that draws and is needed for what is wanted, with its inputs as they were evaluated. What did not change is the same object as before.

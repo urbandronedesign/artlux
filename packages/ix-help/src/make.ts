@@ -1,7 +1,7 @@
 // How a patch of the help is written down: what stands in it, column by column, and the wires. The places come from here, so that all of them look alike.
-import { COUNT, FORMAT, INDEX, IO_BOX, LIBRARY, libraryPins, REGION_EDGE, REGION_PAD, writeTracks, writtenIn } from '@artlux/ix-contracts';
+import { COUNT, FORMAT, INDEX, IO_BOX, libraryPins, LIGHT, PLAIN_LIGHTS, REGION_EDGE, REGION_PAD, roomPins, writeTracks, writtenIn } from '@artlux/ix-contracts';
 import { ON_PAGE } from '@artlux/ix-graph';
-import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Piece, Pin, Pins, PinSpec, Track, Value, ValueKind } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, LightOut, LightProfile, Machine, Output, Part, Piece, Pin, Pins, PinSpec, RoomDevice, Track, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -20,6 +20,14 @@ const at = (o: string, set?: Record<string, Value>, more?: Partial<Bare>) => [{ 
 /** `name` is the name of its output too: the room of a patch has what its nodes name, and nothing else. */
 export const screen = (name = 'Wall'): Bare => node('screen', ...at(name));
 export const strip = (name = 'Lamps', set?: Record<string, Value>, more?: Partial<Bare>): Bare => node('led-strip', ...at(name, set, more));
+/** `Head` is a moving head, all others are a row of six plain lamps. */
+export const light = (name: string, more?: Partial<Bare>): Bare => node('dmx-light', ...at(name, undefined, more));
+const deep = (key: string, label: string, reach: number) => ({ key, label, role: key, resolution: 2, default: 0.5, min: -reach, max: reach, unit: 'deg' });
+const plainOf = (key: string) => ({ key, label: key[0]!.toUpperCase() + key.slice(1), role: key, resolution: 1, default: 0 });
+/** No real product: enough of one to see it move. */
+const HEAD_LAMP: LightProfile = { id: 'help/head', manufacturer: 'Example', model: 'Moving Head', channels: [deep('pan', 'Pan', 270), deep('tilt', 'Tilt', 135), ...['dimmer', 'red', 'green', 'blue'].map(plainOf)],
+  modes: [{ key: 'all', name: '8ch', footprint: 8, slots: [['pan', 0], ['pan', 1], ['tilt', 0], ['tilt', 1], ['dimmer', 0], ['red', 0], ['green', 0], ['blue', 0]].map(([channelKey, byte]) => ({ channelKey: channelKey as string, byte: byte as number })) }] };
+const lampOf = (id: Id, universe = 0): LightOut => ({ kind: 'light', name: id, mode: 'all', host: '127.0.0.1', universe, channel: 1, protocol: 'artnet', ...(id === 'head' ? { profile: HEAD_LAMP } : { profile: PLAIN_LIGHTS.find(l => l.id === 'plain/dimmer-rgb')!, count: 6 }) });
 export const table = (): Bare => node('table', ...at('Table'));
 
 // ── things that many patches share ──────────────────────────────────
@@ -71,7 +79,7 @@ function size(n: Bare, wired: ReadonlySet<string>, used: ReadonlySet<string>, pa
   const part = parts[n.use.slice(n.use.indexOf(':') + 1)];
   // A frame shows its inside, and its pins stand on its edges: three rows of its own on the left, then the inputs.
   if (part?.region) return { w: part.region.size[0] + 2 * REGION_EDGE, h: HEAD + Math.max(part.region.size[1], ...Object.values(part.graph.nodes).map(x => x.at[1] + 170), ROW * (4 + part.inputs.length)), pin: (side, name) => { const i = (side === 'in' ? part.inputs : part.outputs).findIndex(x => x.name === name); return row(side === 'out' ? i : i < 0 ? 1 : 3 + i); } };
-  const pins: Pins = n.use === 'in' ? { in: [], out: edge.in } : n.use === 'out' ? { in: edge.out, out: [] } : part ? { in: part.inputs, out: part.outputs } : libraryPins(n.use, n.set ?? {}) ?? { in: [], out: [] };
+  const pins: Pins = n.use === 'in' ? { in: [], out: edge.in } : n.use === 'out' ? { in: edge.out, out: [] } : part ? { in: part.inputs, out: part.outputs } : (n.use === LIGHT ? roomPins(n.use, { [String(n.set?.Output)]: lampOf(String(n.set?.Output)) }, n.set) : libraryPins(n.use, n.set ?? {})) ?? { in: [], out: [] };
   const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = n.use === 'artlux/led-strip@1' ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && !hiddenSet(n, s, wired) && !inCode(n.use, s.name) && (s.name !== 'Tracks' || n.set?.Tracks) && (!ON_PAGE.has(n.use) || s.name === 'On Page' && n.set?.[s.name])).length;
   return { w: NODE, h: HEAD + pictureRoom(n) + ROW * (ins.length + outs.length + set + (part || n.use === 'in' || n.use === 'out' ? 1 : 0)), pin: (side, name) => row(side === 'in' ? ins.indexOf(name) : ins.length + set + outs.indexOf(name)) };
 }
@@ -137,8 +145,8 @@ export const part = (id: Id, name: string, inputs: Pin[], outputs: Pin[], d: Dra
 export const puckUI = (id: Id, name: string, things: Record<Id, Bare>, list = '', outputs: Pin[] = [], notes?: string[]): Part =>
   part(id, name, [], [...outputs, { name: 'Puck UI', kind: 'picture' }], { columns: [{ in: { use: 'in' } }, things, { page: node('puck-page', undefined, is({ Page: 'Menu' })) }, { out: { use: 'out' } }], wires: `${list}; page.Puck UI > out.Puck UI`, ...(notes && { notes }) });
 
-export interface Idea extends Drawing { use: string; title: string; tryThis: string; show: HelpPatch['show']; channels?: Record<Id, Channel>; blocks?: Part[]; pucks?: Part[]; /** By output: how a projector is cut and bent. */ cut?: Record<Id, Piece[]> }
-export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, ...d }: Idea): HelpPatch {
+export interface Idea extends Drawing { use: string; title: string; tryThis: string; show: HelpPatch['show']; channels?: Record<Id, Channel>; blocks?: Part[]; pucks?: Part[]; /** By output: how a projector is cut and bent. */ cut?: Record<Id, Piece[]>; devices?: Record<Id, RoomDevice> }
+export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, devices, ...d }: Idea): HelpPatch {
   const by = (l: Part[]) => Object.fromEntries(l.map(p => [p.id, p])), root = graph(d, by([...blocks, ...pucks])), outputs: Record<Id, Output> = {};
   let strips = 0;
   if (show !== 'outputs' && show !== 'mapping') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
@@ -147,9 +155,10 @@ export function patch({ use, title, tryThis, show, channels = {}, blocks = [], p
     const id = set?.Output as string;
     if (use === 'artlux/screen@1') outputs[id] = { kind: 'screen', name: name!, width: 1920, height: 1080, ...(cut[id] && { pieces: cut[id] }) };
     // Each on its own universe: no two of them share an address. Nothing is sent anywhere: this is the PC itself.
+    if (use === LIGHT) outputs[id] = { ...lampOf(id, strips++), name: name! };
     if (use === 'artlux/led-strip@1') outputs[id] = { kind: 'strip', name: name!, count: 40, host: '127.0.0.1', universe: strips++, channel: 1, order: 'rgb', protocol: 'artnet' };
   }
-  return { use, title, tryThis, show, project: { format: FORMAT, name: title, root, blocks: by(blocks), pucks: by(pucks), channels, room: { format: FORMAT, outputs } } };
+  return { use, title, tryThis, show, project: { format: FORMAT, name: title, root, blocks: by(blocks), pucks: by(pucks), channels, room: { format: FORMAT, outputs, ...(devices && { devices }) } } };
 }
 /** `artlux/lfo@1` is written `lfo` here. */
 export const of = (word: string): string => `artlux/${word}@1`;

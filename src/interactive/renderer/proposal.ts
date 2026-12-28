@@ -4,7 +4,7 @@ import type { Edit, Graph, Id, Machine, PlayOut, Problem, Project, Visit } from 
 import type { Mark } from '@artlux/ix-canvas';
 import { originOf, roleOf } from '@artlux/ix-content/fit';
 import type { Role } from '@artlux/ix-content/fit';
-import { renameContent, sameFile, usesOf } from '@artlux/ix-content/uses';
+import { sameFile, usesOf } from '@artlux/ix-content/uses';
 import { called, codesOf, plain, reordered, sending, unplugged } from '@artlux/ix-mcp/border';
 import { applyEdits, checkProject, graphs, nodeName } from '@artlux/ix-project';
 import type { AssistantAnswers, AssistantAsk, AssistantSaid, Decided } from '../preload/assistant.ts';
@@ -68,12 +68,13 @@ export function difference(was: Project, is: Project): { marks: Mark[]; fresh: n
 }
 /** What becomes of the room: that is outside of the canvas, and must not hide in a number. */
 function roomLine(was: Project, is: Project): string[] {
-  const a = was.room.outputs, b = is.room.outputs, q = called, kind = { table: 'table', screen: 'screen', strip: 'light strip' };
+  const a = was.room.outputs, b = is.room.outputs, q = called, kind = { table: 'table', screen: 'screen', strip: 'light strip', light: 'DMX light' };
   /** Which output each node shows on. */
   const shows = (p: Project) => new Map(graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([id, n]) => (typeof n.set?.Output === 'string' && n.set.Output ? [[`${path}/${id}`, { on: n.set.Output, name: nodeName(p, n, id) }] as const] : []))));
   const before = shows(was), nameOf = (id: string) => q(Object.hasOwn(b, id) ? b[id]!.name : id);
-  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [`${q(n.name)} now shows on ${nameOf(n.on)}`])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`new ${kind[o.kind]} ${q(o.name)}${o.kind === 'strip' ? `, sent to ${plain(o.host, 60)}` : o.kind === 'screen' ? ', on no display' : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [`${q(o.name)}: ${x.count} → ${o.count} lights`] : x !== o && !same(x, o) ? [`output ${q(o.name)} changed`] : []; }),
-    ...Object.entries(a).flatMap(([id, o]) => (Object.hasOwn(b, id) ? [] : [`output ${q(o.name)} removed`]))];
+  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [`${q(n.name)} now shows on ${nameOf(n.on)}`])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`new ${kind[o.kind]} ${q(o.name)}${o.kind === 'strip' || o.kind === 'light' ? `, sent to ${plain(o.host, 60)}` : o.kind === 'screen' ? ', on no display' : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [`${q(o.name)}: ${x.count} → ${o.count} lights`] : x !== o && !same(x, o) ? [`output ${q(o.name)} changed`] : []; }),
+    ...Object.entries(a).flatMap(([id, o]) => (Object.hasOwn(b, id) ? [] : [`output ${q(o.name)} removed`])),
+    ...Object.entries(is.room.devices ?? {}).flatMap(([id, d]) => (Object.hasOwn(was.room.devices ?? {}, id) ? [] : [`new device ${q(d.name)}, without an address`]))];
 }
 /** Code runs in the app: it is said by itself, whatever the assistant writes about its change. */
 function codeLine(was: Project, is: Project): string[] {

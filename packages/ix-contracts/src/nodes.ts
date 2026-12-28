@@ -2,6 +2,7 @@
 import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
 import type { PinKind } from './values.ts';
 import type { AvFacts } from './av.ts';
+import type { Said, TalkFacts } from './talk.ts';
 import type { Project } from './document.ts';
 import type { ScreenFinger, TouchFrame, PuckPose } from './table.ts';
 import type { Input, Order, Visit } from './visit.ts';
@@ -52,7 +53,7 @@ export interface NodeDef<M = unknown> {
   /** Never throws on a legal input. Never keeps or changes what it receives. */
   update: (ctx: NodeCtx, input: Record<string, Value>, memory: M) => NodeOut<M>;
 }
-export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value; /** It goes on by itself: whoever else writes there in this image wins. */ yields?: true }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** Only of the node *Show*. */ show?: ShowWish }
+export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value; /** It goes on by itself: whoever else writes there in this image wins. */ yields?: true }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** Only of the node *Show*. */ show?: ShowWish; /** Only of a sender: one message to a device. */ said?: Said }
 
 export interface NodeCtx {
   /** The visit clock now, and since the last frame (in the first frame of a run: since the run started). Movement uses `dt`, so the frame rate changes nothing. */
@@ -105,6 +106,7 @@ export interface NodeCtx {
   films?: Films;
   show?: ShowFacts;
   av?: AvFacts;
+  talk?: TalkFacts;
   /** From a seed: same visit, same numbers. */
   random: () => number;
 }
@@ -144,6 +146,8 @@ export interface FrameIn {
   films?: Films;
   /** Given by the caller as well: sounds, cameras and microphones. */
   av?: AvFacts;
+  /** Given by the caller as well: what the devices of the room said since the last image. */
+  talk?: TalkFacts;
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
   show?: ShowFacts;
   /** Events that a hand made at a node in a run of a ForEach or Repeat: they come OUT there. The step knows no such run, so they are followed here. */
@@ -158,6 +162,8 @@ export interface FrameResult {
   problems: Problem[];
   /** Absent: nothing was asked. The last one counts. */
   show?: ShowWish[];
+  /** Messages to the devices of the room. Absent: none. */
+  said?: Said[];
 }
 /** Pure as well. What a different frame rate may change, and what it may not, is in build.md §5. */
 export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit, state: FrameState, frame: FrameIn) => FrameResult;
@@ -166,4 +172,4 @@ export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit,
 export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[] }
 
 /** Said to the author, on the thing that has the problem. */
-export interface Problem { level: 'error' | 'warning'; text: string; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id; /** In a ForEach or Repeat: in how many of its runs, the `Index` of the first one, and its number. */ runs?: { many: number; first: number; run: RunId } }
+export interface Problem { level: 'error' | 'warning'; text: string; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id; /** Of the room. */ device?: Id; /** In a ForEach or Repeat: in how many of its runs, the `Index` of the first one, and its number. */ runs?: { many: number; first: number; run: RunId } }

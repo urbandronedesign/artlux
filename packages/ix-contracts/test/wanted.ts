@@ -77,11 +77,13 @@ const FOUND = `
   center, centre: LinearSpread, RandomSpread, Wanderer, GridSpread
   write channel, store value, shared value: Channel, New channel
   folder: SceneFile
+  arduino, esp32, esp8266, sensor, microcontroller, websocket: WebSocketReceiver, WebSocketSender
+  osc, udp, touchdesigner, qlab, touchosc: OSCReceiver, OSCSender
   snow, rain, fire, smoke, dust, sparks, plankton, bubbles, confetti, emitter, particle, particlesystem, particle system: ParticleSystem
   world to screen, worldtoscreen, project, label, 3d to 2d, callout: WorldToScreen
 `;
 /** Nobody has built it: that is said, and no node is shown that would not help. */
-const HONEST = `physics, collision, spring, arduino, serial, osc, udp, http, websocket, midi, keyboard, gamepad, skeleton, syphon,
+const HONEST = `physics, collision, spring, serial, http, mqtt, midi, keyboard, gamepad, skeleton, syphon,
   csv, json, xml, spreadsheet, filereader, expression, formula, sort, minmax, average, queue, ringbuffer, zip, resample, uppercase, substring, typewriter, slideshow, before and after, screenshot, record, qr, chart, graph, fps, framecounter,
   dropdown, lottie, teapot, heightmap, phyllotaxis, tooltip`;
 /** Of whoever builds touch from every screen: hittest, raycast, multitouch, tuio, gesture, pinch, swipe, long press, hold finger. Of the frames: foreach, for loop. Of sound and cameras: sound, music, microphone, webcam, fft, beat. */

@@ -1,5 +1,30 @@
 # Changelog
 
+## ArtLux Interactive — unreleased
+
+- **Boards and other programs can speak with a piece.** *WebSocketReceiver* and *WebSocketSender* for a small board with
+  Wi-Fi such as an ESP32, *OSCReceiver* and *OSCSender* for another program. The devices stand in **Outputs ▸ Devices**,
+  with the last message and a line to try. See [devices](docs/INTERACTIVE-DEVICES.md), with two Arduino sketches.
+- **DMX lamps, from a plain dimmer to a moving head.** Press **+ Light** in **Outputs**, look for the lamp by maker or name, and
+  the node *DMXLight* gets the inputs that this lamp has: Dimmer, Colour, Pan, Tilt and more. Several equal lamps are one
+  node, and a list gives each its own value. By Art-Net, sACN or a USB box. The window shows the light without any lamp.
+  Your own lamps from ArtLux Show on the same PC are in the list, and **Import GDTF…** takes the file of a maker.
+  A moving head that nobody turns looks straight ahead.
+  See [lights](docs/INTERACTIVE-LIGHTS.md).
+- **Nothing opens to the network by itself.** A port is only for this computer until you say yes, once for each project
+  folder on each PC. What a piece sends goes out only while **Send to the room** is on.
+- **OSC to another PC or board is asked once too.** Tick **Send to it** in the device. This PC itself needs no question.
+- **The assistant can use a device of the room, and never adds one or changes an address.** It says which one is missing, and
+  can try a visit with made-up messages.
+- **Not tested yet:** a real board, a real Wi-Fi. The sketches were not compiled. Also no real DMX lamp and no real USB box.
+
+## ArtLux Show — unreleased
+
+- **A GDTF import reads every part of a channel.** Before, only the first was read: a shutter written as *closed*, *open* and
+  *strobe* had no list to choose from. Now each part is in the list, also a reset, and the channel rests where the file
+  says. Files in other scripts than Latin no longer replace each other. **Lamps you imported before stay as they are:**
+  import the file again to get this, then look at the lamp's values once.
+
 ## ArtLux Interactive 0.40.0-rc.2 — pre-release, for testing
 
 - **A new piece from the chat has a beginning and an end.** At rest a few words say what to do, in the language of your

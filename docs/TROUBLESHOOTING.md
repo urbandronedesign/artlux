@@ -25,6 +25,10 @@ Read down the left column until a line matches what is actually in front of you.
 | You do not know where to begin, the app did not close normally, or the lamps stay dark | [Interactive ▸ If something goes wrong](INTERACTIVE-START.md#if-something-goes-wrong) |
 | The chat does not connect, does not see a picture, or stops | [The chat ▸ If it does not work](INTERACTIVE-CHAT.md#if-it-does-not-work) |
 | The show of several projects stopped, or skips a project | [A show of several projects](INTERACTIVE-SHOW.md#when-the-app-or-the-pc-stops-by-accident) |
+| A finger does nothing on the table or a screen | [Interactive ▸ If a finger does nothing](INTERACTIVE-START.md#if-a-finger-does-nothing) |
+| The 3D scene looks rough, or the piece is slow | [Interactive ▸ If the graphics card is too slow](INTERACTIVE-START.md#if-the-graphics-card-is-too-slow) and [Make a heavy file light](INTERACTIVE-START.md#make-a-heavy-file-light) |
+| A screen shows the wrong part of a picture, or one projector stays black | [Slices](INTERACTIVE-SLICES.md#good-to-know) |
+| A DMX lamp stays dark, or the wrong lamp answers | [Lights ▸ If it does not work](INTERACTIVE-LIGHTS.md#if-it-does-not-work) |
 
 ## There is no sound
 

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PLAIN_LIGHTS } from '@artlux/ix-contracts';
 import type { Layer, Output, Picture, Project, RoomFrame, Value } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { evaluateRoom } from '@artlux/ix-room';
@@ -143,4 +144,14 @@ test('after a fade to black, or out of a half-faded film, nothing flashes up und
   }
   // Nothing before: what lies under the film is there at once.
   assert.deepEqual(player().send(0, [image('x.jpg'), film('b.mp4')]).stack.map(l => l[1]), [1, 1]);
+});
+test('lights: their bytes on the wire of the strips, a box on USB by its port, and none without one', () => {
+  const profile = PLAIN_LIGHTS.find(l => l.id === 'plain/dimmer-rgb')!, light = { kind: 'light', name: 'Pars', profile, mode: 'all', count: 2, step: 6, host: '127.0.0.1', universe: 3, channel: 500, protocol: 'artnet' } as Output;
+  const p = autumn(); Object.assign(p.room.outputs.strip!, { universe: 3, channel: 1, count: 100, host: '127.0.0.1' }); p.room.outputs.pars = light; p.room.outputs.box = { ...light, name: 'Box', protocol: 'enttec', host: 'USB', universe: 0, channel: 1 } as Output;
+  const without = toEngine(p, { media }); assert.match(without.problems.map(x => x.text).join(), /"Box" goes to the USB box "USB", and nobody has said yet/); assert.equal((without.fixed as any).controllers.length, 2);
+  const pl = player({ ports: { USB: 'COM250' } }, p), f = pl.base.fixed as any; assert.deepEqual(pl.base.problems, []);
+  const of = (id: string) => f.fixtures.filter((x: any) => x.controllerId === id).map((x: any) => [x.universe, x.startAddress]), to = (id: string) => f.controllers.find((c: any) => c.id === id);
+  assert.deepEqual(of('pars'), [[3, 500], [3, 506]]); assert.deepEqual(of('box'), [[0, 1], [0, 7]]);
+  assert.deepEqual([to('box').protocol, to('box').ip, to('box').port], ['enttec', 'COM250', 'COM250']); assert.deepEqual([to('pars').ip, to('pars').protocol], [to('strip').ip, to('strip').protocol], 'one box for the strip and the lamps');
+  const t = pl.send(0, [], [], { pars: [1, 2, 3, 4, 5, 6, 7, 8] }).tick as any; assert.deepEqual([t.lights['pars:0'], t.lights['pars:1'], t.lights['box:0']], [[1, 2, 3, 4], [5, 6, 7, 8], [0, 0, 0, 0]]);
 });

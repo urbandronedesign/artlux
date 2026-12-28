@@ -14,7 +14,6 @@ export interface Helpers {
   mergeShapes(all: readonly (THREE.BufferGeometry | THREE.Mesh)[]): THREE.BufferGeometry;
   textShape(text: string, o?: TextOptions): THREE.BufferGeometry;
 }
-export const HELPERS = ['noise', 'clouds', 'cells', 'orbit', 'roundedBox', 'mergeShapes', 'textShape'] as const;
 const numbers = (what: string, ...l: unknown[]): void => { if (!l.every(v => Number.isFinite(v))) throw new Error(`${what} wants numbers.`); };
 
 /** `code`: of what is not named in it nothing is loaded. `say`: what the author should know, and nothing stops for it. */

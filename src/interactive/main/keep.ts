@@ -10,9 +10,11 @@ import type { Recent, SoundOut } from '../preload/bridge.ts';
 import { soundOut } from './devices.ts';
 import { why, writeSafe } from './files.ts';
 import type { Files } from './files.ts';
+import { isPort } from './lights.ts';
+import type { Grant } from './talk.ts';
 import type { Team } from './libraries.ts';
 
-export interface State { /** Where this PC plays sound, and how loud. */ sound: SoundOut; /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files that were chosen before they went into the project (lines.ts). Read, never forgotten: what was not saved may still need them. */ lines: Record<string, unknown>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
+export interface State { /** Where this PC plays sound, and how loud. */ sound: SoundOut; /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files that were chosen before they went into the project (lines.ts). Read, never forgotten: what was not saved may still need them. */ lines: Record<string, unknown>; /** What the person at this PC allowed for the devices of each project, by folder (talk.ts): longer than the views, as the rooms. */ nets: Record<string, unknown>; /** The DMX boxes on USB: the port of each on this PC, by the name that the rooms give it. */ boxes: Record<string, string>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
 const RECENT = 10, ROOMS = 50;
 const json = async (path: string): Promise<unknown> => { try { return JSON.parse(await readFile(path, 'utf8')); } catch { return null; } };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -37,7 +39,7 @@ export async function openState(dir: string) {
   const state: State = {
     sound: soundOut(s.sound), window: rect(w) as State['window'],
     recent: Array.isArray(s.recent) ? s.recent.filter((r): r is Recent => isObj(r) && typeof r.path === 'string' && typeof r.name === 'string' && Number.isFinite(r.at)).slice(0, RECENT) : [],
-    views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons), team: isObj(s.team) && [s.team.path, s.team.id, s.team.name].every(x => typeof x === 'string') ? s.team as unknown as Team : null,
+    views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, nets: isObj(s.nets) ? s.nets : {}, boxes: isObj(s.boxes) ? Object.fromEntries(Object.entries(s.boxes).filter((x): x is [string, string] => isPort(x[1]))) : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons), team: isObj(s.team) && [s.team.path, s.team.id, s.team.name].every(x => typeof x === 'string') ? s.team as unknown as Team : null,
   };
   let due: ReturnType<typeof setTimeout> | undefined;
   const flush = () => { clearTimeout(due); due = undefined; return line(() => writeSafe(file, JSON.stringify(state, null, 1))); };
@@ -48,6 +50,8 @@ export async function openState(dir: string) {
     remember(path: string, name: string) { state.recent = [{ path, name, at: Date.now() }, ...state.recent.filter(r => !same(r.path, path))].slice(0, RECENT); this.trim(); void flush(); },
     view(path: string, view: unknown) { put(state.views, path, view); this.later(); },
     room(path: string, places: unknown) { put(state.rooms, path, places); this.later(); },
+    nets(path: string, grant: Grant) { put(state.nets, path, grant); void flush(); },
+    box(name: string, port: string | null) { delete state.boxes[name]; if (port !== null) state.boxes = { ...state.boxes, [name]: port }; void flush(); },
     lines(path: string, lines: unknown) { put(state.lines, path, lines); this.later(); },
     table(path: string | null, table: unknown) { state.printed = pair(isObj(table) && table.printed) ?? state.printed; if (path !== null) put(state.tables, path, table); this.later(); },
     team(t: Team | null) { state.team = t; void flush(); },

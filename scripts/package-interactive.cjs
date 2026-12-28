@@ -26,7 +26,7 @@ const DLSS = process.env.ARTLUX_RELEASE_DLSS === '1', DLSS_FILES = ['nvngx_dlss.
 if (DLSS && !(WINDOWS && /-rc\.\d+$/.test(version))) { console.error(`[package] interactive: REFUSED: ARTLUX_RELEASE_DLSS is only for an rc on Windows, this is ${version} on ${process.platform}`); process.exit(1); }
 
 // Everything that is inside the bundle and is not ours. A new dependency that is missing here stops the package (below).
-const NOTICES = { react: 'react', 'react-dom': 'react-dom', scheduler: 'scheduler', three: 'three', '@fontsource/ibm-plex-sans': '@fontsource/ibm-plex-sans', '@fontsource/ibm-plex-mono': '@fontsource/ibm-plex-mono' };
+const NOTICES = { react: 'react', 'react-dom': 'react-dom', scheduler: 'scheduler', three: 'three', ws: 'ws', '@fontsource/ibm-plex-sans': '@fontsource/ibm-plex-sans', '@fontsource/ibm-plex-mono': '@fontsource/ibm-plex-mono' };
 // The editor of the code page, and what it brings along: the check below sees only what our own files name.
 for (const n of ['autocomplete', 'commands', 'lang-cpp', 'lang-javascript', 'language', 'lint', 'search', 'state', 'view'].map(n => `@codemirror/${n}`).concat(['common', 'cpp', 'highlight', 'javascript', 'lr'].map(n => `@lezer/${n}`), 'style-mod', 'w3c-keyname', 'crelt', '@marijn/find-cluster-break')) NOTICES[n] = n;
 const licence = dir => { const f = fs.readdirSync(dir).find(n => /^licen[cs]e/i.test(n)); if (!f) throw new Error(`no licence in ${dir}`); return fs.readFileSync(path.join(dir, f), 'utf8').trim(); };
@@ -38,6 +38,7 @@ function notices() {
   if (missing.length) throw new Error(`no notice for ${missing.join(', ')}: add it to NOTICES in scripts/package-interactive.cjs`);
   const parts = Object.entries(NOTICES).map(([name, dir]) => [`${name} ${require(at('node_modules', dir, 'package.json')).version}`, licence(at('node_modules', dir))]);
   parts.push(['Puck-table-POC (recognising the pucks)', fs.readFileSync(at('packages/ix-table/LICENSE-puck-table-poc.txt'), 'utf8').trim()]);
+  parts.push(['Open Fixture Library (the library of lamps)', fs.readFileSync(at('resources/fixture-library/LICENSE-OFL.txt'), 'utf8').trim()]);
   parts.push(['AMD FidelityFX Super Resolution 1 (enlarging 3D pictures)', fs.readFileSync(at('packages/ix-draw/LICENSE-fsr1.txt'), 'utf8').trim()]);
   // Its text speaks of both; on macOS only NDI is there, on Linux neither.
   if (WINDOWS || MAC) parts.push(['Live pictures: Spout and NDI', fs.readFileSync(at('native/spout-preview/LICENSES.txt'), 'utf8').trim()]);
@@ -65,7 +66,8 @@ const config = {
   // All code is in the bundle; without this, electron-builder adds the dependencies of Show.
   files: ['package.json', '!node_modules/**', { from: OUT, to: 'dist/interactive', filter: ['**/*'] }],
   npmRebuild: false,
-  extraResources: [{ from: path.join(staged, 'THIRD-PARTY.txt'), to: 'THIRD-PARTY.txt' }],
+  // The library of lamps, without its pictures of gobos: those are drawn by ArtLux Show only.
+  extraResources: [{ from: path.join(staged, 'THIRD-PARTY.txt'), to: 'THIRD-PARTY.txt' }, { from: 'resources/fixture-library', to: 'fixture-library', filter: ['**/*', '!gobos/**'] }],
   win: { icon: 'src/interactive/main/icon.ico', target: ['nsis'], extraResources: [...['artlux-engine.exe', 'dxcompiler.dll', 'dxil.dll', ...(DLSS ? DLSS_FILES : [])].map(engine), ...['LICENSE-MS.txt', 'LICENSE-LLVM.txt', 'LICENSE-MIT.txt'].map(dxc), feed('ndi', 'ndi.node'), feed('spout-preview', 'spout-preview.node'),
     // For the installer alone (build/installer-interactive.nsh).
     ...(DIR ? [] : [{ from: 'build/vcredist/vc_redist.x64.exe', to: 'vc_redist.x64.exe' }, { from: 'build/ndi/NDI-Runtime.exe', to: 'NDI-Runtime.exe' }])] },

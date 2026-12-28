@@ -48,7 +48,7 @@ test('the browser of this PC: the network stays off, and the PIN is that of the 
   await s.act({ do: 'remote', what: { do: 'on', on: false } }); assert.equal(side().on, false); assert.equal(side().here, undefined); await assert.rejects(fetch(urls[0]!)); assert.notEqual(on(), true);
 });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-const until = async (f: () => boolean) => { for (let i = 0; i < 200 && !f(); i++) await wait(25); assert.ok(f()); };
+const until = async (f: () => boolean) => { for (const end = performance.now() + 30_000; performance.now() < end && !f();) await wait(25); assert.ok(f()); };
 /** A port, and somebody who sits on it. */
 const taken = async () => { const s = createServer(); await new Promise<void>(k => s.listen(0, '127.0.0.1', k)); return { port: (s.address() as AddressInfo).port, free: () => new Promise(k => s.close(k)) }; };
 const answers = (port: number) => fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false);

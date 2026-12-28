@@ -60,7 +60,6 @@ const AGAIN = [2, 5, 15].map(m => m * MINUTE), HANDS_OFF_MS = 8000, NOT_FOR_EVER
 const JUST_MS = 2000;
 /** No table reports so many points. */
 const MANY = 256;
-const OFF: SceneProblem = { level: 'error', text: `The 3D scenes are off: the page of the table stopped ${OFTEN} times in a minute, perhaps in a loop that never ends. Repair the scene and save it, and they come back.` };
 
 /** It is saved with the visit, so only what it should be. */
 function readEnding(x: unknown): LayerIn[] {

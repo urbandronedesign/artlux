@@ -71,6 +71,7 @@ Draw the still and the living version with the **same** nodes, and never as two 
 - *Repeat* with `carry` for sums and chains: what one round gives goes into the next.
 - The JSON that is pasted cannot make these two: the person makes them on the canvas (choose the nodes, then *ForEach around them*).
 - An assistant connected to the app makes them with `makeForEach` and `makeRepeat`. In places the runs count from 0: `root/fish[12]/soft` is the node `soft` in the 13th run.
+- **Real lamps (DMX):** `dmx-light` is a lamp of the room. Only the person adds one (Outputs, + Light). Its inputs differ from lamp to lamp: read them first. `Colour` or `Dimmer` alone is enough. `Pan` and `Tilt` look straight ahead in the middle of their range; put a `damper` before them. Several equal lamps: a list, one value for each.
 
 ## More examples
 

@@ -15,7 +15,7 @@ interface Row { row: string; /** Below the folder of the show. */ project: strin
 type Read = { ok: true; path: string; project: Project; /** Of all its texts: another one after each save. */ sign: string } | { ok: false; reason: string };
 interface One extends StageRun { path: string; sign: string; waits: readonly string[] | null; table_: boolean; since: number; /** Why it cannot play after all: its pages died too often. */ broken?: string }
 export interface StageOptions {
-  outputs: { swap(n: number, path: string | null, room: Room, first: boolean): void; fade(to: number, ms: number): Promise<void>; waits(): readonly string[]; dark(on: boolean): void };
+  outputs: { swap(n: number, path: string | null, room: Room, first: boolean, name: string): void; fade(to: number, ms: number): Promise<void>; waits(): readonly string[]; dark(on: boolean): void };
   table(): { ahead(side: Side): boolean; clear(side: Side): void; swap(side: Side): void; empty(): void; fade(to: 0 | 1, ms: number): Promise<void>; /** A window with a page for visitors is open. */ readonly stands: boolean } | null;
   assets: { ahead(n: number, dir: string | null): void; opened(n: number, dir: string | null): void };
   /** The hidden page of the pictures of this side goes, and what its scenes and those of the table have kept. */ clean(side: Side): Promise<unknown>;
@@ -114,7 +114,7 @@ export function createStage(o: StageOptions) {
         const dark = performance.now(), old = air, first = before;
         // All of this in one go: whoever looks finds either the old one or the new one.
         next = null; air = x; before = false; x.waits = null;
-        o.table()?.swap(x.side); o.air(WHOSE[x.side]); o.assets.ahead(x.n, null); o.assets.opened(x.n, x.path); o.outputs.swap(x.n, x.path, x.project.room, first);
+        o.table()?.swap(x.side); o.air(WHOSE[x.side]); o.assets.ahead(x.n, null); o.assets.opened(x.n, x.path); o.outputs.swap(x.n, x.path, x.project.room, first, x.project.name);
         if (old) o.assets.ahead(old.n, null);
         tell();
         await until(() => ready(x, true), READY, mine);
@@ -133,7 +133,7 @@ export function createStage(o: StageOptions) {
       if (mine !== turn) return;
       show = dir; plays = true; before = false; air = next = null; level = 0;
       const n = numbers++;
-      void o.outputs.fade(0, 0); o.assets.opened(n, r?.ok ? r.path : null); o.outputs.swap(n, r?.ok ? r.path : null, r?.ok ? r.project.room : NOTHING, true); o.table()?.empty(); tell();
+      void o.outputs.fade(0, 0); o.assets.opened(n, r?.ok ? r.path : null); o.outputs.swap(n, r?.ok ? r.path : null, r?.ok ? r.project.room : NOTHING, true, r?.ok ? r.project.name : ''); o.table()?.empty(); tell();
     },
     /** Black on purpose: by an hour, or after the last row. The windows stay. */
     async black(fade: number): Promise<boolean> {
@@ -142,7 +142,7 @@ export function createStage(o: StageOptions) {
       try {
         await cover(0, fade * 1000);
         if (mine !== turn) return false;
-        air = null; before = false; o.outputs.swap(numbers++, null, NOTHING, first); o.assets.opened(-1, null); o.table()?.empty();
+        air = null; before = false; o.outputs.swap(numbers++, null, NOTHING, first, ''); o.assets.opened(-1, null); o.table()?.empty();
         tell();
         return true;
       } finally { if (mine === turn) changes = false; }

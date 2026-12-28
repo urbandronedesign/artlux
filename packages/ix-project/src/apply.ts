@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badPieceName, CHANNEL_NODE, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badDevice, badPieceName, CHANNEL_NODE, DEVICE_KINDS, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, TALKS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import { frameAround, frameNodes, hasRegions, notInRegion, regionOf } from './region-of.ts';
 import * as shape from './shape.ts';
@@ -29,7 +29,7 @@ const FIELDS: Record<Edit['do'], string[]> = {
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
   addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'], setRegion: ['id', 'change'],
-  renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], renamePiece: ['output', 'from', 'to'],
+  renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], setDevice: ['id', 'device'], removeDevice: ['id'], renamePiece: ['output', 'from', 'to'],
   setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'], renameProject: ['name'],
 };
 const onlyFields = (v: unknown, known: string[]) => {
@@ -153,6 +153,7 @@ function knowSetting(p: Project, use: string, name: string, value: unknown) {
   if (value === '') return;
   if (name === 'Channel' && (Object.hasOwn(WRITES, use) || hasItems(use) || use === CHANNEL_NODE)) channelOf(p, value as string);
   if (name === 'Output' && get(LIBRARY, use)?.place === 'root' && !get(p.room.outputs, value as string)) no(`The room has no output ${show(value)}`);
+  if (name === 'Device' && Object.hasOwn(TALKS, use) && !get(p.room.devices, value as string)) no(`The room has no device ${show(value)}. The author adds one on the page Outputs`);
   // Broken tracks, and broken pins, are none: written, they would take every wire off the node.
   if (name === 'Code' && typeof value === 'string' && value.length > MAX_CODE) no(`This code has ${value.length} letters, ${MAX_CODE} at most. Put long data into a file of the project`);
   if (name === 'Tracks' && use === TIMELINE) { const { wrong } = readTracks(value); if (wrong) no(wrong); }
@@ -686,6 +687,21 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const uses = nodeUses(p, n => n.set?.Output === e.id);
       if (uses.length) no(`The output "${out.name}" is used by ${list(uses)}`);
       return { ...p, room: { ...p.room, outputs: without(p.room.outputs, e.id) } };
+    }
+    case 'setDevice': {
+      if (!isId(e.id)) no(`${show(e.id)} cannot be an id`);
+      const d = take(e.device, shape.device, 'device', get(p.room.devices, e.id)), bad = badDevice(d), was = get(p.room.devices, e.id);
+      if (bad) no(bad);
+      if (sorted(p.room.devices ?? {}).some(id => id !== e.id && p.room.devices![id]!.name === d.name)) no(`Another device is already named "${d.name}"`);
+      if (was && was.kind !== d.kind) no(`"${was.name}" stays ${DEVICE_KINDS[was.kind]}: make another device`);
+      return { ...p, room: { ...p.room, devices: { ...p.room.devices, [e.id]: d } } };
+    }
+    case 'removeDevice': {
+      const d = get(p.room.devices, e.id) ?? no(`There is no device "${e.id}"`), uses = nodeUses(p, n => Object.hasOwn(TALKS, n.use) && n.set?.Device === e.id);
+      if (uses.length) no(`The device "${d.name}" is used by ${list(uses)}`);
+      const { devices, ...room } = p.room, left = without(devices!, e.id);
+      // The last one takes the field along: the file is as before the first.
+      return { ...p, room: { ...room, ...(Object.keys(left).length && { devices: left }) } };
     }
     case 'renamePiece': return renamePiece(p, e);
     case 'setMapping': {

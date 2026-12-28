@@ -2,7 +2,8 @@
 // It gives raw points, as the real table does; who is a puck and who is a finger is decided by the real recognition (ix-table).
 // Live and replayed go out through the same door, `frames`, so a replay proves what the real thing would do.
 import { PUCKS } from '@artlux/ix-contracts';
-import type { Films, Hand, PlayIn, Point, PuckId, RunId, ScreenFinger, TableSettings, TouchFrame, WallClock } from '@artlux/ix-contracts';
+import { isTalk } from '@artlux/ix-contracts';
+import type { Films, Hand, PlayIn, Point, PuckId, RunId, ScreenFinger, TableSettings, TalkFacts, TouchFrame, WallClock } from '@artlux/ix-contracts';
 import { BEST_THREE, tableSettings, testFeet, thirdPuck } from '@artlux/ix-play';
 import type { Untimed } from './grips.ts';
 import { SIDES } from './layout.ts';
@@ -17,13 +18,13 @@ type Points = TouchFrame['points'];
 export interface Report { t: number; /** So many points its glass can see at once. */ sees?: number; points: (Point & { id: number; mouse?: true })[] }
 /** What happened, in ms from its start. A run has another number at each visit, so a hand keeps where it was: which puck UI, which puck. */
 type Done = { t: number; hand: Untimed; at?: { part: string; puck?: PuckId } };
-/** `films`: from here on these lengths are known. */
-export type Item = { t: number; touch: Points } | { t: number; screens: ScreenFinger[]; ups: number[] } | { t: number; films: Films } | Done;
+/** `films`: from here on these lengths are known. `talk`: what the devices of the room said. */
+export type Item = { t: number; touch: Points } | { t: number; screens: ScreenFinger[]; ups: number[] } | { t: number; films: Films } | { t: number; talk: TalkFacts } | Done;
 /** `printed`: the numbers on the two pucks. The feet are where those have them, so with others the replay would not find its pucks. Absent in an old one. */
 export interface Recording { format: 1; length: number; printed?: [number, number]; /** On Puck 3, when the project knew one. */ third?: number; /** What the clock on the wall said at its start: a visit goes at the speed of the clock. Absent in an old one. */ wall?: WallClock; /** The lengths known at its start: with others a Timeline would end at another moment. */ films?: Films; items: Item[] }
 /** What belongs to this PC and not to the project. Plain JSON. */
 export interface SimSave { pucks: Record<1 | 2, SimPuck> & { 3?: SimPuck }; /** The numbers printed on Puck 1 and Puck 2. */ printed: [number, number]; /** On Puck 3, once somebody has chosen it. */ third?: number; noise: boolean; sides: Side[] }
-export interface SimOptions { feed: Feed; table: Table; /** Where the clock of the visit stands: of `play.t` after a restore. */ t?: number; saved?: unknown; /** Those that the project knows (`pucksOf`): two, if nobody says it. */ pucks?: readonly PuckId[]; /** In ms. */ clock?: () => number; /** The clock on the wall, for *LocalTime*. Absent: the visit has none. */ wall?: () => WallClock; /** For the *Length* of a film. The same object as long as nothing changes. */ films?: () => Films | undefined }
+export interface SimOptions { feed: Feed; table: Table; /** Where the clock of the visit stands: of `play.t` after a restore. */ t?: number; saved?: unknown; /** Those that the project knows (`pucksOf`): two, if nobody says it. */ pucks?: readonly PuckId[]; /** In ms. */ clock?: () => number; /** The clock on the wall, for *LocalTime*. Absent: the visit has none. */ wall?: () => WallClock; /** For the *Length* of a film. The same object as long as nothing changes. */ films?: () => Films | undefined; /** What the devices of the room said since it was asked last. The same object as long as nothing changes and nothing came. */ talk?: () => TalkFacts | undefined }
 
 /** Shorter than the wait after which the table calls a puck lifted. */
 const LOST_MS = 600;
@@ -43,7 +44,7 @@ const round = (v: number) => Math.round(v * 100) / 100, clamp = (v: number, a: n
 /** All fingers on the screens at one moment. `ups`: lifted by a hand; who is gone without that was taken back. */
 export interface OnScreens { points: ScreenFinger[]; ups: number[] }
 export type Sim = ReturnType<typeof createSim>;
-export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1, 2], clock = () => performance.now(), wall, films }: SimOptions) {
+export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1, 2], clock = () => performance.now(), wall, films, talk }: SimOptions) {
   const old = good(saved), watchers = new Set<() => void>();
   let size = table, t = begun, last = clock(), hands: Hand[] = [], points: Points = [], version = 0, nextId = 1, seed = 7;
   /** `third`: chosen by hand; else the best one beside the two. */
@@ -51,7 +52,7 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
   const pucks: Record<PuckId, SimPuck> = { 3: { on: false, x: table.w * 0.5, y: table.h * 0.7, angle: 0 }, ...(old?.pucks ?? { 1: { on: false, x: table.w * 0.3, y: table.h * 0.5, angle: 0 }, 2: { on: false, x: table.w * 0.7, y: table.h * 0.5, angle: 0 } }) };
   if (!known.includes(3)) pucks[3].on = false;
   const fingers = new Map<number, Finger>(), lostUntil: Partial<Record<PuckId, number>> = {};
-  let recording: Recording | null = null, writing: { from: number; printed: [number, number]; third: number | undefined; items: Item[]; seen: string; wall?: WallClock; films?: Films; last?: Films } | null = null, playing: { of: Recording; from: number; at: number; i: number; speed: number; missed: number; ready: boolean; films?: Films } | null = null, missed = 0;
+  let recording: Recording | null = null, writing: { from: number; printed: [number, number]; third: number | undefined; items: Item[]; seen: string; wall?: WallClock; films?: Films; last?: Films; told?: TalkFacts } | null = null, playing: { of: Recording; from: number; at: number; i: number; speed: number; missed: number; ready: boolean; films?: Films; talk?: TalkFacts } | null = null, missed = 0;
   /** On the screens: what was said since the last image, and what lies there now. */
   let said: OnScreens[] = [], onWall: ScreenFinger[] = [];
   let reports: Report[] = [], glass: Report['points'] = [], real = false, touched = -Infinity;
@@ -88,9 +89,10 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
       t = then = Math.min(before + (now - last), Math.max(then, at)); points = seen(glass);
       if (writing) { const s = JSON.stringify(points); if (s !== writing.seen) { writing.seen = s; writing.items.push({ t: round(t - writing.from), touch: points }); } }
       if (writing && fresh) { fresh = false; writing.items.push({ t: round(t - writing.from), screens: onWall, ups }); }
-      const clock = wall?.(), long = films?.();
+      const clock = wall?.(), long = films?.(), told = talk?.();
+      if (writing && told && told !== writing.told) { writing.told = told; writing.items.push({ t: round(t - writing.from), talk: told }); }
       if (writing && long && long !== writing.last) { writing.last = long; writing.items.push({ t: round(t - writing.from), films: long }); }
-      out.push({ t, touch: points, hands: h, ...(clock && { clock }), ...(long && { films: long }), ...((onWall.length || ups.length) && { screens: { points: onWall, ups } }) });
+      out.push({ t, touch: points, hands: h, ...(clock && { clock }), ...(long && { films: long }), ...(told && { talk: told }), ...((onWall.length || ups.length) && { screens: { points: onWall, ups } }) });
     };
     all.forEach((r, i) => { glass = r.points; const next = all[i + 1]; if (next && ids(next) !== ids(r)) one(before + (r.t - last), []); });
     // The same on the screens: a finger that came and went between two images has one of its own.
@@ -146,7 +148,7 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
     frames(): Iterable<PlayIn> {
       const now = Math.max(last, clock()), dt = now - last;
       if (!playing) { const all = images(t, now); last = now; return all; }
-      last = now;
+      last = now; talk?.();   // what the devices say now belongs to no replay
       // A PC that slept does not play an hour at once.
       return replay(playing, Math.min(dt, MOST_MS) * playing.speed);
     },
@@ -205,9 +207,10 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
       p.at = Math.min(until, p.at + TICK_MS, Math.max(p.at, items[p.i]?.t ?? Infinity));
       const mine: Hand[] = [];
       let touched = false; const ups: number[] = [];
-      for (let i = items[p.i]; i && i.t <= p.at && !(touched && ('touch' in i || 'screens' in i)); i = items[++p.i]) if ('screens' in i) { onWall = i.screens; ups.push(...i.ups); touched = true; } else if ('touch' in i) { points = i.touch; touched = true; } else if ('films' in i) p.films = i.films; else { const h = again(i); if (h) mine.push({ ...h, t: p.from + i.t } as Hand); }
+      for (let i = items[p.i]; i && i.t <= p.at && !(touched && ('touch' in i || 'screens' in i)); i = items[++p.i]) if ('screens' in i) { onWall = i.screens; ups.push(...i.ups); touched = true; } else if ('touch' in i) { points = i.touch; touched = true; } else if ('films' in i) p.films = i.films; else if ('talk' in i) p.talk = joined(p.talk, i.talk); else { const h = again(i); if (h) mine.push({ ...h, t: p.from + i.t } as Hand); }
       t = p.from + p.at;
-      yield { t, touch: points, hands: mine, ...clockOf(p.of, p.at), ...(p.films && { films: p.films }), ...((onWall.length || ups.length) && { screens: { points: onWall, ups } }) };
+      yield { t, touch: points, hands: mine, ...clockOf(p.of, p.at), ...(p.films && { films: p.films }), ...(p.talk && { talk: p.talk }), ...((onWall.length || ups.length) && { screens: { points: onWall, ups } }) };
+      if (p.talk) p.talk = joined(undefined, p.talk, true);
     }
     if (p.at >= p.of.length && p.i >= items.length && playing === p) ended(); else changed();
   }
@@ -229,5 +232,7 @@ const clockOf = ({ wall }: Recording, by: number): { clock?: WallClock } => { if
 /** The last hand may come after the last image: the visit is as long as both. A replay to a shorter length would never reach its end. */
 const whole = (r: Recording): Recording => ({ ...r, length: Math.max(r.length, r.items.at(-1)?.t ?? 0) });
 const numbers = (v: unknown, third: unknown): boolean => { if (!Array.isArray(v) || v.length !== 2) return false; try { tableSettings(v[0], v[1], 0, third as number | undefined); return true; } catch { return false; } };
+/** What several moments of one image said; `quiet`: what is left of it in the next one. */
+const joined = (was: TalkFacts | undefined, is: TalkFacts, quiet = false): TalkFacts => { if (quiet && !Object.values(is).some(f => f.heard)) return is; return Object.fromEntries(Object.entries(is).map(([id, { heard, ...f }]) => { const all = quiet ? [] : [...(was && Object.hasOwn(was, id) ? was[id]!.heard ?? [] : []), ...heard ?? []]; return [id, { ...f, ...(all.length && { heard: all }) }]; })); };
 const lengths = (v: unknown): v is Films => rec(v) && Object.values(v).every(num);
-const isRecording = (v: unknown): v is Recording => rec(v) && v.format === 1 && num(v.length) && (v.printed === undefined ? v.third === undefined : numbers(v.printed, v.third)) && (v.wall === undefined || rec(v.wall) && num(v.wall.ms) && num(v.wall.day)) && (v.films === undefined || lengths(v.films)) && Array.isArray(v.items) && v.items.every((i, k, l) => rec(i) && num(i.t) && (k === 0 || i.t >= (l[k - 1] as Item).t) && (rec(i.hand) ? ['press', 'turn', 'newVisit', 'set'].includes(String(i.hand.kind)) : i.films !== undefined ? lengths(i.films) : i.screens !== undefined ? Array.isArray(i.screens) && i.screens.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y) && typeof p.output === 'string') && Array.isArray(i.ups) && i.ups.every(num) : Array.isArray(i.touch) && i.touch.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y))));
+const isRecording = (v: unknown): v is Recording => rec(v) && v.format === 1 && num(v.length) && (v.printed === undefined ? v.third === undefined : numbers(v.printed, v.third)) && (v.wall === undefined || rec(v.wall) && num(v.wall.ms) && num(v.wall.day)) && (v.films === undefined || lengths(v.films)) && Array.isArray(v.items) && v.items.every((i, k, l) => rec(i) && num(i.t) && (k === 0 || i.t >= (l[k - 1] as Item).t) && (rec(i.hand) ? ['press', 'turn', 'newVisit', 'set'].includes(String(i.hand.kind)) : i.films !== undefined ? lengths(i.films) : i.talk !== undefined ? isTalk(i.talk) : i.screens !== undefined ? Array.isArray(i.screens) && i.screens.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y) && typeof p.output === 'string') && Array.isArray(i.ups) && i.ups.every(num) : Array.isArray(i.touch) && i.touch.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y))));

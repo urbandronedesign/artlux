@@ -1,8 +1,8 @@
 // Several scenes in one project: each is one block, played by a state of the Automata *Scenes*. What stands on the first page becomes such a block,
 // and another project comes in as one. The table, the screens, the strips and the pucks stay those of the project that is open.
 import { libraryPins } from '@artlux/ix-contracts';
-import type { Edit, Graph, GraphNode, Id, MachinePath, Output, PinRef, PinsOf, Project, Value } from '@artlux/ix-contracts';
-import { allStates, get, graphAt, nodeName, playedNodes, sorted, splitUse, takes } from './core.ts';
+import type { Edit, Graph, GraphNode, Id, MachinePath, Output, PinRef, PinsOf, Project } from '@artlux/ix-contracts';
+import { allStates, get, nodeName, playedNodes, sorted, splitUse, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
 import { bring, clipFiles, copyNodes, extractBlock, freshId, freshName, pasteNodes, refiled } from './clip.ts';
 import type { No } from './blocks.ts';

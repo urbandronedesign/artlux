@@ -200,7 +200,8 @@
     "react-dom": "^19.2.3",
     "three": "^0.184.0",
     "three-mesh-bvh": "0.8.3",
-    "uuid": "^13.0.0"
+    "uuid": "^13.0.0",
+    "ws": "^8.21.0"
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.7.2",

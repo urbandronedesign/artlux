@@ -1,6 +1,6 @@
 // Who touches whom, and where everything goes: the places around the puck, near an edge of the table too. Only numbers; what a thing is, is in layout.ts.
 import type { Id, Point } from '@artlux/ix-contracts';
-import type { Arc, Open, Table, Thing, Where } from './element.ts';
+import type { Arc, Open, Thing, Where } from './element.ts';
 
 /** The printed disc is 70 mm wide. */
 export const PUCK_MM = 35;

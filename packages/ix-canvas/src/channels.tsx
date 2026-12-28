@@ -1,5 +1,5 @@
 // Channels: values with a name. On a page of their own, or docked beside the nodes, where one is dragged onto what must follow it.
-import { memo, useContext, useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import type { Edit, Id, Project } from '@artlux/ix-contracts';
 import { gesture, under, useApi, useStore } from './api.ts';
 import type { CanvasApi, Side } from './api.ts';

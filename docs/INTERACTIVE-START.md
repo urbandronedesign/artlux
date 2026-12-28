@@ -8,10 +8,10 @@ It comes only as a test build so far. [How to install it](INSTALL.md).
 ## The first ten minutes
 
 1. Start the app and press **Open the example**. It is a small piece that runs.
-2. Look at the tab **Table** on the right. Press **Puck 1** to put a puck down, and press its buttons with the mouse. You
-   need no real table for this.
+2. Open the tab **Table**. Press **Puck 1** to put a puck down, and press its buttons with the mouse. You need no real
+   table for this. **New visit** starts everything again, as for the next visitor.
 3. Open the tab **Outputs**. There you see what each screen and each strip of lights gets.
-4. Press **Learn**, at the bottom left. The lessons go step by step, and each one is a piece that already works.
+4. Press **Learn**. The lessons go step by step, and each one is a piece that already works.
 5. Click any node and press **F1**. You see what it does, and a small patch that shows it. Change it as you like: your
    project stays as it is.
 6. Double-click an empty place of the canvas and write what you look for, such as **snow**, **chart** or **score**. If no node does it,
@@ -46,11 +46,13 @@ You can mix them. What the chat makes are ordinary nodes, and you can change eac
 1. Save the project first. A new project has no folder before that, and files are copied into its folder.
 2. Set each screen and strip in **Outputs**.
 3. If a projector lights several things, or stands at an angle, open **Mapping**: [slices](INTERACTIVE-SLICES.md).
+   For DMX lamps and moving heads: [lights](INTERACTIVE-LIGHTS.md).
    If a screen is a touch screen, its fingers are there by themselves: [touch](#touch-with-many-fingers).
 4. Switch on **Send to the room**. The screens go full screen on their displays, and the strips light up. Before that,
    nothing goes to the lamps.
 5. **Blackout** makes the screens and the lamps black at once. The table stays on.
 
+For a sensor, a board with Wi-Fi or another program: [devices](INTERACTIVE-DEVICES.md).
 For several projects in one day: [a show](INTERACTIVE-SHOW.md), and [a schedule from a list](INTERACTIVE-SCHEDULE.md).
 
 ## Several scenes in one project
@@ -66,8 +68,9 @@ House*. Build the next one, and say it again. By hand: choose its nodes, press C
 Automata, and draw an arrow from each scene to the first one. A film that is longer than this time must not be cut off: let the
 state that plays it set a channel to on, wire that channel to **Busy** of *Idle*, and let the next state set it to off.
 
-**The same puck, another meaning.** Choose the page of a puck, and look at **While** in its details. *Always* is there in
-every scene that has no page of its own for this puck. With the name of a scene, the page comes and goes with it.
+**The same puck, another meaning.** Choose the page of a puck, and look at **While** in its details. With *always*, the puck
+has this page in every scene that has no page of its own for it. With *House plays* (the name of your scene), the page
+comes and goes with that scene.
 
 **Another project as a scene.** Put its folder beside the folder of this project. Then say in the chat: *Bring in the project
 Garden as a scene*. Before you accept, you read what comes:
@@ -511,7 +514,14 @@ eighth of the memory of the computer; and never more than 2 GB. When that is ful
 | You hear nothing | **Outputs ▸ Sound**: is it muted, and does **Test** sound? Is **Blackout** off? Is the node on, and its **Volume** above 0? For a film: is **Sound** of its Timeline on, and does **Content** say that the film has a sound? |
 | The camera is black, or its node has a red mark | The node says why: refused by the system, used by another program, or not on this PC. It tries again by itself. |
 | The chat does not connect, or gives an error | [The chat ▸ If it does not work](INTERACTIVE-CHAT.md#if-it-does-not-work) |
+| A board or another program is not heard | [Devices ▸ If it does not work](INTERACTIVE-DEVICES.md#if-it-does-not-work) |
 | The show stopped, or does not go on | [A show ▸ When the app or the PC stops by accident](INTERACTIVE-SHOW.md#when-the-app-or-the-pc-stops-by-accident) |
+
+## Which version do you have?
+
+Choose **Help ▸ About ArtLux Interactive**. On a Mac it is in the menu **ArtLux Interactive**. It shows the version, who
+made the app, and the licence. A version with `-rc.` in its number also says *test build*. Press **Close** or Escape to go
+back. When you report a problem, write the version with it.
 
 ## What is not tested yet
 

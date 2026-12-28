@@ -1,5 +1,5 @@
 // Title and Story: words that come and go, and pages that one turns.
-import { automata, block, comes, gives, machine, MORE, n, number, part, rgb, to, uses, words, yes } from './make.ts';
+import { automata, block, comes, gives, machine, MORE, n, number, part, to, uses, words, yes } from './make.ts';
 import { accent, appears, backdrop, comesAndGoes, fades, fit, ground, INK, notUsed, patience, steps, wait, waits, wide } from './patches.ts';
 import { over, sheet, wall } from './tell.ts';
 

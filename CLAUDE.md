@@ -52,6 +52,8 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | **ArtLux Interactive: make your own node — blocks, three.js code, shaders** | [docs/INTERACTIVE-YOUR-NODES.md](docs/INTERACTIVE-YOUR-NODES.md) |
 | **ArtLux Interactive: a living 3D scene — particles, characters, links between things, day and night** | [docs/INTERACTIVE-LIVING-SCENES.md](docs/INTERACTIVE-LIVING-SCENES.md) |
 | **ArtLux Interactive: slices — one picture cut into parts, on one or several projectors** | [docs/INTERACTIVE-SLICES.md](docs/INTERACTIVE-SLICES.md) |
+| **ArtLux Interactive: lights — DMX lamps and moving heads from the library, by Art-Net, sACN or a USB box** | [docs/INTERACTIVE-LIGHTS.md](docs/INTERACTIVE-LIGHTS.md) |
+| **ArtLux Interactive: devices — boards with Wi-Fi, sensors, other programs (WebSocket, OSC)** | [docs/INTERACTIVE-DEVICES.md](docs/INTERACTIVE-DEVICES.md) |
 | **ArtLux Interactive: the chat — say what you want, look at the proposal, accept it** | [docs/INTERACTIVE-CHAT.md](docs/INTERACTIVE-CHAT.md) |
 | **ArtLux Interactive: a schedule from a list — what to write, what it asks, what it cannot say** | [docs/INTERACTIVE-SCHEDULE.md](docs/INTERACTIVE-SCHEDULE.md) |
 | **ArtLux Interactive: a show of several projects, also from a phone or in the browser of this PC** | [docs/INTERACTIVE-SHOW.md](docs/INTERACTIVE-SHOW.md) |
@@ -215,6 +217,25 @@ engine/              the NATIVE engine (plans/native-engine.md, E0+): Cargo work
 docs/                topic docs (see index above)
 scripts/             build/copy helpers, doc capture, lidar emitter
 ```
+
+## ArtLux Interactive (the third app of the suite)
+
+A desktop app of its own for a touch table, pucks and the room around it (screens, LED strips, lamps, boards). It is not a
+plugin of Show. **Start with** [plans/artlux-interactive/status.md](plans/artlux-interactive/status.md) and the newest
+session record in `plans/`; how it is built: [plans/artlux-interactive/build.md](plans/artlux-interactive/build.md).
+
+- **Where:** `src/interactive/` (main, preload, renderer), `packages/ix-*` (one package for each part, borders checked),
+  `tests/interactive/` (the whole app). Pages for its users: `docs/INTERACTIVE-*.md`.
+- **Branch:** `feat/interactive`, not `main`. Its version is `src/interactive/version.json`; only a tag `interactive-v…`
+  builds and publishes it ([own-release.md](plans/artlux-interactive/own-release.md)). Commit, push and tag only when asked.
+- **It has tests, unlike Show:** `npm run ix` (types, borders and all tests; run it alone, a speed test fails on a busy PC),
+  or `npm run ix <package>`. Then `npm run verify:docs`, `verify:invariants`, `verify:plugins`.
+  **Never `node --test` without file paths:** it opens the app on the screen.
+- **Run it:** `npm run dev:interactive`, or `npm run build:interactive`.
+- **After a change of nodes or skills:** `node packages/ix-code/scripts/node-table.ts`, `node packages/ix-mcp/bin/skills.ts`,
+  `npm run docs:gen`. A new node comes with its help patch, pin sentences, skills and page in the same commit.
+- **Neutral:** real subjects, places and people stay in the git-ignored `plans/artlux-interactive/scenarios/`.
+- `show-lights.js` and `show-gdtf.js` are made from Show's own code. Change Show's file, then make them again.
 
 ## Architecture in brief (full detail: docs/ARCHITECTURE.md)
 

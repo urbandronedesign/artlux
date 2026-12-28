@@ -1,4 +1,4 @@
-// Writes assets/bell.wav, and lays a bell on each second of assets/count.mp4 (with ffmpeg; its pictures stay as they are): node packages/ix-help/test/make-sound.ts. Computed here, so that it belongs to nobody else.
+// Writes assets/bell.wav, and lays a bell on each second of assets/count.mp4 (with ffmpeg; its pictures stay as they are): node packages/ix-help/scripts/make-sound.ts. Computed here, so that it belongs to nobody else.
 import { execFileSync } from 'node:child_process';
 import { renameSync, rmSync } from 'node:fs';
 import { writeFileSync } from 'node:fs';

@@ -1,6 +1,6 @@
 // One view on one place: a graph with its wires, or the states of an Automata alone. All gestures of the canvas are here.
 import { createContext, memo, useEffect, useMemo, useRef, useContext } from 'react';
-import { COUNT, freshSet, KEY, REGION_NAMES, TIMELINE } from '@artlux/ix-contracts';
+import { COUNT, freshSet, KEY, TIMELINE } from '@artlux/ix-contracts';
 import type { Edit, Graph, Id, MachinePath, PinKind, PinRef, Project } from '@artlux/ix-contracts';
 import type { Thing } from '@artlux/ix-content/uses';
 import { dropThings } from './drops.ts';
@@ -22,7 +22,7 @@ import { filesThere, plainName } from './files.tsx';
 import { useLive } from './live.ts';
 import { BlocksContext } from './library.tsx';
 import { addState, MachineView, useRun } from './machine.tsx';
-import { freePin, freshId, graphAt, machineAt, machineKey, mayConnect, nodeName, own, partOf, pinKey, pinName, pinText, playedBy, resolve, samePath, shapeOf, sources, splitUse, trailTo, wireEdits, wireKey } from './model.ts';
+import { freshId, graphAt, machineAt, machineKey, mayConnect, nodeName, own, partOf, pinKey, pinName, pinText, playedBy, resolve, samePath, shapeOf, sources, splitUse, trailTo, wireEdits, wireKey } from './model.ts';
 import type { Answer, Here, Sign, Signs } from './model.ts';
 import { NodeView } from './node.tsx';
 import { crossWire, drawnIn, inputFrom, itemKind, pinFor, runIn, wayOf } from './region.ts';

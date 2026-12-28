@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GraphNode, Order, Project, Value } from '@artlux/ix-contracts';
-import { chan, cuts, event, n, near, part, play, project, random, rate, run, visit } from './help.ts';
+import { cuts, event, n, near, part, play, project, random, rate, run, visit } from './help.ts';
 
 type In = Record<string, Value>;
-const at: [number, number] = [0, 0], vals = (i: In) => Object.fromEntries(Object.entries(i).map(([k, value]) => [k, { value }])), pt = (x: number, y: number) => ({ x, y });
+const vals = (i: In) => Object.fromEntries(Object.entries(i).map(([k, value]) => [k, { value }])), pt = (x: number, y: number) => ({ x, y });
 const one = (use: string, i: In = {}, set: In = {}): Project => project({ a: n(use, { in: vals(i), set }) });
 /** What it gives at once. */
 const now = (use: string, i: In = {}, set: In = {}) => { const r = play(one(use, i, set), visit(), [16]); assert.deepEqual(r.problems, [], use); return r.last.values['0/a']!; };

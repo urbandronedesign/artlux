@@ -56,7 +56,7 @@ test('away: told once, with the last blocks and the id; and there again', async 
 });
 test('a full library refuses, and says it', async () => {
   const dir = await fresh('full'), f = saveBlock(block()); for (let i = 0; i < 500; i++) { fs.mkdirSync(join(dir, `n${i}/patches`), { recursive: true }); fs.writeFileSync(join(dir, `n${i}/patches/m.json`), f['patches/m.json']!); fs.writeFileSync(join(dir, `n${i}/block.json`), f['block.json']!.replace('"id": "quiz"', `"id": "n${i}"`)); }
-  let v = (await list(dir))?.views[0]; for (let i = 0; i < 60 && (!v || v.reading); i++) v = (await list(dir))?.views[0] ?? v; assert.equal(v!.blocks.length, 500);
+  let v = (await list(dir))?.views[0]; for (const end = performance.now() + 30_000; performance.now() < end && (!v || v.reading);) v = (await list(dir))?.views[0] ?? v; assert.equal(v!.blocks.length, 500);
   for (const id of ['a', 'zz']) { const r = await keep('full', 1, id); assert.ok(!r.ok); assert.match(r.why!, /500 blocks at most/); } assert.ok((await keep('full', 2, 'n3')).ok, 'one that is in it can still change');
 });
 test('100 blocks on a disk that takes 15 ms for each call: they come, and what is kept meanwhile is there', async () => {

@@ -6,7 +6,7 @@ The building blocks that come with ArtLux Interactive, and small patches for the
 |---|---|---|
 | Welcome | Attract, Title | `tell.ts`, `pages.ts` |
 | Tell | Film, Slides, Story | `tell.ts`, `pages.ts` |
-| Explore | Object, Before and after, Through time, Point at it, Way through scales | `explore.ts`, `compare.ts`, `years.ts`, `scene.ts` |
+| Explore | Object, Model Viewer, Before and after, Through time, Point at it, Way through scales, Streams between names, Light on the partners, Tap a thing, Words that make room, Room for the puck, Who comes next | `explore.ts`, `viewer.ts`, `compare.ts`, `years.ts`, `scene.ts`, `links.ts` |
 | Play | Quiz, Find them all | `play.ts`, `find.ts` |
 | Mood | Living pattern, Light mood, Day and night | `mood.ts`, `scene.ts` |
 | Controls | Menu, Dial, Language, Things and actions | `controls.ts`, `around.ts` |

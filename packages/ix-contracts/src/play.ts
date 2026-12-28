@@ -5,6 +5,7 @@ import type { FrameResult, Problem, Snapshot, Films, ShowFacts, ShowWish, WallCl
 import type { PuckPose, ScreenFinger, TableEvent, TouchFrame } from './table.ts';
 import type { RoomFrame } from './room.ts';
 import type { AvFacts } from './av.ts';
+import type { Said, TalkFacts } from './talk.ts';
 
 /** What hands did on the pages around the pucks and on the 3D scene, already resolved by the app: which button, which channel. */
 export type Hand =
@@ -22,7 +23,7 @@ export type Hand =
   | { t: Ms; kind: 'go'; machine: string; state: Id }
   | { t: Ms; kind: 'set'; channel: Id; value: Value; puck?: PuckId };
 
-export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** Fingers on the screens now, and those that a hand has lifted there since the last image. Who is gone without a word was taken back. */ screens?: { points: ScreenFinger[]; ups: number[] }; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films; /** Of the show that plays this project, for *Show*. Absent, as while one edits: the node only says what it would do. */ show?: ShowFacts; /** What is known of sounds, cameras and microphones. A visit that is played again gets none of its cameras and microphones back: nothing of them is kept. */ av?: AvFacts }
+export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** Fingers on the screens now, and those that a hand has lifted there since the last image. Who is gone without a word was taken back. */ screens?: { points: ScreenFinger[]; ups: number[] }; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films; /** Of the show that plays this project, for *Show*. Absent, as while one edits: the node only says what it would do. */ show?: ShowFacts; /** What is known of sounds, cameras and microphones. A visit that is played again gets none of its cameras and microphones back: nothing of them is kept. */ av?: AvFacts; /** What the devices of the room said since the last image. Whoever records a visit records it too: then it can be played again without them. */ talk?: TalkFacts }
 export interface PlayOut {
   /** The values of every node this frame, as computed; the canvas shows them, the scene host and the pages read them. */
   values: FrameResult['values'];
@@ -40,6 +41,8 @@ export interface PlayOut {
   log: LogLine[];
   /** What a node *Show* asks for in this image, only while `PlayIn.show` is given. Absent: nothing. The last one counts. */
   show?: ShowWish[];
+  /** Messages for the devices of the room, in their order. Absent: none. Whoever plays it sends them, or does not. */
+  said?: Said[];
   problems: Problem[];
 }
 /** The table's state is not in it: after a crash the hands are looked at afresh. */

@@ -12,24 +12,25 @@ import { same } from './merge.ts';
 import { outputKind, own } from './model.ts';
 import type { Signs } from './model.ts';
 import { OutputsContext, paintLayers, urlOf } from './picture.ts';
-import { isAddress, isShown, moved, newOutput, nodeFor, NOT_LIVE, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
+import { Lamps, LightPanel } from './light.tsx';
+import { isAddress, isLamps, isShown, moved, newOutput, nodeFor, NOT_LIVE, noWay, orderFrom, ORDERS, placeBack, placeOn, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
 import type { OutputsSide, ScreenPlace, Seen, Strip } from './room.ts';
-import { Problems, SignMark } from './sign.tsx';
+import { Problems } from './sign.tsx';
 import { TableDetails } from './puck.tsx';
-import { Cut, Reads, ReadsPanel } from './strip.tsx';
+import { Cut, ReadsPanel } from './strip.tsx';
 import { inputNow, pictureText } from './values.ts';
 import type { LiveFrame } from './values.ts';
 
 export type Screen = Extract<Output, { kind: 'screen' }>;
 /** What has a window or a display of its own. */
 export type Shown = Extract<Output, { kind: 'screen' | 'table' }>;
-export const sorted = (p: Project) => { const l = outputOrder(p.room.outputs), of = (k: Output['kind']) => l.filter(id => p.room.outputs[id]!.kind === k); return { big: [...of('table'), ...of('screen')], strips: of('strip') }; };
+export const sorted = (p: Project) => { const l = outputOrder(p.room.outputs), of = (k: Output['kind']) => l.filter(id => p.room.outputs[id]!.kind === k); return { big: [...of('table'), ...of('screen')], strips: of('strip'), lights: of('light') }; };
 const monitor = (side: OutputsSide, p: ScreenPlace) => (p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined);
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="row"><span className="k">{label}</span>{children}</div>;
 
 /** `out`: for a window that shows its picture here all the same. There *closed* and *preview* say nothing. */
 export function StateWord({ id, o, out }: { id: Id; o: Output; out?: boolean }) {
-  const side = useContext(OutputsContext), s = stateOf(side, id, o), at = side && o.kind !== 'strip' && s.word !== 'closed' ? monitor(side, placeOn(side, id))?.name : undefined;
+  const side = useContext(OutputsContext), s = stateOf(side, id, o), at = side && !isLamps(o) && s.word !== 'closed' ? monitor(side, placeOn(side, id))?.name : undefined;
   return s.word && !(out && (s.word === 'closed' || s.word === 'preview')) ? <span className={`state ${s.level ?? ''}`} title={s.text}><i />{s.word}{at !== undefined && ` · ${at}`}</span> : null;
 }
 
@@ -40,6 +41,7 @@ function playsText(p: Project, f: LiveFrame | null, id: Id, o: Output): string {
   const node = senders(p, id).find(s => s.path === 'root')?.node, from = p.root.wires.find(w => w.to[0] === node)?.from;
   const now = (name: string) => (node === undefined ? undefined : inputNow(p, f, 'root', 0, node, { name, kind: 'picture', many: true })), one = (v: unknown) => (v && typeof v === 'object' && 'kind' in v ? pictureText(v as Layer['picture']) : '');
   // A picture on it covers its colour, so that is what is told.
+  if (o.kind === 'light') return '';
   const read = f?.room?.sampled && own(f.room.sampled, id);
   if (read && seenText(read.layers) !== 'black') return seenText(read.layers);
   if (o.kind === 'strip') return from ? `from ${own(p.root.nodes, from[0])?.name ?? from[0]} › ${from[1]}` : '';
@@ -68,6 +70,7 @@ export const Picture = memo(function Picture({ id, o, project }: { id: Id; o: Ou
     paintLayers(e, layers, side);
     write(names.current, isNamed(side, f, id, o) ? playsText(project, f, id, o) : '');
   }, 'fast');
+  if (o.kind === 'light') return <Lamps id={id} o={o} />;
   if (o.kind === 'strip') return <div className="lit" title="A preview of its lights"><canvas ref={row} className="lights" width={1} height={1} aria-hidden /><Cut id={id} /></div>;
   const ratio = o.kind === 'table' ? o.widthMm / o.heightMm : o.width / o.height;
   return <div className={`scr ${o.kind}`} style={{ aspectRatio: ratio, '--w': ratio } as CSSProperties}><div ref={box} className="layers" /><span ref={names} className="says" /></div>;
@@ -85,7 +88,7 @@ const Mode = ({ full }: { full?: boolean }) => <svg viewBox="0 0 26 18" aria-hid
 export function useWhere(id: Id, o: Shown, project: Project) {
   const api = useApi(), side = useContext(OutputsContext), [asks, ask] = useState<ScreenPlace | null>(null);
   if (!side || side.still) return null;
-  const p = placeOn(side, id), free = side.displays.filter(d => !d.table), there = monitor(side, p), others = Object.keys(project.room.outputs).filter(x => x !== id && project.room.outputs[x]!.kind !== 'strip');
+  const p = placeOn(side, id), free = side.displays.filter(d => !d.table), there = monitor(side, p), others = Object.keys(project.room.outputs).filter(x => x !== id && !isLamps(project.room.outputs[x]));
   const holds = (x: Id, display: string) => { const q = placeOn(side, x); return q.as === 'full' && q.open && q.display === display; };
   const put = (next: ScreenPlace) => {
     const says: string[] = [], d = monitor(side, next);
@@ -167,7 +170,7 @@ function ToMapping({ id, o }: { id: Id; o: Screen }) {
   return !side?.map || there ? null : <div className="buttons to-map"><Bt title="Cut the picture into slices, and bend each one" onClick={() => openMapping(api, id)}>{MAPPING}</Bt>{n > 0 && <span className="mute">{n === 1 ? '1 part' : `${n} parts`}</span>}</div>;
 }
 export function choose(api: CanvasApi, id: Id): void { api.select({ is: 'output', id }); api.view.set({ inspector: true }); }
-export function add(api: CanvasApi, kind: 'screen' | 'strip', side: OutputsSide | undefined): void {
+export function add(api: CanvasApi, kind: 'screen' | 'strip' | 'light', side: OutputsSide | undefined): void {
   const n = newOutput(api.project, kind, api.pins, api.lib, side?.places);
   if (!api.send(n.edits)) return;
   choose(api, n.id);
@@ -175,10 +178,10 @@ export function add(api: CanvasApi, kind: 'screen' | 'strip', side: OutputsSide 
 }
 /** On is asked, off is not. */
 export function Send({ project, side }: { project: Project; side: OutputsSide }) {
-  const [asks, ask] = useState(false), ready = { ...side, live: true, dark: false }, not = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => { const why = o.kind !== 'strip' && !placeOn(side, id).open ? null : whyNot(ready, id, o); return why === null ? [] : [[id, o.name, why]]; }), to = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => (o.kind === 'strip' ? (isAddress(o.host) ? [[id, o.name, o.host]] : []) : !isShown(side, id) && isShown(ready, id) ? [[id, o.name, monitor(side, placeOn(side, id))!.name]] : []));
-  return <span className="send"><button className={`sw ${side.live ? 'on' : ''}`} role="switch" aria-checked={side.live} title="Full screen on other displays, and the strips" onClick={() => (side.live ? side.setLive(false) : ask(!asks))}><i />Send to the room</button>
+  const [asks, ask] = useState(false), ready = { ...side, live: true, dark: false }, not = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => { const why = !isLamps(o) && !placeOn(side, id).open ? null : whyNot(ready, id, o); return why === null ? [] : [[id, o.name, why]]; }), to = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => (isLamps(o) ? (noWay(side, o) === null ? [[id, o.name, o.protocol === 'enttec' ? own(side.ports ?? {}, o.host) ?? '' : o.host]] : []) : !isShown(side, id) && isShown(ready, id) ? [[id, o.name, monitor(side, placeOn(side, id))!.name]] : []));
+  return <span className="send"><button className={`sw ${side.live ? 'on' : ''}`} role="switch" aria-checked={side.live} title="Full screen on other displays, and the lamps" onClick={() => (side.live ? side.setLive(false) : ask(!asks))}><i />Send to the room</button>
     <Bt on={side.dark} title="Screens and lights are black, and all sound is silent. The table and the piece go on." onClick={() => side.setDark(!side.dark)}>Blackout</Bt>
-    {asks && !side.live && <Ask className="ask" label="Send to the room" yes="Send" onYes={() => { ask(false); side.setLive(true); }} onNo={() => ask(false)}><p>{to.length ? 'These light up for real:' : 'No strip, and nothing that is open on another display.'}</p>
+    {asks && !side.live && <Ask className="ask" label="Send to the room" yes="Send" onYes={() => { ask(false); side.setLive(true); }} onNo={() => ask(false)}><p>{to.length ? 'These light up for real:' : 'No lamp, and nothing that is open on another display.'}</p>
       {to.map(([id, name, where]) => <p key={id}><b>{name}</b> <span className="mute">{where}</span></p>)}
       {not.length > 0 && <><p>These stay dark:</p>{not.map(([id, name, why]) => <p key={id}><b>{name}</b> <span className="mute">{why}</span></p>)}</>}</Ask>}</span>;
 }
@@ -209,15 +212,16 @@ export function OutputPanel({ project, id, signs, onNode }: { project: Project; 
   const put = (output: Output, merge?: string) => api.send([{ do: 'setOutput', id, output }], merge), whole = (v: number, most: number) => Math.min(most, Math.max(1, Math.round(v)));
   const remove = () => { if (api.send(removed(project, id))) api.select(null); };
   return <>
-    {onNode ? <><h4>In the room</h4><div className="pic"><Picture id={id} o={o} project={project} /></div><div className="foot"><StateWord id={id} o={o} /></div>{o.kind !== 'strip' ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>}</>
-      : <label className="title">{{ table: 'Table', screen: 'Screen', strip: 'Strip' }[o.kind]}<Txt label="Name" value={o.name} onDone={name => name && api.send(renamed(project, id, name))} /></label>}
-    {!onNode && (o.kind !== 'strip' ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>)}
+    {onNode ? <><h4>In the room</h4><div className="pic"><Picture id={id} o={o} project={project} /></div><div className="foot"><StateWord id={id} o={o} /></div>{!isLamps(o) ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>}</>
+      : <label className="title">{{ table: 'Table', screen: 'Screen', strip: 'Strip', light: 'Light' }[o.kind]}<Txt label="Name" value={o.name} onDone={name => name && api.send(renamed(project, id, name))} /></label>}
+    {!onNode && (!isLamps(o) ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>)}
     {o.kind === 'screen' && <ToMapping id={id} o={o} />}
     {trouble !== undefined && <p className={`problem ${state.level ?? ''}`}>{trouble}</p>}
     <Problems sign={signs.of(`o ${id}`)} />
     {o.kind === 'screen' && <Row label="Size"><span className="size"><Num whole label="Width" value={o.width} min={1} onChange={(v, g) => put({ ...o, width: whole(v, 8192) }, g)} />×<Num whole label="Height" value={o.height} min={1} onChange={(v, g) => put({ ...o, height: whole(v, 8192) }, g)} /></span></Row>}
     {o.kind === 'table' && <TableDetails />}
     {o.kind === 'table' && <Row label="Size, mm"><span className="size"><Num whole label="Width" value={o.widthMm} min={1} onChange={(v, g) => put({ ...o, widthMm: whole(v, 99999) }, g)} />×<Num whole label="Height" value={o.heightMm} min={1} onChange={(v, g) => put({ ...o, heightMm: whole(v, 99999) }, g)} /></span></Row>}
+    {o.kind === 'light' && <LightPanel key={id} project={project} id={id} o={o} put={put} />}
     {o.kind === 'strip' && <><ReadsPanel project={project} id={id} /><Row label="Pixels"><Num whole label="Pixels" value={o.count} min={1} onChange={(v, g) => put({ ...o, count: whole(v, 100000) }, g)} /></Row>
       <Row label="Address"><Txt label="Address" value={o.host} empty="192.168.1.40" onDone={host => put(moved(project, id, { ...o, host }))} /></Row>{!isAddress(o.host) && <p className="mute">The box of the strip: four numbers.</p>}
       {side && !side.still && !api.readOnly && <ColourTest key={id} id={id} o={o} side={side} />}

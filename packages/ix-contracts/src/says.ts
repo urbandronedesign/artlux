@@ -450,6 +450,10 @@ const SAYS: Record<string, string> = {
     From: Where in the picture the first light reads: 0, 0 is the top left corner.
     To: Where in the picture the last light reads: 1, 1 is the bottom right corner.
     Width: How much of the picture one light reads. Large is calm, small is lively.`,
+  'dmx-light': `
+    Dimmer: The brightness, 0 to 1. Left alone it is full, as soon as Colour is used. Both alone: dark.
+    Colour: The colour, made with what the lamp has. Left alone it is white, as soon as Dimmer is used.
+    Output: Which light this is, in Outputs.`,
   preview: `
     Picture: The picture to look at.
     > Picture: The same picture, for the next node.`,

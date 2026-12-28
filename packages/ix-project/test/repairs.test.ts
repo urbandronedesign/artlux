@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Edit, Project } from '@artlux/ix-contracts';
-import { applyEdits, createHistory, did, extractBlock, openProject, pasteNodes, copyNodes, checkProject, pinsOfNode, saveProject } from '../src/index.ts';
+import { applyEdits, createHistory, did, extractBlock, openProject, pasteNodes, pinsOfNode, saveProject } from '../src/index.ts';
 import { broken, freeze, ok, problems, project, refused, wire } from './help.ts';
 
 const logic = { graph: 'root', node: 'logic' }, au = { graph: 'block:quiz', node: 'au' };

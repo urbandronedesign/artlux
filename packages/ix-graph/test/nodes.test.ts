@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
 import type { FrameIn, Order, PuckPose, Registry, Value } from '@artlux/ix-contracts';
 import { evaluateFrame, registry, startFrame } from '../src/index.ts';
-import { at, chan, cuts, event, n, near, part, pin, play, project, random, rate, run, visit } from './help.ts';
+import { chan, cuts, event, n, near, part, pin, play, project, random, rate, run, visit } from './help.ts';
 
 const one = (use: string, more = {}) => project({ a: n(use, more) });
 const film = (n: number, file: string, time: number, playing = true, player = `0/tl/${n}`) => ({ kind: 'film', player, file, time, playing });

@@ -196,7 +196,7 @@ animate();
     await page(1000, 640, '?empty');
     await step('an empty node: begin, or paste a page from the web and make it fit', async () => {
       assert.equal(await p.count('.k-begin button'), 7); await shot('empty'); await p.paste(WEB); await wait(700); assert.match(await p.text('.k-web'), /whole web page/); assert.equal((await set()).Code, '', 'what cannot run does not get into the piece'); assert.equal(await p.count('.k-lost'), 0); await shot('web');
-      await p.button('Make it fit'); await wait(500); assert.match(await p.text('.k-fit'), /mouse no longer/); assert.equal((await set()).Code, await p.code()); assert.deepEqual(await p.demo('d => d.runner.problems'), []); assert.equal(await state(), 'In use'); assert.ok((await seen()).colours > 5); await shot('fits');
+      await p.button('Make it fit'); await wait(500); assert.match(await p.text('.k-fit'), /Nothing turns the camera now/); assert.equal((await set()).Code, await p.code()); assert.deepEqual(await p.demo('d => d.runner.problems'), []); assert.equal(await state(), 'In use'); assert.ok((await seen()).colours > 5); await shot('fits');
       await p.demo('d => { d.runner.at = 1000; }'); await wait(100); const x = await seen(); await p.demo('d => { d.runner.at = 1100; }'); await wait(100); assert.notEqual((await seen()).h, x.h);
       await p.put('make'); await p.key('a', 'Control'); await p.paste(WEB.replace('scene.add(cube);', "scene.add(cube);\nconst map = new THREE.TextureLoader().load('wood.jpg');")); await wait(700); const mine = await p.code(); await p.button('Make it fit'); await wait(100); assert.match(await p.text('.k-web'), /Line 12: it loads a file/); assert.equal(await p.code(), mine, 'in doubt nothing is touched'); await shot('doubt');
     });
@@ -225,8 +225,8 @@ animate();
       await p.put('dots.frustumCulled = '); await p.write('('); await wait(700); assert.ok(await p.page.$eval('.k-editor', e => e.clientHeight) > 60, 'room to write, with a fault as well'); await p.click('.k-bar .k-bt'); await wait(80); assert.ok(await p.page.$eval('.k-new', e => { const a = e.getBoundingClientRect(), r = document.querySelector('.ixk').getBoundingClientRect(); return a.right <= r.right && a.bottom <= r.bottom; })); await shot(`${name}-fault`);
     });
     await close();
-    // That one warning is about how the walk itself looks at the picture.
-    assert.deepEqual(errors.filter(e => !e.includes('willReadFrequently')), []);
+    // Those two warnings are about how the walk itself looks at the picture; the second comes only without a graphics card.
+    assert.deepEqual(errors.filter(e => !/willReadFrequently|GPU stall due to ReadPixels/.test(e)), []);
     console.log(`all ${n} hold`);
   } finally { await b.stop(); }
 })().catch(e => { console.error(e); process.exit(1); });

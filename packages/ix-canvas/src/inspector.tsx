@@ -23,6 +23,7 @@ import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePi
 import type { Signs } from './model.ts';
 import { ago, writeValue } from './node.tsx';
 import { HelpMark } from './helper.tsx';
+import { chooseDevice, deviceNeed, deviceOptions, DevicePanel, showDevice } from './devices.tsx';
 import { OutputPanel, showOutput } from './outputs.tsx';
 import { OutputsContext } from './picture.ts';
 import { newOutput, renamed } from './room.ts';
@@ -85,7 +86,7 @@ export const Inspector = memo(function Inspector({ project, problems, signs, mul
   if (sel?.is === 'arrow') { const m = machineAt(project, sel.at), a = m?.arrows.find(a => a.id === sel.id); if (a) return <OneArrow key={JSON.stringify([sel.at, sel.id])} project={project} at={sel.at} trail={sel.trail} arrow={a} signs={signs} />; }
   if (sel?.is === 'channel' && own(project.channels, sel.id)) return <OneChannel key={sel.id} project={project} id={sel.id} signs={signs} />;
   if (sel?.is === 'output' && own(project.room.outputs, sel.id)) return <OutputPanel key={sel.id} project={project} id={sel.id} signs={signs} />;
-  return <><p className="mute">{outs ? 'Select the table, a screen or a strip.' : 'Select a node, a wire, a state or an arrow.'}</p>{onGraph && <p className="buttons"><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt></p>}{problems.length > 0 && <><h4>To look at</h4>{problems.map((x, i) => <button key={i} className={`problem ${x.level}`} onClick={() => { if (x.runs && lookAtRun(api.painter.now, x.runs.run, api.looked)) api.painter.all(); return x.node !== undefined ? api.show(x.part ?? 'root', x.node, { ...(x.state !== undefined && { state: x.state }), ...(x.arrow !== undefined && { arrow: x.arrow }) }) : x.channel !== undefined ? api.select({ is: 'channel', id: x.channel }) : x.output !== undefined ? showOutput(api, x.output) : x.part !== undefined ? api.show(x.part, null) : undefined; }}>{problemText(x)}</button>)}</>}</>;
+  return <><p className="mute">{outs ? 'Select the table, a screen or a strip.' : 'Select a node, a wire, a state or an arrow.'}</p>{onGraph && <p className="buttons"><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt></p>}{problems.length > 0 && <><h4>To look at</h4>{problems.map((x, i) => <button key={i} className={`problem ${x.level}`} onClick={() => { if (x.runs && lookAtRun(api.painter.now, x.runs.run, api.looked)) api.painter.all(); return x.node !== undefined ? api.show(x.part ?? 'root', x.node, { ...(x.state !== undefined && { state: x.state }), ...(x.arrow !== undefined && { arrow: x.arrow }) }) : x.channel !== undefined ? api.select({ is: 'channel', id: x.channel }) : x.output !== undefined ? showOutput(api, x.output) : x.device !== undefined ? showDevice(api, x.device) : x.part !== undefined ? api.show(x.part, null) : undefined; }}>{problemText(x)}</button>)}</>}</>;
 });
 
 // ── a node ──────────────────────────────────────────────────────────
@@ -144,6 +145,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     {loop && <details><summary>Its edges</summary><Pins project={project} path={node.use} side="in" /><Pins project={project} path={node.use} side="out" /></details>}
     {part && !edge && !loop && <BlockOrigin key={node.use} project={project} path={path} trail={trail} id={id} use={node.use} />}
     {out && <OutputPanel key={output} project={project} id={output} signs={signs} onNode />}
+    {deviceNeed(node.use) && typeof node.set?.Device === 'string' && own(project.room.devices, node.set.Device) && <DevicePanel key={`d ${node.set.Device}`} project={project} id={node.set.Device} signs={signs} onNode />}
     {!edge && <p className="buttons"><Act onClick={() => { if (api.send(removal(g, path, [id]))) api.select(null); }}>Remove</Act></p>}
   </>;
 }
@@ -190,15 +192,16 @@ const limitsOf = (p: PinSpec): Partial<Channel> => (p.kind === 'number' ? { min:
 function Setting({ project, path, id, node, pin }: { project: Project; path: string; id: Id; node: GraphNode; pin: PinSpec }) {
   const api = useApi(), v = node.set?.[pin.name] ?? pin.value ?? null, /* The title follows the file, until the author gives another one. */ mine = pin.name === 'File' && !!node.name && node.name === fileTitle(node.use, v),
     put = (value: Value, merge?: string) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value }, ...(mine ? [{ do: 'renameNode', graph: path, id, name: '' } as Edit] : [])], merge), text = typeof v === 'string' ? v : '';
-  // Four settings name something of the project: they are chosen, not typed.
+  // Five settings name something of the project: they are chosen, not typed.
   const side = useContext(OutputsContext), outputs = outputKind(node.use), channel = pin.name === 'Channel';
   const paged = pin.name === 'On Page', EVERY = 'every page', pages = paged ? [...new Set(Object.values(graphAt(project, path)!.nodes).flatMap(n => (n.machine ? Object.values(n.machine.states).map(s => s.name) : [])))] : [];
   /** The table, all, or one screen: whose glass is heard. */
   const glass = pin.name === 'Where' && pin.value === ON_TABLE ? [ON_TABLE, ...outputOrder(project.room.outputs).filter(o => project.room.outputs[o]!.kind === 'screen'), ON_ALL].map((o): [string, string] => [o, own(project.room.outputs, o)?.name ?? o]) : null;
   const device = deviceOf(node.use, pin.name), devices = useContext(DevicesContext);
-  const options: [string, string][] | null = glass ?? (pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
+  const options: [string, string][] | null = glass ?? (pin.name === 'Device' && deviceNeed(node.use) ? deviceOptions(project, node.use) : pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
     : channel ? [['+', NEW], ...byName(project).filter(c => node.use === CHANNEL_NODE || project.channels[c]!.kind === 'number').map((c): [string, string] => [c, project.channels[c]!.name])] : pin.name === 'Otherwise' && node.use === 'artlux/puck-page@1' ? otherPages(graphAt(project, path)) : pages.length ? [['', EVERY], ...pages.map((s): [string, string] => [s, s])] : null);
   const choose = (to: string) => {
+    if (pin.name === 'Device' && deviceNeed(node.use)) return chooseDevice(api, project, path, id, node, to);
     if (channel && to === '+') { const c = newChannel(project); if (api.send([{ do: 'setChannel', id: c.id, channel: c.channel }, { do: 'setSetting', graph: path, id, name: pin.name, value: c.id }])) api.select({ is: 'channel', id: c.id }); return; }
     if (outputs && outputs !== 'table' && pin.name === 'Output' && to === '+') { const n = newOutput(project, outputs, api.pins, api.lib, side?.places); api.send([n.edits[0], { do: 'setSetting', graph: path, id, name: pin.name, value: n.id }, ...(!node.name || node.name === own(project.room.outputs, text)?.name ? [{ do: 'renameNode', graph: path, id, name: n.output.name } as Edit] : [])]); return; }
     // A screen is called as its output, until the author gives it a name of its own.

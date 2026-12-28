@@ -109,7 +109,8 @@ try {
         const { width, height, data } = ix.pixels(q), c = document.createElement('canvas'); c.width = width; c.height = height; c.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0); return { said, heard, url: c.toDataURL('image/png'), size: `${width}x${height}` };
       }, [...d.changed, end], d.gone, p.t, touches.map(([x, y]) => ({ x, y }))) as { said: string[]; heard: { taps: string[]; which: unknown[] }[]; url: string | null; size?: string };
       touches.forEach(([x, y, hears], i) => { const h = r.heard[i]!, got = [...h.taps.map(t => out.visit.runs[Number(t.split('/')[0])]?.node ?? t), ...h.which].join(' ') || 'nobody', ok = got === hears || (hears !== 'nobody' && got.startsWith(`${hears} `)); if (!ok) bad++; console.log(`${title}: a finger at ${x}, ${y}: ${got}${ok ? '' : `, not ${hears}`}`); });
-      for (const x of [...r.said, ...p.said]) { bad++; console.log(`${title}: ${x}`); }
+      // The picture of a wrong name is there to show that it is said.
+      for (const x of [...r.said, ...p.said]) { if (!(title.includes('a wrong name') && x.endsWith('not in Keys: "Miller"'))) bad++; console.log(`${title}: ${x}`); }
       if (r.url) { w.save(join(folder, `${title.replace(/[^\w ,]+/g, '').replace(/ +/g, '-')}.png`), r.url); cells.push({ title, url: r.url }); } else { bad++; console.log(`${title}: nothing drawn`); }
     });
     await w.run((gone: string[]) => (window as any).ix.drawer.tell([], gone), [...told.all.keys(), '9999/end']);

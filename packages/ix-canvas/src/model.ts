@@ -1,6 +1,6 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
 import { canSplit, CHANNEL_NODE, LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, PuckId, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Edit, Graph, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, PuckId, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
 import type { Viewer } from './viewers.tsx';
 import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, regionOf, splitUse, writesChannel } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
@@ -80,7 +80,7 @@ export const about = (use: string, lib: Library = LIBRARY): string => ({
 } as Record<string, string>)[splitUse(use)[0]] ?? own(lib, use)?.about ?? 'This version does not have this node.';
 
 /** Which outputs of the room a node of the room stands for. */
-const OUTPUTS: Record<string, 'table' | 'screen' | 'strip'> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
+const OUTPUTS: Record<string, 'table' | 'screen' | 'strip' | 'light'> = { 'artlux/dmx-light@1': 'light', 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
 export const outputKind = (use: string) => own(OUTPUTS, use);
 /** One that nothing sends to yet. */
 export function freeOutput(p: Project, use: string): Id | undefined {
@@ -257,6 +257,7 @@ export function signs(p: Project, problems: readonly (Problem & Mark)[]): Signs 
     } else if (x.wire) add(wireKey(path, x.wire), x);
     else if (x.channel !== undefined) add(`c ${x.channel}`, x);
     if (x.output !== undefined) add(`o ${x.output}`, x);
+    if (x.device !== undefined) add(`d ${x.device}`, x);
     if (path !== 'root' && inside.get(path) !== 'error') inside.set(path, x.level);
   }
   // A part that holds parts with a problem has one too: the mark must be seen from the project. Twenty levels at most (MAX_DEPTH).

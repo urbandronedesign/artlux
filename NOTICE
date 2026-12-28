@@ -273,6 +273,8 @@ the two kinds of use, because they carry very different obligations:
 
   Electron, React, TypeScript, Vite, Tailwind CSS, react-three-fiber, CodeMirror,
   React Flow (`@xyflow/react`, MIT, © 2019-2025 webkid GmbH — the shader node canvas),
+  ws (MIT, © 2011 Einar Otto Stangvik, © 2013 Arnout Kazemier and contributors, © 2016
+  Luigi Pinca and contributors — the WebSocket devices of ArtLux Interactive),
   and the Rust crates used by the output engine — all permissively licensed
   (MIT / Apache-2.0 / BSD). See `package.json` and each crate's `Cargo.toml`.
 

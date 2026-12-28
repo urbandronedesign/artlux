@@ -1,13 +1,12 @@
 // Who gets a finger, in this order: a button or dial of a page, nobody in the band around a puck (also no button that a block has laid there), the scene (scene-contract.md §6).
 // Who gets it keeps it until it lifts. The fingers are those of the recognition, never the pointers of the page: a foot of a puck would press buttons.
-import type { Point, PuckPose, TableEvent } from '@artlux/ix-contracts';
+import type { PuckPose, TableEvent } from '@artlux/ix-contracts';
 
 /** Fingers that hold a puck touch the glass up to here, from its middle. As in ix-puck, which puts nothing there. */
 export const BAND_MM = 55;
 export type Finger = Extract<TableEvent, { kind: 'finger' }>;
 export type Owner = 'page' | 'band' | 'scene';
 
-export interface PageFinger { phase: Finger['phase']; id: number; at: Point }
 /** `page`: hands the finger to what stands there, or says that nothing does. `held`: in the band of a puck, where a hand that puts it down is no press. */
 export function createFingers(page: { down: (f: Finger, held: boolean) => boolean; rest: (f: Finger) => void }) {
   const owner = new Map<number, Owner>();

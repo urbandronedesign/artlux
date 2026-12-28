@@ -8,7 +8,7 @@ import type * as P from '../src/pieces.ts';
 import type * as C from '../src/cut.ts';
 // With the edits of a project: tests/interactive/map-cut.test.ts.
 const { flat, movePoint, onProjector, setEdge, toCurve } = await import('../src/mapping.ts') as typeof M;
-const { addPiece, addShape, asMapping, hidePiece, piecesOf, removePiece, renamePiece, setPiece } = await import('../src/pieces.ts') as typeof P;
+const { addPiece, addShape, asMapping, hidePiece, removePiece, renamePiece, setPiece } = await import('../src/pieces.ts') as typeof P;
 const { afterSplit, bendOf, cutFrom, drawn, duplicate, fit, flip, gridParts, layBack, newSlice, partOf, pullPart, putSlice, setInput, setPart, setPicture, slicesAt, split, spread, turn, unplaced } = await import('../src/cut.ts') as typeof C;
 
 const FULL = { width: 1920, height: 1080 }, bent: Mapping = setEdge({ cornerPin: { tl: [0.1, 0.1], tr: [0.6, 0.05], br: [0.65, 0.9], bl: [0.05, 0.8] }, gamma: 1.4 }, 'left', 0.2), curved = movePoint(movePoint(toCurve(bent), 5, [0.3, 0.45]), 14, [0.5, 1]);

@@ -1,6 +1,6 @@
 // What is true at one moment of a visit, in words: the running piece and the simulated one are told in the same way.
-import { inputOf, isRef, LIBRARY, PUCKS } from '@artlux/ix-contracts';
-import type { Cond, CondLine, Layer, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
+import { inputOf, isRef, LIBRARY, lightLooks, PUCKS } from '@artlux/ix-contracts';
+import type { Cond, CondLine, Layer, LightLook, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
 import { isTrue } from '@artlux/ix-logic';
 import { blockButtons, shownPage, touchable } from '@artlux/ix-play';
 import { graphAt, nodeName } from '@artlux/ix-project';
@@ -130,6 +130,10 @@ export function room(p: Project, r: RoomFrame, v: Visit, values: PlayOut['values
       const under = !n ? 'nothing' : at.length === 1 ? `rgb ${at[0]}` : `rgb from ${at.join(' through ')}`, s = own(r.sampled, k), xy = (q: { x: number; y: number }) => `${value(q.x)},${value(q.y)}`;
       // Its lights are read on the graphics card: here nobody knows them, and black would be a wrong answer.
       return [`${id(k)} (strip): ${s ? `reads ${layers(s.layers)} from ${xy(s.from)} to ${xy(s.to)}; those colours are known only while the engine draws. Under the picture: ` : ''}${under}`];
+    }
+    if (o.kind === 'light') {
+      const l = lightLooks(o, r.strips[k] ?? []), one = (x: LightLook) => (x.level < 0.005 ? 'dark' : `rgb ${[x.colour.r, x.colour.g, x.colour.b].map(c => Math.round(c * 255)).join(',')} at ${Math.round(x.level * 100)} %`) + (x.pan !== null ? `, pan ${Math.round(x.pan)}` : '') + (x.tilt !== null ? `, tilt ${Math.round(x.tilt)}` : '');
+      return [`${id(k)} (DMX light): ${new Set(l.map(one)).size === 1 ? one(l[0]!) + (l.length > 1 ? `, all ${l.length}` : '') : some(l.map((x, i) => `${i + 1}: ${one(x)}`), 8)}`];
     }
     // A projector that lights several objects: each has a picture of its own, and the screen as a whole has none.
     const each = own(r.pieces, k);

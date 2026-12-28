@@ -35,6 +35,7 @@ export class Ctx<L extends { run: { id: number; since: number }; puck?: PuckId }
   get clock() { return this.#h.frame.clock!; }
   get films() { return this.#h.frame.films!; }
   get av() { return this.#h.frame.av!; }
+  get talk() { return this.#h.frame.talk!; }
   get show() { return this.#h.frame.show!; }
   get page() { return this.#h.page(this.#l); }
   wired(pin: string) { return this.#n.wired.has(pin); }

@@ -18,7 +18,7 @@ export const kindOf = (set: Record<string, Value>, first: ValueKind): ValueKind 
 const as = (p: PinSpec, kind: ValueKind): PinSpec => { const { also: _, min: _a, max: _b, unit: _c, ...rest } = p; return { ...rest, kind, value: EMPTY[kind] ?? null }; };
 export const swap = (l: PinSpec[], names: string[], kind: ValueKind, more: More = {}): PinSpec[] => l.map(p => (names.includes(p.name) ? { ...as(p, kind), ...more } : p));
 
-export const CHANNEL_NODE = 'artlux/channel@1', IO_BOX = 'artlux/io-box@1', SWITCH = 'artlux/choose@1', ROUTE = 'artlux/switch@1';
+export const CHANNEL_NODE = 'artlux/channel@1', IO_BOX = 'artlux/io-box@1', SWITCH = 'artlux/choose@1';
 const GIVES = ['Number', 'Text', 'Switch', 'Colour', 'Point'], WHAT = 'What kind of value it is.';
 const input = (i: number): PinSpec => pin(`Input ${i}`, 'picture', i === 1 ? 'It is given on when Which is 0.' : `It is given on when Which is ${i - 1}.`, i > 4 ? seldom : {});
 

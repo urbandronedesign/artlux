@@ -21,8 +21,6 @@ export function fit([x, y, w, h]: Part): Part {
   const side = (a: number, b: number): [number, number] => { const l = Math.min(1, Math.max(THIN, b)); return [Math.min(1 - l, Math.max(0, a)), l]; }, [a, c] = side(x, w), [b, d] = side(y, h);
   return [a, b, c, d];
 }
-/** The pixels of a picture that a slice reads. */
-export const cutOf = (p: Pick<Piece, 'part'>, width: number, height: number) => { const [x, y, w, h] = partOf(p); return { x: x * width, y: y * height, w: w * width, h: h * height }; };
 /** A part of a part, as a part of the whole. */
 const within = (a: Part, b: Part): Part => [a[0] + b[0] * a[2], a[1] + b[1] * a[3], b[2] * a[2], b[3] * a[3]];
 const corners = ([x, y, w, h]: Part): Spot[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];

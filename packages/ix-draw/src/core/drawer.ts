@@ -89,7 +89,7 @@ class Core implements Drawer {
   private readonly atTable = new Map<string, { image: number; said: Map<Key, string[]> }>();
   /** What a node gave, and which. */ private readonly givers = new WeakMap<object, Key>();
   /** How many nodes wait for each other just now. */ private deep = 0; private far = false;
-  private lost = false; private swept = 0; private inside = false;
+  private lost = false; private swept = 0;
   private readonly numbers = { calls: 0, triangles: 0, ms: 0, gpu: null as number | null };
   /** What was measured in one image, piece by piece, each for the node that drew it; the answer comes some images later. */
   private asked: { q: WebGLQuery; e: Entry | null; view: boolean; /** Spent on what is made ready beforehand. */ side: boolean }[] = []; private side = false; private askedAt = 0; private askedClock = 0; private programs = -1; private measures = false; private who: Entry | null = null; private whoView = false;

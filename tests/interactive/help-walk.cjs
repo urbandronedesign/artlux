@@ -168,6 +168,13 @@ const DO = {
     ['Set Move to Swirl. Each one goes around its own place.', async s => { await s.choose('Move', 'Swirl'); }],
     ['Click Scatter and set Count to 20000. It still runs well, because the graphics card moves them.', async s => { await s.click('Scatter'); assert.match(await s.set('Count', 20000), /^20\D?000/); assert.equal(await s.count(H('.insp .problem')), 0); }],
   ],
+  shoal: [
+    ['Click Flock and set Together to 0. Each one goes alone. Then set it to 1.', async s => { await s.click('Flock'); assert.match(await s.set('Together', 0), /^0/); assert.match(await s.set('Together', 1), /^1/); }],
+    ['Set Same Way to 1. Now they turn like one body.', async s => { assert.match(await s.set('Same Way', 1), /^1/); }],
+    ['Set Speed to 30. They nearly stand still, as fish do in the evening.', async s => { assert.match(await s.set('Speed', 30), /^30/); }],
+    ['Set Speed to 400, and Length to 40. Now they hurry.', async s => { assert.match(await s.set('Speed', 400), /^400/); assert.match(await s.set('Length', 40), /^40/); }],
+    ['Click the wire from TouchPlaces to Flock. Pull its end to Come To: they come to your finger.', async s => { const n = await wires(s), at = H(`.n[data-n="${await s.id('Flock')}"]`), ends = () => s.page.evaluate(() => [...document.querySelectorAll('.helpbox .hit[data-wire]')].map(e => JSON.parse(e.dataset.wire)).filter(w => w[0][0] === 'places').map(w => w[1][1]).join()); assert.equal(await ends(), 'Flee From'); await s.a.click(await s.wire('TouchPlaces', 'Flock')); await s.drag(await s.pin('Flock', 'Flee From', 'in'), `${at} > .h`, async () => { await s.rest(); await s.move(`${at} [data-side="in"][data-pin="Come To"] .s`); }); await s.until('the wire at Come To', async () => await ends() === 'Come To'); assert.equal(await wires(s), n); assert.equal(await s.count(H('.insp .problem')), 0); }],
+  ],
   meadow: [
     ['Click MovePoints and set Return to 4. The way of your finger stays longer.', async s => { await s.click('MovePoints'); assert.match(await s.set('Return', 4), /^4/); }],
     ['Set Reach to 250. The finger makes more room.', async s => { assert.match(await s.set('Reach', 250), /^250/); }],

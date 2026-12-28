@@ -6,7 +6,7 @@
 //
 // Reading forgives what models really write, as long as only ONE thing can be meant, and says in plain words what it left out: nothing is lost in silence.
 // The text may come from anywhere, so its size and depth have an end, and a name such as __proto__ never becomes a key.
-import { bornSet, layerPins, LIBRARY, libraryPins, MAX_CODE, PUCKS, readTracks, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
+import { bornSet, layerPins, LIBRARY, libraryPins, MAX_CODE, PUCKS, readTracks, TALKS, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
 import type { Colour, Graph, GraphNode, Id, InputValue, Machine, PinKind, PinRef, Pins, PinsOf, PinSpec, Project, PuckId, Value, Wire } from '@artlux/ix-contracts';
 import { applyEdits } from './apply.ts';
 import { aroundPucks } from './around.ts';
@@ -372,6 +372,7 @@ function read(text: string, here: SceneHere): SceneRead | { reason: string } {
       const value = wrapped && holds(s, x) ? x as Value : fit(x, s);
       if (value === undefined) { note(`${say(s.name)} of ${title} needs ${wants(s)}: ${say(JSON.stringify(x))} is left out.`); return; }
       if (s.name === 'Output' && value !== '' && LIBRARY[n.use]?.place === 'root' && !get(project.room.outputs, value as string)) { note(`${title}: there is no output ${say(value)} here. Choose one in the Inspector.`); return; }
+      if (s.name === 'Device' && Object.hasOwn(TALKS, n.use) && value !== '' && !get(project.room.devices, value as string)) { note(`${title}: there is no device ${say(value)} here. Choose one in the Inspector.`); return; }
       if (s.name === 'Channel' && value !== '' && !get(project.channels, value as string)) { note(`${title}: there is no channel ${say(value)} here. Choose one in the Inspector.`); return; }
       const wrong = s.name === 'Pins' ? layerPins(value).wrong : s.name === 'Tracks' ? readTracks(value).wrong : s.name === 'Code' && (value as string).length > MAX_CODE ? `The code is longer than ${MAX_CODE} letters` : null;
       if (wrong) { note(`${title}: ${wrong}.`); return; }

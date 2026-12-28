@@ -1,7 +1,7 @@
 // A document made ready for the frames: wires resolved, constants converted, nodes in the order they can be computed, loops found.
 // Done once per Project object. Everything is sorted by id first, so the order in the file cannot be seen from here on.
-import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, regionPins, SCREEN, screenPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
-import type { Graph, GraphNode, Id, Machine, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, Value } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, regionPins, roomPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
+import type { Graph, GraphNode, Id, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, Value } from '@artlux/ix-contracts';
 import { BAD, convert, own, plain } from './convert.ts';
 import { DELAY } from './library.ts';
 import { FEEDBACK } from './draw.ts';
@@ -104,7 +104,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
       n.sized = n.feeds && sized(n.set);
       n.sig = def.live ? n.use : n.use + text(n.set);
       try {
-        const pins = n.use === SCREEN ? screenPins(project.room.outputs, n.node.set) : n.use === CHANNEL_NODE ? channelPins(project.channels, n.node.set) : def.pins ? def.pins(n.set) : def;
+        const pins = roomPins(n.use, project.room.outputs, n.node.set) ?? (n.use === CHANNEL_NODE ? channelPins(project.channels, n.node.set) : def.pins ? def.pins(n.set) : def);
         ins = pins.in; n.outs = pins.out.filter(isValue);
         n.hears = new Set(pins.in.filter(p => !isValue(p)).map(p => p.name)); n.fires = new Set(pins.out.filter(p => !isValue(p)).map(p => p.name));
         n.kind = 'code'; n.def = def;

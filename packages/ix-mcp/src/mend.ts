@@ -4,7 +4,7 @@ import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
 import { applyEdits, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { machineAt } from './place.ts';
-import { channelNames, graphNames, graphOf, nodeNames, outputNames, stateNames } from './say.ts';
+import { channelNames, deviceNames, graphNames, graphOf, nodeNames, outputNames, stateNames } from './say.ts';
 import { only } from './text.ts';
 import type { Named } from './text.ts';
 
@@ -90,7 +90,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     if (!isObj(n)) return;
     machine(n.machine);
     if (typeof n.use === 'string') n.use = only(n.use, [...Object.keys(LIBRARY).flatMap(id => [{ id, name: LIBRARY[id]!.name }, { id, name: id.replace(/^artlux\/|@.*$/g, '') }]), { id: 'automata' }, ...graphNames(p).slice(1)]) ?? n.use;
-    if (isObj(n.set)) for (const [k, known] of [['Channel', channels], ['Output', outputNames(p)]] as const) fix(n.set, k, known);
+    if (isObj(n.set)) for (const [k, known] of [['Channel', channels], ['Output', outputNames(p)], ['Device', deviceNames(p)]] as const) fix(n.set, k, known);
     const l = Object.hasOwn(LIBRARY, String(n.use)) ? libraryPins(n.use, isObj(n.set) ? n.set : {}) : null;
     if (!l) return;
     // Entries, not `set[k] = v`: a key called __proto__ must arrive, to be refused.

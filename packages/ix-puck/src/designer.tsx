@@ -3,11 +3,11 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState
 import { hasItems, itemsOf, LIBRARY, PUCKS_AT_ONCE } from '@artlux/ix-contracts';
 import type { Colour, Edit, Id, Part, Point, Project, PuckId } from '@artlux/ix-contracts';
 import { shownPage } from '@artlux/ix-play';
-import { addGroup, addPage, addPuckUI, automatic, CLIP, copy, leadingTo, locks, move, pagesOf, paste, pathOf, regroup, removePage, renameItem, renamePage, resize, snap, within } from './design.ts';
+import { addGroup, addPage, addPuckUI, CLIP, copy, leadingTo, locks, move, pagesOf, paste, pathOf, regroup, removePage, renameItem, renamePage, resize, snap, within } from './design.ts';
 import type { Guide } from './design.ts';
 import { Disc, Sign } from './disc.tsx';
 import { Hierarchy } from './hierarchy.tsx';
-import { angleOf, arrange, BAND_MM, doubts, facesOn, isRing, KINDS, nearestSide, pageAngle, pageColour, pageGlass, pageNode, pageStyle, polar, PUCK_MM, reach, sidesFor, thingsOf, turned } from './layout.ts';
+import { angleOf, BAND_MM, doubts, facesOn, isRing, KINDS, nearestSide, pageAngle, pageColour, pageGlass, pageStyle, polar, PUCK_MM, reach, sidesFor, thingsOf, turned } from './layout.ts';
 import type { Table, Thing } from './layout.ts';
 import { Page } from './page.tsx';
 import type { Url } from './page.tsx';

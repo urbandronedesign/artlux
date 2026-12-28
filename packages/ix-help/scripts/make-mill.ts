@@ -1,4 +1,4 @@
-// Writes assets/mill.glb: node packages/ix-help/test/make-mill.ts. A small windmill whose wheel turns once in 4 seconds, computed here so that it belongs to nobody else.
+// Writes assets/mill.glb: node packages/ix-help/scripts/make-mill.ts. A small windmill whose wheel turns once in 4 seconds, computed here so that it belongs to nobody else.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

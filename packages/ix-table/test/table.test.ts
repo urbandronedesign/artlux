@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { PuckId, PuckPose, PuckShape, TableEvent, TableSettings, TouchFrame } from '@artlux/ix-contracts';
+import type { PuckPose, PuckShape, TableEvent, TableSettings, TouchFrame } from '@artlux/ix-contracts';
 import { checkShapes, PRINTED_PUCKS, printedPuck, startTable, stepTable, tableSettings } from '../src/index.ts';
 import type { TableState } from '../src/index.ts';
 

@@ -3,11 +3,14 @@
 // It runs in the main process, so the room goes on when the window of the app dies. No Electron here: a test gives false monitors and a false engine.
 import type { Id, Layer, Line, Project, RoomFrame } from '@artlux/ix-contracts';
 import type { Calibration, EngineEvent, Painted, Place, Rect, RoomEngine, Sheet } from '@artlux/ix-engine';
-import { inputsOf } from '@artlux/ix-contracts';
+import { inputsOf, litLight } from '@artlux/ix-contracts';
+import { atRest, dimmed, isLamps } from '@artlux/ix-room';
+import type { Lamps } from '@artlux/ix-room';
 import { isShown } from '@artlux/ix-canvas/room';
 import type { ScreenPlace } from '@artlux/ix-canvas/room';
 import type { OutputAct, OutputsNow } from '../preload/bridge.ts';
 import { fold } from './os.ts';
+import { isPort } from './lights.ts';
 import type { createTouch, Fingers } from './touch.ts';
 
 type Room = Project['room'];
@@ -29,6 +32,8 @@ export interface OutputsOptions {
   kept: (path: string) => unknown; keep: (path: string, places: Record<Id, ScreenPlace>) => void;
   /** The calibration files of the screens. The document names them; `old`: what this PC knows of a project from before they were in it, and `keep` for its new folder. `ready`: `root` null: the file is anywhere on this PC. A text: why not. */
   lines?: { old: (path: string | null) => Record<Id, Line>; keep: (path: string, lines: Record<Id, Line>) => void; ready: (l: Line, root: string | null) => Calibration | string };
+  /** The DMX boxes on USB: the serial port of each, by the name it has in a room. They belong to this PC, as its monitors do. */
+  ports?: { of: () => Record<string, string>; set: (box: string, port: string | null) => void };
   /** Writes a test picture, and says where: each one in a file of its own, because the engine keeps a picture by its path. */
   test?: (png: Uint8Array) => string;
   tell: (now: OutputsNow) => void;
@@ -92,18 +97,18 @@ export function createOutputs(o: OutputsOptions) {
   let holding = false, made = 0, as = new Map<Id, Id>(), /** What the engine has open, by those names. */ stands: Record<Id, Place> = {}, /** Of these, the ones that the project of now has no output for: black. */ held: Record<Id, Place> = {}, /** Of those, the ones that go in a moment. */ leaving = new Set<Id>(), /** The table of the show, while a project has none. */ heldSeat: TableShow | null = null, /** Where the last project of the show had it. */ lastSeat: TableShow | null = null;
   /** 1: the room as it is; 0: black. */
   let level = 1, fading: { from: number; to: number; at: number; ms: number; done: (() => void)[]; timer: ReturnType<typeof setInterval> } | null = null;
-  const nameOf = (id: Id): Id => { if (!holding) return id; let n = as.get(id); if (n === undefined) as.set(id, n = room?.outputs[id]?.kind === 'strip' ? `lamps~${id}` : `show~${++made}`); return n; };
+  const nameOf = (id: Id): Id => { if (!holding) return id; let n = as.get(id); if (n === undefined) as.set(id, n = isLamps(room?.outputs[id]) ? `lamps~${id}` : `show~${++made}`); return n; };
   const idOf = (name: Id): Id | undefined => (holding ? [...as].find(([, n]) => n === name)?.[0] : name);
   const named = <T>(r: Record<Id, T>): Record<Id, T> => (holding ? Object.fromEntries(Object.entries(r).map(([id, x]) => [nameOf(id), x])) : r);
   const unnamed = <T>(r: Record<Id, T>): Record<Id, T> => (holding ? Object.fromEntries(Object.entries(r).flatMap(([n, x]) => { const id = idOf(n); return id === undefined ? [] : [[id, x]]; })) : r);
-  const lights = new Map<Id, [number, number, number]>(), blinks = new Map<Id, number>();
+  const lights = new Map<Id, { rgb: [number, number, number]; /** This one of the row. */ at?: number }>(), blinks = new Map<Id, number>();
 
   const screens = () => Object.entries(room?.outputs ?? {}).flatMap(([id, x]) => (x.kind === 'screen' && x.width >= 1 && x.height >= 1 ? [{ id, ...x }] : []));
   /** Its size in mm is its shape: a window needs no more. */
   const table = () => Object.entries(room?.outputs ?? {}).flatMap(([id, x]) => (o.table && x.kind === 'table' && x.widthMm >= 1 && x.heightMm >= 1 ? [{ id, name: x.name, width: x.widthMm, height: x.heightMm }] : [])).slice(0, 1);
   /** Everything that has a place on this PC. */
   const boards = () => [...screens(), ...table()];
-  const strips = () => Object.entries(room?.outputs ?? {}).flatMap(([id, x]) => (x.kind === 'strip' ? [{ id, ...x }] : []));
+  const strips = () => Object.entries(room?.outputs ?? {}).flatMap(([id, x]) => (isLamps(x) ? [{ id, is: x }] : []));
   /** The rule of the page, so what it says is what is there. */
   const open = (id: Id, all: Monitor[]) => isShown({ places, displays: all.map(m => ({ id: m.id, name: m.name, width: m.bounds.width, height: m.bounds.height, app: m.app })), live }, id);
 
@@ -161,7 +166,7 @@ export function createOutputs(o: OutputsOptions) {
   /** What the engine is told of the project: its outputs, and the lamps only once they may be lit. */
   const project = (): Project => {
     if (stub?.room !== room || stub.live !== live) {
-      const outputs: Room['outputs'] = live && !holding ? room!.outputs : named(Object.fromEntries(Object.entries(room!.outputs).filter(([, x]) => (x.kind === 'strip' ? live : !holding || x.kind === 'screen'))));
+      const outputs: Room['outputs'] = live && !holding ? room!.outputs : named(Object.fromEntries(Object.entries(room!.outputs).filter(([, x]) => (isLamps(x) ? live : !holding || x.kind === 'screen'))));
       for (const [id, p] of Object.entries(held)) outputs[id] = { kind: 'screen', name: ' ', width: p.width, height: p.height };
       stub = { room: room!, live, is: { format: 1, name: '', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { ...room!, outputs } } };
     }
@@ -171,16 +176,20 @@ export function createOutputs(o: OutputsOptions) {
   const dressed = (f: RoomFrame): RoomFrame => {
     for (const [id, t] of blinks) if (now() - t > IDENTIFY) blinks.delete(id);
     const plain = (count: number, order: string, c: Record<string, number>) => Array.from({ length: count * 3 }, (_, i) => Math.round(255 * Math.min(1, Math.max(0, c[order[i % 3]!] ?? 0))));
+    /** All in one colour. Of a light only what gives light: its head stays where it is. */
+    const all = (x: Lamps, bytes: number[], [r, g, b]: readonly number[], at?: number) => (x.kind === 'light' ? litLight(x, bytes, { r: r!, g: g!, b: b! }, at) : plain(x.count, x.order, { r: r!, g: g!, b: b! }));
+    /** What the page sent, and for a light only if it was made for the mode of now: in another one each byte means something else. */
+    const bytesOf = (id: Id, x: Lamps) => { const has = own(f.strips, id); return x.kind === 'strip' ? has ?? plain(x.count, x.order, {}) : has?.length === atRest(x).length ? has : atRest(x); };
     const blink = (id: Id) => { const t = blinks.get(id); return t === undefined ? null : Math.floor((now() - t) / BLINK) % 2 === 0; };
     // The objects of a screen have pictures of their own, and its place in `screens` is empty. Left out: dark.
     const { pieces, ...rest } = f, objects = screens().flatMap(({ id, pieces: all }) => { const has = own(pieces ?? {}, id), b = blink(id); return dark || !all ? [] : [[id, b !== null ? Object.fromEntries(inputsOf(all).map(k => [k, white(b)])) : has ?? {}] as const]; });
     // Black that comes over everything. A strip that reads no picture is only its bytes.
-    const veil: Layer[] = level < 1 ? [{ key: 'fill:veil', picture: { kind: 'fill', colour: { r: 0, g: 0, b: 0 } }, opacity: 1 - level }] : [], under = (l: Layer[]) => (veil.length && l.length ? [...l, ...veil] : l), less = (id: Id, l: number[]) => (level < 1 && !own(f.sampled ?? {}, id)?.layers.length ? l.map(x => Math.round(x * level)) : l);
+    const veil: Layer[] = level < 1 ? [{ key: 'fill:veil', picture: { kind: 'fill', colour: { r: 0, g: 0, b: 0 } }, opacity: 1 - level }] : [], under = (l: Layer[]) => (veil.length && l.length ? [...l, ...veil] : l), less = (id: Id, x: Lamps, l: number[]) => (level < 1 && !own(f.sampled ?? {}, id)?.layers.length ? dimmed(x, l, level) : l);
     const out: RoomFrame = { ...rest, ...objects.length && { pieces: Object.fromEntries(objects.map(([id, all]) => [id, veil.length ? Object.fromEntries(Object.entries(all).map(([k, l]) => [k, under(l)])) : all])) },
       screens: Object.fromEntries(screens().map(({ id }) => { const b = blink(id); return [id, dark ? [] : under(b !== null ? white(b) : own(f.screens, id) ?? [])]; })),
       // A picture lies over the colours below: it would shine through a blackout, and hide a test.
       sampled: dark ? {} : Object.fromEntries(Object.entries(f.sampled ?? {}).filter(([id]) => blink(id) === null && !lights.has(id)).map(([id, s]) => [id, veil.length ? { ...s, layers: under(s.layers) } : s])),
-      strips: Object.fromEntries(strips().map(({ id, count, order }) => { const b = blink(id), c = lights.get(id), v = b ? 1 : 0; return [id, dark ? plain(count, order, {}) : b !== null ? plain(count, order, { r: v, g: v, b: v }) : c ? plain(count, order, { r: c[0], g: c[1], b: c[2] }) : less(id, own(f.strips, id) ?? plain(count, order, {}))]; })) };
+      strips: Object.fromEntries(strips().map(({ id, is }) => { const b = blink(id), c = lights.get(id), has = bytesOf(id, is); return [id, dark || b === false ? dimmed(is, is.kind === 'strip' ? plain(is.count, is.order, {}) : has, 0) : b ? all(is, has, [1, 1, 1]) : c ? all(is, has, c.rgb, c.at) : less(id, is, has)]; })) };
     return holding ? { ...out, screens: named(out.screens), strips: named(out.strips), ...out.sampled && { sampled: named(out.sampled) }, ...out.pieces && { pieces: named(out.pieces) } } : out;
   };
   /** True: the page has something new to say. */
@@ -205,7 +214,7 @@ export function createOutputs(o: OutputsOptions) {
     for (const s of screens()) if (shown(s.id, all)) { const text = own(unread, s.id) ?? own(problems, s.id) ?? engine.trouble ?? own(engine.refused, s.id) ?? own(unfit, s.id); if (text) states[s.id] = { state: 'problem', text }; } else if (blocked && onApp(s.id, all)) states[s.id] = { state: 'problem', text: NO_WAY };
     if (live) for (const s of strips()) { const text = own(problems, s.id) ?? engine.trouble ?? engine.owns; if (text) states[s.id] = { state: 'problem', text }; else if (engine.up) states[s.id] = { state: 'sending' }; }
     for (const t of table()) if (shown(t.id, all)) { if (tableTrouble !== null) states[t.id] = { state: 'problem', text: tableTrouble }; } else if (blocked && onApp(t.id, all)) states[t.id] = { state: 'problem', text: NO_WAY };
-    return { displays: all.map(m => ({ id: m.id, name: m.name, width: m.bounds.width, height: m.bounds.height, ...(m.app && { app: true }) })), places: { ...places }, live, dark, states, wants: needed, lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, l.file.split(/[\\/]/).at(-1)!])) };
+    return { displays: all.map(m => ({ id: m.id, name: m.name, width: m.bounds.width, height: m.bounds.height, ...(m.app && { app: true }) })), places: { ...places }, live, dark, states, wants: needed, lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, l.file.split(/[\\/]/).at(-1)!])), ports: o.ports?.of() ?? {} };
   };
   const tell = () => { const s = side(), t = JSON.stringify([s, covered()]); if (t !== told) { told = t; o.tell(s); } };
 
@@ -269,7 +278,7 @@ export function createOutputs(o: OutputsOptions) {
       // It may speak before it is given back, and after it was left.
       const me = ++born;
       running = o.engine({ folder: path ?? o.nowhere, displays: to, on: e => { if (me === born) heard(e); } });
-      give();
+      running.ports?.(o.ports?.of() ?? {}); give();
     } else if (running && text !== sentTo) { sentTo = text; stands = to; running.displays(to); }
     if (live && running) lit = true;
     hushes(HUSH);
@@ -278,7 +287,7 @@ export function createOutputs(o: OutputsOptions) {
   }
   /** Its calibration file is in the document, and comes and goes with it. A place belongs to one output, not to its id: another one may get the same id later. Only the same one, back by undo, finds its place again, and closed. */
   const follow = (r: Room): boolean => {
-    const was = room?.outputs, screen = (all: Room['outputs'] | undefined, id: Id) => { const x = own(all ?? {}, id); return x && x.kind !== 'strip' ? x : undefined; };
+    const was = room?.outputs, screen = (all: Room['outputs'] | undefined, id: Id) => { const x = own(all ?? {}, id); return isLamps(x) ? undefined : x; };
     let any = false;
     for (const id of [...lights.keys(), ...blinks.keys()]) if (!own(r.outputs, id)) { lights.delete(id); blinks.delete(id); }
     for (const id of new Set([...Object.keys(places), ...Object.keys(tests)])) if (!screen(r.outputs, id)) {
@@ -355,7 +364,7 @@ export function createOutputs(o: OutputsOptions) {
     room(n: number, r: Room) { if (n !== session) return; const changed = follow(r); room = r; readLines(false); refresh(); if (changed) save(); },
     /** The hidden page: it painted; it has drawn by the sheet `n`; it is gone. */
     painted(p: Painted) { if (running?.scenes) running.scenes.painted(p); else p.release(); }, drew(n: number) { running?.scenes?.drew(n); }, unpainted() { running?.scenes?.closed(); },
-    get sheet() { return sheet; }, get hush() { return hush; },
+    get sheet() { return sheet; }, /** *Send to the room* is on. */ get live() { return live; }, get hush() { return hush; },
     frame(n: number, f: RoomFrame) { if (n !== session) return; frame = f; if (show()) tell(); },
     act(n: number, a: OutputAct) {
       if (n !== session) return;
@@ -363,11 +372,12 @@ export function createOutputs(o: OutputsOptions) {
       if ('output' in a && !x) return;
       if (a.do === 'place') {
         const p = placeOf(a.place);
-        if (!p || x!.kind === 'strip') return;
+        if (!p || isLamps(x)) return;
         // One monitor shows one output.
         if (p.open && p.as === 'full') for (const [id, q] of Object.entries(places)) if (id !== a.output && q.open && q.as === 'full' && q.display === p.display) places[id] = { ...q, open: false };
         places[a.output] = p; refresh(); save();
       } else if (a.do === 'live') { live = a.on === true; if (!live) lights.clear(); refresh(); }
+      else if (a.do === 'port') { if (typeof a.box === 'string' && a.box && a.box.length <= 100 && (a.port === null || isPort(a.port))) { o.ports?.set(a.box, a.port); running?.ports?.(o.ports?.of() ?? {}); show(); tell(); } }
       else if (a.do === 'dark') { dark = a.on === true; give(); refresh(); }
       else if (a.do === 'test') {
         const t = a.test, png = t?.png;
@@ -380,7 +390,7 @@ export function createOutputs(o: OutputsOptions) {
       else if (a.do === 'front' && x!.kind === 'table') window?.front();
       else if (a.do === 'identify') { blinks.set(a.output, now()); show(); }
       else if (a.do === 'front') running?.front(nameOf(a.output));
-      else if (a.do === 'light') { if (a.rgb && live && x!.kind === 'strip' && a.rgb.length === 3 && a.rgb.every(Number.isFinite)) lights.set(a.output, a.rgb); else lights.delete(a.output); show(); }
+      else if (a.do === 'light') { if (a.rgb && live && isLamps(x) && a.rgb.length === 3 && a.rgb.every(Number.isFinite)) lights.set(a.output, { rgb: a.rgb, ...(Number.isInteger(a.at) && { at: a.at! }) }); else lights.delete(a.output); show(); }
     },
     /** Something in `assets` is new, or gone: a calibration file that was missing may be back. */
     files(n: number, all: readonly string[]) {

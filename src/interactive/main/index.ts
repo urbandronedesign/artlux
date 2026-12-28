@@ -26,6 +26,7 @@ import { createGiven } from './given.ts';
 import { bringReferences, listReferences, readReference, removeReferences } from './references.ts';
 import type { ChatAct } from '../preload/chat.ts';
 import type { Way } from '../preload/given.ts';
+import type { TalkAct, TalkTell } from '../preload/talk.ts';
 import { createTold } from '../preload/chat-told.ts';
 import { findModels, listenFarms } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
@@ -41,11 +42,15 @@ import { openProject } from '@artlux/ix-project';
 import { usesOf } from '@artlux/ix-content/uses';
 import { hasProject, readFolder, why } from './files.ts';
 import { find, openDrafts, openDropped, openRecovery, openState, openWidgets } from './keep.ts';
+import { createLamps, serialPorts } from './lights.ts';
+import { createOwnLamps, showFolders } from './own-lamps.ts';
 import { createLibraries } from './libraries.ts';
 import { setMenu } from './menu.ts';
 import type { Can } from './menu.ts';
 import { MAC, throughX11, WIN } from './os.ts';
 import { createOutputs } from './outputs.ts';
+import { createTalk } from './talk.ts';
+import { adapters } from '@artlux/ix-remote';
 import { createTouch } from './touch.ts';
 import { createAssets } from './assets.ts';
 import { bringIn } from './bring.ts';
@@ -109,19 +114,21 @@ async function start(): Promise<void> {
   let table: TableDoor | null = null, closedAt = -Infinity;
   /** Somebody closes the app, or Windows ends: also when the question comes and is answered with *Cancel*, so it does not last. */
   const closing = () => leaving || performance.now() - closedAt < 1000, closes = () => { closedAt = performance.now(); };
-  let studios: Record<Who, Studio> | null = null, /** Whose pictures the outputs show. */ air: Who = 'piece', show: Show | null = null, /** What the author has open, also while a show has the room. */ open_: { n: number; path: string | null } = { n: -1, path: null };
+  let studios: Record<Who, Studio> | null = null, /** Whose pictures the outputs show. */ air: Who = 'piece', show: Show | null = null, /** What the author has open, also while a show has the room. */ open_: { n: number; path: string | null; name: string } = { n: -1, name: '', path: null };
   /** In a test NDI is a file that says it is one. */
   const fake = HIDDEN ? { ndi: process.env.ARTLUX_IX_FAKE_NDI || null } : null;
   /** The outputs take the live pictures as large as they come; the previews do not. So each has its own. */
   const large = BROWSER_OUTPUT ? createFeeds(fake, 4096) : null;
   const browser = large && createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(), files: showFiles, feeds: large, painted: p => outputs.painted(p), unpainted: () => outputs.unpainted(), closing });
-  const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
+  const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places), ports: { of: () => keeper.state.boxes, set: (box, port) => keeper.box(box, port) },
     lines: { old: p => oldLines(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: (l, root) => { let file: string; try { file = root === null ? l.file : lineAt(root, l.file); } catch (e) { return e instanceof Error && !('code' in e) ? e.message : why(e); } const r = readCalibration(file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
-    tell: now => { win?.webContents.send('ix:outputs', now); wayOut(); }, hush: (to, ms) => win?.webContents.send('ix:hush', { to, ms }), touch: createTouch, fingers: (n, f) => { win?.webContents.send('ix:fingers', { session: n, ...f }); },
+    tell: now => { win?.webContents.send('ix:outputs', now); talk.changed(); wayOut(); }, hush: (to, ms) => win?.webContents.send('ix:hush', { to, ms }), touch: createTouch, fingers: (n, f) => { win?.webContents.send('ix:fingers', { session: n, ...f }); },
     sheet: sheet => { studios?.[air].sheet(sheet); win?.webContents.send('ix:studio-sheet', { who: air, sheet }); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
   const toBrowser = () => browser?.studio(p => { if (studios) studios[air].out(p); else p.close(); });
+  /** Boards and programs in the room. In a test nothing is ever opened to the network. */
+  const talk = createTalk({ live: () => outputs.live, allowed: p => find(keeper.state.nets, p), allow: (p, grant) => keeper.nets(p, grant), give: b => win?.webContents.send('ix:talk', b), tell: (session, now) => win?.webContents.send('ix:devices-now', { session, now }), log: t => console.error(`[devices] ${t}`), mine: () => adapters().map(a => a.address), ...(HIDDEN && { wide: '127.0.0.1' }) });
   studios = Object.fromEntries(STUDIOS.map(who => [who, createStudio({ preload: join(__dirname, '../preload/studio.js'), session: studioSession(who === 'next' ? 1 : 0), tell: what => { win?.webContents.send('ix:studio-page', { who, what }); if (who === air && what === 'wants') win?.webContents.send('ix:studio-sheet', { who, sheet: outputs.sheet }); },
     // Only the piece reaches the room, or that project of a show which plays.
     ...(who !== 'help' && { died: () => stage.died(who === 'next' ? 1 : 0), gone: () => { if (who === air) outputs.unpainted(); }, ...(browser ? { ready: () => { if (who === air) toBrowser(); } } : { painted: p => { if (who === air) outputs.painted(p); else p.release(); } }) }) })])) as Record<Who, Studio>;
@@ -152,9 +159,9 @@ async function start(): Promise<void> {
   /** What the scenes of the project before have kept is gone before the window gets the next one: they would find it, or lose what they have just written. */
   let clean: Promise<unknown> = Promise.resolve();
   const cleaned = async <T>(r: T): Promise<T> => { await Promise.race([clean, new Promise(ok => setTimeout(ok, 3000))]); return r; };
-  const rooms = { opened(n: number, path: string | null, again: boolean) { open_ = { n, path }; bringing?.stop.abort(); if (!again) { /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); chat.opened(n, path); }, moved(path: string) { open_.path = path; chat.moved(path); if (bringing && bringing.root !== path) bringing.stop.abort(); /* A save that was still running when a show began. */ if (stage.plays) { outputs.asideMoved(path); return; } assets.moved(path); outputs.moved(path); } };
+  const rooms = { opened(n: number, path: string | null, again: boolean, name: string) { open_ = { n, path, name }; bringing?.stop.abort(); if (!again) { /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); talk.opened(n, path, again, name); chat.opened(n, path); }, moved(path: string, name: string) { open_.path = path; open_.name = name; chat.moved(path); if (bringing && bringing.root !== path) bringing.stop.abort(); /* A save that was still running when a show began. */ if (stage.plays) { outputs.asideMoved(path); return; } assets.moved(path); outputs.moved(path); talk.moved(path, name); } };
   const projects = createProjects(keeper, recovery, openDropped(userData), rooms, () => (stage.plays ? 'A show has started. Stop it first: what you had open comes back then.' : null));
-  const stage = createStage({ outputs, assets, table: () => table, known: path => find(keeper.state.tables, path) ?? null,
+  const stage = createStage({ outputs: { swap(n, p, r, first, name) { outputs.swap(n, p, r, first); talk.opened(n, p, false, name, r); }, fade: outputs.fade, waits: outputs.waits, dark: outputs.dark }, assets, table: () => table, known: path => find(keeper.state.tables, path) ?? null,
     clean: side => { studios?.[WHOSE[side]].stop(); return forgetScenes(side); },
     air(who) { if (who === air) return; const was = air; air = who; studios?.[was].sheet(null); win?.webContents.send('ix:studio-sheet', { who: was, sheet: null }); outputs.unpainted(); studios?.[who].sheet(outputs.sheet); win?.webContents.send('ix:studio-sheet', { who, sheet: outputs.sheet }); toBrowser(); },
     tell(now) { if (now?.before) void chat.act('stop'); win?.webContents.send('ix:stage', now); }, said: what => show?.said(what), broken: (row, reason) => show?.broken(row, reason) });
@@ -168,7 +175,7 @@ async function start(): Promise<void> {
   show = await createShow({ file: join(userData, 'show.json'), page: join(__dirname, '../remote'), stage, tell: s => win?.webContents.send('ix:show', s), picture: pictureOf, copying: (done, total) => win?.webContents.send('ix:bringing', { done, total }), room: () => open_.n >= 0,
     browse: url => { if (HIDDEN) console.log(`[show] opens ${url}`); else void shell.openExternal(url).catch(e => console.error('[show]', e)); },
     log: t => console.log(`[show] ${t}`), ...(HIDDEN && { listen: { port: 0, host: '127.0.0.1' } }),
-    ended() { outputs.opened(-1, null, false); assets.opened(-1, null); },
+    ended() { outputs.opened(-1, null, false); talk.opened(-1, null, false); assets.opened(-1, null); },
     async choose(what) {
       if (what === 'make') { const r = await dialog.showSaveDialog(win!, { title: 'A new show: a folder with this name', buttonLabel: 'Make the show', defaultPath: join(app.getPath('documents'), 'Show') }); return r.canceled || !r.filePath ? null : r.filePath; }
       const r = await dialog.showOpenDialog(win!, { title: what === 'open' ? 'Open a show: choose its folder' : 'A project for this show: choose its folder', buttonLabel: what === 'open' ? 'Open' : 'Add', properties: ['openDirectory'] });
@@ -199,7 +206,7 @@ async function start(): Promise<void> {
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('show', show!.stop(!down)), done('room', outputs.stop().then(() => browser?.stop())), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('room', outputs.stop().then(() => browser?.stop())), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };
@@ -308,19 +315,19 @@ async function start(): Promise<void> {
     const lost = await projects.lost(again && !unanswered && crashes.filter(t => Date.now() - t < IN_A_ROW_MS).length < CRASHES);
     unanswered = lost !== null;
     // The window that died had a project with nothing to recover: this one begins at the start page, and nobody could switch the room off there.
-    if (again && !lost) outputs.opened(-1, null, false);
+    if (again && !lost) { outputs.opened(-1, null, false); talk.opened(-1, null, false); }
     if (trouble !== null) win?.webContents.send('ix:trouble', trouble);
     await old; outputs.hello();
     return { recent: keeper.state.recent, lost, open, lessons: keeper.state.lessons, drafts: drafts.text, stage: null, show: show!.says() };
   });
   answer('show', (a: ShowAct) => show!.act(a));
-  answer('unpark', async (n: number) => { if (!stage.plays && n === open_.n) await cleaned(rooms.opened(n, open_.path, false)); });
+  answer('unpark', async (n: number) => { if (!stage.plays && n === open_.n) await cleaned(rooms.opened(n, open_.path, false, open_.name)); });
   hear('stage-said', (n: number, s: StageSaid) => stage.said(n, s));
   answer('recover', async (auto: boolean) => { const r = await cleaned(await projects.recover(auto)); if (r.ok) { unanswered = false; menu(); } return r; });
   answer('discard', async () => {
     // The show has the room, and what a crash left is offered after it.
     if (stage.plays) return;
-    unanswered = false; outputs.opened(-1, null, false); await projects.discard(); await recovery.clear(); });
+    unanswered = false; outputs.opened(-1, null, false); talk.opened(-1, null, false); await projects.discard(); await recovery.clear(); });
   answer('drop', (n: number, p: Project) => projects.drop(n, p));
   answer('back', (n: number) => projects.bringBack(n));
   answer('start', async (what: 'new' | 'example') => { const r = await cleaned(await projects.start(what)); menu(); return r; });
@@ -494,9 +501,21 @@ async function start(): Promise<void> {
     return chat.act(f.canceled ? 'state' : { give: f.filePaths, way: 'file', talk });
   });
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
-  hear('room', (n: number, r: Project['room']) => outputs.room(n, r));
+  hear('room', (n: number, r: Project['room']) => { outputs.room(n, r); talk.room(n, r); });
+  hear('talk', (t: TalkTell) => talk.hear(t)); hear('device', (n: number, a: TalkAct) => talk.act(n, a));
   hear('frame', (n: number, f: RoomFrame) => outputs.frame(n, f));
   hear('output', (n: number, a: OutputAct) => outputs.act(n, a));
+  // A test has a folder of its own in the place of that of ArtLux Show, or none.
+  const own = createOwnLamps(HIDDEN ? (process.env.ARTLUX_IX_SHOW_LAMPS ? [process.env.ARTLUX_IX_SHOW_LAMPS] : []) : showFolders(app.getPath('appData')), join(userData, 'fixture-profiles'));
+  const lamps = createLamps(app.isPackaged ? join(process.resourcesPath, 'fixture-library') : join(__dirname, '../../../resources/fixture-library'), own.all);
+  // Null: the person chooses the file. Else it was dropped on the search.
+  answer('lamp-bring', async (from: unknown) => {
+    if (from !== null) return own.bring(from);
+    const f = await dialog.showOpenDialog(win!, { title: 'A lamp from its maker', buttonLabel: 'Import', filters: [{ name: 'GDTF lamp', extensions: ['gdtf'] }], properties: ['openFile'] });
+    return f.canceled || !f.filePaths[0] ? null : own.bring(f.filePaths[0]);
+  });
+  // A test never looks at what is plugged into this PC.
+  answer('lamps', (id: unknown) => (id === null ? lamps.list() : lamps.get(id))); answer('serial', () => (HIDDEN ? ['COM250'] : serialPorts()));
   hear('table', (n: number, t: unknown) => projects.table(n, t));
   hear('table-ready', (side: Side) => table?.ready(side === 1 ? 1 : 0)); hear('table-dead', (side: Side) => table?.dead(side === 1 ? 1 : 0));
   ipcMain.on('ix:table-port', (e, side: Side) => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && table) table.port(side === 1 ? 1 : 0, p); else p.close(); } });

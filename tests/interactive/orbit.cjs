@@ -10,7 +10,7 @@ async function step(name, f) { if (only && !only.test(name)) return; const t = D
 /** Each image that the app sends: the pins of the camera and what is selected. */
 const listen = () => a.page.evaluate(() => {
   const seen = window.seen = { now: {}, all: [], text: null }, post = MessagePort.prototype.postMessage;
-  const look = (v, deep) => { if (!v || typeof v !== 'object' || deep > 6 || ArrayBuffer.isView(v)) return; if (v.use === 'artlux/orbit-camera@1' && v.in) { Object.assign(seen.now, v.in); seen.all.push({ t: performance.now(), ...v.in }); if (seen.all.length > 5000) seen.all.shift(); return; } if (v.use === 'artlux/model-parts@1' && v.in) { seen.part = v.in['#part']; return; } for (const x of Array.isArray(v) ? v : Object.values(v)) look(x, deep + 1); };
+  const look = (v, deep) => { if (!v || typeof v !== 'object' || deep > 6 || ArrayBuffer.isView(v)) return; if (v.use === 'artlux/orbit-camera@1' && v.in) { Object.assign(seen.now, v.in); seen.all.push({ t: performance.now(), ...seen.now }); if (seen.all.length > 5000) seen.all.shift(); return; } if (v.use === 'artlux/model-parts@1' && v.in) { seen.part = v.in['#part']; return; } for (const x of Array.isArray(v) ? v : Object.values(v)) look(x, deep + 1); };
   MessagePort.prototype.postMessage = function (m, ...r) { look(m, 0); return post.call(this, m, ...r); };
 });
 const cam = () => a.page.evaluate(() => ({ ...window.seen.now })), part = () => a.page.evaluate(() => window.seen.part ?? ''), mark = () => a.page.evaluate(() => { window.seen.all.length = 0; }), all = () => a.page.evaluate(() => window.seen.all.slice());

@@ -2,6 +2,8 @@
 import type { Origin, Sheet } from './blocks.ts';
 import type { PinSpec } from './nodes.ts';
 import type { Region } from './regions.ts';
+import type { RoomDevice } from './talk.ts';
+import type { LightProfile } from './light.ts';
 import type { Id, Ms, PinKind, PuckId, Value, ValueKind } from './values.ts';
 
 export const FORMAT = 1;
@@ -183,8 +185,11 @@ export type Output =
       /** Its shape comes from a calibration file, that lies in the project. `true`: an older project, whose file is known only to the PC where it was chosen; the next save there brings it in. */ calibrated?: Line | true;
     /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone, unless it is a slice (`input` or `part`). */ pieces?: Piece[];
     /** How many pixels the pictures have before they are cut: a wide picture, of which each slice takes a part, stays sharp. Absent: as many as the screen itself. */ picture?: { width: number; height: number } }
-  | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' };
-export interface Room { format: number; outputs: Record<Id, Output>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
+  | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' }
+  /** A lamp that DMX drives (light.ts), or a row of equal ones, one after the other. `step`: channels from one to the next, when it is not the size of the mode. `enttec`: a box on USB;
+   *  then `host` is only its name here: which port that is belongs to this PC, as a monitor does. */
+  | { kind: 'light'; name: string; profile: LightProfile; mode: string; count?: number; step?: number; host: string; universe: number; channel: number; protocol: 'artnet' | 'sacn' | 'enttec' };
+export interface Room { format: number; outputs: Record<Id, Output>; /** Boards and programs it speaks with (talk.ts). Absent: none, and the file is that of an older version. */ devices?: Record<Id, RoomDevice>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
 type ScreenOut = Extract<Output, { kind: 'screen' }>;
 /** How one screen lies on the real thing. Not its monitor, not what it shows. */
 export type SavedScreen = Pick<ScreenOut, 'name' | 'width' | 'height' | 'mapping' | 'pieces' | 'picture' | 'calibrated'>;

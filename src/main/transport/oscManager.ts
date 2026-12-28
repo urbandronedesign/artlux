@@ -1,7 +1,7 @@
 import dgram from 'node:dgram';
 import os from 'node:os';
-import { decodePacket } from '@artlux/tracking';
-import type { OscMessage, OscOutPacket, OscSendStatus, OscTypedArg } from '../../../shared/protocol';
+import { decodePacket, encodeMessage, encodeTyped } from '@artlux/tracking';
+import type { OscMessage, OscOutPacket, OscSendStatus } from '../../../shared/protocol';
 
 // OSC receiver/sender for the main process (the sandboxed renderer can't open a UDP socket).
 // ArtLux is an OSC receiver in the installation: the 61fps tracking server emits LiDAR blob
@@ -11,47 +11,8 @@ import type { OscMessage, OscOutPacket, OscSendStatus, OscTypedArg } from '../..
 //
 // Self-contained OSC 1.0 codec (no dependency): the project's electron-vite config bundles
 // main-process deps, and the `osc` npm package's optional serialport/ws requires would risk
-// that bundle. The wire format is trivial, so we encode it here; the decoder is packages/tracking (osc.ts),
-// which ArtLux Interactive uses too.
-
-// ---- Encode (send scaffold) --------------------------------------------------
-
-function padString(str: string): Buffer {
-  const raw = Buffer.from(str, 'utf8');
-  const len = Math.floor(raw.length / 4 + 1) * 4; // null-terminate + 4-byte align
-  const b = Buffer.alloc(len);
-  raw.copy(b);
-  return b;
-}
-
-function encodeMessage(address: string, args: (number | string)[]): Buffer {
-  let tags = ',';
-  const argBufs: Buffer[] = [];
-  for (const a of args) {
-    if (typeof a === 'string') { tags += 's'; argBufs.push(padString(a)); }
-    else if (Number.isInteger(a)) { tags += 'i'; const b = Buffer.alloc(4); b.writeInt32BE(a | 0); argBufs.push(b); }
-    else { tags += 'f'; const b = Buffer.alloc(4); b.writeFloatBE(a); argBufs.push(b); }
-  }
-  return Buffer.concat([padString(address), padString(tags), ...argBufs]);
-}
-
-// Typed encode for the timeline OSC tracks: the TRACK decides the tag, never the number's shape (see
-// OscTypedArg for why guessing breaks a float track that lands on a whole value). 'T'/'F' carry no
-// payload — the type tag is the value, which is what a receiver's `isBoolean()` reads.
-function encodeTyped(address: string, args: OscTypedArg[]): Buffer {
-  let tags = ',';
-  const argBufs: Buffer[] = [];
-  for (const a of args) {
-    switch (a.t) {
-      case 'i': { tags += 'i'; const b = Buffer.alloc(4); b.writeInt32BE(Math.max(-2147483648, Math.min(2147483647, Math.round(a.v)))); argBufs.push(b); break; }
-      case 'f': { tags += 'f'; const b = Buffer.alloc(4); b.writeFloatBE(a.v); argBufs.push(b); break; }
-      case 'T': tags += 'T'; break;
-      case 'F': tags += 'F'; break;
-      case 's': tags += 's'; argBufs.push(padString(a.v)); break;
-    }
-  }
-  return Buffer.concat([padString(address), padString(tags), ...argBufs]);
-}
+// that bundle. The wire format is trivial: packages/tracking (osc.ts) reads and writes it,
+// and ArtLux Interactive uses the same.
 
 // ---- Socket lifecycle --------------------------------------------------------
 

@@ -18,6 +18,8 @@ export const arrowText = (a: Arrow): string => whenText(a.when) + (a.if ? ` if $
 export const nodeNames = (p: Project, g: Graph): Named[] => Object.keys(g.nodes).sort().map(k => ({ id: k, name: nodeName(p, g.nodes[k]!, k) }));
 export const channelNames = (p: Project): Named[] => Object.keys(p.channels).sort().map(k => ({ id: k, name: p.channels[k]!.name }));
 export const outputNames = (p: Project): Named[] => Object.keys(p.room.outputs).sort().map(k => ({ id: k, name: p.room.outputs[k]!.name }));
+/** The devices of the room. No address: an assistant needs none. */
+export const deviceNames = (p: Project): Named[] => Object.entries(p.room.devices ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, d]) => ({ id, name: d.name }));
 export const stateNames = (m: Machine): Named[] => Object.keys(m.states).sort().map(k => ({ id: k, name: m.states[k]!.name }));
 export const graphNames = (p: Project): Named[] => [{ id: 'root' }, ...(['block', 'puck'] as const).flatMap(k => Object.keys(p[`${k}s`]).sort().map(i => ({ id: `${k}:${i}`, name: p[`${k}s`][i]!.name })))];
 

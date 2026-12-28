@@ -35,8 +35,8 @@ async function app(ears: number, file = join(tmp, `${++files}.json`)) {
     tell: n => { now = structuredClone(n); const s = `${n.link.is} ${n.link.name ?? ''}`.trim(); if (seen.at(-1) !== s) seen.push(s); } });
   ends.push(chat.stop); chat.opened(1, null); now = await chat.act('state');
   const me = { chat, file, seen, get now() { return now!; }, get is() { return `${now!.link.is} ${now!.link.name ?? ''}`.trim(); },
-    async until(what: string) { for (let i = 0; i < 300; i++) { if (me.is === what) return; await wait(10); } assert.fail(`${what}, but it is ${seen.join(', ')}`); },
-    async say(t: string) { if (!now!.agreed) await agree(chat); await chat.act({ say: t }); await wait(60); for (let i = 0; i < 300 && now!.busy; i++) await wait(10); await wait(60); return now!.lines; } };
+    async until(what: string) { for (const end = performance.now() + 30_000; performance.now() < end;) { if (me.is === what) return; await wait(10); } assert.fail(`${what}, but it is ${seen.join(', ')}`); },
+    async say(t: string) { if (!now!.agreed) await agree(chat); await chat.act({ say: t }); await wait(60); for (const end = performance.now() + 30_000; performance.now() < end && now!.busy;) await wait(10); await wait(60); return now!.lines; } };
   return me;
 }
 

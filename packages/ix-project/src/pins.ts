@@ -1,7 +1,7 @@
 // What pins a node has, wherever they come from: the library, a part, the edge of a part, or the arrows of an Automata.
 // One function, so the canvas, the edits and the check can never disagree.
 import type { Graph, GraphNode, Pins, PinsOf, PinSpec, Project } from '@artlux/ix-contracts';
-import { CHANNEL_NODE, channelPins, partPins, regionPins, SCREEN, screenPins } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, channelPins, partPins, regionPins, roomPins } from '@artlux/ix-contracts';
 import { allStates, get, graphAt, playedBlockPart, splitUse, words } from './core.ts';
 
 const event = (name: string): PinSpec => ({ name, kind: 'event' });
@@ -48,5 +48,6 @@ export function pinsOfNode(project: Project, graphPath: string, id: string, pins
   }
   const found = pins(node.use, { ...node.set });
   if (found && node.use === CHANNEL_NODE) return channelPins(project.channels, node.set);
-  return found && node.use === SCREEN ? { ...found, in: screenPins(project.room.outputs, node.set).in } : found;
+  const own = found && roomPins(node.use, project.room.outputs, node.set);
+  return own ? { ...found, in: own.in } : found;
 }

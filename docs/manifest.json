@@ -74,6 +74,8 @@
     "INTERACTIVE-YOUR-NODES.md": "interactive",
     "INTERACTIVE-LIVING-SCENES.md": "interactive",
     "INTERACTIVE-SLICES.md": "interactive",
+    "INTERACTIVE-LIGHTS.md": "interactive",
+    "INTERACTIVE-DEVICES.md": "interactive",
     "INTERACTIVE-CHAT.md": "interactive",
     "INTERACTIVE-SHOW.md": "interactive",
     "INTERACTIVE-SCHEDULE.md": "interactive"
@@ -127,6 +129,8 @@
     "INTERACTIVE-YOUR-NODES.md": "usage",
     "INTERACTIVE-LIVING-SCENES.md": "usage",
     "INTERACTIVE-SLICES.md": "usage",
+    "INTERACTIVE-LIGHTS.md": "usage",
+    "INTERACTIVE-DEVICES.md": "usage",
     "INTERACTIVE-CHAT.md": "usage",
     "INTERACTIVE-SHOW.md": "usage",
     "INTERACTIVE-SCHEDULE.md": "usage",

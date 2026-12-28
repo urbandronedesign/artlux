@@ -1,7 +1,7 @@
 // The frames ForEach and Repeat, as edits: around chosen nodes, over the edge in and out, and the frame taken away (plans/artlux-interactive/regions.md).
 // What may stand inside is said here once, for the edits, the check and the canvas.
 import { canSplit, libraryPins, REGION_EDGE, REGION_HEAD, REGION_NAMES, regionBad } from '@artlux/ix-contracts';
-import type { Edit, GraphNode, GraphPath, Id, InputValue, Part, Pin, PinRef, PinsOf, PinSpec, Project, RegionKind } from '@artlux/ix-contracts';
+import type { Edit, GraphNode, GraphPath, Id, InputValue, Pin, PinRef, PinsOf, PinSpec, Project, RegionKind } from '@artlux/ix-contracts';
 import { allStates, get, graphAt, holds, nodeName, sorted, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
 import { extractBlock, fresh } from './clip.ts';

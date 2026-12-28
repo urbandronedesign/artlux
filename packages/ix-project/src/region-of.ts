@@ -1,5 +1,5 @@
 // Is this a frame, where does it stand, and what may stand in it. Apart from the edits of regions.ts, because those ask apply.ts, and apply.ts asks this.
-import { LIBRARY, REGION_NAMES } from '@artlux/ix-contracts';
+import { LIBRARY, OSC_IN, OSC_OUT, REGION_NAMES, WS_IN, WS_OUT } from '@artlux/ix-contracts';
 import type { GraphNode, Id, Part, PinsOf, Project } from '@artlux/ix-contracts';
 import { get, graphAt, graphs, sorted, splitUse } from './core.ts';
 
@@ -21,6 +21,7 @@ export function frameAround(p: Project, path: string): Part | undefined {
 const INPUT = '. Put it outside and wire its picture in', ONCE: Record<string, string> = {
   'artlux/video-in@1': INPUT, 'artlux/ndi-receiver@1': INPUT, 'artlux/spout-receiver@1': INPUT,
   'artlux/audio-in@1': '. Put it outside and wire its value in', 'artlux/audio-player@1': '. Sounds stand outside, once', 'artlux/show@1': '. It changes the whole piece: put it outside',
+  [OSC_IN]: '. Put it outside and wire its value in', [WS_IN]: '. Put it outside and wire its value in', [OSC_OUT]: '. All its runs would send to one address: put it outside and wire a list into it', [WS_OUT]: '. All its runs would send under one name: put it outside and wire a list into it',
 };
 /** Why this node cannot run many times, as the end of a sentence; or null. Not what is deeper inside. */
 function once(n: GraphNode, pins: PinsOf): string | null {

@@ -2,8 +2,9 @@
 import type { Id, PuckId, Value } from './values.ts';
 import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, SavedMapping, State } from './document.ts';
 import type { Origin, Sheet } from './blocks.ts';
-import type { PinsOf, Problem } from './nodes.ts';
+import type { PinsOf } from './nodes.ts';
 import type { Region } from './regions.ts';
+import type { RoomDevice } from './talk.ts';
 
 /** Which graph: 'root', 'block:<part>' or 'puck:<part>'. */
 export type GraphPath = string;
@@ -48,6 +49,9 @@ export type Edit =
   | { do: 'removeChannel'; id: Id }
   | { do: 'setOutput'; id: Id; output: Output }
   | { do: 'removeOutput'; id: Id }
+  /** Never from an assistant: an address is for the person at the PC (ix-mcp/src/border.ts). */
+  | { do: 'setDevice'; id: Id; device: RoomDevice }
+  | { do: 'removeDevice'; id: Id }
   /** One object of a projector, and with it the input of the Screen node: its wire stays. */
   | { do: 'renamePiece'; output: Id; from: string; to: string }
   /** A mapping that is kept by name, whole: a new one, or in the place of the one with this id. */
@@ -60,4 +64,3 @@ export type Edit =
 
 /** All or nothing: one refused edit and the project is unchanged, with the reason. The input is never changed in place. */
 export type ApplyEdits = (project: Project, edits: Edit[], pins: PinsOf) => { ok: true; project: Project } | { ok: false; index: number; reason: string };
-export type CheckProject = (project: Project, pins: PinsOf) => Problem[];

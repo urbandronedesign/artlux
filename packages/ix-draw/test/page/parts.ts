@@ -30,7 +30,7 @@ export const parts = async () => {
   tell(p, { '#part': 'Big Wheel', '#which': -1, Others: 0.3 }); out.wheel = [pixel(k, -200, 0), pixel(k, -350, 0), pixel(k, 100, 0)]; out.placeWheel = answers();
   tell(p, { '#part': 'House', '#which': -1 }); pixel(k, 0, 0); out.wrong = said().problems.map(q => q.text);
   tell(p, { '#part': '', '#which': -1 }); out.after = [pixel(k, 100, 0), pixel(k, -200, 0)]; out.quiet = answers();
-  tell(p, { Enabled: false }); pixel(k, 0, 0); out.off = tap(k, 100, 0);
+  tell(p, { Enabled: false }); pixel(k, 0, 0); /* On a busy PC the picture from before stays, with its touch, until the new one is ready. */ for (const end = performance.now() + 30_000; ix.drawer.waiting().length && performance.now() < end;) { await ix.wait(10); pixel(k, 0, 0); } out.off = tap(k, 100, 0);
   // From other sides: each time the part in the middle of the look is the one that is hit, and what stands before hides what is behind.
   tell(p, {}); const see = (yaw: number, to: number[], pitch = 0) => { const c = n('orbit-camera', { Yaw: yaw, Pitch: pitch, Distance: 900, 'Target X': to[0]!, 'Target Y': to[1]!, 'Target Z': to[2]! }), y = scene([p, lamp()], { Camera: c, Width: 600, Height: 600 }); ix.drawer.tell(tree(y), []); ix.drawer.pictures([key(y)], now()); said(); const r = tap(key(y), 0, 0).map(t => t.split(' ')[0]).join(); ix.drawer.tell([], [key(y), key(c)]); return r; };
   out.sides = { roof: [0, 0.12, 0.88, 0.5, 0.4].map(w => see(w, [100, 300, 0], 0.03)), tower: [0, 0.05, 0.95].map(w => see(w, [100, 0, 50])), stove: [0, 0.5, 0.45].map(w => see(w, [100, 0, -300])) };

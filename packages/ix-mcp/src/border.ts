@@ -21,7 +21,7 @@ export function sending(was: Project, is: Project): string | null {
   for (const [id, b] of Object.entries(is.room.outputs)) {
     const a = own(was.room.outputs, id), q = `The output "${id}"`, yours = 'Only the author changes that, in the app: tell them what you would change';
     if (a === b) continue;
-    if (!a) { if (b.kind === 'strip' && b.host !== HERE) return `${q} is new: its host must be "${HERE}", so that nothing is sent anywhere yet. The author sets the address of the lamps`; continue; }
+    if (!a) { if (b.kind === 'strip' && b.host !== HERE) return `${q} is new: its host must be "${HERE}", so that nothing is sent anywhere yet. The author sets the address of the lamps`; /* One that comes with another project has no address yet. */ if (b.kind === 'light' && b.host !== '') return `${q} would be a new light. Only the author adds one, in Outputs: which lamp it is, and where it is sent, nobody else can know. Tell them what is missing`; continue; }
     if (a.kind !== b.kind) return `${q} is a ${a.kind}, and stays one. Make another output with another id`;
     if (a.kind === 'strip' && b.kind === 'strip') {
       const other = (['host', 'protocol', 'universe', 'channel'] as const).filter(k => a[k] !== b[k]);
@@ -29,7 +29,15 @@ export function sending(was: Project, is: Project): string | null {
       // Each light more writes three channels more, and other lamps may listen there.
       if (b.count > a.count && a.host !== HERE) return `${q} with ${b.count} lights would write channels it does not write now, which may belong to other lamps. ${yours}`;
     }
+    // Another mode or another number of lamps writes other channels: a head may move, and a fog machine start.
+    if (a.kind === 'light' && b.kind === 'light' && print({ ...a, name: '' }) !== print({ ...b, name: '' })) return `${q} is a real lamp: of it only the name can be changed. ${yours}`;
     if (a.kind === 'screen' && b.kind === 'screen' && (fitted(a) !== fitted(b) || !readsSame(a, b))) return `${q} would lose or change its "mapping", "pieces" or "picture", which were fitted to the real wall. Send it as it is. ${yours}`;
+  }
+  const had = was.room.devices ?? {}, has = is.room.devices ?? {};
+  if (had !== has) for (const id of new Set([...Object.keys(had), ...Object.keys(has)])) {
+    const a = Object.hasOwn(had, id) ? had[id]! : null, b = Object.hasOwn(has, id) ? has[id]! : null;
+    // One that came with another project has no address and opens no port: the author gives it one.
+    if (print(a) !== print(b) && (a || b && !(b.kind === 'osc' ? b.host === undefined && b.port === undefined && b.listen === undefined : b.way === 'out' && !b.url))) return `The device "${id}" would be ${!b ? 'removed' : !a ? 'new' : 'changed'}. Only the author adds, changes or removes a device, in the app: tell them what is missing`;
   }
   return null;
 }

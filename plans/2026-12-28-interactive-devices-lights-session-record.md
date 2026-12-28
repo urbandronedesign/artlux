@@ -1,0 +1,63 @@
+# 2026-12-28: devices, DMX lights, maintenance
+
+For the owner and for Claude. Branch `feat/interactive`, on top of `9e5f5c5a` (0.40.0-rc.2).
+
+## In one minute
+
+- **0.40.0-rc.2 is published** for Windows, macOS and Linux, after two reruns: a test of ours waited only 4 s on a slow Linux machine, and no Mac was free. Show's latest is still v0.38.0.
+- **New nodes:** *OSCReceiver*, *OSCSender*, *WebSocketReceiver*, *WebSocketSender*, *DMXLight*. Each with help patch, pin sentences, skills, tests.
+- **Lamps:** the library of ArtLux Show (521), the person's own lamps from Show, and GDTF import.
+- **Maintenance and documentation:** old failing tests repaired, pages brought up to date.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Devices, for the author | [devices](../docs/INTERACTIVE-DEVICES.md), sketches in `examples/interactive-devices` |
+| Devices, code | `packages/ix-contracts/src/talk.ts`, `ix-graph/src/talk.ts`, `ix-canvas/src/devices.tsx`, `src/interactive/main/talk.ts` |
+| Lights, for the author | [lights](../docs/INTERACTIVE-LIGHTS.md) |
+| Lights, code | `packages/ix-contracts/src/light.ts`, `ix-canvas/src/light.tsx`, `src/interactive/main/{lights,own-lamps}.ts` |
+| Show's rules, joined into one file | `show-lights.js` (made by `packages/ix-contracts/scripts/show-lights.cjs`), `show-gdtf.js` (by `src/interactive/main/show-gdtf.cjs`). Never by hand; `verify:invariants` fails when they differ from Show |
+| Pictures and models of the help | `packages/ix-help/scripts/make-*.ts` write over tracked files: never start them as tests |
+
+## Rules that were built in
+
+- An address or a port belongs to the room, never to a node. The assistant uses what is there, and never adds or changes one.
+- What arrives is given to the graph; what is sent goes out only while *Send to the room* is on.
+- A port opens to the network only after a yes on this PC. The yes ends with its device, and does not count for another project in the same folder.
+- The USB port of a DMX box belongs to the PC, not to the project.
+- A light goes dark where it stands. In a fade, a channel that chooses a function is held, not scaled.
+
+## Changes in the code of ArtLux Show
+
+1. **OSC reader** (`packages/tracking/src/osc.ts`): one damaged packet could stop the app for 0.7 s and take 580 MB. Repaired. The writer moved there from `oscManager.ts`, unchanged.
+2. **GDTF import** (`src/main/gdtf.ts`): reads all functions of a channel. Lamps imported before stay as they are until the file is imported again.
+
+Both are only on this branch. They still have to reach `dev`.
+
+## Checked
+
+3,204 tests, three type checks, 12 checks of the docs, 463 rules, the plugins. Hidden app: devices, lights, own lamps, chat, help. A trial package for Windows starts and has the library and the licences.
+
+## Not proven
+
+- A real ESP32, Wi-Fi, lamp, Art-Net or sACN box, USB-DMX box. The sketches were never compiled.
+- A GDTF file of a real moving head from its maker.
+- macOS and Linux with any of this.
+- A USB box that is not plugged in still says *sending*: the engine knows, and does not tell.
+
+- OSC to another PC: tests turn every outside address back to this PC.
+
+## Decided by the owner today
+
+1. The library of Show, the person's own Show lamps and GDTF import are in Interactive.
+2. **One question before OSC goes to an address outside this PC.** A project that did so before stays silent until somebody ticks *Send to it* once on that PC. LED strips and lamps ask nothing.
+3. **An unused moving head looks straight ahead, in Interactive only.** 211 modes rest otherwise than in Show; the parity test knows exactly this one difference.
+4. 20 old folders in `dist` deleted; 0.40.0-rc.2 installed on the owner's PC; `CLAUDE.md` has a part about Interactive.
+
+## Open
+
+- **Cameo Auro Spot Z300** (2 modes) still rests at one end: its default in the library is 0.002, probably 128 of 8 bit divided by the 16 bit maximum. The repair belongs to the library data (`scripts/build-fixture-library.mjs`) and changes Show too.
+- Show's part of today (OSC reader, `gdtf.ts`, the field `aim` in `shared/protocol.ts`) to `dev`.
+- The next release, 0.40.0-rc.3: only on the owner's word, better after a try with a real board and a real lamp.
+- Later: one copy of the helpers in `ix-show/src/folder.ts` and `main/bring.ts`; recipes for the chat.

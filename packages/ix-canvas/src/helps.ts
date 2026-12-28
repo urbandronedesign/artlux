@@ -49,7 +49,7 @@ export function arrange(box: { w: number; h: number }, w: number, h: number, /**
 /** The page around a puck is touched, and so is the table: that needs more than a picture. */
 function leastOf(patch: HelpPatch, at: Place['at']): { w: number; h: number } {
   const l = Object.values(patch.project.room.outputs), count = (kind: string) => l.filter(o => o.kind === kind).length;
-  return at === 'look' ? { w: 330, h: 230 } : at === 'puck' ? { w: 400, h: 300 } : at === 'table' ? { w: 330, h: 270 } : at === 'mapping' ? { w: 380, h: 330 } : { w: 330, h: 80 + (count('table') ? 220 : count('screen') ? 150 : 0) + count('strip') * 62 };
+  return at === 'look' ? { w: 330, h: 230 } : at === 'puck' ? { w: 400, h: 300 } : at === 'table' ? { w: 330, h: 270 } : at === 'mapping' ? { w: 380, h: 330 } : { w: 330, h: 80 + (count('table') ? 220 : count('screen') ? 150 : 0) + count('strip') * 62 + count('light') * 160 };
 }
 /** The picture that this patch is about: one that no other node takes; of several, the last to the right. */
 function pictureOf(p: HelpPatch['project']): string | undefined {

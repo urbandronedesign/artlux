@@ -266,7 +266,7 @@ test('a show: the engine and its windows stay from one project to the next; what
   // Its fade: over the pictures and the lamps, and done when it is black, also when no image comes.
   const l: Layer = { key: 'x', picture: { kind: 'fill', colour: { r: 1, g: 1, b: 1 } }, opacity: 1 }; b.o.frame(100, { ...frame(1), screens: { wall: [l] } });
   let done = false; void b.o.fade(0, 1000).then(() => { done = true; }); b.clock.go(500); b.o.frame(100, { ...frame(1), screens: { wall: [l] } }); assert.deepEqual(lit(b, wall!), [['x', 100], ['fill:veil', 50]]); assert.deepEqual(b.given.is.strips['lamps~strip'], [5, 10, 15, 20, 25, 30]);
-  b.clock.go(500); await new Promise(r => setTimeout(r, 60)); assert.ok(done); assert.deepEqual(b.given.is.strips['lamps~strip'], [0, 0, 0, 0, 0, 0]);
+  b.clock.go(500); for (const end = performance.now() + 30_000; !done && performance.now() < end;) await new Promise(r => setTimeout(r, 5)); assert.ok(done); assert.deepEqual(b.given.is.strips['lamps~strip'], [0, 0, 0, 0, 0, 0]);
   // The other project gives its screen another name, and wants it at the same place: the same window. It has no table: that stays too.
   b.o.swap(101, 'q', other(), false); assert.deepEqual(b.o.waits(), ['the first image']); b.o.frame(100, { ...frame(2), screens: { wall: [l] } }); assert.deepEqual(lit(b, wall!), [], 'a late image of the old one is nobody\'s'); b.o.frame(101, { ...frame(0), screens: { a: [l] } }); b.play();
   assert.deepEqual(Object.keys(b.outs()), [wall]); assert.equal(b.outs()[wall!]!.bounds && true, true); assert.ok(b.table.is, 'black, and there'); assert.deepEqual(b.folders.length, 1); assert.deepEqual(lit(b, wall!), [['x', 100], ['fill:veil', 100]], 'still black'); assert.deepEqual(b.o.waits(), []);

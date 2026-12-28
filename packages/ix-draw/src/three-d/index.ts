@@ -1,8 +1,8 @@
 // The 3D part: the Renderer, how a thing is shown alone, and the things for the table.
 import * as THREE from 'three';
 import { HAND } from '@artlux/ix-contracts';
-import type { Point, Value } from '@artlux/ix-contracts';
-import type { Ctx, Finger, Key, Maker, Part, Send, Surface, View } from '../api.ts';
+import type { Value } from '@artlux/ix-contracts';
+import type { Ctx, Key, Maker, Part, Send, Surface, View } from '../api.ts';
 import { num, tint } from '../core/copies.ts';
 import { missing, picturesOf } from '../core/send.ts';
 import { Air, MIXED, type Needs } from './air.ts';

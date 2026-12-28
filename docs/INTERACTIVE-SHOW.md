@@ -5,7 +5,7 @@ A show plays several projects in one room, one after the other. The screens and 
 ## Make a show
 
 1. Press **Show…** on the start page, or open the tab **Show** beside your project.
-2. Press **Make a show** and choose a name and a place. A show is a folder.
+2. Press **Make a show** and choose a name and a place. A show is a folder. **Open a show** takes one that you have.
 3. Press **Add a project** for each one. A project from elsewhere is copied into the folder of the show.
 4. Say for each row how long it stays: some minutes, some visits, until it says so, or until you press Next.
 5. Press **Start the show**.
@@ -13,6 +13,17 @@ A show plays several projects in one room, one after the other. The screens and 
 You can carry the folder to another PC: everything is in it. How each screen stands is set on each PC, in *Outputs*.
 
 *Until it says so*: the project itself goes on, with the node **Show**. Wire an event to *Next*.
+
+## Settings of the list
+
+| Setting | What it does | In a new show |
+| --- | --- | --- |
+| **After the last** | *Begin again*, *Stay there* or *Black* | *Begin again* |
+| **Wait for visitors** | When a change is due while somebody plays, it waits so long at most: 1 to 30 minutes, or *No* | 5 min |
+| **Fade** | How softly one project gives way to the next: 0 to 10 s. Each row can have a number of its own | 1 s |
+
+To change the order, pull a row, or use the arrow keys on its handle. The button **…** of a row has: **Play it now** (or
+**Start the show here**), **Edit**, **Leave it out**, **Once more in the list** and **Remove from the list**.
 
 ## While it plays
 
@@ -41,7 +52,9 @@ If you closed the app yourself, the show does not go on by itself. The app does 
 
 ## Hours
 
-Press **Add an hour** to start a project, or to make all black, at a time of the day.
+Press **Add an hour** to start a project, or to make all black, at a time of the day. Each hour counts *Every day*, on
+*Some days* or *Once*. With **Then…** you say which projects take turns from that hour on. **Closed days** are days on which
+it is dark all day.
 You can also give a list to the chat: [a schedule from a list](INTERACTIVE-SCHEDULE.md).
 
 ## On a phone or a tablet

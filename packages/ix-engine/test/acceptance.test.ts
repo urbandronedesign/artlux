@@ -59,7 +59,7 @@ after(async () => {
 
 type Msg = Record<string, any>;
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
-async function until(what: string, f: () => unknown, ms = 6000): Promise<void> {
+async function until(what: string, f: () => unknown, ms = 30_000): Promise<void> {
   for (const end = Date.now() + ms; !f();) { assert.ok(Date.now() < end, `not in ${ms} ms: ${what}`); await sleep(10); }
 }
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
@@ -141,7 +141,7 @@ describe('the room engine as a child process', { concurrency: true }, () => {
     const r = rig(['hang']); await up(r);
     const timer = setInterval(() => r.room.show(project, frame(Date.now() % 1e6)), 50);
     try {
-      await until('restarted', () => r.children.length === 2 && r.room.engine.state === 'up', 9000);
+      await until('restarted', () => r.children.length === 2 && r.room.engine.state === 'up');
       assert.ok(!alive(r.children[0]!), 'the hung one is gone');
       assert.match(r.text(), /does not answer|draws nothing/);
       await until('ticks again', () => r.of('tick', 1).length > 2);
@@ -152,7 +152,7 @@ describe('the room engine as a child process', { concurrency: true }, () => {
   it('an engine that answers but draws nothing is started again', async () => {
     const r = rig(['nodraw']); await up(r);
     const timer = setInterval(() => r.room.show(project, frame(Date.now() % 1e6)), 50);
-    try { await until('restarted', () => r.children.length === 2, 9000); assert.match(r.text(), /draws nothing/); }
+    try { await until('restarted', () => r.children.length === 2); assert.match(r.text(), /draws nothing/); }
     finally { clearInterval(timer); await r.room.stop(); }
   });
 

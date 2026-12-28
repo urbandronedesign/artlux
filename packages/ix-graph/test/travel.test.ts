@@ -12,7 +12,7 @@ const frame = (use: string, i: In = {}, set: In = {}) => play(project({ a: n(use
 const now = (use: string, i: In = {}, set: In = {}): Record<string, any> => frame(use, i, set).last.values['0/a']!;
 const said = (use: string, i: In = {}) => frame(use, i).problems.map(p => p.text);
 /** 1600 x 1000 mm: there a unit of a picture is a millimetre. */
-const TABLE = { width: 1600, height: 1000 }, ROOM: Project['room'] = { format: 1, outputs: { table: { kind: 'table', name: 'Table', widthMm: 1600, heightMm: 1000 } } };
+const ROOM: Project['room'] = { format: 1, outputs: { table: { kind: 'table', name: 'Table', widthMm: 1600, heightMm: 1000 } } };
 const P = (x: number, y: number): Point => ({ x, y }), V = (l: Point[]) => l as unknown as Value, far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const is = (a: Point, x: number, y: number, eps = 1e-6) => assert.ok(Math.abs(a.x - x) <= eps && Math.abs(a.y - y) <= eps, `${a.x}, ${a.y} is not ${x}, ${y}`);
 /** Its outputs at each of many moments. `save`: the memory goes through a file each time. */

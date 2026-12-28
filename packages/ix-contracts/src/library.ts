@@ -12,6 +12,8 @@ import { TOUCH, unitPins, units } from './touch.ts';
 import { TRAVEL } from './travel.ts';
 import { ACTOR } from './actor.ts';
 import { SOUND } from './av.ts';
+import { TALK, TALK_PINS } from './talk.ts';
+import { LIGHT, lightPins } from './light.ts';
 import { DRAW, SHADER, SHADER_MATERIAL, shaderPins } from './draw.ts';
 import { MAX_SIDE, MIN_SIDE, SPACES, THREE_CODE } from './three.ts';
 
@@ -85,6 +87,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   'artlux/table@1': { name: 'Table', category: 'Outputs', tags: ['output', 'touch'], about: 'The touch table. Wire here what one sees on it: a picture, things in 3D, and the pucks with their menus.', in: [{ name: 'Background', kind: 'picture', value: null }, { name: '3D Scene', kind: 'picture', also: ['entity'], many: true, value: null }, { name: 'Puck UI', kind: 'picture', many: true, value: [] }], out: [], set: [{ name: 'Output', kind: 'text', value: '' }], place: 'root' },
   'artlux/screen@1': { name: 'Screen', category: 'Outputs', tags: ['output', 'projector', 'wall'], about: 'A screen or a projector. The picture on its input is shown there.', in: [{ name: 'Picture', kind: 'picture', value: null }], out: [], set: [{ name: 'Output', kind: 'text', value: '' }], place: 'root' },
   'artlux/led-strip@1': { name: 'LEDStrip', category: 'Outputs', tags: ['output', 'light', 'light strip', 'dmx', 'led', 'film', 'sample', 'ambilight'], about: 'A strip of lights. One colour fills it, or each light takes its colour from a picture.', in: [{ name: 'Colour', kind: 'colour', many: true, value: { r: 0, g: 0, b: 0 } }, { name: 'Picture', kind: 'picture', value: null }], out: [], set: [{ name: 'Output', kind: 'text', value: '' }, { name: 'From', kind: 'point', value: { x: 0, y: 0.5 } }, { name: 'To', kind: 'point', value: { x: 1, y: 0.5 } }, n('Width', 0.1, up)], place: 'root' },
+  [LIGHT]: { name: 'DMXLight', category: 'Outputs', tags: ['output', 'dmx', 'light', 'lamp', 'fixture', 'moving head', 'par', 'spot', 'wash', 'beam', 'dimmer', 'gobo', 'pan', 'tilt'], about: 'A real light, from a plain lamp to a moving head. Choose it in Outputs, from a library of lamps: its inputs are what that lamp can do. A list gives each of several equal lights its own value.', in: [{ name: 'Dimmer', kind: 'number', also: ['list'], value: 0, min: 0, max: 1 }, { name: 'Colour', kind: 'colour', also: ['list'], value: { r: 1, g: 1, b: 1 } }], out: [], set: [{ name: 'Output', kind: 'text', value: '' }], place: 'root' },
   'artlux/preview@1': { name: 'Preview', category: 'Outputs', tags: ['window', 'viewer', 'monitor', 'see', 'texture', 'look'], about: 'Shows a picture on the canvas before it goes to a screen. The picture goes on unchanged.', in: [{ name: 'Picture', kind: 'picture', value: null }], out: [{ name: 'Picture', kind: 'picture', value: null }] },
   // Lists. A list on a pin of a node that draws makes copies; a node that computes gives a list back, slice by slice.
   'artlux/linear-spread@1': { name: 'LinearSpread', category: 'List', tags: ['many', 'copies', 'row', 'line', 'repeat', 'count'], about: 'A list of numbers with the same distance between them. Use it to put copies in a row.', in: [n('Centre'), n('Width', 1000), n('Phase', 0, { unit: 'turns' }), n('Count', 10, { min: 0 })], out: [{ name: 'Values', kind: 'list', value: [] }], set: [ENDS] },
@@ -99,6 +102,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   ...TRAVEL,
   ...ACTOR,
   ...SOUND,
+  ...TALK,
   ...DRAW,
   // It stands in every graph and does nothing: the piece runs the same without it.
   'artlux/note@1': { name: 'Note', category: 'Help', tags: ['comment', 'text', 'words', 'explain', 'write'], about: 'Words on the canvas, for you and for whoever reads the patch. The visitor never sees them. An empty line begins a new paragraph.', in: [], out: [], set: [{ name: 'Text', kind: 'text', value: '', lines: true }, n('Width', 260, { min: 120, max: 900 })] },
@@ -184,6 +188,7 @@ export const PINS_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pi
   [THREE_CODE]: set => withPins(set.Space === 'Table' ? { ...three, out: [{ name: 'Entity', kind: 'entity', value: null, about: SAYS_ENTITY }] } : three)(set),
   ...Object.fromEntries([SHADER, SHADER_MATERIAL].map(use => [use, (set: Record<string, Value>): Pins => { const own = DRAW[use]!; return { ...own, in: [...own.in, ...shaderPins(set.Code)] }; }])),
   ...SMALL_PINS,
+  ...TALK_PINS,
   ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1'].map(use => [use, unitPins(LIBRARY[use]!)])),
   'artlux/framedelay@1': set => { const d = LIBRARY['artlux/framedelay@1']!, kind = kindOf(set, 'number'); return kind === 'number' ? d : { ...d, in: swap(d.in, ['Input'], kind), out: swap(d.out, ['Output'], kind) }; },
   'artlux/get-slice@1': set => { const d = LIBRARY['artlux/get-slice@1']!, kind = { Text: 'text', Switch: 'switch', Colour: 'colour', Point: 'point', Transform: 'transform' }[set.Kind as string] as ValueKind | undefined; return kind ? { ...d, out: [{ ...d.out[0]!, kind, value: ZERO[kind] ?? null }, d.out[1]!] } : d; },
@@ -198,6 +203,8 @@ export function screenPins(outputs: Record<string, Output>, set: Record<string, 
   const plain = LIBRARY[SCREEN]!, id = set?.Output, o = typeof id === 'string' && Object.hasOwn(outputs, id) ? outputs[id] : undefined, pieces = o?.kind === 'screen' ? o.pieces : undefined;
   return pieces?.length ? { ...plain, in: inputsOf([...pieces].reverse()).map(name => ({ ...plain.in[0]!, name })) } : plain;
 }
+/** The pins of a node that stands for something in the room, and gets them from there. Null: any other node. */
+export const roomPins = (use: string, outputs: Record<string, Output>, set: Record<string, Value> | undefined): Pins | null => (use === SCREEN ? screenPins(outputs, set) : use === LIGHT ? lightPins(LIBRARY[LIGHT]!, outputs, set) : null);
 /** The input an object reads its picture from. */
 export const inputOf = (p: Pick<Piece, 'name' | 'input'>): string => p.input ?? p.name;
 /** How many pixels its pictures have: a screen may cut a picture that is larger than itself. */

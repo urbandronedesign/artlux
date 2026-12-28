@@ -7,7 +7,7 @@ import { renameContent } from '@artlux/ix-content/uses';
 import { applyEdits, checkProject, createHistory, did, redo, undo } from '@artlux/ix-project';
 import type { History } from '@artlux/ix-project';
 import { Canvas, createLive, flushCode, ShowAlone, ShowComes } from '@artlux/ix-canvas';
-import type { FilesSide, Live, OutputsSide, PuckSide, ShowSide, View } from '@artlux/ix-canvas';
+import type { LampLibrary, Live, OutputsSide, PuckSide, ShowSide, View } from '@artlux/ix-canvas';
 import type { ShowAsk } from '@artlux/ix-show';
 import type { ShowDone, ShowSays, StageNow } from '../preload/stage.ts';
 import { createStageRuns } from './stage.ts';
@@ -25,6 +25,7 @@ import type { Template } from '@artlux/ix-help';
 import { isKept } from '@artlux/ix-puck';
 import type { Kept } from '@artlux/ix-puck';
 import { devices, roomLive, sound } from './av.ts';
+import { talkSide } from './talk.ts';
 import { feeds } from './feeds.ts';
 import { contentSide, fitFile, lengthsOf } from './content.ts';
 import { aged, copied, filesOf, filesSide, urlOf, whyOf } from './files.ts';
@@ -318,6 +319,8 @@ export function App() {
   return <>{page}{(showSide?.comes || showSide?.waits !== undefined) && !stage && <ShowComes show={showSide} />}{question && <Ask q={question} />}{about !== null && <About version={about} onClose={() => setAbout(null)} />}</>;
 }
 
+/** The library of lamps: main reads it, and only when it is asked. */
+const LAMPS: LampLibrary = { list: () => window.ix.lamps(null), get: id => window.ix.lamps(id), bring: from => window.ix.bringLamp(from) };
 /** While a proposal is only tried, nothing here reaches a display or a lamp. */
 const STILL: Pick<OutputsSide, 'place' | 'front' | 'setLive' | 'setDark' | 'identify' | 'light'> = { place() {}, front() {}, setLive() {}, setDark() {}, identify() {}, light() {} };
 
@@ -343,14 +346,15 @@ function Piece({ d, show, assistant, chat, outputs, real, put, note, trouble, on
   useEffect(() => { const rest = () => { if (document.hidden) d.pictures.rest(); }; document.addEventListener('visibilitychange', rest); return () => document.removeEventListener('visibilitychange', rest); }, [d.pictures]);
   // Of its own: the window of the strip keeps it while the outputs say something new.
   const reads = useCallback((output: Id, onWide: (wide: number) => void) => <Reads key={output} running={running} pictures={d.pictures} output={output} onWide={onWide} />, [running, d.pictures]);
+  const talk = useMemo(() => talkSide(d.session), [d.session]);
   const side = useMemo((): OutputsSide | undefined => {
     if (!outputs) return undefined;
     const act = (a: OutputAct) => window.ix.output(d.session, a), { wants: _, ...now } = outputs;
-    return { ...now, sound, place: (output, place) => act({ do: 'place', output, place }), front: output => act({ do: 'front', output }), setLive: on => act({ do: 'live', on }), setDark: on => act({ do: 'dark', on }), identify: output => act({ do: 'identify', output }), light: (output, rgb) => act({ do: 'light', output, rgb }),
+    return { ...now, sound, talk, place: (output, place) => act({ do: 'place', output, place }), front: output => act({ do: 'front', output }), setLive: on => act({ do: 'live', on }), setDark: on => act({ do: 'dark', on }), identify: output => act({ do: 'identify', output }), light: (output, rgb, at) => act({ do: 'light', output, rgb, ...(at !== undefined && { at }) }), lamps: LAMPS, setPort: (box, port) => act({ do: 'port', box, port }), serial: () => window.ix.serial(),
       preview: output => <Preview key={output} running={running} pictures={d.pictures} output={output} dark={dark} />, reads, picture: l => (l.kind === 'image' ? d.url(l.file) ?? undefined : undefined),
       map: (output, send, page) => <MapSide key={output} page={page} output={output} real={real} running={running} pictures={d.pictures} outputs={outputs} send={send} act={act} session={d.session} />,
       mappings: { out: m => window.ix.mappingOut(d.session, m), in: () => window.ix.mappingIn(d.session) } };
-  }, [outputs, d.session, d.pictures, d.url, running, reads]);
+  }, [outputs, d.session, d.pictures, d.url, running, reads, talk]);
   // The author's own widgets are of this PC, not of the project. One that this version does not know stays in the file, unseen.
   const [mine, setMine] = useState<readonly Kept[]>([]), widgets = useMemo(() => { const ask = (keep?: Kept, forget?: Kept) => { void window.ix.widgets(keep, forget).then(w => setMine(w.filter(isKept))); }; return { onKeep: (k: Kept) => ask(k), onForget: (k: Kept) => ask(undefined, k), ask }; }, []);
   useEffect(() => widgets.ask(), [widgets]);

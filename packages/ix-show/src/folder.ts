@@ -46,7 +46,6 @@ export async function missingOf(dir: string, file: ShowFile): Promise<Record<str
   for (const r of file.rows) { if (!by.has(r.project)) { const p = await projectFolder(dir, r.project); by.set(r.project, p.ok ? null : p.reason); } const x = by.get(r.project); if (x) out[r.id] = x; }
   return out;
 }
-export const hasShow = (dir: string) => stat(join(dir, SHOW)).then(s => s.isFile(), () => false);
 async function textOf(dir: string): Promise<string | null> {
   const path = join(dir, SHOW), s = await patiently(() => stat(path)).catch(e => { if (code(e) === 'ENOENT') return null; throw e; });
   if (!s) return null;

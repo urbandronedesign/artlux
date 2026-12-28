@@ -14,7 +14,7 @@ const page = mkdtempSync(join(tmpdir(), 'ix-remote-t-')); writeFileSync(join(pag
 const ends: (() => Promise<void>)[] = []; after(async () => { for (const f of ends) await f(); rmSync(page, { recursive: true, force: true }); });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** A PC with much to do is slow, not wrong. */
-const until = async (f: () => unknown, what: string) => { for (let i = 0; i < 200; i++) { if (f()) return; await wait(25); } throw new Error(`it never happens: ${what}`); };
+const until = async (f: () => unknown, what: string) => { for (const end = performance.now() + 30_000; performance.now() < end;) { if (f()) return; await wait(25); } throw new Error(`it never happens: ${what}`); };
 type Got = { code: number; head: Record<string, string | string[] | undefined>; text: string; json: any };
 
 async function make(more: Partial<RemoteOptions> = {}) {
@@ -48,10 +48,10 @@ test('pairing: wrong PIN, too many tries, new PIN; the cookie is out of the reac
   assert.equal((await call('GET', '/picture/sea', undefined, { Cookie: a.cookie })).head['content-type'], 'image/png'); assert.equal((await ask(`${a.cookie}x`, { do: 'next' })).code, 401);
 });
 test('a press is done once and said to all; a late one, a locked one and too many are not', async () => {
-  const { r, show, pair, ask, listen } = await make(), a = (await pair()).cookie, b = (await pair()).cookie, one = await listen(a), two = await listen(b); await wait(50); assert.equal(one.all[0]!.data.now.plays, false); assert.equal(two.all[0]!.data.you, 'iPhone 2');
-  assert.deepEqual((await ask(a, { do: 'start', row: 'sea' })).json, { ok: true }); await wait(120); for (const s of [one, two]) { const l = s.all.filter(e => e.name === 'state').at(-1)!.data; assert.ok(l.now.plays && l.now.row === 'sea' && !l.now.changes); assert.ok(Math.abs(l.clock - Date.now()) < 1000); }
+  const { r, show, pair, ask, listen } = await make(), a = (await pair()).cookie, b = (await pair()).cookie, one = await listen(a), two = await listen(b); await until(() => one.all[0] && two.all[0], 'the state'); assert.equal(one.all[0]!.data.now.plays, false); assert.equal(two.all[0]!.data.you, 'iPhone 2');
+  assert.deepEqual((await ask(a, { do: 'start', row: 'sea' })).json, { ok: true }); for (const s of [one, two]) { const last = () => s.all.filter(e => e.name === 'state').at(-1)!.data; await until(() => last().now.plays && last().now.row === 'sea' && !last().now.changes, 'it plays'); const l = last(); assert.ok(Math.abs(l.clock - Date.now()) < 1000); }
   const n = show.asked.length; assert.equal((await ask(a, { do: 'next' }, Date.now() - 9000)).code, 409); assert.equal((await ask(a, { do: 'next' }, Date.now() + 9e6)).code, 409); assert.equal((await ask(a, { do: 'next' }, NaN)).code, 409); assert.equal(show.asked.length, n);
-  r.lock(true); await wait(50); assert.ok(two.all.at(-1)!.data.locked); assert.equal((await ask(a, { do: 'next' })).code, 423); assert.equal(show.asked.length, n); r.lock(false);
+  r.lock(true); await until(() => two.all.at(-1)!.data.locked, 'it is locked'); assert.equal((await ask(a, { do: 'next' })).code, 423); assert.equal(show.asked.length, n); r.lock(false);
   const many = await Promise.all(Array.from({ length: 40 }, () => ask(a, { do: 'pause', on: true }))); assert.ok(many.some(x => x.code === 429)); assert.ok(many.filter(x => x.code === 200).length >= 15); one.end(); two.end();
 });
 test('two edits from the same state: the second one is told that it lost; Next in between spoils nothing', async () => {
@@ -77,7 +77,8 @@ test('what the clock does next is said in the words of the PC', async () => {
 });
 test('the server says which page it has, and what ends the row that plays', async () => {
   const other = mkdtempSync(join(tmpdir(), 'ix-remote-t-')); writeFileSync(join(other, 'index.html'), '<link rel="icon" href="/icon-180.png"><script type="module" crossorigin src="/assets/index-A1.js"></script><link rel="stylesheet" crossorigin href="/assets/index-B2.css">'); try {
-    const { show, pair, listen } = await make({ page: other }), s = await listen((await pair()).cookie); await until(() => s.all[0], 'the state'); assert.equal(s.all[0]!.data.page, '/assets/index-A1.js /assets/index-B2.css'); assert.equal(s.all[0]!.data.end, null); show.ask({ do: 'start', row: 'sea' }); await until(() => s.all.at(-1)!.data.end, 'its end'); const { end, now } = s.all.at(-1)!.data; assert.ok(end.at <= now.ends); s.end();
+    // Without hours: at 09:00 one of them starts `sea` again, and from 08:40 on that is its end.
+    const show = falseShow({ ...structuredClone(FILE), hours: [] }), { r, pair, listen } = await make({ page: other, now: show.now, ask: show.ask }); show.on(r.tell); const s = await listen((await pair()).cookie); await until(() => s.all[0], 'the state'); assert.equal(s.all[0]!.data.page, '/assets/index-A1.js /assets/index-B2.css'); assert.equal(s.all[0]!.data.end, null); show.ask({ do: 'start', row: 'sea' }); await until(() => s.all.at(-1)!.data.end, 'its end'); const { end, now } = s.all.at(-1)!.data; assert.ok(end.at <= now.ends); s.end();
   } finally { rmSync(other, { recursive: true, force: true }); }
 });
 test('a large show: one hour is changed, and the others come as their id alone', async () => {

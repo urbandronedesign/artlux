@@ -76,6 +76,7 @@ export class World {
     const p = this.project, { values, visit, room } = this.out, outputs: Look['outputs'] = {}, all = this.state.all.size ? this.state.all : drawn(values, { values: this.wanted() }, nothingDrawn(), this.t).all;
     const see = (kind: Seen['kind']): Seen => ({ kind, words: [], films: [], images: [], fills: [], things: [], codes: [], layers: 0 });
     for (const [id, o] of Object.entries(p.room.outputs)) {
+      if (o.kind === 'light') continue;
       const s = see(o.kind); outputs[o.name] = s;
       if (o.kind === 'screen') { const layers = [...(room.screens[id] ?? []), ...Object.values(room.pieces?.[id] ?? {}).flat()]; s.layers = layers.length; for (const l of layers) this.picture(s, l, all); }
       else if (o.kind === 'strip') { const b = room.strips[id] ?? [], order = o.order ?? 'rgb', flat: RGB[] = []; for (let i = 0; i + 2 < b.length; i += 3) { const c: RGB = [0, 0, 0]; for (let k = 0; k < 3; k++) c['rgb'.indexOf(order[k]!)] = b[i + k]! / 255; flat.push(c); }

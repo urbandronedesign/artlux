@@ -1,7 +1,7 @@
 // The nodes that draw: names, pictures with a size, lists, and the flat list for the page (plans/artlux-interactive/draw.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAW, LIBRARY, MAX_COPIES, THREE_CODE } from '@artlux/ix-contracts';
+import { DRAW, LIBRARY, MAX_COPIES } from '@artlux/ix-contracts';
 import type { Order, Project, Value } from '@artlux/ix-contracts';
 import { drawn, evaluateFrame, inputsOf, nothingDrawn, registry, startFrame, wantedByRoom } from '../src/index.ts';
 import type { DrawnState } from '../src/index.ts';

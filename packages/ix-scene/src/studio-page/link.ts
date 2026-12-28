@@ -69,7 +69,6 @@ export function canTouch(all: ReadonlyMap<Key, Drawn>, from: Key): boolean {
   const go = (k: Key): boolean => { const d = been.has(k) ? undefined : all.get(k); been.add(k); return !!d && (TOUCH.has(d.use) && d.in.Enabled !== false || d.use === THREE_CODE && codeHears(d) || look(d.in, 0)); };
   return go(from);
 }
-export type StudioLink = ReturnType<typeof createStudioLink>;
 export { ownSize } from '../link-parts.ts';
 export function createStudioLink(o: StudioOptions) {
   const now = o.now ?? (() => performance.now()), suspects = createSuspects(now), rare = createRare(now, 'The page that draws'), feeder = createFeeder(o.live, (m, give) => post(m, give));

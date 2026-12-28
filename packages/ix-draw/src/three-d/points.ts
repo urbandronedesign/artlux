@@ -11,7 +11,6 @@ import { atRest, cornerOf } from './rest.ts';
 import { begin, next, Scatter, type Batch, type Form } from './scatter.ts';
 import { ROW, rowOf } from './swim.ts';
 
-type Input = Record<string, Value>;
 /** Never changed after it was given: other points are another object, so whoever holds it is told. */
 export interface Points { is: 'points'; count: number; /** 16 numbers for each: y stands on the surface. */ m: Float32Array; ids: Uint32Array; /** Red, green, blue of each, as light. */ tint: Float32Array | null; /** On what they are, for who looks at the wire. */ on: Entity[];
   /** As they were laid: what the graphics card keeps. Since then all went together to `over`, and each moves by itself. `m` is counted only when somebody asks for it. */ base?: Float32Array; over?: Float32Array | null; moves?: readonly Move[];

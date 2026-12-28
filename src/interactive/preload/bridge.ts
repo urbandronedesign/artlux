@@ -1,11 +1,12 @@
 // What the window may ask of the main process, and what it may be told. Types, and two words: both sides import this file.
-import type { OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
-import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, Reference, RoomFrame, SavedMapping, ScreenFinger, Weight } from '@artlux/ix-contracts';
+import type { LampRow, OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
+import type { ContentItem, Done, Id, LightProfile, Line, LibraryBlock, LibraryView, Project, Reference, RoomFrame, SavedMapping, ScreenFinger, Weight } from '@artlux/ix-contracts';
 import type { From, Senders } from './feeds.ts';
 import type { ShowAct, ShowDone, ShowSays, Side, StageNow, StageSaid } from './stage.ts';
 import type { Sheet } from '@artlux/ix-engine';
 import type { ChatAct, ChatNow } from './chat.ts';
 import type { ChatTold } from './chat-told.ts';
+import type { TalkAct, TalkBatch, TalkNow, TalkTell } from './talk.ts';
 import type { AssistantAct, AssistantAsk, AssistantNow, AssistantSaid } from './assistant.ts';
 
 export type Command = 'new' | 'example' | 'open' | 'save' | 'saveAs' | /** What was not saved. */ 'back' | 'undo' | 'redo' | 'close' | /** Windows ends the session: what the recovery should have, now. */ 'last' | { open: string } | /** Help ▸ About, with the version of the app. */ { about: string } | /** The key was pressed in the window of the table: it is for the piece, whatever text field waits here. */ { step: 'undo' | 'redo' };
@@ -27,8 +28,10 @@ export type Saved = { ok: true; path: string; name: string; /** The calibration 
 export interface Kept { session: number; project?: Project | null; visit?: string }
 
 /** The outputs on this PC, as the page shows them. `wants`: an engine plays the room, and needs every image of the visit. */
-export type OutputsNow = Pick<OutputsSide, 'displays' | 'places' | 'live' | 'dark' | 'states'> & { wants: boolean; /** The names of the calibration files in use. */ lines: Record<Id, string> };
-export type OutputAct = { do: 'place'; output: Id; place: ScreenPlace } | { do: 'identify' | 'front'; output: Id } | { do: 'light'; output: Id; rgb: [number, number, number] | null } | { do: 'live' | 'dark'; on: boolean }
+export type OutputsNow = Pick<OutputsSide, 'displays' | 'places' | 'live' | 'dark' | 'states' | 'ports'> & { wants: boolean; /** The names of the calibration files in use. */ lines: Record<Id, string> };
+export type OutputAct = { do: 'place'; output: Id; place: ScreenPlace } | { do: 'identify' | 'front'; output: Id } | { do: 'light'; output: Id; rgb: [number, number, number] | null; /** Of a row of lights: only this one, from 0. */ at?: number }
+  /** Which serial port a DMX box on USB is on this PC. */
+  | { do: 'port'; box: string; port: string | null } | { do: 'live' | 'dark'; on: boolean }
   /** A test picture for a projector, over what it plays. */
   | { do: 'test'; output: Id; test: { png: Uint8Array; over?: number; piece?: string } | null };
 
@@ -149,6 +152,15 @@ export interface Bridge {
   room(session: number, room: Project['room']): void;
   frame(session: number, frame: RoomFrame): void;
   output(session: number, act: OutputAct): void;
+  /** The library of lamps: a line for each, or all of one. */
+  lamps(id: null): Promise<LampRow[]>; lamps(id: string): Promise<LightProfile | null>;
+  /** A lamp from a .gdtf file: the one that was dropped, or the person chooses (null). Null: they gave up. */
+  bringLamp(from: File | null): Promise<{ profile: LightProfile } | { why: string } | null>;
+  /** The serial ports that this PC has now. */
+  serial(): Promise<string[]>;
+  /** The devices of the room (talk.ts): what they said, what a visit says to them, and how they are, for the list. */
+  onTalk(f: (b: TalkBatch) => void): void; talk(t: TalkTell): void;
+  onDevicesNow(f: (n: { session: number; now: TalkNow }) => void): void; device(session: number, act: TalkAct): void;
   /** Asks for a file that bends a screen onto the real thing, and copies it into the project. `reason`: in words; '' when the author gave up. */
   calibrate(session: number): Promise<Done<Line>>;
   /** A saved mapping as one file outside of the project, and back. Main asks where, and copies its calibration files. `reason`: '' when the author gave up. */

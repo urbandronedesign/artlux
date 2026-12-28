@@ -1,8 +1,8 @@
 // The piece as a page of text: names beside ids, one line for one thing, the inside of a part only when asked.
-import { libraryPins, REGION_NAMES, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
-import type { Channel, Graph, GraphNode, HelpPatch, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
+import { DEVICE_KINDS, libraryPins, lightMode, lightPlan, lightRow, REGION_NAMES, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
+import type { Channel, Graph, GraphNode, HelpPatch, LightOut, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
 import { graphAt, graphs, nodeName, pinsOfNode, playedNodes, regionOf, splitUse } from '@artlux/ix-project';
-import { arrowText, channelAt, channelNames, find, nodeNames, outputNames, uses } from './say.ts';
+import { arrowText, channelAt, channelNames, deviceNames, find, nodeNames, outputNames, uses } from './say.ts';
 import { contentLines, fileLines } from './content.ts';
 import type { Content } from './content.ts';
 import { trackCount, trackLines, withoutTracks } from './tracks.ts';
@@ -83,11 +83,19 @@ const partLine = (p: Project, path: string, part: Part, used: number) => {
   return `${path} ${quote(part.name, 60)}${part.region ? ` (${[REGION_NAMES[part.region.kind], ...edgeOf(part)].join('; ')})` : ''}: in ${pins(part.inputs)}; out ${pins(part.outputs)}; ${plural(n, 'node')}${autos.length ? `, automata ${some(autos.map(id), 6)}` : ''}, used ${plural(used, 'time')}`;
 };
 const channelLine = (k: string, c: Channel) => `${id(k)} ${quote(c.name, 60)}: ${c.kind}, starts at ${value(c.start, 60)}${c.min !== undefined || c.max !== undefined ? `, ${c.min ?? ''}..${c.max ?? ''}` : ''}${c.unit ? ` ${quote(c.unit, 20)}` : ''}${c.choices ? `, one of ${some(c.choices.map(x => quote(x, 40)), 12)}` : ''}${c.of === 'puck' ? ', one per puck' : ''}${c.write === 'logic' ? ', written only by states' : ''}${c.keep ? ', kept between visits' : ''}`;
+/** What the lamp can do is what its node takes. Where it is sent is not said: nobody but the author changes that. */
+function lampLine(o: LightOut): string {
+  const mode = lightMode(o), { count } = lightRow(o), range = (x: PinSpec) => (x.choices ? ` one of ${some(x.choices.map(c => quote(c, 30)), 5)}` : x.kind === 'number' ? ` ${value(x.min ?? 0)}..${value(x.max ?? 1)}${x.unit ? ` ${x.unit}` : ''}` : '');
+  return `${quote(`${o.profile.manufacturer} ${o.profile.model}`, 60)}${count > 1 ? `, ${count} equal ones: a list on an input gives each its own value` : ''}; its node takes ${mode ? some(lightPlan(o.profile, mode).pins.map(x => `${pin(x.name)} ${x.kind}${range(x)}`), 14) : 'nothing: its mode is not there'}`;
+}
 function outputLine(k: string, o: Output): string {
+  if (o.kind === 'light') return `${id(k)} ${quote(o.name, 60)}: DMX light, ${lampLine(o)}`;
   const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}${o.picture ? `, its pictures ${o.picture.width} x ${o.picture.height}` : ''}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
   return `${id(k)} ${quote(o.name, 60)}: ${o.kind}, ${size}`;
 }
 
+/** Whom the nodes OSCReceiver, WebSocketSender and so on can name in Device. Without an address: that is between the author and the room. */
+const deviceLines = (p: Project): string[] => Object.entries(p.room.devices ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, d]) => `${id(k)} ${quote(d.name, 60)}: ${DEVICE_KINDS[d.kind]}${d.kind === 'osc' ? `, ${[d.listen === undefined ? '' : 'can be heard', d.host && d.port ? 'can be sent to' : ''].filter(Boolean).join(' and ') || 'has no address yet'}` : d.way === 'out' && !d.url ? ', has no address yet' : ''}`);
 /** The first levels of a project; what is long is cut and says where to look. */
 export function overview(p: Project, problems: Problem[]): string[] {
   const used = new Map<string, number>(), lines: string[] = [], errors = problems.filter(x => x.level === 'error').length;
@@ -103,6 +111,7 @@ export function overview(p: Project, problems: Problem[]): string[] {
   section('blocks and puck UIs (look at "block:<id>" or "puck:<id>" for the inside)', parts, 2500, '"parts"');
   section('channels', Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!)), 1800, '"channels"');
   section('room outputs', Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), 1000, '"room"');
+  if (deviceNames(p).length) section('devices', deviceLines(p), 600, '"room"');
   lines.push(`## check: ${plural(errors, 'error')}, ${plural(problems.length - errors, 'warning')}${problems.length ? ' (tool check)' : ''}`);
   return lines;
 }
@@ -120,7 +129,7 @@ const withoutCode = (n: GraphNode): GraphNode => { if (!hasCode(n.use) || !n.set
 /** One place, in full: what `edit` needs to change it. */
 export function detail(p: Project, at: string, content: Content | null): string[] {
   if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
-  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!))];
+  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none'])];
   if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
   if (at === 'assets') return contentLines(p, content);
   if (at.startsWith('assets/')) return fileLines(p, at, content);

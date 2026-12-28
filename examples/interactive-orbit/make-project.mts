@@ -1,4 +1,4 @@
-// Writes the project beside it: `node examples/interactive-orbit/make-project.mts`. The block comes from the library of the app (packages/ix-blocks/src/viewer.ts), the mill from the help (packages/ix-help/test/make-mill.ts).
+// Writes the project beside it: `node examples/interactive-orbit/make-project.mts`. The block comes from the library of the app (packages/ix-blocks/src/viewer.ts), the mill from the help (packages/ix-help/scripts/make-mill.ts).
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

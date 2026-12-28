@@ -1,4 +1,4 @@
-// Reading OSC 1.0, without a dependency: the wire format is trivial. Pure: bytes in, messages out; the socket
+// Reading and writing OSC 1.0, without a dependency: the wire format is trivial. Pure: bytes in, messages out; the socket
 // belongs to the app.
 
 /** One message. ArtLux Show adds who sent it (shared/protocol.ts OscMessage). */
@@ -23,14 +23,14 @@ export function decodeMessage(buf: Buffer): OscMessage | null {
     const [tags, afterTags] = readString(buf, afterAddr);
     if (!tags.startsWith(',')) return { address, args: [] };
     const args: (number | string)[] = [];
-    let pos = afterTags;
+    let pos = afterTags, text = 0; // A blob with a length below zero leads back: no text is read twice, or one packet would hold the app.
     for (let i = 1; i < tags.length; i++) {
       switch (tags[i]) {
         case 'i': args.push(buf.readInt32BE(pos)); pos += 4; break;
         case 'f': args.push(buf.readFloatBE(pos)); pos += 4; break;
         case 'd': args.push(buf.readDoubleBE(pos)); pos += 8; break;
         case 's':
-        case 'S': { const [s, n] = readString(buf, pos); args.push(s); pos = n; break; }
+        case 'S': { const [s, n] = readString(buf, pos); args.push(s); text += n - pos; pos = n; if (text > buf.length + 4) return null; break; }
         case 'b': { const len = buf.readInt32BE(pos); pos += 4 + Math.ceil(len / 4) * 4; break; } // blob: skip
         case 'T': args.push(1); break;
         case 'F': args.push(0); break;
@@ -61,4 +61,46 @@ export function decodePacket(buf: Buffer, out: OscMessage[]): void {
   }
   const msg = decodeMessage(buf);
   if (msg) out.push(msg);
+}
+
+// ---- Encode ------------------------------------------------------------------
+
+/** One argument with its OSC type said, not guessed. The shape of ArtLux Show (shared/protocol.ts). */
+export type OscTypedArg = { t: 'i'; v: number } | { t: 'f'; v: number } | { t: 'T' } | { t: 'F' } | { t: 's'; v: string };
+
+export function padString(str: string): Buffer {
+  const raw = Buffer.from(str, 'utf8');
+  const len = Math.floor(raw.length / 4 + 1) * 4; // null-terminate + 4-byte align
+  const b = Buffer.alloc(len);
+  raw.copy(b);
+  return b;
+}
+
+export function encodeMessage(address: string, args: (number | string)[]): Buffer {
+  let tags = ',';
+  const argBufs: Buffer[] = [];
+  for (const a of args) {
+    if (typeof a === 'string') { tags += 's'; argBufs.push(padString(a)); }
+    else if (Number.isInteger(a)) { tags += 'i'; const b = Buffer.alloc(4); b.writeInt32BE(a | 0); argBufs.push(b); }
+    else { tags += 'f'; const b = Buffer.alloc(4); b.writeFloatBE(a); argBufs.push(b); }
+  }
+  return Buffer.concat([padString(address), padString(tags), ...argBufs]);
+}
+
+// Typed encode for the timeline OSC tracks: the TRACK decides the tag, never the number's shape (see
+// OscTypedArg for why guessing breaks a float track that lands on a whole value). 'T'/'F' carry no
+// payload — the type tag is the value, which is what a receiver's `isBoolean()` reads.
+export function encodeTyped(address: string, args: OscTypedArg[]): Buffer {
+  let tags = ',';
+  const argBufs: Buffer[] = [];
+  for (const a of args) {
+    switch (a.t) {
+      case 'i': { tags += 'i'; const b = Buffer.alloc(4); b.writeInt32BE(Math.max(-2147483648, Math.min(2147483647, Math.round(a.v)))); argBufs.push(b); break; }
+      case 'f': { tags += 'f'; const b = Buffer.alloc(4); b.writeFloatBE(a.v); argBufs.push(b); break; }
+      case 'T': tags += 'T'; break;
+      case 'F': tags += 'F'; break;
+      case 's': tags += 's'; argBufs.push(padString(a.v)); break;
+    }
+  }
+  return Buffer.concat([padString(address), padString(tags), ...argBufs]);
 }

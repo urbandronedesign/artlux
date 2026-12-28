@@ -13586,6 +13586,27 @@ check(
   },
 );
 
+// ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
+check(
+  'ArtLux Interactive has the DMX code that Show has now',
+  'packages/ix-contracts/src/show-lights.js is generated from profilePack.ts, colorEngine.ts and fixtureSignal.ts. ' +
+  'If one of them changes and the file is not made again, the same lamp gets other bytes from the two apps, and nothing says so.',
+  () => {
+    const r = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'packages/ix-contracts/scripts/show-lights.cjs'), '--check'], { encoding: 'utf8' });
+    return r.status === 0 ? null : (r.stderr || String(r.error ?? 'the check did not run')).trim().slice(0, 400);
+  },
+);
+
+check(
+  'ArtLux Interactive reads a GDTF file with the importer that Show has now',
+  'src/interactive/main/show-gdtf.js is generated from src/main/gdtf.ts. If that one changes and the file is not made again, ' +
+  'the same .gdtf file becomes another lamp in the two apps, and nothing says so.',
+  () => {
+    const r = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'src/interactive/main/show-gdtf.cjs'), '--check'], { encoding: 'utf8' });
+    return r.status === 0 ? null : (r.stderr || String(r.error ?? 'the check did not run')).trim().slice(0, 400);
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

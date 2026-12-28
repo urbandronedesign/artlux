@@ -138,7 +138,6 @@ export function packBaked(w: number, h: number, uv: Float32Array): { map: Float3
   return { map, covers };
 }
 
-interface Target { fbo: WebGLFramebuffer; tex: Tex }
 interface Smooth { w: number; h: number; many: WebGLFramebuffer; bufs: WebGLRenderbuffer[]; one: WebGLFramebuffer; tex: WebGLTexture[] }
 
 export class Painter {

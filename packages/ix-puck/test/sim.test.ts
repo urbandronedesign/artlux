@@ -149,3 +149,13 @@ test('a visit with three is kept, and plays again the same', () => {
   const t = choice(); t.sim.move(1, 300, 400); t.sim.move(3, 900, 400); t.run(500); t.sim.record(); t.run(400); t.sim.move(2, 600, 600); t.run(600); t.sim.put(1, false); t.run(1600); t.sim.stop(); const end = t.poses(), rec = JSON.parse(JSON.stringify(t.sim.recording)); assert.deepEqual(end.map(p => p.puck), [2, 3]); assert.equal(rec.third, t.sim.printed[2]);
   const n = choice(); assert.ok(n.sim.load(rec)); n.sim.replay(); for (let i = 0; i < 2000 && n.sim.speed !== null; i++) n.image(); assert.deepEqual(n.poses(), end); assert.deepEqual([1, 2, 3].map(p => n.sim.pucks[p as PuckId].on), [false, true, true]);
 });
+test('what the devices of the room said is kept with the visit, and comes again at its time, each message once', () => {
+  const fact = (n: number, heard = true) => ({ board: { kind: 'websocket' as const, there: true, open: true, now: { n }, ...(heard && { heard: [{ name: 'n', value: n }] }) } });
+  let real = 0, talk: ReturnType<typeof fact> = fact(1, false); const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, talk: () => talk });
+  const seen = (ms: number) => { real += ms; return [...sim.frames()].map(f => f.talk?.board); };
+  sim.record(); seen(100); talk = fact(2); seen(100); talk = fact(2, false); seen(100); talk = fact(3); seen(100); talk = fact(3, false); seen(100); sim.stop();
+  const kept = JSON.parse(JSON.stringify(sim.recording)); talk = fact(99);
+  assert.equal(sim.load({ ...kept, items: [{ t: 0, talk: { a: { kind: 'x' } } }] }), false); assert.equal(sim.load(kept), true); sim.replay();
+  const all = Array.from({ length: 40 }, () => seen(16)).flat().slice(0, -5);
+  assert.deepEqual(all.flatMap(f => f?.heard?.map(h => h.value) ?? []).filter(v => v !== 99), [2, 3]); assert.equal(all.find(f => f)!.now!.n, 1);
+});

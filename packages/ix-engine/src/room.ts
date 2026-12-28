@@ -7,6 +7,7 @@ import { createScenes } from './scenes.ts';
 import type { Scenes } from './scenes.ts';
 import type { EngineEvent, EngineProcess, ProcessOptions } from './process.ts';
 import { dress, drawnIn, feedIs, filmFailed, filmIsReady, fit, frameToEngine, layersOn, left, opening, startMemory, toEngine, wires, without } from './translate.ts';
+import { atRest, dimmed } from '@artlux/ix-room';
 import type { Aid, Base, Calibration, EngineOptions, FrameMessages, Wire } from './translate.ts';
 
 export interface RoomEngineOptions extends Omit<ProcessOptions, 'greet'>, Omit<EngineOptions, 'media' | 'scenes'> { /** The project folder. */ folder: string }
@@ -22,6 +23,8 @@ export interface RoomEngine {
   aids(a: Record<string, Aid>): Record<string, string>;
   /** The calibration files of this PC, by screen. The engine reads one when the window of its screen opens; a new one opens the window again. Given back: those that are left out, with the reason. */
   calibrations(c: Record<string, Calibration>): Record<string, string>;
+  /** The serial port of each DMX box on USB, by the name it has in the room. */
+  ports?(p: Record<string, string>): void;
   /** Another project, in the folder `dir`. The engine and its windows stay; no picture, film or fault of the one before is known any more. The next `show` brings the first image. */
   folder(dir: string): void;
   /** What the last image still waits for, in words for a log: films without their first picture, drawn pictures that have not come, the engine itself. Empty: all of it can be seen. */
@@ -33,6 +36,8 @@ export interface RoomEngine {
   stop(how?: { dark?: boolean }): Promise<void>;
 }
 
+/** Every lamp dark, and each head where it was. */
+const darkLamps = (b: Base, f: RoomFrame) => Object.fromEntries(b.strips.map(s => [s.id, dimmed(s.output, f.strips[s.id] ?? atRest(s.output), 0)]));
 const SOON = 3000, FALLS = 3, GOODBYE = 1000, DARK = 150, DARK_LIMIT = 5000, CORRECTIONS = 5, IN_A_ROW = 1500, ANSWER = 3000;
 
 export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
@@ -62,7 +67,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
       options = { ...options, displays: { ...options.displays, [id]: { ...place, window: true } } };
       tell({ kind: 'place', screen: id, place, text: 'The window took the new shape of its screen.' });
     }
-    const b = toEngine(project, options), was = base ? wires(base, now() + GOODBYE) : [];
+    const b = toEngine(project, options), was = base ? wires(base, now() + GOODBYE, last?.frame.strips) : [];
     if (engine.state === 'up') engine.send(b.output);
     if (base && shape(b) !== shape(base)) deadly.clear();
     const asks = new Set((b.fixed.projectors as { id: string; pieces?: object; output: { projMask?: object } }[]).filter(p => p.pieces || p.output.projMask).map(p => p.id));
@@ -166,7 +171,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
   };
   const goDark = () => new Promise<boolean>(res => {
     const from = now(), b = base!;
-    last = { ...last!, frame: { t: last!.frame.t, screens: {}, strips: Object.fromEntries(b.strips.map(s => [s.id, new Array<number>(s.count * 3).fill(0)])), problems: [] } };
+    last = { ...last!, frame: { t: last!.frame.t, screens: {}, strips: darkLamps(b, last!.frame), problems: [] } };
     // An engine that is not up hears this frame first when it comes.
     if (engine.state === 'up') { statsThen = engine.stats; push(last.frame); sentAt = now(); }
     const look = (): void => {
@@ -198,11 +203,12 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
     front: screen => !!options.displays?.[screen]?.window && engine.send({ type: 'outputFront', id: screen }),
     aids(a) { lostAids.clear(); const [aids, bad] = sound(a, x => { const p = probe(x.path); return typeof p === 'string' ? `The test picture ${p}` : p.kind === 'image' ? '' : 'The test picture is not an image'; }); options = { ...options, aids }; stale = true; return bad; },
     calibrations(c) { const [calibrations, bad] = sound(c, x => Math.max(x.w, x.h, x.alpha?.w ?? 1, x.alpha?.h ?? 1) > 8192 ? 'The calibration file is too large: 8192 points each way are the most' : long(x.uv, x.w * x.h * 12) && (!x.alpha || long(x.alpha.file, x.alpha.w * x.alpha.h)) ? '' : 'The calibration file is not complete'); options = { ...options, calibrations }; stale = true; return bad; },
+    ports(p) { if (JSON.stringify(p) === JSON.stringify(options.ports ?? {})) return; options = { ...options, ports: { ...p } }; stale = true; },
     folder(dir) {
       media = mediaIn(dir, now); scenes.end(); options = { ...options, media, aids: {}, calibrations: {} }; stale = true;
       // Nothing under a film that opens: that would be the last picture of the project before. A start of the engine now begins with black as well.
       memory = startMemory(memory); deadly.clear(); lostAids.clear(); falls = 0; fell = innocent = false;
-      if (last) last = { ...last, frame: { t: last.frame.t, screens: {}, strips: Object.fromEntries((base?.strips ?? []).map(s => [s.id, new Array<number>(s.count * 3).fill(0)])), problems: [] } };
+      if (last) last = { ...last, frame: { t: last.frame.t, screens: {}, strips: base ? darkLamps(base, last.frame) : {}, problems: [] } };
     },
     get waits() { return engine.state !== 'up' ? ['the engine'] : [...opening(memory), ...options.can?.includes('scene') === false ? [] : scenes.missing]; },
     displays(d) { options = { ...options, displays: d ?? {} }; stale = true; },

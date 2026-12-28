@@ -650,7 +650,9 @@ launcher already follow) and `ArtLux-Calibrator-<v>-<arch>` + `calibrator.yml`. 
 `ArtLux-Setup-x64.exe` (Show — its glob excludes `ArtLux-Calibrator-*`, which it would otherwise also
 match) and `ArtLux-Calibrator-Setup-x64.exe`, plus the macOS and Linux equivalents. `verify:macsign`
 checks every `.app` under `release/`, `release/show/`, `release/calibrator/` and `release/interactive/`. ArtLux
-Interactive is released apart from them, at its own tag ([BRANCHES.md](BRANCHES.md)). A tag on `main` before
+Interactive is released apart from them, at its own tag ([BRANCHES.md](BRANCHES.md)). Its own commands are
+`npm run dev:interactive`, `npm run build:interactive`, `npm run ix [package…]` (types, borders between packages,
+tests) and `npm run test:interactive` (tests of the window). A tag on `main` before
 the merge still builds the combined app exactly as before — the workflow that runs is the tagged commit's.
 
 > **Testing over a hand-off:** Chromium's DevTools socket (`ARTLUX_CDP_PORT`) is inherited across the

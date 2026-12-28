@@ -1,20 +1,21 @@
 // What each output of the room shows now. Pure: values in, description out; the engine package turns it into messages.
-import { inputsOf, LIBRARY } from '@artlux/ix-contracts';
-import type { EvaluateRoom, GraphNode, Id, Layer, Output, Point, Problem, Sampled } from '@artlux/ix-contracts';
+import { inputsOf, LIBRARY, LIGHT, packLight } from '@artlux/ix-contracts';
+import type { EvaluateRoom, Graph, GraphNode, Id, Layer, Output, Point, Problem, Sampled } from '@artlux/ix-contracts';
 import { flatten, num } from './picture.ts';
 import type { Flat } from './picture.ts';
 import { wanted } from './scenes.ts';
 import { lights, paint } from './strip.ts';
 
 export { flatten } from './picture.ts';
-export { toUniverses } from './strip.ts';
-export type { UniverseSlice } from './strip.ts';
+export { atRest, dimmed, isLamps, toUniverses } from './strip.ts';
+export type { Lamps, UniverseSlice } from './strip.ts';
 
 // By character code, never by the language of the PC, and never by the order in the file.
 const sorted = <T>(r: Record<string, T>): [string, T][] => Object.entries(r).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-const NODES: Record<string, { kind: 'screen' | 'strip'; pin: string; name: string }> = {
+const NODES: Record<string, { kind: 'screen' | 'strip' | 'light'; pin: string; name: string }> = {
   'artlux/screen@1': { kind: 'screen', pin: 'Picture', name: 'Screen' },
   'artlux/led-strip@1': { kind: 'strip', pin: 'Colour', name: 'LEDStrip' },
+  [LIGHT]: { kind: 'light', pin: 'Dimmer', name: 'DMXLight' },
 };
 
 const STRIP = LIBRARY['artlux/led-strip@1']!.set!;
@@ -24,6 +25,17 @@ function line(set: GraphNode['set']): Pick<Sampled, 'from' | 'to' | 'width'> {
   const point = (name: string): Point => { const v = set?.[name] as Point | null | undefined, p = num(v?.x) && num(v?.y) ? v! : usual(name) as Point; return { x: inside(p.x), y: inside(p.y) }; };
   return { from: point('From'), to: point('To'), width: inside(num(set?.Width) ? set.Width : usual('Width') as number) };
 }
+
+const wired = new WeakMap<Graph, Map<Id, Set<string>>>();
+/** The inputs that somebody uses, by a wire, a channel or a value of their own. The others only hold what stands there. */
+function driven(graph: Graph, id: Id): Set<string> {
+  let all = wired.get(graph);
+  if (!all) wired.set(graph, all = new Map());
+  let mine = all.get(id);
+  if (!mine) all.set(id, mine = new Set([...Object.keys(graph.nodes[id]?.in ?? {}), ...graph.wires.flatMap(w => (w.to[0] === id ? [w.to[1]] : []))]));
+  return mine;
+}
+const NONE: ReadonlySet<string> = new Set();
 
 export const evaluateRoom: EvaluateRoom = (project, values, t) => {
   const problems: Problem[] = [], outputs: Record<Id, Output> = project.room.outputs;
@@ -83,6 +95,11 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
       // Also while all of it is silent: a film that fades in needs its time to open. With a wrong count nothing is lit.
       if (read.layers.length && !lights(output.count).wrong) sampled.push([id, { layers: read.layers, ...line(feed!.set) }]);
       if (lights(output.count).wrong) problems.push({ level: 'error', text: `"${output.name}" has a wrong number of lights.` });
+      strips.push([id, bytes]);
+    } else if (output.kind === 'light') {
+      const { bytes, wrong, closed } = packLight(output, feed?.all, feed ? driven(project.root, feed.node) : NONE);
+      if (wrong.length) say(`"${output.name}" got something on ${wrong.join(', ')} that it cannot use.`);
+      if (closed) say(`"${output.name}" is dark: its shutter knows only closed and flashing. Set Strobe or Shutter.`);
       strips.push([id, bytes]);
     }
   }

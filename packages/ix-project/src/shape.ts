@@ -172,19 +172,35 @@ const lineFile = must(v => typeof v === 'string' && v.length <= 400 && /^assets\
 const line = obj({ file: lineFile, region: must(v => typeof v === 'string' && v !== '' && v.length <= 400, 'the name of a projector in the file') });
 /** `true`: of an older project. */
 const calibrated: Shape = (v, at, strict) => (v === true ? null : line(v, at, strict));
+const byte = must(v => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255, 'a whole number from 0 to 255'), said = must(v => typeof v === 'string' && v.length <= 200, 'a text of 200 letters at most');
+const most = (n: number, of: Shape): Shape => (v, at, strict) => (Array.isArray(v) && v.length > n ? `${at} has more than ${n} entries` : list(of)(v, at, strict));
+const slot: Shape = (v, at, strict) => (v === null ? null : obj({ channelKey: said, byte: must(b => b === 0 || b === 1 || b === 2, '0, 1 or 2') })(v, at, strict));
+const lampMode: Shape = (v, at, strict) => obj({ key: said, name: said, footprint: num, slots: most(512, slot) })(v, at, strict) ?? ((v as { slots: unknown[]; footprint: number }).slots.length !== (v as { footprint: number }).footprint ? `${at}: footprint is not the number of its slots` : (v as { slots: unknown[] }).slots.length ? null : `${at} has no channel`);
+/** The copy of a profile of the library (contracts, light.ts). */
+const profile: Shape = obj({ id: said, manufacturer: said, model: said, 'categories?': list(said), 'verified?': any, 'source?': any,
+  channels: most(512, obj({ key: said, label: said, role: said, resolution: must(v => v === 1 || v === 2 || v === 3, '1, 2 or 3'), default: some(0, 1), 'invert?': any, 'min?': num, 'max?': num, 'unit?': said, 'ranges?': most(256, obj({ from: byte, to: byte, label: said, 'color?': said })), 'aim?': must(v => Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'number' && x >= 0 && x <= 1) && v[0] < v[1], 'two numbers from 0 to 1') })), modes: most(100, lampMode) });
 export const output: Shape = (v, at, strict) => {
   const kind = isObj(v) ? v.kind : undefined, common = { name: str, kind: str };
   if (kind === 'table') return obj({ ...common, widthMm: positive, heightMm: positive })(v, at, strict);
   if (kind === 'screen') return obj({ ...common, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated })(v, at, strict);
   // Where a strip lands (count, channel, universe, overlaps) is for checkProject: the author must be able to open and repair it.
   if (kind === 'strip') return obj({ ...common, count: num, host: str, universe: whole(0), channel: whole(0), order: oneOf('rgb', 'rbg', 'grb', 'gbr', 'brg', 'bgr'), protocol: oneOf('artnet', 'sacn') })(v, at, strict);
-  return `${at || 'it'}: the kind must be table, screen or strip`;
+  if (kind === 'light') return obj({ ...common, profile, mode: str, 'count?': num, 'step?': num, host: str, universe: whole(0), channel: whole(0), protocol: oneOf('artnet', 'sacn', 'enttec') })(v, at, strict);
+  return `${at || 'it'}: the kind must be table, screen, strip or light`;
+};
+
+/** A port that is taken twice, or an address that is none, is for checkProject: the author must be able to open and repair it. */
+export const device: Shape = (v, at, strict) => {
+  const kind = isObj(v) ? v.kind : undefined, common = { kind: str, name: words(100) };
+  if (kind === 'osc') return obj({ ...common, 'host?': words(300), 'port?': num, 'listen?': num })(v, at, strict);
+  if (kind === 'websocket') return isObj(v) && v.way === 'out' ? obj({ ...common, way: str, url: words(500) })(v, at, strict) : obj({ ...common, way: oneOf('in', 'out'), port: num })(v, at, strict);
+  return `${at || 'it'}: the kind must be osc or websocket`;
 };
 
 export const projectFile: Shape = obj({ format: whole(1), name: str, root: graph });
 export const channelsFile: Shape = obj({ format: whole(1), channels: record(channel) });
 /** `mapped` is only a sign, so nothing about it can stop a project. */
-export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'mapped?': any });
+export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'devices?': (v, at, strict) => record(device)(v, at, strict), 'mapped?': any });
 export const onScreens: Shape = record(id);
 export const savedMapping: Shape = obj({ format: whole(1), id: partId, name: must(v => typeof v === 'string' && v.trim() !== '' && v.length <= 80, 'a name of 80 letters at most'), at: must(v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(v), 'a date'),
   screens: (v, at, strict) => record(obj({ name: str, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated }))(v, at, strict) ?? (Object.keys(v as object).length ? null : `${at}: it holds no screen`) });

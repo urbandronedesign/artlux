@@ -1,12 +1,13 @@
 // Where strips land, which order a strip has, what a screen shows, and which screens are really there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { libraryPins } from '@artlux/ix-contracts';
-import type { Edit, Layer, Project } from '@artlux/ix-contracts';
+import { readFileSync } from 'node:fs';
+import { libraryPins, plainProfile } from '@artlux/ix-contracts';
+import type { Edit, Layer, LightOut, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, checkProject } from '@artlux/ix-project';
-import { after, bandOf, isAddress, isShown, lineOf, LINES, moved, moveEnd, moveLine, newOutput, nextFree, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seen, seenText, senders, stateOf, whyNot } from '../src/room.ts';
-import type { OutputsSide, Strip } from '../src/room.ts';
+import { after, bandOf, findLamps, isAddress, isShown, lineOf, LINES, moved, moveEnd, moveLine, newOutput, nextFree, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seen, seenText, senders, stateOf, whyNot } from '../src/room.ts';
+import type { LampRow, OutputsSide, Strip } from '../src/room.ts';
 
 const ok = (p: Project, edits: Edit[]): Project => { const r = applyEdits(p, edits, libraryPins); assert.ok(r.ok, r.ok ? '' : r.reason); return r.project; };
 const strip = (more: Partial<Strip> = {}): Strip => ({ kind: 'strip', name: 'S', count: 60, host: '10.0.0.1', universe: 0, channel: 1, order: 'rgb', protocol: 'artnet', ...more });
@@ -48,7 +49,7 @@ test('the order, from what one sees: for every order sent and every strip', () =
 });
 
 test('an output comes with its node, unwired, and goes with it', () => {
-  for (const kind of ['screen', 'strip'] as const) {
+  for (const kind of ['screen', 'strip', 'light'] as const) {
     const p = autumn(), n = newOutput(p, kind, libraryPins), q = ok(p, [...n.edits]), by = senders(q, n.id);
     assert.equal(by.length, 1); assert.equal(by[0]!.wired, false); assert.equal(by[0]!.name, n.output.name);
     const back = ok(q, removed(q, n.id));
@@ -114,4 +115,26 @@ test('the line of a strip: read, moved by an end, moved as a whole', () => {
 test('the band of light stays on the picture, whatever the line', () => {
   for (const wide of [16 / 9, 0.5, 4]) for (const l of LINES) for (const width of [0.02, 0.3, 1]) { const b = bandOf({ ...l, width }, wide); for (const c of b.corners) assert.ok(c.x > -1e-6 && c.x < 1 + 1e-6 && c.y > -1e-6 && c.y < 1 + 1e-6, `${l.name} ${wide} ${width}`); assert.ok(b.half > 0); }
   const mid = bandOf({ from: { x: 0, y: 0.5 }, to: { x: 1, y: 0.5 }, width: 0.2 }, 2); assert.ok(Math.abs(mid.half - 0.1) < 1e-9 && Math.abs(mid.length - 2) < 1e-9 && mid.angle === 0);
+});
+test('lights: the first free address, strips on the same wire counted, and a lamp is never cut', () => {
+  const lamp = (p: Project) => newOutput(p, 'light', libraryPins), of = (p: Project, id: string) => p.room.outputs[id] as LightOut;
+  let p = room(strip({ count: 10 }));
+  for (let i = 0; i < 6; i++) { const n = lamp(p); p = ok(p, [...n.edits, { do: 'setOutput', id: n.id, output: { ...(n.output as LightOut), count: 30 } }]); assert.deepEqual(shared(p), []); }
+  assert.deepEqual([of(p, 'light').host, of(p, 'light').channel, of(p, 'light2').channel], ['10.0.0.1', 31, 151], 'on the box of the strip, behind it');
+  assert.deepEqual([of(p, 'light5').universe, of(p, 'light5').channel, of(p, 'light6').universe], [1, 1, 1]);
+  assert.equal(newOutput(p, 'strip').output.kind === 'strip' && shared(ok(p, [...newOutput(p, 'strip').edits])).length, 0, 'and a strip behind the lights');
+  const usb = moved(p, 'light3', { ...of(p, 'light3'), protocol: 'enttec', host: 'USB' }); assert.equal(usb.universe, 0);
+  assert.equal(moved(p, 'light5', { ...of(p, 'light5'), protocol: 'enttec', host: 'USB' }).universe, 0, 'a USB box has one universe');
+  assert.equal(moved(p, 'light', { ...of(p, 'light'), protocol: 'sacn' }).universe, 1);
+  const big = { ...of(p, 'light'), profile: plainProfile(40), count: 1 }; assert.deepEqual(nextFree(room(strip({ count: 163 })), { ...big }), { universe: 1, channel: 1 }, '23 are left, it needs 40');
+});
+test('a light on USB waits for its port, and that is of this PC', () => {
+  const side = (ports?: Record<string, string>): OutputsSide => ({ displays: [], places: {}, live: true, dark: false, states: {}, ...(ports && { ports }) } as unknown as OutputsSide), o = { ...(newOutput(autumn(), 'light').output as LightOut), protocol: 'enttec' as const, host: 'USB' };
+  assert.equal(whyNot(side(), 'l', o), 'Choose its USB port first'); assert.equal(stateOf(side({ Other: 'COM3' }), 'l', o).word, 'no port'); assert.equal(whyNot(side({ USB: 'COM3' }), 'l', o), null);
+  assert.equal(whyNot(side(), 'l', { ...o, protocol: 'artnet', host: '' }), 'It needs an address first');
+});
+test('a lamp is found by its maker, its name and its kind', () => {
+  const rows = JSON.parse(readFileSync(new URL('../../../resources/fixture-library/index.json', import.meta.url), 'utf8')) as LampRow[], names = (t: string) => findLamps(rows, t).map(r => r.id);
+  assert.equal(names('spica 250')[0], '5star-systems/spica-250m'); assert.equal(names('spica250')[0], '5star-systems/spica-250m'); assert.deepEqual(names('  '), []); assert.deepEqual(names('no such lamp'), []);
+  assert.ok(names('moving head').length === 30); for (const r of rows) assert.ok(names(`${r.manufacturer} ${r.model}`).includes(r.id), r.id);
 });

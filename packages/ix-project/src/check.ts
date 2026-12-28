@@ -1,7 +1,7 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
-import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
+import { badDevice, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SHADER, SHADER_MATERIAL, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
 import { pinsOfNode, playedOutputs } from './pins.ts';
@@ -13,8 +13,8 @@ import { checkDepth } from './depth.ts';
 import { frameAround, frameNodes, notInRegion, regionOf } from './region-of.ts';
 
 /** Which output each room node can feed. */
-const ROOM: Record<string, string> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
-type Where = Partial<Pick<Problem, 'part' | 'node' | 'state' | 'arrow' | 'channel' | 'output'>>;
+const ROOM: Record<string, string> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip', 'artlux/dmx-light@1': 'light' };
+type Where = Partial<Pick<Problem, 'part' | 'node' | 'state' | 'arrow' | 'channel' | 'output' | 'device'>>;
 type Report = (level: Problem['level'], text: string, where?: Where) => void;
 
 interface Ctx {
@@ -35,6 +35,36 @@ function badContent(ctx: Ctx, v: unknown, what: string, where: Where) {
   if (/^([a-z]:|[\\/])|(^|[\\/])\.\.([\\/]|$)/i.test(v)) ctx.say('error', `${what}: "${v}" is outside the project folder. Put the file in the project.`, where);
   else if (isReference(v)) ctx.say('error', `${what}: "${v.slice(v.lastIndexOf('/') + 1)}" is a sketch to build from, and is never shown. Bring the picture on the page Content if the piece needs it.`, where);
   else if (ctx.has && !ctx.has(v)) ctx.say('error', `${what}: the file "${v}" is missing`, where);
+}
+
+function checkDevices(devices: Record<string, RoomDevice>, say: Report) {
+  const ports = new Map<number, string>(), names = new Set<string>();
+  for (const id of sorted(devices)) {
+    const d = devices[id]!, where = { device: id }, bad = badDevice(d);
+    if (!isId(id)) say('error', `The device "${d.name}" has a bad id "${id}"`, where);
+    if (bad) say('error', `The device "${d.name}": ${bad}`, where);
+    if (names.has(d.name)) say('error', `Two devices are named "${d.name}"`, where);
+    names.add(d.name);
+    if (d.kind !== 'websocket' || d.way !== 'in') continue;
+    const other = ports.get(d.port);
+    if (other !== undefined) say('error', `"${other}" and "${d.name}" wait on the same port ${d.port}: give one of them another`, where); else ports.set(d.port, d.name);
+  }
+}
+/** A node that speaks with a device of the room. */
+function checkTalk(ctx: Ctx, node: GraphNode, q: string, where: Where) {
+  const { kind, does } = TALKS[node.use]!, id = get(node.set, 'Device'), word = kind === 'osc' ? 'Address' : 'Name', name = get(node.set, word);
+  if (typeof id !== 'string' || id === '') ctx.say('warning', `${q} has no device chosen`, where);
+  else {
+    const d = get(ctx.p.room.devices, id), at = { ...where, device: id };
+    if (!d) ctx.say('error', `${q} uses a device that is not in the room ("${id}")`, at);
+    else if (d.kind !== kind) ctx.say('error', `${q} needs ${kind === 'osc' ? 'an OSC' : 'a WebSocket'} device, but "${d.name}" is ${d.kind === 'osc' ? 'OSC' : 'a WebSocket'}`, at);
+    else if (d.kind === 'osc' && does === 'hears' && d.listen === undefined) ctx.say('warning', `${q} hears nothing: "${d.name}" has no port on this PC yet`, at);
+    else if (d.kind === 'osc' && does === 'says' && (!d.host || d.port === undefined)) ctx.say('warning', `${q} sends nothing: "${d.name}" has no address yet`, at);
+    else if (d.kind === 'websocket' && d.way === 'out' && !d.url) ctx.say('warning', `${q}: "${d.name}" has no address yet`, at);
+  }
+  if (kind === 'osc' && name === '') ctx.say('warning', `${q} has no Address`, where);
+  else if (typeof name === 'string' && (name.length > MAX_WORD || kind === 'osc' && !/^[!-~]*$/.test(oscAddress(name)))) ctx.say('error', `${q}: this ${word} cannot be sent${kind === 'osc' ? ': only plain letters, digits and signs, without a space' : `: it has more than ${MAX_WORD} letters`}`, where);
+  else if (kind === 'osc' && does === 'hears' && /[*?[\]{}]/.test(String(name ?? ''))) ctx.say('warning', `${q} listens to exactly this Address: * and ? stand for themselves`, where);
 }
 
 function checkChannels(ctx: Ctx) {
@@ -239,6 +269,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
   // A mixer with one of its two pictures shows that one.
   if (films.length && !films.some(p => isFull(g, id, p)) && isShown(g, id)) ctx.say('warning', `${q}: nothing arrives at ${films.map(p => `"${p}"`).join(' or ')}, so it shows nothing`, where);
   if (node.use === TIMELINE) checkTracks(ctx, g, id, q, where);
+  if (Object.hasOwn(TALKS, node.use)) checkTalk(ctx, node, q, where);
   if (hasItems(node.use)) { const { wrong } = itemsOf(get(node.set, 'Items')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
   if (Object.hasOwn(WRITES, node.use) || hasItems(node.use)) {
     const channel = get(node.set, 'Channel');
@@ -324,13 +355,14 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
   // Before anything that walks a machine by calling itself.
   if (tooNested(project)) return [{ level: 'error', text: `States stand inside each other on more than ${MAX_STATES} levels: nothing else can be checked` }];
   const found = new Map<string, Problem>();
-  const say: Report = (level, text, where = {}) => { found.set(JSON.stringify([level, where.part, where.node, where.state, where.arrow, where.channel, where.output, text]), { level, text, ...where }); };
+  const say: Report = (level, text, where = {}) => { found.set(JSON.stringify([level, where.part, where.node, where.state, where.arrow, where.channel, where.output, where.device, text]), { level, text, ...where }); };
   const used = new Set(graphs(project).flatMap(g => Object.values(g.graph.nodes).map(n => n.use)));
   const ctx: Ctx = { p: project, say, pins, used, around: aroundPucks(project), frames: new Map(graphs(project).map(g => [g.path, frameAround(project, g.path)])), ...(has ? { has } : {}) };
   checkChannels(ctx);
   for (const id of sorted(project.room.outputs)) if (!isId(id)) say('error', `The output "${project.room.outputs[id]!.name}" has a bad id "${id}"`, { output: id });
   checkStrips(project.room.outputs, say);
   checkMappings(project.room.outputs, say);
+  checkDevices(project.room.devices ?? {}, say);
   for (const id of sorted(project.mappingsUnread ?? {})) say('warning', `A saved mapping cannot be read, and stays as it is. ${project.mappingsUnread![id]!.why}`);
 
   const onOutput = new Map<string, string>();
@@ -390,7 +422,7 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
       say('error', `"${name}" contains itself, so it cannot start`, { part: path });
     }
   }
-  const key = (p: Problem) => [p.level, p.part ?? '', p.node ?? '', p.state ?? '', p.arrow ?? '', p.channel ?? '', p.output ?? '', p.text];
+  const key = (p: Problem) => [p.level, p.part ?? '', p.node ?? '', p.state ?? '', p.arrow ?? '', p.channel ?? '', p.output ?? '', p.device ?? '', p.text];
   return [...found.values()].sort((a, b) => {
     const x = key(a), y = key(b);
     for (let i = 0; i < x.length; i++) { const c = cmp(x[i]!, y[i]!); if (c) return c; }

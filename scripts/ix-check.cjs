@@ -29,7 +29,7 @@ const IMPURE = [[/\bDate\b(?!\w)/, 'the clock (Date)'], [/\bperformance\s*\./, '
   [/\bdocument\s*\.\s*(querySelector|createElement|getElementById|body)\b|\bwindow\s*\./, 'the page (DOM)'], [/\bprocess\s*\.\s*(env|cwd|platform)\b/, 'the process'], [/\bfetch\s*\(/, 'the network']];
 const files = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(d, e.name)] : []) : [];
 // The only doors to ArtLux Show, and what stands behind each: files without a link to its app. JavaScript, so that no type check of ours reaches into Show.
-const DOORS = { 'ix-map': { 'show.js': ['src/renderer/projector/homography', 'src/renderer/projector/warp', 'shared/protocol'], 'show-view.js': ['src/renderer/projector/ProjectorGL', 'src/renderer/projector/AlignAids', 'src/renderer/projector/aidRaster'], 'show-file.js': ['src/main/mpcdi'] },
+const DOORS = { /* Made from Show by packages/ix-contracts/scripts/show-lights.cjs: it imports nothing. */ 'ix-contracts': { 'show-lights.js': [] }, 'ix-map': { 'show.js': ['src/renderer/projector/homography', 'src/renderer/projector/warp', 'shared/protocol'], 'show-view.js': ['src/renderer/projector/ProjectorGL', 'src/renderer/projector/AlignAids', 'src/renderer/projector/aidRaster'], 'show-file.js': ['src/main/mpcdi'] },
   'ix-browser': { 'show.js': ['shared/frameCodec', 'src/renderer/projector/homography', 'src/renderer/projector/warp', 'src/renderer/projector/blendGlsl'] },
   'ix-show': { 'show.js': ['@artlux/plugin-show-control/recurrence'] },
   'ix-remote': { 'show.js': ['@artlux/plugin-show-control/qr', '@artlux/plugin-show-control/recurrence'] } };

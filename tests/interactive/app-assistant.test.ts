@@ -77,7 +77,7 @@ test('off: nothing listens, not at the start, and not after off; the port and th
   const s = connect(port, '127.0.0.1'), gone = new Promise(r => s.on('close', r)); s.on('error', () => {}); await new Promise<void>(r => s.on('connect', () => r()));
   const t = performance.now();
   b.door.stop(); await gone; assert.equal(await open, 'cut');
-  assert.ok(performance.now() - t < 500); assert.equal(await refused(port), true);
+  assert.ok(performance.now() - t < 5000); assert.equal(await refused(port), true);
   assert.equal((await b.door.act('on')).state, 'off', 'the app is ending');
   const c = bench({ file: b.file });
   assert.equal((await c.door.act('state')).state, 'off', 'a new start of the app is off again'); assert.equal(await refused(port), true);

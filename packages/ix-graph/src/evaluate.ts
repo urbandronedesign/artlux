@@ -1,5 +1,5 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
-import type { EvaluateFrame, FrameState, Input, NodeCtx, NodeOut, PinSpec, Problem, PuckId, Run, ShowWish, Value, Write } from '@artlux/ix-contracts';
+import type { EvaluateFrame, FrameState, Input, NodeCtx, PinSpec, Problem, PuckId, Run, Said, ShowWish, Value, Write } from '@artlux/ix-contracts';
 import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES } from '@artlux/ix-contracts';
 import { alike } from './alike.ts';
 import { aside } from './aside.ts';
@@ -98,7 +98,7 @@ function chance(start: number | undefined, visit: number, run: number, node: str
 export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, frame) => {
   const { t } = frame, ix = prepare(project, registry);
   const values: Record<string, Values> = {}, memory: Record<string, unknown> = {}, draws: Record<string, number> = {};
-  const problems: Problem[] = [], said = new Set<string>(), fired: (Input & { kind: 'fired' })[] = [], writes: Write[] = [], soft: Write[] = [], wishes: ShowWish[] = [];
+  const problems: Problem[] = [], said = new Set<string>(), fired: (Input & { kind: 'fired' })[] = [], writes: Write[] = [], soft: Write[] = [], wishes: ShowWish[] = [], messages: Said[] = [];
   // Two runs of one block have the same problem at the same place: the author sees it once.
   const say = (p: Problem) => { const k = `${p.part}|${p.node}|${p.text}`; if (!said.has(k)) { said.add(k); problems.push(p); } };
   let troubled = false;
@@ -269,7 +269,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   /** Does the same come over all its wires as in the image before? Then it is done here: what it gave and remembered goes on. */
   function rests(l: Live, i: number): boolean {
     const was = l.was; if (!was || !was.calm[i] || gaves.size) return false;
-    const { at, deps } = fastOf(l.ix), same = l.same!, now = l.keeps!, key = l.keys[i]!;
+    const { at, deps } = fastOf(l.ix), same = l.same!, now = l.keeps!;
     for (let k = at[i]!; k < at[i + 1]!; k++) { const d = deps[k]!; if (l.is[d] !== 2) need(l, l.ix.nodes[d]!); if (!same[d]) return false; }
     same[i] = now.calm[i] = 1; goOn(l, was, now, i);
     return true;
@@ -415,11 +415,11 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const ctx = new Ctx(host, l, n, dt, set, heard ? heard.filter(e => n.hears.has(e.pin)).sort((a, b) => a.t - b.t) : NONE, drawnBy(l, n, key));
     if (head) ctx.head = head;
     if (gave) ctx.gave = gave;
-    const out: Values = {}, fires: Fire[] = [], sends: [Write, boolean][] = []; let asks: ShowWish | undefined;
+    const out: Values = {}, fires: Fire[] = [], sends: [Write, boolean][] = []; let asks: ShowWish | undefined, tells: Said | undefined;
     try {
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
       const r = n.use === TO_SCREEN ? toScreen(ctx, input, lookedThrough(input.Camera), m as Value[][] | undefined) : def.update(ctx, input, m);
-      asks = r.show;
+      asks = r.show; tells = r.said;
       if (r.problem) wrong(l, n, r.problem);   // it goes on: only said
       if (r.memory !== undefined) { if (plain(r.memory)) m = r.memory; else bad('remembers something that cannot be saved'); }
       for (const p of n.outs) {
@@ -444,7 +444,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       return held(l, n, key);
     }
     // All or nothing: an event may leave only with the memory that it has left, or it would leave again at every frame, or never.
-    if (good) { for (const f of fires) fire(l, n, f); for (const [w, yields] of sends) (yields ? soft : writes).push(w); if (asks) wishes.push(asks); if (m !== undefined) remember(l, n, key, m); }
+    if (good) { for (const f of fires) fire(l, n, f); for (const [w, yields] of sends) (yields ? soft : writes).push(w); if (asks) wishes.push(asks); if (tells) messages.push(tells); if (m !== undefined) remember(l, n, key, m); }
     else { deaf(l, n, key); keep(l, n, key); }
     if (ctx.drawn) drew(l, n, key, ctx.drawn);
     return out;
@@ -604,5 +604,5 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   if (laneIx.lanes.size || laneIx.frames.size) { keepLanes(values, laneIx); keepLanes(seen, laneIx); }
   const next: FrameState = { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws), ...(nextLane !== FIRST_LANE && { lanes: nextLane }) };
   views.set(next, { runs, rest });
-  return { state: next, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }) };
+  return { state: next, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }), ...(messages.length && { said: messages }) };
 };

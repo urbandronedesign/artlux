@@ -1,13 +1,13 @@
 // "Something that makes a value soft" finds Damper. What can be put in a graph, by plain words, with its pins and one line that adds it.
 import { BUILT as BLOCKS, LIBRARY_FILE } from '@artlux/ix-blocks';
-import { answer, exact, LIBRARY, moreWords, PUCKS, REGION_RUNS, scoreWord, SHELVES, simple, libraryPins, WHOLE } from '@artlux/ix-contracts';
+import { answer, DEVICE_KINDS, exact, LIBRARY, LIGHT, moreWords, PUCKS, REGION_RUNS, scoreWord, SHELVES, simple, libraryPins, TALKS, WHOLE } from '@artlux/ix-contracts';
 import { HELP, helpOf } from '@artlux/ix-help';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
 import { freshId, graphAt, takeBlock } from '@artlux/ix-project';
 import { brief } from './brief.ts';
 import { example, others, pinText } from './outline.ts';
 import { SCENES } from './skills.ts';
-import { DATA, json, only, pin, quote } from './text.ts';
+import { DATA, json, only, pin, quote, some } from './text.ts';
 
 interface Thing { use: string; name: string; category: string; about: string; tags: string[]; in?: PinSpec[]; out?: PinSpec[]; set?: PinSpec[]; place?: string; add: unknown; /** A name of the project: data. */ foreign?: true }
 const PLACE: Record<string, string> = { root: 'stands in root only', puck: 'stands in a puck UI only (or in a block used only there)' };
@@ -253,7 +253,9 @@ export function search(p: Project, asked: string, max: number, shorter = false):
   const help = (t: Thing) => (t.foreign || t.use === 'recipe' || t.use === 'building block' ? undefined : HELP[helpOf(t.use)]);
   // One node asked for by its name: then also what each of its pins means. In a list it would be too much to read.
   const says = (t: Thing) => { const l = [...t.in ?? [], ...t.set ?? [], ...t.out ?? []].filter(x => x.about); return l.length && !t.foreign && (max === 1 || [t.name, t.use, t.use.replace(/^artlux\/|@.*$/g, '')].some(n => simple(n) === simple(asked).trim())) ? [`  what they mean: ${l.map(x => `${x.name}: ${x.about}`).join(' ')}`] : []; };
-  const dry = !Object.values(p.room.outputs).some(o => o.kind === 'strip'), more = (t: Thing) => (dry && t.use === 'artlux/led-strip@1' ? ' The room has no strip yet: leave Output out, and one is made with it.' : '');
+  const dry = !Object.values(p.room.outputs).some(o => o.kind === 'strip'), more = (t: Thing) => (dry && t.use === 'artlux/led-strip@1' ? ' The room has no strip yet: leave Output out, and one is made with it.' : t.use === LIGHT ? lampsFor() : Object.hasOwn(TALKS, t.use) ? devicesFor(t.use) : '');
+  const lampsFor = () => { const l = Object.entries(p.room.outputs).filter(([, o]) => o.kind === 'light').map(([id]) => quote(id)); return l.length ? ` Output is one of: ${some(l, 10)}. Its inputs are those of that lamp: look says which.` : ' The room has no light yet. Only the author adds one: the button + Light on the page Outputs.'; };
+  const devicesFor = (use: string) => { const { kind } = TALKS[use]!, l = Object.entries(p.room.devices ?? {}).filter(([, d]) => d.kind === kind).map(([id, d]) => (d.name === id ? quote(id) : `${quote(id)} (${quote(d.name, 40).slice(1, -1)})`)); return l.length ? ` Device is one of: ${some(l, 10)}.` : ` The room has no ${DEVICE_KINDS[kind]} device yet. Make the node without Device, and tell the author to add one: the button Devices on the page Outputs. You cannot do it.`; };
   const top = found.slice(0, max), lines = top.flatMap(({ t }, i) => i > 0 && whole(t) ? [/* All of a whole scene is long: only the first one is shown in full. */ `recipe  ${t.name} [Recipe] ${t.about.split(/(?<=\.) /).slice(0, 2).join(' ')}\n  add all of it with one edit: ${json({ do: 'addRecipe', name: t.name })}. Its nodes: find with its name.`] : [`${t.use}  ${name(t)} [${t.category}] ${t.about}${t.place ? ` It ${PLACE[t.place]}.` : ''}${more(t)}`, ...(t.use === 'building block' ? [`  its inputs: ${pinsOfBlock(t.in!)}`, `  it gives: ${t.out!.map(pinText).join(', ')}`] : [...pins('in', t.in), ...pins('out', t.out)]), ...pins('set', t.set), ...(i === 0 && (t.use !== 'building block' || max === 1) ? says(t) : []), ...(i === 0 || !t.use.startsWith('artlux/') ? [t.use === 'recipe' ? `  add all of it with one edit: ${json({ do: 'addRecipe', name: t.name })}, then change its values with setInput. ${whole(t) ? `It makes:\n${parts(fit(p, t))}` : `Written out, it is:\n  add: ${json(brief(fit(p, t)))}`}` : `  add: ${json(brief(t.use === 'building block' ? t.add : free(p, t.add)))}`] : []), ...(i === 0 && help(t) ? [`  example, its help patch (its files are not in this project): ${example(help(t)!)}`] : [])]);
   const ready = top.some(x => x.t.use === 'recipe') ? null : found.find(x => x.t.use === 'recipe');
   if (ready) lines.push(`Ready-made, many nodes with one edit: ${json({ do: 'addRecipe', name: ready.t.name })}`);

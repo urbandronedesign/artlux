@@ -9,7 +9,6 @@ const n = (word: string, x: number, y: number, name?: string, set?: GraphNode['s
 const wires = (list: string): Graph['wires'] => list.split(';').map(l => { const pin = (p: string): [string, string] => { const s = p.trim(), i = s.indexOf('.'); return [s.slice(0, i), s.slice(i + 1)]; }, [a, b] = l.split('>'); return { from: pin(a!), to: pin(b!) }; });
 const ch = (name: string, kind: ValueKind, start: Value, more: Partial<Channel> = {}): Channel => ({ name, kind, start, of: 'table', write: 'all', ...more });
 /** Two states and the word that leads to each. */
-const pair = (a: [word: string, name: string], b: [word: string, name: string]): Machine => ({ first: a[0], states: { [a[0]]: { name: a[1], at: [0, 0] }, [b[0]]: { name: b[1], at: [208, 0] } }, arrows: [{ id: 'there', from: a[0], to: b[0], when: { word: b[0] } }, { id: 'back', from: b[0], to: a[0], when: { word: a[0] } }] });
 const auto = (x: number, y: number, name: string, machine: Machine): GraphNode => ({ use: 'automata', name, at: [x, y], machine });
 
 /** Where the notes stand: over the patch, in a row, the first one first. What is explained stands below, from y 0 on. */

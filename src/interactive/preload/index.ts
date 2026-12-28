@@ -9,8 +9,8 @@ const bridge = {
   card: ask('card'), devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
   boot: ask('boot'), recover: ask('recover'), discard: ask('discard'), start: ask('start'), open: ask('open'), save: ask('save'), drop: ask('drop'), back: ask('back'), forget: ask('forget'),
   keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), shown: tell('shown'), drafts: tell('drafts'), loadAgain: tell('load-again'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
-  onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'), onFingers: on('fingers'),
-  asset: ask('asset'), bring: ask('bring'), senders: ask('senders'),
+  onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'), onFingers: on('fingers'), onTalk: on('talk'), talk: tell('talk'), onDevicesNow: on('devices-now'), device: tell('device'),
+  asset: ask('asset'), bring: ask('bring'), senders: ask('senders'), lamps: ask('lamps'), bringLamp: (from: File | null) => ipcRenderer.invoke('ix:lamp-bring', from && webUtils.getPathForFile(from)), serial: ask('serial'),
   // The page has only what was dropped on it, and never hears where that was: a file that it made itself has no path.
   dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), bringGiven: ask('given-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'), mappingOut: ask('mapping-out'), mappingIn: ask('mapping-in'),
   content: {

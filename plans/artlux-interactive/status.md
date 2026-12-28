@@ -1,6 +1,8 @@
 # Where we are
 
-> **Read first: [the record of 2026-12-27](../2026-12-27-interactive-first-own-release-session-record.md)**: what is in 0.40.0-rc.1 and rc.2, what is not proven, how to make a release.
+> **2026-12-28: [devices, DMX lights, maintenance](../2026-12-28-interactive-devices-lights-session-record.md)**: read this record first.
+
+> **Before that: [the record of 2026-12-27](../2026-12-27-interactive-first-own-release-session-record.md)**: what is in 0.40.0-rc.1 and rc.2, what is not proven, how to make a release.
 
 > **2026-12-27: 0.40.0-rc.1**, the first release of its own ([own-release.md](own-release.md)), with NVIDIA DLSS in the Windows package. New since the last one: particles, actors, things in relation, water; the chat rehearses a piece with several visitors ([mcp.md](mcp.md), 8c); scenes arrive in small steps; a slow card gets a smaller 3D picture by itself (*Resolution*). **The chat, judged blind three times:** good pieces are rare with the old and the new tools (first judging: 1 of 18 each; second: 0 of 9 old, 1 of 9 new), but fewer are not usable (second judging: 4 of 9 old, 1 of 9 new; nine pieces, one round). A third judging of what is new in 0.40.0-rc.2 (a beginning and an end for each piece): 3 of 18 good against 1 of 18, 4 not usable against 3, so no proven gain; a wish needs fewer questions (29 instead of 40). Whole experiences from the chat are not reached. **Open:** the automatic resolution on a real small card; a real table, pucks, projector and lamps.
 
@@ -32,6 +34,8 @@
 
 ## 1b. The app today
 
+As of 2026-12-28, after 0.40.0-rc.2.
+
 | Part | State |
 |---|---|
 | Logic, nodes, project format, recognition of pucks, lamps, player | accepted after review |
@@ -41,14 +45,17 @@
 | 3D scene on the table | works in the app |
 | **Table as an output** | own window or full screen, choice of display, clean picture, takes touches, 60 images/s in a trial. Repaired after a review. *Blackout* leaves it on, as in room.md. It replaces the old *Table window* |
 | Node browser, *Note*, F1 help, *Learn* | the shelves are in `ix-contracts/src/shelves.ts`. `packages/ix-help` has a help patch for every node (a test stops a node without one), more patches for things people look for that are no node (snow, a chart, a score), and the lessons. The node browser and *Learn* find them by plain words. `tests/interactive/help-walk.cjs` does every lesson step. *Read* in the help shows a node in words; the same text is in [all nodes](../../docs/INTERACTIVE-NODES.md), and [make your own node](../../docs/INTERACTIVE-YOUR-NODES.md) teaches blocks, code and shaders. The sentence of each pin is in `ix-contracts/src/says.ts`; a test fails when one is missing |
+| Living 3D scenes, frames, sound, touch | particles, actors, relations, water, day and night, several scenes in one project ([usage](../../docs/INTERACTIVE-LIVING-SCENES.md)); *ForEach* and *Repeat*; sound, camera and microphone; touch with many fingers ([start page](../../docs/INTERACTIVE-START.md)). Sound and camera tried only with made-up devices |
+| Heavy pieces | *Make it fit…* in *Content*; automatic *Resolution* on the 3D *Renderer* (measured only on an RTX 5090; not on a small card) |
+| *About* | *Help ▸ About ArtLux Interactive* (on a Mac in the app menu): version, authors, licence. The Mac item was not tried |
 | Films, pictures, scenes | a list of the files of the piece, and *From this computer...* copies one in |
 | An assistant designs in the app (MCP) | accepted; now for any assistant: address and key stay ([mcp.md](mcp.md)). LlmOnLan's side is written down, not made ([llmonlan.md](llmonlan.md)) |
-| The chat | built 2026-12-25, reviewed and repaired: button *Chat*, `packages/ix-chat`, `main/chat.ts`, [usage page](../../docs/INTERACTIVE-CHAT.md). Since then: the list of all models, files by path, and sketches ([chat-composer.md](chat-composer.md), C1 to C3). Weak: a whole room from one sketch (1 of 4 tries). Tried with a real model; numbers in the [record](../2026-12-25-interactive-evening-session-record.md) |
+| The chat | built 2026-12-25 and grown since: button *Chat*, `packages/ix-chat`, `main/chat.ts`, [usage page](../../docs/INTERACTIVE-CHAT.md). List of all models, files by path, sketches, a rehearsal with several visitors, a beginning and an end for new pieces. **Weak:** judged blind, 3 of 18 pieces good as they came (1 of 18 without the last change, too few to call it better): [record of 12-27](../2026-12-27-interactive-first-own-release-session-record.md) |
 | **Show control** | S1 to S5 built 2026-12-25: tab *Show*, node *Show*, change without a restart, page for phones, *Open on this computer*; [usage page](../../docs/INTERACTIVE-SHOW.md). `tests/interactive/show.cjs`: 200 changes in the hidden app, something killed in the middle of a change, and the page of the phones at four sizes. Not proven: a real phone, Wi-Fi, the question of Windows, a real room. After a crash it goes on by itself after a countdown, and a project whose page stops again and again is skipped (first part of S7). Open: the room of the show (S6), start with the computer (rest of S7) |
 | Mapping of a screen (warp, blend, calibration files) | app side done, 0 px beside Show's maths. A calibration file lies in the project (`assets/calibration`); an older project takes its file in when it is saved. `tests/interactive/carry.cjs` carries a whole project to another place. Several objects and masks: done, never on a real projector |
 | *Transform* on screens | done |
-| Engine program | `engine/target/release` is the repaired build of 12-25 (SHA BAD53147): several objects and masks; in the cases compared, Show's pictures and light bytes are identical |
-| Installer | Windows: an installer was built and its unpacked app starts hidden; the installer itself was never run. macOS and Linux: only CI can tell |
+| Engine program | the repaired build of 12-25 (SHA BAD53147 then): several objects and masks; in the cases compared, Show's pictures and light bytes are identical |
+| Installer and releases | a tag, a version and a release of its own ([own-release.md](own-release.md)); 0.40.0-rc.1 published and installed on the owner's PC, then rc.2 tagged. Test builds only. macOS and Linux: built and tested by CI, never tried by hand |
 
 **To check at the real table:** does a touch take the keyboard from the app; a puck lying still after a crash of the page; true mm; two pucks and four fingers; full screen above the taskbar.
 
@@ -96,6 +103,8 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 
 ## 4. Not finished
 
+**2026-12-28.** The quotes below are from 12-24 and stay as the direction. Since then the app was built around one node canvas. The drawings of an interface for beginners and for advanced users ([ui-two-ways.md](ui-two-ways.md)) still wait for the owner.
+
 > **New direction (owner, 2026-12-24):** *"we will have to rethink all the ui ux of the app, it should follow the way we design, and we should add a collaborative system or a way to share blocks in a project"*.
 > Then, asked how they design: *"first we design the blocks then we design the ui of each puck then we design the logic everything is independant and can be done on multiple projects"*.
 > And, after seeing the complete mockup: *"we need a more visual approach, the ui is very complex"*. Measured: 400 to 520 words and 53 to 83 controls on each of its screens. **Limit for the new ones: 80 words and 15 controls at rest**; pictures first, details one step deeper *(the figures are ours)*.
@@ -107,7 +116,7 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | **1. New interface** | **Latest: nodes.** *"i prefer the nodes, the visual approach is not good"*, *"a block is a node"*. Drawn in [ui-nodes.html](ui-nodes.html), left to right (top to bottom was tried and refused), with split view, inspector and the pages *Logic*, *Channels* and *Room*. All logic is in *Automata* nodes, drawn on the canvas. A second version, not in the repository, runs the first piece's 3D map as a block. Both are to be judged by the owner; the canvas of pictures ([ui-directions.md](ui-directions.md)) is not accepted, and the question *free or in rows* falls. Before that: **The owner chose the direction:** *"i love working on a single canvas and be able to author my blocks then author my logic the path to the content is always outside the blocks"* ([parts.md §2](parts.md)). Then: *"i need a way to visually inspect the tree and hoover to see the flow in rt of the values"* (same section). An agent now draws this canvas (`ui-directions.html` and `.md`), with two ways to arrange it. Then: check, open for the owner, and **ask with a modal**. Workshops alone, and a fixed storyboard, are dropped. |
 | **2. Old mockup** | `ui.html` is **complete** and was opened for the owner: room, mapping, several timelines, making of *States*. It keeps the five places that are not accepted. Its working pieces are to be reused. |
 | **3. Older pages** | Bring them in line with [parts.md §6](parts.md), after the choice of an interface. Several objects on one projector: to prove in A1. |
-| **4. MCP** | The design is written. The patch file format in its §7 has not been tried. |
+| **4. MCP** | Built and in use ([mcp.md](mcp.md)); the chat uses the same tools. |
 | **5. Paper test** | The kit is ready to print (`scenarios/paper-test/`). **The test with five visitors is for the owner to run.** |
 
 ## 5. Questions for the owner
