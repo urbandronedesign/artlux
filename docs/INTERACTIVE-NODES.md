@@ -1252,7 +1252,7 @@ A live picture from another machine or program, over the network (NDI).
 | --- | --- | --- |
 | **Picture** | picture | The live picture. It is empty while nobody sends. |
 
-**Try this (F1):** Click NDIReceiver. Write the name of a sender in Source. When the lamps are lit, the wall shows its picture.
+**Try this (F1):** Click NDIReceiver. Choose a sender in Source. When the lamps are lit, the wall shows its picture.
 
 Also found by: live, feed, camera, network, stream, input.
 
@@ -1268,7 +1268,7 @@ A live picture from another program on this PC (Spout), without delay.
 | --- | --- | --- |
 | **Picture** | picture | The live picture. It is empty while nobody sends. |
 
-**Try this (F1):** Click SpoutReceiver. Write the name of a sender in Source. Its picture covers the film, and the lamps take its colours.
+**Try this (F1):** Click SpoutReceiver. Choose a sender in Source. Its picture covers the film, and the lamps take its colours.
 
 Also found by: live, feed, share, program, vvvv, touchdesigner, input.
 

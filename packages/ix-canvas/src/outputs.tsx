@@ -2,11 +2,12 @@
 // The project knows names and sizes; where a screen is on THIS PC, and whether anything is really sent, belongs to the app and comes in as `OutputsSide`.
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { inputsOf, outputOrder } from '@artlux/ix-contracts';
+import { inputsOf, ndiNames, ndiSize, outputOrder } from '@artlux/ix-contracts';
 import type { Id, Layer, Output, Project } from '@artlux/ix-contracts';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
-import { Act, Ask, Bt, Num, Pick, Txt } from './fields.tsx';
+import { Act, Ask, Bt, Num, Pick, Tick, Txt } from './fields.tsx';
+import { FeedsContext } from './files.tsx';
 import { useLive, write } from './live.ts';
 import { same } from './merge.ts';
 import { outputKind, own } from './model.ts';
@@ -179,10 +180,12 @@ export function add(api: CanvasApi, kind: 'screen' | 'strip' | 'light', side: Ou
 /** On is asked, off is not. */
 export function Send({ project, side }: { project: Project; side: OutputsSide }) {
   const [asks, ask] = useState(false), ready = { ...side, live: true, dark: false }, not = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => { const why = !isLamps(o) && !placeOn(side, id).open ? null : whyNot(ready, id, o); return why === null ? [] : [[id, o.name, why]]; }), to = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => (isLamps(o) ? (noWay(side, o) === null ? [[id, o.name, o.protocol === 'enttec' ? own(side.ports ?? {}, o.host) ?? '' : o.host]] : []) : !isShown(side, id) && isShown(ready, id) ? [[id, o.name, monitor(side, placeOn(side, id))!.name]] : []));
+  const net = side.noNdi ? [] : Object.entries(project.room.outputs).filter(([id, o]) => o.kind === 'screen' && o.ndi && isShown(ready, id));
   return <span className="send"><button className={`sw ${side.live ? 'on' : ''}`} role="switch" aria-checked={side.live} title="Full screen on other displays, and the lamps" onClick={() => (side.live ? side.setLive(false) : ask(!asks))}><i />Send to the room</button>
     <Bt on={side.dark} title="Screens and lights are black, and all sound is silent. The table and the piece go on." onClick={() => side.setDark(!side.dark)}>Blackout</Bt>
-    {asks && !side.live && <Ask className="ask" label="Send to the room" yes="Send" onYes={() => { ask(false); side.setLive(true); }} onNo={() => ask(false)}><p>{to.length ? 'These light up for real:' : 'No lamp, and nothing that is open on another display.'}</p>
+    {asks && !side.live && <Ask className="ask" label="Send to the room" yes="Send" onYes={() => { ask(false); side.setLive(true); }} onNo={() => ask(false)}><p>{to.length ? 'These light up for real:' : net.length ? 'No lamp, and no other display.' : 'No lamp, and nothing that is open on another display.'}</p>
       {to.map(([id, name, where]) => <p key={id}><b>{name}</b> <span className="mute">{where}</span></p>)}
+      {net.length > 0 && <><p>Everybody in this network can see these (NDI):</p>{net.map(([id, o]) => <p key={id}><b>{o.name}</b></p>)}</>}
       {not.length > 0 && <><p>These stay dark:</p>{not.map(([id, name, why]) => <p key={id}><b>{name}</b> <span className="mute">{why}</span></p>)}</>}</Ask>}</span>;
 }
 // ── one output: the same for its window and for its node on the canvas ─
@@ -206,6 +209,15 @@ function ColourTest({ id, o, side }: { id: Id; o: Strip; side: OutputsSide }) {
   return <div className="test">{asking ? <><p>{(step as { ask: 1 | 2 }).ask === 1 ? 'What colour is the strip?' : 'And now?'}</p><p className="buttons">{COLOURS.map(([c, name, css]) => <Bt key={c} onClick={() => answer(c)}><span className="swatch" style={{ '--c': css } as CSSProperties}>{name}</span></Bt>)}<Bt onClick={() => answer(null)}>Nothing</Bt></p></>
     : <>{step && 'say' in step && <p>{step.say}</p>}<Bt title="The strip lights up, and you say what you see" onClick={start}>Test the colours</Bt></>}</div>;
 }
+/** The picture of a screen for everybody in the network: one tick, the name that they look for, and in one line why nothing goes out now. */
+function SendNdi({ project, id, o, put }: { project: Project; id: Id; o: Screen; put: (o: Output) => void }) {
+  const side = useContext(OutputsContext), feeds = useContext(FeedsContext), [lacks, setLacks] = useState<string | null>(null), on = !!o.ndi, can = !!side && !side.still && !side.noNdi;
+  // Without the program of NDI the engine sends nothing and does not say so. The list of the senders does.
+  useEffect(() => { setLacks(null); if (!on || !can || !feeds) return; let here = true; void feeds.senders('ndi').then(x => { if (here) setLacks(x.why); }, () => {}); return () => { here = false; }; }, [on, can, feeds]);
+  if (!side || side.still || (side.noNdi && !on)) return null;
+  const { ndi: _, ...rest } = o, size = ndiSize(o), why = side.noNdi ?? lacks ?? (!placeOn(side, id).open ? 'Open its window: NDI sends what is in it.' : !side.live ? `${NOT_LIVE}.` : null);
+  return <div className="ndi"><Tick on={on} onPut={v => put(v ? { ...o, ndi: true } : rest)}>Send as NDI</Tick>{on && <p className="mute">{why ?? <>Everybody in this network can see it, as <b>{ndiNames(project.room.outputs)[id]}</b>, {size.width} × {size.height}.</>}</p>}</div>;
+}
 /** `onNode`: shown for its node, which already has the name, and whose removal is its own. */
 export function OutputPanel({ project, id, signs, onNode }: { project: Project; id: Id; signs: Signs; onNode?: true }) {
   const api = useApi(), side = useContext(OutputsContext), o = project.room.outputs[id]!, by = senders(project, id), [asks, ask] = useState(false), state = stateOf(side, id, o), trouble = side && own(side.states, id)?.state !== 'sending' && own(side.states, id) ? state.text : undefined;
@@ -219,6 +231,7 @@ export function OutputPanel({ project, id, signs, onNode }: { project: Project; 
     {trouble !== undefined && <p className={`problem ${state.level ?? ''}`}>{trouble}</p>}
     <Problems sign={signs.of(`o ${id}`)} />
     {o.kind === 'screen' && <Row label="Size"><span className="size"><Num whole label="Width" value={o.width} min={1} onChange={(v, g) => put({ ...o, width: whole(v, 8192) }, g)} />×<Num whole label="Height" value={o.height} min={1} onChange={(v, g) => put({ ...o, height: whole(v, 8192) }, g)} /></span></Row>}
+    {o.kind === 'screen' && <SendNdi project={project} id={id} o={o} put={put} />}
     {o.kind === 'table' && <TableDetails />}
     {o.kind === 'table' && <Row label="Size, mm"><span className="size"><Num whole label="Width" value={o.widthMm} min={1} onChange={(v, g) => put({ ...o, widthMm: whole(v, 99999) }, g)} />×<Num whole label="Height" value={o.heightMm} min={1} onChange={(v, g) => put({ ...o, heightMm: whole(v, 99999) }, g)} /></span></Row>}
     {o.kind === 'light' && <LightPanel key={id} project={project} id={id} o={o} put={put} />}

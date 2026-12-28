@@ -185,7 +185,7 @@ const profile: Shape = obj({ id: said, manufacturer: said, model: said, 'categor
 export const output: Shape = (v, at, strict) => {
   const kind = isObj(v) ? v.kind : undefined, common = { name: str, kind: str };
   if (kind === 'table') return obj({ ...common, widthMm: positive, heightMm: positive })(v, at, strict);
-  if (kind === 'screen') return obj({ ...common, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated })(v, at, strict);
+  if (kind === 'screen') return obj({ ...common, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated, 'ndi?': yes })(v, at, strict);
   // Where a strip lands (count, channel, universe, overlaps) is for checkProject: the author must be able to open and repair it.
   if (kind === 'strip') return obj({ ...common, count: num, host: str, universe: whole(0), channel: whole(0), order: oneOf('rgb', 'rbg', 'grb', 'gbr', 'brg', 'bgr'), protocol: oneOf('artnet', 'sacn') })(v, at, strict);
   if (kind === 'light') return obj({ ...common, profile, mode: str, 'count?': num, 'step?': num, host: str, universe: whole(0), channel: whole(0), protocol: oneOf('artnet', 'sacn', 'enttec') })(v, at, strict);

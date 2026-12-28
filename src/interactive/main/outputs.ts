@@ -1,7 +1,7 @@
 // The outputs of the room on THIS PC: which screen is a window or a whole monitor, whether the lamps are on, and the engine that plays them.
 // The table has the same places and the same rules; only a window of this app shows it (table.ts), and no engine.
 // It runs in the main process, so the room goes on when the window of the app dies. No Electron here: a test gives false monitors and a false engine.
-import type { Id, Layer, Line, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { Id, Layer, Line, Output, Project, RoomFrame } from '@artlux/ix-contracts';
 import type { Calibration, EngineEvent, Painted, Place, Rect, RoomEngine, Sheet } from '@artlux/ix-engine';
 import { inputsOf, litLight } from '@artlux/ix-contracts';
 import { atRest, dimmed, isLamps } from '@artlux/ix-room';
@@ -36,6 +36,8 @@ export interface OutputsOptions {
   ports?: { of: () => Record<string, string>; set: (box: string, port: string | null) => void };
   /** Writes a test picture, and says where: each one in a file of its own, because the engine keeps a picture by its path. */
   test?: (png: Uint8Array) => string;
+  /** Why no picture can go out as NDI here. Null or absent: it can. */
+  ndi?: string | null;
   /** Nothing shows this test picture any more. Without this a long day of mapping fills the disk. */
   untest?: (path: string) => void;
   tell: (now: OutputsNow) => void;
@@ -166,10 +168,12 @@ export function createOutputs(o: OutputsOptions) {
     unfit = unread; give();
   };
 
+  /** To the network only with *Send to the room*, and only where it can. */
+  const quiet = (x: Output): Output => { if (x.kind !== 'screen' || !x.ndi || (live && !o.ndi)) return x; const { ndi: _, ...rest } = x; return rest; };
   /** What the engine is told of the project: its outputs, and the lamps only once they may be lit. */
   const project = (): Project => {
     if (stub?.room !== room || stub.live !== live) {
-      const outputs: Room['outputs'] = live && !holding ? room!.outputs : named(Object.fromEntries(Object.entries(room!.outputs).filter(([, x]) => (isLamps(x) ? live : !holding || x.kind === 'screen'))));
+      const outputs: Room['outputs'] = named(Object.fromEntries(Object.entries(room!.outputs).filter(([, x]) => (isLamps(x) ? live : !holding || x.kind === 'screen')).map(([id, x]) => [id, quiet(x)])));
       for (const [id, p] of Object.entries(held)) outputs[id] = { kind: 'screen', name: ' ', width: p.width, height: p.height };
       stub = { room: room!, live, is: { format: 1, name: '', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { ...room!, outputs } } };
     }
@@ -217,7 +221,7 @@ export function createOutputs(o: OutputsOptions) {
     for (const s of screens()) if (shown(s.id, all)) { const text = own(unread, s.id) ?? own(problems, s.id) ?? engine.trouble ?? own(engine.refused, s.id) ?? own(unfit, s.id); if (text) states[s.id] = { state: 'problem', text }; } else if (blocked && onApp(s.id, all)) states[s.id] = { state: 'problem', text: NO_WAY };
     if (live) for (const s of strips()) { const text = own(problems, s.id) ?? engine.trouble ?? engine.owns; if (text) states[s.id] = { state: 'problem', text }; else if (engine.up) states[s.id] = { state: 'sending' }; }
     for (const t of table()) if (shown(t.id, all)) { if (tableTrouble !== null) states[t.id] = { state: 'problem', text: tableTrouble }; } else if (blocked && onApp(t.id, all)) states[t.id] = { state: 'problem', text: NO_WAY };
-    return { displays: all.map(m => ({ id: m.id, name: m.name, width: m.bounds.width, height: m.bounds.height, ...(m.app && { app: true }) })), places: { ...places }, live, dark, states, wants: needed, lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, l.file.split(/[\\/]/).at(-1)!])), ports: o.ports?.of() ?? {} };
+    return { displays: all.map(m => ({ id: m.id, name: m.name, width: m.bounds.width, height: m.bounds.height, ...(m.app && { app: true }) })), places: { ...places }, live, dark, states, wants: needed, lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, l.file.split(/[\\/]/).at(-1)!])), ports: o.ports?.of() ?? {}, ...(o.ndi && { noNdi: o.ndi }) };
   };
   const tell = () => { const s = side(), t = JSON.stringify([s, covered()]); if (t !== told) { told = t; o.tell(s); } };
 

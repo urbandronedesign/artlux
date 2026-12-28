@@ -14,7 +14,7 @@ const fit = { cornerPin: { tl: [0.1, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] } };
 const OUT = {
   table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 },
   wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080, picture: { width: 3840, height: 1080 }, pieces: [{ name: 'Door', part: [0, 0, 0.5, 1], ...fit }], calibrated: { file: 'assets/room.mpcdi', region: 'a' } },
-  side: { kind: 'screen', name: 'Side', width: 1920, height: 1080, mapping: fit },
+  side: { kind: 'screen', name: 'Side', width: 1920, height: 1080, mapping: fit, ndi: true },
   strip: { kind: 'strip', name: 'Strip', count: 10, host: '10.0.0.5', universe: 1, channel: 1, order: 'rgb', protocol: 'artnet' },
   lamp: { kind: 'light', name: 'Lamp', profile: PLAIN_LIGHTS[0]!, mode: 'all', count: 1, host: '10.0.0.6', universe: 2, channel: 1, protocol: 'artnet' },
 };
@@ -22,7 +22,7 @@ const DEVICES = { osc: { kind: 'osc', name: 'Board', host: '10.0.0.7', port: 900
 const room = () => put(autumn(), [...Object.entries(OUT).map(([id, output]) => ({ do: 'setOutput', id, output })), ...Object.entries(DEVICES).map(([id, device]) => ({ do: 'setDevice', id, device }))]);
 /** What may be changed from outside. Everything else is the person's. */
 const FREE: Record<string, string[]> = { table: ['name', 'widthMm', 'heightMm'], wall: ['name', 'width', 'height'], side: ['name', 'width', 'height'], strip: ['name', 'order'], lamp: ['name'] };
-const other = (k: string, v: unknown): unknown => (typeof v === 'number' ? v + 1 : k === 'order' ? 'bgr' : k === 'protocol' ? 'sacn' : k === 'mode' ? 'x' : typeof v === 'string' ? `${v}x` : k === 'profile' ? PLAIN_LIGHTS[1] : k === 'picture' ? { width: 1920, height: 1080 } : k === 'pieces' ? [{ name: 'Door', part: [0, 0, 1, 1], ...fit }] : k === 'mapping' ? { cornerPin: { ...fit.cornerPin, tl: [0, 0] } } : { file: 'assets/other.mpcdi', region: 'a' });
+const other = (k: string, v: unknown): unknown => (typeof v === 'number' ? v + 1 : k === 'order' ? 'bgr' : k === 'protocol' ? 'sacn' : k === 'mode' ? 'x' : typeof v === 'string' ? `${v}x` : k === 'profile' ? PLAIN_LIGHTS[1] : k === 'picture' ? { width: 1920, height: 1080 } : k === 'pieces' ? [{ name: 'Door', part: [0, 0, 1, 1], ...fit }] : k === 'mapping' ? { cornerPin: { ...fit.cornerPin, tl: [0, 0] } } : k === 'ndi' ? undefined : { file: 'assets/other.mpcdi', region: 'a' });
 /** By the edits an assistant writes: all of them, or none. */
 const tried = (p: Project, l: object[]) => { try { return { project: prepare(p, l).project, no: '' }; } catch (e) { return { project: p, no: (e as Error).message }; } };
 
@@ -44,6 +44,13 @@ test('a fitted screen, a lamp and a strip with an address are not removed; what 
   const q = put(p, [{ do: 'setOutput', id: 'plain', output: { kind: 'screen', name: 'Plain', width: 1920, height: 1080 } }, { do: 'setOutput', id: 'here', output: { ...OUT.strip, name: 'Here', host: '127.0.0.1' } }, { do: 'setOutput', id: 'later', output: { ...OUT.lamp, name: 'Later', host: '' } }]);
   for (const id of ['plain', 'here', 'later']) { const t = tried(q, [{ do: 'removeOutput', id }]); assert.equal(t.no, '', id); assert.ok(!t.project.room.outputs[id]); }
 });
+test('nothing is sent to the network as NDI by an assistant: not by a tick, not by a new screen, not by taking one away', () => {
+  const p = put(autumn(), [{ do: 'setOutput', id: 'net', output: { kind: 'screen', name: 'Net', width: 1920, height: 1080, ndi: true } }, { do: 'setOutput', id: 'plain', output: { kind: 'screen', name: 'Plain', width: 1920, height: 1080 } }]);
+  assert.match(tried(p, [{ do: 'setOutput', id: 'plain', output: { kind: 'screen', name: 'Plain', width: 1920, height: 1080, ndi: true } }]).no, /sent to the network as NDI/);
+  assert.match(tried(p, [{ do: 'setOutput', id: 'more', output: { kind: 'screen', name: 'More', width: 1920, height: 1080, ndi: true } }]).no, /Only the author sends a picture to the network/);
+  assert.match(tried(p, [{ do: 'removeOutput', id: 'net' }]).no, /is sent to the network as NDI, and would be removed/);
+  const t = tried(p, [{ do: 'setOutput', id: 'net', output: { kind: 'screen', name: 'Garden', width: 1920, height: 1080, ndi: true } }]); assert.equal(t.no, ''); assert.equal(t.project.room.outputs.net!.name, 'Garden');
+});
 test('no device is made, changed or removed, and no kind of edit that is closed gets in by another door', () => {
   const p = room();
   for (const k of CLOSED) assert.match(tried(p, [EXAMPLES.setChannel, { do: k, id: 'osc' }]).no, /for the author only|made by the app only/, k);
@@ -61,7 +68,7 @@ test('another project brings no address, no open port and no calibration with it
   const t = tried(autumn(), [{ do: 'makeScene', name: 'Mine' }, { do: 'bringProject', project: new Other('Garden', src.project, {}, []), block: 'theirs', name: 'Garden' }]);
   assert.equal(t.no, '');
   for (const d of Object.values(t.project.room.devices ?? {})) assert.doesNotMatch(JSON.stringify(d), /10\.|"port"|"listen"|"host"|9002/);
-  assert.doesNotMatch(JSON.stringify(t.project.room), /10\.0\.0\.|mpcdi/);
+  assert.doesNotMatch(JSON.stringify(t.project.room), /10\.0\.0\.|mpcdi|ndi/);
 });
 test('a calibration file is a file of the project', () => {
   for (const file of ['../x.mpcdi', 'assets/../../x.mpcdi', 'C:/x.mpcdi', '//host/x.mpcdi', 'assets\\..\\x.mpcdi']) assert.ok(!applyEdits(room(), [{ do: 'setOutput', id: 'side', output: { ...OUT.side, calibrated: { file, region: 'a' } } }] as Edit[], libraryPins).ok, file);

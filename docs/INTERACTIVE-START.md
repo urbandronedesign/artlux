@@ -158,6 +158,27 @@ slices the film is.
 | macOS | It asks once, when a node uses the camera or the microphone for the first time. If you said no: **System Settings ▸ Privacy & Security**, then start the app again. |
 | Linux | Your user may open the camera (often: be in the group `video`), and PipeWire or PulseAudio runs. |
 
+## Live pictures from and to other programs
+
+**In.** *NDIReceiver* shows a picture that comes over the network, *SpoutReceiver* one from another program on the same
+Windows PC, and *VideoIn* a camera or a capture card. Click the node: the list shows what is there now. **Write a name…** is
+for a sender that is off today.
+
+**Out, as NDI (Windows).** Another PC, OBS, vvvv, TouchDesigner or ArtLux Show can then use what a screen shows.
+
+1. Choose the screen in **Outputs**, and tick **Send as NDI**.
+2. Open its window, or put it full screen on a display. NDI sends what is in it, with its slices and corners.
+3. Switch on **Send to the room**. The question names every screen that goes to the network.
+4. On the other side, look for the name that stands below the tick, such as *ArtLux Interactive - Wall*.
+
+- **Everybody in the same network can see it.** So it goes out only while **Send to the room** is on, and that switch is off
+  again each time you open a project.
+- It is as large as the screen, at most 1920 x 1080, with up to 30 pictures a second and without sound. Use a cable, not Wi-Fi.
+- **Blackout** sends black. The others keep the sender in their list.
+- A new name of the screen is also a new name in the network: the others must choose it again.
+- The assistant never switches it on or off. A screen that you copy into another project does not send there.
+- On macOS and Linux the tick is not there yet. **The table** cannot be sent yet.
+
 ## Touch with many fingers
 
 Fingers work on the table and on every screen of the room: many at once, and on several screens at once. This part
@@ -525,6 +546,7 @@ eighth of the memory of the computer; and never more than 2 GB. When that is ful
 | Something changed that you did not want | **Ctrl+Z**. A change of the chat is one step too. |
 | The lamps stay dark | Is **Send to the room** on, and **Blackout** off? |
 | You hear nothing | **Outputs ▸ Sound**: is it muted, and does **Test** sound? Is **Blackout** off? Is the node on, and its **Volume** above 0? For a film: is **Sound** of its Timeline on, and does **Content** say that the film has a sound? |
+| Nobody finds the NDI picture | Is its window open, and **Send to the room** on? The line below **Send as NDI** says what is missing. Both PCs must be in the same network, and the firewall must let the app through. |
 | The camera is black, or its node has a red mark | The node says why: refused by the system, used by another program, or not on this PC. It tries again by itself. |
 | The chat does not connect, or gives an error | [The chat ▸ If it does not work](INTERACTIVE-CHAT.md#if-it-does-not-work) |
 | A board or another program is not heard | [Devices ▸ If it does not work](INTERACTIVE-DEVICES.md#if-it-does-not-work) |
@@ -539,5 +561,5 @@ back. When you report a problem, write the version with it.
 ## What is not tested yet
 
 Nobody has used it yet with a real touch table, real pucks, a projector or lamps, or on a Mac or a Linux PC. Sound,
-camera and microphone were tried only with made-up devices, and nobody has listened to a film with real speakers. Try it in
+camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, and nobody has listened to a film with real speakers. Try it in
 your room well before the day you need it.

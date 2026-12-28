@@ -190,7 +190,8 @@ export type Output =
   | { kind: 'screen'; name: string; width: number; height: number; /** Absent: it fills its monitor, straight. */ mapping?: Mapping;
       /** Its shape comes from a calibration file, that lies in the project. `true`: an older project, whose file is known only to the PC where it was chosen; the next save there brings it in. */ calibrated?: Line | true;
     /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone, unless it is a slice (`input` or `part`). */ pieces?: Piece[];
-    /** How many pixels the pictures have before they are cut: a wide picture, of which each slice takes a part, stays sharp. Absent: as many as the screen itself. */ picture?: { width: number; height: number } }
+    /** How many pixels the pictures have before they are cut: a wide picture, of which each slice takes a part, stays sharp. Absent: as many as the screen itself. */ picture?: { width: number; height: number };
+    /** Its picture also goes to the network as NDI, where everybody can see it: only while its window is open and *Send to the room* is on. */ ndi?: true }
   | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' }
   /** A lamp that DMX drives (light.ts), or a row of equal ones, one after the other. `step`: channels from one to the next, when it is not the size of the mode. `enttec`: a box on USB;
    *  then `host` is only its name here: which port that is belongs to this PC, as a monitor does. */
@@ -211,6 +212,18 @@ export function nameOrder(a: string, b: string): number {
 }
 /** The Outputs in the order in which they are listed: by name. */
 export const outputOrder = (outputs: Room['outputs']): Id[] => Object.keys(outputs).sort((a, b) => nameOrder(outputs[a]!.name, outputs[b]!.name) || nameOrder(a, b));
+
+/** What the others see in their list of NDI senders, by screen. Two of one name cannot both send, so the second one is counted. */
+export function ndiNames(outputs: Room['outputs']): Record<Id, string> {
+  const taken = new Set<string>(), names: Record<Id, string> = {};
+  for (const id of outputOrder(outputs)) { const o = outputs[id]!; if (o.kind !== 'screen' || !o.ndi) continue; const name = `ArtLux Interactive - ${o.name.trim() || id}`; let k = name; for (let n = 2; taken.has(k); n++) k = `${name} ${n}`; taken.add(k); names[id] = k; }
+  return names;
+}
+/** The size that is sent: that of the screen, inside 1920 x 1080 (an upright one inside 1080 x 1920). Never made larger. */
+export function ndiSize(o: { width: number; height: number }): { width: number; height: number } {
+  const [w, h] = o.width >= o.height ? [1920, 1080] : [1080, 1920], by = Math.min(1, w / o.width, h / o.height), even = (n: number) => Math.max(2, Math.round(n * by / 2) * 2);
+  return { width: even(o.width), height: even(o.height) };
+}
 
 /** The whole project in memory. On disk: project.json, channels.json, room.json, blocks/<id>.json, pucks/<id>.json, mappings/<id>.json. */
 export interface Project {

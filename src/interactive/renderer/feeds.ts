@@ -45,7 +45,7 @@ function tell() {
 }
 /** Asking is what keeps it open. */
 export function look(from: From, source: string): Seen {
-  if (!source.trim()) return { image: null, width: 0, height: 0, why: 'Write the name of the sender into Source.', n: 0 };
+  if (!source.trim()) return { image: null, width: 0, height: 0, why: 'Choose a sender in Source.', n: 0 };
   const k = key(from, source), t = performance.now();
   let x = all.get(k);
   if (!x) { all.set(k, x = { from, source, used: t, since: t, c: null, w: 0, h: 0, why: null, n: 0 }); queueMicrotask(tell); clock ??= setInterval(tell, 250); }

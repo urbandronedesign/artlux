@@ -7,7 +7,7 @@
 // A strip that reads a picture has a small `comp` of its own, read by its lights (strip.ts).
 import { atRest, dimmed, isLamps, toUniverses } from '@artlux/ix-room';
 import type { Lamps } from '@artlux/ix-room';
-import { inputOf, inputsOf, isReference, pictureSize } from '@artlux/ix-contracts';
+import { inputOf, inputsOf, isReference, ndiNames, ndiSize, pictureSize } from '@artlux/ix-contracts';
 import type { Id, Layer, Mapping, Ms, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
 import { enlarged, placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
@@ -134,6 +134,7 @@ export function toEngine(project: Project, options: EngineOptions): Base {
   const surfaces: Json[] = [], fixtures: Json[] = [], controllers: Json[] = [], projectors: Json[] = [];
   const can = (what: string) => !options.can || options.can.includes(what);
   const say = (output: Id, text: string) => base.problems.push({ level: 'error', text, output });
+  const sends = ndiNames(project.room.outputs);
   for (const [id, o] of byName(project.room.outputs)) {
     if (o.kind === 'screen') {
       if (!whole(o.width, 1, LARGEST) || !whole(o.height, 1, LARGEST)) { say(id, `"${o.name}" has a size of ${o.width} × ${o.height}: a screen has 1 to ${LARGEST} pixels each way. It stays black.`); continue; }
@@ -165,7 +166,9 @@ export function toEngine(project: Project, options: EngineOptions): Base {
         const shows: Json = alone || !o.pieces ? { output: { ...lays(o.mapping, aid), ...!aid && can('mask') && o.mapping?.projMask?.polys.length && { projMask: o.mapping.projMask } }, ...file && !alone && { baked: file } }
           : !held ? { output: {} } : many ? { output: aid ? {} : machineOf(o.mapping ?? {}), pieces: seen.map(({ softEdge, ...p }) => pieceOf(surface(p.name === held.name ? held : p), apart && p.name === held.name ? undefined : p.part, { ...p, ...softEdge && !(aid && p.name === held.name) && { softEdge } }, can('mask'))) }
             : { surfaceId: surface(held), output: lays({ ...machineOf(o.mapping ?? {}), ...held } as Mapping, aid) };
-        projectors.push({ id, name: o.name, surfaceId: `screen:${id}`, ...window ? { window: rect, title: o.name } : { bounds: rect }, css: [at.width, at.height], ...shows });
+        // The engine makes a window that sends exactly this large inside, whatever its size at the desk is.
+        const net = o.ndi && ndiSize(o);
+        projectors.push({ id, name: o.name, surfaceId: `screen:${id}`, ...net && { ndi: { name: sends[id], maxW: net.width, maxH: net.height } }, ...window ? { window: rect, title: o.name } : { bounds: rect }, css: [at.width, at.height], ...shows });
       }
     } else if (isLamps(o)) {
       const usb = o.protocol === 'enttec', to = usb ? (options.ports && Object.hasOwn(options.ports, o.host) ? options.ports[o.host]! : '') : o.host;

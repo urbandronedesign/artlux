@@ -665,6 +665,13 @@ async function details(b, w, h) {
     await a.page.evaluate(() => window.demo.sim.hands.push({ t: performance.now() - window.demo.sim.from, kind: 'go', machine: '0/logic', state: 'day' })); await a.wait(500); assert.deepEqual(await a.page.evaluate(() => { const r = window.demo.sim.out.room; return [r.screens.wall, Object.keys(r.pieces.wall)]; }), [[], ['Door', 'Shelf']]);
     assert.ok(await a.page.evaluate(() => [...document.querySelectorAll('[data-output="wall"] .layers i')].some(e => /url/.test(e.style.background))), 'its film is seen'); await undo(n);
   });
+  await step('NDI: one tick, its name, and what is missing until it goes out', async () => {
+    const n = await past(), says = () => a.text('.insp .ndi .mute'); await a.click(`${card('wall')} .name`); assert.equal(await says(), null); await a.click('.insp .ndi .check input'); assert.equal((await a.project(p => p.room.outputs.wall)).ndi, true);
+    assert.match(await says(), /^Open its window/); await a.page.evaluate(() => window.room.setPlaces(o => ({ ...o, wall: { open: true, as: 'window' } }))); await a.wait(100); assert.match(await says(), /switch on "Send to the room"/);
+    await a.page.evaluate(() => [...document.querySelectorAll('.send .sw')][0].click()); await a.wait(100); assert.match(await a.text('.send .ask'), /Everybody in this network can see these \(NDI\):\s*Wall/); if (shots) await a.shot(path.join(shots, `${w}-ndi-asks.png`));
+    await a.button('Send', '.ask'); await a.wait(100); assert.match(await says(), /as ArtLux Interactive - Wall, 1920 × 1080/); if (shots) await a.shot(path.join(shots, `${w}-ndi-on.png`));
+    await a.page.evaluate(() => [...document.querySelectorAll('.send .sw')][0].click()); await a.page.evaluate(() => window.room.setPlaces({})); await a.click('.insp .ndi .check input'); assert.equal('ndi' in (await a.project(p => p.room.outputs.wall)), false); await undo(n);
+  });
   await step('a name is given once', async () => { await a.click(`${card('side')} .name`); const n = await past(); await a.type(field('Name'), 'Wall'); assert.equal(await a.project(p => p.room.outputs.side.name), 'Wall 2'); await undo(n); });
   await a.page.close();
   const l = await open(b, w, h, '?look'); await l.rail('Outputs'); await l.click(`${card('wall')} .name`); const off = await l.page.evaluate(() => [...document.querySelectorAll('.insp input, .insp select')].every(e => e.disabled || e.readOnly)); assert.ok(off, 'fields only show'); const q = await l.at(field('Width')); await l.drag(q, [q[0] + 30, q[1]]); assert.equal(await l.text(field('Width')), '1920');

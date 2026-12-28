@@ -21,7 +21,11 @@
   when you rename, copy, or put a scene into a new block. *Button* and *Dial* have a new input **Enabled**.
 - **A page of a scene that was deleted waits, and says so.** Before, it was suddenly there always.
 - **The assistant never removes a screen you have fitted, nor a lamp or LED strip that has an address.** It tells you instead.
-- **Not tested yet:** a real board, a real Wi-Fi. The sketches were not compiled. Also no real DMX lamp and no real USB box.
+- **A screen can go to the network as NDI (Windows).** Tick **Send as NDI** on a screen in **Outputs**. It goes out only while
+  its window is open and **Send to the room** is on, and that question names it. Up to 1920 x 1080, 30 pictures a second.
+  See [live pictures](docs/INTERACTIVE-START.md#live-pictures-from-and-to-other-programs).
+- **Choose a live picture from a list.** *NDIReceiver* and *SpoutReceiver* show who sends now. A name can still be written.
+- **Not tested yet:** NDI with a heavy scene. A real board, a real Wi-Fi. The sketches were not compiled. Also no real DMX lamp and no real USB box.
 - **Repaired after a review of the whole code:**
   - After **Ctrl+S** in a name, the next Backspace could delete the chosen node, widget or track.
   - A click beside a dialog threw away a name you had just typed.

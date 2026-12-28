@@ -306,3 +306,18 @@ test('the sound goes with the light: Blackout at the desk, the fade of a show, a
   void b.o.fade(0, 500); b.play(600); heard(); b.o.swap(7, 'q', room(), false); assert.deepEqual(heard(), [], 'the next project begins unheard'); void b.o.fade(1, 500); assert.deepEqual(heard(), [[1, 500]]); b.play(600);
   await b.rest();
 });
+test('NDI: nothing is told of it before the switch, then its name and size; off again with the switch, and never where it cannot', () => {
+  const r = room(); (r.outputs.wall as { ndi?: true }).ndi = true; type Ndi = { ndi?: { name: string; maxW: number; maxH: number } };
+  const b = bench(); b.open('p', r); b.place('wall', window()); b.place('side', window());
+  assert.doesNotMatch(JSON.stringify(b.made[0]!.heard), /ndi/i, 'nothing before the switch');
+  b.act({ do: 'live', on: true }); assert.deepEqual((b.outs().wall as Ndi).ndi, { name: 'ArtLux Interactive - Wall', maxW: 1920, maxH: 1080 }); assert.equal((b.outs().side as Ndi).ndi, undefined); assert.equal(b.now.is.noNdi, undefined);
+  b.act({ do: 'dark', on: true }); assert.ok((b.outs().wall as Ndi).ndi, 'Blackout: it sends black, and the others do not lose it'); b.act({ do: 'dark', on: false });
+  b.act({ do: 'live', on: false }); assert.equal((b.outs().wall as Ndi).ndi, undefined);
+  const c = bench({}, { is: true }, { ndi: 'Not here' }); c.open('p', r); c.place('wall', window()); c.act({ do: 'live', on: true }); assert.doesNotMatch(JSON.stringify(c.made[0]!.heard), /ndi/i); assert.equal(c.now.is.noNdi, 'Not here');
+});
+test('NDI: in a show it goes with the project that plays, and the next one without the tick sends nothing', () => {
+  const r = room(); (r.outputs.wall as { ndi?: true }).ndi = true;
+  const b = bench({ p: { wall: window({ x: 100, y: 100, width: 960, height: 540 }) }, q: { wall: window({ x: 100, y: 100, width: 960, height: 540 }) } }); b.o.swap(1, 'p', r, true); b.play(); b.o.frame(1, frame(0)); b.play();
+  const all = () => Object.values(b.outs()) as { ndi?: { name: string } }[]; assert.deepEqual(all().map(x => x.ndi?.name).filter(Boolean), ['ArtLux Interactive - Wall']);
+  b.o.swap(2, 'q', room(), false); b.play(); assert.deepEqual(all().map(x => x.ndi?.name).filter(Boolean), []);
+});

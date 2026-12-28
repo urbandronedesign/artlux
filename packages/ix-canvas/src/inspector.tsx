@@ -13,10 +13,11 @@ import { Act, Bt, Cross, Look, Num, Pick, Tick, Txt, ValueField } from './fields
 import { BlockOrigin, ofKind, PinFields } from './blocks-details.tsx';
 import { ASK } from './clipboard.ts';
 import { unused, wireId } from './geometry.ts';
-import { kindsOf } from './files.tsx';
+import { FeedsContext, kindsOf } from './files.tsx';
+import { NDI, SPOUT } from './line.ts';
 import { FontField } from './font.tsx';
 import { ModelNames } from './model-parts.tsx';
-import { DeviceField, DevicesContext } from './sound.tsx';
+import { DeviceField, DevicesContext, SenderField } from './sound.tsx';
 import { useLive } from './live.ts';
 import { useRun } from './machine.tsx';
 import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePin, freshName, graphAt, kindName, linesOf, lookedAt, machineAt, machineKey, newArrow, newChannel, newLine, nodeName, outputKind, own, partOf, pinName, pinText, problemText, removal, rivals, sources, pinKey, splitUse, stateKey, tipOf, usersOf, whenText, otherPages } from './model.ts';
@@ -204,7 +205,7 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
   const paged = pin.name === 'On Page', EVERY = 'every page', pages = paged ? [...new Set(Object.values(graphAt(project, path)!.nodes).flatMap(n => (n.machine ? Object.values(n.machine.states).map(s => s.name) : [])))] : [];
   /** The table, all, or one screen: whose glass is heard. */
   const glass = pin.name === 'Where' && pin.value === ON_TABLE ? [ON_TABLE, ...outputOrder(project.room.outputs).filter(o => project.room.outputs[o]!.kind === 'screen'), ON_ALL].map((o): [string, string] => [o, own(project.room.outputs, o)?.name ?? o]) : null;
-  const device = deviceOf(node.use, pin.name), devices = useContext(DevicesContext);
+  const device = deviceOf(node.use, pin.name), devices = useContext(DevicesContext), feeds = useContext(FeedsContext), from = pin.name !== 'Source' ? null : node.use === NDI ? 'ndi' : node.use === SPOUT ? 'spout' : null;
   const options: [string, string][] | null = glass ?? (pin.name === 'Device' && deviceNeed(node.use) ? deviceOptions(project, node.use) : pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => project.room.outputs[o]!.kind === outputs).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
     : channel ? [['+', NEW], ...byName(project).filter(c => node.use === CHANNEL_NODE || project.channels[c]!.kind === 'number').map((c): [string, string] => [c, project.channels[c]!.name])] : pin.name === 'Otherwise' && node.use === 'artlux/puck-page@1' ? otherPages(graphAt(project, path)) : pages.length ? [['', EVERY], ...pages.map((s): [string, string] => [s, s])] : null);
   const choose = (to: string) => {
@@ -215,7 +216,7 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
     const o = outputs && pin.name === 'Output' ? own(project.room.outputs, to) : undefined, follows = !node.name || node.name === own(project.room.outputs, text)?.name;
     api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: to }, ...(o && follows ? [{ do: 'renameNode', graph: path, id, name: o.name } as Edit] : [])]);
   };
-  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : device && devices ? <DeviceField kind={device} value={text} label={pinName(pin.name)} put={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
+  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : from && feeds ? <SenderField from={from} value={text} label={pinName(pin.name)} put={put} /> : device && devices ? <DeviceField kind={device} value={text} label={pinName(pin.name)} put={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
 }
 /** The edge of a part: what it receives, what it gives. */
 function Pins({ project, path, side }: { project: Project; path: string; side: 'in' | 'out' }) {

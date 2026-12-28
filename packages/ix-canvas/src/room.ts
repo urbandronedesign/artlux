@@ -195,6 +195,8 @@ export interface OutputsSide {
   lamps?: LampLibrary;
   /** The DMX boxes on USB, by the name that the room gives them: their ports on this PC. Absent: none can be used here. */
   ports?: Record<string, string>; setPort?(box: string, port: string | null): void;
+  /** Why no picture can go out as NDI on this PC. Absent: it can. */
+  noNdi?: string;
   /** The serial ports that this PC has now. Asked only when the author opens the list. */
   serial?(): Promise<string[]>;
   /** Only what the page cannot know: a strip that is sent to, a monitor that is gone, a trouble. No entry: nothing to say. */

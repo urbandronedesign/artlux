@@ -129,6 +129,14 @@ exports.timeline = async (b, w, h, looks, shots) => {
   await step('at the side', async () => { const m = await a.at('.panes'); await a.drag('.dock header b', [w - 330, m[1] - 60]); assert.ok(await a.has('.dock.right .tl')); await a.wait(200); await shot('side'); await check('at the side'); await a.drag('.dock header b', [m[0], h - 40]); assert.ok(await a.has('.dock.bottom .tl')); });
   await a.page.close();
 
+  a = await open(b, w, h, '?line'); await a.button('Fit'); await a.wait(200);
+  await step('a sender is chosen from the list, or its name is written', async () => {
+    const source = () => a.project(p => p.root.nodes.camera.set.Source), box = '.insp select[aria-label="Source"]', options = () => a.page.$$eval(`${box} option`, l => l.map(o => o.textContent)); await a.click(`${node('camera')} > .h .nm`); await until('the list', async () => (await options()).includes('STAGE (Camera 2)'));
+    assert.deepEqual(await options(), ['choose…', 'STAGE (Camera 1)', 'STAGE (Camera 2)', 'Write a name…']); await a.choose(box, 'STAGE (Camera 2)'); assert.equal(await source(), 'STAGE (Camera 2)');
+    await a.page.select(box, '\n'); await a.wait(80); await a.key('a', 'Control'); await a.page.keyboard.type('LATER (Cam)'); await a.key('Enter'); await a.wait(80); assert.equal(await source(), 'LATER (Cam)'); assert.match(await a.text('.insp .font-note'), /does not send now/); await shot('sender');
+  });
+  await a.page.close();
+
   a = await open(b, w, h, '?line=plain');
   await step('the simple node: the first change writes its tracks', async () => {
     await a.button('Fit'); await a.twice(`${node('reel')} > .h .nm`); await a.wait(200); assert.equal(await a.count('.clip'), 1); assert.equal(await tracks(), null); assert.equal(await past(), 0); const x = await a.page.evaluate(() => { const r = document.querySelector('.clip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.7]; }); await a.click(x); await focus(); await a.key('d', 'Control');

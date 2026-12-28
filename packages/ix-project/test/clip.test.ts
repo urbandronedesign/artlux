@@ -30,6 +30,10 @@ test('a new strip has no address, a new output not the id of a place that is kep
   const q = go(empty(), all(p), 'root', { places: [id] }), s = Object.entries(q.room.outputs).find(([, o]) => o.kind === 'strip')!;
   assert.notEqual(s[0], id); assert.equal((s[1] as { host: string }).host, '');
 });
+test('a screen that sends NDI does not send it in the project it is copied to', () => {
+  const p = autumn(), id = Object.keys(p.room.outputs).find(o => p.room.outputs[o]!.kind === 'screen')!; p.room.outputs[id] = { ...p.room.outputs[id]!, ndi: true } as never;
+  const q = go(empty(), all(p)); assert.ok(Object.values(q.room.outputs).some(o => o.kind === 'screen')); assert.doesNotMatch(JSON.stringify(q.room), /ndi/);
+});
 test('in the same project it is the same block, channel and output; one that is gone comes back', () => {
   const p = autumn(), clip = copyNodes(p, 'root', ['quiz'], 'mine'), q = go(p, clip); assert.deepEqual(q.blocks, p.blocks);
   const { quiz: _, ...blocks } = p.blocks, gone: Project = { ...p, blocks, root: { nodes: {}, wires: [] } }; assert.deepEqual(go(gone, clip).blocks.quiz, p.blocks.quiz);

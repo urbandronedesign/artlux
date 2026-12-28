@@ -1,7 +1,8 @@
 // Where this PC plays sound, on the page *Outputs*; and the cameras and microphones of this PC, to choose from by name. The app does the work (`SoundSide`, `DevicesSide`).
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { DeviceList } from '@artlux/ix-contracts';
-import { Bt, Num, Pick, Tick } from './fields.tsx';
+import { Bt, Num, Pick, Tick, Txt } from './fields.tsx';
+import { FeedsContext } from './files.tsx';
 import type { SoundSide } from './room.ts';
 
 export interface DevicesSide { /** Their names now. It opens none of them. */ list(kind: 'camera' | 'microphone'): Promise<DeviceList> }
@@ -29,6 +30,18 @@ export function SoundButton({ side }: { side: SoundSide }) {
       <p className="mute">Kept on this PC, not in the project.</p></div>}</span>;
 }
 
+/** Who sends a live picture now, to choose from. One that is off today stays chosen, and any name can be written. */
+export function SenderField({ from, value, label, put }: { from: 'ndi' | 'spout'; value: string; label: string; put: (v: string) => void }) {
+  const feeds = useContext(FeedsContext), [list, setList] = useState<{ names: string[]; why: string | null } | null>(null), [writes, setWrites] = useState(false), other = '\n';
+  useEffect(() => {
+    let on = true; const ask = () => void feeds?.senders(from).then(l => { if (on) setList(was => (JSON.stringify(was) === JSON.stringify(l) ? was : l)); }, () => {});
+    ask(); const t = setInterval(ask, 3000); return () => { on = false; clearInterval(t); };
+  }, [feeds, from]);
+  if (writes) return <span className="of-font" ref={e => e?.querySelector('input')?.focus()} onBlur={() => setWrites(false)}><Txt label={label} value={value} empty="Name of a sender" onDone={put} /></span>;
+  const names = list?.names ?? [], there = names.includes(value);
+  return <span className="of-font"><Pick label={label} value={value} pale={!value} options={[['', 'choose…'], ...(value && !there ? [[value, value] as [string, string]] : []), ...names.map((n): [string, string] => [n, n]), [other, 'Write a name…']]} onPick={v => (v === other ? setWrites(true) : put(v))} />
+    {list && (list.why ? <span className="font-note" role="status">{list.why}</span> : value && !there ? <span className="font-note" role="status">It does not send now.</span> : !value && !names.length && <span className="font-note" role="status">Nobody sends now.</span>)}</span>;
+}
 /** A camera or a microphone by its name. One that is not here stays chosen: at its own PC it is there again. */
 export function DeviceField({ kind, value, label, put }: { kind: 'camera' | 'microphone'; value: string; label: string; put: (v: string) => void }) {
   const side = useContext(DevicesContext), [list, setList] = useState<DeviceList | null>(null), missing = !!value && !!list && !list.names.some(n => n.toLowerCase() === value.trim().toLowerCase());

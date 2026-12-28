@@ -137,9 +137,9 @@ export function bring(project: Project, clip: Clip, here: string | undefined, pl
   for (const id of sorted(more.outputs)) {
     if (same && get(p.room.outputs, id)) continue;
     const o = more.outputs[id]!;
-    // A room has one table. Everything else is new, and goes nowhere yet: no address, no file of a calibration.
+    // A room has one table. Everything else is new, and goes nowhere yet: no address, no NDI, no file of a calibration.
     if (o.kind === 'table' && table !== undefined) { map.outputs.set(id, table); continue; }
-    const next = freshId([...Object.keys(p.room.outputs), ...places], id), name = freshName(Object.values(p.room.outputs).map(x => x.name), o.name), { calibrated: _, ...plain } = o as Extract<Output, { kind: 'screen' }>;
+    const next = freshId([...Object.keys(p.room.outputs), ...places], id), name = freshName(Object.values(p.room.outputs).map(x => x.name), o.name), { calibrated: _, ndi: _n, ...plain } = o as Extract<Output, { kind: 'screen' }>;
     const output = { ...plain, name, ...(['strip', 'light'].includes((o as Output).kind) && { host: '' }) } as Output;
     map.outputs.set(id, next); edits.push({ do: 'setOutput', id: next, output }); p = { ...p, room: { ...p.room, outputs: { ...p.room.outputs, [next]: output } } };
   }

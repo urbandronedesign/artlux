@@ -21,13 +21,13 @@ export function sending(was: Project, is: Project): string | null {
   // What somebody has fitted by hand, or wired to a real lamp, is not in the piece alone: made again, it would have to be fitted again.
   for (const [id, a] of Object.entries(was.room.outputs)) {
     if (own(is.room.outputs, id)) continue;
-    const why = a.kind === 'screen' ? (a.mapping || a.pieces || a.picture || a.calibrated ? 'was fitted to the real wall' : '') : a.kind === 'light' ? (a.host ? 'is a real lamp' : '') : a.kind === 'strip' ? (a.host !== HERE ? 'is a real LED strip' : '') : '';
+    const why = a.kind === 'screen' ? (a.mapping || a.pieces || a.picture || a.calibrated ? 'was fitted to the real wall' : a.ndi ? 'is sent to the network as NDI' : '') : a.kind === 'light' ? (a.host ? 'is a real lamp' : '') : a.kind === 'strip' ? (a.host !== HERE ? 'is a real LED strip' : '') : '';
     if (why) return `The output "${id}" ${why}, and would be removed. Only the author removes it, in Outputs. Leave it, and tell them if it is not needed any more`;
   }
   for (const [id, b] of Object.entries(is.room.outputs)) {
     const a = own(was.room.outputs, id), q = `The output "${id}"`, yours = 'Only the author changes that, in the app: tell them what you would change';
     if (a === b) continue;
-    if (!a) { if (b.kind === 'strip' && b.host !== HERE) return `${q} is new: its host must be "${HERE}", so that nothing is sent anywhere yet. The author sets the address of the lamps`; /* One that comes with another project has no address yet. */ if (b.kind === 'light' && b.host !== '') return `${q} would be a new light. Only the author adds one, in Outputs: which lamp it is, and where it is sent, nobody else can know. Tell them what is missing`; continue; }
+    if (!a) { if (b.kind === 'strip' && b.host !== HERE) return `${q} is new: its host must be "${HERE}", so that nothing is sent anywhere yet. The author sets the address of the lamps`; /* One that comes with another project has no address yet. */ if (b.kind === 'screen' && b.ndi) return `${q} is new and has "ndi": leave that out. Only the author sends a picture to the network`; if (b.kind === 'light' && b.host !== '') return `${q} would be a new light. Only the author adds one, in Outputs: which lamp it is, and where it is sent, nobody else can know. Tell them what is missing`; continue; }
     if (a.kind !== b.kind) return `${q} is a ${a.kind}, and stays one. Make another output with another id`;
     if (a.kind === 'strip' && b.kind === 'strip') {
       const other = (['host', 'protocol', 'universe', 'channel'] as const).filter(k => a[k] !== b[k]);
@@ -35,6 +35,8 @@ export function sending(was: Project, is: Project): string | null {
       // Each light more writes three channels more, and other lamps may listen there.
       if (b.count > a.count && a.host !== HERE) return `${q} with ${b.count} lights would write channels it does not write now, which may belong to other lamps. ${yours}`;
     }
+    // Everybody in the network can look at it.
+    if (a.kind === 'screen' && b.kind === 'screen' && !!a.ndi !== !!b.ndi) return `${q} would ${b.ndi ? 'be sent to the network as NDI' : 'no longer be sent as NDI: send "ndi": true along, as it is'}. ${yours}`;
     // Another mode or another number of lamps writes other channels: a head may move, and a fog machine start.
     if (a.kind === 'light' && b.kind === 'light' && print({ ...a, name: '' }) !== print({ ...b, name: '' })) return `${q} is a real lamp: of it only the name can be changed. ${yours}`;
     if (a.kind === 'screen' && b.kind === 'screen' && (fitted(a) !== fitted(b) || !readsSame(a, b))) return `${q} would lose or change its "mapping", "pieces", "picture" or "calibrated", which were fitted to the real wall. Send it as it is. ${yours}`;

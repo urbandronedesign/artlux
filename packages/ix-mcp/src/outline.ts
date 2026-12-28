@@ -92,7 +92,7 @@ function lampLine(o: LightOut): string {
 }
 function outputLine(k: string, o: Output): string {
   if (o.kind === 'light') return `${id(k)} ${quote(o.name, 60)}: DMX light, ${lampLine(o)}`;
-  const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}${o.picture ? `, its pictures ${o.picture.width} x ${o.picture.height}` : ''}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
+  const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}${o.picture ? `, its pictures ${o.picture.width} x ${o.picture.height}` : ''}${o.ndi ? ', "ndi": true' : ''}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
   return `${id(k)} ${quote(o.name, 60)}: ${o.kind}, ${size}`;
 }
 

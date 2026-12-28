@@ -155,3 +155,9 @@ test('lights: their bytes on the wire of the strips, a box on USB by its port, a
   assert.deepEqual([to('box').protocol, to('box').ip, to('box').port], ['enttec', 'COM250', 'COM250']); assert.deepEqual([to('pars').ip, to('pars').protocol], [to('strip').ip, to('strip').protocol], 'one box for the strip and the lamps');
   const t = pl.send(0, [], [], { pars: [1, 2, 3, 4, 5, 6, 7, 8] }).tick as any; assert.deepEqual([t.lights['pars:0'], t.lights['pars:1'], t.lights['box:0']], [[1, 2, 3, 4], [5, 6, 7, 8], [0, 0, 0, 0]]);
 });
+
+test('NDI: a name for each, also when two screens are called the same; never larger than the screen nor than 1920 x 1080', () => {
+  const screen = (name: string, width: number, height: number): Output => ({ kind: 'screen', name, width, height, ndi: true }), p = autumn(); p.room.outputs = { a: screen('Wall', 3840, 2160), b: screen('Wall', 1080, 1920), c: screen('Small', 801, 600), d: { ...screen('Quiet', 1920, 1080), ndi: undefined } as unknown as Output };
+  const place = { x: 0, y: 0, width: 640, height: 360, window: true }, f = toEngine(p, { media, displays: { a: place, b: place, c: place, d: place } }).fixed as any;
+  assert.deepEqual(f.projectors.map((x: any) => [x.id, x.ndi]), [['a', { name: 'ArtLux Interactive - Wall', maxW: 1920, maxH: 1080 }], ['b', { name: 'ArtLux Interactive - Wall 2', maxW: 1080, maxH: 1920 }], ['c', { name: 'ArtLux Interactive - Small', maxW: 802, maxH: 600 }], ['d', undefined]]);
+});
