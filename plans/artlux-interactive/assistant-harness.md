@@ -77,7 +77,7 @@ These are reports of their makers or papers of others about office work and prog
 
 ### 3b. The short test, tried by hand on the farm's Qwen 4
 
-2026-12-29, *Qwen4-35B-A3B* on a server named Basalt, 18 small made-up questions, 7 seconds in all **[measured]**. One or two tries for each: it shows what the server **can** do, not how good the answers are.
+2026-12-29, *Qwen4-35B-A3B* on a server of the farm, 18 small made-up questions, 7 seconds in all **[measured]**. One or two tries for each: it shows what the server **can** do, not how good the answers are.
 
 | Asked | Answer | For the harness |
 |---|---|---|
