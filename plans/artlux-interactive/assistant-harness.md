@@ -340,11 +340,12 @@ Asked on the farm, one question at a time, the person never complains. The comma
 - **The easy set only shows speed** between these two models: both are perfect. It is there for models that are weaker still.
 - The harder set had two rounds and not three, and was not given to Mistral. The first Qwen 4 run was scored again after some judges had become stricter: the same result.
 - **What was missing in the ten talks that were not fully right:**
-  - *an own node used twice* (3 times): the model looked for a way to use its node of code a second time, was refused, and made a copy. **Our tools lack a clear way.** For H5.
-  - *the ring is too small in the 3D scene* (3 times): the judge asks for a share of the picture that the wish never names. **Probably the judge.** To be looked at with the pictures; counted as wrong until then.
-  - *a lock, in French* (once): "both are the page of puck 1" was refused nine times without a word on how to repair it. **Our refusal is bad.** For H5.
+  - *an own node used twice* (3 times): the model looked for a way to use its node of code a second time, was refused, and made a copy. **Our tools lacked a clear way.** Repaired: `"use": "root/<id>"` is the same node once more, and a change of its code reaches all of them.
+  - *the ring is too small in the 3D scene* (3 times): the judge asks for a share of the picture that the wish never names. **The judge.** It now measures how long the ring looks, not how much it fills. The table above still has the old judge.
+  - *a lock, in French* (once): "both are the page of puck 1" was refused nine times without a word on how to repair it. **Our refusal was bad.** Repaired: a page put down twice becomes one, and the refusal names both nodes and the edit that helps.
   - *a bar, in French* (once): half full with no puck there, and the model said that it had tried it. **The model.**
   - *snow in French, the lock in English* (once each): cause not found yet.
+- The three repairs have not been asked on the farm yet, so no new numbers.
 
 ## 10. The steps
 

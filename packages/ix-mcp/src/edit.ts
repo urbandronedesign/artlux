@@ -182,6 +182,26 @@ export function prepare(p: Project, given: unknown[], places: Given = new Map(),
   if (no) refuse(`${no}. Nothing was changed.`);
   return made;
 }
+/** A node that is there, named as "use": the same one once more, with the same code and pins, and values of its own. */
+function onceMore(p: Project, before: unknown[], e: unknown): { edit: Loose; said: string } | null {
+  const x = e as Loose | null, use = x?.do === 'addNode' ? x.node?.use : undefined; if (typeof use !== 'string' || use.startsWith('artlux/') || /^(block|puck):[^/]*$/.test(use) || ['automata', 'in', 'out'].includes(use)) return null;
+  const m = /^(root|(?:block|puck):[\w-]+)\/([^/]+)$/.exec(use), path = m?.[1] ?? String(x!.graph ?? 'root'), now = soFar(p, before), nodes = graphAt(now, path)?.nodes ?? {}, id = m?.[2] ?? use;
+  // A bare word may be a node of the library: that goes first.
+  if (!Object.hasOwn(nodes, id) || !m && only(use, Object.keys(LIBRARY).flatMap(k => [{ id: k, name: LIBRARY[k]!.name }, { id: k, name: k.replace(/^artlux\/|@.*$/g, '') }])) !== undefined) return null;
+  const n = nodes[id]!; if (n.machine || n.use.startsWith('puck:')) return null;
+  const node = { use: n.use, name: n.name, ...x!.node, ...(n.set && { set: { ...n.set, ...x!.node.set } }), ...((n.in ?? x!.node.in) && { in: { ...n.in, ...x!.node.in } }) } as Loose; node.use = n.use; if (node.name === undefined) delete node.name;
+  return { edit: { ...x!, node }, said: `${word(String(x!.id))} is ${word(id)} once more: ${hasCode(n.use) ? 'the same code and pins' : 'the same node'}, with its own values.` };
+}
+/** Two pages for one puck: which nodes they are, and the edit that ends it. The app only knows their names, which are often the same. */
+export function twoPages(p: Project): string {
+  for (const [graph, g] of [['root', p.root] as const, ...Object.entries(p.blocks).map(([k, b]) => [`block:${k}`, b.graph] as const)]) {
+    const seen = new Map<string, string>(), wires = (id: string) => g.wires.reduce((n, w) => n + (w.from[0] === id ? w.from[1] === 'Puck UI' ? 1 : 100 : w.to[0] === id ? 100 : 0), 0); // what its buttons do counts first, then which one the Table has
+    for (const id of Object.keys(g.nodes).sort()) { const n = g.nodes[id]!; if (!n.use.startsWith('puck:')) continue; const k = json([n.puck ?? 0, n.during ?? 0, n.states ?? 0]), was = seen.get(k); if (was === undefined) { seen.set(k, id); continue; }
+      const [keep, go] = wires(was) >= wires(id) ? [was, id] : [id, was], at = graph === 'root' ? {} : { graph };
+      return ` They are the nodes ${word(was)} and ${word(id)} in ${graph}. A puck shows one page at a time. ${g.nodes[keep]!.use === g.nodes[go]!.use ? `Both show the same page, so one is too many: ${json({ do: 'removeNode', ...at, id: go })}` : `Give one of them to another puck, such as ${json({ do: 'setPuck', ...at, id: go, puck: PUCKS.find(k => k !== g.nodes[keep]!.puck) })}, or put the buttons of both into one page`}. Another name does not help.`; }
+  }
+  return '';
+}
 /** A recipe by its name stands for its edits: a small model cannot write twenty of them in one JSON. `from`: which edit of the call each one came from. */
 function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; from: number[]; made: string[] } {
   // A block is made of nodes that are there: written before them, it waits until they are.
@@ -191,8 +211,11 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
   const list: unknown[] = [], from: number[] = [], made: string[] = [], taken = new Set<string>();
   // What waits already was said when it came.
   const say = (i: number, s: string) => { if (i >= skip) made.push(s); };
+  const pages = new Map<string, Loose>();
   const one = (e: unknown, i: number): void => {
     if (e === GONE) return;
+    const page = (e as Loose | null)?.do === 'addNode' ? pages.get(String((e as Loose).node?.use)) : undefined; if (page) e = { ...(e as Loose), node: { ...page, ...(e as Loose).node } };
+    const o1 = onceMore(p, list, e); if (o1) { e = o1.edit; say(i, o1.said); }
     const s = shown(p, list, given, e); if (s) { list.push(s); from.push(i - skip); }
     const o = into(p, list, given, e); if (o) { if (o.make) { list.push(o.make); from.push(i - skip); } say(i, o.said); }
     const x = e as Loose | null, r = x?.do === 'addRecipe' ? recipe(p, String(x.name ?? x.recipe ?? x.id ?? ''), taken) : null;
@@ -208,6 +231,10 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     const t = x?.do === 'makeFit' ? lighter(p, x, list, i + 1 - skip) : null; if (t) say(i, t.said);
     const c = x?.do === 'makeScene' || x?.do === 'bringProject' ? sceneEdits(soFar(p, list), x, t => refuse(`Edit ${i + 1 - skip} (${x.do}): ${t} Nothing was changed.`)) : null; if (c) say(i, c.said);
     const u = x?.do === 'makePuck' ? puckEdits(p, x, list, i + 1 - skip) : null;
+    // makePuck puts its page down itself. Placed once more by hand, two pages stood around one puck: then the one by hand is it.
+    if (u) { const own = u.edits.find(y => y.do === 'addNode' && y.graph === 'root' && String(y.node?.use).startsWith('puck:')), by = own ? (given as (Loose | null)[]).filter((y, k) => k > i && y?.do === 'addNode' && (y.graph ?? 'root') === 'root' && y.node?.use === own.node.use) : [];
+      const spoken = own && (given as (Loose | null)[]).some(y => y && !by.includes(y) && y !== x && (y.id === own.id && y.graph === 'root' || [y.from, y.to].some(r => Array.isArray(r) && r[0] === own.id)));
+      if (own && by.length && (!spoken || by.some(y => y!.id === own.id))) { const { at: _, ...node } = own.node as Loose; pages.set(node.use, node); u.edits = u.edits.filter(y => y !== own && !(y.do === 'connect' && y.graph === 'root' && Array.isArray(y.from) && y.from[0] === own.id)); u.said = u.said.replaceAll(word(own.id), word(String(by[0]!.id))); } }
     if (u) say(i, u.said);
     const h = x?.do === 'makeRest' ? makeRest(soFar(p, list), x) : null; if (h) say(i, h.said); else if (x?.do === 'makeRest') { say(i, 'It has a beginning and an end already, or nobody does anything here: nothing was made.'); return; }
     if (k) say(i, k.said);

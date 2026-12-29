@@ -21,6 +21,10 @@
   new recipe, *a stone with corals that grow*, and is told what is wired rightly and still does not do what was meant: shapes that
   do not melt, more than 256 of them, a material that does not fit, one size alone, things that float over a land, waves as high
   as houses. The pages have a table each for when it does not look right.
+- **The assistant can use its own node again.** A node with code that it wrote can stand on the canvas a second time, with other
+  values. When it changes the code of one, the others with the same code change too, and it says so. Before, it made a copy.
+- **One page for a puck, not two.** When the assistant put the page of a puck down twice, it was refused again and again without a
+  way out. Now it becomes one page, and where two really are in each other's way it is told which ones and what to do.
 - **The assistant no longer sees black for no reason.** On a PC without a graphics card its test pictures could be refused as
   *too heavy*, even a plain colour. What plays live is still stopped when it is too much for the card.
 - **Find nodes in French.** *eau*, *bouton*, *bruit du vent* or *tourner le palet* find the same nodes as the English words, in the

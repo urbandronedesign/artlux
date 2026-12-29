@@ -143,3 +143,23 @@ test('all that a model is given before it begins stays small', () => {
   const { list } = new Desk(autumn(), { apply: undefined, undo: undefined, propose: () => ({ ok: true, id: '1' }), visit: () => null, tryCode: page().tryCode } as never).tools;
   const size = JSON.stringify(list.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length; assert.ok(list.length === 8 && size < 19_800, String(size));
 });
+
+test('a node of my own, used twice: "use" is the node that is there, and a change of the code reaches both', async () => {
+  const inputs = [{ name: 'Title', kind: 'text', value: 'Sea' }], cards = (d: Desk) => Object.entries(d.now.root.nodes).filter(([, n]) => n.use === THREE_CODE);
+  for (const use of ['root/plate', 'plate']) {
+    const d = new Desk(empty()); assert.match(await d.ok('write_code', { name: 'Plate', why: 'x', code: CODE, inputs }), /a second time, with other values: \{"do":"addNode","id":"plate-b","use":"root\/plate"/);
+    assert.match(await d.edit([{ do: 'addNode', id: 'fire', use, in: { Title: 'Fire' } }]), /fire is plate once more: the same code and pins/);
+    const { plate, fire } = d.now.root.nodes; assert.deepEqual(fire!.set, plate!.set); assert.deepEqual(fire!.in, { Title: { value: 'Fire' } }); assert.equal(fire!.name, 'Plate');
+    assert.match(await d.ok('write_code', { node: 'root/plate', why: 'x', code: `${CODE}// breathes\n` }), /root\/fire had the same code, so it is changed too/);
+    assert.equal(d.now.root.nodes.fire!.set!.Code, `${CODE}// breathes\n`); assert.equal(new Set(cards(d).map(([, n]) => n.set!.Code)).size, 1); assert.deepEqual(d.now.root.nodes.fire!.in, { Title: { value: 'Fire' } });
+    await d.ok('write_code', { node: 'root/plate', only: true, why: 'x', code: `${CODE}// alone\n` }); assert.match(String(d.now.root.nodes.fire!.set!.Code), /breathes/);
+    // Two that are written in one call are two.
+    await d.ok('write_code', { node: 'root/fire', why: 'x', code: `${CODE}// alone\n` }); await d.ok('write_code', { node: 'root/plate', why: 'x', code: `${CODE}// a\n`, more: [{ node: 'root/fire', code: `${CODE}// b\n` }] }); assert.match(String(d.now.root.nodes.plate!.set!.Code), /\/\/ a/); assert.match(String(d.now.root.nodes.fire!.set!.Code), /\/\/ b/);
+  }
+  // One that the call does not name is changed with its twin.
+  const e = new Desk(empty()); await e.ok('write_code', { name: 'Plate', why: 'x', code: CODE, inputs }); await e.edit([{ do: 'addNode', id: 'fire', use: 'root/plate' }, { do: 'addNode', id: 'air', use: 'root/plate' }]);
+  assert.match(await e.ok('write_code', { node: 'root/plate', why: 'x', code: `${CODE}// a\n`, more: [{ node: 'root/fire', code: `${CODE}// b\n` }] }), /root\/air had the same code/); assert.deepEqual(['plate', 'fire', 'air'].map(k => String(e.now.root.nodes[k]!.set!.Code).trim().slice(-1)), ['a', 'b', 'a']);
+  // A word of the library stays that, and a name that is nowhere is still refused.
+  const d = new Desk(empty()); d.now = { ...d.now, root: { nodes: { lfo: { use: 'artlux/box@1', at: [0, 0] } }, wires: [] } }; await d.edit([{ do: 'addNode', id: 'w', use: 'lfo' }]); assert.equal(d.now.root.nodes.w!.use, 'artlux/lfo@1');
+  assert.match(await d.noEdit([{ do: 'addNode', id: 'x', use: 'root/nobody' }]), /no node/);
+});

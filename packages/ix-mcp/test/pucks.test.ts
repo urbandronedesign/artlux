@@ -5,7 +5,7 @@ import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { checkProject } from '@artlux/ix-project';
-import { prepare } from '../src/edit.ts';
+import { prepare, twoPages } from '../src/edit.ts';
 import { Desk } from './help.ts';
 
 const bare = (): Project => ({ ...autumn(), root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {} }), errors = (p: Project) => checkProject(p, libraryPins).filter(x => x.level === 'error').map(x => x.text);
@@ -63,4 +63,14 @@ test('the size of a page is that of what is there: a card on one side is no circ
 test('a ring that keeps its choice gives it to the project, and the log does not miss its events', async () => {
   const r = prepare(bare(), [TOPICS]), said = r.made.join('\n'); assert.deepEqual(r.project.pucks.topics!.outputs, [{ name: 'Puck UI', kind: 'picture' }, { name: 'Chosen', kind: 'text' }]); assert.match(said, /topics\.Chosen/); assert.doesNotMatch(said, /Its events/);
   const t = await new Desk(r.project).ok('simulate', { script: [{ place: 2 }, { press: 'puck:topics/choices/Wind' }, { wait: 0.2 }, { values: ['root/topics'] }] }); assert.match(t, /Chosen = "Wind"/); assert.doesNotMatch(t, /UNHEARD/);
+});
+
+test('a page that is put down by hand too is one page, and two pages for one puck are named with the way out', async () => {
+  const page = { do: 'makePuck', id: 'pad', name: 'Lock', things: [{ use: 'button-ring', items: ['A', 'B'] }] }, of = (p: { root: { nodes: Record<string, { use: string; puck?: number }> } }) => Object.entries(p.root.nodes).filter(([, n]) => n.use === 'puck:pad').map(([id, n]) => [id, n.puck]);
+  for (const [first, more] of [[page, { puck: 1 }], [{ ...page, puck: 1 }, {}]] as const) { const m = prepare(bare(), [first, { do: 'addNode', id: 'padnode', use: 'puck:pad', ...more }]); assert.deepEqual(of(m.project), [['padnode', 1]]); assert.ok(m.project.root.wires.some(w => w.from.join() === 'padnode,Puck UI')); }
+  assert.deepEqual(of(prepare(bare(), [page, { do: 'addNode', id: 'one', use: 'puck:pad', puck: 1 }, { do: 'addNode', id: 'two', use: 'puck:pad', puck: 2 }]).project), [['one', 1], ['two', 2]]);
+  // Alone it is as before.
+  assert.deepEqual(of(prepare(bare(), [{ ...page, puck: 2 }]).project), [['pad', 2]]);
+  const both = prepare(bare(), [{ ...page, puck: 1 }]).project; both.root.nodes.other = { use: 'puck:pad', puck: 1, at: [0, 0] } as never;
+  assert.match(twoPages(both), /nodes other and pad in root[^]*"removeNode","id":"other"/); assert.equal(twoPages(prepare(bare(), [SUBJECTS, SIZE]).project), '');
 });

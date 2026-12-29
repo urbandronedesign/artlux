@@ -21,7 +21,7 @@ export type See = (visit: { project: Project; script: Move[]; maxMs: number; /**
 export type TryCode = (scene: TryScene, signal?: AbortSignal) => Promise<Tried>;
 
 export interface CodeArgs { /** A key of CODES. Left out: seen from the code. */ as?: string; code: string; inputs?: unknown[]; outputs?: unknown[]; events?: unknown[]; space?: string; width?: number; height?: number }
-export interface WriteArgs extends CodeArgs { node?: string; name?: string; graph?: string; to?: string; why?: string; /** Others in the same change. */ more?: WriteArgs[] }
+export interface WriteArgs extends CodeArgs { node?: string; name?: string; graph?: string; to?: string; why?: string; /** Others in the same change. */ more?: WriteArgs[]; /** Only this one, though others have the same code; or a list of those that stay as they are. */ only?: boolean | string[] }
 const MAX_PNG = 1_500_000, KINDS = ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list', 'picture'];
 
 /** All ways to begin a shader that the page takes. */
@@ -86,7 +86,7 @@ export function sceneOf(a: CodeArgs): TryScene {
 }
 
 /** The edits for it: a new node, or other settings of one that is there. */
-export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string; fresh: boolean; scene: TryScene } {
+export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string; fresh: boolean; scene: TryScene; /** Other nodes with the same code, changed with it. */ also: string[] } {
   // Small models fill in every field: an empty one says nothing, and "node": "table" beside a new name is where the picture goes.
   a = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== '' || k === 'code')) as unknown as WriteArgs;
   const last = (s: string | undefined) => s?.split('.')[0]!.split('/').at(-1)!.toLowerCase(), goal = (s: string | undefined) => (/^(the )?(touch ?)?table$/.test(last(s) ?? '') ? 'table' : /^(the )?(screen|wall)$/.test(last(s) ?? '') ? 'screen' : undefined);
@@ -112,9 +112,14 @@ export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string
   const set: Record<string, Value> = { ...(use === THREE_CODE && { Space: space(all.space, (was.Space as Space | undefined) ?? '3D') }), ...size, ...(text !== undefined && { Pins: text }), Code: code };
   const g = f?.graph ?? where.graph, path = f?.path ?? where.path;
   let me = f?.id;
-  const edits: object[] = [];
+  const edits: object[] = [], also: string[] = [];
   if (me !== undefined) {
     for (const [name, v] of Object.entries(set)) if (was[name] !== v) edits.push({ do: 'setSetting', graph: path, id: me, name, value: v });
+    // The same node, used several times: its code is one thing for the author.
+    const apart = Array.isArray(a.only) ? a.only : []; if (a.only !== true && was.Code) for (const [at, y] of [['root', p.root] as const, ...Object.entries(p.blocks).map(([k, b]) => [`block:${k}`, b.graph] as const), ...Object.entries(p.pucks).map(([k, b]) => [`puck:${k}`, b.graph] as const)]) for (const [k, n] of Object.entries(y.nodes)) {
+      if (n === f!.node || apart.includes(`${at}/${k}`) || apart.includes(k) || n.use !== use || n.set?.Code !== was.Code || n.set?.Pins !== was.Pins) continue;
+      const l = Object.entries(set).filter(([name, v]) => was[name] !== v && n.set?.[name] === was[name]).map(([name, v]) => ({ do: 'setSetting', graph: at, id: k, name, value: v })); if (l.length) { edits.push(...l); also.push(`${at}/${k}`); }
+    }
     if (a.name !== undefined && a.node !== undefined && a.name !== f!.node!.name) edits.push({ do: 'renameNode', graph: path, id: me, name: a.name });
   } else {
     const word = a.name!.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^[^A-Za-z]+|-+$/g, '').toLowerCase().slice(0, 30) || 'code';
@@ -132,7 +137,7 @@ export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string
     if (pin === undefined) refuse(`"to": ${id(t.id!)} has ${have.length ? `these inputs for it: ${have.map(x => quote(x.name, 60)).join(', ')}. Write "${id(t.id!)}.<input>"` : `no input for ${gives.kind === 'picture' ? `a picture. Use a node such as a ${LIBRARY[SCREEN]!.name} or the Table` : gives.kind === 'material' ? 'a material. Use a shape, such as a Box' : 'things of a 3D scene. Use a Renderer [3D] or the Table, or space 3D for a picture'}`}. Nothing was changed.`);
     edits.push({ do: 'connect', graph: path, from: [me, gives.name], to: [t.id!, pin] });
   }
-  return { edits, at: `${path}/${me}`, fresh: !f, scene: { use, ...codeScene({ ...was, ...set }), inputs: read.in, outputs: read.out, events: read.events } };
+  return { edits, at: `${path}/${me}`, fresh: !f, scene: { use, ...codeScene({ ...was, ...set }), inputs: read.in, outputs: read.out, events: read.events }, also };
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
