@@ -317,9 +317,34 @@ flowchart LR
 | seconds | 64 | 40 |
 | refused edits | 27 % | under 10 % |
 | ended by a limit or a fault | 15 % | under 5 % |
-| usable pieces | set by H1 | clearly more, and never fewer |
+| usable pieces | harder set: 22 of 32 (§9b) | clearly more, and never fewer |
 | a weaker model: small changes and pieces from recipes done right | not known | 8 of 10 |
 | a new model | code in several places | no code, one evening of tests |
+
+### 9b. The starting numbers (H1, 2026-12-29)
+
+Asked on the farm, one question at a time, the person never complains. The command and how to read its table: `tests/interactive/chat-goal/README.md`. The range in brackets is what chance allows (95 %).
+
+| | Qwen 4, easy | Mistral 5 Nano, easy | Qwen 4, harder |
+|---|---|---|---|
+| what | 8 wishes, 3 times | 8 wishes, 3 times | 8 talks of several messages, 2 times |
+| all right, English | 24 of 24 | 24 of 24 | 11 of 16 |
+| all right, French | 24 of 24 | 24 of 24 | 11 of 16 |
+| **all right, together** | **48 of 48** (93 to 100 %) | **48 of 48** (93 to 100 %) | **22 of 32** (51 to 82 %) |
+| points | 100 % | 100 % | 94 % |
+| questions | 7 | 8 | 28 |
+| refused calls | 18 % | 8 % | 14 % |
+| tokens read, and how many of them from memory | 90,000, 95 % | 113,000, 94 % | 606,000, 91 % |
+| seconds, about | 21 | 157 | 106 |
+
+- **The easy set only shows speed** between these two models: both are perfect. It is there for models that are weaker still.
+- The harder set had two rounds and not three, and was not given to Mistral. The first Qwen 4 run was scored again after some judges had become stricter: the same result.
+- **What was missing in the ten talks that were not fully right:**
+  - *an own node used twice* (3 times): the model looked for a way to use its node of code a second time, was refused, and made a copy. **Our tools lack a clear way.** For H5.
+  - *the ring is too small in the 3D scene* (3 times): the judge asks for a share of the picture that the wish never names. **Probably the judge.** To be looked at with the pictures; counted as wrong until then.
+  - *a lock, in French* (once): "both are the page of puck 1" was refused nine times without a word on how to repair it. **Our refusal is bad.** For H5.
+  - *a bar, in French* (once): half full with no puck there, and the model said that it had tried it. **The model.**
+  - *snow in French, the lock in English* (once each): cause not found yet.
 
 ## 10. The steps
 
@@ -328,7 +353,7 @@ Each one can be used by itself, and has a gate. No step begins before the one be
 | | What | Gate | Needs |
 |---|---|---|---|
 | **H0. Five small things** | say it before the first message when the memory is too short (Ollama tells its length); count tokens in the app; give Qwen 4 its thoughts back; compare the efforts *low* and *high* on whole wishes; **French words in the search** (§7b, built) | each one is tried alone; what brings nothing goes again | nothing; 1 short set on the farm |
-| **H1. The test** | one command for any model; the short set in **French** too; false models; easy tasks for weaker models (there are none yet); the starting table for Qwen 4 and a weaker model | the same version twice gives the same table, within the chance that we state | farm, weaker model |
+| **H1. The test** (built 2026-12-29; not yet done: the same version twice on the harder set, and the harder set on Mistral) | one command for any model; the short set in **French** too; false models; easy tasks for weaker models (there are none yet); the starting table for Qwen 4 and a weaker model | the same version twice gives the same table, within the chance that we state | farm, weaker model |
 | **H2. Profile and connections** | profile, short test, connections taken apart, no name in the loop | the numbers of H1 **do not move**: this step only tidies. A model that nobody here has used works without code | farm, one other model that is not Gemma |
 | **H3. Less text** | core and tools shortened, visit described once, several searches in one *find*, the app searches first | half the fixed text, fewer questions, and not fewer points on Qwen 4 and on the weaker model | farm, weaker model |
 | **H4. Led** | the way for weaker models, with the short edition of the tools | 8 of 10 easy wishes right, on *Mistral 5 Nano* | weaker model |

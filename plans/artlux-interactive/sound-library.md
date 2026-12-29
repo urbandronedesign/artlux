@@ -1,6 +1,6 @@
 # A library for sound: better sounds, and nodes to build your own
 
-> **Status:** 2026-12-28, a plan, **postponed by the owner the same day**: *document this plan but we will not implement right now*. Nothing here is built, and nothing is to be built without a new yes. When it is taken up again, begin with §14 (four decisions) and step 1 of §11. **Asked for by the owner:** *enhance the sound generation algorithms and make a node library, start with a very detailed plan.*
+> **Status:** 2026-12-28, a plan, **postponed by the owner the same day**: *document this plan but we will not implement right now*. Nothing here is built, and nothing is to be built without a new yes. When it is taken up again, begin with §15 (Pure Data and JUCE, added 2026-12-29: it changes §7 and §8), then §14 (four decisions) and step 1 of §11. **Asked for by the owner:** *enhance the sound generation algorithms and make a node library, start with a very detailed plan.*
 > Part of [ArtLux Interactive](../artlux-interactive.md). What exists and where its numbers come from: [sound-effects.md](sound-effects.md). Beside it: [node-gaps.md](node-gaps.md) (sound of files and films), [node-standard.md](node-standard.md), [regions.md](regions.md).
 > Signs: **[code]** read in our code · **[web]** read on the page of the maker, 28 December · **[memory]** known from the literature, the source must be opened before its number is used · **[guess]** to be measured.
 
@@ -237,3 +237,86 @@ Notes, scales, sequencers, MIDI and plug-ins (VST): this is sound for a piece, n
 2. **Where first after step 3:** better sounds (4), or more nodes (5, 6)? *Advice: better sounds.*
 3. **How many speakers?** Until we know, two.
 4. **Your own recordings** for §9.1: the boat, the shore, the harbour. *Advice: yes, with a phone, two minutes each.*
+
+## 15. Pure Data and JUCE: an assessment
+
+Added 2026-12-29. **Asked by the owner:** *is it possible to assess if pure data with libpd and our already juce for the diffusion can do the job, do not code.* For §15.1 to §15.3 only code and web pages were read. The small trial (§15.5) came the same day, on the owner's yes. The plan itself stays postponed.
+
+**Answer: yes.** libpd (Pure Data as a library, without its window) computes the sound; our JUCE engine places it and plays it. Two cautions: libpd makes no sound better by itself, and Interactive does not use our JUCE engine yet.
+
+```
+Interactive (states, pucks, wind, waves)
+      │ numbers and events
+      ▼
+libpd: one patch per sound ─► JUCE: place, effects, mix ─► speakers
+```
+
+### 15.1 What speaks for it
+
+- **Patching.** Students build a sound in Pure Data, put the file into the project, and see its inputs as pins.
+- **Licence.** [libpd](https://raw.githubusercontent.com/libpd/libpd/master/LICENSE.txt) and [Pure Data](https://raw.githubusercontent.com/pure-data/pure-data/master/LICENSE.txt) are BSD [web].
+- **Alive.** [Newest version 0.16.1, June 2026](https://github.com/libpd/libpd/tags); builds on Windows, macOS and Linux; several patches side by side if built with `PDINSTANCE` [web].
+- **Our engine** (`native/audio-engine`: JUCE 8.0.14, libspatialaudio 0.4.0) has positions, headphones, effects, meters, layouts up to 8 speakers, and ASIO on Windows [code].
+
+### 15.2 What is missing
+
+| | |
+|---|---|
+| **JUCE plays only files** | Every source is a `Clip` with a file reader [code]. It needs a second kind, a live one. Position and effects should then work as for files |
+| **Interactive plays through Chromium** | Films, players and the seven made sounds would have to move to JUCE too. Otherwise two mixers run, and Mute, Blackout, *Delay*, volume and limiter must hold for both |
+| **Speakers around a table** | The engine works with directions around one listener in the middle (ambisonics, first order) [code]. Visitors stand on three sides: a mode that shares a sound among the nearest speakers is needed, as §8 says |
+| **A bad patch** | It could block or crash the sound. So sound runs in its own process |
+| **Ready patches** | No licence was found for [Farnell's patches](https://mitp-content-server.mit.edu/books/content/sectbyfn/books_pres_0/8375/designing_sound.zip/index.html). The README inside his archive was not opened. Until it is: learn from them, ship none |
+| **More objects** | [ELSE](https://github.com/porres/pd-else) (WTFPL, some parts GPL) asks for Pd 0.57-1; libpd 0.16.1 holds 0.56-5. Begin with plain Pd. `expr~` is under the same BSD licence as Pd (read in its source) |
+| **The assistant writes patches** | Not tried. In the file, wires are numbers of lines, which a model easily gets wrong |
+
+**Not the browser versions:** [WebPd](https://github.com/sebpiq/WebPd) calls itself alpha and is LGPL; [hvcc](https://github.com/Wasted-Audio/hvcc) is GPL as a compiler and [lacks many objects](https://github.com/Wasted-Audio/hvcc/blob/develop/docs/reference/objects/unsupported.md); [pd4web](https://github.com/charlesneimog/pd4web) compiles a patch beforehand, and whether it can load one at run time was not found.
+
+### 15.3 What it would change in this plan
+
+- **§7:** a node *PdSound* in place of *SoundCode*.
+- **§8:** JUCE for the speakers in place of Chromium. ASIO reaches outputs that a sound card may hide from Windows.
+- **§4, §6:** the wire between nodes stays a question of its own. Inside a patch, Pure Data has its own wires.
+- **Unchanged:** gusts, swell and rotor are counted in our nodes, so that picture and sound stay one. The seven sounds stay until a Pure Data version wins the listening test of §9.3.
+
+### 15.4 A trial first
+
+One wind patch, moved around by JUCE, in a copy apart from Show's code (which is not touched before the week of 4 January 2027). It answers:
+
+1. load of the processor for 1, 8 and 32 patches;
+2. delay from a touch to the sound;
+3. what a patch that is broken or too slow does to the others;
+4. whether it builds on all three systems.
+
+### 15.5 The trial, 2026-12-29
+
+*Owner: "yes, build the small trial after the tables".* Built outside the repository: libpd 0.16.1, an unchanged copy of the core of our engine (`core.h`), a wind patch of our own (46 objects, no part of anybody else's). No sound card was opened, and **nobody has listened to it yet**. One Windows PC with nothing else to do.
+
+**It works, and the core of the engine needed no new line:** JUCE takes a live source where it takes a file.
+
+| Load, percent of one core | Pd alone | with place, headphones | with place, 8 speakers |
+|---|---|---|---|
+| 1 wind patch | 0.2 % | 0.7 % | 0.4 % |
+| 8 | 1.4 % | 2.3 % | 2.1 % |
+| 32 | 5.6 % | 8.0 % | 7.8 % |
+
+The slowest block of 10 ms with 32 patches took 0.9 ms. To open 32 patches took 9 ms.
+
+**Delay:** a change is in the sound at most 64 samples (1.3 ms) after the start of the next block. The buffer of the sound card comes on top. With a process for each sound, 10 ms made ahead was enough here for 10 s without a gap; that adds to the delay.
+
+| A bad patch | All in one process | A process for each sound |
+|---|---|---|
+| an object that does not exist | the rest plays, Pd prints an error | not tried, the same code |
+| a message that calls itself | Pd stops it: "stack overflow" | not tried, the same code |
+| a sound that grows without limit | **the whole mix is dead for good**, the good sound too. With a guard on each source (no number: silence; never above 1) the good one plays on | the guard is needed there too |
+| far too slow (20,000 oscillators) | a block of 10 ms takes 42 ms: **all sound breaks up** | not tried |
+| an endless loop | **everything stood still for about 11 s**; a true endless one would never come back | the others had no gap; the bad one was noticed after 0.1 s and played again after 0.13 s |
+| the process dies | everything is gone | the others had no gap; played again after 0.1 s |
+
+**So:** each sound, or each small group, in a process of its own, and a guard on each source.
+
+**Building.** Windows: yes. Pd needs *pthreads* there; forty lines of our own on Windows' locks were enough, so no further library. macOS and Linux: **not built**. libpd has its CMake file for both, and our engine is built on all three by GitHub already. The parts with processes were written for Windows only.
+
+**Still open:** the ear; a real sound card; a busy PC; macOS and Linux; the mode for speakers around a table; how a patch says which pins it has.
+
+**To decide:** whether all sound of Interactive moves to JUCE. *Advice: listen first; then one real node, PdSound, before anything moves.*

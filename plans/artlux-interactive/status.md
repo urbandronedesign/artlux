@@ -1,6 +1,6 @@
 # Where we are
 
-> **2026-12-29: a plan for the assistant's harness** ([assistant-harness.md](assistant-harness.md)): any model by a test and not by code, fewer steps, better pieces. Built so far: the search and the app's words in the chat in French, and three faults of the farm test. The rest waits for a yes.
+> **2026-12-29: a plan for the assistant's harness** ([assistant-harness.md](assistant-harness.md)): any model by a test and not by code, fewer steps, better pieces. Built so far: the search and the app's words in the chat in French, three faults of the farm test, and **H1, the test set**: easy wishes 48 of 48 right on Qwen 4 and on Mistral, harder talks 22 of 32 on Qwen 4 (§9b). The rest waits for a yes.
 >
 > **2026-12-28, night: a plan for SDF** ([sdf.md](sdf.md)): shapes, assets and worlds computed on the graphics card. Started: step 1, the proof in our scene. Beside it an agent studies readable patches (subpatches).
 >
@@ -89,7 +89,7 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | [venue-mode.md](venue-mode.md) | the locked app on the PC of a venue: starts, watches and repairs itself; one file for a piece | plan of 2026-12-26, the schedule is the only truth; open points in §11 |
 | [detail.md](detail.md) | copies drawn in one call (first), then automatic detail of models: lighter versions made by the app, chosen by their size on the screen | plan of 2026-12-26, yes of the owner; after the lag repairs and "Make it fit" |
 | [sound-effects.md](sound-effects.md) | the sounds that are computed: how they are made, sources, what was measured | built 2026-12-28 |
-| [sound-library.md](sound-library.md) | better sounds, a wire for sound, about 25 more nodes, speakers around a table, in nine steps | plan of 2026-12-28, **postponed**: nothing without a new yes; four decisions in §14 |
+| [sound-library.md](sound-library.md) | better sounds, a wire for sound, about 25 more nodes, speakers around a table, in nine steps | plan of 2026-12-28, **postponed**: nothing without a new yes; four decisions in §14; §15: Pure Data (libpd) with our JUCE engine, a small trial works, not in the app and not heard yet |
 | [tools-and-templates.md](tools-and-templates.md) | node system, templates, skills | up to date |
 | [nodes.md](nodes.md) · [node-standard.md](node-standard.md) | the list (28 in version 1) and the rules for nodes | up to date |
 | [node-design.md](node-design.md) · [sheet](node-design.html) | how nodes look | proposed; *Timeline* not drawn |
@@ -126,7 +126,7 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | **3. Older pages** | Bring them in line with [parts.md §6](parts.md), after the choice of an interface. Several objects on one projector: to prove in A1. |
 | **4. MCP** | Built and in use ([mcp.md](mcp.md)); the chat uses the same tools. |
 | **5. Paper test** | The kit is ready to print (`scenarios/paper-test/`). **The test with five visitors is for the owner to run.** |
-| **6. Sound library** | Postponed by the owner on 2026-12-28. To begin: [sound-library.md](sound-library.md), §14, then step 1. Useful before that: recordings of real sounds, and how many speakers the room has. |
+| **6. Sound library** | Postponed by the owner on 2026-12-28. To begin: [sound-library.md](sound-library.md), §15 (Pure Data and JUCE), §14, then step 1. Useful before that: recordings of real sounds, and how many speakers the room has. |
 
 ## 5. Questions for the owner
 
