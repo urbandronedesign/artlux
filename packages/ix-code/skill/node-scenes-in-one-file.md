@@ -121,6 +121,8 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 
 **Sound, Place**
 
+**Sound, Your own**
+
 **3D, Renderer**
 - `renderer-3d` Scene<entities>, Camera<camera>, Effects<effects>, Background=#000000, Size=As the screen/Own → Picture, Width, Height. Makes a picture of a 3D scene
 

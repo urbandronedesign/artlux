@@ -12,6 +12,7 @@ import { TOUCH, unitPins, units } from './touch.ts';
 import { TRAVEL } from './travel.ts';
 import { ACTOR } from './actor.ts';
 import { SOUND } from './av.ts';
+import { PD_NODES, PD_SOUND, pdPins } from './pd.ts';
 import { MADE_NODES } from './sound-fx.ts';
 import { TALK, TALK_PINS } from './talk.ts';
 import { OBJECTS, TABLE_OBJECT } from './objects.ts';
@@ -108,6 +109,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   ...ACTOR,
   ...SOUND,
   ...MADE_NODES,
+  ...PD_NODES,
   ...TALK,
   ...OBJECTS,
   ...DRAW,
@@ -195,6 +197,7 @@ export const PINS_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pi
   'artlux/layer@1': withPins(layer),
   [THREE_CODE]: set => withPins(set.Space === 'Table' ? { ...three, out: [{ name: 'Entity', kind: 'entity', value: null, about: SAYS_ENTITY }] } : three)(set),
   ...Object.fromEntries([SHADER, SHADER_MATERIAL].map(use => [use, (set: Record<string, Value>): Pins => { const own = DRAW[use]!; return { ...own, in: [...own.in, ...shaderPins(set.Code)] }; }])),
+  [PD_SOUND]: pdPins,
   ...SMALL_PINS,
   ...TALK_PINS,
   ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1', TABLE_OBJECT].map(use => [use, unitPins(LIBRARY[use]!)])),

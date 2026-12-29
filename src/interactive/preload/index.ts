@@ -6,7 +6,7 @@ import { FEEDS_PORT, FROMS } from './feeds.ts';
 const ask = (name: string) => (...a: unknown[]) => ipcRenderer.invoke(`ix:${name}`, ...a), tell = (name: string) => (...a: unknown[]) => ipcRenderer.send(`ix:${name}`, ...a);
 const on = (name: string) => (f: (x: never) => void) => { ipcRenderer.removeAllListeners(`ix:${name}`); ipcRenderer.on(`ix:${name}`, (_e, x) => f(x as never)); };
 const bridge = {
-  card: ask('card'), devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
+  card: ask('card'), devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), patches: tell('patches'), onPatches: on('patches-wrong'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
   boot: ask('boot'), recover: ask('recover'), discard: ask('discard'), start: ask('start'), open: ask('open'), save: ask('save'), drop: ask('drop'), back: ask('back'), forget: ask('forget'),
   keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), shown: tell('shown'), drafts: tell('drafts'), loadAgain: tell('load-again'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
   onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'), onFingers: on('fingers'), onTalk: on('talk'), talk: tell('talk'), onDevicesNow: on('devices-now'), device: tell('device'),

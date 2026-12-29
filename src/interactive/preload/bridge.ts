@@ -106,6 +106,8 @@ export interface ContentBridge {
 export interface DeviceNeed { camera: boolean; microphone: boolean }
 /** Where this PC plays sound: '' is what the system uses. Kept on this PC, never in a project. `volume`: 0 to 1. */
 export interface SoundOut { name: string; volume: number; mute: boolean; /** Ms the sound comes later than it would, or earlier when it is below 0: projectors, and long ways through a mixing desk. Earlier only for films: nobody knows a touch before it comes. */ delay: number }
+/** For the program that plays patches of Pure Data (main/pd-sound.ts). `code` comes with the first one of an `id`; after that only what changes. */
+export type PatchOrder = { do: 'play'; id: string; code?: string; channels?: 1 | 2; volume: number; pan: number; around: number | null; pins: Record<string, number> } | { do: 'hit'; id: string; pin: string } | { do: 'stop'; id: string; fade: number };
 /** The sound of a film as main finds it in the file (main/film-sound.ts). `codec` and `setup` are for the decoder of the browser; none: it is uncompressed. */
 export interface FilmSoundIs { ms: number; rate?: number; channels?: number; inside?: string; codec?: string; setup?: Uint8Array; /** In words: it cannot be played. */ wrong?: string }
 /** A stretch of it. `at`: s of the film, of the first sample or of each packet. */
@@ -118,6 +120,9 @@ export interface Bridge {
   devices(need: DeviceNeed): Promise<DeviceNeed>;
   /** null: only what it is. `quiet`: a test, which nobody may hear. */
   sound(set: SoundOut | null): Promise<SoundOut & { quiet: boolean; /** `onHush`, as it stands. */ hush: number }>;
+  patches(l: PatchOrder[]): void;
+  /** What cannot be played, in words: by the text of the patch, '' for all of them. */
+  onPatches(f: (wrong: Record<string, string>) => void): void;
   /** The outputs go to black (0) or come back (1) in `ms`, and the sound goes with them. */
   onHush(f: (n: { to: number; ms: number }) => void): void;
   /** Null: the film has no sound. */

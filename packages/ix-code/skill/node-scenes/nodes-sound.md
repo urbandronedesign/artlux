@@ -14,3 +14,6 @@
 
 **Sound, Place**
 - `sound-place` Place<transform>, Camera<camera>, Listener<transform>, Near=500, Far=10000, Metre=100 → Volume, Pan, Distance
+
+**Sound, Your own**
+- `pd-sound` Volume=1, Pan=0, Around=null°, Fade In=1 s (0 to 60), Fade Out=1 s (0 to 60), Patch="" → Playing. A sound that you patch yourself in Pure Data

@@ -2,6 +2,10 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Your own sounds, made in Pure Data.** The new node *PdSound* plays a patch from a `.pd` file, and each `[r name]` in it becomes a
+  pin. A patch that hangs or stops is started again, and the other sounds play on. See
+  [a sound of your own](docs/INTERACTIVE-START.md). **Not tested yet:** a real sound card, macOS and Linux. The program that plays it
+  is not in the installers yet: on a PC for development, run `npm run build:pd-sound`.
 - **A plain block only tidies the canvas.** Two blocks can now give values to each other: one node of the first goes into
   the second, and another node of the second comes back. So a big page can be cut by its things. A real loop between nodes is
   still refused, and a FrameDelay inside a block ends one. Blocks with an *Automata*, a puck UI, a *Feedback*, a switch named

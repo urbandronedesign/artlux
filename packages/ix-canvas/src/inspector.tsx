@@ -2,13 +2,14 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, PUCKS, REF_KINDS, REGION_NAMES, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, PD_SOUND, PUCKS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
 import { byName } from './channels.tsx';
+import { toClipboard } from './clipboard.ts';
 import { Act, Bt, Cross, Look, Num, Pick, Tick, Txt, ValueField } from './fields.tsx';
 import { BlockOrigin, ofKind, PinFields } from './blocks-details.tsx';
 import { ASK } from './clipboard.ts';
@@ -120,7 +121,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
   // What was set when it was chosen decides what stands first: nothing jumps under the hand.
   const [first] = useState(() => ({ in: new Set(Object.keys(node.in ?? {})), set: new Set((spec?.set ?? []).filter(s => own(node.set, s.name) !== undefined && JSON.stringify(node.set![s.name]) !== JSON.stringify(s.value ?? null)).map(s => s.name)) }));
   const onPage = path.startsWith('puck:') && !!spec?.set?.some(s => s.name === 'On Page'), wires = sources(g), group = !!spec?.set?.some(s => s.name === 'Layout');
-  const ins = spec?.in ?? [], often = (p: PinSpec) => !p.optional || (!auto && !!axesOf(ins, p)) || first.in.has(p.name) || wires.has(pinKey(id, p.name)), sets = (spec?.set ?? []).filter(s => !unused(s, node) && !(node.use === TIMELINE ? s.name === 'Tracks' : hasCode(node.use) ? s.name === 'Code' || s.name === 'Pins' : onPage ? s.name === 'On Page' || SLOT.includes(s.name) || (group && GROUPED.includes(s.name)) : node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)));
+  const ins = spec?.in ?? [], often = (p: PinSpec) => !p.optional || (!auto && !!axesOf(ins, p)) || first.in.has(p.name) || wires.has(pinKey(id, p.name)), sets = (spec?.set ?? []).filter(s => !unused(s, node) && !(node.use === TIMELINE ? s.name === 'Tracks' : hasCode(node.use) ? s.name === 'Code' || s.name === 'Pins' : node.use === PD_SOUND ? s.name === 'Patch' : onPage ? s.name === 'On Page' || SLOT.includes(s.name) || (group && GROUPED.includes(s.name)) : node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)));
   const live = lookOf(node);
   let n = 0;
   const look = sets.filter(s => first.set.has(s.name) || (!s.optional && (!onPage || n++ < 3))), outs = spec?.out ?? [], events = outs.filter(o => o.kind === 'event'), given = outs.filter(o => o.kind !== 'event');
@@ -138,6 +139,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     <label className="title">{loop ? REGION_NAMES[loop] : kindName(node.use, api.lib)} {bracket(node.use, api.lib) && <span className="kd">[{bracket(node.use, api.lib)}]</span>}{edge ? <h3>{kind === 'in' ? 'In' : 'Out'}</h3> : <Txt label="Name" value={nodeName(project, node, id)} onDone={rename} />}</label>
     <p className="mute" title={says}><HelpMark use={node.use} />{onPage ? /^.*?[.:](?= |$)/.exec(says)?.[0].replace(/:$/, '.') ?? says : says}{others > 1 && ` This ${kind} is used ${others} times: a change inside changes all of them.`}</p>
     <Problems sign={signs.node(path, id)} />
+    {node.use === PD_SOUND && <PatchFile path={path} id={id} node={node} />}
     {node.use === TIMELINE && <p className="buttons"><Bt onClick={() => openLine(api, { path, node: id, trail })}>Open the timeline</Bt></p>}
     {live && <div className="look" style={{ aspectRatio: Math.min(4, Math.max(0.8, live.ratio)) }} title="Double-click: in a window" onDoubleClick={() => openLook(api, { path, node: id, trail })}><LookView key={`${path} ${id}`} trail={trail} node={id} pin={live.pin} most={30} /></div>}
     {(live || hasCode(node.use)) && <p className="buttons">{hasCode(node.use) && <Bt onClick={() => openCode(api, { path, node: id, trail })}>Open the code</Bt>}{live && <Bt onClick={() => openLook(api, { path, node: id, trail })}>Open the picture</Bt>}</p>}
@@ -206,6 +208,13 @@ function Input({ project, path, trail, id, node, pin, part: block }: { project: 
       <select value={follows} aria-label={`${name}: a value or a channel`} title={follows ? `${name} follows this channel` : `Bind ${name}: a wire, a channel`} onChange={e => bind(e.currentTarget.value, e.currentTarget)}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></span>}</div>{says}</>;
 }
 const limitsOf = (p: PinSpec): Partial<Channel> => (p.kind === 'number' ? { min: p.min ?? 0, max: p.max ?? Math.max(1, typeof p.value === 'number' ? p.value * 2 : 1), ...(p.unit && { unit: p.unit }) } : { min: undefined, max: undefined, ...(p.choices && { choices: p.choices }) } as Partial<Channel>);
+/** The patch of a PdSound is made in Pure Data: here it comes in from a file, and goes out as a text. */
+function PatchFile({ path, id, node }: { path: string; id: Id; node: GraphNode }) {
+  const api = useApi(), pick = useRef<HTMLInputElement>(null), code = typeof node.set?.Patch === 'string' ? node.set.Patch : '';
+  const take = async (f: File | undefined) => { if (!f) return; const text = (await f.text()).replace(/\r\n?/g, '\n'), { wrong } = readPatch(text); if (wrong) { api.say(`"${f.name}" cannot be used: ${wrong}.`); return; } api.send([{ do: 'setSetting', graph: path, id, name: 'Patch', value: text }, ...(node.name ? [] : [{ do: 'renameNode', graph: path, id, name: f.name.replace(/\.pd$/i, '') } as Edit])]); };
+  return <p className="buttons"><Bt onClick={() => pick.current?.click()}>Take a .pd file</Bt>{code && <Bt onClick={async () => { api.say(await toClipboard(code) ? 'Copied. Paste it into an empty text file that ends with .pd, and open that in Pure Data.' : 'It could not be copied.'); }}>Copy the patch</Bt>}
+    <input ref={pick} type="file" accept=".pd" hidden aria-label="A patch of Pure Data" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} /></p>;
+}
 function Setting({ project, path, id, node, pin }: { project: Project; path: string; id: Id; node: GraphNode; pin: PinSpec }) {
   const api = useApi(), v = node.set?.[pin.name] ?? pin.value ?? null, /* The title follows the file, until the author gives another one. */ mine = pin.name === 'File' && !!node.name && node.name === fileTitle(node.use, v),
     put = (value: Value, merge?: string) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value }, ...(mine ? [{ do: 'renameNode', graph: path, id, name: '' } as Edit] : [])], merge), text = typeof v === 'string' ? v : '';

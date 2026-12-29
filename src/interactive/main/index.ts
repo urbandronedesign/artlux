@@ -20,6 +20,7 @@ import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest, Wh
 import { createAssistant } from './assistant.ts';
 import { createChat } from './chat.ts';
 import { createDevices } from './devices.ts';
+import { createPdSound } from './pd-sound.ts';
 import { soundOf } from './sound-facts.ts';
 import { filmSounds, soundIn } from './film-sound.ts';
 import { createGiven } from './given.ts';
@@ -122,12 +123,13 @@ async function start(): Promise<void> {
   const browser = large && createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(), files: showFiles, feeds: large, painted: p => outputs.painted(p), unpainted: () => outputs.unpainted(), closing });
   /** What goes to other programs is drawn by a page of its own on every system: the engine of the screens draws only what is in a window. */
   const forSend = createFeeds(fake, 4096, s => outputs.sent(s)), sender = createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(1), lamps: false, files: all => showFiles(all, 1), feeds: forSend, painted: p => outputs.paintedOut(p), unpainted: () => outputs.unpaintedOut(), closing });
+  const SOUND_EXE = WIN ? 'artlux-sound.exe' : 'artlux-sound', patches = createPdSound({ places: app.isPackaged ? [join(process.resourcesPath, SOUND_EXE)] : [join(__dirname, '../../../native/pd-sound', SOUND_EXE)], silent: HIDDEN, tell: w => { win?.webContents.send('ix:patches-wrong', w); } });
   const outputs = createOutputs({ send: { engine: senderEngine(sender), end: () => forSend.unsend(), no: { ...(HIDDEN && !fake?.ndi ? { ndi: 'A test sends nothing to the network' } : !WIN && !MAC && !HIDDEN ? { ndi: 'NDI does not work on Linux yet' } : {}), ...!WIN && { spout: 'Spout exists only on Windows' } } }, ndi: HIDDEN ? 'A test sends nothing to the network' : BROWSER_OUTPUT ? 'Only the app on Windows can send NDI for now' : null, table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places), ports: { of: () => keeper.state.boxes, set: (box, port) => keeper.box(box, port) },
     lines: { old: p => oldLines(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: (l, root) => { let file: string; try { file = root === null ? l.file : lineAt(root, l.file); } catch (e) { return e instanceof Error && !('code' in e) ? e.message : why(e); } const r = readCalibration(file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
     // A moment later: the engine may still be reading it.
     untest: f => { setTimeout(() => rmSync(f, { force: true }), 5000).unref(); },
-    tell: now => { win?.webContents.send('ix:outputs', now); talk.changed(); wayOut(); }, hush: (to, ms) => win?.webContents.send('ix:hush', { to, ms }), touch: createTouch, fingers: (n, f) => { win?.webContents.send('ix:fingers', { session: n, ...f }); },
+    tell: now => { win?.webContents.send('ix:outputs', now); talk.changed(); wayOut(); }, hush: (to, ms) => { win?.webContents.send('ix:hush', { to, ms }); patches.hush(to, ms); }, touch: createTouch, fingers: (n, f) => { win?.webContents.send('ix:fingers', { session: n, ...f }); },
     sheet: sheet => { studios?.[air].sheet(sheet); win?.webContents.send('ix:studio-sheet', { who: air, sheet }); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
   const toBrowser = () => { browser?.studio(p => { if (studios) studios[air].out(p); else p.close(); }); sender.studio(p => { if (studios) studios[air].out(p, true); else p.close(); }); };
@@ -206,7 +208,7 @@ async function start(): Promise<void> {
     began = Date.now();
     app.once('will-quit', () => mark('will-quit')); app.once('quit', () => mark('quit')); process.once('exit', () => mark('exit'));
     clearTimeout(waiting);
-    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); outTries.stop(); outLooks.stop(); assets.stop(); feeds.stop(); large?.stop(); forSend.unsend(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
+    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); outTries.stop(); outLooks.stop(); assets.stop(); feeds.stop(); patches.stop(); large?.stop(); forSend.unsend(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
@@ -254,7 +256,7 @@ async function start(): Promise<void> {
     w.webContents.on('render-process-gone', (_e, d) => {
       if (leaving) return;
       console.error(`[window] died: ${d.reason}`);
-      answers = false; stage.lost(); devices.lost();
+      answers = false; stage.lost(); devices.lost(); patches.silence();
       crashes = [...crashes.filter(t => Date.now() - t < IN_A_ROW_MS), Date.now()];
       wake?.failed('dead', `Its process ended: ${d.reason}.`);
     });
@@ -306,7 +308,8 @@ async function start(): Promise<void> {
   const old = endOld(join(userData, 'engine.json')).catch(e => console.error('[engine]', e));
   const card = cardShare(); answer('card', () => card);
   answer('devices', (need: unknown) => devices.need(need));
-  answer('sound', (set: unknown) => { if (set !== null) keeper.sound(set); return { ...keeper.state.sound, quiet: HIDDEN, hush: outputs.hush }; });
+  hear('patches', (l: unknown) => patches.orders(l)); patches.sound(keeper.state.sound); patches.hush(outputs.hush, 0);
+  answer('sound', (set: unknown) => { if (set !== null) { keeper.sound(set); patches.sound(keeper.state.sound); } return { ...keeper.state.sound, quiet: HIDDEN, hush: outputs.hush }; });
   answer('film-sound', async (n: number, file: string) => filmSounds.look(await assets.at(n, file)).catch(() => null));
   answer('film-sound-part', async (n: number, file: string, from: number, to: number) => filmSounds.read(await assets.at(n, file), from, to).catch(() => null));
   answer('boot', async (): Promise<Boot> => {

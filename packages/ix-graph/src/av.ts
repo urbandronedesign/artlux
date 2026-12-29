@@ -1,6 +1,6 @@
 // AudioPlayer, VideoIn and AudioIn. No device and no sound card here: these say what should sound and which devices are wanted, and the window that runs the visit does it.
 import { AUDIO_IN, AUDIO_PLAYER, LEVEL_HZ, MAX_VOICES, VIDEO_IN } from '@artlux/ix-contracts';
-import type { AvFacts, DeviceIs, Filming, FrameState, Listening, Making, MicFact, NodeDef, Playing, SoundFact, Value, Voice } from '@artlux/ix-contracts';
+import type { AvFacts, DeviceIs, Filming, FrameState, Listening, Making, MicFact, NodeDef, Patching, Playing, SoundFact, Value, Voice } from '@artlux/ix-contracts';
 import { own } from './convert.ts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
@@ -96,12 +96,12 @@ const hears: Code<Listening | undefined> = {
 export const AV_CODE: Record<string, Code<any>> = { [AUDIO_PLAYER]: player, [VIDEO_IN]: camera, [AUDIO_IN]: hears };
 
 /** What the nodes of the living runs want now, by `<run>/<node>`: what sounds, and which devices are open. `values` and `memory` of one image: a node that was deleted is still remembered, but has no values. */
-export function wantsOf(values: Record<string, Values>, memory: FrameState['memory']): { sounds: Map<string, Playing>; cameras: Map<string, Filming>; mics: Map<string, Listening>; made: Map<string, Making> } {
-  const all = { sounds: new Map<string, Playing>(), cameras: new Map<string, Filming>(), mics: new Map<string, Listening>(), made: new Map<string, Making>() };
+export function wantsOf(values: Record<string, Values>, memory: FrameState['memory']): { sounds: Map<string, Playing>; cameras: Map<string, Filming>; mics: Map<string, Listening>; made: Map<string, Making>; patches: Map<string, Patching> } {
+  const all = { sounds: new Map<string, Playing>(), cameras: new Map<string, Filming>(), mics: new Map<string, Listening>(), made: new Map<string, Making>(), patches: new Map<string, Patching>() };
   for (const key in memory) {
-    const m = (memory[key] as { m?: unknown } | undefined)?.m as Playing | Filming | Listening | Making | undefined;
+    const m = (memory[key] as { m?: unknown } | undefined)?.m as Playing | Filming | Listening | Making | Patching | undefined;
     if (typeof m !== 'object' || m === null || !('is' in m) || !Object.hasOwn(values, key)) continue;
-    if (m.is === 'sound' && Array.isArray(m.voices)) all.sounds.set(key, m); else if (m.is === 'camera' && m.on) all.cameras.set(key, m); else if (m.is === 'mic' && m.on) all.mics.set(key, m); else if (m.is === 'made' && (m.on || m.fade > 0)) all.made.set(key, m);
+    if (m.is === 'sound' && Array.isArray(m.voices)) all.sounds.set(key, m); else if (m.is === 'camera' && m.on) all.cameras.set(key, m); else if (m.is === 'mic' && m.on) all.mics.set(key, m); else if (m.is === 'made' && (m.on || m.fade > 0)) all.made.set(key, m); else if (m.is === 'patch' && (m.on || m.fade > 0)) all.patches.set(key, m);
   }
   return all;
 }

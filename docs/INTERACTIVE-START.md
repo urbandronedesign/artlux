@@ -168,6 +168,20 @@ These nodes make their sound themselves. There is no recording, so it never repe
 
 The assistant knows a whole scene with all of them: ask for *a boat in front of wind turbines*.
 
+**A sound of your own, from Pure Data.** *PdSound* plays a patch that you make in [Pure Data](https://puredata.info). A new one plays a wind: *Strength*, *Gust*
+(how much it comes and goes), *Leaves*, *Ropes* (how loud they sing), *Rope* (how thick, in mm) and *Ear* (the rush of air at your ear).
+
+1. In your patch, give each input a name with `[r strength]`, and end with `[dac~]`.
+2. Put a comment beside it: `pin strength 0.5 0 1 How strong it is`. That is the value at the beginning, the smallest, the largest, and
+   the help. For a bang: `event slap One wave against the hull`.
+3. Click the node, then **Take a .pd file**. Each input is a pin now. After a change in Pure Data, take the file again.
+
+- The patch stands in the project itself, so nothing gets lost when you copy the project.
+- **Only plain Pure Data:** no extra libraries, no patches in other files, and nothing that opens files or the network. The node says
+  which object it does not like.
+- **Around** says where the sound comes from in headphones: 90 is right, 180 behind you.
+- A patch that hangs is started again, and the other sounds play on.
+
 ### The sound of a film
 
 It comes with the film, from the same place as all other sounds: once, on however many screens or

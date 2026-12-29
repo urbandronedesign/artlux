@@ -17,6 +17,7 @@ import { ENDS } from '../preload/bridge.ts';
 import { createMakers } from './maker.ts';
 import type { Makers } from './maker.ts';
 import { media } from './media.ts';
+import { createPatches, patchFaults } from './patches.ts';
 import { createBus, createMixer } from './sound.ts';
 import type { Bus, Mixer } from './sound.ts';
 
@@ -105,7 +106,7 @@ export function createAv(who: Who, session: number) {
   const me: One = { who, session }, url = urlOf(session);
   let bus: Bus | null = null, maker: Makers | null = null, of: Project | null = null, files: string[] = [], known: Map<string, { ms: number; wrong?: string }> | null = null, turn = 0, over = false;
   let reel: Films | null = null, films = '', voices: ReadonlyMap<string, FilmVoice> = new Map(), both: { a: unknown; b: unknown; is: NonNullable<AvFacts['sounds']> } = { a: null, b: null, is: {} };
-  visits.add(me);
+  const patches = createPatches(); visits.add(me);
   const cast = (p: Project) => {
     const l = filmsOf(p), text = l ? JSON.stringify(l) : ''; if (text === films) return; films = text;
     if (!l) { if (reel) { reels.delete(reel); reel.stop(0.2); reel = null; voices = new Map(); letGo(); } return; }
@@ -132,17 +133,17 @@ export function createAv(who: Who, session: number) {
     /** Read once for each version of it. */
     project(p: Project) { if (p === of) return; of = p; cast(p); makers(p); const next = [...new Set(soundsOf(p))]; if (next.join('\n') === files.join('\n')) return; files = next; if (files.length) void learn(); else { turn++; known = null; rests(); } },
     /** For the next image. */
-    get facts(): AvFacts { return { sounds: known2(), ...capture.facts(), ...(maker?.wrong && { maker: maker.wrong }) }; },
+    get facts(): AvFacts { return { sounds: known2(), ...capture.facts(), ...(maker?.wrong && { maker: maker.wrong }), patches: patchFaults() }; },
     /** After each image. `air`: its pictures are in the room. `speed`: of a replay; another one than that of the clock is not heard. */
     image(out: PlayOut, memory: FrameState['memory'], air: boolean, speed: number | null) {
-      const w = wantsOf(out.values, memory), loud = air && (speed === null || speed === 1) && heard(me); bus?.play(w.sounds, loud); maker?.play(w.made, loud);
+      const w = wantsOf(out.values, memory), loud = air && (speed === null || speed === 1) && heard(me); bus?.play(w.sounds, loud); maker?.play(w.made, loud); patches.play(w.patches, loud);
       if (reel) { voices = filmSoundsOf(out.visit, out.values, memory, out.room.t, voices); reel.play(voices, loud); }
       capture.want(me, w.cameras.values(), w.mics.values());
     },
     changed(list: readonly string[]) { reel?.changed(list); if (!files.some(f => among(f, list))) return; void learn().then(() => bus?.changed(list)); },
     /** What is still being read, for a show that waits with its first image. */
     get waits(): string[] { return !files.length ? [] : bus ? bus.waits : files; },
-    stop() { if (over) return; over = true; visits.delete(me); capture.leave(me); rests(); if (maker) { makes.delete(maker); maker.stop(0.6); maker = null; letGo(); } if (reel) { reels.delete(reel); reel.stop(0.6); reel = null; letGo(); } },
+    stop() { if (over) return; over = true; patches.stop(); visits.delete(me); capture.leave(me); rests(); if (maker) { makes.delete(maker); maker.stop(0.6); maker = null; letGo(); } if (reel) { reels.delete(reel); reel.stop(0.6); reel = null; letGo(); } },
   };
 }
 export type Av = ReturnType<typeof createAv>;

@@ -15,6 +15,7 @@ import { ACTOR_CODE, ACTOR_STEADY } from './actor.ts';
 import { PARTS_CODE } from './parts.ts';
 import { WORLD_CODE, WORLD_STEADY } from './worlds.ts';
 import { AV_CODE } from './av.ts';
+import { PD_CODE } from './pd.ts';
 import { MADE_CODE } from './sound-fx.ts';
 import { TALK_CODE } from './talk.ts';
 import { OBJECTS_CODE, shortWay } from './objects.ts';
@@ -255,6 +256,7 @@ const CODE: Record<string, Code<any>> = {
   ...PARTS_CODE,
   ...AV_CODE,
   ...MADE_CODE,
+  ...PD_CODE,
   ...TALK_CODE,
   ...OBJECTS_CODE,
   ...LIST_CODE,

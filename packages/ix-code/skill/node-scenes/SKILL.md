@@ -171,7 +171,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `nodes-sdf.md`: sdf-sphere, sdf-box, sdf-cylinder, sdf-capsule, sdf-cone, sdf-torus, sdf-plane, sdf-shape, sdf-melt, sdf-cut, sdf-intersect, sdf-transform, sdf-repeat, sdf-ring, sdf-mirror, sdf-twist, sdf-bend, sdf-stretch, sdf-round, sdf-shell, sdf-displace, sdf-ripples, sdf-thing, sdf-slice, land, erode, biomes, world, world-point
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
-- `nodes-sound.md`: wind-sound, water-sound, underwater-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place
+- `nodes-sound.md`: wind-sound, water-sound, underwater-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place, pd-sound
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
 **A story, a quiz, a game, several visitors:** `experience.md` first (needs the app). **More than 15 nodes, or patches:** `readable.md`.

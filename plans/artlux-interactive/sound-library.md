@@ -1,6 +1,6 @@
 # A library for sound: better sounds, and nodes to build your own
 
-> **Status:** 2026-12-28, a plan, **postponed by the owner the same day**: *document this plan but we will not implement right now*. Nothing here is built, and nothing is to be built without a new yes. When it is taken up again, begin with §15 (Pure Data and JUCE, added 2026-12-29: it changes §7 and §8), then §14 (four decisions) and step 1 of §11. **Asked for by the owner:** *enhance the sound generation algorithms and make a node library, start with a very detailed plan.*
+> **Status:** 2026-12-28, a plan, postponed the same day and **taken up again on 2026-12-29**, after the owner heard the trial of §15.5: *not really close to the original sound in reality but it's a good start, start the node lib and in the same time think how to enhance the sounds*. **Built: *PdSound* (§16).** The rest is still a plan; §14 is still open. **Asked for by the owner:** *enhance the sound generation algorithms and make a node library, start with a very detailed plan.*
 > Part of [ArtLux Interactive](../artlux-interactive.md). What exists and where its numbers come from: [sound-effects.md](sound-effects.md). Beside it: [node-gaps.md](node-gaps.md) (sound of files and films), [node-standard.md](node-standard.md), [regions.md](regions.md).
 > Signs: **[code]** read in our code · **[web]** read on the page of the maker, 28 December · **[memory]** known from the literature, the source must be opened before its number is used · **[guess]** to be measured.
 
@@ -320,3 +320,23 @@ The slowest block of 10 ms with 32 patches took 0.9 ms. To open 32 patches took 
 **Still open:** the ear; a real sound card; a busy PC; macOS and Linux; the mode for speakers around a table; how a patch says which pins it has.
 
 **To decide:** whether all sound of Interactive moves to JUCE. *Advice: listen first; then one real node, PdSound, before anything moves.*
+
+## 16. *PdSound*, the first node (2026-12-29)
+
+```
+node PdSound (the patch is a text in the node) ─► window: what changed ─► main ─► artlux-sound ─► sound card
+                                                                                   ├─ one process for each patch
+                                                                                   └─ the core of our JUCE engine: place, mix
+```
+
+- **Files:** `ix-contracts/src/pd.ts` (reads a patch: pins, what is allowed) · `ix-graph/src/pd.ts` (what should sound) · `src/interactive/renderer/patches.ts` · `src/interactive/main/pd-sound.ts` · `native/pd-sound/` (the program; `core.h` of `native/audio-engine` is included, not copied and not changed) · `npm run build:pd-sound`.
+- **Only listed objects may run.** A project may come from somebody else, and Pure Data can write files and use the network. Also out: *text*, *array define*, *clone*, abstractions, messages with `;`, sends to a table (a table writes files when told to).
+- **The memory that both processes share is a file that JUCE maps**, so the same code is meant for Windows, macOS and Linux. Only Windows is built.
+- **Tried without a sound card:** more *Strength* is louder; a patch that hangs comes back while the other plays on.
+- **Not yet:** in the installers and in GitHub's builds; a real sound card; *Level* as an output; the mode for speakers around a table.
+- **The wind was made again** from field recordings: [sound-realism.md](sound-realism.md). The first one moved every pitch with one gust, so it pulsed.
+- **The head filter coloured every placed sound:** 17 dB less at 50 Hz, 5 dB more at 2.9 kHz (48 kHz, mean of 24 places). The host now measures it when it starts and undoes what is the same all around: within 1 dB from 50 Hz to 14 kHz. The direction stays, because only the mean is taken out. `artlux-sound even` prints the numbers. Show has the same colour in its headphone mode; nothing was changed there.
+- **Two mixers run side by side** (Chromium and JUCE). Mute, volume, *Delay*, Blackout and the chosen output are told to both. The limiter works in each of them alone.
+- **Water:** `native/pd-sound/patches/water.pd` (made by `make-water.py`): pins *Sea*, *Lapping*, *Rush*, *Hull*, *Distance*, *Rise* (the height of the water in the picture, -1: not wired) and the event *Wave*. By numbers the sea is near two field recordings from a shore, the hull nearer than *WaterSound*; the rush along a boat has no clean recording to compare with. Next for the hull: single recorded slaps, set off by this patch.
+- **Pure Data's chance is the same at every start.** Two copies of a patch would play as one. The worker moves that row on by a random step before it opens the patch.
+- **Turbine:** `native/pd-sound/patches/turbine.pd` (made by `make-turbine.py`): pins *Speed*, *Angle*, *Swish*, *Hum*, *Tower*, *Distance* (metres). *Angle* takes the angle of the rotor in the picture (-1: not wired), so one hears the blade one sees; *Speed* then does nothing. By numbers its swing is nearer to four recordings than *TurbineSound* (5.1 dB for each blade; before 8.2; recordings 3.1 to 5.4). Without a recording behind them: how it fades with distance, and the thump at the tower.

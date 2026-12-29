@@ -1,5 +1,5 @@
 // Sizes and places. Everything is computed, never measured on the page, so a wire is right in the same image as its node. Pure.
-import { AS_SCREEN, COUNT, INDEX, indexOfEvent, IO_BOX, KEY, libraryPins, REGION_NAMES, REGION_EDGE, REGION_HEAD, writtenIn } from '@artlux/ix-contracts';
+import { AS_SCREEN, COUNT, INDEX, indexOfEvent, IO_BOX, KEY, libraryPins, PD_SOUND, REGION_NAMES, REGION_EDGE, REGION_HEAD, writtenIn } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Graph, GraphNode, Id, Machine, Part, PinRef, PinSpec, PinsOf, Project, RegionKind, State } from '@artlux/ix-contracts';
 import { hasCode, lookHeight, lookOf } from './looks.ts';
 import { graphs, nodeName, pinsOfNode, regionOf, roomInside } from '@artlux/ix-project';
@@ -99,7 +99,7 @@ export function noteBox(text: string, width: number): { w: number; h: number } {
 const LOOKS = ['Place', 'Size', 'Shape', 'Colour', 'Look', 'Faces', 'Min', 'Max', 'In', 'Layout', 'Distance', 'Angle', 'Span', 'Gap'], SELDOM = ['Button Size', 'Turn With Puck', 'Words At', 'Title Letters', 'Text Letters', 'Side'], onPuck = (l: PinSpec[] | undefined) => !!l?.some(s => s.name === 'On Page' || s.name === 'Faces');
 /** Seldom used, and as it was made: the Inspector has it. As the pins under the dots. */
 const seldomSet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => !!s.optional && (s.kind === 'choice' || s.kind === 'switch') && !onPuck(all) && node.set?.[s.name] === undefined;
-const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || seldomSet(s, node, all) || ((LOOKS.includes(s.name) || s.optional && (SELDOM.includes(s.name) || s.name.startsWith('Icon Path'))) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
+const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || (node.use === PD_SOUND && s.name === 'Patch') || unused(s, node) || seldomSet(s, node, all) || ((LOOKS.includes(s.name) || s.optional && (SELDOM.includes(s.name) || s.name.startsWith('Icon Path'))) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
 /** The screen says them. */
 export const unused = (s: PinSpec, node: GraphNode): boolean => node.set?.Size === AS_SCREEN && (s.name === 'Width' || s.name === 'Height');
 /** The rows of the left edge that every frame has: `Key` | Index, `Count` | Count, and start. */
