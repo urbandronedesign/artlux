@@ -403,10 +403,11 @@ test('FrameDelay breaks a loop: one more each frame, whichever way the ids sort'
     assert.deepEqual(got, [1, 2, 3, 4]);
   }
 });
-test('a block counts as one node: round through it is a loop', () => {
-  const p = proj({ k: n('block:k'), g: n('test/add1@1') }, 'k.X > g.In; g.Result > k.V', { blocks: { k: part('k', { c: n('test/add1@1'), i: n('in'), o: n('out') }, 'c.Result > o.X', ['X'], [['V', 'number']]) } });
-  const r = go(p, visit([run(1, 'block:k', 'k')]), startFrame(), 0, [], bad);
-  assert.ok(r.problems.some(q => q.level === 'error'), JSON.stringify(r.problems));
+test('round through a patch is a loop only when it goes through its nodes', () => {
+  const p = (w: string) => proj({ k: n('block:k'), g: n('test/add1@1') }, 'k.X > g.In; g.Result > k.V', { blocks: { k: part('k', { c: n('test/add1@1'), i: n('in'), o: n('out') }, w, ['X'], [['V', 'number']]) } });
+  const of = (w: string) => go(p(w), visit([run(1, 'block:k', 'k')]), startFrame(), 0, [], bad).problems;
+  assert.deepEqual(of('c.Result > o.X'), []);
+  assert.ok(of('i.V > c.In; c.Result > o.X').some(q => q.level === 'error'));
 });
 test('an Automata with all it plays counts as one node: round through it is a loop', () => {
   const m: Machine = { first: 'a', states: { a: { name: 'A', at: [0, 0], play: 'k' } }, arrows: [] };

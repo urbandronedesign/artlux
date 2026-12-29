@@ -10,7 +10,7 @@ type Drawn = Extract<FromStudio, { kind: 'drawn' }>;
 const q = new URLSearchParams(location.search), page = q.get('page')!, frame = document.createElement('iframe');
 const code = (space: Space, more: Record<string, Value> = {}, own?: { code: string; pins?: unknown }): GraphNode => ({ use: 'artlux/three@1', at: [0, 0], set: { Space: space, Code: own?.code ?? STARTERS[space].code, Pins: own ? JSON.stringify({ inputs: [], outputs: [], events: [], ...own.pins as object }) : STARTERS[space].pins, Width: 640, Height: 360, ...more } });
 const app = {
-  now: null as Project | null, values: {} as PlayOut['values'], problems: [] as SceneProblem[], drawn: null as Drawn | null, measure: null as Drawn['measure'] | null, images: 0, played: 0, frames: 0, hands: [] as unknown[], dead: 0, hellos: 0, eyes: {} as Record<string, number>, on: {} as Record<string, Value>, t: 0, run: true, gaps: [] as number[], live: 0, table: false, fingers: [] as TableEvent[], onTable: null as null | { ready: boolean; waiting: string[] }, tableSays: [] as SceneProblem[], taken: [] as unknown[],
+  now: null as Project | null, values: {} as PlayOut['values'], problems: [] as SceneProblem[], drawn: null as Drawn | null, measure: null as Drawn['measure'] | null, images: 0, played: 0, frames: 0, hands: [] as unknown[], dead: 0, hellos: 0, /** As the app that plays live. */ fit: undefined as true | undefined, eyes: {} as Record<string, number>, on: {} as Record<string, Value>, t: 0, run: true, gaps: [] as number[], live: 0, table: false, fingers: [] as TableEvent[], onTable: null as null | { ready: boolean; waiting: string[] }, tableSays: [] as SceneProblem[], taken: [] as unknown[],
   code, node: (use: string, set: Record<string, Value> = {}, ins: Record<string, Value> = {}): GraphNode => ({ use: `artlux/${use}@1`, at: [0, 0], set, in: Object.fromEntries(Object.entries(ins).map(([k, value]) => [k, { value }])) }),
   open(nodes: Record<string, GraphNode>, wires: string[] = []) {
     const at = (s: string): [string, string] => { const i = s.indexOf('.'); return [s.slice(0, i), s.slice(i + 1)]; };
@@ -32,6 +32,7 @@ let state = startFrame(), lastDrawn = 0, late = 0;
 const pressed: NonNullable<Parameters<typeof evaluateFrame>[4]['pressed']> = [], put = (x: Order) => { if (x.kind === 'event' && isLane(x.run)) pressed.push({ run: x.run, node: x.node, pin: x.pin, t: x.t }); else orders.push(x); };
 const orders: Order[] = [], feed = new OffscreenCanvas(160, 90), pen = feed.getContext('2d')!;
 app.link = createStudioLink({
+  get fit() { return app.fit; },
   files: { list: async folder => { const at = folder.split('/').slice(1).map(x => `${x}/`).join(''); return (await (await fetch('/files/assets/')).json() as string[]).filter(n => n.startsWith(at)).map(n => n.slice(at.length)); },
     read: async file => { const r = await fetch(`/files/${file}`); if (!r.ok) throw new Error(`"${file}" is not there.`); return new Uint8Array(await r.arrayBuffer()); } },
   hands: h => { app.hands.push(...h); for (const x of h) put(x.kind === 'press' ? { t: app.t, kind: 'event', run: x.run, node: x.node, pin: x.pin } : { ...x, t: app.t } as Order); },

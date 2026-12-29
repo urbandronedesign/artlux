@@ -1,4 +1,4 @@
-# Recipes: shapes that melt and are cut, and lands without an edge (SDF)
+# Recipes: shapes that melt and are cut (SDF)
 
 Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` adds all of one; then change its values. In a chat, answer with the JSON of the scene.
 
@@ -8,21 +8,13 @@ Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` 
 - **A list makes copies**, as everywhere: 12 places on the `Transform` of one `sdf-sphere` are 12 balls, and one `sdf-melt` behind it melts them all. `sdf-repeat` and `sdf-ring` show one shape many times and cost nearly nothing. A flower: one `sdf-capsule` as petal, lifted by half its length, a `sdf-transform` that leans it (`Rotate Z` above 0 is outwards), then a `sdf-ring`, and a `sdf-melt` with the heart and the stem.
 - **Colour:** each shape has its own, and in a melt they run into each other. The `pbr-material` goes only into `sdf-thing`: leave its `Colour` white (`#ffffff`), for the two are multiplied. The wall of a hole has the colour of the cutter. No pictures and no glass on it.
 - **Limits:** 256 shapes in one `sdf-thing`; the first picture comes after about five seconds, then every value changes at once. Slow are: a strong `sdf-twist`, deep and small bumps, and many lamps with shadow. For a simple ball or box that melts with nothing take the mesh.
-- **Size:** `sdf-transform` and `Transform` take one size for all three directions.
-
-**A land without an edge.** `land` → (`erode`) → (`biomes`) → `world` → `Scene` of `renderer-3d`. The first is the form, the last shows it, with a sky and haze of its own: a `directional-light` moves the sky too, a `skybox-light` with no picture changes nothing.
-
-- **At once, in every image:** `Size`, `Height`, `Strength`, all of `biomes`, the `Level` of a sea. **Counted anew, so never wire a wave there:** `Kind`, `Seed`, `Valleys`.
-- **`biomes`: 0.5 is as this land has it.** `Snow Line` 0 is snow everywhere, 1 none.
-- **What stands on it takes `world-point`** (X and Z may be lists), wired to the LAST node before the `world`, not to the first `land`. No `scatter` on a world: it has no end.
-- **Water:** a `sea-3d` in the same scene, `Cut` 0, and smaller than its start values: `Wave Height` 4, `Scale` 120, `Clear` 40.
-- **Measures:** one mountain to the next is `Size` 4000. The place 0, 0, 0 is on the ground, in a place with a view.
+- **Size:** `sdf-transform` and `Transform` take one size for all three directions: give `Scale X`, `Scale Y` and `Scale Z` the same, never one alone.
 
 ## Drops that melt out of a pool
 
 Words: sdf metaballs blobs lava lamp liquid drops melt merge morph organic soft slime mercury honey smooth union abstract
 
-Nine drops rise out of a liquid and sink again, each at its own time, and run into each other when they come near. `Softness` of `melt` is how far they reach out for each other: 0 is hard, 150 is honey. Its look is in `skin`: `Metalness` 1 makes mercury of it, with white colours. More drops: a larger `Count` in all three lists.
+Nine drops rise out of a liquid and sink again, each at its own time, and run into each other when they come near. `Softness` of `melt` is how far they reach out for each other: 0 is hard, 150 is honey. `Metalness` 1 of `skin` with white colours makes mercury. More drops: a larger `Count` in all three lists.
 
 ```json
 { "scene": "Drops that melt out of a pool",
@@ -97,59 +89,49 @@ One block, made hollow, with eight arched doors around it and an opening above t
   ] }
 ```
 
-## A flight over islands
+## A stone with corals that grow
 
-Words: landscape terrain world island islands mountains flight fly drone camera nature coast sea ocean horizon open
+Words: coral reef stone rock underwater plant branch tree grow growth organic nature mushroom cactus sponge ocean asset
 
-An endless flight. `fly` counts how far it is, `ground` says how high the land is there, and the camera goes softly over it. `Kind` of `land` makes mountains, hills, dunes or a canyon of it: then without the `sea`.
+A rough stone out of three balls, and five corals on it that grow and shrink. One coral is a stick in the middle and a `sdf-ring` of sticks that lean outwards (`lean`). `places` is a list: more numbers are more corals. `grow` sizes them all: wire the `Angle` of a puck there instead of `wave`, with `In Max` 360, and a visitor lets the reef grow. Other sticks give a cactus, a mushroom or a small tree.
 
 ```json
-{ "scene": "A flight over islands",
+{ "scene": "A stone with corals that grow",
   "nodes": {
     "wall": { "use": "screen" },
-    "clock": { "use": "stopwatch" },
-    "fly": { "use": "stopwatch", "name": "Fly", "in": {"Speed": -90} },
-    "land": { "use": "land", "in": {"Kind": "Islands", "Seed": 2} },
-    "ground": { "use": "world-point", "in": {"Above": 380} },
-    "soft": { "use": "damper", "in": {"Time": 1.5} },
-    "world": { "use": "world" },
-    "sea": { "use": "sea-3d", "in": {"Wave Height": 4, "Scale": 120, "Clear": 40} },
-    "sun": { "use": "directional-light", "in": {"X": -700, "Y": 500, "Z": -300} },
-    "eye": { "use": "orbit-camera", "in": {"Pitch": 0.03, "Distance": 700} },
-    "view": { "use": "renderer-3d" }
+    "lumps": { "use": "transform-3d", "in": {"Translate X": [-170, 60, 250], "Translate Y": [0, 40, -20], "Translate Z": [0, -40, 40]} },
+    "balls": { "use": "sdf-sphere", "in": {"Radius": [150, 190, 120], "Colour": "#8d8f86"} },
+    "one": { "use": "sdf-melt", "name": "One stone", "in": {"Softness": 120} },
+    "stone": { "use": "sdf-displace", "name": "Rough", "in": {"Depth": 22, "Size": 110, "Layers": 3} },
+    "up": { "use": "transform-3d", "in": {"Translate Y": 85} },
+    "stick": { "use": "sdf-capsule", "name": "Stick", "in": {"Radius": 13, "Length": 130, "Colour": "#ff7f6b"} },
+    "lean": { "use": "transform-3d", "in": {"Rotate Z": 28} },
+    "out": { "use": "sdf-transform" },
+    "around": { "use": "sdf-ring", "in": {"Count": 6, "Radius": 16} },
+    "middle": { "use": "sdf-capsule", "name": "Middle stick", "in": {"Radius": 17, "Length": 170, "Colour": "#ffb199"} },
+    "coral": { "use": "sdf-melt", "name": "Coral", "in": {"Softness": 26} },
+    "wave": { "use": "lfo", "in": {"Speed": 0.06} },
+    "grow": { "use": "map-range", "name": "Growth", "in": {"Out Min": 0.25, "Out Max": 1} },
+    "sizes": { "use": "multiply", "in": {"A": [1.2, 0.8, 0.95, 0.7, 0.6]} },
+    "places": { "use": "transform-3d", "in": {"Translate X": [40, -170, 250, -60, 150], "Translate Y": [205, 130, 80, 150, 120], "Translate Z": [-20, 20, 60, 90, 110], "Rotate Z": [0, 18, -22, 8, -8], "Rotate X": [0, 5, 10, 25, 28]} },
+    "corals": { "use": "sdf-transform", "name": "Five corals" },
+    "reef": { "use": "sdf-melt", "name": "Reef", "in": {"Softness": 30} },
+    "skin": { "use": "pbr-material", "in": {"Colour": "#ffffff", "Roughness": 0.75} },
+    "thing": { "use": "sdf-thing" },
+    "sand": { "use": "pbr-material", "in": {"Colour": "#b9a987", "Roughness": 1} },
+    "ground": { "use": "plane", "in": {"Width": 40000, "Height": 40000} },
+    "low": { "use": "transform-3d", "in": {"Translate Y": -70} },
+    "sky": { "use": "skybox-light", "in": {"Intensity": 0.6} },
+    "sun": { "use": "directional-light", "in": {"X": 400, "Y": 900, "Z": 400, "Intensity": 2.4, "Colour": "#dff4ff"} },
+    "haze": { "use": "fog", "in": {"Colour": "#3f8ea0", "Near": 1000, "Far": 3600} },
+    "eye": { "use": "camera", "in": {"X": 0, "Y": 420, "Z": 1150, "Target Y": 150} },
+    "view": { "use": "renderer-3d", "in": {"Background": "#3f8ea0"} }
   },
   "wires": [
-    "fly.Time -> ground.Z", "land.Land -> ground.Land", "land.Land -> world.Land", "ground.Height -> soft.Input", "soft.Output -> eye.Target Y", "fly.Time -> eye.Target Z",
-    "clock.Time -> sea.Time", "world.Entity -> view.Scene", "sea.Entity -> view.Scene", "sun.Entity -> view.Scene", "eye.Camera -> view.Camera", "view.Picture -> wall.Picture"
-  ] }
-```
-
-## A puck that turns the seasons
-
-Words: season seasons winter summer snow mountain mountains puck dial year climate village houses landscape terrain
-
-The angle of the puck lets the snow come down to the village and go up again. The houses are one box with a list of places, and `village` puts each on the ground.
-
-```json
-{ "scene": "A puck that turns the seasons",
-  "nodes": {
-    "puck": { "use": "puck", "in": {"Which": "1"} },
-    "season": { "use": "map-range", "name": "Season", "in": {"In Min": 0, "In Max": 360, "Out Min": 0.75, "Out Max": 0.1} },
-    "soft": { "use": "damper", "in": {"Time": 0.6} },
-    "land": { "use": "land" },
-    "biomes": { "use": "biomes" },
-    "world": { "use": "world" },
-    "x": { "use": "random-spread", "in": {"Count": 14, "Width": 420, "Centre": -60, "Seed": 1} },
-    "z": { "use": "random-spread", "in": {"Count": 14, "Width": 420, "Centre": 160, "Seed": 2} },
-    "village": { "use": "world-point", "name": "Village" },
-    "house": { "use": "box", "in": {"Size X": 34, "Size Y": 44, "Size Z": 28} },
-    "sun": { "use": "directional-light", "in": {"X": -600, "Y": 600, "Z": 500} },
-    "view": { "use": "renderer-3d" },
-    "table": { "use": "table" }
-  },
-  "wires": [
-    "puck.Angle -> season.Input", "season.Output -> soft.Input", "soft.Output -> biomes.Snow Line", "land.Land -> biomes.Land", "biomes.Land -> world.Land", "biomes.Land -> village.Land",
-    "x.Values -> village.X", "z.Values -> village.Z", "village.Transform -> house.Transform", "house.Entity -> view.Scene", "world.Entity -> view.Scene", "sun.Entity -> view.Scene",
-    "view.Picture -> table.Background"
+    "lumps.Transform -> balls.Transform", "balls.SDF -> one.SDFs", "one.SDF -> stone.SDF",
+    "up.Transform -> stick.Transform", "up.Transform -> middle.Transform", "stick.SDF -> out.SDF", "lean.Transform -> out.Transform", "out.SDF -> around.SDF", "around.SDF -> coral.SDFs", "middle.SDF -> coral.SDFs",
+    "wave.Wave -> grow.Input", "grow.Output -> sizes.B", "sizes.Result -> places.Scale X", "sizes.Result -> places.Scale Y", "sizes.Result -> places.Scale Z", "places.Transform -> corals.Transform", "coral.SDF -> corals.SDF",
+    "corals.SDF -> reef.SDFs", "stone.SDF -> reef.SDFs", "reef.SDF -> thing.SDFs", "skin.Material -> thing.Material", "sand.Material -> ground.Material", "low.Transform -> ground.Transform",
+    "thing.Entity -> view.Scene", "ground.Entity -> view.Scene", "sky.Entity -> view.Scene", "sun.Entity -> view.Scene", "haze.Entity -> view.Scene", "eye.Camera -> view.Camera", "view.Picture -> wall.Picture"
   ] }
 ```

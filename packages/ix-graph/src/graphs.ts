@@ -1,7 +1,7 @@
 // A document made ready for the frames: wires resolved, constants converted, nodes in the order they can be computed, loops found.
 // Done once per Project object. Everything is sorted by id first, so the order in the file cannot be seen from here on.
-import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, partPins, regionPins, roomPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
-import type { Graph, GraphNode, Id, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, StateRef, Value } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, channelPins, DRAW, givesSize, LIBRARY, openPatch, partPins, realLoops, regionPins, roomPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
+import type { Graph, GraphNode, Id, Part, PinSpec, Problem, Project, PuckId, Region, Registry, NodeDef, StateRef, Value, Wire } from '@artlux/ix-contracts';
 import { BAD, convert, own, plain } from './convert.ts';
 import { DELAY } from './library.ts';
 import { FEEDBACK } from './draw.ts';
@@ -43,14 +43,18 @@ export interface NodeIx {
   feeds: boolean;
   /** Stands in a loop: keeps its last good value. */
   loop: boolean;
+  /** A patch that feeds what feeds it, by other nodes inside: it is worked out pin by pin, as if it stood on this page. */
+  woven?: boolean;
+  /** May it be worked out so (ix-contracts `openPatch`)? Asked once, inside a woven patch only. */
+  open?: boolean;
   /** Its code looks at nothing but its inputs (library.ts). Asked once. */
   steady?: boolean;
   problems: Problem[];
 }
-export interface GraphIx { path: string; part?: Part; nodes: NodeIx[]; /** Each after what it needs. */ order: NodeIx[]; byId: Map<Id, NodeIx>; out?: NodeIx; loops: Problem[]; /** Made when first played (evaluate.ts). */ fast?: Fast }
+export interface GraphIx { path: string; part?: Part; nodes: NodeIx[]; /** Each after what it needs. */ order: NodeIx[]; byId: Map<Id, NodeIx>; out?: NodeIx; loops: Problem[]; /** Some of its patches are woven. */ weaves: boolean; /** Made when first played (evaluate.ts). */ fast?: Fast }
 /** The same graph in numbers side by side, by `NodeIx.i`: `deps` from `at[i]` to `at[i + 1]` are the nodes on its wires. */
 export interface Fast { order: Int32Array; plain: Uint8Array; at: Int32Array; deps: Int32Array }
-export interface ProjectIx { graph: (path: string) => GraphIx | null; /** Do all wires of this output end at lamps, also out of a block and into one? */ lamps: (path: string, node: Id, pin: string) => boolean; root: Place }
+export interface ProjectIx { graph: (path: string) => GraphIx | null; open: (path: string, node: Id) => boolean; /** Do all wires of this output end at lamps, also out of a block and into one? */ lamps: (path: string, node: Id, pin: string) => boolean; root: Place }
 
 export const cmp = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 const isValue = (p: { kind: string }): boolean => p.kind !== 'event';
@@ -59,7 +63,7 @@ const text = (v: unknown): string => Array.isArray(v) ? `[${v.map(text)}]` : typ
 const source = (node: NodeIx, pin: string): Source => ({ node, pin, ...(givesSize(node.use, pin) && { known: true as const }) });
 const partOf = (p: Project, use: string): Part | undefined => use.startsWith('block:') ? own(p.blocks, use.slice(6)) : use.startsWith('puck:') ? own(p.pucks, use.slice(5)) : undefined;
 
-function build(project: Project, registry: Registry, path: string): GraphIx | null {
+function build(project: Project, registry: Registry, path: string, graphs: ProjectIx['graph']): GraphIx | null {
   const part = partOf(project, path), graph: Graph | undefined = path === 'root' ? project.root : part?.graph;
   if (!graph) return null;
   const byId = new Map<Id, NodeIx>(), plays = new Map<NodeIx, NodeIx[]>();
@@ -137,20 +141,30 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
 
   // An Automata needs what the blocks it plays need: together they are one node.
   const order = () => sorted(nodes, n => n.delay ? [] : [...n.ins.flatMap(p => p.from?.flatMap(s => (s.known ? [] : [s.node])) ?? []), ...plays.get(n) ?? []]);
-  let groups = order();
+  let groups = order(), weaves = false;
+  // Patches that feed each other, but by different nodes inside, are no loop: the same answer as the check of the document.
+  const value = (at: string, w: Wire): boolean => (at === path ? byId.get(w.to[0])?.ins : graphs(at)?.byId.get(w.to[0])?.ins)?.some(i => i.pin.name === w.to[1]) ?? false;
+  const real = (g: { nodes: NodeIx[] }, breaks: (use: string) => boolean): NodeIx[] | null => {
+    if (!g.nodes.some(n => n.kind === 'block' && openPatch(project, path, n.id))) return null;
+    const hit = new Set(realLoops(project, path, g.nodes.map(n => n.id), value, breaks).flat());
+    return g.nodes.filter(n => hit.has(n.id));
+  };
   // A ring of pictures goes through a Feedback, which shows the image before: only there, so everywhere else it knows its picture at once.
-  const rings = groups.flatMap(g => g.loop ? g.nodes.filter(n => n.use === FEEDBACK) : []);
+  const rings = groups.flatMap(g => g.loop ? (real(g, use => use === DELAY || use === CHANNEL_NODE) ?? g.nodes).filter(n => n.use === FEEDBACK) : []);
   if (rings.length) { for (const n of rings) n.delay = true; groups = order(); }
   const loops: Problem[] = [];
   for (const g of groups) {
     if (!g.loop) continue;
-    for (const n of g.nodes) n.loop = true;
-    const l = g.nodes.sort((a, b) => cmp(a.id, b.id));
+    const stuck = real(g, use => use === DELAY || use === CHANNEL_NODE || use === FEEDBACK) ?? g.nodes;
+    for (const n of g.nodes) if (!stuck.includes(n) && n.kind === 'block' && openPatch(project, path, n.id)) { n.woven = true; weaves = true; }
+    if (!stuck.length) continue;
+    for (const n of stuck) n.loop = true;
+    const l = stuck.sort((a, b) => cmp(a.id, b.id));
     loops.push({ level: 'error', text: `These nodes wait for each other: ${l.map(n => n.name).join(', ')}. A ${l.some(n => n.ins.some(i => i.pin.kind === 'picture' && i.from?.some(s => l.includes(s.node)))) ? 'Feedback' : 'FrameDelay'} breaks the loop.`, part: path, node: l[0]!.id });
   }
   loops.sort((a, b) => cmp(a.node!, b.node!));
   const out = nodes.find(n => n.kind === 'out');
-  return { path, ...(part && { part }), nodes, order: groups.flatMap(g => g.nodes), byId, ...(out && { out }), loops };
+  return { path, ...(part && { part }), nodes, order: groups.flatMap(g => g.nodes), byId, ...(out && { out }), loops, weaves };
 }
 
 /** Tarjan: groups of nodes that need each other, each group after what it needs. Without recursion: a chain may be very long. */
@@ -212,11 +226,11 @@ export function prepare(project: Project, registry: Registry): ProjectIx {
   let ix = of.get(project);
   if (!ix) {
     const graphs = new Map<string, GraphIx | null>();   // a graph that never runs is never prepared
-    const graph = (path: string) => { let g = graphs.get(path); if (g === undefined) graphs.set(path, g = build(project, registry, path)); return g; };
+    const graph = (path: string) => { let g = graphs.get(path); if (g === undefined) graphs.set(path, g = build(project, registry, path, graph)); return g; };
     // Asked only when a number fades from nothing, or to it: then every graph that can run is prepared, once.
     let paths: Set<string> | undefined;
     const known = new Map<string, boolean>(), lamps = (path: string, node: Id, pin: string) => { const k = `${path}/${node}/${pin}`; let v = known.get(k); if (v === undefined) known.set(k, v = toLamps(graph, paths ??= reached(graph), path, node, pin)); return v; };
-    of.set(project, ix = { graph, lamps, root: place('root') });
+    of.set(project, ix = { graph, lamps, open: (path, node) => openPatch(project, path, node), root: place('root') });
   }
   return ix;
 }

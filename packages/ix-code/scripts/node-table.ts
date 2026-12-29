@@ -85,7 +85,8 @@ ${others()}
 
 **Whole scenes to begin from**, complete: read the one nearest to the wish, and change it.
 - \`recipes-water.md\`: a lake cut open; platforms and a boat with white water; a shoal that flees
-- \`recipes-sdf.md\`: shapes that melt or are cut; mountains, islands, an endless land
+- \`recipes-sdf.md\`: shapes that melt or are cut; corals
+- \`recipes-land.md\`: mountains, islands, seasons
 - \`recipes-particles.md\`: snow, dust or plankton; a stream between two things
 - \`recipes-many.md\`: a tree that grows with a puck; a forest, and a camera with two places
 - \`recipes-meadow.md\`: flowers of several parts, each in its own colour, in the wind

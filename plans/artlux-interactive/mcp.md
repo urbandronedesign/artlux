@@ -446,3 +446,20 @@ Taken 2026-12-24. **Changed 2026-12-25** by the owner, who wants any assistant t
 - The skill has a file `readable.md`; `find "readable patches"` gives it.
 - **The trial with a model** (Sonnet, one run for each task and side, so a hint and no proof). A drawn harbour of nodes: 121 nodes on the first page before, 15 after, in 14 named patches, and about a fifth more to read. A small piece (12 and 12) and a whole piece with two pucks (15 and 13) were short on both sides, for the model wrote the drawing as one node of code. No dead wire on either side, so the trial says nothing about them: the tests do. All six pass the rehearsal, nobody looked at their pictures. The side after was not the same for all three: the whole piece had the nodes for shapes and worlds, the other two did not. The two earlier runs also went around a fault of the test program.
 - Limits now: `SKILL.md` 20,964 of 21,000, the one file 44,969 of 45,000.
+
+## 14. 2026-12-29: shapes and lands, tried on the farm
+
+Six wishes, one run each, by a model of the farm (Qwen 4), one question at a time. So it is a hint and no proof.
+
+| Wish | Questions | Refused edits and calls | Result |
+|---|---|---|---|
+| Two balls that melt when a puck is turned | 47 | 3 of 50 | right |
+| A big rock with a tunnel | 37 | 1 of 45 | **doubtful**: one looks through, but it became a thin arch |
+| Mountains with ten houses, a puck brings winter | 34 | 1 of 36 | right |
+| A flight over dunes in the evening | 42 | 2 of 43 | right |
+| A stone with corals that grow with a puck | 23 | 2 of 25 | right |
+| A lava lamp | 29, then 13 | 1 of 33, then 1 of 17 | **black at first**; right at the second try, after our repair |
+
+- **The black lamp was our fault.** Without a graphics card, the clock of the pictures says nothing: a plain colour "took" as long as the lamp, and was refused as *too heavy*. The assistant wrote its code eight times, and at the end said "ready" although it had never seen a picture. Now pictures of a copy are not stopped by that clock when there is no card (`noCard` in ix-draw). What plays live is guarded as before. A test in `packages/ix-scene/test/studio.cjs` holds both.
+- Both times the lamp was made with own code (*Shader*) and not with the SDF nodes, although *find* named them.
+- **Open:** the rehearsal says "Puck 1 is put down, and nothing appears" for pieces that only change when the puck is *turned* (balls, corals). And "ready" must not be said of a picture that nobody saw.

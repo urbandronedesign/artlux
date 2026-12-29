@@ -37,6 +37,25 @@ where the order changed, and Ctrl+Z takes it back. Choose the layer between them
 
 You can also begin empty: double-click the canvas and choose **New block**.
 
+### A block only tidies the canvas
+
+A plain block works as if its nodes stood on the page around it. So two blocks can give values to each other: one node
+of the first goes into the second, and another node of the second comes back. You can cut a big page by its things, such
+as *Map*, *Boat* and *Turbine*, and not only from left to right.
+
+Only a real loop is refused: a value that comes back to the node it started from. A **FrameDelay** in the loop ends it
+(a **Feedback** for pictures). It can stand inside one of the blocks.
+
+Some blocks stay one thing, and wait for all of their inputs before anything inside is worked out. Between two of those,
+there is no way there and back.
+They can stand inside a plain block: that one stays plain.
+
+
+- a block with an **Automata**, a puck UI or a **Feedback** of its own inside;
+- a block with a switch input named **Awake**;
+- a block that a state plays;
+- every block inside a **ForEach** or a **Repeat**.
+
 ### Its inputs and outputs
 
 Inside a block there are two special nodes. **In** has what comes from outside. **Out** has what the block gives.

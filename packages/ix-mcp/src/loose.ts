@@ -4,6 +4,7 @@ import type { CondLine, Graph, GraphNode, Project } from '@artlux/ix-contracts';
 import { graphs, machines, nodeName, pinsOfNode } from '@artlux/ix-project';
 import { hasCode } from './outline.ts';
 import { people } from './people.ts';
+import { sdfHints } from './sdf-hints.ts';
 import { uses } from './say.ts';
 import { id, line, quote, some } from './text.ts';
 
@@ -48,6 +49,7 @@ export function loose(p: Project): Map<string, string> {
     if (pinsOfNode(p, path, to[0], libraryPins)?.in.find(x => x.name === to[1])?.unit === 'degrees') l.set(`degrees ${path}/${from.join()} ${to.join()}`, `${quote(from[1], 40)} of ${quote(nodeName(p, src, from[0]), 60)} goes from 0 to 1, and ${quote(to[1], 40)} of ${quote(nodeName(p, at, to[0]), 60)} (${path}/${id(to[0])}) counts degrees: it turns by 1 degree only, which nobody sees. Put a node between: {"do":"addNode","id":"round1","use":"artlux/map-range@1","in":{"Out Max":360}}, connect ${id(from[0])}.${from[1]} to round1.Input, and round1.Output to the input.`);
   }
   for (const x of people(p)) if (/^(twice|asleep)/.test(x.key)) l.set(x.key, x.text);
+  for (const [k, t] of sdfHints(p)) l.set(k, t);
   const stray = Object.entries(p.root.nodes).filter(([, n]) => AROUND.test(n.use)).map(([i]) => i);
   if (stray.length) l.set(`stray ${stray.join()}`, `${some(stray.map(i => `${quote(nodeName(p, p.root.nodes[i]!, i), 60)} (root/${id(i)})`), 4)}: nobody sees or can press what stands in root itself. ${INTO_PUCK}`);
   for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) {

@@ -2,6 +2,11 @@
 
 ## ArtLux Interactive — unreleased
 
+- **A plain block only tidies the canvas.** Two blocks can now give values to each other: one node of the first goes into
+  the second, and another node of the second comes back. So a big page can be cut by its things. A real loop between nodes is
+  still refused, and a FrameDelay inside a block ends one. Blocks with an *Automata*, a puck UI, a *Feedback*, a switch named
+  *Awake*, a frame, or that a state plays, work as before. See
+  [a block only tidies the canvas](docs/INTERACTIVE-YOUR-NODES.md#a-block-only-tidies-the-canvas).
 - **Shapes that melt.** 24 nodes on the new shelf **SDF**: *Sphere*, *Box*, *Torus* and more are formulas and not meshes, so *Melt*
   lets them run into each other with their colours, *Cut* takes bites out of them, and *Twist*, *Bend*, *Ring*, *Shell* and
   *Displace* change them, all while the piece runs. *SDFThing* puts them into a normal 3D scene with its lamps, shadows, fog and
@@ -12,6 +17,12 @@
   puts houses, animals or the camera on the ground. Height, rain, snow and the level of a *Sea* change in every image, so a puck
   can turn the seasons. See [a land without an edge](docs/INTERACTIVE-WORLDS.md). It needs a real graphics card, and about 330 MB
   of its memory for each Renderer. **Not tested yet:** other cards than one fast NVIDIA card, macOS and Linux.
+- **The assistant is better at shapes and lands.** It finds them by plain words such as *lava lamp*, *cave* or *coral reef*, has a
+  new recipe, *a stone with corals that grow*, and is told what is wired rightly and still does not do what was meant: shapes that
+  do not melt, more than 256 of them, a material that does not fit, one size alone, things that float over a land, waves as high
+  as houses. The pages have a table each for when it does not look right.
+- **The assistant no longer sees black for no reason.** On a PC without a graphics card its test pictures could be refused as
+  *too heavy*, even a plain colour. What plays live is still stopped when it is too much for the card.
 - **Many wires as one: groups and cables.** Pins of a patch that belong together can be a group: one line on the node, such as
   *Camera 10*, and one thick wire for all of them. Point at it, and it tells each name with its value. Drag a group to another
   node, and each wire goes where its name is. A block that is made of nodes gets its groups by itself. A project does the same

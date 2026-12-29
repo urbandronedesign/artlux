@@ -15,6 +15,7 @@ Write two short lists, then build. Tell the person the first one.
 | In a patch | about 25 nodes; more: a patch in it |
 | Deep | three levels at most |
 
+- **Cut by things or places.** Two parts may give values to each other: a part is only a tidy canvas. Only a real loop between nodes is refused (a `framedelay` ends it, also inside a part). A part with a switch Awake, that a state plays, or with logic, a puck UI or a Feedback of its own, is one thing: no way there and back into it.
 - **Cut where few wires cross.** The small maths of a thing goes into the part of that thing, also its `damper`, `map-range` and `transform-3d`.
 - **What stays on the first page:** the logic (Automata), pucks, films and pictures one chooses, channels, `renderer-3d`, `table`, `screen`, lamps and sounds.
 - **One thing many times is one patch.** Only place, size or colour differ: a list on a pin. Each copy has a memory of its own: `makeForEach`. The same thing at another place: the same block again, never a copy of its nodes.

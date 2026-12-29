@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { codeScene, SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
 import type { Drawn, Id, Picture, Point, Ref, RunId, Value } from '@artlux/ix-contracts';
-import { createDrawer } from '@artlux/ix-draw';
+import { createDrawer, noCard } from '@artlux/ix-draw';
 import type { Drawer, Finger, Maker, Now, Texture } from '@artlux/ix-draw/api';
 import type { SceneFiles } from './assets.ts';
 import { codeHears } from './code.ts';
@@ -77,7 +77,7 @@ export class Guests {
     });
     const flat: Maker<null> = { use: TABLE, pictures: ['Background'], moves: true, make: () => null, update: () => {}, gives: () => null, draw(ctx, _, input, into) { const t = ctx.picture(input.Background); if (t) ctx.copy(t.texture, into); else { renderer.setRenderTarget(into); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.setRenderTarget(null); } } };
     // Of a thousand boxes none can hang for ever: to say each one would cost more than to draw it.
-    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER), flat], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), prepare: { bytes: memory }, ...(fit && { fit }), busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
+    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER), flat], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), prepare: { bytes: memory }, ...(fit ? { fit } : noCard(renderer) && { cost: () => 0 }), busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
   }
   told(changed: readonly Drawn[], gone: readonly string[]): void {
     for (const k of gone) this.drawn.delete(k);

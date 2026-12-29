@@ -3013,7 +3013,7 @@ Lets shapes run into each other, with their colours. Each copy of a list melts t
 
 **Try this (F1):** Watch the two become one body. Then set Softness by hand: pull the wire off first.
 
-Also found by: smooth union, blend, metaballs, merge, join, fuse, smin, blobs, combine, add, sdf, smooth min, blend shapes, melting, merge shapes.
+Also found by: smooth union, blend, metaballs, lava lamp, slime, jelly, merge, join, fuse, smin, blobs, combine, add, sdf, smooth min, blend shapes, melting, merge shapes.
 
 ### Cut
 
@@ -3032,7 +3032,7 @@ Takes shapes away from another: holes, bites, a cut through the middle. The wall
 
 **Try this (F1):** Watch the ball bite into the box. Then set Softness of Cut to 60: the edge is round.
 
-Also found by: subtract, difference, boolean, carve, hole, drill, minus, bite, sdf, csg.
+Also found by: subtract, difference, boolean, carve, cave, tunnel, window, arch, hole, drill, minus, bite, sdf, csg.
 
 ### Intersect
 
@@ -3245,7 +3245,7 @@ Makes the skin rough, with noise: stone, bark, coral.
 
 **Try this (F1):** Watch the ball become a rock. Then set Layers to 4, and Seed to another number.
 
-Also found by: noise, rough, rock, stone, bumps, surface, displacement, organic, sdf.
+Also found by: noise, rough, rock, stone, coral, reef, bark, asteroid, planet, moon, bumps, surface, displacement, organic, sdf.
 
 ### Ripples
 

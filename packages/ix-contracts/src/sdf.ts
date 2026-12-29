@@ -33,8 +33,8 @@ add('Shapes', [
 ]);
 const soft = (value: number, about: string): PinSpec => one('Softness', value, about, more0);
 add('Put Together', [
-  ['melt', 'Melt', 'smooth union, blend, metaballs, merge, join, fuse, smin, blobs, combine, add, sdf', 'Lets shapes run into each other, with their colours. Each copy of a list melts too.', [all('The shapes that melt. A list on one of them is many shapes.'), soft(60, 'How far they reach out for each other. 0: they only touch, with a hard edge.'), on]],
-  ['cut', 'Cut', 'subtract, difference, boolean, carve, hole, drill, minus, bite, sdf', 'Takes shapes away from another: holes, bites, a cut through the middle. The wall of the hole has the colour of the cutter.', [{ ...sdf, about: 'What is cut.' }, all('What takes away. Each copy of a list cuts.', 'Cutters'), soft(8, 'How round the edge of the hole is. 0: sharp.'), on]],
+  ['melt', 'Melt', 'smooth union, blend, metaballs, lava lamp, slime, jelly, merge, join, fuse, smin, blobs, combine, add, sdf', 'Lets shapes run into each other, with their colours. Each copy of a list melts too.', [all('The shapes that melt. A list on one of them is many shapes.'), soft(60, 'How far they reach out for each other. 0: they only touch, with a hard edge.'), on]],
+  ['cut', 'Cut', 'subtract, difference, boolean, carve, cave, tunnel, window, arch, hole, drill, minus, bite, sdf', 'Takes shapes away from another: holes, bites, a cut through the middle. The wall of the hole has the colour of the cutter.', [{ ...sdf, about: 'What is cut.' }, all('What takes away. Each copy of a list cuts.', 'Cutters'), soft(8, 'How round the edge of the hole is. 0: sharp.'), on]],
   ['intersect', 'Intersect', 'intersection, boolean, common, overlap, and, clip, sdf', 'Leaves only what is in all of the shapes at once.', [all('The shapes. What one of them does not have is gone.'), soft(8, 'How round the new edges are. 0: sharp.'), on]],
 ]);
 add('Bend Space', [
@@ -51,7 +51,7 @@ add('Bend Space', [
 add('Skin', [
   ['round', 'Round', 'offset, inflate, thicker, fat, soft edges, erode, grow, sdf', 'Makes a shape thicker all around, and its edges round.', [sdf, one('Radius', 10, 'How much is added all around. Below 0 it gets thinner.'), on]],
   ['shell', 'Shell', 'hollow, onion, wall, skin, empty, egg shell, sdf', 'Makes a shape hollow. One sees it when a Cut opens it.', [sdf, one('Thickness', 10, 'How thick the wall is.', more0), on]],
-  ['displace', 'Displace', 'noise, rough, rock, stone, bumps, surface, displacement, organic, sdf', 'Makes the skin rough, with noise: stone, bark, coral.', [sdf, one('Depth', 12, 'How deep the bumps go. 0 is smooth.', more0), one('Size', 80, 'How wide a bump is. Small and deep at once is slow to draw.', { min: 1 }), one('Layers', 2, 'More layers add finer bumps.', { min: 1, max: 4 }), one('Seed', 1, 'Another whole number gives other bumps.', late), on]],
+  ['displace', 'Displace', 'noise, rough, rock, stone, coral, reef, bark, asteroid, planet, moon, bumps, surface, displacement, organic, sdf', 'Makes the skin rough, with noise: stone, bark, coral.', [sdf, one('Depth', 12, 'How deep the bumps go. 0 is smooth.', more0), one('Size', 80, 'How wide a bump is. Small and deep at once is slow to draw.', { min: 1 }), one('Layers', 2, 'More layers add finer bumps.', { min: 1, max: 4 }), one('Seed', 1, 'Another whole number gives other bumps.', late), on]],
   ['ripples', 'Ripples', 'waves, knobs, rings, stripes, grooves, bumps, pattern, sdf', 'Lays even waves on the skin: knobs, rings or stripes. Wire a Stopwatch to Phase and they run.', [sdf, pick('Kind', ['Knobs', 'Rings', 'Stripes'], 'Knobs all over, rings around the middle, or stripes over each other.'), one('Height', 6, 'How high the waves are. 0 is smooth.', more0), one('Length', 60, 'From one wave to the next. Short and high at once is slow to draw.', { min: 1 }), one('Phase', 0, 'Moves the waves along. 1 is one whole wave.', { unit: 'turns' }), on]],
 ]);
 add('Show', [

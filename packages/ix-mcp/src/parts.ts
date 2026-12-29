@@ -37,7 +37,7 @@ const src = (r: PinRef) => JSON.stringify(r);
 const CROWD = 40;
 /**
  * Which nodes belong together. Two groups become one where that takes the most pins away for their size, so the cut goes where few wires cross and small maths ends beside what uses it.
- * Never a loop between parts: a patch counts as one node, and a value that goes out of it and comes back would wait for itself.
+ * No loop between the parts that are found here: they may feed each other (ix-contracts patches.ts), but a page reads better from left to right.
  * What a group reaches and which values cross its edge are kept, not looked up again at each step: a page of 2000 nodes is a moment, not ten seconds.
  */
 export function cuts(p: Project, path: string): Cut[] {

@@ -30,6 +30,8 @@ what people often do wrong, and what the tool cannot do. At the end, all of them
 | go through a whole day | the block [Day and night](#day-and-night) |
 | fly from the large to the small | the block [Way through scales](#way-through-scales) |
 | make a slow scene quick again | [Make it fit](#when-files-are-heavy) |
+| let shapes melt, open or grow | [shapes that melt](INTERACTIVE-SHAPES.md) |
+| have mountains, islands and snow around it all | [a land without an edge](INTERACTIVE-WORLDS.md) |
 
 ## How to read the patches
 

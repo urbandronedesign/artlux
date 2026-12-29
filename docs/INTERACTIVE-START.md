@@ -452,6 +452,9 @@ light or dark.
 
 Each of these tools step by step, with a whole example: [a living 3D scene](INTERACTIVE-LIVING-SCENES.md).
 
+Two more things that need no file: [shapes that melt](INTERACTIVE-SHAPES.md) into each other, and
+[a land without an edge](INTERACTIVE-WORLDS.md), with mountains, islands and snow.
+
 ### What counts as what
 
 | | |

@@ -2,6 +2,7 @@ export * from './values.ts';
 export { textWidth } from './letters.ts';
 export * from './document.ts';
 export * from './cables.ts';
+export * from './patches.ts';
 export * from './regions.ts';
 export * from './visit.ts';
 export * from './nodes.ts';

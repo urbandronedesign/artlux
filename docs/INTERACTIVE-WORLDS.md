@@ -16,6 +16,8 @@ The nodes stand on the shelf **SDF**, in the group **World**. To see them all at
 | put houses, trees or animals on it | [WorldPoint](#things-that-stand-on-the-land) |
 | fly over it | [WorldPoint and OrbitCamera](#a-flight) |
 | let a visitor change it | [a puck](#a-puck-that-turns-the-seasons) |
+| have the chat build it | [ask for it](#ask-the-chat) |
+| know why it looks wrong | [when it does not look right](#when-it-does-not-look-right) |
 
 ## The first land
 
@@ -100,6 +102,29 @@ Fly.Time → Camera.Target Z;  Camera.Camera → Renderer.Camera
 ```
 
 *Fly* counts how far you are, *Ground* says how high the camera has to be there, and the *Damper* takes the bumps out.
+
+## Ask the chat
+
+The [chat](INTERACTIVE-CHAT.md), and any program that is connected to the app, can build a land for you:
+
+- *"A slow flight over islands on the screen Wall."*
+- *"Mountains on the table. When puck 1 turns, winter comes."*
+- *"Put ten small houses into the valley, and let the evening come."*
+
+It is told when things float over the ground, when the waves are too high for a land, or when a land would be counted anew all
+the time. If you do not like the land itself, say *"another one"*: that is another *Seed*.
+
+## When it does not look right
+
+| What you see | What to do |
+| --- | --- |
+| Things float, or stand in the ground | Wire **WorldPoint** behind the **Erode**, to the same land that the World shows |
+| Waves as high as houses | *Wave Height* 4, *Scale* 120 and *Clear* 40 on the **Sea** |
+| No water at all | Lift the *Level* of the Sea a little, or take the *Kind* Islands |
+| The near ground never gets sharp | Something changes *Kind*, *Seed* or *Valleys* all the time. Change *Height*, *Snow Line* or *Strength* instead |
+| The light does not follow the sun | A **SkyboxLight** with a picture of its own comes before the sky of the World. Take the picture out |
+| Far mountains are lost | Less *Haze*. And look for a **Fog**: it comes before the *Haze* |
+| Black, or very slow | The card has too little memory. Set *Quality* to *Fast*, or show the land in one Renderer only |
 
 ## What it cannot do
 

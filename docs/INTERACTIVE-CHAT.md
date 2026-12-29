@@ -206,6 +206,11 @@ Some whole scenes are ready, and the model begins from them when they fit. Then 
 | *snow around a thing* | flakes that fall, go around it and lie on the ground |
 | *a stream from one thing to another* | dots that go over in an arc, also while both move |
 | *light as in a photo* | three things in soft light, ready for your own sky |
+| *a lava lamp* | drops that melt out of a pool |
+| *a house carved out of one stone* | round doors, and a cut that opens it |
+| *a stone with corals that grow* | a rough stone, and corals from small to large |
+| *a flight over islands* | a land without an edge, with sea and clouds |
+| *a puck that turns the seasons* | mountains and a village on the table, and snow that comes and goes |
 
 Three things stay with you:
 

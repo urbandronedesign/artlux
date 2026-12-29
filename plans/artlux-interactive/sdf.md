@@ -157,9 +157,9 @@ nodes ─► ix-graph: which nodes, joined how, their values
           ▼
    ix-draw/src/sdf/
    ├ list.ts      the tree becomes a flat list of numbers (shape, place, size, how it joins, colour)
-   ├ cells.ts     the card finds, for each of 32³ cells, which shapes count      ── way C
-   ├ bake.ts      the list written into a volume, slice by slice                 ── way D
-   ├ land.ts      height pictures around the viewer, finer near                  ── land
+   ├ cells.ts     the card finds, for each of 48³ cells, which shapes count      ── way C
+   ├ bake.ts      the list written into a volume (NOT BUILT, step 4)             ── way D
+   ├ land*.ts, world.ts   the land, see §14
    ├ march.ts     the walk along the ray, normal, shadow, soft edge
    ├ thing.ts     a box in the scene whose material walks inside it
    ├ measure.ts   the same distance in TypeScript: touch, and the test of the shader
@@ -188,7 +188,7 @@ This is where Sentinel is strong, and we have the parts: MCP, *try_code*, *look*
 - **Three ways to ask**, in this order: a ready block or asset; nodes joined together; *SDFCode*. A small model is good at the first two, because a shape is a list of simple parts.
 - **`try_code` gets SDF**: it answers with a picture from four sides, a slice, the size of the thing, the time on the card, and *holes: yes or no*. So the assistant corrects itself before it proposes.
 - **From a sketch or a photo:** the assistant describes a thing in parts ("a trunk, five branches, round tips") and builds it from shapes.
-- **A skill of its own**, `node-scenes/recipes-sdf.md` (built, for shapes and lands). SKILL.md and the list of tools are nearly full: they get one line, and something goes out for it.
+- **A skill of its own**, `node-scenes/recipes-sdf.md` and `recipes-land.md` (built). SKILL.md and the list of tools are nearly full: they get one line, and something goes out for it.
 
 ## 8. Limits, and what we do not promise
 
@@ -257,3 +257,62 @@ Proposed to the owner on 2026-12-28 and answered with *we start all now*:
 - **The wall of a hole takes the colour of the cutter.**
 - **Limits seen:** the line where a mesh goes into an SDF is not smoothed; walls thinner than a pixel get soft; of the material only colour, roughness, metalness and glow count; *Touchable* feels the box (step 3); *Scatter* refuses an SDFThing.
 - **Cells are 48 each way**, not 32.
+
+## 14. The land as it was built
+
+*Land, Erode, Biomes, World, WorldPoint*. Page: [a land without an edge](../../docs/INTERACTIVE-WORLDS.md).
+
+| File in `ix-draw/src/sdf/` | What it does |
+|---|---|
+| `land-form.ts` | the form, on the card. Its twin for the processor is `ix-contracts/src/land.ts`: **change both, or neither** |
+| `land-pictures.ts` | six pictures of heights around the eye, 2048 each, each twice as wide as the one before; made of pages of 128 that stay when the eye goes on |
+| `land.ts` | the net of squares that takes its height from them, its long shadow, the place under a finger |
+| `land-look.ts` | rock, scree, grass, wood, sand, snow, from height, slope and where water runs |
+| `land-air.ts` | sky, haze and the colour of the sun |
+| `world.ts` | the node World: one land for each Renderer, and one for the preview of the author |
+
+- **`WorldPoint` runs in the graph**, not on the card, so its height is there in the same image.
+- **What makes a new land:** *Kind, Seed, Valleys*. All else is a number that the shader reads.
+- **A saved project keeps its land.** `land.test.ts` holds some heights fast. If they change, every old project gets another land.
+- **Measured** on the RTX 5090, 4K: 4.1 to 4.3 ms as a rule, up to 7.6 ms; islands with *Sea* 5.5 to 7.2 ms.
+- **Not built:** *Caves, Arches, Terraces, River, Planet, Clouds*, a real map as a land.
+- **Limits:** steady up to 100,000 units from the start. Small dots can be seen in creases far away.
+
+## 15. For whoever goes on
+
+**Rules that must not break**
+
+1. **A value never makes a new shader.** It becomes a number in the list. `sdf-nodes.cjs` counts the shaders.
+2. **Each formula stands twice**, GLSL and TypeScript, with the same result. Else a finger touches what nobody sees.
+3. **A formula never says more distance than there is.** If it can, `lies` says by how much. A wrong `lies` gives holes.
+4. **A `kind` number is never changed and never used again.**
+5. **Colour goes from 0 to 1 in light**, and distances are those of the scene.
+
+**A new shape**
+
+1. The formula in `formulas/shapes.ts`: a new `kind`, the box around it, GLSL and TypeScript. Add it to `SHAPE_LIST`. A bend goes into `space.ts`, a skin into `skin.ts`.
+2. Settings for its test in `test/page/sdf-formulas-cases.ts`: a usual one, a thin one, and one with 0.
+3. How its pins become numbers, in `nodes.ts`. A rare shape is one more *Kind* of *Shape* and not a new node.
+4. Its pins and search words in `ix-contracts/src/sdf.ts`. The help patch in `ix-help/src/sdf.ts`.
+5. The page, a recipe if it opens something new, then the three generators (`CLAUDE.md`, ArtLux Interactive).
+6. If the code or the formula comes from somebody else: read the licence first (§9), and put the notice into the file and into `NOTICE`.
+
+**Which test tells what**, all in `packages/ix-draw/test/`
+
+| Test | What it tells |
+|---|---|
+| `sdf-formulas.test.ts` | no formula promises too much, the boxes hold |
+| `sdf-formulas.cjs` | card and processor give the same number |
+| `sdf-list.test.ts` | the list of numbers is right, and nothing is written twice |
+| `sdf-nodes.test.ts`, `sdf-nodes.cjs` | each node does what its words say, and draws |
+| `sdf-real.cjs` | in a scene: cells lose no shape, rays go through nothing, both shaders agree. `cost` measures, only on the card and alone |
+| `land.test.ts`, `land-real.cjs` | the same land everywhere; no jump, no seam, no hole on a flight |
+| `ix-mcp/test/sdf-hints.test.ts` | what the assistant is told, and that each edit in a hint can be sent |
+
+The `.cjs` ones open a hidden window and draw on the processor. To see the recipes: `node tests/interactive/help-look.mts <folder> recipes-sdf recipes-land`.
+
+**How the assistant knows it**
+
+- It finds nodes by their search words (`tags`), and whole scenes by the `Words:` of a recipe in `skill/node-scenes/recipes-sdf.md` and `recipes-land.md`. Each file stays under 12,000 letters, for small models.
+- `ix-mcp/src/sdf-hints.ts` tells what is wired rightly and still does not do what was meant. **A mistake that is seen twice belongs there**, with the edit that repairs it. It costs nothing in the instructions, which are full.
+- Not built: `try_code` for SDF, and *SDFCode* (step 6).

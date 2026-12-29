@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SHADER, SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
 import type { Id, Ms, Picture, Point, Problem, PuckPose, RunId, Value } from '@artlux/ix-contracts';
-import { createDrawer, Finish, PLAIN } from '@artlux/ix-draw';
+import { createDrawer, Finish, noCard, PLAIN } from '@artlux/ix-draw';
 import type { Ctx, Drawer, Finger, Key, Maker, Texture, View } from '@artlux/ix-draw/api';
 import type { SceneFiles } from './assets.ts';
 import type { TableSize } from './camera.ts';
@@ -80,7 +80,7 @@ export class Studio extends SceneHost {
       tap: (ctx, n, _, at, kind, finger) => this.finger(ctx, n, at, kind, finger),
       free: n => { freeCopies(n.copies); n.holder.removeFromParent(); n.holder.clear(); if (this.nodes.get(n.key) === n) this.nodes.delete(n.key); },
     };
-    this.drawer = createDrawer({ renderer: this.renderer, makers: [maker], ownCanvas: true, ...(o.fit && { fit: true }), leaf: (p, _, say) => this.pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.endless.has(key)) this.runsNow(key); } });
+    this.drawer = createDrawer({ renderer: this.renderer, makers: [maker], ownCanvas: true, ...(o.fit ? { fit: true } : noCard(this.renderer) && { cost: () => 0 }), leaf: (p, _, say) => this.pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.endless.has(key)) this.runsNow(key); } });
   }
 
   // ── What there is ──

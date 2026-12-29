@@ -39,6 +39,8 @@ interface Entry {
 /** A picture that is no node: a film taken in, or a mix. */
 interface Shown extends Texture { target: THREE.WebGLRenderTarget; touched: number; used: number; seen: number; p?: Picture; /** Of a mix: its pictures, each with when it changed. */ of?: unknown[] }
 
+/** No graphics card: the processor draws, slowly, and what its clock says of one picture says nothing about the picture. For who only takes pictures of a copy: a plain colour was refused there as "too heavy", and the assistant saw black. */
+export const noCard = (r: THREE.WebGLRenderer): boolean => { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|basic render|\bwarp\b|software/i.test(String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); };
 /** A picture that takes the card this long (ms) is not drawn again: once, or twice after each other. The driver itself gives up at 2 s, and then every window of this PC stands still. */
 const FAR_TOO_HEAVY = 1000, TOO_HEAVY = 250, NO_ANSWER = 400;
 /** Nodes after each other. More would fill the memory of the program that walks through them. */

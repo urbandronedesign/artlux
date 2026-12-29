@@ -182,13 +182,22 @@ async function main() {
       await run((app, h) => app.wait(() => app.hellos > h && app.problems.some(x => x.node === 's' && /too heavy/.test(x.text)) && app.pixel(app.look('s'))?.[1] === 255 && app.pixel(app.look('g')), 30000), h);
     });
     await step('a node that becomes too heavy later, with a pretended clock of the card: it is left out and said, the others go on, and it comes back', async () => {
-      await run(app => { app.fresh(); app.open({ s: app.node('shader', { Width: 320, Height: 180, Code: 'uniform float Red; // 0, 0 to 1\nvoid main() { fragColour = vec4(Red, fract(time), 0., 1.); }' }), g: app.node('gradient-fx', { Width: 320, Height: 180 }) }); app.eyes = { s: 100, g: 100 }; });
+      await run(app => { app.fit = true; app.fresh(); app.open({ s: app.node('shader', { Width: 320, Height: 180, Code: 'uniform float Red; // 0, 0 to 1\nvoid main() { fragColour = vec4(Red, fract(time), 0., 1.); }' }), g: app.node('gradient-fx', { Width: 320, Height: 180 }) }); app.eyes = { s: 100, g: 100 }; });
       await run(app => app.wait(() => app.pixel(app.look('s')) && app.pixel(app.look('g')))); await wait(1500);
       const can = await t.frame().evaluate(() => { const c = WebGL2RenderingContext.prototype, was = c.getQueryParameter; c.getQueryParameter = function (q, p) { const v = was.call(this, q, p); return window.slow && p === 0x8866 ? 1.4e9 : v; }; window.slow = true; return !!document.createElement('canvas').getContext('webgl2').getExtension('EXT_disjoint_timer_query_webgl2'); });
       if (!can) return 'not proven: this card has no clock';
       await run(app => app.wait(() => app.problems.some(x => x.node === 's' && /Too heavy/.test(x.text)), 15000)); const n = await run(app => app.images);
       await t.frame().evaluate(() => { window.slow = false; }); await wait(2500); assert.ok(await run(app => app.images) - n > 60);
       await run(app => app.edit(n => { n.s = { ...n.s, in: { Red: { value: 1 } } }; })); await run(app => app.wait(() => !app.problems.length && app.pixel(app.look('s'))?.[0] === 255, 20000));
+    });
+    await step('for pictures of a copy without a graphics card that clock says nothing: a slow answer leaves no black picture', async () => {
+      if (process.argv.includes('--card')) return 'only without a card';
+      await t.frame().evaluate(() => { window.slow = false; }); await run(app => { app.fit = undefined; app.fresh(); app.open({ s: app.node('shader', { Width: 320, Height: 180, Code: 'uniform float Red; // 0, 0 to 1\nvoid main() { fragColour = vec4(Red, fract(time), 0., 1.); }' }) }); app.eyes = { s: 100 }; });
+      await run(app => app.wait(() => app.pixel(app.look('s')))); await wait(1500);
+      const can = await t.frame().evaluate(() => { const c = WebGL2RenderingContext.prototype, was = c.getQueryParameter; c.getQueryParameter = function (q, p) { const v = was.call(this, q, p); return window.slow && p === 0x8866 ? 1.4e9 : v; }; window.slow = true; return !!document.createElement('canvas').getContext('webgl2').getExtension('EXT_disjoint_timer_query_webgl2'); });
+      if (!can) return 'not proven: this card has no clock';
+      await wait(3000); assert.deepEqual(await run(app => app.problems), []);
+      await run(app => app.edit(n => { n.s = { ...n.s, in: { Red: { value: 1 } } }; })); await run(app => app.wait(() => app.pixel(app.look('s'))?.[0] === 255, 5000)); await t.frame().evaluate(() => { window.slow = false; });
     });
     await step('twenty previews at once and a 1080p sheet', async () => {
       await run(app => { app.fresh(); const nodes = {}, eyes = {}; for (let k = 0; k < 20; k++) { nodes[`n${k}`] = app.node(['noise-fx', 'cells-fx', 'plasma-fx', 'water-fx'][k % 4], { Width: 1280, Height: 720 }, { Time: k }); eyes[`n${k}`] = 200; } app.open(nodes); app.eyes = eyes; app.link.sheet({ n: 1, width: 1920, height: 1080, places: [{ key: '0/n0', run: 0, node: 'n0', x: 0, y: 0, w: 1920, h: 1080 }] }); });

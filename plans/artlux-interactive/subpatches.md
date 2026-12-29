@@ -81,29 +81,33 @@ Outputs that go to several places were named by subject by hand. The canvas prop
 
 That page still has 186 wires, drawn as about 77 lines. It is a row of parts now, but not yet a page one understands at a look.
 
-### Why not one patch for each place of the visit
+### Why not one patch for each place of the visit (solved by step 8)
 
-A patch is computed as **one node** (`ix-graph/src/graphs.ts:139`). So two patches may not feed each other. In this piece the places do. Example: the first place takes the travel time from the camera route, and the camera route takes "how far we have gone" from that place. The same between a zoom and the view it opens into.
+A patch was computed as **one node**, so two patches could not feed each other. In this piece the places do: the first place takes the travel time from the camera route, and the camera route takes "how far we have gone" from that place.
 
-What it would cost:
+**Now** (step 8, built): a simple patch only tidies the canvas. The rule, in one function (`ix-contracts/src/patches.ts`, used by the runtime and by the check):
 
-1. **Order nodes through patch walls** (a change in the runtime and in the loop check). Patches become a way to look, not a way to compute. Then any cut is possible. This is the right step, and needs its own tests.
-2. Or a delay of one picture on the values that go back. The piece changes.
-3. Or copy nodes into both places. Two places to change one thing.
+- A patch stays **one thing** when it is a frame (ForEach, Repeat), has a switch input `Awake`, has logic, a puck UI or a Feedback **of its own**, is played by a state, or stands inside a frame.
+- Every other patch counts as if its nodes stood on the page. Only a real loop between nodes is refused. A FrameDelay inside a patch breaks a loop.
+- Patches that do not feed each other are computed exactly as before. Only patches in a ring of patches are computed pin by pin.
 
-The two delay nodes on the first page cannot move into their patch for the same reason.
+The two delay nodes on the first page may now move into their patch (not done).
 
-Counted against that cut (maps of the same nodes):
+### Cut by places, built and compared
 
-| | By function (built) | By place |
+A second copy of the piece (`project-3d-places`) has the biggest part cut by places: pucks, journey, boat, species, light, under water, reef and fish, 3D scene, table picture, map. Every node gives the same values as in the cut by function, in every picture of four scripted runs.
+
+| The page of the biggest part | By function | By place |
 |---|---|---|
-| Pairs of parts that are joined | 13 | 36 |
-| Wires between parts | 225 | 244 |
-| Parts that would feed each other | 0 | 5 |
+| Parts (and nodes) on it | 7 | 11 |
+| Wires | 186 | 199 |
+| Lines, with cables closed | 64 | 88 |
+| Pairs of parts that are joined | 13 | 33 |
+| Most lines on one side of a part | 16 | 14 |
+| First page: nodes, wires | 15, 47 | 15, 47 |
+| Depth | 3 | 3 |
 
-So a cut by places is not only forbidden today, it would also draw more lines.
-
-The close view got one more cut inside (lenses, dive, zoom): 11 nodes on its page, depth 3. No wire changed.
+**By place is harder to read.** The names are the ones a visitor would use, but lines go forward and back between nearly all parts, and the parts cannot stand left to right in one order. By function reads better; by place helps only to find a thing. A part by place reads well only if the shared values (pucks, camera route, light) come by a few cables, and here they do not.
 
 ### X and Y as points
 
@@ -176,7 +180,7 @@ Nodes and wires on each page, pins of each patch open and closed, depth, and: th
 | 5 | Check warnings and the assistant edit | answers stay inside their size limits |
 | 6 | Split into patches, as a proposal | no loop, no `Awake`; same values on the test projects |
 | 7 | "What makes this?" | a click in the picture lights the right nodes |
-| 8 | Order nodes through patch walls, so places can be patches | same values; no new delay |
+| 8 | Order nodes through patch walls, so places can be patches (built) | same values; no new delay |
 
 ## Risks
 
@@ -188,5 +192,5 @@ Nodes and wires on each page, pins of each patch open and closed, depth, and: th
 
 1. First page: Automata closed (small) or open, as the normal view?
 2. May a value arrive one picture late where nobody can see it? It would allow more channels and fewer wires.
-3. Should patches become only a way to look (step 8), so the piece can be cut by places?
+3. Which cut does the piece keep: by function, or by place? (Step 8 is built; see the two numbers above.)
 4. Two switches in the original project never turn off (a wire starts at an output that is not there). Repair it in the original too?

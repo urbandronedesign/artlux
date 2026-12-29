@@ -37,6 +37,8 @@ interface Kept { sig: string; m: unknown }
 interface Live { run: Run; ix: GraphIx; place: Place; parent?: Live; puck?: PuckId; /** Its first frame: nothing older may be looked at. */ fresh: boolean; dt: number; begun: boolean;
   /** Runs that stand on a node of this one, and runs that an *Automata* of this one plays. */
   kids: Map<string, Live[]>; plays: Map<string, Live[]>;
+  /** Its own node is worked out pin by pin (`lazy`), so its *In* is too; `weaves`: it is, or nodes of its graph are. */
+  woven: boolean; weaves: boolean; /** Pins that went over the edge of a woven patch in this image. */ passed?: Map<NodeIx['ins'][number], Value>;
   /** 0 not computed, 1 being computed, 2 done. */
   is: Uint8Array; values: Values[]; had: (Had | undefined)[];
   /** Of a run of the visit: what is kept of it for the next image, and what was kept in the image before, when its graph is still the same. */
@@ -136,6 +138,8 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   const laneGave = frame.orders.some(o => o.kind === 'gave' && isLane(o.run));
   for (const p of frame.pressed ?? []) push(pressed, p.run, p);
 
+  /** A patch that is worked out as if its inside stood on the page: nobody waits for the whole of it (ix-contracts patches.ts). */
+  const lazy = (l: Live, n: NodeIx): boolean => n.kind === 'block' && !l.lane && !n.loop && (n.woven === true || l.woven && (n.open ??= ix.open(l.ix.path, n.id)));
   // ---- the living runs, and how they hang together. A parent always has a smaller number than its child.
   const live = new Map<number, Live>(), earlier = views.get(state), runs = new Map<number, RunView>();
   for (const run of Object.values(visit.runs).sort((a, b) => a.id - b.id)) {
@@ -143,7 +147,8 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     if (!g) { say({ level: 'error', text: `The project has no ${run.part}`, part: run.part }); continue; }
     const parent = run.parent === null ? undefined : live.get(run.parent), puck = run.puck ?? parent?.puck;
     const keys = keysOf(run, g), isNew = fresh.has(run.id) || !keys.some(k => Object.hasOwn(state.last, k)) && !Object.keys(state.last).some(k => k.startsWith(`${run.id}/`));
-    const l: Live = { run, ix: g, place: parent && run.node !== null ? inside(parent.place, run.node, run.part) : ix.root, ...(parent && { parent }), ...(puck !== undefined && { puck }), fresh: isNew, dt: Math.max(0, t - (isNew ? run.since : Math.max(run.since, state.t))), begun: false, kids: new Map(), plays: new Map(), is: new Uint8Array(g.nodes.length), values: new Array(g.nodes.length), had: new Array(g.nodes.length), keys };
+    const at = parent && run.node !== null && run.by === undefined ? parent.ix.byId.get(run.node) : undefined, woven = !!at && at.use === run.part && lazy(parent!, at);
+    const l: Live = { woven, weaves: woven || g.weaves, run, ix: g, place: parent && run.node !== null ? inside(parent.place, run.node, run.part) : ix.root, ...(parent && { parent }), ...(puck !== undefined && { puck }), fresh: isNew, dt: Math.max(0, t - (isNew ? run.since : Math.max(run.since, state.t))), begun: false, kids: new Map(), plays: new Map(), is: new Uint8Array(g.nodes.length), values: new Array(g.nodes.length), had: new Array(g.nodes.length), keys };
     const old = earlier?.runs.get(run.id); if (old?.ix === g && !isNew) { l.was = old; l.same = new Uint8Array(g.nodes.length); }
     runs.set(run.id, l.keeps = { ix: g, values: l.values, had: l.had, memory: new Array(g.nodes.length), draws: new Array(g.nodes.length), calm: new Uint8Array(g.nodes.length) });
     live.set(run.id, l);
@@ -176,7 +181,31 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   }
   /** The settings of a node as they count where it stands. */
   const setOf = (l: Live, n: NodeIx): Values => n.sized ? settings(ix, project, l.place, n) : n.set;
-  const from = (l: Live, s: Source): Value => s.known ? sideOf(setOf(l, s.node), s.pin) : need(l, s.node)[s.pin] ?? null;
+  const from = (l: Live, s: Source): Value => s.known ? sideOf(setOf(l, s.node), s.pin) : l.weaves && l.is[s.node.i] !== 2 && (l.woven && s.node.kind === 'in' || lazy(l, s.node)) ? through(l, s) : need(l, s.node)[s.pin] ?? null;
+  /** Over the edge of such a patch, one pin at a time: in from the node of the patch, or out from its *Out*. */
+  const through = (l: Live, s: Source): Value => {
+    if (s.node.kind === 'in') { const at = l.run.node === null ? undefined : l.parent?.ix.byId.get(l.run.node); return at && at.use === l.run.part ? pinOf(l.parent!, at, s.pin) : null; }
+    const k = l.kids.get(s.node.id)?.[0], o = k?.ix.out;
+    return o && s.node.outs.some(p => p.name === s.pin) ? pinOf(k!, o, s.pin) : null;
+  };
+  /** One pin of *Out*, or of the node of a patch: as `inputs` makes it. The same object as the image before when it says the same, so who reads it rests. */
+  function pinOf(l: Live, n: NodeIx, name: string): Value {
+    const i = n.ins.find(x => x.pin.name === name); if (!i) return null;
+    if (!i.from && !i.states && i.channel === undefined) return i.value;
+    let v = l.passed?.get(i);
+    if (v !== undefined) return v;
+    const r = arrives(l, n, i);
+    if (i.from && i.from.length > 1) v = r;
+    else {
+      const c = r === null || r === undefined ? none(i.pin) : convert(one(l, n, i.pin, r), i.pin);
+      if (c === BAD) wrong(l, n, `${i.pin.name} cannot use what arrives`);
+      plain(v = c === BAD ? none(i.pin) : c);
+    }
+    const old = own(l.was?.had[n.i]?.in, name);
+    if (old !== undefined && alike(old, v)) v = old;
+    (l.passed ??= new Map()).set(i, v!);
+    return v!;
+  }
   /** Nothing arrives on a wire. For places that is an empty list: null stays the word for "nothing is wired", where a node must know (ParticleSystem). */
   const none = (pin: PinSpec): Value => pin.value ?? (pin.many && pin.kind === 'transform' ? NO_ONE : null);
   /** What arrived for the inputs made last, until `settled` has kept it. */
@@ -271,8 +300,16 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   function rests(l: Live, i: number): boolean {
     const was = l.was; if (!was || !was.calm[i] || gaves.size) return false;
     const { at, deps } = fastOf(l.ix), same = l.same!, now = l.keeps!;
-    for (let k = at[i]!; k < at[i + 1]!; k++) { const d = deps[k]!; if (l.is[d] !== 2) need(l, l.ix.nodes[d]!); if (!same[d]) return false; }
-    same[i] = now.calm[i] = 1; goOn(l, was, now, i);
+    for (let k = at[i]!; k < at[i + 1]!; k++) { const d = deps[k]!; if (l.is[d] !== 2) { const m = l.ix.nodes[d]!; if (l.weaves && crosses(l, m)) return pinsRest(l, i) && rested(l, was, now, i); need(l, m); } if (!same[d]) return false; }
+    return rested(l, was, now, i);
+  }
+  const rested = (l: Live, was: RunView, now: RunView, i: number): true => { l.same![i] = now.calm[i] = 1; goOn(l, was, now, i); return true; };
+  const crosses = (l: Live, m: NodeIx): boolean => l.woven && m.kind === 'in' || lazy(l, m);
+  /** The same over each wire, where one of them comes over the edge of a woven patch: there one pin says it, not the whole node. */
+  function pinsRest(l: Live, i: number): boolean {
+    for (const x of l.ix.nodes[i]!.ins) for (const s of x.from ?? []) {
+      if (l.is[s.node.i] !== 2 && crosses(l, s.node)) { if (through(l, s) !== (l.was!.values[s.node.i]?.[s.pin] ?? null)) return false; } else { need(l, s.node); if (!l.same![s.node.i]) return false; }
+    }
     return true;
   }
   /** As in the image before, all that is kept of it. */
@@ -499,7 +536,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       let given = i;
       if (f) { given = { ...whole, [INDEX]: k }; for (const [name, all] of lists) given[name] = all[k % all.length]!; }
       const lane: Lane = { index: k, row, view, ...(old && { old }), sigs: was?.sigs ?? [], ...(old && lanesBefore?.lanes.has(row.id) && { was: lanesBefore.lanes.get(row.id)! }), at, given, fires: [], up: [], waits: [], top };
-      const a: Live = { run: { id: row.id, part: n.use, node: n.id, parent: l.run.id, since: row.since }, ix: g, place, parent: l, ...(l.puck !== undefined && { puck: l.puck }), fresh: !old, dt: old ? l.dt : 0, begun: true, kids: NOBODY, plays: NOBODY, is: new Uint8Array(g.nodes.length), values: view.values, had: view.had, keys: NO_KEYS, lane };
+      const a: Live = { woven: false, weaves: false, run: { id: row.id, part: n.use, node: n.id, parent: l.run.id, since: row.since }, ix: g, place, parent: l, ...(l.puck !== undefined && { puck: l.puck }), fresh: !old, dt: old ? l.dt : 0, begun: true, kids: NOBODY, plays: NOBODY, is: new Uint8Array(g.nodes.length), values: view.values, had: view.had, keys: NO_KEYS, lane };
       now.rows.push(row); ids.push(row.id); laneIx.lanes.set(row.id, view); results.push(a);
       if (!old) for (const x of ins) spread(a, `${x.id}/start`, { pin: 'start', t: row.since }, false);
       for (const [id, pin, when, data] of old?.e ?? []) { const to = g.byId.get(id); if (to?.hears.has(pin)) push(lane.heard ??= new Map(), to, { pin, t: when, ...(data !== undefined && { data }) }); }
@@ -556,11 +593,14 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     if (isOff(l) && sleep(l)) return;
     for (const p of l.ix.loops) say(p);
     for (const i of fastOf(l.ix).order) {
+      if (l.weaves && lazy(l, l.ix.nodes[i]!)) continue;
       if (l.is[i] === 2 && !l.ix.loops.length || rests(l, i)) continue;
       const n = l.ix.nodes[i]!;
       need(l, n);
       if (n.loop) keep(l, n, l.keys[n.i]!);
     }
+    // Then the woven patches as wholes, for what nobody outside has asked of them: all they need is there by now.
+    if (l.weaves) for (const n of l.ix.order) if (lazy(l, n)) need(l, n);
   }
   for (const l of live.values()) if (l.run.parent === null) all(l);
   for (const l of live.values()) all(l);

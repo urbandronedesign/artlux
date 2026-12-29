@@ -112,7 +112,7 @@ test('a loop goes on from its last good value when it is opened again', () => {
   near(evaluateFrame(open, registry, visit(), s, { t: 400, ...f }).values['0/l']!.Wave, 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.3), 1e-9);
 });
 test('a block is one node in a loop, an Automata with all it plays too; what plays inside still ends', () => {
-  const b = part('b', [pin('X')], [pin('Y')], { tl: n('timeline', { set: { Length: 50 } }), k: n('multiply', { in: { A: { value: 4 } } }) }, 'k.Result > out.Y');
+  const b = part('b', [pin('X')], [pin('Y')], { tl: n('timeline', { set: { Length: 50 } }), k: n('multiply', { in: { A: { value: 4 } } }) }, 'in.X > k.B; k.Result > out.Y');
   const block = project({ b: n('block:b'), m: n('multiply') }, 'b.Y > m.A; m.Result > b.X', { blocks: { b } });
   const r = play(block, visit([run(1, 'block:b', 'b')]), [10, 100], { orders: [event(0, 1, 'tl', 'Start')] });
   assert.equal(r.last.problems.length, 1); assert.deepEqual(r.fired.map(f => f.t), [50]);
@@ -125,7 +125,7 @@ test('FrameDelay makes a loop on purpose', () => {
   const r = play(project({ a: say('add'), d: n('framedelay') }, 'a.X > d.Input; d.Output > a.A'), visit(), [1, 2, 3, 4], { reg: add, save: true });
   assert.deepEqual([r.of('0/a', 'X'), r.problems], [[1, 2, 3, 4], []]);
   const b = part('b', [pin('X')], [pin('Y')], { d: n('framedelay') }, 'in.X > d.Input; d.Output > out.Y');
-  assert.equal(play(project({ b: n('block:b'), m: n('multiply') }, 'b.Y > m.A; m.Result > b.X', { blocks: { b } }), visit([run(1, 'block:b', 'b')]), [1]).problems.length, 1, 'not from inside a block');
+  assert.deepEqual(play(project({ b: n('block:b'), m: n('multiply') }, 'b.Y > m.A; m.Result > b.X', { blocks: { b } }), visit([run(1, 'block:b', 'b')]), [1, 2]).problems, [], 'from inside a patch too');
 });
 test('event wires make no loop and carry no value', () => {
   const p = project({ t: n('timeline'), m: n('multiply') }, 't.Finished > t.Start; t.Finished > m.A'), r = play(p, visit(), [1, 99999], { orders: [event(0, 0, 't', 'Start')] });

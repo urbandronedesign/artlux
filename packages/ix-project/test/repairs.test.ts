@@ -17,10 +17,14 @@ const connect = (graph: string, a: string, b: string): Edit => ({ do: 'connect',
 
 test('1: extractBlock refuses to close a loop', () => {
   const chain = broken(p => { p.root = { nodes: { a: n('artlux/multiply@1'), x: n('artlux/multiply@1'), b: n('artlux/multiply@1') }, wires: [w('a.Result', 'x.A'), w('x.Result', 'b.A')] }; });
-  const r = extractBlock(chain, 'root', ['a', 'b'], 'made', 'Made');
+  // A plain patch may stand round a node in between; a frame is worked out as one, so there it is a loop.
+  assert.ok(Array.isArray(extractBlock(chain, 'root', ['a', 'b'], 'made', 'Made')));
+  const r = extractBlock(chain, 'root', ['a', 'b'], 'made', 'Made', undefined, { kind: 'repeat', lost: [] });
   assert.ok(!Array.isArray(r) && /loop.*"\*"/.test(r.reason), JSON.stringify(r));
   const delayed = broken(p => { p.root = { nodes: { f: n('artlux/framedelay@1'), m: n('artlux/multiply@1') }, wires: [w('f.Output', 'm.A'), w('m.Result', 'f.Input')] }; });
-  assert.ok(!Array.isArray(extractBlock(delayed, 'root', ['f'], 'made', 'Made')));
+  // A delay breaks a loop from inside a plain patch too, not from inside a frame.
+  assert.ok(Array.isArray(extractBlock(delayed, 'root', ['f'], 'made', 'Made')));
+  assert.ok(!Array.isArray(extractBlock(delayed, 'root', ['f'], 'made', 'Made', undefined, { kind: 'repeat', lost: [] })));
   // A loop that was there stays allowed.
   assert.ok(Array.isArray(extractBlock(chain, 'root', ['a', 'x'], 'made', 'Made')));
 });

@@ -16,6 +16,9 @@ The nodes stand on the shelf **SDF**. Each has a help patch that moves: click th
 | have it thicker, hollow or rough | [Round, Shell, Displace, Ripples](#the-skin) |
 | give it a colour, or make it metal | [Colour and Material](#colour-and-material) |
 | see what an SDF is | [Slice](#look-inside) |
+| make a stone, a coral, something that grows | [a stone with corals](#a-stone-with-corals-step-by-step) |
+| have the chat build it | [ask for it](#ask-the-chat) |
+| know why it looks wrong | [when it does not look right](#when-it-does-not-look-right) |
 | have mountains and islands | [a land without an edge](INTERACTIVE-WORLDS.md) |
 
 ## The first shape
@@ -113,6 +116,52 @@ Puck.Angle → Soft.Input;  Soft.Output → Melt.Softness
 **Slice** cuts through a shape and shows the distance as a picture, with lines as heights on a map. Warm is inside, cold is
 outside, and the white line is the skin. Look at it once with a Melt, and you see why the two find each other. It is a picture,
 so it goes on a Screen. (It has nothing to do with the [slices](INTERACTIVE-SLICES.md) of a projector.)
+
+## A stone with corals, step by step
+
+This one uses nearly all of the above. Each step shows something, so you can stop anywhere.
+
+1. **The stone.** One **Sphere [SDF]**, with a **Transform [3D]** that holds three places. Behind it a **Melt**, *Softness* 120:
+   one lump. Behind that a **Displace**, *Depth* 22 and *Size* 110: now it is rough.
+2. **One stick.** A **Capsule [SDF]**, *Radius* 13 and *Length* 130, lifted by *Translate Y* 85, so that it stands on its foot.
+3. **It leans.** A **Transform [SDF]** behind it, with *Rotate Z* 28.
+4. **Six of them.** A **Ring**, *Count* 6 and *Radius* 16. With a straight stick in the middle and a **Melt**, *Softness* 26, it
+   is a coral.
+5. **Five corals.** Another **Transform [SDF]** with five places on the stone. Give *Scale X*, *Scale Y* and *Scale Z* the same
+   list: an SDF has one size for all directions.
+6. **Together.** A last **Melt** joins stone and corals, *Softness* 30, and goes to the **SDFThing**.
+
+**You should see** pink corals that come out of a grey stone, with soft feet.
+
+**Let it grow.** Put a **Multiply** before the three *Scale* inputs: *A* has the five sizes, *B* is how far it has grown, from 0.25
+to 1. Wire the *Angle* of a puck there, through a **Map Range**, and a visitor lets the reef grow.
+
+Other sticks make a cactus, a mushroom or a small tree. The whole patch is ready: ask the chat for *a stone with corals that grow*.
+
+## Ask the chat
+
+The [chat](INTERACTIVE-CHAT.md), and any program that is connected to the app, knows these nodes. Say what you want to see, not
+which nodes you need:
+
+- *"A lava lamp on the screen Wall, in orange and pink."*
+- *"A white house carved out of one stone, with round doors. Cut it open when somebody turns puck 1."*
+- *"Corals that grow on a stone while the puck turns."*
+
+It looks at its picture before it proposes, and it is told when shapes do not melt, when there are too many of them, or when a
+material does not fit. Then help it with what you see: *"softer"*, *"thinner arms"*, *"rougher"*.
+
+## When it does not look right
+
+| What you see | What to do |
+| --- | --- |
+| Nothing | Is there an **SDFThing** between the shape and the *Scene*? Is *Radius* or *Size* above 0? The first image takes about five seconds |
+| Shapes go through each other with a hard edge | Put a **Melt** between them and the SDFThing. Or its *Softness* is small beside your shapes |
+| All colours are too dark | Two colours are multiplied. Make the *Colour* of the **PBRMaterial** white |
+| A size changes less than you want, or in all directions | Give *Scale X*, *Scale Y* and *Scale Z* the same number. For longer in one direction take **Stretch** |
+| Some shapes are missing | There are more than 256. Take **Repeat** or **Ring**, or a second SDFThing |
+| A picture or glass does not show on it | It takes only colour, roughness, metalness and glow. For a rough skin take **Displace** |
+| A Plane or an endless row ends too soon | More *Reach* on the SDFThing |
+| The image gets slow | Less *Turn* on a **Twist**, larger bumps, fewer lamps with *Shadow*, or the thing smaller in the picture |
 
 ## What it cannot do
 
