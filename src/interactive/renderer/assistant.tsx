@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { Project } from '@artlux/ix-contracts';
 import { plain } from '@artlux/ix-mcp/border';
 import type { AssistantAct, AssistantCopy, AssistantNow, ShowCard } from '../preload/assistant.ts';
+import { SAYS } from '../preload/chat-says.ts';
+import type { Says } from '../preload/chat-says.ts';
 import { createDesk } from './proposal.ts';
 import type { Desk, Look, Proposal, Side } from './proposal.ts';
 import './assistant.css';
@@ -59,7 +61,7 @@ export function ScheduleLine({ a, c }: { a: Assistant; c: ShowCard }) {
     <button className="bt yes" title="Undo in the tab Show takes it back" onClick={() => a.act({ show: c.name, take: true })}>Accept</button><button className="bt" onClick={() => a.act({ show: c.name, take: false })}>Refuse</button></section>;
 }
 /** What *Accept* does beside the change itself. */
-export const fitsLine = (w: Proposal): string => { const l = w.fits ?? []; return l.length ? `Accept makes ${l.slice(0, 3).map(f => plain(f.slice(f.lastIndexOf('/') + 1), 80)).join(', ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''}, with smaller pictures. The original stays in the project.` : ''; };
+export const fitsLine = (w: Proposal, says: Says = SAYS.en): string => { const l = w.fits ?? []; return l.length ? says.smaller(l.slice(0, 3).map(f => plain(f.slice(f.lastIndexOf('/') + 1), 80)).join(', '), Math.max(0, l.length - 3)) : ''; };
 export function AssistantLine({ a, session, project }: { a: Assistant; session: number; project: Project }) {
   const { desk } = a, w = desk.of(session);
   if (w) {

@@ -37,3 +37,4 @@ export * from './blocks.ts';
 export * from './pages.ts';
 export { answer, exact, moreWords, score as scoreWord, simple, tight, WHOLE, wordsOf } from './words.ts';
 export type { Sought } from './words.ts';
+export { begunInFrench, frenchWords, inEnglish, knows } from './french.ts';

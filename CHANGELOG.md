@@ -23,6 +23,14 @@
   as houses. The pages have a table each for when it does not look right.
 - **The assistant no longer sees black for no reason.** On a PC without a graphics card its test pictures could be refused as
   *too heavy*, even a plain colour. What plays live is still stopped when it is too much for the card.
+- **Find nodes in French.** *eau*, *bouton*, *bruit du vent* or *tourner le palet* find the same nodes as the English words, in the
+  list of nodes and for the assistant. Accents, plural and small typing mistakes do not matter, and the first letters are enough.
+  The names of the nodes stay English.
+- **The chat speaks French with you.** Write in French, and what the app itself says there is in French too: its steps, what a
+  proposal does, and why something did not work. Buttons and a few reasons, such as why a file cannot be taken, stay English.
+- **The assistant is more honest at the end.** It no longer calls a piece ready when the last picture it saw was black. It no
+  longer ends without a word. And it no longer repairs a piece that is right, only because nothing appears before the puck is
+  turned.
 - **Many wires as one: groups and cables.** Pins of a patch that belong together can be a group: one line on the node, such as
   *Camera 10*, and one thick wire for all of them. Point at it, and it tells each name with its value. Drag a group to another
   node, and each wire goes where its name is. A block that is made of nodes gets its groups by itself. A project does the same

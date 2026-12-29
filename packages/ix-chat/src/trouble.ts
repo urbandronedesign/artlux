@@ -7,8 +7,10 @@ export class Trouble extends Error {
   constructor(code: Code, detail = '') { super(detail ? `${code}: ${detail}` : code); this.code = code; this.detail = detail; }
 }
 /** `who`: the name of the model as the person chose it. */
-export function wordsOf(t: Trouble, who: string): string {
-  return {
+export function wordsOf(t: Trouble, who: string, tongue: 'en' | 'fr' = 'en'): string {
+  return (tongue === 'fr' ? inFrench(who) : inEnglish(who))[t.code];
+}
+const inEnglish = (who: string): Record<Code, string> => ({
     offline: `${who} cannot be reached. Is its program running, and is this PC on the network?`,
     'no-answer': `${who} does not answer. A model that has just started can need a minute: try again.`,
     key: `The key is wrong, or it is missing. Click the name beside Send, then Other models, and write it again.`,
@@ -23,5 +25,21 @@ export function wordsOf(t: Trouble, who: string): string {
     odd: `${who} did not understand the request.`,
     far: `This address is on the internet, and http:// can be read on the way. Use https://.`,
     refused: `The model does not want to answer this. Say it in other words.`,
-  }[t.code];
-}
+});
+/** The buttons keep the names that stand on them. */
+const inFrench = (who: string): Record<Code, string> => ({
+    offline: `Impossible de joindre ${who}. Est-ce que son programme tourne, et est-ce que ce PC est sur le réseau ?`,
+    'no-answer': `${who} ne répond pas. Un modèle qui vient de démarrer peut avoir besoin d'une minute : réessaie.`,
+    key: `La clé est fausse, ou elle manque. Clique sur le nom à côté de Send, puis Other models, et écris-la encore une fois.`,
+    'no-model': `Ce modèle n'est plus là. Clique sur son nom à côté de Send et choisis-en un autre.`,
+    'no-tools': `Ce modèle sait parler, mais il ne sait pas utiliser d'outils, donc il ne peut pas changer ta pièce. Clique sur son nom à côté de Send et choisis-en un autre.`,
+    'too-long': `Ce chat est devenu trop long pour le modèle. Commence un nouveau chat avec New chat : ta pièce reste comme elle est.`,
+    pictures: `La mémoire de ce modèle est trop courte pour ces images. Montre-en moins, ou clique sur son nom à côté de Send et choisis-en un autre.`,
+    busy: `${who} a trop à faire en ce moment. Attends un peu, puis réessaie.`,
+    money: `Le compte de cette clé n'a plus de crédit.`,
+    server: `${who} a une panne de son côté. Réessaie dans un moment.`,
+    cut: `La réponse s'est coupée au milieu. Réessaie.`,
+    odd: `${who} n'a pas compris la demande.`,
+    far: `Cette adresse est sur internet, et http:// peut être lu en chemin. Utilise https://.`,
+    refused: `Le modèle ne veut pas répondre à cela. Dis-le avec d'autres mots.`,
+});

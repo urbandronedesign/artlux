@@ -23,7 +23,7 @@ test('a farm on the network: only its name, its port and its models are taken, a
   // Another port could be any service: only a test may use one. And of the keys that a beacon carries, none is kept.
   const other = JSON.stringify({ ...s, proxyPort: 4001, imageKey: 'sk-of-another', services: { image: { key: 'sk-of-another', url: 'http://10.0.0.1:1' } } }); assert.equal(farmOf(other, '127.0.0.1'), null); assert.ok(!JSON.stringify(farmOf(other, '127.0.0.1', null)).match(/sk-|10\.0/));
 });
-test('every trouble has words', () => { for (const c of ['offline', 'no-answer', 'key', 'no-model', 'no-tools', 'too-long', 'busy', 'money', 'server', 'cut', 'odd', 'refused', 'far'] as const) assert.match(wordsOf(new Trouble(c), 'The model'), /^[A-Z].*[.?]$/); });
+test('every trouble has words', () => { for (const c of ['offline', 'no-answer', 'key', 'no-model', 'no-tools', 'too-long', 'busy', 'money', 'server', 'cut', 'odd', 'refused', 'far'] as const) { assert.match(wordsOf(new Trouble(c), 'The model'), /^[A-Z].*[.?]$/); const fr = wordsOf(new Trouble(c), 'Le modèle', 'fr'); assert.match(fr, /^\p{Lu}.*[.?]$/u); assert.notEqual(fr, wordsOf(new Trouble(c), 'Le modèle')); } });
 test('a proposal is tried before a person sees it', async () => {
   const check = createCheck(apart(new URL('../../ix-mcp/src/worker.ts', import.meta.url))), was = autumn(), to = (edits: Edit[]): Project => { const r = applyEdits(was, edits, libraryPins); assert.ok(r.ok, JSON.stringify(r)); return r.project; };
   assert.equal(await check(was, was, []), null);

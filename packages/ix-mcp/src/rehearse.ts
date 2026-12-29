@@ -55,6 +55,7 @@ function arrives(p: Project, out: PlayOut, run: { id: number; part: string }, no
   if (i && 'states' in i) return { is: i.states.some(s => stateOn(out.visit, s, run.id)), live: true };
   return { is: i && 'value' in i ? i.value : undefined, live: false };
 }
+const isRef = (v: unknown): boolean => typeof v === 'object' && v !== null && (v as { kind?: unknown }).kind === 'ref';
 function shotOf(p: Project, out: PlayOut, t: number): Shot {
   const v = out.visit, name = namer(v), s: Shot = { t, states: new Map(), channels: new Map(), words: new Map(), values: new Map(), pages: new Map(), things: touchable(p, v, out.values), visit: v };
   for (const [k, m] of Object.entries(v.machines)) { const [r, ...rest] = k.split('/'); s.states.set(`${name(Number(r))}/${rest.join('/')}`, m.at); }
@@ -63,6 +64,8 @@ function shotOf(p: Project, out: PlayOut, t: number): Shot {
   for (const r of Object.values(v.runs)) for (const [i, n] of Object.entries(graphAt(p, r.part)?.nodes ?? {})) {
     const at = `${name(r.id)}/${i}`, x = own(out.values, `${r.id}/${i}`);
     if (x && !SENSES.test(n.use)) for (const [q, y] of Object.entries(x)) s.values.set(`${at}.${q}`, y);
+    // What draws gives no number that could be compared, so a puck wired straight to it is heard on its inputs.
+    if (Object.values(x ?? {}).every(isRef) && graphAt(p, r.part)!.wires.some(w => w.from[0] === i)) for (const w of graphAt(p, r.part)!.wires) if (w.to[0] === i && /^artlux\/puck@/.test(graphAt(p, r.part)!.nodes[w.from[0]]?.use ?? '')) { const y = arrives(p, out, r, i, w.to[1]).is; if (y !== undefined) s.values.set(`${at}<${w.to[1]}`, y); }
     if (TEXTS[n.use] && x?.Show !== false && (!n.set?.['On Page'] || n.set['On Page'] === s.pages.get(r.puck!) || !r.puck)) for (const q of TEXTS[n.use]!) { const y = arrives(p, out, r, i, q); if (y.live && typeof y.is === 'string') s.words.set(`${at}${q === 'Text' ? '' : `.${q}`}`, y.is); }
   }
   return s;
@@ -116,10 +119,11 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     if (over()) { not(`puck ${k}`); continue; }
     const there = await play([put(k), { wait: 1 }, L, { wait: 1 }, L]), none = await play([{ wait: there.shots[0] ? (there.shots[0].t - 1000 / 30) / 1000 : 1.2 }, L]), a = there.shots[0], b = none.shots[0]; if (!a || !b) continue;
     first.set(k, a); const shows = a.pages.has(k) || differs(a, b, k => WELCOME.test(k)).length > 0; alive.set(k, shows ? 'yes' : codeSees ? 'code' : 'no');
-    if (!shows && !codeSees) continue;
     // Turned, against one that lies still for just as long.
     const by = [300, -120], heard = new Set<string>(); let compared = false;
     for (const d of by) { const x = await play([put(k), { wait: 1 }, { turn: 'puck', puck: k, to: d }, L, { wait: 1.5 }, L]), y = await play([put(k), { wait: 1 }, still(d), L, { wait: 1.5 }, L]); for (const [i, s] of x.shots.entries()) if (y.shots[i]) { compared = true; for (const q of differs(s, y.shots[i]!, q => silent('-')(q))) heard.add(q); } }
+    // A piece that only answers when the puck is turned does answer: "nothing appears" would send the model on a repair of what is right.
+    if (!shows && !codeSees) { if (!heard.size) continue; alive.set(k, 'yes'); }
     if (compared) turns.set(k, [...heard]);
     const same = [...first].some(([q, s]) => q < k && s.pages.get(q) === a.pages.get(k) && uis.some(u => u.pucks.includes(q) && u.pucks.includes(k)));
     if (!same) for (const t of a.things.filter(t => t.puck === k)) for (const d of doings(a, t)) {

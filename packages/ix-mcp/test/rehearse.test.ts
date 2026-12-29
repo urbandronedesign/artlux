@@ -95,3 +95,10 @@ test('drawn: two pictures are enough for a screen that shows something, all of t
   await rehearseDrawn(p, see(false), {}); assert.deepEqual(looks.splice(0), [2]); await rehearseDrawn(p, see(true), {}); const [first, all] = looks.splice(0); assert.equal(first, 2); assert.ok(all! > 2);
   const d = new Desk(p, { see: see(false) }); await d.ok('check', { visits: true, wish: 'a wall' }); assert.equal(looks.splice(0).length, 1); await d.ok('check', { visits: true, wish: 'a wall, once more' }); assert.equal(looks.length, 0, 'the same piece'); await d.edit([{ do: 'setInput', id: 't', name: 'Size', input: 60 }]); await d.ok('check', { visits: true, wish: 'a wall' }); assert.equal(looks.length, 1, 'another one is played');
 });
+test('a piece that only answers when the puck is turned does answer', async () => {
+  const f = await play([says, ...wall, { do: 'addNode', id: 'p', use: 'artlux/puck@1' }, { do: 'connect', from: 'p.Angle', to: 't.Size' }], 'when I turn the puck the word grows'); assert.deepEqual(f.faults.filter(t => /nothing appears|changes nothing/.test(t)), []);
+  const still = await play([says, ...wall, { do: 'addNode', id: 'p', use: 'artlux/puck@1' }], 'when I put down the puck a word comes'); assert.ok(still.faults.some(t => /Puck 1 is put down, and nothing appears/.test(t)), still.faults.join('\n'));
+});
+test('a puck that only moves what no screen shows does not answer', async () => {
+  const f = await play([...wall, says, { do: 'addNode', id: 'lost', use: 'artlux/text-2d@1' }, { do: 'addNode', id: 'p', use: 'artlux/puck@1' }, { do: 'connect', from: 'p.Angle', to: 'lost.Size' }], 'when I turn the puck the word grows'); assert.ok(f.faults.some(t => /nothing appears/.test(t)), f.faults.join('\n'));
+});

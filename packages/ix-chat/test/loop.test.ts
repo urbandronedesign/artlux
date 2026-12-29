@@ -209,3 +209,36 @@ test('a memory that is too short for the picture says so, and names in a message
   assert.throws(() => fitted([{ who: 'person', text: 'x', pictures: show('a') }], 6000), trouble('pictures'));
   const s = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'Done.' })); await s.talk.say('[ArtLux: the person shows a picture with this message: "a.jpg".]\nWrite it on the screen Lobby', {}, show('a.jpg')); assert.equal(s.m.asked.length, 3); s.m.stop();
 });
+test('asked to look once more it has nothing to add: it is asked once, and then the person keeps the words of before', async () => {
+  const many = { why: 'x', edits: [{ do: 'addRecipe', name: 'A film on a screen' }] };
+  for (const [then, end, asked] of [[{}, 'The film plays.', 4], [{ text: 'It plays, and is there.' }, 'It plays, and is there.', 4]] as const) {
+    const s = await set('openai', (_, n) => [{ calls: [{ name: 'edit', args: many }] }, { text: 'The film plays.' }, {}, then][n]!); let words = '';
+    assert.deepEqual(await s.talk.say('a film', { onText: t => { words += t; }, onDrop: () => { words = ''; } }), { end: 'done' }); assert.equal(words, end); assert.equal(s.m.asked.length, asked); assert.match(told(s.m.asked[3]!), /your answer was empty/); s.m.stop();
+  }
+  // Who has only looked and has nothing to say ends as before: the chat says it.
+  const none = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : {})); await none.talk.say('x'); assert.equal(none.m.asked.length, 2); none.m.stop();
+});
+test('a last picture that is black is not called ready: it is told once, and not when a later picture shows something', async () => {
+  const seeing = (...says: string[]) => { const d = desk(); let n = 0; return { list: [...d.tools.list, { name: 'see', description: 'x', inputSchema: { type: 'object', properties: {} } }], call: async (name: string, args: any, signal?: AbortSignal) => (name === 'see' ? { text: says[n++]!, isError: false } : d.tools.call(name, args, signal)) } as unknown as Tools; };
+  const BLACK = 'Table, at 2 s: NOTHING TO SEE: all of it is black', LIT = 'Table, at 2 s: the most frequent colour is #123, 80 % of the picture; all else lies from 1 % to 2 % across and 1 % to 2 % down', look = { calls: [{ name: 'see', args: {} }] }, edit = { calls: [{ name: 'edit', args: RENAME }] };
+  const go = async (says: string[], answers: Answer[]) => { const s = await set('openai', (_, n) => answers[n] ?? { text: 'Last words.' }, { tools: seeing(...says) }); assert.deepEqual(await s.talk.say('a lamp'), { end: 'done' }); s.m.stop(); return JSON.stringify(s.m.asked.at(-1)!.messages).match(/the picture was black/g)?.length ?? 0; };
+  assert.equal(await go([BLACK], [edit, look, { text: 'It is ready.' }]), 1);
+  assert.equal(await go([BLACK, BLACK], [edit, look, { text: 'It is ready.' }, look, { text: 'It is still black.' }]), 1, 'once');
+  assert.equal(await go([BLACK, LIT], [edit, look, look, { text: 'It is ready.' }]), 0);
+  assert.equal(await go([`${BLACK}\n${LIT}`], [edit, look, { text: 'It is ready.' }]), 0, 'one of two screens may be dark');
+  assert.equal(await go([BLACK], [look, { text: 'It is dark.' }]), 0, 'nothing was made');
+});
+test('words that were shown to be wrong are not given back, and an empty answer does not pass by the rehearsal', async () => {
+  const seeing = { list: [...desk().tools.list, { name: 'see', description: 'x', inputSchema: { type: 'object', properties: {} } }] }, go = async (tools: Tools, answers: Answer[]) => { const s = await set('openai', (_, n) => answers[n] ?? {}, { tools }); let words = ''; const r = await s.talk.say('a film', { onText: t => { words += t; }, onDrop: () => { words = ''; } }).catch(e => e.code); s.m.stop(); return { words, r, s }; };
+  const d = desk(), black = { list: seeing.list, call: async (n: string, a: any, x?: AbortSignal) => (n === 'see' ? { text: 'Table: NOTHING TO SEE: all of it is black', isError: false } : d.tools.call(n, a, x)) } as unknown as Tools;
+  assert.equal((await go(black, [{ calls: [{ name: 'edit', args: RENAME }] }, { calls: [{ name: 'see', args: {} }] }, { text: 'It is ready.' }])).words, '');
+  const faulty = playing(() => FAULTY); assert.equal((await go(faulty.tools, [{ calls: [{ name: 'edit', args: LARGER }] }, { text: 'It is ready.' }])).words, ''); assert.ok(faulty.asked.length);
+  const quiet = playing(() => FINE); await go(quiet.tools, [{ calls: [{ name: 'edit', args: LARGER }] }]); assert.equal(quiet.asked.length, 1, 'played, though it said nothing');
+  // The server breaks behind words that were taken back for a check: they come back. After a repair the old ones say nothing true any more.
+  const cut = await go(playing(() => FINE).tools, [{ calls: [{ name: 'edit', args: LARGER }] }, { text: 'The film plays.' }, { status: 500 }, { status: 500 }, { status: 500 }, { status: 500 }]); assert.equal(cut.words, 'The film plays.'); assert.equal(cut.r, 'server');
+  assert.equal((await go(playing(() => FINE).tools, [{ calls: [{ name: 'edit', args: LARGER }] }, { text: 'Old. ' }, { calls: [{ name: 'edit', args: RENAME }] }])).words, '');
+});
+test('slow pictures are not the time of the model, up to once more what it has', async () => {
+  const slow = (ms: number) => { const d = desk(); return { list: [...d.tools.list, { name: 'see', description: 'x', inputSchema: { type: 'object', properties: {} } }], call: async (n: string, a: any, x?: AbortSignal) => { if (n !== 'see') return d.tools.call(n, a, x); await new Promise(ok => setTimeout(ok, ms)); return { text: `lit ${Math.random()}`, isError: false }; } } as unknown as Tools; }, go = async (ms: number, times: number) => { const s = await set('openai', (_, n) => (n < times ? { calls: [{ name: 'see', args: {} }] } : { text: 'Good.' }), { tools: slow(ms), limits: { ms: 1000 } }), r = await s.talk.say('x'); s.m.stop(); return r; };
+  assert.deepEqual(await go(1300, 1), { end: 'done' }); assert.deepEqual(await go(1100, 3), { end: 'limit', what: 'time' });
+});

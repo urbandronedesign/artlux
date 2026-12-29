@@ -71,7 +71,9 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
     const stopped = async <T>(f: () => Promise<T>): Promise<T> => { const at = now(); clearTimeout(late); try { return await f(); } finally { spare += now() - at; late = setTimeout(() => clock.abort(), Math.max(0, lim.ms - (now() - start - spare))); } };
     const signal = h.signal ? AbortSignal.any([h.signal, clock.signal]) : clock.signal, over = () => signal.aborted;
     const ended = (): Outcome => (h.signal?.aborted ? { end: 'stopped' } : { end: 'limit', what: 'time' });
-    let letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false, named = false, wrote = false, plays = 0, fresh = false;
+    let /** Pictures without a graphics card take long, and that is not the time of the model either: as long again as it has, at most. */ looked = 0, letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false, named = false, wrote = false, plays = 0, fresh = false, /** Its last look showed black and nothing else. */ black = false, blackSaid = false, /** The last words that the person has seen and that were taken back. */ words = '', /** They are off the screen, and nothing stands there instead. */ away = false, asked = false;
+    /** `still`: they were not shown to be wrong. */
+    const drop = (t: string, still = true) => { if (!still) words = ''; else if (t.trim()) words = t; away = true; h.onDrop?.(); };
     turns.push({ who: 'person', text, ...(pictures.length && { pictures }) });
     try {
       const tools = await o.tools(), names = tools.list.map(t => t.name);
@@ -83,12 +85,12 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
         if (letters > lim.letters) return { end: 'limit', what: 'length' };
         if (now() - start - spare > lim.ms) return { end: 'limit', what: 'time' };
         partial = '';
-        const r = await put(o.model, { system: o.system, tools: tools.list, turns: sent(tools, maxOut) }, { signal, maxOut, ...(h.firstMs && { firstMs: h.firstMs }), ...(h.idleMs && { idleMs: h.idleMs }), onText: s => { if (over()) return; partial += s; h.onText?.(s); } });
+        const r = await put(o.model, { system: o.system, tools: tools.list, turns: sent(tools, maxOut) }, { signal, maxOut, ...(h.firstMs && { firstMs: h.firstMs }), ...(h.idleMs && { idleMs: h.idleMs }), onText: s => { if (over()) return; partial += s; if (s.trim()) away = false; h.onText?.(s); } });
         letters += r.size;
         turns.push({ who: 'model', text: r.text, calls: r.calls, ...(r.raw?.length && { raw: r.raw as never }) });
         partial = '';
         // Half a sentence is no last word, and a model that only thought until its end has said nothing at all.
-        if (r.end === 'cut') { if (r.calls.length) turns.push(answers(r, 'Your answer was too long and was cut off, so nothing was done. Make a smaller call.')); else { h.onDrop?.(); turns.push({ who: 'person', text: '[ArtLux: your answer was too long and was cut off, so the person has not got it. Think less, and go on: the next call, or your last words in at most three sentences.]' }); } if (++failed > lim.returns) return { end: 'failed', why: 'its answers are too long' }; continue; }
+        if (r.end === 'cut') { if (r.calls.length) turns.push(answers(r, 'Your answer was too long and was cut off, so nothing was done. Make a smaller call.')); else { drop(''); turns.push({ who: 'person', text: '[ArtLux: your answer was too long and was cut off, so the person has not got it. Think less, and go on: the next call, or your last words in at most three sentences.]' }); } if (++failed > lim.returns) return { end: 'failed', why: 'its answers are too long' }; continue; }
         if (!r.calls.length) {
           const call = written(r.text, names);
           if (call === undefined || !names.includes(call)) {
@@ -96,7 +98,7 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
             // They look for their own word in the room: a piece on "Wall" is lost for whoever said "Hall".
             if (wrote && !named && names.includes('look') && step + 2 <= lim.steps) {
               named = true; const room = await tools.call('look', { at: ['room'] }, signal), low = room.text.toLowerCase(), gone = room.isError ? [] : namesSaid(said()).filter(n => !low.includes(`"${n.toLowerCase()}`));
-              if (gone.length) { h.onDrop?.(); turns.push({ who: 'person', text: `[ArtLux: the person speaks of ${gone.slice(0, 4).map(n => `"${n}"`).join(' and ')}, and no screen or strip in the room has this name, so they will not find it. If it is the name of one, give it with renameOutput, such as {"do":"renameOutput","id":"wall","name":"${gone[0]!}"}. Then say your last words again, in the language of the person, without a word about this.]` }); continue; }
+              if (gone.length) { drop(r.text); turns.push({ who: 'person', text: `[ArtLux: the person speaks of ${gone.slice(0, 4).map(n => `"${n}"`).join(' and ')}, and no screen or strip in the room has this name, so they will not find it. If it is the name of one, give it with renameOutput, such as {"do":"renameOutput","id":"wall","name":"${gone[0]!}"}. Then say your last words again, in the language of the person, without a word about this.]` }); continue; }
             }
             const time = step + 4 <= lim.steps && now() - start - spare <= lim.ms * 0.7;
             // "Done" rests on what the app has played, not on what the model believes. After a repair it is played again.
@@ -106,13 +108,22 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
               if (over()) return ended();
               const faults = /^REHEARSED: \d/m.test(x.text), last = plays >= PLAYS || !time, few = lim.steps - step - 1;
               if (!x.isError && (!again || faults)) {
-                checked = true; h.onDrop?.();
+                checked = true; drop(r.text, !faults);
                 turns.push({ who: 'person', text: `[ArtLux: before the person reads this, the app has played visits of your proposal:\n${told()}${x.text.slice(x.text.indexOf('REHEARSED:'), LONG)}\n${!last && few <= 2 * SOON ? `Only ${few} more answers of yours are possible, the last words among them. ` : ''}${last ? 'There is no time to repair more.' : `${faults ? 'Repair each fault with one edit. ' : ''}${again ? '' : `Then take the message above piece by piece: is each thing it says in the proposal, and joined to what must move it?${names.includes('see') && !seenIt ? ' Call see, and look at the pictures.' : ''} Correct what is missing or wrong. `}`}Then say your last words again, in the language of the person and in plain words, without a word about this message. Add ${faults && last ? 'what is still wrong, and ' : ''}one sentence that names what nobody has tried yet, such as real hands on the real table. Never say that you tested more than stands here.]` });
                 continue;
               }
             }
-            if (work < LARGE || checked || !time) return { end: 'done' };
-            checked = true; h.onDrop?.();
+            // "Ready" was said of a lamp whose nine pictures were all black.
+            if (black && wrote && !blackSaid && step + 2 <= lim.steps) {
+              blackSaid = true; drop(r.text, false);
+              turns.push({ who: 'person', text: `[ArtLux: the last time you looked, the picture was black, so nobody has seen that this works. ${time ? 'Find out why, repair it, and look again. If it stays black, s' : 'S'}ay so plainly in your last words, and do not call it ready. In the language of the person, without a word about this message.]` }); continue;
+            }
+            if (work < LARGE || checked || !time) {
+              // Asked to look once more, some have nothing to add, and the person would stand before an empty chat.
+              if (!r.text.trim() && (wrote || away) && !asked && step + 2 <= lim.steps) { asked = true; turns.push({ who: 'person', text: '[ArtLux: your answer was empty. Say your last words to the person now, in their language: what they see, and what is still missing.]' }); continue; }
+              return { end: 'done' };
+            }
+            checked = true; drop(r.text);
             turns.push({ who: 'person', text: `[ArtLux: before the person reads this, check it. Take the message above piece by piece: is each thing it says in the proposal, and joined to what must move it?${names.includes('see') && !seenIt ? ' Call see, and look at the pictures.' : ''} Correct what is missing or wrong. Then say your last words again, in the language of the person, without a word about this check.]` });
             continue;
           }
@@ -128,11 +139,11 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           if (over()) { results.push({ id: c.id, text: 'The person stopped this. Nothing was done.', isError: true }); continue; }
           if (i >= lim.calls) { results.push({ id: c.id, text: `Not done: at most ${lim.calls} calls at once.`, isError: true }); continue; }
           h.onTool?.(c.name);
-          const a = c.broken !== undefined ? { text: `The arguments are not JSON, so nothing was done. You sent: ${JSON.stringify(c.broken)}`, isError: true } : await tools.call(c.name, c.args, signal);
+          const a = c.broken !== undefined ? { text: `The arguments are not JSON, so nothing was done. You sent: ${JSON.stringify(c.broken)}`, isError: true } : c.name === 'see' && looked < lim.ms ? await (async () => { const at = now(); try { return await stopped(() => tools.call(c.name, c.args, signal)); } finally { looked += now() - at; } })() : await tools.call(c.name, c.args, signal);
           const s = a.text.length > LONG ? { ...a, text: `${a.text.slice(0, LONG)}… cut` } : a;
           results.push({ ...s, id: c.id });
-          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = fresh = true; work += large(c.name, c.args); seenIt = false; } }
-          if (c.name === 'see' && !a.isError) seenIt = true;
+          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = fresh = true; words = ''; work += large(c.name, c.args); seenIt = false; } }
+          if (c.name === 'see' && !a.isError) { seenIt = true; black = /NOTHING TO SEE: all of it is black/.test(a.text) && !/the most frequent colour is|the ground #|NOTHING TO SEE: all of it is #/.test(a.text); }
           const key = JSON.stringify([c.name, c.broken ?? c.args, a.text]), n = (seen.get(key) ?? 0) + 1;
           seen.set(key, n); same ||= n >= lim.same;
         }
@@ -156,6 +167,8 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
       throw e;
     } finally {
       clearTimeout(late);
+      // However it ended, the last words that were not wrong are better than none.
+      if (away && words && !h.signal?.aborted) h.onText?.(words);
       // The next message comes behind an answer, however short: some models refuse two of the same side.
       if (over() && turns.at(-1)?.who !== 'model') turns.push({ who: 'model', text: partial.trim() ? `${partial.trim()} ${STOPPED}` : STOPPED, calls: [] });
     }

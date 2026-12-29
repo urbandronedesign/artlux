@@ -25,6 +25,7 @@ export interface ChatNow {
   /** There is a key for Claude on this PC. */ claude: boolean;
   /** The last messages of this talk go to the one that was chosen now. */ carries: boolean;
   /** Which talk it is: New chat and another project begin another one. */ talk: string;
+  /** In which the app speaks beside the model. */ tongue: 'en' | 'fr';
   busy: boolean; lines: ChatLine[];
   /** Files that go with the next message. */ given: Chip[]; /** The model that answers sees pictures. `asks`: it is being tried now. Null: not known. */ eyes: boolean | 'asks' | null; /** Why the last one could not be taken. */ notGiven: string | null;
   looking: boolean; found: Found[];

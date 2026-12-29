@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { DragEvent, FormEvent, KeyboardEvent, ReactNode } from 'react';
 import type { Project } from '@artlux/ix-contracts';
 import type { ChatAct, ChatLine, ChatNow, Found } from '../preload/chat.ts';
+import { SAYS } from '../preload/chat-says.ts';
+import type { Says } from '../preload/chat-says.ts';
 import type { Chip } from '../preload/given.ts';
 import { useShown } from './shown.ts';
 import { joined } from '../preload/chat-told.ts';
@@ -14,7 +16,7 @@ import { tellLines } from './tell.ts';
 import './chat.css';
 
 export interface Chat { now: ChatNow; open: boolean; show: (open: boolean) => void; act: (a: ChatAct) => Promise<ChatNow>; /** Null: the person chooses them. */ give: (files: File[] | null) => Promise<ChatNow>; /** The proposal of this name stands in the panel, so nowhere else. */ has: (name: string) => boolean }
-const NONE: ChatNow = { model: null, key: null, agreed: false, talk: '', auto: true, claude: false, carries: false, busy: false, lines: [], given: [], eyes: null, notGiven: null, looking: false, found: [], trouble: null, link: { is: 'closed', name: null }, off: false, open: false };
+const NONE: ChatNow = { model: null, key: null, agreed: false, talk: '', auto: true, claude: false, carries: false, tongue: 'en', busy: false, lines: [], given: [], eyes: null, notGiven: null, looking: false, found: [], trouble: null, link: { is: 'closed', name: null }, off: false, open: false };
 
 export function useChat(): Chat {
   const [now, setNow] = useState(NONE), [open, setOpen] = useState(false);
@@ -39,14 +41,14 @@ export function ChatPanel({ c, a, session, project, trying, onTry }: { c: Chat; 
   useLayoutEffect(() => { const l = list.current; if (l && low.current) l.scrollTop = l.scrollHeight; });
   // What waits for an answer stands last, under the words about it.
   const waits = (l: ChatLine) => (l.who === 'proposal' || l.who === 'show') && l.is === 'waiting', lines = [...now.lines.filter(l => !waits(l)), ...now.lines.filter(waits)], live = now.busy ? now.lines.at(-1) : null;
-  const m = now.model, picking = setup || !now.off && m === null && now.link.is === 'choose', notice = !picking && m !== null && !now.agreed, can = there(now), empty = !Object.keys(project.root.nodes).length;
+  const m = now.model, picking = setup || !now.off && m === null && now.link.is === 'choose', notice = !picking && m !== null && !now.agreed, can = there(now), says = SAYS[now.tongue], empty = !Object.keys(project.root.nodes).length;
   useEffect(() => { if (can && !picking) field.current?.focus(); }, [can, picking]);
   // What was typed stays while nobody is there.
   const chips = now.given, shown = useShown(chips), [copy, setCopy] = useState<{ id: string; say: string } | null>(null);
   /** Into the project now, for a file that nothing shows yet. */
   const keepIt = async (g: Chip) => {
-    if (copy) return; setCopy({ id: g.id, say: 'Copies…' }); let say = '';
-    try { const r = await copied({ signal: new AbortController().signal, progress: (n, all) => setCopy({ id: g.id, say: `Copies… ${all ? Math.floor(100 * n / all) : 0} %` }) }, () => window.ix.bringGiven(session, [g.file])); if (r.ok) await act({ ungive: g.id }); else say = r.reason; } catch (e) { say = (e as Error).message; } finally { setCopy(say ? { id: '', say } : null); }
+    if (copy) return; setCopy({ id: g.id, say: says.copies(null) }); let say = '';
+    try { const r = await copied({ signal: new AbortController().signal, progress: (n, all) => setCopy({ id: g.id, say: says.copies(all ? Math.floor(100 * n / all) : 0) }) }, () => window.ix.bringGiven(session, [g.file])); if (r.ok) await act({ ungive: g.id }); else say = r.reason; } catch (e) { say = (e as Error).message; } finally { setCopy(say ? { id: '', say } : null); }
   };
   /** Paths in the words become chips, and the words keep only the name. Null: one of them could not be taken, and the words stay as they are. */
   const taken = async (t: string): Promise<string | null> => {
@@ -65,14 +67,14 @@ export function ChatPanel({ c, a, session, project, trying, onTry }: { c: Chat; 
     {/* Once it is connected, the bar below says who answers. */ (setup || !can) && <div className="who"><span role="status" className={m?.kind === 'farm' && now.link.is !== 'on' ? 'bad' : ''}>{state}</span>{now.off ? <button className="which" onClick={() => void act('on')}>Turn it on</button> : <button className="which" aria-expanded={picking} title="Another model, or no chat" onClick={() => setSetup(!setup)}>{setup ? 'Back' : 'Change'}</button>}</div>}
     {picking ? <Setup c={c} onDone={() => setSetup(false)} /> : notice ? <Notice key={m.mark} c={c} /> : <>
       <div className="lines" ref={list} role="log" onScroll={e => { const l = e.currentTarget; low.current = l.scrollHeight - l.scrollTop - l.clientHeight < 40; }}>
-        {lines.map(l => <Line key={l.id} l={l} last={l === live} a={a} session={session} project={project} trying={trying} onTry={onTry} onOther={() => field.current?.focus()} onAct={x => void act(x)} />)}
-        {now.busy && now.lines.at(-1)?.who === 'me' && <p className="did live" role="status">Thinks</p>}
+        {lines.map(l => <Line key={l.id} says={says} l={l} last={l === live} a={a} session={session} project={project} trying={trying} onTry={onTry} onOther={() => field.current?.focus()} onAct={x => void act(x)} />)}
+        {now.busy && now.lines.at(-1)?.who === 'me' && <p className="did live" role="status">{says.thinks}</p>}
         {!now.lines.length && <p className="hello">Say what you want, in your own language. I propose it, and nothing changes before you accept.</p>}
       </div>
       {!now.lines.length && <div className="wishes">{(empty ? FIRST : WISHES).map(w => <button key={w} onClick={() => { setText(w); field.current?.focus(); }}>{w}</button>)}</div>}
       <form className={`say ${over ? 'over' : ''}`} onSubmit={e => { e.preventDefault(); send(); }}>
         {chips.length > 0 && <ul className="chips" aria-label="Files for this message">{chips.map(g => <li key={g.id} className={g.wrong ? 'odd' : ''}>{shown.url(g.id) && <img src={shown.url(g.id)} alt="" />}<span title={g.name}><bdi>{g.name}</bdi><small>{g.wrong ?? [KINDS[g.kind], g.inside, mb(g.size)].filter(Boolean).join(' · ')}</small>{(g.kind === 'image' || g.kind === 'drawing') && !g.wrong && <Roles g={g} act={act} />}</span>{copy?.id === g.id ? <small role="status">{copy.say}</small> : g.goes && <button type="button" className="link" disabled={copy !== null && copy.id !== ''} title="Copy it into the project now, without a proposal" onClick={() => void keepIt(g)}>To content</button>}<button type="button" className="x" aria-label={`Take ${g.name} away`} title="Take it away" onClick={() => void act({ ungive: g.id })}>×</button></li>)}</ul>}
-        {chips.some(g => g.sees) && (now.eyes === false ? <p className="bad" role="alert">{blindSays(now)}</p> : now.eyes === 'asks' && <p className="did" role="status">Looks if this model sees pictures…</p>)}
+        {chips.some(g => g.sees) && (now.eyes === false ? <p className="bad" role="alert">{blindSays(now, says)}</p> : now.eyes === 'asks' && <p className="did" role="status">{says.eyes}</p>)}
         {(now.notGiven ?? (copy?.id === '' ? copy.say : null)) !== null && <p className="bad" role="alert">{now.notGiven ?? copy!.say}</p>}
         <textarea ref={field} aria-label="Say what you want" placeholder="Say what you want…" maxLength={8000} rows={Math.min(6, Math.max(2, text.split('\n').length))} value={text} onChange={e => setText(e.target.value)} onPaste={e => { const f = [...e.clipboardData.files], words = e.clipboardData.getData('text').trim(); /* A table copied out of a spreadsheet comes with a picture of itself. */ if (f.length && !(words && f.every(x => x.name === 'image.png'))) { e.preventDefault(); void give(f); } else { const t = words, l = pathsIn(t); /* Nothing but the place of a file, as Windows and macOS copy it. */ if (l.length === 1 && l[0]!.length === t.length) { e.preventDefault(); void act({ give: [l[0]!.path], way: 'path', talk: now.talk }); } } }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
         <div><button type="button" className="add" aria-label="Add files" title="A sketch to show, or films, images, 3D models and fonts for the piece. You can also drop or paste them here, or write where they are." onClick={() => void give(null)}>+</button><span className="sp" /><Models c={c} onMore={() => setSetup(true)} onDone={() => field.current?.focus()} />
@@ -87,30 +89,29 @@ const Roles = ({ g, act }: { g: Chip; act: Chat['act'] }) => <span className="ro
   <button type="button" aria-pressed={!!g.sketch} title="To build from. It is kept in the project, and no screen ever shows it" onClick={() => void act({ role: g.id, sees: g.kind === 'image' && (g.sees || !g.sketch), goes: g.kind !== 'image' && !!g.sketch, sketch: !g.sketch })}>Sketch</button>
   <button type="button" aria-pressed={g.goes} disabled={g.goes && (!g.sees || g.kind !== 'image')} title="The model can use the file in the piece" onClick={() => void act({ role: g.id, sees: g.sees, goes: !g.goes })}>Goes into the piece</button></span>;
 /** With those that can, as far as that is known. */
-const blindSays = (n: ChatNow): string => { const l = [...new Set([...n.found.flatMap(f => (f.closed ? [] : f.models.filter(m => m.sees).map(m => `${m.name} (${f.name})`))), ...(n.claude ? ['Claude'] : [])])].slice(0, 3); return `This model cannot see pictures. ${l.length ? `Choose one beside Send that can: ${l.join(', ')}.` : 'Choose another one beside Send, or say in words what is in it.'}`; };
+const blindSays = (n: ChatNow, says: Says): string => { const l = [...new Set([...n.found.flatMap(f => (f.closed ? [] : f.models.filter(m => m.sees).map(m => `${m.name} (${f.name})`))), ...(n.claude ? ['Claude'] : [])])].slice(0, 3); return says.blind(l.join(', ')); };
 
-const ENDED = { accepted: 'Accepted. Undo takes it back.', refused: 'Not taken. Nothing was changed.', gone: 'No longer there.' };
 const KINDS = { film: 'film', image: 'image', drawing: 'drawing', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound', sky: 'sky' }, mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
-function Line({ l, last, a, session, project, trying, onTry, onOther, onAct }: { l: ChatLine; onAct: (a: ChatAct) => void; last: boolean; a: Assistant; session: number; project: Project; trying: string | null; onTry: (p: { name: string; project: Project } | null) => void; onOther: () => void }) {
-  if (l.who === 'me' || l.who === 'model') return <p className={l.who}><bdi>{l.who === 'me' ? l.text : said(l.text)}</bdi>{l.who === 'me' && l.files && <small><bdi>{l.files.slice(0, 5).join(', ')}{l.files.length > 5 && ` and ${l.files.length - 5} more`}</bdi></small>}</p>;
-  if (l.who === 'did') return <p className={`did ${last ? 'live' : ''}`} role="status" title={l.steps.join('\n')}>{l.steps.at(-1)}{l.steps.length > 1 && ` · ${l.steps.length} steps`}</p>;
+function Line({ says, l, last, a, session, project, trying, onTry, onOther, onAct }: { says: Says; l: ChatLine; onAct: (a: ChatAct) => void; last: boolean; a: Assistant; session: number; project: Project; trying: string | null; onTry: (p: { name: string; project: Project } | null) => void; onOther: () => void }) {
+  if (l.who === 'me' || l.who === 'model') return <p className={l.who}><bdi>{l.who === 'me' ? l.text : said(l.text)}</bdi>{l.who === 'me' && l.files && <small><bdi>{l.files.slice(0, 5).join(', ')}{l.files.length > 5 && ` ${says.more(l.files.length - 5)}`}</bdi></small>}</p>;
+  if (l.who === 'did') return <p className={`did ${last ? 'live' : ''}`} role="status" title={l.steps.join('\n')}>{l.steps.at(-1)}{l.steps.length > 1 && ` · ${says.count(l.steps.length)}`}</p>;
   if (l.who === 'note') return <p className="did">{l.text}</p>;
-  if (l.who === 'trouble') return <p className="bad" role="alert">{l.text}{l.detail && <details><summary>Details</summary><small>{l.detail}</small></details>}</p>;
-  if (l.who === 'show') return <Schedule l={l} onAct={onAct} onOther={onOther} />;
+  if (l.who === 'trouble') return <p className="bad" role="alert">{l.text}{l.detail && <details><summary>{says.details}</summary><small>{l.detail}</small></details>}</p>;
+  if (l.who === 'show') return <Schedule says={says} l={l} onAct={onAct} onOther={onOther} />;
   const { desk } = a, w = desk.of(session);
-  if (l.is !== 'waiting' || !w || w.name !== l.name) return <p className={`done ${l.is}`}><b><bdi>{l.why}</bdi></b>{/* Decided here, and main has not said it back yet. */ l.is === 'waiting' ? '' : ENDED[l.is]}</p>;
+  if (l.is !== 'waiting' || !w || w.name !== l.name) return <p className={`done ${l.is}`}><b><bdi>{l.why}</bdi></b>{/* Decided here, and main has not said it back yet. */ l.is === 'waiting' ? '' : says.ended[l.is]}</p>;
   const look = desk.look(project, w), fits = 'project' in look, rest = desk.asleep(), on = trying === l.name, copy = desk.copying, no = desk.trouble(l.name);
   return <section className="card" aria-label="Proposal"><h3><bdi>{l.why}</bdi></h3>
-    {fits ? <ul title={look.what}>{tellLines(project, look.project, look.marks, look.first).map(t => <li key={t}><bdi>{t}</bdi></li>)}</ul> : <p className="bad">It does not fit your piece any more: {look.reason}</p>}
-    {!copy && fitsLine(w) && <p className="did">{fitsLine(w)}</p>}
-    {copy ? <p className="did" role="status">{w.fits ? 'Writes' : 'Copies'} <bdi>{copy.what}</bdi> into the project{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`} <button className="link" onClick={() => desk.stopCopy()}>Stop</button></p> : no !== null && <p className="bad" role="alert">{no}</p>}
+    {fits ? <ul title={look.what}>{tellLines(project, look.project, look.marks, look.first[says.tongue], 3, says).map(t => <li key={t}><bdi>{t}</bdi></li>)}</ul> : <p className="bad">{says.unfit} {look.reason}</p>}
+    {!copy && fitsLine(w) && <p className="did">{fitsLine(w, says)}</p>}
+    {copy ? <p className="did" role="status">{says.into(!!w.fits)[0]} <bdi>{copy.what}</bdi> {says.into(!!w.fits)[1]}{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`} <button className="link" onClick={() => desk.stopCopy()}>Stop</button></p> : no !== null && <p className="bad" role="alert">{no}</p>}
     <div className="row">{fits && <button className="bt yes" disabled={rest} title="One step: Undo takes it back" onClick={() => desk.accept(l.name)}>Accept</button>}
       {fits && <button className={`bt ${on ? 'on' : ''}`} aria-pressed={on} title="Play it here, only to look. The piece and the room stay as they are." onClick={() => onTry(on ? null : { name: l.name, project: look.project })}>{on ? 'Stop' : 'Try it'}</button>}
       <button className="bt" disabled={rest} onClick={() => desk.refuse(l.name)}>No</button><span className="sp" /><button className="link" title="Write what should be other. The better proposal takes the place of this one." onClick={onOther}>Change it</button></div></section>;
 }
 
-function Schedule({ l, onAct, onOther }: { l: Extract<ChatLine, { who: 'show' }>; onAct: (a: ChatAct) => void; onOther: () => void }) {
-  if (l.is !== 'waiting') return <p className={`done ${l.is}`}><b><bdi>{l.why}</bdi></b>{l.is === 'accepted' ? 'Accepted. Undo in the tab Show takes it back.' : l.trouble !== null ? `Not taken: ${l.trouble}. Ask again, and I make it from the show as it is now.` : ENDED[l.is]}</p>;
+function Schedule({ says, l, onAct, onOther }: { says: Says; l: Extract<ChatLine, { who: 'show' }>; onAct: (a: ChatAct) => void; onOther: () => void }) {
+  if (l.is !== 'waiting') return <p className={`done ${l.is}`}><b><bdi>{l.why}</bdi></b>{l.is === 'accepted' ? says.showTaken : l.trouble !== null ? says.showNot(l.trouble) : says.ended[l.is]}</p>;
   return <section className="card" aria-label="Schedule"><h3><bdi>{l.why}</bdi></h3><Days days={l.days} />{l.trouble !== null && <p className="bad" role="alert">{l.trouble}</p>}
     <div className="row"><button className="bt yes" title="One step: Undo in the tab Show takes it back. It does not start the show." onClick={() => onAct({ show: l.name, take: true })}>Accept</button><button className="bt" onClick={() => onAct({ show: l.name, take: false })}>No</button><span className="sp" /><button className="link" title="Write what should be other. The better schedule takes the place of this one." onClick={onOther}>Change it</button></div></section>;
 }

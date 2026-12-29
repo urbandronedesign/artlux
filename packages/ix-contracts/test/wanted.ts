@@ -90,3 +90,9 @@ const HONEST = `physics, collision, spring, serial, http, mqtt, midi, keyboard, 
 const split = (s: string) => s.split(',').map(w => w.trim()).filter(Boolean);
 export const WANTED: [word: string, names: string[]][] = FOUND.trim().split('\n').flatMap(l => { const i = l.lastIndexOf(': '), names = split(l.slice(i + 2)); return split(l.slice(0, i)).map(w => [w, names] as [string, string[]]); });
 export const NOT_THERE: string[] = split(HONEST.replace(/\n/g, ' '));
+/** The same in French, as students write: for the node browser and for the assistant. */
+export const WANTED_IN_FRENCH: [string, string[]][] = [
+  ['eau', ['Water']], ['la mer', ['Sea']], ['bouton', ['Button']], ['minuteur', ['Stopwatch', 'Countdown']], ['neige', ['ParticleSystem', 'Biomes']], ['montagne', ['Land', 'World']], ['particules', ['ParticleSystem', 'ForEach']],
+  ['bruit du vent', ['WindSound']], ['compte à rebours', ['Countdown']], ['bandeau led', ['LEDStrip']], ['suivre un chemin', ['SamplePath', 'Path']], ['machine à états', ['Automata']], ['au hasard', ['Random', 'RandomItem', 'RandomSpread']],
+  ['flou', ['Blur']], ['couleur', ['FromHSL', 'Colour', 'Color']], ['texte', ['Text']], ['écran', ['Screen']], ['palet', ['Puck']], ['caméra', ['Camera']], ['musique', ['AudioPlayer']],
+];

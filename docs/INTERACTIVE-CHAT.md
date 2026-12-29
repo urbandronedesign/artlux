@@ -38,7 +38,10 @@ when its password comes or goes: it may be another machine. Then it gets nothing
 
 ## Ask for something
 
-Write one wish, and press **Enter**. **Shift+Enter** makes a new line. Use your own language: it answers in the same one.
+Write one wish, and press **Enter**. **Shift+Enter** makes a new line. Use your own language: it answers in the same one. It finds nodes by French words as well as by
+English ones, with or without accents. When you write in French, what the app itself says in the chat is in French too: the steps,
+what a proposal does, and why something did not work. The buttons keep their English names, and a few reasons, such as why a file
+cannot be taken, are still in English.
 
 Good first wishes:
 

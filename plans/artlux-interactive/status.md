@@ -1,5 +1,7 @@
 # Where we are
 
+> **2026-12-29: a plan for the assistant's harness** ([assistant-harness.md](assistant-harness.md)): any model by a test and not by code, fewer steps, better pieces. Built so far: the search and the app's words in the chat in French, and three faults of the farm test. The rest waits for a yes.
+>
 > **2026-12-28, night: a plan for SDF** ([sdf.md](sdf.md)): shapes, assets and worlds computed on the graphics card. Started: step 1, the proof in our scene. Beside it an agent studies readable patches (subpatches).
 >
 > **2026-12-28, night: sound.** Sounds without a file are built: wind, water, under water, a wind turbine, an engine, noise, a tone, and *SoundPlace* ([sound-effects.md](sound-effects.md)). They are newer than 0.40.0-rc.3, so the installed app does not know them, and **nobody has judged them by ear yet**. The plan for better sounds, a wire that carries sound and a library around it is written and **postponed by the owner**: [sound-library.md](sound-library.md).

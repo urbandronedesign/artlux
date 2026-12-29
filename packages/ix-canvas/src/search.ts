@@ -1,5 +1,5 @@
 // What can be added here, found by name, by kind, or by a plain word: "smooth" finds Damper. Pure.
-import { answer, exact, libraryPins, moreWords, REGION_NAMES, REGION_SAYS, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
+import { answer, begunInFrench, exact, inEnglish, knows, LIBRARY, libraryPins, moreWords, REGION_NAMES, REGION_SAYS, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
 import type { PinKind, Project } from '@artlux/ix-contracts';
 import { frameAround, graphs, notInRegion } from '@artlux/ix-project';
 import { about, bracket, category, kindName, namesFile, splitUse } from './model.ts';
@@ -69,11 +69,22 @@ const firstOf = (kind: PinKind | undefined): string[] => (kind && FIRST[kind] ||
 /** Its shelf is open then. */
 export const leads = (kind: PinKind | undefined): boolean => !!kind && kind in FIRST;
 
+const KNOWN = new WeakMap<Library, (w: string) => boolean>();
+const knownIn = (lib: Library) => { let k = KNOWN.get(lib); if (!k) KNOWN.set(lib, k = knows(Object.values(lib))); return k; };
 /** What to say when `findNodes` finds nothing. */
-export const nothing = (text: string): string => answer(text) ?? 'Nothing by that name. Try a plain word: slow, light, touch.';
+export const nothing = (text: string, lib: Library = LIBRARY): string => answer(text) ?? answer(inEnglish(text, knownIn(lib)).text) ?? 'Nothing by that name. Try a plain word: slow, light, touch.';
 
 /** `kind`: what the waiting wire carries. A film is mostly for a Timeline. */
 export function findNodes(p: Project, path: string, lib: Library, text: string, accepts?: (what: What) => boolean, kind?: PinKind): Found[] {
+  const find = (t: string) => findWords(p, path, lib, t, accepts, kind), as = inEnglish(text, knownIn(lib)), first = find(text);
+  // In French, too. A block that the author named so comes first; and while they still type, what the word may become.
+  const more = as.read.length ? find(as.text) : first.length || answer(text) !== null ? [] : begunInFrench(text).flatMap(find);
+  if (!more.length) return first;
+  // A whole French word is meant as one. What may still become an English word keeps its first places: "form" on the way to FormatNumber.
+  const own = as.read.length && as.sure ? first.filter(f => /^(block|puck):/.test(f.key)) : first, has = new Set<string>();
+  return [...own, ...more].filter(f => !has.has(f.key) && has.add(f.key));
+}
+function findWords(p: Project, path: string, lib: Library, text: string, accepts?: (what: What) => boolean, kind?: PinKind): Found[] {
   const first = firstOf(kind), list = everything(p, path, lib).filter(f => !accepts || f.key !== 'new channel'), words = wordsOf(text);
   const seen = (f: Entry) => ({ key: f.key, name: f.name, where: `${f.shelf} ${f.category}`, tags: f.tags, about: f.about });
   const least = words.length && answer(text) !== null ? WHOLE : 1;

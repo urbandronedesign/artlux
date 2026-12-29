@@ -18,6 +18,7 @@ import type { Seal } from '../../src/interactive/main/chat.ts';
 import { findModels } from '../../src/interactive/main/models-near.ts';
 import { createGiven } from '../../src/interactive/main/given.ts';
 import type { ChatAct, ChatLine, ChatNow } from '../../src/interactive/preload/chat.ts';
+import { SAYS, tongueOf } from '../../src/interactive/preload/chat-says.ts';
 import { createTold, joined } from '../../src/interactive/preload/chat-told.ts';
 import { newShow } from '@artlux/ix-show';
 import type { ShowAsk, ShowFile, ShowNow } from '@artlux/ix-show';
@@ -57,6 +58,20 @@ test('a wish becomes a proposal; nothing changes before Accept; it is one step o
 });
 test('a model that has only looked and then says nothing is not silence for the person', async () => {
   const b = await (await bench((a, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : {}))).ready(); assert.match(JSON.stringify((await b.say('a channel')).at(-1)), /gave an empty answer/);
+});
+test('who writes in French is answered in French by the app too, and the names of the buttons stay', async () => {
+  const b = await (await bench((a, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : n === 1 ? {} : { status: 500 }))).ready(), l = await b.say("Quand on tourne le puck, l'eau monte"), did = l.find(x => x.who === 'did');
+  assert.match(JSON.stringify(did), /Regarde la pièce/); assert.match(JSON.stringify(l.at(-1)), /a donné une réponse vide/); assert.equal(b.now.tongue, 'fr');
+  // Too short to tell: it stays. Then the person changes.
+  const m = await b.say('ok'); assert.equal(b.now.tongue, 'fr'); assert.match(JSON.stringify(m.at(-1)), /Le modèle|a une|panne/); await b.say('show me the water on the wall please'); assert.equal(b.now.tongue, 'en');
+});
+test('the language of a message', () => {
+  for (const t of ['Mets un cercle rouge sur la table', "je veux que l'eau monte", 'ajoute une lampe', 'on voit rien', 'trop grand', "Mets La Maison du Lac sur l'écran Wall", 'Quand on pose le puck, écris "the sea is here with me" au mur']) assert.equal(tongueOf(t), 'fr', t);
+  for (const t of ['Put a red circle on the table', 'a lamp', 'Ein Kreis, wenn man den Puck dreht', 'Pon un círculo rojo en la mesa', 'Quiero que el agua suba cuando gire', 'Metti un cerchio sul tavolo', 'use the film le-mont-du-lac.mp4', 'Write "la mer est dans le mur" on the wall and show it']) assert.equal(tongueOf(t), 'en', t);
+  for (const t of ['', 'ok', '42', '"le chat"', 'non.mp4']) assert.equal(tongueOf(t), null, t);
+  // Both languages say the same things: no text is empty, and only what is the same word may be the same.
+  const flat = (o: object, at = ''): [string, unknown][] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? flat(v, `${at}${k}.`) : [[at + k, v] as [string, unknown]])), en = new Map(flat(SAYS.en)), fr = new Map(flat(SAYS.fr));
+  assert.deepEqual([...fr.keys()], [...en.keys()]); for (const [k, v] of fr) if (typeof v === 'string') { assert.ok(v.trim(), k); if (k !== 'card.kind.table') assert.notEqual(v, en.get(k), k); }
 });
 test('after the rehearsal of a larger wish the last words stand there once', async () => {
   const three = { calls: [{ name: 'edit', args: { why: 'Three', edits: ['a', 'b', 'c'].map(id => ({ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } })) } }] };
@@ -142,7 +157,7 @@ test('New chat takes away what waits, and the next wish does not grow it', async
   await b.say('y'); b.desk.accept(b.waiting()); assert.ok(b.has('fresh')); assert.ok(!b.has('old'));
 });
 test('the window hears only what is new, and has all of it', () => {
-  const tell = createTold(), base = { model: null, key: null, agreed: true, auto: true, talk: 'talk1', claude: false, carries: false, given: [], notGiven: null, eyes: null, busy: true, looking: false, found: [], link: { is: 'on', name: 'x' }, off: false, open: true, trouble: null } as Omit<ChatNow, 'lines'>, at = (...lines: ChatLine[]): ChatNow => ({ ...base, lines: structuredClone(lines) });
+  const tell = createTold(), base = { model: null, key: null, agreed: true, auto: true, talk: 'talk1', claude: false, carries: false, given: [], notGiven: null, eyes: null, busy: true, tongue: 'en', looking: false, found: [], link: { is: 'on', name: 'x' }, off: false, open: true, trouble: null } as Omit<ChatNow, 'lines'>, at = (...lines: ChatLine[]): ChatNow => ({ ...base, lines: structuredClone(lines) });
   const long = 'a'.repeat(20_000), first = at({ id: 1, who: 'me', text: long }, { id: 2, who: 'model', text: 'I' }), second = at({ id: 1, who: 'me', text: long }, { id: 2, who: 'model', text: 'I look' }, { id: 3, who: 'did', steps: ['Looks'] }), third = at({ id: 1, who: 'me', text: long }, { id: 3, who: 'did', steps: ['Looks', 'Writes'] });
   let w: ChatNow | null = at(); for (const n of [first, second, third, at(), first]) { const t = structuredClone(tell(n)); if (n === second || n === third) assert.ok(JSON.stringify(t).length < 1000); w = joined(w!, t); assert.deepEqual(w, n); }
   // A window that was loaded again has nothing: it asks for all.

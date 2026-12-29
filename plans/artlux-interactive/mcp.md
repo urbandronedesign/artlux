@@ -31,7 +31,7 @@
 | Tool | Gives or does | Changes the piece |
 |---|---|---|
 | `look` | without `at`: the piece in short, with names, ids and the version `rev`. With `at`: some places in full, such as `root/logic` (with its code, if it has one), `block:<id>`, `assets` | no |
-| `find` | nodes and ready recipes that match plain `words`, with exact pins and an edit that adds them; without words, everything by shelf; with the name of an edit, how it is written; with *ThreeJS* or *Shader*, how its code is written | no |
+| `find` | nodes and ready recipes that match plain `words`, English or French, with exact pins and an edit that adds them; without words, everything by shelf; with the name of an edit, how it is written; with *ThreeJS* or *Shader*, how its code is written | no |
 | `edit` | `edits`: several at once, all or nothing; `why`, for you to read; `rev` | **yes** |
 | `try_code` | runs code in a closed page: a small picture, or the fault with its line. Only when the program has such a page | no |
 | `write_code` | a node *ThreeJS*, *Shader* or *ShaderMaterial* with its code as plain text; or a change of one; with `more`, several in one change | **yes** |
@@ -462,4 +462,22 @@ Six wishes, one run each, by a model of the farm (Qwen 4), one question at a tim
 
 - **The black lamp was our fault.** Without a graphics card, the clock of the pictures says nothing: a plain colour "took" as long as the lamp, and was refused as *too heavy*. The assistant wrote its code eight times, and at the end said "ready" although it had never seen a picture. Now pictures of a copy are not stopped by that clock when there is no card (`noCard` in ix-draw). What plays live is guarded as before. A test in `packages/ix-scene/test/studio.cjs` holds both.
 - Both times the lamp was made with own code (*Shader*) and not with the SDF nodes, although *find* named them.
-- **Open:** the rehearsal says "Puck 1 is put down, and nothing appears" for pieces that only change when the puck is *turned* (balls, corals). And "ready" must not be said of a picture that nobody saw.
+- **Three more faults, repaired the same day.** The rehearsal said "Puck 1 is put down, and nothing appears" for pieces that only change when the puck is *turned* (balls, corals): now it turns the puck first, and also hears a puck that is wired straight to what draws. When the last picture was only black, the model is told once that nobody has seen the piece work, and not to call it ready. And when its last answer is empty, it is asked once more; else the person gets back the words of before.
+
+## 15. 2026-12-29: the same kind of wishes in French
+
+Written as a student writes, one run each, one question at a time. A hint and no proof.
+
+| Wish | Model | Questions | Refused | Time | Result |
+|---|---|---|---|---|---|
+| A lava lamp | Qwen 4 | 8 | 0 of 9 | 38 s | right |
+| Two balls that melt when a puck is turned | Qwen 4 | 14 | 1 of 16 | 55 s | right |
+| Mountains, ten houses, a puck brings winter | Qwen 4 | 17 | 0 of 18 | 40 s | right; the houses are plain boxes |
+| Two balls | Mistral 5 Nano (preview) | 10 | 0 of 15 | 302 s | made, then out of time before its last words |
+| A lava lamp | Mistral 5 Nano (preview) | 7 | 0 of 9 | 300 s | made, but still at work on its look when the time was over |
+
+- **French was no hindrance for Qwen 4** in these three. It searches in English by itself and answers in French.
+- **Mistral searched in French**, and *lampe à lave, gouttes molles…* gave it our recipe at once. So the French search helps the weaker model.
+- **Mistral is slow, not wrong:** nearly all of the 300 s went into its answers. A budget by profile (H2, H5) must give such a model more time.
+- **Slow pictures cost the time of the model.** A first run of the winter wish stopped at 300 s, of which 280 s were tools, on a PC without a graphics card that was busy with other things. Now the time of *see* does not count, up to once more the time that the model has.
+- What the app had taken off the screen for a check is given back when the talk ends in another way, unless the check has shown it to be wrong.

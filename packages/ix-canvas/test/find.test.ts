@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { answer, LIBRARY } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { untaught } from '@artlux/ix-contracts/words';
-import { NOT_THERE, WANTED } from '@artlux/ix-contracts/wanted';
+import { NOT_THERE, WANTED, WANTED_IN_FRENCH } from '@artlux/ix-contracts/wanted';
 import { findNodes, nothing } from '../src/search.ts';
 
 const find = (text: string) => findNodes(autumn(), 'root', LIBRARY, text).map(f => f.name);
@@ -21,3 +21,10 @@ test('a whole word comes before the beginning of a longer one, and small words c
   assert.equal(find('dam')[0], 'Damper', 'while one is still writing'); assert.deepEqual(find('COLOUR'), find('color'));
 });
 test('each word that is taught belongs to something that is there', () => assert.deepEqual(untaught(LIBRARY), []));
+test('the same in French, also while one still types; a block with a French name comes first', () => {
+  assert.deepEqual(WANTED_IN_FRENCH.filter(([w, names]) => !find(w).slice(0, 3).some(n => names.includes(n))).map(([w, names]) => `${w}: wants ${names[0]}, gets ${find(w).slice(0, 3).join(', ') || 'nothing'}`), []);
+  assert.ok(find('monta').slice(0, 6).some(n => n === 'Land' || n === 'World'), find('monta').join(', '));
+  const p = autumn(), id = Object.keys(p.blocks)[0]!; p.blocks[id]!.name = 'La mer'; const l = findNodes(p, 'root', LIBRARY, 'mer').map(f => f.name); assert.equal(l[0], 'La mer'); assert.ok(l.slice(0, 3).includes('Sea'), l.join(', '));
+  // Half an English word keeps what it is on the way to.
+  assert.ok(find('form').slice(0, 3).some(n => /^Format/.test(n)), find('form').slice(0, 6).join(', ')); assert.ok(find('house').slice(0, 3).includes('WorldPoint'), find('house').slice(0, 3).join(', '));
+});

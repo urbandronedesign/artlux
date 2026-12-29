@@ -7,6 +7,8 @@ import type { Role } from '@artlux/ix-content/fit';
 import { sameFile, usesOf } from '@artlux/ix-content/uses';
 import { called, codesOf, plain, reordered, sending, unplugged } from '@artlux/ix-mcp/border';
 import { applyEdits, checkProject, graphs, nodeName } from '@artlux/ix-project';
+import { SAYS } from '../preload/chat-says.ts';
+import type { Says, Tongue } from '../preload/chat-says.ts';
 import type { AssistantAnswers, AssistantAsk, AssistantSaid, Decided } from '../preload/assistant.ts';
 
 export interface OpenDoc { session: number; path: string | null; project: Project; running: { readonly play: { visit: Visit }; readonly out: Pick<PlayOut, 'values'> } }
@@ -26,7 +28,7 @@ export interface Side {
 /** `from`: its original. */
 export interface LightOne { from: string; to: string; size: number; role: Role }
 export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Copied into the project before it is accepted. */ given: string[]; /** Light ones of files, made before it is accepted. */ fits?: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
-export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** The parts of it that must not hide: code, what is cut, the room. */ first: string[]; /** Errors that are not there now. */ errors: Problem[] }
+export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** The parts of it that must not hide: code, what is cut, the room. In the language of the chat. */ first: Record<Tongue, string[]>; /** Errors that are not there now. */ errors: Problem[] }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** What is new or other in `is`. A place on the canvas alone is no change, unless it changes an order that counts. `gone` cannot be drawn, so it is counted; a wire that goes can, between two nodes that stay. */
@@ -67,30 +69,32 @@ export function difference(was: Project, is: Project): { marks: Mark[]; fresh: n
   return { marks, fresh, changed, gone, wired, cut, turned };
 }
 /** What becomes of the room: that is outside of the canvas, and must not hide in a number. */
-function roomLine(was: Project, is: Project): string[] {
-  const a = was.room.outputs, b = is.room.outputs, q = called, kind = { table: 'table', screen: 'screen', strip: 'light strip', light: 'DMX light' };
+function roomLine(was: Project, is: Project, t: Says['card']): string[] {
+  const a = was.room.outputs, b = is.room.outputs, q = called;
   /** Which output each node shows on. */
   const shows = (p: Project) => new Map(graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([id, n]) => (typeof n.set?.Output === 'string' && n.set.Output ? [[`${path}/${id}`, { on: n.set.Output, name: nodeName(p, n, id) }] as const] : []))));
   const before = shows(was), nameOf = (id: string) => q(Object.hasOwn(b, id) ? b[id]!.name : id);
-  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [`${q(n.name)} now shows on ${nameOf(n.on)}`])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`new ${o.kind === 'sender' ? `${o.by === 'ndi' ? 'NDI' : 'Spout'} sender` : kind[o.kind]} ${q(o.name)}${o.kind === 'strip' || o.kind === 'light' ? `, sent to ${plain(o.host, 60)}` : o.kind === 'screen' ? ', on no display' : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [`${q(o.name)}: ${x.count} → ${o.count} lights`] : x !== o && !same(x, o) ? [`output ${q(o.name)} changed`] : []; }),
-    ...Object.entries(a).flatMap(([id, o]) => (Object.hasOwn(b, id) ? [] : [`output ${q(o.name)} removed`])),
-    ...Object.entries(is.room.devices ?? {}).flatMap(([id, d]) => (Object.hasOwn(was.room.devices ?? {}, id) ? [] : [`new device ${q(d.name)}, without an address`]))];
+  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [t.shows(q(n.name), nameOf(n.on))])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`${t.fresh(o.kind === 'sender' ? `${o.by === 'ndi' ? 'NDI' : 'Spout'} ${t.kind.sender}` : t.kind[o.kind], q(o.name))}${o.kind === 'strip' || o.kind === 'light' ? t.sentTo(plain(o.host, 60)) : o.kind === 'screen' ? t.noDisplay : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [t.lights(q(o.name), x.count, o.count)] : x !== o && !same(x, o) ? [t.outChanged(q(o.name))] : []; }),
+    ...Object.entries(a).flatMap(([id, o]) => (Object.hasOwn(b, id) ? [] : [t.outGone(q(o.name))])),
+    ...Object.entries(is.room.devices ?? {}).flatMap(([id, d]) => (Object.hasOwn(was.room.devices ?? {}, id) ? [] : [t.device(q(d.name))]))];
 }
 /** Code runs in the app: it is said by itself, whatever the assistant writes about its change. */
-function codeLine(was: Project, is: Project): string[] {
-  const a = codesOf(was), b = codesOf(is), there = new Set(graphs(is).flatMap(({ path, graph }) => Object.keys(graph.nodes).map(id => `${path}/${id}`))), some = (l: string[]) => `${l.slice(0, 6).join(', ')}${l.length > 6 ? ` and ${l.length - 6} more` : ''}`;
+function codeLine(was: Project, is: Project, says: Says): string[] {
+  const t = says.card;
+  const a = codesOf(was), b = codesOf(is), there = new Set(graphs(is).flatMap(({ path, graph }) => Object.keys(graph.nodes).map(id => `${path}/${id}`))), some = (l: string[]) => `${l.slice(0, 6).join(', ')}${l.length > 6 ? ` ${says.more(l.length - 6)}` : ''}`;
   const fresh: string[] = [], other: string[] = [], gone = [...a].filter(([k]) => !b.has(k) && there.has(k)).map(([, c]) => called(c.name));
-  for (const [k, c] of b) { const x = a.get(k); if (!x) fresh.push(called(c.name)); else if (x.code !== c.code || x.use !== c.use) other.push(`${called(x.name)}${x.name === c.name ? '' : ` (now ${called(c.name)})`}`); }
-  return [...(other.length ? [`the code of ${some(other)} is replaced`] : []), ...(fresh.length ? [`new code in ${some(fresh)}`] : []), ...(gone.length ? [`the code of ${some(gone)} is removed`] : [])];
+  for (const [k, c] of b) { const x = a.get(k); if (!x) fresh.push(called(c.name)); else if (x.code !== c.code || x.use !== c.use) other.push(`${called(x.name)}${x.name === c.name ? '' : t.was(called(c.name))}`); }
+  return [...(other.length ? [t.replaced(some(other))] : []), ...(fresh.length ? [t.code(some(fresh))] : []), ...(gone.length ? [t.codeGone(some(gone))] : [])];
 }
 /** What stops working is named, not only counted. */
-function plugLine(was: Project, is: Project): string[] {
+function plugLine(was: Project, is: Project, says: Says): string[] {
+  const t = says.card;
   // First what nobody may have thought of.
   const first = { pin: 0, kind: 1, cut: 2 }, all = unplugged(was, is).sort((a, b) => first[a.why] - first[b.why]).map(w => {
-    const what = w.channel !== undefined ? `channel ${called(was.channels[w.channel]?.name ?? w.channel)}` : 'wire', end = `${w.into ? 'into' : 'from'} ${called(w.pin)} of ${called(w.name)}`, many = (w.wires ?? 1) > 1;
-    return w.why === 'kind' ? `the ${many ? 'wires' : 'wire'} ${end} no longer ${many ? 'fit' : 'fits'}` : `cuts the ${many ? `${w.wires} wires` : what} ${end}`;
+    const end = t.end(w.into, called(w.pin), called(w.name)), n = w.wires ?? 1;
+    return w.why === 'kind' ? t.unfit(n > 1, end) : t.cuts(n, w.channel === undefined ? null : called(was.channels[w.channel]?.name ?? w.channel), end);
   });
-  return all.length > 3 ? [...all.slice(0, 3), `and ${all.length - 3} more`] : all;
+  return all.length > 3 ? [...all.slice(0, 3), says.more(all.length - 3)] : all;
 }
 const wires = (n: number) => `${n} ${n === 1 ? 'wire' : 'wires'}`;
 
@@ -157,8 +161,8 @@ export function createDesk(side: Side, rest = 1000) {
     let l: Look | { reason: string };
     if (!r.ok) l = { reason: r.reason }; else if (no) l = { reason: no }; else {
       const { marks, fresh, changed, gone, wired, cut, turned } = difference(p, r.project), there = (f: string) => !of.missing.includes(f), had = new Set(checkProject(p, libraryPins, there).map(x => JSON.stringify(x))), problems = checkProject(r.project, libraryPins, there);
-      const code = [...codeLine(p, r.project), ...plugLine(p, r.project)], room = roomLine(p, r.project);
-      l = { project: r.project, marks, problems, first: [...code, ...room], what: [...code, fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...turned, ...room].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
+      const code = (t: Says) => [...codeLine(p, r.project, t), ...plugLine(p, r.project, t)], room = (t: Says) => roomLine(p, r.project, t.card), first = (t: Says) => [...code(t), ...room(t)];
+      l = { project: r.project, marks, problems, first: { en: first(SAYS.en), fr: first(SAYS.fr) }, what: [...code(SAYS.en), fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...turned, ...room(SAYS.en)].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
     }
     last = { p, of, look: l };
     return l;

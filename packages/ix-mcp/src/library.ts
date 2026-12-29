@@ -1,6 +1,6 @@
 // "Something that makes a value soft" finds Damper. What can be put in a graph, by plain words, with its pins and one line that adds it.
 import { BUILT as BLOCKS, LIBRARY_FILE } from '@artlux/ix-blocks';
-import { answer, DEVICE_KINDS, exact, LIBRARY, LIGHT, moreWords, PUCKS, REGION_RUNS, scoreWord, SENDERS, SHELVES, simple, TABLE_OBJECT, libraryPins, TALKS, WHOLE } from '@artlux/ix-contracts';
+import { answer, DEVICE_KINDS, exact, inEnglish, knows, LIBRARY, LIGHT, moreWords, PUCKS, REGION_RUNS, scoreWord, SENDERS, SHELVES, simple, TABLE_OBJECT, libraryPins, TALKS, WHOLE } from '@artlux/ix-contracts';
 import { HELP, helpOf } from '@artlux/ix-help';
 import type { PinSpec, Project, SendBy } from '@artlux/ix-contracts';
 import { freshId, graphAt, takeBlock } from '@artlux/ix-project';
@@ -229,9 +229,15 @@ function score(word: string, t: Thing): number {
 
 /** A small model reads all of it before it goes on. */
 const LONG = 8800;
+const english = knows([...BUILT, ...RECIPES, ...READY, ...Object.values(LIBRARY)]);
 export function search(p: Project, asked: string, max: number, shorter = false): string {
+  // French is read as the English search words, and said, so that the model sees what was looked for.
+  const { text, read } = inEnglish(asked, english);
+  return read.length ? `Read in English as "${text}".\n${searched(p, text, max, shorter)}` : searched(p, text, max, shorter);
+}
+function searched(p: Project, asked: string, max: number, shorter: boolean): string {
   const things: Thing[] = [...BUILT.map(b => ({ ...b, tags: [...b.tags, ...moreWords(({ 'block:<id>': 'new block', 'puck:<id>': 'new puck', channel: 'new channel', foreach: 'new foreach', repeat: 'new repeat' } as Record<string, string>)[b.use] ?? b.use)] })), ...RECIPES, ...READY, ...Object.keys(LIBRARY).sort().map((use): Thing => { const l = LIBRARY[use]!; return { use, ...l, add: { do: 'addNode', graph: l.place === 'puck' ? `puck:${Object.keys(p.pucks).sort()[0] ?? '<id>'}` : 'root', id: use.replace(/^artlux\/|@.*$/g, ''), node: { use } } }; }),
-    ...(['block', 'puck'] as const).flatMap(k => Object.keys(p[`${k}s`]).sort().map((i): Thing => { const x = p[`${k}s`][i]!; return { use: `${k}:${i}`, name: x.name, category: 'of this project', about: `This ${k === 'block' ? 'block' : 'puck UI'} once more, with other content.`, tags: [i], in: x.inputs, out: x.outputs, foreign: true, add: { do: 'addNode', graph: 'root', id: i, node: { use: `${k}:${i}` } } }; }))];
+    ...(['block', 'puck'] as const).flatMap(k => Object.keys(p[`${k}s`]).sort().map((i): Thing => { const x = p[`${k}s`][i]!; return { use: `${k}:${i}`, name: x.name, category: 'of this project', about: `This ${k === 'block' ? 'block' : 'puck UI'} once more, with other content.`, /* A block with a French name is found by what it means, too. */ tags: [i, ...inEnglish(x.name, english).read.map(r => r[1])], in: x.inputs, out: x.outputs, foreign: true, add: { do: 'addNode', graph: 'root', id: i, node: { use: `${k}:${i}` } } }; }))];
   // Finished blocks stand behind the nodes that fit, unless one is asked for: a piece is built from nodes.
   const wanted = /\b(building|finished|ready)[- ]?(made )?blocks?\b|\baddblock\b/i.test(asked), list = words(wanted ? asked.replace(/\b(building|finished|ready[- ]?(made)?|blocks?|addblock)\b/gi, ' ') : asked), behind = (t: Thing) => (READY.includes(t) === wanted ? 0 : 1);
   const name = (t: Thing) => (t.foreign ? quote(t.name, 60) : t.name);
@@ -266,5 +272,5 @@ export function search(p: Project, asked: string, max: number, shorter = false):
   const ready = top.some(x => x.t.use === 'recipe') ? null : found.find(x => x.t.use === 'recipe');
   if (ready) lines.push(`Ready-made, many nodes with one edit: ${json({ do: 'addRecipe', name: ready.t.name })}`);
   const answerText = first + (found.slice(0, max + 12).some(x => x.t.foreign) ? `${DATA}\n` : '') + lines.join('\n') + (found.length > max ? `\nAlso: ${found.slice(max, max + 12).map(x => (x.t.use === 'recipe' || x.t.use === 'building block' ? `${x.t.use} "${x.t.name}"` : `${name(x.t)} (${x.t.use})`)).join(', ')}${found.length > max + 12 ? ` … ${found.length - max - 12} more: use other words` : ''}` : '');
-  return answerText.length > LONG && max > 1 ? search(p, asked, max - 1, true) : answerText;
+  return answerText.length > LONG && Math.min(max, found.length) > 1 ? searched(p, asked, Math.min(max, found.length) - 1, true) : answerText;
 }
