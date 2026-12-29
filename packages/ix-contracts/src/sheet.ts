@@ -10,7 +10,7 @@ export const KIND_SAYS: Record<PinKind, string> = {
   point: 'A place: X and Y together', list: 'Many values, one after the other', content: 'The name of a file of the project: a film, an image, a 3D scene',
   picture: 'What a screen can show: a film, an image, a drawing', transform: 'Where a thing is, how it is turned, and how large it is', event: 'A moment: something happens now. Some also say where or what',
   entity: 'A thing or a light in a 3D scene', points: 'Places on a surface, each with its direction', material: 'What the surface of a 3D thing looks like', camera: 'From where one looks at a 3D scene',
-  effects: 'What is done to the finished 3D picture', layer: 'A shape or words on a 2D sheet', paint: 'How a 2D shape is filled, or its line drawn',
+  effects: 'What is done to the finished 3D picture', layer: 'A shape or words on a 2D sheet', paint: 'How a 2D shape is filled, or its line drawn', land: 'A land without an edge, with its rain, snow and trees', sdf: 'Shapes made of formulas, which melt, cut and bend',
 };
 
 export interface PinSheet {

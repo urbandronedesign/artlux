@@ -1,6 +1,7 @@
 export * from './values.ts';
 export { textWidth } from './letters.ts';
 export * from './document.ts';
+export * from './cables.ts';
 export * from './regions.ts';
 export * from './visit.ts';
 export * from './nodes.ts';
@@ -16,6 +17,9 @@ export * from './touch.ts';
 export * from './travel.ts';
 export * from './actor.ts';
 export * from './waves.ts';
+export * from './land.ts';
+export * from './worlds.ts';
+export * from './sdf.ts';
 export * from './av.ts';
 export * from './sound-fx.ts';
 export * from './talk.ts';

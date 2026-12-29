@@ -84,6 +84,8 @@ export function wayOut(from: PinKind, into: PinSpec): string {
   if (into.kind === 'picture' && (from === 'entity' || from === 'layer')) return `. A Renderer between them makes a picture of it`;
   if (from === 'picture' && into.kind === 'entity') return '. A Quad between them puts a picture into a 3D scene';
   if (from === 'picture' && into.kind === 'layer') return '. DrawPicture between them puts a picture on a 2D sheet';
+  if (from === 'sdf' && into.kind === 'entity') return '. An SDFThing between them puts the shape into a 3D scene';
+  if (from === 'entity' && into.kind === 'sdf') return '. Take a shape of the shelf SDF instead: a mesh has no distance in it';
   if (from === 'points' && into.kind === 'entity') return '. CopyToPoints between them puts a thing on each point';
   if (from === 'entity' && into.kind === 'points') return '. A Scatter between them lays points on the thing';
   if (from === 'colour' && into.kind === 'paint') return '. A Fill between them paints with a colour';

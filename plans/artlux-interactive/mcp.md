@@ -434,3 +434,15 @@ Taken 2026-12-24. **Changed 2026-12-25** by the owner, who wants any assistant t
 - A recipe added twice gets channels of its own. `setPuck` takes states alone. The rehearsal names messages of devices that it could not try.
 - The limits are nearly reached: `SKILL.md` 20,990 of 21,000 letters, the skill in one file 44,923 of 45,000. The next addition has to take something out.
 - Not tried yet with a model: only the tests have read these texts.
+
+## 13. 2026-12-29: patches that a person can read
+
+- **Too full is said, never refused** (`packages/ix-mcp/src/parts.ts`): more than 15 nodes on the first page or 25 in a patch gives one sentence, HARD TO READ, with the parts that the app would make. `edit` says it only for a page that it made fuller; `look` and `check` always.
+- **`makeParts`** turns a page into named patches: with `parts` those of the assistant, without it the cut of the app. Small maths goes with the thing it serves, then the cut goes where few wires cross. Never a loop. It compares what arrives at each input before and after; a node that would change the order stays outside, and that is said. The check is `keepOrder` of ix-project, and Ctrl+G uses it too. A page of 2000 nodes takes less than 0.1 s.
+- **`makeBlock`** works inside a block too, names its pins after what feeds them, and never makes an input `Awake` by accident.
+- **Cables:** `connect` and `disconnect` take the name of a group. What finds no partner is said as LEFT OVER.
+- **Dead wires** (`dead.ts`): `connect` refused them already. A wire inside of a new part (`addPart`) and one written by a script were not looked at. Now it is left out and said (NOT WIRED), or refused (`openFolder().apply`), with the nearest right pin, or a *Not* behind it. `look`, `check` and `ix-mcp.ts <folder> --check` name old ones. Only a wire that the call itself brought is left out. One that was there before stays (NOW WITHOUT A PIN), for its pin may come back. New code with other inputs: the app takes those wires off, as in the page Code; a wire is put on again when only capitals differ, else it is said with the way back.
+- **A large piece is read by its parts:** above 40 nodes `look` counts the small ones and lists only the others.
+- The skill has a file `readable.md`; `find "readable patches"` gives it.
+- **The trial with a model** (Sonnet, one run for each task and side, so a hint and no proof). A drawn harbour of nodes: 121 nodes on the first page before, 15 after, in 14 named patches, and about a fifth more to read. A small piece (12 and 12) and a whole piece with two pucks (15 and 13) were short on both sides, for the model wrote the drawing as one node of code. No dead wire on either side, so the trial says nothing about them: the tests do. All six pass the rehearsal, nobody looked at their pictures. The side after was not the same for all three: the whole piece had the nodes for shapes and worlds, the other two did not. The two earlier runs also went around a fault of the test program.
+- Limits now: `SKILL.md` 20,964 of 21,000, the one file 44,969 of 45,000.

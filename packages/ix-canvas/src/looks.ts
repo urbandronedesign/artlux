@@ -30,12 +30,14 @@ export interface LooksSide {
 
 export const PREVIEW = 'artlux/preview@1';
 /** Kinds that can be drawn alone when one points at their wire. */
-export const DRAWN_ALONE: ReadonlySet<PinKind> = new Set<PinKind>(['picture', 'entity', 'points', 'material', 'layer', 'paint']);
+export const DRAWN_ALONE: ReadonlySet<PinKind> = new Set<PinKind>(['picture', 'entity', 'points', 'material', 'layer', 'paint', 'sdf', 'land']);
 /** Its code is written on a page, never in Details. */
 export const hasCode = (use: string): boolean => use === THREE_CODE || use === SHADER || use === SHADER_MATERIAL;
 
 /** Does this node have a live picture? `open`: shown at first. A filter would only repeat what stands beside it. */
 export function lookOf(n: Pick<GraphNode, 'use' | 'set'>): { pin: string; ratio: number; open: boolean } | null {
+  // A shape that melts is known by what came out of it so far: each node can show it, when somebody opens it.
+  if (DRAW[n.use]?.out[0]?.kind === 'sdf') return { pin: 'SDF', ratio: 1, open: false };
   if (n.use === THREE_CODE ? n.set?.Space === 'Table' : n.use !== PREVIEW && !makesPicture(n.use)) return null;
   const asScreen = n.set?.Size === AS_SCREEN; // Which one, only the running picture knows: until then the usual shape.
   const side = (v: unknown, or: number) => (typeof v === 'number' && v > 0 ? v : or), d = DRAW[n.use];

@@ -32,6 +32,9 @@ and outputs.
 4. Give it a name in *Details*.
 5. Double-click it to go inside. **Back** brings you out again.
 
+What lies over what stays as it was. It cannot stay when another layer stands between two of your nodes: then a line says
+where the order changed, and Ctrl+Z takes it back. Choose the layer between them too, or leave one out.
+
 You can also begin empty: double-click the canvas and choose **New block**.
 
 ### Its inputs and outputs
@@ -46,6 +49,27 @@ Inside a block there are two special nodes. **In** has what comes from outside. 
   *More*.
 - An output with the name `finished` and the kind *event* says that the block has come to its end. An *Automata* can
   wait for it.
+
+### Many wires as one: groups and cables
+
+Does a patch have many inputs or outputs? Put those that belong together into a **group**. On the node, a group is one
+line with its name and the number of its pins, such as *Camera 10*. The wires between two groups are one thick line: a
+**cable**. A group is only for the eye. The piece does the same with it and without it.
+
+- **Look inside:** click the name of the group, and its pins stand below it. The node is longer now and may cover the
+  one below. Click elsewhere on the canvas, and it closes. Point at a cable to see its name, and each value in it.
+- **Join two groups:** drag the dot of a group to another node. Each wire goes to the pin with the same name, if the kind
+  fits. A message says which found no place. All of it is one step to undo.
+- **Give a group to a patch:** drag it to a block that has no pins with these names, or to the free place of *In* or
+  *Out*. The patch gets the group, with all its pins.
+- **One wire only:** hold the wire on a closed group for a moment. The group opens, and you choose the pin.
+- **Make a group:** right-click a pin of a block and choose **New group**. For several pins, click the block, open **Its
+  pins** in *Details*, and click **Group pins**. Inside a patch, click *In* or *Out*.
+- **Change it:** right-click its name for **Rename** and **Take apart**. The pins and their wires stay.
+- **By itself:** when you make a block of nodes, three or more wires from one node become a group with its name.
+
+Click a cable to see its wires in *Details*. Delete takes the whole cable away. An *Automata* and an open *ForEach* show
+their pins one by one: there, the cable parts into its wires.
 
 ### Use it many times
 

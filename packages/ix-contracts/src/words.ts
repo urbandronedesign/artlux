@@ -103,6 +103,8 @@ const WORDS: Record<string, string> = {
   'new channel': 'publicchannel, public channel, global, shared, remember, score, store',
   camera: 'lookat, look at, lens shift, tilt shift, off axis, off-axis, frustum, view offset, head tracked, window view, anamorphic', 'orbit-camera': 'orbitcontrols, lookat, look at',
   points: 'pointcloud, many dots',
+  'sdf-melt': 'metaballs!, smooth union!, smooth min, blend shapes, melting!, merge shapes', 'sdf-thing': 'sdf!, raymarcher, signed distance field!, distance field, melting shapes, implicit', 'sdf-shape': 'crystal, sponge, helix!, gyroid!', 'sdf-displace': 'rock!, stone!', 'sdf-cut': 'boolean, csg',
+  world: 'terrain!, landscape!, mountain!, mountains!, open world, vista, no man\'s sky', land: 'terrain!, heightfield!, landscape!, island!, mountain!, dunes!, canyon!, noise terrain, world machine, gaea', erode: 'erosion!, hydraulic erosion', biomes: 'snow line, season, seasons!, vegetation, ground cover', 'world-point': 'terrain height!, height at, snap to ground, stick to ground',
   fill: 'solid', 'fill-paint': 'opacity, transparent',
   'text-2d': 'text size, font size, big words', 'text-3d': 'text size, font size',
   stopwatch: 'pause, restart, reset, timer!, count time',

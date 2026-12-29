@@ -13,10 +13,15 @@ import { applyEdits, clipFiles, copyNodes, graphs, moveAcross, pasteNodes, pinsO
 import type { Clip } from '@artlux/ix-project';
 import { gesture, pile, under, useApi, useStore } from './api.ts';
 import type { Start } from './api.ts';
-import { busy } from './gesture.ts';
+import { again, busy } from './gesture.ts';
 import type { At } from './gesture.ts';
+import { cablesOf, waysOf, wireEnd as end, wiresOf } from './cable.ts';
+import type { Cable } from './cable.ts';
 import { FAR, useCamera } from './camera.ts';
-import { bounds, drawingBox, flowOf, freePlace, GRID, HEAD, layout, machineOrigin, NODE_W, ROW, snap, socket, stateBoxes, wireId, wirePath } from './geometry.ts';
+import { feedGroup, groupOwner } from './groups.ts';
+import type { GroupAt, GroupFeed } from './groups.ts';
+import { openGroup } from './groups.tsx';
+import { bounds, drawingBox, flowOf, freePlace, GRID, groupKey, HEAD, layout, machineOrigin, NODE_W, ROW, snap, stateBoxes, wireId, wirePath } from './geometry.ts';
 import type { Box, NodeBox, XY } from './geometry.ts';
 import { filesThere, plainName } from './files.tsx';
 import { useLive } from './live.ts';
@@ -41,22 +46,27 @@ export interface PaneHandle { fit: () => void; paste: (clip: Clip) => void; /** 
 interface Props { project: Project; here: Here; pane: number; signs: Signs; handle: (h: PaneHandle | null) => void }
 
 // ── wires ───────────────────────────────────────────────────────────
-const end = (b: NodeBox | undefined, side: 'in' | 'out', pin: string): XY | null => (b ? socket(b, side, pin) ?? [b.x + (side === 'out' ? b.w : 0), b.y + 12] : null);
 const kindOf = (lay: ReadonlyMap<Id, NodeBox>, from: PinRef): PinKind | undefined => lay.get(from[0])?.rows.find(r => r.side === 'out' && r.pin.name === from[1])?.pin.kind;
-const Wires = memo(function Wires({ graph, lay, path, trail, signs }: { graph: Graph; lay: ReadonlyMap<Id, NodeBox>; path: string; trail: Id[]; signs: Signs }) {
+const Wires = memo(function Wires({ graph, lay, cables, path, trail, signs }: { graph: Graph; lay: ReadonlyMap<Id, NodeBox>; cables: ReadonlyMap<string, Cable>; path: string; trail: Id[]; signs: Signs }) {
   const api = useApi(), run = useRun(trail), root = useRef<SVGSVGElement>(null);
   const over = useStore(api.now, n => (n.wire?.path === path ? n.wire.id : null)), sel = useStore(api.now, n => (n.sel?.is === 'wire' && n.sel.path === path ? n.sel.wire : null));
-  const lit = useMemo(() => (over === null ? null : flowOf(graph, over, f => kindOf(lay, f) === 'event')), [over, graph, lay]);
+  const lit = useMemo(() => (over === null ? null : flowOf(graph, over, f => kindOf(lay, f) === 'event', wiresOf(over).map(wireId))), [over, graph, lay]), ways = useMemo(() => waysOf(graph.wires, cables, id => lay.get(id)), [graph, lay, cables]);
   useLive(f => {
     const r = run();
-    root.current?.querySelectorAll<SVGPathElement>('.ev[data-from]').forEach(e => { const t = api.painter.fired.get(`${r}/${e.dataset.from}`); e.classList.toggle('fl', !!f && t !== undefined && f.visit.now - t < 700 && f.visit.now >= t); });
+    const fires = (from: string) => { const t = api.painter.fired.get(`${r}/${from}`); return !!f && t !== undefined && f.visit.now - t < 700 && f.visit.now >= t; };
+    root.current?.querySelectorAll<SVGPathElement>('.ev[data-from]').forEach(e => { e.classList.toggle('fl', fires(e.dataset.from!)); });
+    root.current?.querySelectorAll<SVGPathElement>('[data-events]').forEach(e => { e.classList.toggle('fl', e.dataset.events!.split('\n').some(fires)); });
   }, 'fast');
   // Many values on it now: copies. The pin alone does not say it.
   useLive(f => { const r = run(); root.current?.querySelectorAll<SVGPathElement>('path.w[data-from]').forEach(e => { const [node, pin] = JSON.parse(e.dataset.wire!)[0] as PinRef; e.classList.toggle('lots', Array.isArray(outputNow(f, r, node, pin))); }); });
-  return <svg ref={root} className="ws" aria-hidden>{graph.wires.map(w => {
-    const id = wireId(w), a = end(lay.get(w.from[0]), 'out', w.from[1]), b = end(lay.get(w.to[0]), 'in', w.to[1]), kind = kindOf(lay, w.from);
-    if (!a || !b) return null;
-    const d = wirePath(a, b), cls = `w ${kind ? shapeOf(kind) : 'broken'} ${lit ? (lit.has(id) ? 'lit' : 'dim') : ''} ${sel === id ? 'sel' : ''} ${signs.proposed?.of(wireKey(path, w)) ? 'proposed' : ''}`;
+  // Several cables of one group begin at one dot: its name stands there once, for the longest.
+  const named = useMemo(() => { const m = new Map<string, { id: string; long: number }>(); for (const w of ways) if (w.name) { const k = `${w.wires[0]!.from[0]} ${w.name.text}`, had = m.get(k); if (!had || had.long < w.name.long) m.set(k, { id: w.id, long: w.name.long }); } return new Set([...m.values()].map(x => x.id)); }, [ways]);
+  return <svg ref={root} className="ws" aria-hidden>{ways.map(({ id, d, is, wires, name }) => {
+    if (is === 'cable') {
+      const events = wires.filter(w => kindOf(lay, w.from) === 'event').map(w => w.from.join('.'));
+      return <g key={`cable ${id}`}><path className={`w cable ${events.length === wires.length ? 'evs' : ''} ${lit ? (wires.some(w => lit.has(wireId(w))) ? 'lit' : 'dim') : ''} ${sel !== null && (sel === id || wires.some(w => wireId(w) === sel)) ? 'sel' : ''} ${wires.some(w => signs.proposed?.of(wireKey(path, w))) ? 'proposed' : ''}`} data-wire={id} data-events={events.length ? events.join('\n') : undefined} d={d} /><path className="hit" data-wire={id} data-hover={id} d={d} />{name && (over === id || named.has(id)) && <text className={`cn ${over === id ? 'on' : ''}`} data-wire={id} x={name.at[0] + 14} y={name.at[1] - 8} style={{ '--long': name.long } as React.CSSProperties}>{name.text}</text>}</g>;
+    }
+    const w = wires[0]!, kind = kindOf(lay, w.from), cls = `w ${kind ? shapeOf(kind) : 'broken'} ${lit ? (lit.has(id) ? 'lit' : 'dim') : ''} ${sel === id ? 'sel' : ''} ${signs.proposed?.of(wireKey(path, w)) ? 'proposed' : ''}`;
     return <g key={id}><path className={cls} data-wire={id} data-from={w.from.join('.')} d={d} />{kind && shapeOf(kind) === 'list' && <path className="w core" data-wire={id} d={d} />}<path className="hit" data-wire={id} data-hover={id} d={d} /></g>;
   })}{signs.proposed?.cut?.(path).map(w => {
     // Only between two nodes that are still there. Nothing to grasp: it is gone.
@@ -84,6 +94,7 @@ function playPath(b: Box, auto: NodeBox, state: Id, dx = 0, dy = 0): string {
 
 // ── a graph ─────────────────────────────────────────────────────────
 /** The end that stays in the hand of the project while the other one is dragged. */
+type HeldGroup = GroupAt;
 interface Held { side: 'in' | 'out'; node: Id; pin: string; kind: PinKind; /** From the free place of an edge: the pin is made by what it is dropped on. */ fresh?: true; cut?: { from: PinRef; to: PinRef } }
 /** How long a wire rests on a node before its other pins open. */
 const REST = 280;
@@ -113,8 +124,9 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   const api = useApi(), { path, graph } = here, trail = useSame(here.trail), before = useRef<{ path: string; lay: Map<Id, NodeBox> } | null>(null), register = useContext(Levels), folds = useStore(api.view, v => v.folds);
   const lay = useMemo(() => layout(project, path, graph, before.current?.path === path ? before.current.lay : undefined, api.pins, api.lib, folds), [project, path, graph, api, folds]);
   before.current = { path, lay };
-  const blocks = useContext(BlocksContext), latest = useRef({ project, graph, lay, path, trail });
-  latest.current = { project, graph, lay, path, trail };
+  const cables = useMemo(() => cablesOf(graph, lay), [graph, lay]);
+  const blocks = useContext(BlocksContext), latest = useRef({ project, graph, lay, cables, path, trail });
+  latest.current = { project, graph, lay, cables, path, trail };
   const key = wayOf(trail), pointer = useRef<XY | null>(null), tmp = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null), innerWorld = useRef<HTMLDivElement>(null), part = regionOf(project, path);
   const { cv, cam, zoom, whole, pan, drag } = stage, world = around ? innerWorld : stage.world, field = around ? inner : cv;
   if (all) all.current = () => [...latest.current.lay.values()];
@@ -191,11 +203,12 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
 
   // ---- moving nodes: only their own page elements and their wires are touched until the hand lets go
   const paintMoved = (ids: ReadonlySet<Id>, dx: number, dy: number) => {
-    const { lay, graph } = latest.current, put = (id: Id) => { const b = lay.get(id); return b && ids.has(id) ? { ...b, x: b.x + dx, y: b.y + dy } : b; };
+    const { lay, graph, cables } = latest.current, put = (id: Id) => { const b = lay.get(id); return b && ids.has(id) ? { ...b, x: b.x + dx, y: b.y + dy } : b; };
     // One look for all of them: asked one by one, a few hundred cost more than a frame at each move.
     const els = byNodes(); for (const id of ids) { const e = els.get(id); if (e) { e.style.translate = dx || dy ? `${dx}px ${dy}px` : ''; e.classList.toggle('held', !!(dx || dy)); } }
-    const byId = new Map(graph.wires.filter(x => ids.has(x.from[0]) || ids.has(x.to[0])).map(x => [wireId(x), x]));
-    list<SVGPathElement>('path[data-wire]').forEach(e => { const x = byId.get(e.dataset.wire!), a = x && end(put(x.from[0]), 'out', x.from[1]), b = x && end(put(x.to[0]), 'in', x.to[1]); if (a && b) e.setAttribute('d', wirePath(a, b)); });
+    const byId = new Map(waysOf(graph.wires.filter(x => ids.has(x.from[0]) || ids.has(x.to[0])), cables, put).map(x => [x.id, x.d]));
+    list<SVGPathElement>('path[data-wire]').forEach(e => { const d = byId.get(e.dataset.wire!); if (d !== undefined) e.setAttribute('d', d); });
+    list<SVGTextElement>('text.cn').forEach(e => { e.style.display = byId.has(e.dataset.wire!) && (dx || dy) ? 'none' : ''; });
     list<SVGPathElement>('path.pw').forEach(e => { const b = put(e.dataset.block!), a = put(e.dataset.auto!); if (b && a && (ids.has(b.id) || ids.has(a.id))) e.setAttribute('d', playPath(b, a, e.dataset.state!)); });
   };
   const paintState = useRef((node: Id, state: Id, dx: number, dy: number) => {
@@ -206,11 +219,12 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   /** What letting go here would do: the edits, told before, and told after where something appears that nobody drew. */
   interface Feed { edits: Edit[]; before: string; after?: string }
   /** Into a part as a whole: its first free input that takes it, else a new input. */
-  const feed = (from: PinRef, kind: PinKind, to: Id): Feed | { reason: string } => {
+  const feed = (from: PinRef, kind: PinKind, to: Id, /** Only a pin of this group: the one with the same name, else the first that is free. */ group?: string): Feed | { reason: string } => {
     const p = api.project, g = graphAt(p, path)!, node = g.nodes[to]!, name = nodeName(p, node, to), taken = sources(g);
-    if (g.wires.some(w => w.to[0] === to && w.from[0] === from[0] && w.from[1] === from[1])) return { reason: `${name} has it already. For another input, let go on its pin` };
-    const frame = regionOf(p, node.use), ins = (pinsOfNode(p, path, to, api.pins)?.in ?? []).filter(pin => !(frame && (pin.name === COUNT || pin.name === KEY)) && mayConnect(p, path, from, [to, pin.name], api.pins).ok), pin = ins.find(pin => (pin.many ? taken.has(pinKey(to, pin.name)) || !pin.optional : !pin.optional && !taken.has(pinKey(to, pin.name))) && !own(node.in, pin.name));
+    if (group === undefined && g.wires.some(w => w.to[0] === to && w.from[0] === from[0] && w.from[1] === from[1])) return { reason: `${name} has it already. For another input, let go on its pin` };
+    const frame = regionOf(p, node.use), ins = (pinsOfNode(p, path, to, api.pins)?.in ?? []).filter(pin => !(frame && (pin.name === COUNT || pin.name === KEY)) && mayConnect(p, path, from, [to, pin.name], api.pins).ok).filter(x => group === undefined || x.group === group).sort((a, b) => (group === undefined ? 0 : Number(b.name.toLowerCase() === from[1].toLowerCase()) - Number(a.name.toLowerCase() === from[1].toLowerCase()))), pin = ins.find(pin => (pin.many ? taken.has(pinKey(to, pin.name)) || !pin.optional : !pin.optional && !taken.has(pinKey(to, pin.name))) && !own(node.in, pin.name));
     if (pin) return { edits: wireEdits(p, path, from, [to, pin.name], api.pins), before: `Goes into ${pinName(pin.name)} of ${name}` };
+    if (group !== undefined) return { reason: ins.length ? `Wait here: ${group} opens, and you choose the pin` : `Nothing in ${group} takes this ${kind}` };
     const [as, id] = splitUse(node.use), part = partOf(p, node.use);
     if (!part || (as !== 'block' && as !== 'puck')) return { reason: ins.length ? `Let go on the pin of ${name} that is to have it` : `Nothing in "${name}" takes this ${kind}` };
     const made = pinFor(part, part.inputs, pinName(from[1])), input = frame ? inputFrom(made, kind, itemKind(outputNow(api.painter.now, runIn(api.painter.now, trail, api.looked), ...from))) : { name: made, kind }, edits: Edit[] = [{ do: 'setPins', as, id, inputs: [...part.inputs, input] }, { do: 'connect', graph: path, from, to: [to, made] }];
@@ -348,11 +362,11 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
       return { e, r };
     };
     const answer = answers(held), w = world.current!, start = () => { const b = latest.current.lay.get(held.node), row = held.fresh && b?.rows.find(r => r.side === 'new'); return (b && row ? [b.x + (held.side === 'out' ? b.w : 0), b.y + row.y] as XY : end(b, held.side, held.pin)) ?? toWorld(e); };
-    const rows = list('[data-side]'), cutEls = held.cut ? list<SVGPathElement>('path[data-wire]').filter(p => p.dataset.wire === wireId(held.cut!)) : [];
+    let rows = list('[data-side]'); const cutEls = held.cut ? list<SVGPathElement>('path[data-wire]').filter(p => p.dataset.wire === wireId(held.cut!)) : [];
     const word = held.side === 'out' && held.kind === 'event';
     /** An event dropped on an arrow of an Automata of this graph: the arrow then waits for it. */
     const arrowUnder = (ev: PointerEvent) => { const l = word ? under(ev.clientX, ev.clientY, '[data-lb]') : null, at = l && (JSON.parse(l.closest<HTMLElement>('.abi')!.dataset.at!) as MachinePath); return l && at && at.graph === path && w.contains(l) ? { l, at, id: l.dataset.lb! } : null; };
-    const landed = (e: HTMLElement | null) => cv.current?.querySelectorAll('.r.far-land').forEach(x => { if (x !== e) x.classList.remove('far-land'); }), finish = () => { calm(); cv.current?.classList.remove('wiring', 'word'); tmp.current?.setAttribute('d', ''); rows.forEach(r => r.classList.remove('ok', 'land')); landed(null); open(null, false); w.querySelectorAll('.lb.land').forEach(l => l.classList.remove('land')); w.querySelectorAll('.n.drop').forEach(n => n.classList.remove('drop')); cutEls.forEach(p => { p.style.display = ''; }); if (hint.current) hint.current.style.display = 'none'; };
+    const landed = (e: HTMLElement | null) => cv.current?.querySelectorAll('.r.far-land').forEach(x => { if (x !== e) x.classList.remove('far-land'); }), finish = () => { calm(); cv.current?.classList.remove('wiring', 'word'); tmp.current?.setAttribute('d', ''); rows.forEach(r => r.classList.remove('ok', 'land')); list('[data-g]').forEach(r => r.classList.remove('ok')); landed(null); open(null, false); shut(); w.querySelectorAll('.lb.land').forEach(l => l.classList.remove('land')); w.querySelectorAll('.n.drop').forEach(n => n.classList.remove('drop')); cutEls.forEach(p => { p.style.display = ''; }); if (hint.current) hint.current.style.display = 'none'; };
     /** The node on which the wire rests shows its optional pins, over what is below: nothing moves. Only passing over it opens nothing, or it would hide the node one goes to. */
     const mine = !held.fresh && !!lay.get(held.node)?.rows.some(r => r.hidden && r.side === held.side && r.pin.name === held.pin), open = (id: Id | null, during = true) => list('.n:has(> .more)').forEach(n => n.classList.toggle('open', n.dataset.n === id || (during && mine && n.dataset.n === held.node))), near = (q: XY): Id | null => {
       const at = (b: NodeBox, by: number, more: number) => q[0] >= b.x - by && q[0] <= b.x + b.w + by && q[1] >= b.y - by && q[1] <= b.y + b.h + by + more, l = [...latest.current.lay.values()].filter(b => b.id !== held.node && b.rows.some(r => r.hidden && answer(r.side, b.id, r.pin.name).ok)), was = list('.n.open')[0]?.dataset.n;
@@ -366,12 +380,22 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
       if (rest?.id === id && Math.hypot(ev.clientX - rest.x, ev.clientY - rest.y) < 5) return;
       calm(); rest = { id, x: ev.clientX, y: ev.clientY, timer: setTimeout(() => { rest = null; open(id); }, REST) };
     };
+    /** A closed group on which the wire rests opens, and closes again after the drag: only this wire needed it. */
+    let still: { key: string; timer: ReturnType<typeof setTimeout> } | null = null; const opened: string[] = [];
+    const shut = () => { if (still) clearTimeout(still.timer); still = null; for (const k of opened.splice(0)) openGroup(api, k, false); }, groupAt = (ev: PointerEvent) => { const e = at(ev.clientX, ev.clientY, '[data-g]'); return e && e.dataset.gside !== held.side && e.dataset.node !== held.node ? { e, node: e.dataset.node!, name: e.dataset.g!, key: groupKey(path, e.dataset.node!, e.dataset.gside as 'in' | 'out', e.dataset.g!) } : null; };
+    const unfold = (ev: PointerEvent) => {
+      const g = groupAt(ev), k = g && !api.view.get().folds?.[g.key] ? g.key : null;
+      if (k === (still?.key ?? null)) return;
+      if (still) clearTimeout(still.timer);
+      still = k === null ? null : { key: k, timer: setTimeout(() => { still = null; opened.push(k); openGroup(api, k, true); setTimeout(() => { if (opened.includes(k)) { rows = list('[data-side]'); begin(); again(); } }); }, REST) };
+    };
     let begun = false;
     const begin = () => {
       begun = true;
       cv.current!.classList.add('wiring'); if (word) cv.current!.classList.add('word');
       cutEls.forEach(p => { p.style.display = 'none'; });
       for (const r of rows) r.classList.toggle('ok', answer(r.dataset.side!, r.dataset.node!, r.dataset.pin!).ok);
+      for (const e of list('[data-g]')) e.classList.toggle('ok', e.dataset.gside !== held.side && !!latest.current.lay.get(e.dataset.node!)?.rows.some(r => r.side === e.dataset.gside && r.pin.group === e.dataset.g && answer(r.side, e.dataset.node!, r.pin.name).ok));
     };
     const film = held.side === 'out' && held.kind === 'content' && !held.fresh, me: PinRef = [held.node, held.pin];
     /** A new wire let go on a part, not on one of its pins: it finds its own way in. One that was pulled off is to be removed. */
@@ -380,20 +404,20 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
       move: ev => {
         if (!begun) begin();
         const q = toWorld(ev);
-        look(ev, q);
+        look(ev, q); unfold(ev);
         const r = rowUnder(ev.clientX, ev.clientY), arrow = arrowUnder(ev), a = r && w.contains(r.e) ? answer(r.side, r.node, r.pin) : null, far = arrow || r ? null : across(ev);
         landed(far && !('reason' in far.r) ? far.e : null); if (far && !('reason' in far.r)) far.e.classList.add('far-land');
         rows.forEach(x => x.classList.toggle('land', !!a?.ok && x === r!.e));
         w.querySelectorAll('.lb').forEach(l => l.classList.toggle('land', l === arrow?.l));
-        const into = far ? null : whole(ev), way = far ? null : r && w.contains(r.e) ? (film && a && !a.ok && r.side === 'in' ? bridge(me, r.node, r.pin) : null) : into && ((film && bridge(me, into.dataset.n!)) || feed(me, held.kind, into.dataset.n!));
+        const into = far ? null : whole(ev), way = far ? null : r && w.contains(r.e) ? (film && a && !a.ok && r.side === 'in' ? bridge(me, r.node, r.pin) : null) : into && ((film && bridge(me, into.dataset.n!)) || feed(me, held.kind, into.dataset.n!, groupAt(ev)?.name));
         list('.n').forEach(n => n.classList.toggle('drop', n === into && !!way && !('reason' in way)));
-        const t = a?.ok ? end(lay.get(r!.node), r!.side === 'out' || (r!.side === 'new' && held.side === 'in') ? 'out' : 'in', r!.pin) ?? q : q, to: XY = a?.ok && r!.side === 'new' ? q : t;
+        const t = a?.ok ? end(latest.current.lay.get(r!.node), r!.side === 'out' || (r!.side === 'new' && held.side === 'in') ? 'out' : 'in', r!.pin) ?? q : q, to: XY = a?.ok && r!.side === 'new' ? q : t;
         tmp.current!.setAttribute('d', held.side === 'out' ? wirePath(start(), to) : wirePath(to, start()));
         tmp.current!.setAttribute('class', `w lit ${shapeOf(held.kind)}`);
         say(ev, far ? ('reason' in far.r ? far.r.reason : far.r.says) : way ? ('reason' in way ? way.reason : way.before) : a && !a.ok && !(r!.node === held.node && r!.pin === held.pin) ? why(held, r!, a) : held.cut && !a && !arrow ? 'Let go: the wire is removed' : begunBeside && !a && !arrow ? 'Click a pin, or an empty place for a new node' : null);
       },
       up: (ev, moved) => {
-        const r = rowUnder(ev.clientX, ev.clientY), arrow = arrowUnder(ev), spot = toWorld(ev), into = whole(ev), far = r || arrow ? null : across(ev), project = api.project, graph = graphAt(project, path);
+        const r = rowUnder(ev.clientX, ev.clientY), arrow = arrowUnder(ev), spot = toWorld(ev), into = whole(ev), group = groupAt(ev)?.name, far = r || arrow ? null : across(ev), project = api.project, graph = graphAt(project, path);
         finish();
         if (!moved || !graph) return;
         if (!cv.current!.contains(document.elementFromPoint(ev.clientX, ev.clientY))) return api.say(held.cut ? 'Let go outside the canvas: the wire stays where it was' : 'Let go outside the canvas: no wire was made');
@@ -424,7 +448,7 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
           const l = wireEdits(project, path, from, to, api.pins); if (api.send([...off, ...l]) && l.length > 1) api.say(`${pinName(to[1])}: one item for each run`);
           return;
         }
-        if (into) { if (doFeed((film && bridge(me, into.dataset.n!)) || feed(me, held.kind, into.dataset.n!))) pick([into.dataset.n!]); return; }
+        if (into) { if (doFeed((film && bridge(me, into.dataset.n!)) || feed(me, held.kind, into.dataset.n!, group))) pick([into.dataset.n!]); return; }
         if (held.fresh) return api.say('Let it go on a pin');
         if (held.cut) { api.send(off); return; }
         const over = under(ev.clientX, ev.clientY, '[data-n]');
@@ -433,6 +457,44 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
       },
       cancel: finish,
     }, begunBeside);
+  };
+  // ---- a group in the hand: all its wires at once
+  const drawGroup = (e: At, held: HeldGroup) => {
+    const known = new Map<string, GroupFeed | { reason: string }>(), item = (from: PinRef) => itemKind(outputNow(api.painter.now, runIn(api.painter.now, trail, api.looked), ...from)), line = () => latest.current.lay.get(held.node)?.groups?.find(g => g.side === held.side && g.name === held.name);
+    const start = (): XY => { const b = latest.current.lay.get(held.node), g = line(); return b && g ? [b.x + (held.side === 'out' ? b.w : 0), b.y + g.y] : toWorld(e); };
+    const target = (ev: PointerEvent): { e: HTMLElement; node: Id; into: string | null; feed: GroupFeed | { reason: string } } | null => {
+      const edge = at(ev.clientX, ev.clientY, '[data-edge]'), n = edge ?? at(ev.clientX, ev.clientY, '[data-n]'), node = n?.dataset.node ?? n?.dataset.n;
+      if (!n || node === undefined || node === held.node) return null;
+      const g = at(ev.clientX, ev.clientY, '[data-g]'), into = g && g.dataset.gside !== held.side ? g.dataset.g! : null, fresh = !!at(ev.clientX, ev.clientY, '[data-side="new"]'), k = JSON.stringify([node, into, fresh]);
+      let feed = known.get(k); if (!feed) known.set(k, feed = feedGroup(api.project, path, held, node, into, api.pins, item, fresh));
+      return { e: n, node, into, feed };
+    };
+    const finish = () => { cv.current?.classList.remove('grouping'); tmp.current?.setAttribute('d', ''); list('.n.drop, .fr-edge.drop').forEach(n => n.classList.remove('drop')); if (hint.current) hint.current.style.display = 'none'; };
+    drag(e, {
+      move: ev => {
+        cv.current?.classList.add('grouping');
+        const q = toWorld(ev), t = target(ev), good = t && !('reason' in t.feed);
+        list('.n, .fr-edge').forEach(n => n.classList.toggle('drop', !!good && n === t.e));
+        tmp.current!.setAttribute('d', held.side === 'out' ? wirePath(start(), q) : wirePath(q, start())); tmp.current!.setAttribute('class', 'w cable lit');
+        say(ev, t ? ('reason' in t.feed ? t.feed.reason : t.feed.before) : `${held.name}: let go on a node or a group`);
+      },
+      up: (ev, moved) => {
+        const t = target(ev); finish();
+        if (!moved) return pick([held.node]);
+        if (!cv.current!.contains(document.elementFromPoint(ev.clientX, ev.clientY))) return api.say('Let go outside the canvas: nothing was joined');
+        if (!t) return api.say('Let it go on a node or a group');
+        if ('reason' in t.feed) return api.say(t.feed.reason);
+        if (api.send(t.feed.edits)) { api.say(t.feed.after); pick([t.node]); }
+      },
+      cancel: finish,
+    });
+  };
+  /** Only the pins of a patch have groups, and only its author gives names. */
+  const menuFor = (t: Element, x: number, y: number) => {
+    const r = t.closest<HTMLElement>('[data-side="in"],[data-side="out"]'), g = t.closest<HTMLElement>('[data-g]'), e = g ?? r; if (!e || !isMine(e)) return;
+    const node = e.dataset.node!, side = (g ? g.dataset.gside : r!.dataset.side) as 'in' | 'out', b = lay.get(node);
+    if (b?.edge || b?.frame && !b.frame.folded || !groupOwner(api.project, path, node, side) || (!g && (api.readOnly || !groupOwner(api.project, path, node, side)!.pins.some(p => p.name === r!.dataset.pin)))) return;
+    api.now.set({ menu: { path, node, side, x, y, ...(g ? { group: g.dataset.g! } : { pin: r!.dataset.pin! }) } });
   };
   // Begun in the inspector: from there on it is a wire like any other.
   const waits = useStore(api.now, n => n.begun);
@@ -447,12 +509,14 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   const nodeAt = (t: Element) => { const n = t.closest<HTMLElement>('[data-n]'); return n && isMine(n) ? n : null; };
   const down = (e: React.PointerEvent) => {
     if (!mineToo(e)) return;
-    if (e.button === 1 || e.button === 2) { e.preventDefault(); return pan(e); }
+    if (e.button === 1 || e.button === 2) { e.preventDefault(); const t = e.target as Element, { clientX, clientY } = e; return pan(e, e.button === 2 ? () => menuFor(t, clientX, clientY) : undefined); }
     if (e.button) return;
     const t = e.target as Element, start = t.closest<HTMLElement>('[data-start]');
     // A drag that begins on one of these moves the view, as beside it.
     if (start) return pan(e, () => begin(api.starts[Number(start.dataset.start)]!));
     if (t.closest('button,input,select,textarea,.num')) { const n = t.closest<HTMLElement>('[data-n]'); if (n && t.closest('.num') && !chosen().includes(n.dataset.n!)) pick([n.dataset.n!]); return; }
+    const whole = t.closest('[data-gs]')?.closest<HTMLElement>('[data-g]');
+    if (whole) return drawGroup(e, { side: whole.dataset.gside as 'in' | 'out', node: whole.dataset.node!, name: whole.dataset.g! });
     const s = t.closest('[data-s]') && t.closest<HTMLElement>('[data-side]'), n = nodeAt(t), wire = t.closest<SVGElement>('[data-wire]');
     if (s && s.dataset.side !== 'new') {
       const side = s.dataset.side as 'in' | 'out', node = s.dataset.node!, pin = s.dataset.pin!, kind = lay.get(node)!.rows[Number(s.dataset.i)]!.pin.kind;
@@ -505,7 +569,7 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
   };
   const hands = { onDragOver: dragOver, onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) lightDrop(null); }, onDrop: dropped, onPointerDown: down, onDoubleClick: twice, onPointerMove: hover, onPointerLeave: () => { pointer.current = null; if (over.current === key) over.current = null; api.now.set({ wire: null }); } };
   const drawn = <div ref={world} className="world">
-      <Wires graph={graph} lay={lay} path={path} trail={trail} signs={signs} />
+      <Wires graph={graph} lay={lay} cables={cables} path={path} trail={trail} signs={signs} />
       {[...lay.values()].map(b => {
         const sign = signs.node(path, b.id), proposed = !!signs.proposed?.node(path, b.id);
         if (b.edge && part) return <EdgeView key={b.id} box={b} path={path} part={part} />;
@@ -517,7 +581,8 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
     </div>;
   // The world of a frame has no camera: it stands in the one around it.
   if (around) return <div ref={inner} className="fr-in" data-level={key} {...hands}>{drawn}{bare && <p className="fr-empty">Drag nodes in, or double-click</p>}</div>;
-  return <div ref={cv} className="cv" data-level={key} onContextMenu={e => e.preventDefault()} {...hands}>
+  // From the keyboard the menu key has no button: it asks for the menu of what has the focus.
+  return <div ref={cv} className="cv" data-level={key} onContextMenu={e => { e.preventDefault(); if (e.button !== 2) { const r = (e.target as Element).getBoundingClientRect(); menuFor(e.target as Element, r.left + 12, r.bottom); } }} {...hands}>
     {bare && <div className="empty">{path === 'root' && api.starts.length > 0 && !api.readOnly ? <><p>Nothing here yet. Start with:</p>{api.starts.map((s, i) => <button key={i} className="bt" data-start={i} onClick={e => { if (!e.detail) begin(s); }}>{s.name}</button>)}<p>{blocks ? 'or drag a block here from the Library' : 'or double-click to add a node'}</p></> : <p>{blocks && path === 'root' && !api.readOnly ? 'Drag a block here from the Library, or double-click to add a node' : 'Double-click to add a node'}</p>}</div>}
     {drawn}
     <div ref={hint} className="hint" />

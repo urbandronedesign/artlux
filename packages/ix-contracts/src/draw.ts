@@ -4,12 +4,14 @@
 // when they change. So a scene is wired like anything else, a fade between two blocks works, and a visit can be saved and replayed.
 // One row here gives a node its pins; the page has the code that draws it, under the same `use`.
 import { CAMERA_NODES } from './av.ts';
+import { SDF_NODES } from './sdf.ts';
+import { WORLD_NODES } from './worlds.ts';
 import type { Pins, PinSpec } from './nodes.ts';
 import type { Id, RunId, Value } from './values.ts';
 
-/** `entity`: something in a 3D scene. `points`: places on things, which only the page knows. `layer`: something on a 2D sheet. `effects`: what is done to the finished picture. They travel on wires, never in channels. */
-export type RefKind = 'entity' | 'points' | 'material' | 'camera' | 'effects' | 'layer' | 'paint';
-export const REF_KINDS: RefKind[] = ['entity', 'points', 'material', 'camera', 'effects', 'layer', 'paint'];
+/** `entity`: something in a 3D scene. `points`: places on things, which only the page knows. `layer`: something on a 2D sheet. `effects`: what is done to the finished picture. `land`: a land without an edge, with all that is set on it (land.ts). `sdf`: shapes made of formulas, which melt and cut (sdf.ts). They travel on wires, never in channels. */
+export type RefKind = 'entity' | 'points' | 'material' | 'camera' | 'effects' | 'layer' | 'paint' | 'land' | 'sdf';
+export const REF_KINDS: RefKind[] = ['entity', 'points', 'material', 'camera', 'effects', 'layer', 'paint', 'land', 'sdf'];
 export interface Ref { kind: 'ref'; of: RefKind; run: RunId; node: Id }
 export const isRef = (v: unknown): v is Ref => typeof v === 'object' && v !== null && (v as Ref).kind === 'ref';
 
@@ -25,7 +27,7 @@ export const MAX_FLOCK = 3000;
 /** Particles of one ParticleSystem: the graphics card moves them. */
 export const MAX_PARTICLES = 100_000;
 
-export interface DrawNode extends Pins { name: string; category: '3D' | '2D' | 'Shader' | /** VideoIn: the page makes its picture as well. */ 'Video'; group: string; tags: string[]; about: string; /** It gives a picture of its own, in pixels. */ picture?: true }
+export interface DrawNode extends Pins { name: string; category: '3D' | '2D' | 'Shader' | 'SDF' | /** VideoIn: the page makes its picture as well. */ 'Video'; group: string; tags: string[]; about: string; /** It gives a picture of its own, in pixels. */ picture?: true }
 
 // ── Pins ──
 const num = (name: string, value: number, more: Partial<PinSpec> = {}): PinSpec => ({ name, kind: 'number', value, also: ['list'], ...more });
@@ -37,7 +39,7 @@ const yes = (name: string, value = true, more: Partial<PinSpec> = {}): PinSpec =
 const pick = (name: string, choices: string[], more: Partial<PinSpec> = {}): PinSpec => ({ name, kind: 'choice', value: choices[0]!, choices, ...more });
 const ref = (name: string, kind: RefKind | 'picture', more: Partial<PinSpec> = {}): PinSpec => ({ name, kind, value: more.many ? [] : null, ...more });
 const move: PinSpec = { name: 'Transform', kind: 'transform', value: null, also: ['list'] }, /** In 3D also the points of a Scatter: the page makes a list of them. */ move3: PinSpec = { ...move, also: ['list', 'points'] }, on = yes('Enabled', true, late);
-const out = (kind: RefKind | 'picture', name = ({ entity: 'Entity', points: 'Points', material: 'Material', camera: 'Camera', effects: 'Effects', layer: 'Layer', paint: 'Paint', picture: 'Picture' } as const)[kind]): PinSpec[] => [{ name, kind, value: null }];
+const out = (kind: RefKind | 'picture', name = ({ entity: 'Entity', points: 'Points', material: 'Material', camera: 'Camera', effects: 'Effects', layer: 'Layer', paint: 'Paint', land: 'Land', sdf: 'SDF', picture: 'Picture' } as const)[kind]): PinSpec[] => [{ name, kind, value: null }];
 /** What both Touchables say of a finger. */
 const touched: PinSpec[] = [{ name: 'Down', kind: 'switch', value: false }, { name: 'Which', kind: 'number', value: 0 }, { name: 'Tapped', kind: 'event' }, { name: 'At', kind: 'point', value: { x: 0, y: 0 }, ...late }];
 /** The setting Size: the Renderer is as large as the screen it goes to (ix-graph/size.ts). Without it: its own Width and Height, as in every project before. */
@@ -228,7 +230,7 @@ add('Shader', 'In time', [
   ['reaction-diffusion-fx', 'ReactionDiffusion', 'turing coral growth organic gray scott pattern source', 'A pattern that grows by itself, like coral or the skin of a fish. With a Picture it grows only where that is bright.', [pick('Kind', ['Coral', 'Worms', 'Spots', 'Maze']), one('Scale', 24, { min: 4, max: 60 }), one('Speed', 1, { min: 0, max: 4 }), c0('Colour A', 0), c0('Colour B', 1), ref('Picture', 'picture')], out('picture'), size],
 ]);
 
-export const DRAW: Record<string, DrawNode> = { ...D, ...CAMERA_NODES };
+export const DRAW: Record<string, DrawNode> = { ...D, ...SDF_NODES, ...WORLD_NODES, ...CAMERA_NODES };
 /** An output that is known before anything is drawn: a wire from it can never make a loop. */
 export const givesSize = (use: string, pin: string): boolean => (pin === 'Width' || pin === 'Height') && Object.hasOwn(DRAW, use) && DRAW[use]!.picture === true && DRAW[use]!.out.some(p => p.name === pin);
 /** Those that make a picture: a preview, a screen, a strip can ask for it. */

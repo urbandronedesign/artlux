@@ -15,6 +15,7 @@ export { aKind, fileTitle, graphAt, graphs, machines, nodeName, playedNodes, spl
 export type { GraphRef } from './core.ts';
 export { freshId, clipFiles, copyNodes, pasteNodes, extractBlock } from './clip.ts';
 export type { Clip } from './clip.ts';
+export { keepOrder } from './order.ts';
 // Several scenes in one project, and another project as one of them.
 export { bringProject, makeScene, scenesOf } from './scenes.ts';
 export type { BringOptions, Brought, MadeScene } from './scenes.ts';

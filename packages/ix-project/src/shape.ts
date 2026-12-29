@@ -1,7 +1,7 @@
 // Is this data the shape of the contract? Used on files AND on edits, so nothing gets in by an edit that an open would refuse.
 // Only shape: a pointer to something that is not there is for checkProject, which can show it on the canvas.
 // Unknown fields pass (a newer version may have written them); jsonBad has already looked at them.
-import { badPieceName, BLOCK_SHELVES, MAX_PIECES, MAX_STATE_REFS, MOST_SENT, NEEDS, PATCH_SHELF, PUCKS, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
+import { badPieceName, BLOCK_SHELVES, MAX_GROUP_NAME, MAX_PIECES, MAX_STATE_REFS, MOST_SENT, NEEDS, PATCH_SHELF, PUCKS, REF_KINDS, REGION_MOST } from '@artlux/ix-contracts';
 import type { Pin } from '@artlux/ix-contracts';
 import { badName, fits, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
 
@@ -103,7 +103,7 @@ export const KINDS = ['number', 'switch', 'text', 'choice', 'colour', 'point', '
 const words = (most: number) => must(v => typeof v === 'string' && v.length <= most, `a text of ${most} letters at most`);
 /** Each only once. */
 const few = (item: Shape, most: number): Shape => (v, at, strict) => list(item)(v, at, strict) ?? ((v as unknown[]).length > most ? `${at}: ${most} at most` : new Set(v as unknown[]).size < (v as unknown[]).length ? `${at}: the same one is there twice` : null);
-const pinList = list(obj({ name, kind: oneOf(...KINDS, ...REF_KINDS, 'event'), 'value?': any, 'min?': num, 'max?': num, 'unit?': words(20), 'choices?': few(words(200), 100), 'about?': words(400), 'more?': yes, 'edge?': oneOf('split', 'carry') }));
+const pinList = list(obj({ name, kind: oneOf(...KINDS, ...REF_KINDS, 'event'), 'value?': any, 'min?': num, 'max?': num, 'unit?': words(20), 'choices?': few(words(200), 100), 'about?': words(400), 'more?': yes, 'edge?': oneOf('split', 'carry'), 'group?': must(v => typeof v === 'string' && v.trim() !== '' && v.length <= MAX_GROUP_NAME, `the name of a group, ${MAX_GROUP_NAME} letters at most`) }));
 /** A first value is a constant that a person reads: a long list or a whole book belongs into a file. */
 const MAX_VALUE = 20_000;
 /** What a pin says about itself must hold together, or *Details* would show a slider that cannot stand where its value is. */

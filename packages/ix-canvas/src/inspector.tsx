@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, ON_ALL, ON_TABLE, outputOrder, PUCKS, REF_KINDS, REGION_NAMES, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, PUCKS, REF_KINDS, REGION_NAMES, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -12,6 +12,8 @@ import { byName } from './channels.tsx';
 import { Act, Bt, Cross, Look, Num, Pick, Tick, Txt, ValueField } from './fields.tsx';
 import { BlockOrigin, ofKind, PinFields } from './blocks-details.tsx';
 import { ASK } from './clipboard.ts';
+import { wiresIn } from './cable.ts';
+import { freeGroup, inGroup } from './groups.ts';
 import { unused, wireId } from './geometry.ts';
 import { FeedsContext, kindsOf } from './files.tsx';
 import { NDI, SPOUT } from './line.ts';
@@ -78,7 +80,11 @@ export const Inspector = memo(function Inspector({ project, problems, signs, mul
   }
   if (sel?.is === 'things') return <ThingsPanel project={project} sel={sel} />;
   if (sel?.is === 'wire') {
-    const g = graphAt(project, sel.path), w = g?.wires.find(w => wireId(w) === sel.wire);
+    const g = graphAt(project, sel.path), all = wiresIn(g, sel.wire), w = all[0];
+    if (g && w && all.length > 1) {
+      const node = (id: Id) => { const n = own(g.nodes, id); return <button className="chip" onClick={() => api.select({ is: 'nodes', path: sel.path, trail: sel.trail, ids: [id] })}>{n ? nodeName(project, n, id) : '?'}</button>; }, outs = pinsOfNode(project, sel.path, w.from[0], api.pins)?.out ?? [];
+      return <><h3>Cable: {all.length} wires</h3><Row label="From">{node(w.from[0])}</Row><Row label="To">{node(w.to[0])}</Row>{all.map(w => { const pin = outs.find(p => p.name === w.from[1]), to = pinName(w.to[1]) === pinName(w.from[1]) ? '' : ` → ${pinName(w.to[1])}`; return <Row key={wireId(w)} label={`${pinName(w.from[1])}${to}`}>{pin && <Now path={sel.path} trail={sel.trail} node={w.from[0]} pin={pin} side="out" />}<Cross title="Remove this wire" onClick={() => api.send([{ do: 'disconnect', graph: sel.path, ...w }])} /></Row>; })}<p className="buttons"><Act onClick={() => api.send(all.map(w => ({ do: 'disconnect', graph: sel.path, ...w })))}>Remove the cable</Act></p></>;
+    }
     if (g && w) {
       const end = ([id, pin]: [Id, string]) => { const n = own(g.nodes, id); return <button className="chip" onClick={() => api.select({ is: 'nodes', path: sel.path, trail: sel.trail, ids: [id] })}>{n ? nodeName(project, n, id) : '?'} · {pinName(pin)}</button>; };
       const kind = pinsOfNode(project, sel.path, w.from[0], api.pins)?.out.find(p => p.name === w.from[1]);
@@ -150,6 +156,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
       {!onPage && given.length > 0 && <><h4>Outputs</h4>{results}</>}
       {(rest.ins.length > 0 || rest.sets.length > 0 || (onPage && given.length > 0)) && <details><summary>More</summary>{settings(rest.sets)}{inputs(rest.ins)}{onPage && results}</details>}</>}
     {loop && <details><summary>Its edges</summary><Pins project={project} path={node.use} side="in" /><Pins project={project} path={node.use} side="out" /></details>}
+    {part && !edge && !loop && <details><summary>Its pins</summary><Pins project={project} path={node.use} side="in" /><Pins project={project} path={node.use} side="out" /></details>}
     {part && !edge && !loop && <BlockOrigin key={node.use} project={project} path={path} trail={trail} id={id} use={node.use} />}
     {out && <OutputPanel key={output} project={project} id={output} signs={signs} onNode />}
     {objectOfNode(project, node) && <><h4>Object</h4><ObjectPanel project={project} id={objectOfNode(project, node)!} /></>}
@@ -223,12 +230,17 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
 }
 /** The edge of a part: what it receives, what it gives. */
 function Pins({ project, path, side }: { project: Project; path: string; side: 'in' | 'out' }) {
-  const api = useApi(), [as, id] = splitUse(path) as ['block' | 'puck', Id], part = partOf(project, path)!, key = side === 'in' ? 'inputs' : 'outputs', pins = part[key], [open, setOpen] = useState<string | null>(null);
-  const set = (next: typeof pins, merge?: string) => api.send([{ do: 'setPins', as, id, [key]: next }], merge);
-  return <><h4>{side === 'in' ? 'Inputs of' : 'Outputs of'} {part.name}</h4>{pins.map((p, i) => <div key={i} className={`one-pin ${open === p.name ? 'open' : ''}`}><div className="row pin"><button className="k" aria-expanded={open === p.name} aria-label={`More about ${p.name}`} title={p.about ?? 'Its sentence, its first value, its limits'} onClick={() => setOpen(open === p.name ? null : p.name)}>{open === p.name ? '▾' : '▸'}</button><Txt label="Name of the pin" value={p.name} onDone={to => { if (to && api.send([{ do: 'renamePin', as, id, side, from: p.name, to }]) && open === p.name) setOpen(to); }} />
+  const api = useApi(), look = useContext(Look), [as, id] = splitUse(path) as ['block' | 'puck', Id], part = partOf(project, path)!, key = side === 'in' ? 'inputs' : 'outputs', pins = part[key], [open, setOpen] = useState<string | null>(null), [chosen, setChosen] = useState<readonly string[] | null>(null);
+  const set = (next: typeof pins, merge?: string) => api.send([{ do: 'setPins', as, id, [key]: next }], merge), word = side === 'in' ? 'Input' : 'Output', groups = [...new Set(pins.flatMap(p => p.group ?? []))], some = chosen?.filter(n => pins.some(p => p.name === n)) ?? [];
+  const put = (group: string | null) => { if (set(inGroup(pins, p => some.includes(p.name), group))) setChosen(null); };
+  const one = (p: (typeof pins)[number], i: number) => <div key={i} className={`one-pin ${open === p.name ? 'open' : ''} ${p.group !== undefined ? 'in-g' : ''}`}><div className="row pin">{chosen && <input type="checkbox" aria-label={`Choose ${p.name}`} checked={chosen.includes(p.name)} onChange={e => setChosen(e.currentTarget.checked ? [...chosen, p.name] : chosen.filter(n => n !== p.name))} />}<button className="k" aria-expanded={open === p.name} aria-label={`More about ${p.name}`} title={p.about ?? 'Its sentence, its first value, its limits'} onClick={() => setOpen(open === p.name ? null : p.name)}>{open === p.name ? '▾' : '▸'}</button><Txt label="Name of the pin" value={p.name} onDone={to => { if (to && api.send([{ do: 'renamePin', as, id, side, from: p.name, to }]) && open === p.name) setOpen(to); }} />
     {p.name === 'finished' ? <span className="mute">ends the block</span> : <Pick label={`Kind of ${p.name}`} value={p.kind} options={KINDS.map(k => [k, k])} onPick={k => set(pins.map((x, j) => (j === i ? ofKind(x, k as PinKind) : x)))} />}
-    <Cross title="Remove, with its wires" onClick={() => set(pins.filter((_, j) => j !== i))} /></div>{open === p.name && <PinFields pin={p} input={side === 'in'} put={(next, merge) => set(pins.map((x, j) => (j === i ? next : x)), merge)} />}</div>)}
-    <p className="buttons"><Act onClick={() => { let n = 1; while (pins.some(p => p.name === `${side === 'in' ? 'Input' : 'Output'} ${n}`)) n++; set([...pins, { name: `${side === 'in' ? 'Input' : 'Output'} ${n}`, kind: 'number' }]); }}>+ {side === 'in' ? 'Input' : 'Output'}</Act></p></>;
+    <Cross title="Remove, with its wires" onClick={() => set(pins.filter((_, j) => j !== i))} /></div>{open === p.name && <PinFields pin={p} input={side === 'in'} put={(next, merge) => set(pins.map((x, j) => (j === i ? next : x)), merge)} />}</div>;
+  // As on the node: a group stands where its first pin does. The order of the pins themselves is that of the wires, and stays.
+  return <><h4>{side === 'in' ? 'Inputs of' : 'Outputs of'} {part.name}</h4>{pins.map((p, i) => (p.group === undefined ? one(p, i) : pins.findIndex(x => x.group === p.group) !== i ? null : <section key={`g ${p.group}`} className="pin-group"><div className="row pin"><span className="k">Group</span><Txt label="Name of the group" value={p.group} onDone={to => { const name = to.slice(0, MAX_GROUP_NAME); if (!name) return; if (groups.includes(name)) return api.say(`There is a ${name} already`); set(inGroup(pins, x => x.group === p.group, name)); }} />{!look && <Act title="Its pins stay, one by one" onClick={() => set(inGroup(pins, x => x.group === p.group, null))}>Take apart</Act>}</div>{pins.map((x, j) => (x.group === p.group ? one(x, j) : null))}</section>))}
+    <p className="buttons"><Act onClick={() => { let n = 1; while (pins.some(p => p.name === `${word} ${n}`)) n++; set([...pins, { name: `${word} ${n}`, kind: 'number' }]); }}>+ {word}</Act>
+      {pins.length > 1 && !chosen && <Act title="Several pins become one line on the node, and one cable" onClick={() => setChosen([])}>Group pins</Act>}
+      {chosen && <><Act off={!some.length} onClick={() => put(freeGroup(pins, 'Group'))}>New group</Act>{groups.map(g => <Act key={g} off={!some.length} onClick={() => put(g)}>Into {g}</Act>)}{pins.some(p => p.group !== undefined && some.includes(p.name)) && <Act onClick={() => put(null)}>Out of its group</Act>}<Act onClick={() => setChosen(null)}>Stop</Act></>}</p></>;
 }
 
 // ── a state ─────────────────────────────────────────────────────────

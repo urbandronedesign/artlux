@@ -50,6 +50,8 @@ Each input and each output has a kind. The kind says what travels on the wire.
 | effects | What is done to the finished 3D picture |
 | layer | A shape or words on a 2D sheet |
 | paint | How a 2D shape is filled, or its line drawn |
+| land | A land without an edge, with its rain, snow and trees |
+| sdf | Shapes made of formulas, which melt, cut and bend |
 
 **A wire goes from an output to an input of the same kind.** These wires go too:
 
@@ -73,7 +75,9 @@ Where the table of an input names a second kind, that kind goes there too. All o
 | picture | layer | DrawPicture between them puts a picture on a 2D sheet |
 | entity, layer | picture | A Renderer between them makes a picture of it |
 | entity | points | A Scatter between them lays points on the thing |
+| entity | sdf | Take a shape of the shelf SDF instead: a mesh has no distance in it |
 | points | entity | CopyToPoints between them puts a thing on each point |
+| sdf | entity | An SDFThing between them puts the shape into a 3D scene |
 
 A list may make 10,000 copies at most. What comes after is not drawn, and the node says so.
 
@@ -258,7 +262,7 @@ photographer does. Search for *lens shift* and you find it, with a patch that sh
 
 <!-- generated:interactive-nodes — DO NOT EDIT BY HAND. Regenerate with: npm run docs:gen -->
 
-**The shelves:** [Blocks](#blocks) · [Logic](#logic) · [Time](#time) · [Values](#values) · [Pictures](#pictures) · [Sound](#sound) · [3D](#3d) · [2D](#2d) · [Shaders](#shaders) · [Lists](#lists) · [Controls](#controls) · [Interface](#interface) · [Outputs](#outputs) · [Channels](#channels) · [Help](#help)
+**The shelves:** [Blocks](#blocks) · [Logic](#logic) · [Time](#time) · [Values](#values) · [Pictures](#pictures) · [Sound](#sound) · [3D](#3d) · [SDF](#sdf) · [2D](#2d) · [Shaders](#shaders) · [Lists](#lists) · [Controls](#controls) · [Interface](#interface) · [Outputs](#outputs) · [Channels](#channels) · [Help](#help)
 
 ## Blocks
 
@@ -273,6 +277,7 @@ An empty block. Double-click it, and put nodes in its patch.
 | More help patches | Try this |
 | --- | --- |
 | **Without code: a patch is a node too** | Double-click Gold to enter it. Click the Star there and set Inside to 0.9: both change. |
+| **Many wires as one: a cable** | Point at the thick wire: you see its names and values. Then click Place on the left node: it opens. |
 
 ## Logic
 
@@ -909,7 +914,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 Also found by: mix, blend, interpolate, between, in between, crossfade values, fade, dim, linear interpolation, mix colours, colour mix.
 
-### Round
+### Round [Math]
 
 Goes to the nearest step. With Step 1 it makes whole numbers, with Step 30 a puck that turns snaps to 12 places.
 
@@ -1274,7 +1279,7 @@ A live picture from another program on this PC (Spout), without delay.
 
 Also found by: live, feed, share, program, vvvv, touchdesigner, input.
 
-### Transform
+### Transform [Video]
 
 Moves, turns and sizes a picture on its screen. Wire a Transform (SRT) to it. Beside a smaller picture the screen is black.
 
@@ -1692,7 +1697,7 @@ Makes a picture of a 3D scene. The node shows it, and a double-click opens it la
 
 Also found by: render, scene, window, preview, texture, view, camera, rootscene, scenewindow.
 
-### Box
+### Box [3D]
 
 A box, in a 3D scene.
 
@@ -1715,7 +1720,7 @@ A box, in a 3D scene.
 
 Also found by: cube, shape, mesh.
 
-### Sphere
+### Sphere [3D]
 
 A ball, in a 3D scene.
 
@@ -1736,7 +1741,7 @@ A ball, in a 3D scene.
 
 Also found by: ball, globe, shape, mesh.
 
-### Plane
+### Plane [3D]
 
 A flat rectangle: a ground or a wall.
 
@@ -1759,7 +1764,7 @@ A flat rectangle: a ground or a wall.
 
 Also found by: quad, ground, floor, wall, card, shape, mesh.
 
-### Cylinder
+### Cylinder [3D]
 
 A cylinder or a cone.
 
@@ -1782,7 +1787,7 @@ A cylinder or a cone.
 
 Also found by: cone, tube, pipe, shape, mesh.
 
-### Torus
+### Torus [3D]
 
 A ring with a round tube, like a tyre.
 
@@ -1805,7 +1810,7 @@ A ring with a round tube, like a tyre.
 
 Also found by: ring, donut, shape, mesh.
 
-### Capsule
+### Capsule [3D]
 
 A cylinder with round ends.
 
@@ -2815,6 +2820,607 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 **Try this (F1):** Tap the kite. It shines for a moment.
 
 Also found by: three.js, model, scene, thing.
+
+## SDF
+
+Shapes that melt and lands without an edge, made of nothing but numbers.
+
+- **Shapes:** Sphere, Box, Cylinder, Capsule, Cone, Torus, Plane, Shape
+- **Put Together:** Melt, Cut, Intersect
+- **Bend Space:** Transform, Repeat, Ring, Mirror, Twist, Bend, Stretch
+- **Skin:** Round, Shell, Displace, Ripples
+- **Show:** SDFThing, Slice
+- **World:** Land, Erode, Biomes, World, WorldPoint
+
+### Sphere [SDF]
+
+A ball that can melt into others. An SDFThing shows it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Radius** | number, or a list | 100 | 0 or more | From its middle to its edge. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the small ball come out of the large one. Then set Radius of Small to 120.
+
+Also found by: ball, metaball, blob, drop, sdf, implicit.
+
+### Box [SDF]
+
+A box that can melt, cut and be bent. An SDFThing shows it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Size X** | number, or a list | 200 | 0 or more | How wide it is. |
+| **Size Y** | number, or a list | 200 | 0 or more | How high it is. |
+| **Size Z** | number, or a list | 200 | 0 or more | How deep it is. |
+| **Round** (More) | number, or a list | 0 | 0 or more | How round its edges are. It stays as large as it is. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the edges get round. Then set Size Y to 60: it is a stone for a path.
+
+Also found by: cube, rounded box, sdf, implicit.
+
+### Cylinder [SDF]
+
+A column or a disc that can melt, cut and be bent.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Radius** | number, or a list | 100 | 0 or more | From its middle to its edge. |
+| **Height** | number, or a list | 200 | 0 or more | How high it is. |
+| **Round** (More) | number, or a list | 0 | 0 or more | How round its edges are. It stays as large as it is. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the hole get wide. Then set Height of Drill to 100: it does not go through any more.
+
+Also found by: tube, disc, column, sdf, implicit.
+
+### Capsule [SDF]
+
+A stick with round ends: arms, branches, bones.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Radius** | number, or a list | 60 | 0 or more | How thick it is, from its middle to its edge. |
+| **Length** | number, or a list | 160 | 0 or more | Only the straight part in the middle. 0 is a ball. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the arm wave. Then set Softness of Melt to 0: the arm only touches the body.
+
+Also found by: pill, limb, branch, bone, sdf, implicit.
+
+### Cone
+
+A cone, or one without a tip.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Radius** | number, or a list | 100 | 0 or more | How wide it is below. |
+| **Top** | number, or a list | 0 | 0 or more | How wide it is above. 0 is a tip. |
+| **Height** | number, or a list | 200 | 0 or more | How high it is. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the tip get wide. Then set Radius to 0: it stands on its tip.
+
+Also found by: spike, tip, frustum, sdf, implicit.
+
+### Torus [SDF]
+
+A ring with a round tube, that can melt into others.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Radius** | number, or a list | 100 | 0 or more | From its middle to the middle of the tube. |
+| **Thickness** | number, or a list | 50 | 0 or more | How thick the tube is. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the ring go down through the ball. Then set Thickness to 90.
+
+Also found by: ring, donut, sdf, implicit.
+
+### Plane [SDF]
+
+All that lies below a level, without an end: a ground into which things melt, or a knife for a Cut.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing | Moves, turns and sizes it. A list makes copies. |
+| **Colour** | colour, or a list | white | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the ball come out of the ground. Then set Softness of Melt to 150.
+
+Also found by: ground, floor, half space, cut plane, sdf, implicit.
+
+### Shape
+
+The rarer shapes: egg, prism, crystal, link of a chain, frame, lens, arc, spring, sponge and more.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. A list makes copies. |
+| **Kind** | choice | Ellipsoid | Ellipsoid, Prism, Pyramid, Octahedron, Tetrahedron, Link, Frame, Lens, Scoop, Arc, Spring, Moebius, Gyroid | Which shape it is. Gyroid is a ball of thin waves, like a sponge. |
+| **Size** | number, or a list | 100 | 0 or more | From its middle to its edge. |
+| **Height** | number, or a list | 300 | 0 or more | How high it is. |
+| **Thickness** | number, or a list | 20 | 0 or more | Of a Link, Frame, Arc, Spring, Moebius and Gyroid: how thick it is. |
+| **Count** | number, or a list | 6 | 1 to 64 | The sides of a Prism, the turns of a Spring, the waves of a Gyroid. |
+| **Part** | number, or a list | 0.3 | 0 to 1 | How much of the ring there is of an Arc, and how much of the ball of a Scoop. |
+| **Colour** | colour, or a list | white |  | Dyes it. White leaves it the colour of the Material. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Click Shape and go through the list of Kind, one after the other.
+
+Also found by: ellipsoid, egg, stone, prism, hexagon, pyramid, octahedron, crystal, tetrahedron, link, chain, frame, wire box, lens, leaf, scoop, bowl, arc, horseshoe, helix, coil, moebius, gyroid, sponge, sdf, implicit.
+
+### Melt
+
+Lets shapes run into each other, with their colours. Each copy of a list melts too.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDFs** | sdf, or a list; several wires | nothing |  | The shapes that melt. A list on one of them is many shapes. |
+| **Softness** | number | 60 | 0 or more | How far they reach out for each other. 0: they only touch, with a hard edge. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the two become one body. Then set Softness by hand: pull the wire off first.
+
+Also found by: smooth union, blend, metaballs, merge, join, fuse, smin, blobs, combine, add, sdf, smooth min, blend shapes, melting, merge shapes.
+
+### Cut
+
+Takes shapes away from another: holes, bites, a cut through the middle. The wall of the hole has the colour of the cutter.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | What is cut. |
+| **Cutters** | sdf, or a list; several wires | nothing |  | What takes away. Each copy of a list cuts. |
+| **Softness** | number | 8 | 0 or more | How round the edge of the hole is. 0: sharp. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the ball bite into the box. Then set Softness of Cut to 60: the edge is round.
+
+Also found by: subtract, difference, boolean, carve, hole, drill, minus, bite, sdf, csg.
+
+### Intersect
+
+Leaves only what is in all of the shapes at once.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDFs** | sdf, or a list; several wires | nothing |  | The shapes. What one of them does not have is gone. |
+| **Softness** | number | 8 | 0 or more | How round the new edges are. 0: sharp. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the box become a die, and then a ball. Set Softness to 40.
+
+Also found by: intersection, boolean, common, overlap, and, clip, sdf.
+
+### Transform [SDF]
+
+Moves, turns or sizes a shape, or all that melted. A list makes copies.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **SDF** | sdf | nothing | The shape that is changed. |
+| **Transform** | transform, or a list | nothing | Moves, turns and sizes it. A list makes copies. |
+| **Enabled** (More) | switch | on | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch both turn as one. Then set Scale X, Y and Z of Spin to 1.5.
+
+Also found by: move, place, copy, turn all, group, sdf.
+
+### Repeat
+
+Repeats a shape in rows. A thousand copies cost as much as one.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | The shape that is changed. |
+| **Step X** | number | 250 | 0 or more | From one copy to the next, to the side. 0: no row in this direction. |
+| **Step Y** | number | 250 | 0 or more | From one copy to the next, upwards. |
+| **Step Z** | number | 250 | 0 or more | From one copy to the next, in the depth. |
+| **Count X** | number | 3 | 0 or more | How many stand side by side. 0: without an end. |
+| **Count Y** | number | 1 | 0 or more | How many stand over each other. 0: without an end. |
+| **Count Z** | number | 1 | 0 or more | How many stand behind each other. 0: without an end. |
+| **Mirrored** (More) | switch | on |  | On: every second one is mirrored, which is right for any shape. Off: only for what is the same on both sides. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the balls grow into each other. Then set Count X to 0: the row goes on for ever.
+
+Also found by: array, grid, rows, tile, instances, infinite, domain repetition, modulo, sdf.
+
+### Ring
+
+Repeats a shape in a circle: petals, spokes, a ring of stones. Many copies cost as much as one.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | The shape that is changed. |
+| **Count** | number | 8 | 1 to 1000 | How many stand in the circle. |
+| **Radius** | number | 200 | 0 or more | How far from the middle they stand. |
+| **Mirrored** (More) | switch | on |  | On: each is the same on both sides, which is right for any shape. Off: only for what is so by itself. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the flower open. Then set Count to 5, or to 40.
+
+Also found by: circle, radial array, polar, flower, petals, kaleidoscope, rotate copies, sdf.
+
+### Mirror [SDF]
+
+What stands on one side is seen on both. Good for faces, animals and flowers.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **SDF** | sdf | nothing | The shape that is changed. |
+| **X** | switch | on | On: the right side is also seen on the left. |
+| **Y** | switch | off | On: the upper side is also seen below. |
+| **Z** | switch | off | On: the front is also seen behind. |
+| **Enabled** (More) | switch | on | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch both ears move, though there is only one. Then switch Y on as well.
+
+Also found by: symmetry, reflect, flip, both sides, face, animal, sdf.
+
+### Twist
+
+Turns a shape more and more the higher it goes, like a wrung towel.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **SDF** | sdf | nothing | The shape that is changed. |
+| **Turn** | number | 45° | How many degrees for each 100 units of height. Much of it is slow to draw. |
+| **Enabled** (More) | switch | on | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the column turn into a screw. Then set Size X of the Box to 40.
+
+Also found by: twirl, screw, spiral, wring, rotate along, sdf.
+
+### Bend
+
+Bends a shape that lies from left to right, like a banana.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **SDF** | sdf | nothing | The shape that is changed. |
+| **Turn** | number | 30° | How many degrees for each 100 units of its length. Below 0 it bends the other way. |
+| **Enabled** (More) | switch | on | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the bar bend up and down. Then set Size X of the Box to 300.
+
+Also found by: curve, arch, bow, banana, sdf.
+
+### Stretch
+
+Draws the middle of a shape out, and its ends stay as they are: a ring becomes a link.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | The shape that is changed. |
+| **X** | number | 0 | 0 or more | So much longer from left to right. |
+| **Y** | number | 100 | 0 or more | So much higher. |
+| **Z** | number | 0 | 0 or more | So much deeper. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the ring become a link of a chain. Then set X to 200.
+
+Also found by: elongate, extend, long, pull, sdf.
+
+### Round [SDF]
+
+Makes a shape thicker all around, and its edges round.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **SDF** | sdf | nothing | The shape that is changed. |
+| **Radius** | number | 10 | How much is added all around. Below 0 it gets thinner. |
+| **Enabled** (More) | switch | on | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the frame get thick and round. Then set Radius to -5 by hand.
+
+Also found by: offset, inflate, thicker, fat, soft edges, erode, grow, sdf.
+
+### Shell
+
+Makes a shape hollow. One sees it when a Cut opens it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | The shape that is changed. |
+| **Thickness** | number | 10 | 0 or more | How thick the wall is. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the wall get thick. Then set Radius of Drill to 40.
+
+Also found by: hollow, onion, wall, skin, empty, egg shell, sdf.
+
+### Displace [SDF]
+
+Makes the skin rough, with noise: stone, bark, coral.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | The shape that is changed. |
+| **Depth** | number | 12 | 0 or more | How deep the bumps go. 0 is smooth. |
+| **Size** | number | 80 | 1 or more | How wide a bump is. Small and deep at once is slow to draw. |
+| **Layers** | number | 2 | 1 to 4 | More layers add finer bumps. |
+| **Seed** (More) | number | 1 |  | Another whole number gives other bumps. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the ball become a rock. Then set Layers to 4, and Seed to another number.
+
+Also found by: noise, rough, rock, stone, bumps, surface, displacement, organic, sdf.
+
+### Ripples
+
+Lays even waves on the skin: knobs, rings or stripes. Wire a Stopwatch to Phase and they run.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDF** | sdf | nothing |  | The shape that is changed. |
+| **Kind** | choice | Knobs | Knobs, Rings, Stripes | Knobs all over, rings around the middle, or stripes over each other. |
+| **Height** | number | 6 | 0 or more | How high the waves are. 0 is smooth. |
+| **Length** | number | 60 | 1 or more | From one wave to the next. Short and high at once is slow to draw. |
+| **Phase** | number | 0 turns |  | Moves the waves along. 1 is one whole wave. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
+
+**Try this (F1):** Watch the rings run outwards. Then set Kind to Knobs, and Length to 40.
+
+Also found by: waves, knobs, rings, stripes, grooves, bumps, pattern, sdf.
+
+### SDFThing
+
+Puts SDF shapes into a normal 3D scene, with its light, shadow, fog and Sea. At most 256 shapes in one.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDFs** | sdf, or a list; several wires | nothing |  | The shapes. To let them melt, a Melt goes between. |
+| **Transform** | transform or points, or a list | nothing |  | Moves, turns and sizes all of it. A list or points make copies. |
+| **Material** | material | nothing |  | A PBRMaterial: its colour, Roughness, Metalness and Glow. Pictures and glass are left out. |
+| **Shade** (More) | number | 0.7 | 0 to 1 | How dark corners and dents are. 0: not at all. |
+| **Shade Size** (More) | number | 40 | 0 or more | How far around a corner it gets dark. |
+| **Reach** (More) | number | 2000 | 1 or more | How far a shape without an end goes, from the middle: a Plane, or a Repeat with Count 0. |
+| **Shadow** (More) | switch | on |  | On: it throws a shadow. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The thing, for the Scene of a Renderer or for a Group. |
+
+**Try this (F1):** Watch the waves run over the steel. Then set Roughness of the Material to 0.6.
+
+Also found by: sdf thing, raymarch, raymarching, ray marcher, render sdf, sdf to scene, sdf entity, implicit surface, blob, metaballs, liquid, melt, sdf, raymarcher, signed distance field, distance field, melting shapes, implicit.
+
+### Slice
+
+Cuts through SDF shapes and shows the distance as lines, as heights on a map. So one sees what an SDF is.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **SDFs** | sdf, or a list; several wires | nothing |  | The shapes that are cut. |
+| **Facing** | choice | Front | Front, Side, Up | From where one looks at the cut. |
+| **At** | number | 0 |  | Moves the cut towards who looks, or away below 0. |
+| **Size** | number | 800 | 1 or more | How much is seen: so many units are the height of the picture. |
+| **Lines** | number | 25 | 0 or more | From one line to the next, in units. 0: no lines. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Width** | number | 1080 px | 16 to 4096 px | How many pixels it is wide. |
+| **Height** | number | 1080 px | 16 to 4096 px | How many pixels it is high. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The cut. Warm is inside, cold is outside, and the white line is the skin. |
+
+**Try this (F1):** Watch the lines run together where the two melt. Then set At to 80: the cut moves forward.
+
+Also found by: cross section, distance field, contour, isolines, debug, field lines, sdf viewer.
+
+### Land
+
+A land without an edge: mountains, hills, islands, dunes or a canyon, with valleys that the rain has cut. A World shows it.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Mountains | Mountains, Hills, Islands, Dunes, Canyon | What land it is. |
+| **Seed** | number | 1 |  | Another whole number gives another land. The same number always gives the same one, on every PC. |
+| **Size** | number | 4000 | 100 to 100000 | How far it is from one mountain to the next. All of the land grows with it. |
+| **Height** | number | 1 | 0 to 3 | How high it is. 1 is as high as such a land is in nature, 0 is flat. It can change all the time. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Land** | land | The land as it is now, for a World, a WorldPoint, or another node that changes it. |
+
+**Try this (F1):** Watch the mountains grow. Then click Land and set Kind to Canyon, or write another number in Seed.
+
+Also found by: terrain, landscape, mountain, mountains, hills, island, islands, dunes, desert, canyon, ground, heightfield, procedural, sdf, nature, noise terrain, world machine, gaea.
+
+### Erode
+
+Lets the rain work more or less on a land: gullies that run together into valleys, and sharp ridges between them.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Land** | land | nothing |  | The land, from a Land or from a node that changes one. Nothing wired: mountains. |
+| **Strength** | number | 1.5 | 0 to 2 | How deep the rain has cut. 0: it never rained. 1: as in nature. It can change all the time. |
+| **Valleys** (More) | number | 0.22 | 0.05 to 0.5 | How wide the widest valleys are, as a part of Size. A change counts the land anew. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Land** | land | The land as it is now, for a World, a WorldPoint, or another node that changes it. |
+
+**Try this (F1):** Watch the valleys cut into the hills. Then click Erode and set Valleys to 0.4: they are wider.
+
+Also found by: erosion, rivers, gullies, valleys, weather, terrain, ravines, hydraulic, hydraulic erosion.
+
+### Biomes
+
+What covers a land: snow, woods, grass and rock. In the middle, at 0.5, all is as this land has it by itself. All of it can change all the time, as seasons do.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Land** | land | nothing |  | The land, from a Land or from a node that changes one. Nothing wired: mountains. |
+| **Snow Line** | number | 0.5 | 0 to 1 | Snow lies above it. 0: snow everywhere. 1: no snow. |
+| **Trees** | number | 0.5 | 0 to 1 | How many trees there are, and how high up they grow. 0: none. Dunes and canyons only have bushes. |
+| **Green** | number | 0.5 | 0 to 1 | How much of the ground is green. 0: only stone and earth. |
+| **Layers** (More) | number | 0.5 | 0 to 1 | How clearly one sees layers in the stone. |
+| **Rock** (More) | colour | white |  | Dyes the stone. White leaves it as it is. |
+| **Plants** (More) | colour | white |  | Dyes grass and trees: orange for autumn. White leaves them as they are. |
+| **Sand** (More) | colour | white |  | Dyes the sand. White leaves it as it is. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Land** | land | The land as it is now, for a World, a WorldPoint, or another node that changes it. |
+
+**Try this (F1):** Watch the snow come down. Then click Biomes and set Trees to 0.9: the woods climb up.
+
+Also found by: snow line, vegetation, grass, seasons, winter, summer, autumn, terrain texture, ground cover, rock, season.
+
+### World
+
+Shows a land in a 3D scene, as far as one sees. It brings its own sky and haze, as long as the scene has none. A Sea in the same scene fills it with water.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Land** | land | nothing |  | The land, from a Land or from a node that changes one. Nothing wired: mountains. |
+| **Haze** | number | 0.5 | 0 to 1 | How soon far mountains fade into the sky. 0: clear air. A Fog in the scene comes before it. |
+| **Sky** (More) | switch | on |  | On: a sky that follows the DirectionalLight. A picture in a SkyboxLight comes before it. |
+| **Shadow** (More) | switch | on |  | On: it throws a shadow on what stands on it. |
+| **Quality** (More) | choice | Best | Best, Fast | Best needs about 330 MB of the graphics card for each Renderer. Fast needs a quarter, and is less fine close by. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Entity** | entity | The land, for the Scene of a Renderer, a Touchable or TouchPlaces. |
+
+**Try this (F1):** Watch the shadows go over the dunes. Then click World and set Haze to 0.9: the far land fades.
+
+| More help patches | Try this |
+| --- | --- |
+| **Living landscape: a flight over islands** | Watch the flight. Then click Land and set Kind to Mountains, or click Fly and set Speed to -300. |
+
+Also found by: terrain, landscape, nature, outdoor, environment, flight, fly, fly over, planet, horizon, mountains, open world, terrain renderer, sky, sdf, mountain, vista, no man's sky.
+
+### WorldPoint
+
+Tells how high a land is at a place, so that a house, an animal or a camera stands on it. Lists give many places.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Land** | land | nothing |  | The land, from a Land or from a node that changes one. Nothing wired: mountains. |
+| **X** | number, or a list | 0 |  | The place, from left to right. |
+| **Z** | number, or a list | 0 |  | The place, from back to front. |
+| **Above** | number, or a list | 0 |  | So far over the ground: for a bird, or for the eyes of a camera. |
+| **Lean** (More) | number | 0 | 0 to 1 | 0: it stands upright, as a tree. 1: it leans as the ground does, as a stone. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Transform** | transform, or a list | The place on the ground, for the Transform of a thing or the Points of CopyToPoints. |
+| **Height** | number, or a list | How high that place is, with Above. For the Y of a Camera. |
+
+**Try this (F1):** Watch the land rise: the houses go with it. Then click WorldPoint and set Lean to 1.
+
+Also found by: terrain height, height, ground, stand on, place, on the ground, sample, follow terrain, walk, camera height, get height, raycast, height at, snap to ground, stick to ground.
 
 ## 2D
 
@@ -4257,7 +4863,7 @@ Shows the picture many times, in columns and rows, also like bricks.
 
 Also found by: repeat, grid, many, copies, bricks, wallpaper, filter.
 
-### Mirror
+### Mirror [Shader]
 
 Shows one half of a picture again on the other side, as in a mirror.
 
@@ -4390,7 +4996,7 @@ Bends a picture into a disc, or unrolls a disc into a strip.
 
 Also found by: polar, cartesian, circle, ring, planet, round, unroll, filter.
 
-### Displace
+### Displace [Shader]
 
 Bends a picture with another one: where Map is bright, the pixels are pushed.
 

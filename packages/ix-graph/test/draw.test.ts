@@ -19,7 +19,7 @@ function film(p: Project, times: number[], o: { v?: Parameters<typeof play>[1]; 
 test('each of them gives what its pins say, with nothing wired and without a fault', () => {
   for (const [use, d] of Object.entries(DRAW)) {
     const r = play(project({ a: { use, at: [0, 0] } }), visit(), [1, 2]), v = r.last.values['0/a']!; assert.deepEqual(r.problems, [], use); assert.equal(r.last.values['0/a'], r.frames[0]!.values['0/a'], `${use}: nothing is new, so it is the same object`);
-    for (const p of d.out) { if (p.kind === 'event') continue; const x = v[p.name] as { kind?: string; of?: string } | null; if (p.kind === 'picture') assert.ok(x === null || x!.kind === 'scene', use); else if (['number', 'switch', 'point', 'text', 'list', 'transform'].includes(p.kind)) assert.deepEqual(x, p.value); else assert.deepEqual(x, ref(p.kind, 'a')); }
+    for (const p of d.out) { if (p.kind === 'event') continue; const x = v[p.name] as { kind?: string; of?: string } | null; if (p.kind === 'picture') assert.ok(x === null || x!.kind === 'scene', use); else if (['number', 'switch', 'point', 'text', 'list', 'transform'].includes(p.kind)) assert.deepEqual(x, p.value); else { const { land, ...name } = x as { land?: unknown }; assert.deepEqual(name, ref(p.kind, 'a')); assert.equal(land !== undefined, p.kind === 'land', 'the name of a land carries it'); } }
   }
 });
 test('the size of a picture: its own, else that of the first picture that arrives, else 1920 x 1080', () => {

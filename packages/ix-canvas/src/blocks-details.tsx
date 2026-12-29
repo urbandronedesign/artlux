@@ -53,7 +53,7 @@ function Back({ project, use, block, library, uses, close }: { project: Project;
 /** The kinds that can have a first value. */
 const VALUED: PinKind[] = ['number', 'switch', 'text', 'choice', 'colour', 'point'];
 /** Another kind: the name and the words stay; a value and limits of the old kind mean nothing. */
-export const ofKind = (p: Pin, kind: PinKind): Pin => ({ name: p.name, kind, ...(p.about !== undefined && { about: p.about }), ...(p.more && { more: true as const }) });
+export const ofKind = (p: Pin, kind: PinKind): Pin => ({ name: p.name, kind, ...(p.about !== undefined && { about: p.about }), ...(p.more && { more: true as const }), ...(p.group !== undefined && { group: p.group }) });
 /** What a pin says about itself. */
 export function PinFields({ pin, input, put }: { pin: Pin; input: boolean; put: (p: Pin, merge?: string) => void }) {
   /** Without what is not there any more: a field that is absent and one that is empty are two things in the file. */

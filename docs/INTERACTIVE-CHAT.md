@@ -74,6 +74,21 @@ say nothing, the chat takes these, and tells you:
 
 Say it if you want another: *"Only the first puck decides"*, or *"Wait for both, however long it takes"*.
 
+### A piece that you can read
+
+The chat plans the parts first, such as *The sky*, *The boats*, *The hour*, and makes each of them one patch with a clear name.
+So the first page stays short, and you find the place where you want to change something. Double-click a patch to look into it.
+
+When a page has more than about 15 nodes, the app tells the model which nodes belong together. You can also ask yourself:
+
+- *This page is too full. Make parts of it*
+- *Put the sun and the clouds into one part, and call it Sky*
+- *Join the camera of the view with the boat* (all wires of a [group](INTERACTIVE-YOUR-NODES.md#many-wires-as-one-groups-and-cables) at once)
+
+The parts are only another drawing of the same piece: each wire and the order of the layers stay. The logic, films, pucks and
+screens stay on the first page. When something cannot go into a part without a change of that order, it stays outside, and the
+chat says so. **Ctrl+Z** takes it back in one step.
+
 ## Give it a film, a picture or a 3D model
 
 There are three ways:

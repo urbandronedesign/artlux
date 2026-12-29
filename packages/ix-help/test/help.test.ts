@@ -35,7 +35,7 @@ test('small, and few words', () => {
   const bad: string[] = [], ok = (is: unknown, what: string) => { if (!is) bad.push(what); };
   for (const h of ALL) {
     const { graph } = ideaOf(h), l = Object.values(graph.nodes), notes = graphs(h.project).flatMap(g => Object.values(g.graph.nodes)).filter(n => n.use === NOTE).map(n => String(n.set!.Text)), here = l.filter(n => n.use === NOTE).length, rest = l.filter(n => !EDGE.includes(n.use)).length;
-    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball/.test(h.title) ? 9 : 8) /* WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
+    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball|flight over islands/.test(h.title) ? 9 : 8) /* WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen. A flight: land, water, the way and the camera */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
     const said: [string, number][] = [[h.title, 40], [h.tryThis, 160], ...notes.map((n): [string, number] => [n, 140]), ...((h as Lesson).steps ?? []).map((s): [string, number] => [s, 120])];
     for (const [text, most] of said) { ok(text.trim() && text.length <= most, `${h.title}: ${text.length} letters, ${most} at most: ${text}`); ok(!/[—–;]/.test(text), `${h.title}: a sentence that is two: ${text}`); }
     // Many readers have English as their second or third language.
@@ -97,7 +97,7 @@ test('what one is told to click has this name, and a file that one chooses is th
   for (const h of ALL) {
     const all = graphs(h.project).flatMap(g => Object.values(g.graph.nodes)), kind = (use: string) => LIBRARY[use]?.name ?? (use === 'automata' ? 'Automata' : '');
     // A name of its own stands on the node instead of its kind. The Inspector shows both, but one looks for it on the canvas.
-    const names = new Set([...all.map(n => n.name ?? (kind(n.use) || h.project.pucks[n.use.slice(5)]?.name || h.project.blocks[n.use.slice(6)]?.name || '')), ...all.flatMap(n => Object.values(n.machine?.states ?? {}).map(s => s.name))]);
+    const names = new Set([...all.map(n => n.name ?? (kind(n.use) || h.project.pucks[n.use.slice(5)]?.name || h.project.blocks[n.use.slice(6)]?.name || '')), ...all.flatMap(n => Object.values(n.machine?.states ?? {}).map(s => s.name)), ...Object.values(h.project.blocks).flatMap(b => [...b.inputs, ...b.outputs].flatMap(p => p.group ?? []))]);
     // A name with the ending of a file lies as soon as another one is chosen.
     for (const n of all) if (n.name && /\.\w{2,4}$/.test(n.name)) bad.push(`${h.title}: a node is called ${n.name}`);
     // The room puts its outputs in the order of their names: "the second strip" would be another one there.

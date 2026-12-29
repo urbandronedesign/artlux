@@ -149,7 +149,7 @@ class Core implements Drawer {
     const e: Entry = { key, run: d.run, node: d.node, since: d.since, maker: this.makers.get(d.use) ?? null, ...both(d), ctx: null as never, made: false, state: undefined, given: null, off: false, dirty: true, busy: false, image: -1, touched: 0, drawn: 0, drawnView: 0, drawnImage: -1, picture: null, view: null, mips: false, waits: false, pending: false, goes: false, reads: [], drawReads: [], files: new Set(), owned: [], copies: 0, said: [], saidDraw: [], drawing: false, self: false, other: null, asked: 0, outs: new Map(), told: ++this.clock, looked: 0, aside: false, guards: { out: guard(), view: guard() }, size: null, sized: -1, scale: 1, can: false, whole: null, blank: NaN, half: false, wanted: -1, moment: -Infinity, frozen: false, shown: new Map(), left: new Map() };
     const core = this, say = (text: string, line?: number, of?: object) => { if (core.hidden && !e.drawing) { e.dirty = true; return; } const l = e.drawing ? e.saidDraw : e.said, own = of && core.givers.get(of); if (!l.some(s => s.text === text && s.line === line && s.key === own)) l.push({ text, ...(line !== undefined && { line }), ...(own && { key: own }) }); };
     e.ctx = {
-      three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get now() { return core.now; },
+      three: THREE, renderer: this.r, key, run: d.run, node: d.node, since: d.since, set: e.set, view: null, get viewed() { return !!e.view; }, get now() { return core.now; },
       get: <T>(ref: Value | undefined) => core.get(e, ref) as T | null,
       all: <T>(refs: Value | undefined) => (Array.isArray(refs) ? refs : refs == null ? [] : [refs]).flatMap(r => { const x = core.get(e, r); return x == null ? [] : [x as T]; }),
       picture: (p, w) => core.read(e, p, !!w?.mips, say),
@@ -330,6 +330,8 @@ class Core implements Drawer {
     if (mips) this.mip(into);
     if (!view && e.blank && !e.waits) { e.half = this.halfOf(e); if (!e.half) e.blank = 0; }
     this.mark(e, view);
+    // It is still empty. `waits` alone does not keep that: the same node as its author sees it may be whole a moment later, and in a scene that stands still the empty one would stay for ever.
+    if (e.waits) { if (view) e.drawnView = 0; else e.drawn = 0; }
     // Who holds a picture asks once if it is whole: when that changes, it is another picture.
     const opaque = m.use === 'artlux/renderer-3d@1' && !e.off && e.made && !(typeof e.input.Opacity === 'number' && e.input.Opacity < 1);
     if (targetOf(was) !== into || !was!.opaque === opaque) {

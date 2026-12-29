@@ -2,6 +2,30 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Shapes that melt.** 24 nodes on the new shelf **SDF**: *Sphere*, *Box*, *Torus* and more are formulas and not meshes, so *Melt*
+  lets them run into each other with their colours, *Cut* takes bites out of them, and *Twist*, *Bend*, *Ring*, *Shell* and
+  *Displace* change them, all while the piece runs. *SDFThing* puts them into a normal 3D scene with its lamps, shadows, fog and
+  Sea. *Slice* shows the inside as a picture. See [shapes that melt](docs/INTERACTIVE-SHAPES.md). **Not tested yet:** other cards
+  than one fast NVIDIA card, macOS and Linux; a finger still feels the box around a shape and not the shape.
+- **A land without an edge.** On the new shelf **SDF**: *Land* makes mountains, hills, islands, dunes or a canyon, and *World*
+  shows it with its own sun, sky and haze. *Erode* lets the rain work, *Biomes* brings snow, woods and seasons, and *WorldPoint*
+  puts houses, animals or the camera on the ground. Height, rain, snow and the level of a *Sea* change in every image, so a puck
+  can turn the seasons. See [a land without an edge](docs/INTERACTIVE-WORLDS.md). It needs a real graphics card, and about 330 MB
+  of its memory for each Renderer. **Not tested yet:** other cards than one fast NVIDIA card, macOS and Linux.
+- **Many wires as one: groups and cables.** Pins of a patch that belong together can be a group: one line on the node, such as
+  *Camera 10*, and one thick wire for all of them. Point at it, and it tells each name with its value. Drag a group to another
+  node, and each wire goes where its name is. A block that is made of nodes gets its groups by itself. A project does the same
+  with groups and without, and an older version still opens it. See
+  [groups and cables](docs/INTERACTIVE-YOUR-NODES.md#many-wires-as-one-groups-and-cables).
+- **The assistant makes pieces that a person can read.** It plans named parts first, hears when a page is too full, and can turn
+  a full page into named patches in one step: *Make parts of this page*. The wires and the order of the layers stay. It joins a
+  whole group of pins at once, and reads a large piece by its parts first. See
+  [a piece that you can read](docs/INTERACTIVE-CHAT.md#a-piece-that-you-can-read).
+- **No wire to a pin that is not there.** The assistant could leave one inside a new block, and nobody noticed. Now it is
+  refused or left out, with the right name beside it, and an old one is named each time the piece is read. A wire that was there before stays when
+  its pin goes for a while, such as a slice of another screen, and works again when the pin comes back.
+- **Ctrl+G keeps the order of the layers**, or says where it changed. See
+  [a patch](docs/INTERACTIVE-YOUR-NODES.md#a-patch-is-a-node-too).
 - **Sounds without a file: wind, water, an engine, a wind turbine.** The nodes *WindSound*, *WaterSound*, *EngineSound* and
   *TurbineSound* compute their sound, so it never repeats and no recording is needed. They also move the picture: the gust bends
   the grass, the swell lifts the boat, and one hears the blade that one sees. *NoiseSound* and *ToneSound* are for steam,

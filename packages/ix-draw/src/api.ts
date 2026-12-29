@@ -16,7 +16,7 @@ export interface Now { t: number; dt: number; seed: number }
  * A sampler gives exactly these numbers (`colorSpace` is NoColorSpace), and a colour of a pin goes into a shader as it is. So red stays red through
  * everything. Who computes light (3D, a good blur) decodes and encodes by itself.
  */
-export interface Texture { texture: THREE.Texture; width: number; height: number; /** Nothing in it is transparent: a film, a renderer with a whole background. */ opaque?: true; /** Its numbers are light and not coded for a screen: a .hdr file. */ light?: true; /** Goes up when its pixels are others. For who makes something of it that costs. */ readonly version?: number }
+export interface Texture { texture: THREE.Texture; width: number; height: number; /** Nothing in it is transparent: a film, a renderer with a whole background. */ opaque?: true; /** Its numbers are light and not coded for a screen: a .hdr file. */ light?: true; /** Drawn by us, so it is on the card and stays there. */ ours?: true; /** Goes up when its pixels are others. For who makes something of it that costs. */ readonly version?: number }
 
 export interface Ctx {
   three: typeof THREE; renderer: THREE.WebGLRenderer;
@@ -66,7 +66,7 @@ export interface Ctx {
   /** How large to draw now, 1 down to 0.5 of each side, so that a small card keeps up (core/fit.ts): for a 3D picture, which enlarges the result itself to the size of `into`. `why`: this one has to stay whole, in a few words for its author. Null: this page draws everything whole. */
   readonly smaller: ((why: string | null) => number) | null;
   /** In `draw`: the author's own view that is drawn now, instead of the camera of the patch. */
-  view: View | null;
+  view: View | null; /** Its author still has a picture of it as they turned it. */ readonly viewed: boolean;
   /** What is wrong with this node, in plain words, with the line of its code when there is one. It is forgotten before each update (or draw, when said there), so say it again as long as it is so. `of`: what another node gave, when that one is wrong: then it stands there. */
   problem(text: string, line?: number, of?: object): void;
   /** An output or an event of this node, as `out` and `emit` of a scene. */

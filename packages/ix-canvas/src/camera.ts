@@ -30,7 +30,7 @@ export function useCamera(key: string, look: { all: () => Box | null; start: () 
     at.current.cam = c; at.current.mine = mine; at.current.all = false;
     const e = cv.current, w = world.current;
     if (!e || !w) return;
-    w.style.transform = `translate(${c.x}px,${c.y}px) scale(${c.z})`; w.style.setProperty('--t', `${Math.min(32, Math.max(13, 10 / c.z)).toFixed(2)}px`);
+    w.style.transform = `translate(${c.x}px,${c.y}px) scale(${c.z})`; w.style.setProperty('--z', c.z.toFixed(4)); w.style.setProperty('--vw', String(e.clientWidth)); w.style.setProperty('--t', `${Math.min(32, Math.max(13, 10 / c.z)).toFixed(2)}px`);
     const g = 16 * c.z * (c.z < 0.6 ? 2 : 1) * (c.z < 0.3 ? 2 : 1);
     e.style.backgroundSize = `${g}px ${g}px`; e.style.backgroundPosition = `${c.x}px ${c.y}px`;
     e.classList.toggle('less', c.z < (api.small ? 0.7 : READ - 0.001)); e.classList.toggle('far', c.z < (api.small ? 0.55 : NAMES));

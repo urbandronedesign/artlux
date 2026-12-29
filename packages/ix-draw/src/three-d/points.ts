@@ -62,7 +62,7 @@ function surfaces(all: Entity[]): Batch[] {
   const walk = (e: Entity, over: Carried | null, deep: number): void => {
     if (deep > 40) return;
     if (isObject(e)) { e.updateMatrixWorld(true); const back = e.matrixWorld.clone().invert().premultiply(e.matrix); e.traverse(o => { const x = o as THREE.Mesh; if (x.isMesh && x.visible) put(formOf(x.geometry, false), new Float32Array(new THREE.Matrix4().multiplyMatrices(back, x.matrixWorld).elements), 1, over); }); return; }
-    if (e.is === 'shape') for (const p of e.parts) { if (p.surface.none) continue; if (p.rest) put(restForm(p.rest, p.geometry, !!p.down), p.m, p.count, over, cornerOf(p.skin ?? p.forms!)); else put(formOf(p.geometry, !!p.down), p.m, p.count, over); }
+    if (e.is === 'shape') for (const p of e.parts) { if (p.surface.none || p.walks) continue; if (p.rest) put(restForm(p.rest, p.geometry, !!p.down), p.m, p.count, over, cornerOf(p.skin ?? p.forms!)); else put(formOf(p.geometry, !!p.down), p.m, p.count, over); }
     else if (e.is === 'touch') for (const k of e.kids) walk(k, over, deep + 1);
     else if (e.is === 'group') { const to = e.m ? carry(over, e.m, e.count) : over; for (const k of e.kids) walk(k, to, deep + 1); }
     else if (e.is === 'copies') for (const s of e.sets) { if (s.crowd?.seats.live) continue; const to = carry(over, s.m, s.count); for (const k of s.kids) walk(k, to, deep + 1); }
@@ -71,6 +71,7 @@ function surfaces(all: Entity[]): Batch[] {
   return out;
 }
 interface Carried { m: Float32Array; count: number }
+const walks = (e: Entity): boolean => !isObject(e) && e.is === 'shape' && e.parts.some(p => p.walks);
 const lights = (e: Entity): boolean => !isObject(e) && ['lamps', 'fill', 'sky', 'mist', 'particles'].includes(e.is);
 
 // ── How bright a picture is, as numbers ──
@@ -104,7 +105,7 @@ export const scatter: Maker<Scattered> = {
       if (sizes !== null) for (let k = 0; k < g.count; k++) { const f = Math.max(0, num(sizes, g.ids[k]!, 1)) || 1e-4; for (let j = 0; j < 12; j++) g.m[k * 16 + j]! *= f; }
       s.points = none || !g.count ? new Placed(0, NONE.m, NONE.ids, null, all) : new Placed(g.count, g.m, g.ids, tints(i.Colour, g.ids), all);
       const m = batches.map(b => b.m); s.of = { batches, m, seen: m, rest };
-      s.said = none || hidden || off || g.count >= many ? null : !all.length ? null : all.every(lights) ? 'A light has no surface: wire a shape, a model or a Group to Entities.' : !batches.length || !g.full ? null
+      s.said = none || hidden || off || g.count >= many ? null : !all.length ? null : all.some(e => !isObject(e) && e.is === 'world') ? 'A World has no end, so no points are thrown on it. Give places (RandomSpread) to a WorldPoint, and its Transform to CopyToPoints.' : all.every(walks) ? 'An SDFThing is a formula and no mesh, so no points are laid on it. A Scatter takes shapes of the shelf 3D and models.' : all.every(lights) ? 'A light has no surface: wire a shape, a model or a Group to Entities.' : !batches.length || !g.full ? null
         : g.count === 0 ? 'No surface is left for a point: Slope or Density hides all of it.' : apart > 0 ? null /* To fill a surface until nothing fits is how one uses Distance: Found says how many. */ : `Only ${g.count} of ${many} points were found: Slope or Density leaves very little of the surface.`;
     }
     if (s.said) ctx.problem(s.said);

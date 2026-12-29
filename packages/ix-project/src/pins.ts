@@ -15,7 +15,8 @@ export function playedOutputs(project: Project, graph: Graph, node: GraphNode): 
       // The `finished` of a played block never leaves the Automata.
       if (pin.name === 'finished' || pin.name === 'State') continue;
       const had = out.get(pin.name);
-      if (!had) out.set(pin.name, pin);
+      // Of many blocks, by the alphabet: their groups would lie apart.
+      if (!had) { const { group: _, ...own } = pin; out.set(pin.name, own); }
       else if (had.kind !== pin.kind) clashes.add(pin.name);
     }
   }

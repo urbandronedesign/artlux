@@ -131,9 +131,11 @@ const shortOf = (use: string): string => /^artlux\/(.+)@1$/.exec(use)?.[1] ?? us
 const SIGNS: Record<string, string> = { '*': 'multiply', '+': 'add', '-': 'subtract', '−': 'subtract', '/': 'divide', '×': 'multiply' };
 /** Every way to write each node of the library: its short id, the name that one sees, and that name with its category. */
 const WRITTEN: ReadonlyMap<string, string[]> = (() => {
-  const m = new Map<string, Set<string>>();
+  const m = new Map<string, Set<string>>(), ids = Object.entries(LIBRARY).filter(([, l]) => l.category !== 'SDF').map(([u]) => shortOf(u));
   for (const [use, l] of Object.entries(LIBRARY)) {
     const id = shortOf(use);
+    // "Box" and "Transform" alone are the nodes they always were. Those of the wire `sdf` are written `sdf-box` or "Box [SDF]".
+    if (l.category === 'SDF' && ids.some(i => i === plain(l.name) || i.startsWith(`${plain(l.name)}-`))) { for (const s of [use, id, l.name + l.category, l.category + l.name]) m.set(plain(s), new Set([use])); continue; }
     for (const s of [use, id, id.replace(/-fx$/, ''), l.name, l.name + l.category, l.category + l.name, ...(l.category === 'Shader' ? [`${l.name}fx`, `${l.name}shader`] : [])]) { const k = plain(s); if (k) m.set(k, (m.get(k) ?? new Set()).add(use)); }
   }
   return new Map([...m].map(([k, v]) => [k, [...v]]));

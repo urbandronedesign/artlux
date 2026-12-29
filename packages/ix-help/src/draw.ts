@@ -10,7 +10,7 @@ export const wave = (speed = 0.2, name?: string): Bare => with_('lfo', { Speed: 
 export const to = (name: string, min: number, max: number): Bare => with_('map-range', { 'Out Min': min, 'Out Max': max }, name);
 /** Seconds that go on. */
 export const clock = (): Bare => node('stopwatch');
-export const with_ = (word: string, values: Record<string, Value>, name?: string): Bare => node(word, undefined, { ...(name && { name }), ...is(values) });
+export const with_ = (word: string, values: Record<string, Value>, name?: string): Bare => node(word, undefined, { ...(name && { name }), ...(Object.keys(values).length && is(values)) });
 export const r3 = (more: Record<string, Value> = {}): Bare => with_('renderer-3d', { Background: DARK, ...more }), r2 = (hex = '0b1026', more: Record<string, Value> = {}): Bare => with_('renderer-2d', { Background: rgb(hex), Transparent: false, ...more });
 export const orbit = (pitch = 0.05, distance = 1200): Bare => with_('orbit-camera', { Pitch: pitch, Distance: distance }), look = (x: number, y: number, z: number): Bare => with_('camera', { X: x, Y: y, Z: z });
 export const words = (text: string, size: number, more: Record<string, Value> = {}): Bare => node('text-2d', { Bold: true }, is({ Text: text, Size: size, ...more }));

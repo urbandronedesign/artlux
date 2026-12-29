@@ -9,6 +9,7 @@ import { usesOf } from '@artlux/ix-content/uses';
 import { copyFrom, hasFile, listAssets, listReferences, namesFor, newFolder, onlySketches, projectsBeside, readFolder, weighFiles, why, writeFolder } from '@artlux/ix-files';
 import type { Files } from '@artlux/ix-files';
 import { applyEdits, openProject, saveProject, takenIn } from '@artlux/ix-project';
+import { addedDead, deadLine } from '../src/dead.ts';
 import type { Host, No } from '../src/index.ts';
 
 const TOP = ['project.json', 'channels.json', 'room.json'], PARTS = ['blocks', 'pucks', 'mappings'], MAX_PARTS = 2000;
@@ -92,6 +93,8 @@ export function openFolder(folder: string): Host {
       if (from.get(on) !== print(files)) return CHANGED;
       const r = applyEdits(on, edits, libraryPins);
       if (!r.ok) return { ok: false, reason: r.reason };
+      // The tools never send one; a script of somebody's own does: a part whose wire starts at an output that is not there was saved once, and nobody heard of it.
+      const dead = addedDead(on, r.project); if (dead.length) return { ok: false, reason: `${dead.length} wires would lead to a pin that is not there: ${dead.slice(0, 5).map(d => deadLine(r.project, d)).join('; ')}` };
       // Compared as this app writes them, so a file somebody formatted by hand is left alone until it really changes.
       const a = saveProject(on), b = saveProject(r.project), to = { ...files }, was: Record<string, string | null> = {};
       for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[f] !== b[f]) { was[f] = files[f] ?? null; if (b[f] === undefined) delete to[f]; else to[f] = b[f]; }

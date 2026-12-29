@@ -51,6 +51,8 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | **ArtLux Interactive: every node — inputs, outputs, start values, what goes into what (generated)** | [docs/INTERACTIVE-NODES.md](docs/INTERACTIVE-NODES.md) |
 | **ArtLux Interactive: make your own node — blocks, three.js code, shaders** | [docs/INTERACTIVE-YOUR-NODES.md](docs/INTERACTIVE-YOUR-NODES.md) |
 | **ArtLux Interactive: a living 3D scene — particles, characters, links between things, day and night** | [docs/INTERACTIVE-LIVING-SCENES.md](docs/INTERACTIVE-LIVING-SCENES.md) |
+| **ArtLux Interactive: shapes that melt — SDF shapes, cut, bend, skin** | [docs/INTERACTIVE-SHAPES.md](docs/INTERACTIVE-SHAPES.md) |
+| **ArtLux Interactive: a land without an edge — mountains, islands, snow, water, a flight** | [docs/INTERACTIVE-WORLDS.md](docs/INTERACTIVE-WORLDS.md) |
 | **ArtLux Interactive: slices — one picture cut into parts, on one or several projectors** | [docs/INTERACTIVE-SLICES.md](docs/INTERACTIVE-SLICES.md) |
 | **ArtLux Interactive: lights — DMX lamps and moving heads from the library, by Art-Net, sACN or a USB box** | [docs/INTERACTIVE-LIGHTS.md](docs/INTERACTIVE-LIGHTS.md) |
 | **ArtLux Interactive: devices — boards with Wi-Fi, sensors, other programs (WebSocket, OSC)** | [docs/INTERACTIVE-DEVICES.md](docs/INTERACTIVE-DEVICES.md) |

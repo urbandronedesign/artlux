@@ -23,10 +23,12 @@ export interface Pin {
   more?: true;
   /** On the edge of a frame (`region`). `split`: a list is cut up, one item for each run. `carry`: on both edges, what a round gives goes into the next one. Absent: the same for all runs, and going out a list of what they gave. */
   edge?: 'split' | 'carry';
+  /** Pins of one side with the same word here are one line on the node, and their wires one cable (cables.ts). Only for the eye: nothing that runs reads it. */
+  group?: string;
 }
 const LISTED: readonly PinKind[] = ['number', 'colour', 'point', 'text', 'switch', 'transform'];
 /** The pins of a block carry one value or a list of them, so copies go in and out: nothing to choose, nothing in the file. A puck UI gives one value for each puck, so its outputs do not. */
-export const partPins = (use: string, side: 'in' | 'out', pins: readonly Pin[]): PinSpec[] => pins.map(p => ({ name: p.name, kind: p.kind, ...(p.value !== undefined && { value: p.value }), ...(p.min !== undefined && { min: p.min }), ...(p.max !== undefined && { max: p.max }), ...(p.unit !== undefined && { unit: p.unit }), ...(p.choices && { choices: p.choices }), ...(p.about !== undefined && { about: p.about }), ...(p.more && { optional: true as const }), ...(LISTED.includes(p.kind) && (side === 'in' || use.startsWith('block:')) && { also: ['list'] }) }));
+export const partPins = (use: string, side: 'in' | 'out', pins: readonly Pin[]): PinSpec[] => pins.map(p => ({ name: p.name, kind: p.kind, ...(p.value !== undefined && { value: p.value }), ...(p.min !== undefined && { min: p.min }), ...(p.max !== undefined && { max: p.max }), ...(p.unit !== undefined && { unit: p.unit }), ...(p.choices && { choices: p.choices }), ...(p.about !== undefined && { about: p.about }), ...(p.more && { optional: true as const }), ...(p.group !== undefined && !p.edge && { group: p.group }), ...(LISTED.includes(p.kind) && (side === 'in' || use.startsWith('block:')) && { also: ['list'] }) }));
 
 /** An input switch of a block with this name is its own: while it is off, nothing in the block is worked out. Time stands still in there, and its outputs stay what they were. */
 export const AWAKE = 'Awake';

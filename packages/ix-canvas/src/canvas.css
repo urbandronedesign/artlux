@@ -75,6 +75,10 @@
   path.w.ev { stroke-dasharray: 6 4; }
   path.w.pic { stroke-width: 3.6; }
   path.w.list { stroke-width: 5; } path.w.core { stroke: var(--surface-0); stroke-width: 2; }
+  /* Many wires as one: thicker than any single one, and full. */
+  path.w.cable { stroke-width: 5; stroke-linecap: round; } path.w.cable.evs { stroke-dasharray: 14 9; stroke-linecap: butt; } path.w.cable.fl { stroke-width: 5; } g:has(> .cable) > .hit { stroke-width: 18; }
+  /* Its name, once at its start: while one points at it, or when its other end is out of sight. */
+  text.cn { font-size: var(--t, 13px); font-weight: 600; fill: var(--text-1); stroke: var(--surface-0); stroke-width: 4px; paint-order: stroke; pointer-events: none; opacity: clamp(0, var(--long) * var(--z, 1) - var(--vw, 9999), 1); } text.cn.on { opacity: 1; font-size: max(var(--t, 13px), calc(13px / var(--z, 1))); }
   path.w.broken { stroke: var(--danger); stroke-dasharray: 2 4; }
   path.hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
   path.w.dim { opacity: 0.16; } path.w.lit { stroke: var(--text-1); } path.w.sel { stroke: var(--accent); } path.w.fl { stroke: var(--state-active); stroke-width: 3; }
@@ -99,10 +103,10 @@
   .sign { flex: none; min-width: calc(var(--t, 13px) + 1px); height: calc(var(--t, 13px) + 1px); border-radius: 99px; font: 600 calc(var(--t, 13px) * 0.77)/calc(var(--t, 13px) + 1px) 'IBM Plex Sans', sans-serif; text-align: center; color: var(--surface-0); background: var(--warn); } .sign.error { background: var(--danger); }
   .r { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: var(--t, 13px); color: var(--text-2); position: relative; white-space: nowrap; }
   /* Things of a drawing: each its own shape, full when it is wired. */
-  .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint)::after { border: 0; border-radius: 0; left: 6px; top: 6px; width: 12px; height: 12px; background: var(--text-3); clip-path: var(--in); box-shadow: none; } .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint):not(.on)::before { content: ''; position: absolute; z-index: 1; left: 9px; top: 9px; width: 6px; height: 6px; background: var(--surface-0); clip-path: var(--in); }
-  .s.entity { --in: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); } .s.points { --in: polygon(33% 0, 67% 0, 67% 38%, 100% 62%, 100% 96%, 66% 96%, 50% 72%, 34% 96%, 0 96%, 0 62%, 33% 38%); } .s.material { --in: circle(50%); } .s.camera { --in: polygon(0 0, 100% 50%, 0 100%); } .s.effects { --in: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); } .s.layer { --in: polygon(28% 10%, 100% 10%, 72% 90%, 0 90%); } .s.paint { --in: polygon(50% 0, 88% 55%, 80% 85%, 50% 100%, 20% 85%, 12% 55%); }
-  .s.many:is(.entity, .layer, .paint) { filter: drop-shadow(2px 0 0 var(--surface-0)) drop-shadow(1px 0 0 var(--text-3)); } .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint):hover::after { background: var(--text-1); } .wiring .r.ok .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint)::after { background: var(--accent); }
-  path.w:is(.entity, .layer) { stroke-width: 2.6; } path.w.points, path.w.material, path.w.paint { stroke-dasharray: 1 3.4; stroke-linecap: round; stroke-width: 2.6; } path.w.camera, path.w.effects { stroke-dasharray: 11 3; } path.w.lots:not(.list) { stroke-width: 4; }
+  .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint, .sdf, .land)::after { border: 0; border-radius: 0; left: 6px; top: 6px; width: 12px; height: 12px; background: var(--text-3); clip-path: var(--in); box-shadow: none; } .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint, .sdf, .land):not(.on)::before { content: ''; position: absolute; z-index: 1; left: 9px; top: 9px; width: 6px; height: 6px; background: var(--surface-0); clip-path: var(--in); }
+  .s.entity { --in: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); } .s.points { --in: polygon(33% 0, 67% 0, 67% 38%, 100% 62%, 100% 96%, 66% 96%, 50% 72%, 34% 96%, 0 96%, 0 62%, 33% 38%); } .s.material { --in: circle(50%); } .s.camera { --in: polygon(0 0, 100% 50%, 0 100%); } .s.effects { --in: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); } .s.layer { --in: polygon(28% 10%, 100% 10%, 72% 90%, 0 90%); } .s.paint { --in: polygon(50% 0, 88% 55%, 80% 85%, 50% 100%, 20% 85%, 12% 55%); } .s.sdf { --in: polygon(30% 6%, 52% 14%, 62% 34%, 86% 40%, 100% 66%, 86% 94%, 58% 96%, 42% 78%, 14% 66%, 0 38%, 8% 14%); } .s.land { --in: polygon(0 92%, 34% 14%, 54% 56%, 70% 34%, 100% 92%); }
+  .s.many:is(.entity, .layer, .paint, .sdf) { filter: drop-shadow(2px 0 0 var(--surface-0)) drop-shadow(1px 0 0 var(--text-3)); } .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint, .sdf, .land):hover::after { background: var(--text-1); } .wiring .r.ok .s:is(.entity, .points, .material, .camera, .effects, .layer, .paint, .sdf, .land)::after { background: var(--accent); }
+  path.w:is(.entity, .layer, .sdf, .land) { stroke-width: 2.6; } path.w.points, path.w.material, path.w.paint { stroke-dasharray: 1 3.4; stroke-linecap: round; stroke-width: 2.6; } path.w.camera, path.w.effects { stroke-dasharray: 11 3; } path.w.lots:not(.list) { stroke-width: 4; }
   .s.tf::after { border-radius: 0 9px 9px 0; } path.w.tf { stroke-width: 2.6; }
   .r .k { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
   .r .v, .r em { font: 400 13px 'IBM Plex Mono', monospace; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -132,6 +136,13 @@
   .s.on::after { background: var(--text-3); }
   .s.list::after, .s.many::after { box-shadow: 0 0 0 1px var(--surface-0), 0 0 0 2px var(--text-3); }
   .s.new::after { border-style: dashed; border-width: 1px; }
+  /* A group: one line for its pins, a dot as high as its cable is thick, and what is in it a little to the side. */
+  .s.grp::after { left: 6px; top: 5px; width: 12px; height: 14px; border-radius: 4px; }
+  .r.g { gap: 4px; } .r.g > button { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 20px; padding: 0 4px; margin-left: -4px; border-radius: var(--r-sm); color: var(--text-1); font-size: var(--t, 13px); } .r.g.o > button { margin: 0 -4px 0 auto; }
+  .r.g .k { flex: 0 1 auto; min-width: 0; max-width: none; } .r.g i { flex: none; width: 10px; font-style: normal; color: var(--text-2); } .r.g small { flex: none; font: 400 calc(var(--t, 13px) * 0.85) 'IBM Plex Mono', monospace; color: var(--text-2); } .r.g > input { flex: 1; min-width: 0; height: 20px; padding: 0 5px; font-size: 13px; }
+  .r.in-g { box-shadow: inset 2px 0 0 var(--line-2); } .r.in-g.i { padding-left: 16px; } .r.in-g.o { box-shadow: inset -2px 0 0 var(--line-2); padding-right: 16px; }
+  /* Longer than it stands in the project, so clearly above what it covers, also when one points at that. */
+  .n.spread { z-index: 7; box-shadow: var(--e-3); border-color: var(--text-3); } .n.spread.sel { box-shadow: 0 0 0 2px var(--accent), var(--e-3); } .grouping .r.g .s::after { border-color: var(--accent); } .fr-edge.drop { outline: 2px solid var(--accent); }
   .s:hover::after { border-color: var(--text-1); }
   .wiring .s { opacity: 0.25; } .wiring .r.ok .s { opacity: 1; } .wiring .r.ok .s::after { border-color: var(--accent); }
   .wiring .r.land { background: var(--accent-dim); } .word .lb { border-color: var(--text-1); }
@@ -162,9 +173,13 @@
   .lb.land, .chc.land, .st.land { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
   /* Too small to read as it is: only names, and those larger. From far only the names of nodes and states. */
-  .less .r :is(.v, em, .num), .less .h .kd, .less .pl { visibility: hidden; } .less .r :is(.v, em, .num) { flex: 0 1 0; } .less .r .k { max-width: none; } .less .st small { display: none; }
+  .less .r :is(.v, em, .num), .less .h .kd, .less .pl { visibility: hidden; } .less .r :is(.v, em, .num) { flex: 0 1 0; } .less .r .k { max-width: calc(100% - 6px); } .less .st small { display: none; }
   .far .r > :not(.s), .far .h .kd, .far .h .x, .far .h .fam { visibility: hidden; }
-  .far .h .nm { position: absolute; left: 6px; right: 6px; line-height: 24px; top: 2px; } .far .n:not(.st):not(.au) > .h { height: 28px; }
+  .far .h .nm { position: absolute; left: 6px; right: 6px; line-height: 24px; top: 2px; }
+  /* From far a node is only its name: over all of its ground, in full. */
+  .far .n:not(.st, .au, .fr, .note) > .h .nm { left: 10px; right: 10px; top: 3px; z-index: 1; white-space: normal; overflow: visible; text-overflow: clip; font-size: min(var(--t, 13px) * 1.25, var(--nm, 32px)); line-height: 1.12; }
+  .far .n:not(.st, .au, .fr, .note) > .h { background: none; }
+  .far .st b, .less .st b { font-size: min(var(--t, 13px), var(--nm, 32px)); line-height: 1.12; } .far .st b { white-space: normal; } .far .n:not(.st):not(.au) > .h { height: 28px; }
   .far .lb { visibility: hidden; } .far .st .sec { display: none; } .far .st > span { overflow: hidden; }
 
   /* ── pages ── */
@@ -314,6 +329,8 @@
   .docked { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #000; border: 1px solid transparent; } .docked > .bar { border-radius: 0; cursor: default; } .viewer .size { color: var(--text-2); font-variant-numeric: tabular-nums; } .viewer .quiet.keep-view { color: var(--text-1); }
   .stage-v { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; container-type: size; display: grid; place-items: center; cursor: grab; touch-action: none; } .fit { position: relative; width: min(100cqw, 100cqh * var(--ratio)); } .fit > .flat { position: absolute; inset: 0; background: repeating-conic-gradient(#1c1c1c 0 25%, #262626 0 50%) 0 0 / 16px 16px; }
   .numbers { position: absolute; left: 8px; bottom: 8px; padding: 2px 7px; border-radius: var(--r-sm); background: rgb(0 0 0 / 0.7); font: 400 11px 'IBM Plex Mono', monospace; color: var(--text-1); pointer-events: none; }
+  .tip.cable { max-width: 340px; } .tip dl { margin: 5px 0 0; } .tip dl > div { display: flex; justify-content: space-between; gap: 16px; line-height: 18px; } .tip dt { color: var(--text-2); white-space: nowrap; } .tip dd { margin: 0; min-width: 0; } .tip dd b { font-size: 12px; line-height: 18px; }
+  .menu.pin-menu { position: fixed; right: auto; top: 0; left: 0; z-index: 30; } .pin-group { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--line-2); }
   .tip { position: fixed; left: 0; top: 0; z-index: 22; max-width: 220px; padding: 7px 10px; background: var(--surface-3); border: 1px solid var(--text-3); border-radius: var(--r-md); font-size: 11px; color: var(--text-2); pointer-events: none; } .tip b { display: block; font: 400 15px 'IBM Plex Mono', monospace; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tip > canvas { display: block; margin-top: 5px; width: 180px; height: 40px; color: var(--text-1); }
   .notes { position: absolute; left: 50%; bottom: 24px; translate: -50% 0; z-index: 24; width: min(560px, 80%); max-height: 45%; display: flex; flex-direction: column; background: var(--surface-3); border: 1px solid var(--text-3); border-radius: var(--r-md); box-shadow: var(--e-2); }
   .notes header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 14px; } .notes header b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .notes ul { margin: 0; padding: 0 14px 12px 30px; overflow: auto; user-select: text; } .notes li { margin-top: 4px; overflow-wrap: anywhere; }

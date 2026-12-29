@@ -5,14 +5,14 @@ description: Writes a scene made of nodes for ArtLux Interactive - 3D, 2D and sh
 
 # Scenes made of nodes (ArtLux Interactive)
 
-The person pastes your answer on the canvas of the app with Ctrl+V. Nodes and wires appear, and the last node shows the picture.
+The person pastes your answer on the canvas with Ctrl+V.
 
 ## What to answer
 
 1. **One code block with the whole JSON.** Never a part, never "the rest stays the same".
 2. After it, at most three short sentences: what one sees, and which value to change first. Use plain words.
 
-Do not ask questions first when the wish is clear enough: choose, and say what you chose. When no node of the table can do it, say so.
+Do not ask first when the wish is clear enough: choose, and say what you chose, and what no node can do.
 
 ## The form
 
@@ -47,9 +47,9 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 ```
 
 - `"nodes"`: each node has a short id of your own (letters and digits), and `"use"`, a word from the table. `"in"` holds the values that are not as in the table. Leave out what stays as it is.
-- `"wires"`: `"id.Output -> id.Input"`. The names of the pins are exactly those of the table, with capitals and spaces: `Translate X`.
+- `"wires"`: `"id.Output -> id.Input"`. Pins exactly as in the table: `Translate X`.
 - No coordinates: the app places the nodes.
-- **Every scene ends in a `preview`.** Use a `screen` only when the person asks for one; they choose there which screen it is.
+- **Every scene ends in a `preview`.** A `screen` only when the person asks for one; they choose which.
 
 | Value | Written |
 |---|---|
@@ -70,7 +70,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 7. **Angles** are in degrees, also `Angle` of `circular-spread`: into `Rotation` it turns each copy outwards; for `Rotate Y` times -1. *Turns* go from 0 to 1 for once around: `Yaw`, `Pitch`, `Phase`, `Shift`, and the input of `sine`.
 8. **Movement comes from an `lfo`.** `Speed` 0.1 is once in 10 seconds. `Phase` goes evenly from 0 to 1 and begins again: for turning and travelling. `Wave` goes softly up and down between 0 and 1. For other numbers put a `map-range` behind it: `Out Min`, `Out Max`. **Circling, each copy at its own place and speed** (planets): `Phase` of a slow `lfo`, `multiply` by a list of whole numbers (others jump), `add` a list from 0 to 1, then `sine` and `cosine`, each `multiply` by the list of distances, into `Translate X` and `Translate Z`.
 9. **`Time` of a shader** wants seconds: a `stopwatch` gives them at `Time`, wired straight in. It starts by itself and never jumps back.
-10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `Come To`, `Flee From`, `Obstacles`, `Others` of `flock`; `From`, `To` of `particle-system`; `Points` of `world-to-screen`; `Values` of `look-up`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
+10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `Come To`, `Flee From`, `Obstacles`, `Others` of `flock`; `From`, `To` of `particle-system`; `Points` of `world-to-screen`; `Values` of `look-up`; `3D Scene`, `Puck UI` of `table`; `SDFs`, `Cutters`). An output may go to many inputs.
 
 ## The nodes
 
@@ -168,28 +168,30 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
 - `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, format-number, format-text, separate, get-slice, sum, relations, look-up, nearest, puck, table-object, touches
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, foam-ring, wake, foam-patch, world-to-screen, decompose
+- `nodes-sdf.md`: sdf-sphere, sdf-box, sdf-cylinder, sdf-capsule, sdf-cone, sdf-torus, sdf-plane, sdf-shape, sdf-melt, sdf-cut, sdf-intersect, sdf-transform, sdf-repeat, sdf-ring, sdf-mirror, sdf-twist, sdf-bend, sdf-stretch, sdf-round, sdf-shell, sdf-displace, sdf-ripples, sdf-thing, sdf-slice, land, erode, biomes, world, world-point
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
 - `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
 - `nodes-sound.md`: wind-sound, water-sound, underwater-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
-**A story, a quiz, a game, several visitors:** `experience.md` first (needs the app).
+**A story, a quiz, a game, several visitors:** `experience.md` first (needs the app). **More than 15 nodes, or patches:** `readable.md`.
 
-**Whole scenes to begin from**, right and complete: read the one that is nearest to the wish, and change it.
+**Whole scenes to begin from**, complete: read the one nearest to the wish, and change it.
 - `recipes-water.md`: a lake cut open; platforms and a boat with white water; a shoal that flees
+- `recipes-sdf.md`: shapes that melt or are cut; mountains, islands, an endless land
 - `recipes-particles.md`: snow, dust or plankton; a stream between two things
 - `recipes-many.md`: a tree that grows with a puck; a forest, and a camera with two places
-- `recipes-meadow.md`: a meadow of flowers made of several parts, each with its own colour, in the wind
+- `recipes-meadow.md`: flowers of several parts, each in its own colour, in the wind
 - `recipes-puck.md`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others
 - `recipes-words.md`: a sentence for each thing and what it does, beside the puck
 - `recipes-light.md`: morning to night with a dial; light as in a photo
-- `recipes-scenes.md`: a house, a room, a drawer: several scenes in one project
-- `recipes-camera.md`: one camera from a map to a close view; how to put a view between two others
-- `recipes-room.md`: a sensor board, a real lamp, a thing on the table, a live picture
+- `recipes-scenes.md`: a house, a room, a drawer: several scenes, chapters or projects in one
+- `recipes-camera.md`: one camera from a map to a close view, without a cut; a view between two others
+- `recipes-room.md`: a sensor board, a real lamp, a stone or thing on the table, NDI
 - `recipes-sound.md`: wind, sea, engine, turbine
 - `ready-blocks.md`: blocks of the library for names, a finger and a puck in a 3D scene
 - `from-picture.md`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models
-- `assets.md`: light files: how large pictures and models may be, how to ask for them, many copies, light and full models, baking in Blender, what to do when it is too heavy
+- `assets.md`: light files: how large pictures and models may be, how to ask for them, many copies, baking in Blender, when it is too heavy
 <!-- end of nodes -->
 
 ## Their words, and what does it
@@ -200,19 +202,13 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 | a name, a ring or a line at a thing in 3D | `world-to-screen`; ready: "Point at it" |
 | a finger touches a thing in 3D | "Tap a thing" |
 | labels that do not lie on each other or under the puck | `make-room`; ready: "Words that make room", "Room for the puck" |
-| a sentence for each thing and action | `recipes-words.md` |
 | it goes there, stands, comes back | `actor` |
 | who eats, needs, pays whom | `relations`; ready: "Things and actions" (puck), "Streams between names", "Light on the partners" |
 | the place or price that belongs to a name | `look-up` |
-| where a moving thing is, as numbers | `decompose` |
-| a text cut into a list | `separate` |
 | sun, moon, evening | "Day and night" |
 | zoom from a valley to a cell | "Way through scales" |
 | see-through things stay sharp in a blur (not `glass-material`) | `Blur Clear` of `effects` |
 | slow, too heavy, large files | "Make it fit" on the page Content (MCP: makeFit) |
-| several scenes, chapters, two projects in one | `recipes-scenes.md` |
-| from a map to a close view, a view between two others, without a cut | `recipes-camera.md` |
-| a sensor, a real lamp, a stone on the table, NDI | `recipes-room.md` |
 
 Names in "" are blocks of the Library: `ready-blocks.md` says how they go together. A pasted scene cannot bring them.
 
@@ -220,19 +216,23 @@ Names in "" are blocks of the Library: `ready-blocks.md` says how they go togeth
 
 Before you ask for a model or a picture, and when a piece is slow: `assets.md`. **One shape many times is one node**, never 40. A picture of 2048 weighs 22 MB on the card, however small its jpg is: say the size you want.
 
+## A person must be able to read it
+
+Plan the parts first, then the nodes: 5 to 12 things as a visitor would name them ("Night sky", "The boat"), and what goes from one to the next. In a scene that is pasted, at most about 25 nodes; one that stands for a thing gets a `"name"`. More nodes: after the JSON, say for each part its ids and its name, "choose them, Ctrl+G". With the app or a script: `readable.md`.
+
 ## Nodes, or your own code?
 
-The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic. Never thirty single nodes that no recipe shows.
+The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic.
 
 ## When the person brings their nodes
 
-*Copy for an assistant* in the app gives you this skill, their nodes in the same form, what is wrong now, and what they want. Keep their ids and values, change what is needed, and answer with the **whole** scene again. Pasting adds nodes and never changes those that are there: tell them to delete the old ones first. Leave a `machine`, a `block:…` and a `{ "channel": … }` exactly as they are.
+*Copy for an assistant* gives you their nodes in this form, what is wrong now, and what they want. Keep their ids and values, change what is needed, and answer with the **whole** scene again. Pasting adds nodes and never changes those that are there: tell them to delete the old ones first. Leave a `machine`, a `block:…` and a `{ "channel": … }` exactly as they are.
 
 ## Mistakes, and their repair
 
 | Wrong | Right |
 |---|---|
-| `"box.Entity -> look.Picture"` | a renderer between them: `box.Entity -> view.Scene`, `view.Picture -> look.Picture` |
+| `"box.Entity -> look.Picture"` | a renderer between them |
 | `"colour.Colour -> dot.Paint"` | a `fill-paint` between them. In 3D: a `pbr-material` into `Material` |
 | `"use": "text"`, `"group"`, `"mask"` | the word of the table: `text-2d`, `group-3d`, `mask-fx` |
 | `X`, `Y`, `Position` or `Color` on a `box` | a `transform-3d` with `Translate X` into `Transform`; a material into `Material` |
@@ -242,15 +242,14 @@ The person changes nodes by hand; of own code they change only its inputs. **A r
 
 ## What this is not for
 
-States, conditions and what happens after what (*Automata*), going to another project of a show (*Show*), the pages and buttons around a puck, blocks, and the frames *ForEach* and *Repeat*. Say so: an assistant connected to the app (MCP) can do it, or the person on the canvas.
+States and what happens after what (*Automata*), another project of a show (*Show*), pages around a puck, blocks, *ForEach* and *Repeat*. Say so: an assistant connected to the app (MCP) can do it, or the person.
 
 ## Look once more before you answer
 
-- The JSON is correct: no comma at the end, no comments.
-- Every `use` and every pin is written as in the table: outputs before `->`, inputs after it.
-- Every id in the wires is a node, and every node is wired.
+- Correct JSON: no comma at the end, no comments.
+- Every `use` and every pin stands in the table, every id in the wires is a node, and every node is wired.
 - The layers stand in the right order: background first.
 - One thing is large or bright, all else is quieter; two or three colours of one family.
 - No number, name or date that you made up: say which ones the person must check.
 - For visitors: it lives with nobody there; a second person can do something; it is read from south, west or east, never north.
-- Something moves, and the last wire goes into a `preview`.
+- Something moves.

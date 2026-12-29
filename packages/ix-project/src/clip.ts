@@ -1,5 +1,5 @@
 // Moving nodes around: copy, paste, and "make a block of these". All of it becomes ordinary edits, so it is checked and undone like any other.
-import { canSplit, COUNT, freePort, INDEX, isFontPin, KEY, libraryPins, PART_FORMAT, REGION_EDGE, REGION_HEAD, REGION_LEAST, REGION_PAD, TABLE_OBJECT, TALKS, wiresInto } from '@artlux/ix-contracts';
+import { canSplit, COUNT, freePort, groupPins, INDEX, isFontPin, KEY, libraryPins, PART_FORMAT, REGION_EDGE, REGION_HEAD, REGION_LEAST, REGION_PAD, TABLE_OBJECT, TALKS, wiresInto } from '@artlux/ix-contracts';
 import type { Channel, Cond, Edit, GraphNode, Machine, Origin, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, RegionKind, RoomDevice, StateRef, TableThing, Value, Wire } from '@artlux/ix-contracts';
 import { allStates, clean, get, graphAt, jsonBad, nodeName, sorted, splitUse, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
@@ -326,8 +326,13 @@ export function extractBlock(project: Project, graphPath: string, nodeIds: strin
   outputs.sort((a, b) => all.indexOf(a.name) - all.indexOf(b.name));
   const xs = ids.map(id => graph.nodes[id]!.at[0]), ys = ids.map(id => graph.nodes[id]!.at[1]);
   const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), mid = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) / list.length);
+  // Many wires from one node come in, or go out, as one group with its name.
+  const grouped = (list: Pin[], seen: Map<string, string>): Pin[] => {
+    const from = new Map([...seen].map(([k, pin]) => [pin, JSON.parse(k) as PinRef]));
+    return groupPins(list, p => { const [node, pin] = from.get(p.name)!, use = graph.nodes[node]!.use, group = pinsOfNode(project, graphPath, node, pins)?.out.find(x => x.name === pin)?.group; return use === 'in' && group === undefined ? null : { node, name: title(node), group }; });
+  };
   const part: Part = {
-    format: frame ? PART_FORMAT : 1, id: newId, name, inputs, outputs, ...(frame && { region: { kind: frame.kind, size: REGION_LEAST } }),
+    format: frame ? PART_FORMAT : 1, id: newId, name, inputs: frame ? inputs : grouped(inputs, byInput), outputs: frame ? outputs : grouped(outputs, byOutput), ...(frame && { region: { kind: frame.kind, size: REGION_LEAST } }),
     graph: {
       nodes: frame ? { [inId]: { use: 'in', at: [-216, 0] }, ...Object.fromEntries(ids.map(id => { const n = graph.nodes[id]!; return [id, { ...n, at: [n.at[0] - left + REGION_PAD, n.at[1] - top + REGION_PAD] as [number, number] }]; })), [outId]: { use: 'out', at: [right - left + 216 + REGION_PAD, 0] } } : { [inId]: { use: 'in', at: [left - 216, top] }, ...Object.fromEntries(ids.map(id => [id, graph.nodes[id]!])), /* Behind all of them: an Automata and a frame are wider than a node. */ [outId]: { use: 'out', at: [Math.max(...ids.map((id, i) => xs[i]! + nodeSize(project, graphPath, graph, id).w)) + 48, top] } },
       wires,

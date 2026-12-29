@@ -9,7 +9,7 @@ import { Air, MIXED, type Needs } from './air.ts';
 import { Card } from './card.ts';
 import { around, orbit, PLAIN, usualEye } from './around.ts';
 import { lowAt } from '../core/hdr.ts';
-import { isObject, light, one, stamp, type Entity, type Eye, type Look, type Part3, type Particles, type Shape } from './entity.ts';
+import { isObject, light, one, stamp, type Entity, type Eye, type Look, type Part3, type Particles, type Shape, type World } from './entity.ts';
 import { backdrop, dome } from './dome.ts';
 import { finger3, type Held } from './fingers.ts';
 import { flock } from './flock-points.ts';
@@ -18,6 +18,9 @@ import { modelParts } from './parts.ts';
 import { particleSystem } from './particle-node.ts';
 import type { Hanging } from './particle-dots.ts';
 import { Flow } from './particles.ts';
+import { landMakers, shown, Worlds, type LandThing } from '../sdf/world.ts';
+import { Tiles } from '../sdf/land-look.ts';
+import { SdfNodes, type SdfPiece } from '../sdf/nodes.ts';
 import { touchPlaces, type Cast, type Ground } from './places.ts';
 import { Finish, type Edges } from './finish.ts';
 import { Clear } from './clear.ts';
@@ -32,7 +35,7 @@ import { colourMaterial, EMPTY, fine, glassMaterial, pbrMaterial, ready, tones }
 
 type Camera = THREE.PerspectiveCamera | THREE.OrthographicCamera;
 /** What the renderer shows when it is asked: its scene, its cameras, what it was told. */
-interface Scene3 { stage: Stage; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; /** Two skies at once, behind the scene. */ dome: ReturnType<typeof dome>; /** One sky behind the scene, for its shader. */ back: ReturnType<typeof backdrop>; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; edges: Edges; /** On a slow card it may be drawn smaller; and why this scene may not, asked again now and then. */ fits: boolean; coarse: { at: number; why: string | null }; signs: string; /** What draws the shadows of its things, and for which shaders it was made. */ shades: { sign: string; all: THREE.Material[] }; helpers: Helpers | null; fingers: Map<number, Held>; /** Every *TouchPlaces* that heard of a finger here: it hears of its end too, wherever it stands then. */ grounds: Set<Ground>; key: Key; size: { width: number; height: number }; /** What a look from a side was made to hold. */ framed?: THREE.Box3;
+interface Scene3 { stage: Stage; worlds: Worlds; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; /** Two skies at once, behind the scene. */ dome: ReturnType<typeof dome>; /** One sky behind the scene, for its shader. */ back: ReturnType<typeof backdrop>; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; edges: Edges; /** On a slow card it may be drawn smaller; and why this scene may not, asked again now and then. */ fits: boolean; coarse: { at: number; why: string | null }; signs: string; /** What draws the shadows of its things, and for which shaders it was made. */ shades: { sign: string; all: THREE.Material[] }; helpers: Helpers | null; fingers: Map<number, Held>; /** Every *TouchPlaces* that heard of a finger here: it hears of its end too, wherever it stands then. */ grounds: Set<Ground>; key: Key; size: { width: number; height: number }; /** What a look from a side was made to hold. */ framed?: THREE.Box3;
   /** What three.js draws behind glass into: one for each scene, and it never frees them. */ behind: Set<THREE.WebGLRenderTarget>;
   /** What comes into it later, by name: it hangs beside the scene, unseen, so that its shaders and shapes stay on the card. */ later: Map<string, Later>; /** How many small steps were made for what is new, and for which shaders that is over. */ steps: number; calm: string }
 /** `at`: how many of its meshes were sent. `sign`: for which lamps and materials its shaders were asked. */
@@ -55,14 +58,16 @@ export function threeD(): Part {
   if (!toned) { tones(); toned = true; }
   const things = new Things(), card = new Card(), flow = new Flow();
   let finish = new Finish(), air = new Air(), clear = new Clear();
+  const sdf = new SdfNodes();
+  /** Stone and tree tops, for all lands. */ let tiles: Tiles | null = null;
   /** All that live. */ const scenes = new Set<Scene3>();
-  const start = (): Scene3 => {
+  const start = (little = false): Scene3 => {
     const sun = new THREE.DirectionalLight(0xffffff, 2.4), stage = new Stage(false, card), both = dome();
     sun.castShadow = true; stage.scene.add(sun, sun.target, both);
-    const s: Scene3 = { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, dome: both, back: backdrop(), all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, edges: 'Automatic', fits: true, coarse: { at: -Infinity, why: null }, signs: '', shades: { sign: '', all: [] }, helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set(), later: new Map(), steps: 0, calm: '' }; scenes.add(s); return s;
+    const s: Scene3 = { stage, worlds: new Worlds(() => tiles ??= new Tiles(), little), persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, dome: both, back: backdrop(), all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, edges: 'Automatic', fits: true, coarse: { at: -Infinity, why: null }, signs: '', shades: { sign: '', all: [] }, helpers: null, fingers: new Map(), grounds: new Set(), key: '', size: { width: 16, height: 9 }, behind: new Set(), later: new Map(), steps: 0, calm: '' }; scenes.add(s); return s;
   };
   const leave = (s: Scene3, g: Ground): void => { g.leave(s.key); g.leave(`${s.key}#view`); s.grounds.delete(g); };
-  const end = (s: Scene3): void => { for (const g of s.grounds) leave(s, g); for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.dome.geometry.dispose(); s.dome.material.dispose(); s.back.geometry.dispose(); s.back.material.dispose(); drop(s.shades.all); s.stage.dispose(); for (const t of s.behind) t.dispose(); for (const l of s.later.values()) l.stage?.dispose(); s.later.clear(); scenes.delete(s); };
+  const end = (s: Scene3): void => { for (const g of s.grounds) leave(s, g); for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.dome.geometry.dispose(); s.dome.material.dispose(); s.back.geometry.dispose(); s.back.material.dispose(); drop(s.shades.all); s.stage.dispose(); s.worlds.dispose(); for (const t of s.behind) t.dispose(); for (const l of s.later.values()) l.stage?.dispose(); s.later.clear(); scenes.delete(s); };
 
   /** Which camera, for a picture of this shape. It sees from close before it to behind the last thing. */
   function aim(s: Scene3, eye: Eye, view: View | null, w: number, h: number): Camera {
@@ -70,7 +75,7 @@ export function threeD(): Part {
     if (own) { new THREE.Matrix4().fromArray(own.m).decompose(c.position, c.quaternion, c.scale); c.scale.setScalar(1); }
     else point(c, eye);
     c.updateMatrixWorld();
-    const b = s.stage.bounds, ahead = -b.center.clone().applyMatrix4(c.matrixWorldInverse).z, far = Math.max(10, ahead + b.radius) * 1.02 + 10, most = view?.helpers ? Math.max(far, 20_000) : far;
+    const b = s.stage.land ? s.stage.land.box(LAND_BOX).union(s.stage.bounds.getBoundingBox(BOX)).getBoundingSphere(ROUND2) : s.stage.bounds, ahead = -b.center.clone().applyMatrix4(c.matrixWorldInverse).z, far = Math.max(10, ahead + b.radius) * 1.02 + 10, most = view?.helpers ? Math.max(far, 20_000) : far;
     if (c === s.ortho) { const half = eye.at.distanceTo(eye.to) * Math.tan(THREE.MathUtils.degToRad(angle / 2)); Object.assign(c, { left: -half * w / h, right: half * w / h, top: half, bottom: -half, near: Math.min(0, ahead - b.radius) - 10, far: most }); }
     else Object.assign(c, { fov: angle, aspect: w / h, near: Math.max(most / 20_000, Math.min(most * 0.5, (ahead - b.radius) * 0.9)), far: most });
     // A place of one's own has a lens of its own.
@@ -164,6 +169,7 @@ export function threeD(): Part {
     s.stage.hang(s.all);
     if (o.view?.from) o = { ...o, eye: elsewhere(s, o.view.from, !!o.view.held, w / h) };
     for (const { text, of } of s.stage.said) ctx.problem(text, undefined, of);
+    if (!s.worlds.step(ctx, s.stage, o.eye, o.view, o.still)) { ctx.wait(); return; }
     // How large it is drawn. The camera, and all that asks where something is, go by the whole picture. A little one is cheap, and would only get coarse.
     const scale = o.fits && ctx.smaller && !o.view && Math.max(w, h) >= 640 ? ctx.smaller(coarse(s)) : 1, sw = Math.round(w * scale), sh = Math.round(h * scale);
     const room = finish.room(sw, sh, o.look.blur > 0 || o.look.shade > 0 || !!s.stage.sea || dotted(s.stage).length > 0, s.stage.sea && o.edges !== 'Best' ? 'Fast' /* The water is drawn after the samples are gone: the edges in it need the pass anyway. */ : o.edges, w * h);
@@ -182,6 +188,8 @@ export function threeD(): Part {
       if (!o.still && !o.view) { const sign = s.stage.sign(); if (sign !== s.calm && sign !== s.signs.slice(0, sign.length) && !calm(ctx, s, sign)) { ctx.wait(); return; } }
       if (!o.still && [shaders(ctx, s, camera, room), allReady(ctx, s.stage), finish.ready(ctx, o.look, room, s.stage.sea, dotted(s.stage).length > 0), !sharp || clear.ready(r, scene, camera, sw, sh)].includes(false)) { ctx.wait(); return; }
       EMPTY.value = o.opacity < 1; fine(scale); r.setClearColor(o.colour, o.opacity); r.setRenderTarget(room); s.stage.steady(() => glass(r, s.behind, () => r.render(scene, camera)));
+      // A thing with a quicker shader for just what it is now (sdf/thing.ts) lets the driver make it, now that the picture is there.
+      if (!o.still && !o.view) for (const m of s.stage.root.children) { const beside = ((m as THREE.Mesh).material as THREE.Material | undefined)?.userData?.beside; if (beside) beside(r, m, camera, scene, room, () => ctx.step(16, 16)); }
     } finally { fine(1); r.toneMapping = was.tone; r.toneMappingExposure = was.exposure; r.setClearColor(was.colour, was.alpha); r.setRenderTarget(was.target); }
     const glassy = sharp ? clear.run(r, scene, camera, sw, sh) : null;
     finish.run(ctx, room, o.look, camera, o.eye.at.distanceTo(o.eye.to), into, s.stage.sea, s.stage.sea && day(ctx, s, exposure), clouds(s.stage, exposure), glassy);
@@ -208,6 +216,7 @@ export function threeD(): Part {
     // How far something with bones reaches is counted once for each model. For all animals of a scene at once that held up an image.
     if (!was) { const t = performance.now(); for (const p of moving(all)) if (!measured.has(p.geometry)) { if (performance.now() - t > 4) return false; measured.add(p.geometry); ballOf(p, ROUND); } }
     stage.hang(all);
+    if (!s.worlds.step(ctx, stage, s.eye ?? usualEye(), null, false)) return false;
     const materials = stage.materials().flatMap(m => [m]);
     for (const h of stage.root.children) for (const m of [(h as THREE.Mesh).customDepthMaterial, (h as THREE.Mesh).customDistanceMaterial]) if (m) materials.push(m);
     if (!send(new Set([...air.wants(stage.sky), ...picturesOf(materials)]))) return false;
@@ -276,7 +285,7 @@ export function threeD(): Part {
 
   const renderer: Maker<Scene3> = {
     ahead, forget(s, name) { const l = s.later.get(name); if (l) { undeep(l); l.stage?.scene.removeFromParent(); l.stage?.dispose(); s.later.delete(name); } },
-    use: 'artlux/renderer-3d@1', make: start, gives: () => null, free: end,
+    use: 'artlux/renderer-3d@1', make: () => start(), gives: () => null, free: end,
     update(ctx, s, i: Record<string, Value>) {
       s.edges = i.Edges === 'Best' || i.Edges === 'Fast' ? i.Edges : 'Automatic'; s.fits = i.Resolution !== 'Full';
       s.all = ctx.all<Entity>(i.Scene); s.eye = ctx.get<Eye>(i.Camera); s.look = ctx.get<Look>(i.Effects) ?? PLAIN;
@@ -296,9 +305,12 @@ export function threeD(): Part {
   // ── Alone, for the pointer on a wire ──
   let alone: Scene3 | null = null, ground: Shape | null = null, ball: Shape | null = null;
   const show = (ctx: Ctx, all: Entity[], into: THREE.WebGLRenderTarget, look = PLAIN, floor = true): void => {
-    const s = alone ??= start(), b = s.stage.bounds;
+    const s = alone ??= start(true), b = s.stage.bounds;
+    // A land has no end to stand back from: it is seen as a Renderer sees it.
+    s.stage.hints = true; s.stage.hang(all); if (!s.stage.world) s.stage.put(null); // The land of the look before is no part of this one.
+    // Its shaders are large: made at once they would hold up every output of this page for seconds. So it comes when it is ready, as in a Renderer.
+    else { s.all = all; shoot(ctx, s, { eye: usualEye(), look, colour: light({ r: 0.09, g: 0.1, b: 0.115 }), opacity: 1, view: null, still: false }, into); return; }
     ground ??= { is: 'shape', stamp: stamp(), copies: 1, shadow: false, parts: [{ geometry: things.shapes.take('plane 1 true', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), surface: { material: ready(new THREE.MeshStandardMaterial({ color: light({ r: 0.2, g: 0.21, b: 0.24 }), roughness: 0.9 })), clear: true }, m: one(), count: 1 }] };
-    s.stage.hints = true; s.stage.hang(all);
     // A light alone is nothing to see: it shines on a ball.
     if (!b.radius && !s.stage.clouds.length) s.stage.hang(all = [...all, round(things.usual(false))]);
     const g = ground.parts[0]!.m;
@@ -315,6 +327,8 @@ export function threeD(): Part {
     return pins(p, { geometry: things.shapes.take('pin head', () => new THREE.SphereGeometry(1, 12, 8)), surface }, { geometry: things.shapes.take('pin', () => new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0)), surface }); };
   const look: Part['look'] = {
     entity: (ctx, e, into) => show(ctx, [e as Entity], into),
+    land: (ctx, l, into) => show(ctx, [shown(l as LandThing)], into),
+    sdf: (ctx, p, into) => sdf.look(ctx, p as SdfPiece, into, all => show(ctx, all, into)),
     points: (ctx, p, into) => show(ctx, (p as Points | Particles).is === 'particles' ? [p as Particles] : marked(p as Points), into),
     material: (ctx, m, into) => { const x = m as Surface | THREE.Material; show(ctx, [round((x as THREE.Material).isMaterial ? { material: x as THREE.Material } : x as Surface)], into); },
     effects: (ctx, l, into) => show(ctx, [round(things.usual(false))], into, l as Look),
@@ -325,7 +339,7 @@ export function threeD(): Part {
   /** One looks at the table from far above: straight down is near enough. */
   const down = (s: Stage, g: Ground): Cast => at => s.meet(g, new THREE.Raycaster(new THREE.Vector3(at.x, 1e5, at.y), new THREE.Vector3(0, -1, 0)));
   return {
-    makers: [renderer, ...[...things.makers(), ...around, { ...copyToPoints, update: (ctx: Ctx, s: Parameters<typeof copyToPoints.update>[1], i: Record<string, Value>) => { card.on(ctx.renderer); copyToPoints.update(ctx, s, i); } }, modelParts(things), touchPlaces, ...foams].map(m => withPoints(m)), colourMaterial, pbrMaterial, glassMaterial, scatter, movePoints, flock, particleSystem(flow), toScreen, sea], look,
+    makers: [renderer, ...[...things.makers(), ...around, { ...copyToPoints, update: (ctx: Ctx, s: Parameters<typeof copyToPoints.update>[1], i: Record<string, Value>) => { card.on(ctx.renderer); copyToPoints.update(ctx, s, i); } }, modelParts(things), touchPlaces, sdf.thing, ...foams].map(m => withPoints(m)), colourMaterial, pbrMaterial, glassMaterial, scatter, movePoints, flock, particleSystem(flow), toScreen, sea, ...sdf.makers, ...landMakers], look,
     hang(all, key, now, say) {
       let t = tables.get(key);
       if (!t) tables.set(key, t = { stage: new Stage(true, card), used: 0 });
@@ -339,15 +353,15 @@ export function threeD(): Part {
       const t = [...tables.values()].find(x => x.stage.has(o)); if (t && kind === 'down') over.set(finger, t.stage);
       const on = over.get(finger); if (on) for (const g of on.grounds.keys()) g.finger(TABLE, kind, finger, at, down(on, g)); if (kind === 'up' || kind === 'cancel') over.delete(finger);
       return finger3(touched, kind, finger, at, () => t?.stage.hit(o, instance) ?? null, HAND.slack); },
-    end(keep) { finish.end(); clear.end(); air.end(needs(), keep); card.end(); },
+    end(keep) { for (const s of scenes) s.worlds.end(keep && s !== alone, s.stage.world, [...s.later.values()].map(l => l.stage?.world ?? null)); finish.end(); clear.end(); air.end(needs(), keep); card.end(); },
     dispose() {
       for (const t of tables.values()) t.stage.dispose(); tables.clear(); touched.clear(); over.clear();
       if (alone) end(alone); ground?.parts[0]!.surface.material.dispose(); mark?.material.dispose(); alone = ground = ball = mark = null;
-      things.dispose(); card.dispose(); flow.dispose(); finish.dispose(); air.dispose(); clear.dispose(); finish = new Finish(); air = new Air(); clear = new Clear();
+      tiles?.dispose(); tiles = null; sdf.dispose(); things.dispose(); card.dispose(); flow.dispose(); finish.dispose(); air.dispose(); clear.dispose(); finish = new Finish(); air = new Air(); clear = new Clear();
     },
   };
 }
-const ROUND = new THREE.Sphere();
+const ROUND = new THREE.Sphere(), LAND_BOX = new THREE.Box3(), BOX = new THREE.Box3(), ROUND2 = new THREE.Sphere();
 /** The parts with bones or forms in these, however deep. */
 function* moving(all: readonly Entity[]): Generator<Part3> { for (const e of all) { if (isObject(e)) continue; if (e.is === 'shape') { for (const p of e.parts) if (p.skin || p.forms) yield p; } else if (e.is === 'copies') for (const x of e.sets) yield* moving(x.kids); else if (e.is === 'group' || e.is === 'touch') yield* moving(e.kids); } }
 const dotted = (s: Stage): Hanging[] => s.clouds.filter(c => c.of.look);

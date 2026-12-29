@@ -5,14 +5,14 @@ description: Writes a scene made of nodes for ArtLux Interactive - 3D, 2D and sh
 
 # Scenes made of nodes (ArtLux Interactive)
 
-The person pastes your answer on the canvas of the app with Ctrl+V. Nodes and wires appear, and the last node shows the picture.
+The person pastes your answer on the canvas with Ctrl+V.
 
 ## What to answer
 
 1. **One code block with the whole JSON.** Never a part, never "the rest stays the same".
 2. After it, at most three short sentences: what one sees, and which value to change first. Use plain words.
 
-Do not ask questions first when the wish is clear enough: choose, and say what you chose. When no node of the table can do it, say so.
+Do not ask first when the wish is clear enough: choose, and say what you chose, and what no node can do.
 
 ## The form
 
@@ -47,9 +47,9 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 ```
 
 - `"nodes"`: each node has a short id of your own (letters and digits), and `"use"`, a word from the table. `"in"` holds the values that are not as in the table. Leave out what stays as it is.
-- `"wires"`: `"id.Output -> id.Input"`. The names of the pins are exactly those of the table, with capitals and spaces: `Translate X`.
+- `"wires"`: `"id.Output -> id.Input"`. Pins exactly as in the table: `Translate X`.
 - No coordinates: the app places the nodes.
-- **Every scene ends in a `preview`.** Use a `screen` only when the person asks for one; they choose there which screen it is.
+- **Every scene ends in a `preview`.** A `screen` only when the person asks for one; they choose which.
 
 | Value | Written |
 |---|---|
@@ -70,7 +70,7 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 7. **Angles** are in degrees, also `Angle` of `circular-spread`: into `Rotation` it turns each copy outwards; for `Rotate Y` times -1. *Turns* go from 0 to 1 for once around: `Yaw`, `Pitch`, `Phase`, `Shift`, and the input of `sine`.
 8. **Movement comes from an `lfo`.** `Speed` 0.1 is once in 10 seconds. `Phase` goes evenly from 0 to 1 and begins again: for turning and travelling. `Wave` goes softly up and down between 0 and 1. For other numbers put a `map-range` behind it: `Out Min`, `Out Max`. **Circling, each copy at its own place and speed** (planets): `Phase` of a slow `lfo`, `multiply` by a list of whole numbers (others jump), `add` a list from 0 to 1, then `sine` and `cosine`, each `multiply` by the list of distances, into `Translate X` and `Translate Z`.
 9. **`Time` of a shader** wants seconds: a `stopwatch` gives them at `Time`, wired straight in. It starts by itself and never jumps back.
-10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `Come To`, `Flee From`, `Obstacles`, `Others` of `flock`; `From`, `To` of `particle-system`; `Points` of `world-to-screen`; `Values` of `look-up`; `3D Scene`, `Puck UI` of `table`). An output may go to many inputs.
+10. **One input takes one wire.** Only `Scene`, `Entities`, `Layers`, `Paint` of a shape and `Input` of `cons` take several (also `Places`, `Strength` of `push-away`; `Come To`, `Flee From`, `Obstacles`, `Others` of `flock`; `From`, `To` of `particle-system`; `Points` of `world-to-screen`; `Values` of `look-up`; `3D Scene`, `Puck UI` of `table`; `SDFs`, `Cutters`). An output may go to many inputs.
 
 ## The nodes
 
@@ -175,6 +175,27 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `transform-3d` At*=0,0, Rotate X*=0°, Rotate Y*=0°, Rotate Z*=0°, Scale X*=1, Scale Y*=1, Scale Z*=1, Translate X*=0, Translate Y*=0, Translate Z*=0 → Transform. Says where a thing stands in 3D, how large it is and how it is turned
 - `decompose` Transform*<transform> → X, Y, Z, Point, Rotate X, Rotate Y, Rotate Z, Scale X, Scale Y, Scale Z, Found. The numbers inside a Transform: where it is, how it is turned and how large
 
+**SDF, Shapes** → SDF. All have: Transform*<transform>, Colour*=#ffffff
+- `sdf-sphere` Radius*=100. A ball that can melt into others
+- `sdf-box` Size X*=200, Size Y*=200, Size Z*=200, Round*=0. A box that can melt, cut and be bent
+- `sdf-capsule` Radius*=60, Length*=160. A stick with round ends: arms, branches, bones
+
+**SDF, Put Together**
+- `sdf-melt` SDFs<sdfs>, Softness=60 → SDF. Lets shapes run into each other, with their colours
+- `sdf-cut` SDF<sdf>, Cutters<sdfs>, Softness=8 → SDF. Takes shapes away from another: holes, bites, a cut through the middle
+
+**SDF, Bend Space**
+- `sdf-ring` SDF<sdf>, Count=8, Radius=200 → SDF. Repeats a shape in a circle: petals, spokes, a ring of stones
+
+**SDF, Skin**
+
+**SDF, Show**
+- `sdf-thing` SDFs<sdfs>, Transform*<transform>, Material<material> → Entity. Puts SDF shapes into a normal 3D scene, with its light, shadow, fog and Sea
+
+**SDF, World**
+- `land` Kind=Mountains/Hills/Islands/Dunes/Canyon, Seed=1, Size=4000, Height=1 (0 to 3) → Land
+- `world` Land<land>, Haze=0.5 → Entity. Shows a land in a 3D scene, as far as one sees
+
 **2D, Renderer**
 - `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
 
@@ -212,37 +233,26 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 
 **Shaders, Sources** → Picture. All have: Size=As the screen/Own
 - `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff. Soft clouds in two colours
-- `cells-fx` Time=0 s, Scale=8, Edge=0.1, Colour A=#000000, Colour B=#ffffff
 - `gradient-fx` From=#000000, To=#ffffff, Kind=Linear/Radial/Around, Angle=0°
-- `checkerboard-fx` Count=8, Colour A=#000000, Colour B=#ffffff
 - `stripes-fx` Count=10, Phase=0 turns, Angle=0°, Soft=0, Colour A=#000000, Colour B=#ffffff. Stripes in two colours, sharp or soft
 - `plasma-fx` Time=0 s, Scale=3, Colour A=#1a33e6, Colour B=#e61a80, Colour C=#ffcc4d. Three colours that flow into each other
 - `water-fx` Time=0 s, Scale=4, Bright=1, Colour=#005980. Light on moving water
-- `halo-fx` At=0,0, Radius=250, Thickness=20, Soft=150, Colour=#ffcc73. A ring of light, with nothing behind it
 
 **Shaders, Colour** → Picture. All have: Picture<picture>
 - `colour-fx` Brightness=0, Contrast=1 (0 to 3), Saturation=1 (0 to 3), Hue=0 turns
-- `levels-fx` Black=0, White=1, Middle=1 (0.1 to 5)
 - `map-colour-fx` Dark=#000000, Bright=#ffffff, Amount=1
 - `invert-fx` Amount=1
-- `threshold-fx` Level=0.5, Soft=0.02
-- `posterize-fx` Steps=4 (2 to 32), Kind=Each colour/Brightness
 - `key-fx` Colour=#00ff00, Range=0.3, Soft=0.1
 
-**Shaders, Blur** → Picture. All have: Picture<picture>
-- `blur-fx` Strength=0.2
-- `directional-blur-fx` Length=100, Angle=0°
-- `radial-blur-fx` Strength=0.2, Kind=Zoom/Turn, At=0,0
-- `glow-fx` Strength=0.3, From=0.6, Amount=1. Lets the bright parts of a picture shine
+**Shaders, Blur**
+- `blur-fx` Picture<picture>, Strength=0.2 → Picture
+- `glow-fx` Picture<picture>, Strength=0.3, From=0.6, Amount=1 → Picture. Lets the bright parts of a picture shine
 
-**Shaders, Edges** → Picture. All have: Picture<picture>
-- `edge-fx` Width=2, Amount=1. Draws the edges in a picture as lines
-- `sharpen-fx` Strength=2 (0 to 5), Radius=6 (0.5 to 20)
-- `drop-shadow-fx` Shadow At=15,15, Blur=15, Opacity=0.6, Colour=#000000
+**Shaders, Edges**
+- `edge-fx` Picture<picture>, Width=2, Amount=1 → Picture. Draws the edges in a picture as lines
 
 **Shaders, Look** → Picture. All have: Picture<picture>
 - `pixelate-fx` Count=40. Makes a picture of large pixels
-- `led-panel-fx` Count=48, Size=0.8, Shape=Round/Square, Colour=#080808
 - `grain-fx` Time=0 s, Amount=0.6, Size=4 (0.5 to 50), Coloured=0
 - `vignette-fx` Amount=0.8, From=0.4, Colour=#000000
 - `glitch-fx` Time=0 s, Strength=0.5, Count=24. Breaks a picture like a bad signal
@@ -252,15 +262,12 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 - `tiles-fx` Columns=3, Rows=3, Shift=0, Mirror=false, Gap=0
 - `mirror-fx` Angle=0°, At=0,0, Both Ways=false
 - `kaleidoscope-fx` Slices=6 (1 to 64), Turn=0 turns, Zoom=1
-- `twirl-fx` Turn=0.25 turns, Radius=500, At=0,0
 - `ripple-fx` Phase=0 turns, Height=15, Length=120, At=0,0
 - `displace-fx` Map<picture>, X=100, Y=100
 
-**Shaders, Mix** → Picture. All have: Picture<picture>
-- `blend-fx` Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken. Lays a second picture over the first one
-- `mask-fx` Mask<picture>, Invert=false
-- `dissolve-fx` Picture 2<picture>, Fader=0.5, Scale=6, Soft=0.1
-- `wipe-fx` Picture 2<picture>, Fader=0.5, Kind=Line/Circle/Blinds/Clock, Angle=0°, Soft=0.02, Count=8
+**Shaders, Mix**
+- `blend-fx` Picture<picture>, Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken → Picture. Lays a second picture over the first one
+- `mask-fx` Picture<picture>, Mask<picture>, Invert=false → Picture
 
 **Shaders, In time**
 - `feedback-fx` Picture<picture>, Stay=0.95, Zoom=1.01 (0.5 to 2), Turn=0° → Picture
@@ -305,8 +312,6 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 | it goes there, stands, comes back | `actor` |
 | who eats, needs, pays whom | `relations`; ready: "Things and actions" (puck), "Streams between names", "Light on the partners" |
 | the place or price that belongs to a name | `look-up` |
-| where a moving thing is, as numbers | `decompose` |
-| a text cut into a list | `separate` |
 | sun, moon, evening | "Day and night" |
 | zoom from a valley to a cell | "Way through scales" |
 | see-through things stay sharp in a blur (not `glass-material`) | `Blur Clear` of `effects` |
@@ -318,9 +323,13 @@ Names in "" are blocks of the Library: `ready-blocks.md` says how they go togeth
 
 Before you ask for a model or a picture, and when a piece is slow: `assets.md`. **One shape many times is one node**, never 40. A picture of 2048 weighs 22 MB on the card, however small its jpg is: say the size you want.
 
+## A person must be able to read it
+
+Plan the parts first, then the nodes: 5 to 12 things as a visitor would name them ("Night sky", "The boat"), and what goes from one to the next. In a scene that is pasted, at most about 25 nodes; one that stands for a thing gets a `"name"`. More nodes: after the JSON, say for each part its ids and its name, "choose them, Ctrl+G". With the app or a script: `readable.md`.
+
 ## Nodes, or your own code?
 
-The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic. Never thirty single nodes that no recipe shows.
+The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic.
 
 ## At a puck or a finger
 
@@ -542,13 +551,13 @@ For a family: "all six birds use the same picture of 1024 x 1024". For a hero th
 
 ## When the person brings their nodes
 
-*Copy for an assistant* in the app gives you this skill, their nodes in the same form, what is wrong now, and what they want. Keep their ids and values, change what is needed, and answer with the **whole** scene again. Pasting adds nodes and never changes those that are there: tell them to delete the old ones first. Leave a `machine`, a `block:…` and a `{ "channel": … }` exactly as they are.
+*Copy for an assistant* gives you their nodes in this form, what is wrong now, and what they want. Keep their ids and values, change what is needed, and answer with the **whole** scene again. Pasting adds nodes and never changes those that are there: tell them to delete the old ones first. Leave a `machine`, a `block:…` and a `{ "channel": … }` exactly as they are.
 
 ## Mistakes, and their repair
 
 | Wrong | Right |
 |---|---|
-| `"box.Entity -> look.Picture"` | a renderer between them: `box.Entity -> view.Scene`, `view.Picture -> look.Picture` |
+| `"box.Entity -> look.Picture"` | a renderer between them |
 | `"colour.Colour -> dot.Paint"` | a `fill-paint` between them. In 3D: a `pbr-material` into `Material` |
 | `"use": "text"`, `"group"`, `"mask"` | the word of the table: `text-2d`, `group-3d`, `mask-fx` |
 | `X`, `Y`, `Position` or `Color` on a `box` | a `transform-3d` with `Translate X` into `Transform`; a material into `Material` |
@@ -558,15 +567,14 @@ For a family: "all six birds use the same picture of 1024 x 1024". For a hero th
 
 ## What this is not for
 
-States, conditions and what happens after what (*Automata*), going to another project of a show (*Show*), the pages and buttons around a puck, blocks, and the frames *ForEach* and *Repeat*. Say so: an assistant connected to the app (MCP) can do it, or the person on the canvas.
+States and what happens after what (*Automata*), another project of a show (*Show*), pages around a puck, blocks, *ForEach* and *Repeat*. Say so: an assistant connected to the app (MCP) can do it, or the person.
 
 ## Look once more before you answer
 
-- The JSON is correct: no comma at the end, no comments.
-- Every `use` and every pin is written as in the table: outputs before `->`, inputs after it.
-- Every id in the wires is a node, and every node is wired.
+- Correct JSON: no comma at the end, no comments.
+- Every `use` and every pin stands in the table, every id in the wires is a node, and every node is wired.
 - The layers stand in the right order: background first.
 - One thing is large or bright, all else is quieter; two or three colours of one family.
 - No number, name or date that you made up: say which ones the person must check.
 - For visitors: it lives with nobody there; a second person can do something; it is read from south, west or east, never north.
-- Something moves, and the last wire goes into a `preview`.
+- Something moves.

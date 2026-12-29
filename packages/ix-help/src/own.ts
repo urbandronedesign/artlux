@@ -255,6 +255,8 @@ export const LESSON_DONE: Code = own('3D', [colour(rgb('e85a9b')), { name: 'Open
 const three = (name: string, code: Code): Bare => node('three', code, { name });
 const h = (idea: Omit<Idea, 'use' | 'show'> & { use?: string; show?: Idea['show'] }): HelpPatch => patch({ use: THREE_CODE, show: 'outputs', ...idea });
 /** By the end of their key: `own:drawing`. In this order they stand in the help. */
+/** Where something is, as one group. */
+const PLACE: Pin[] = ['X', 'Y', 'Size', 'Turn'].map(name => ({ name, kind: 'number', group: 'Place' }));
 export const OWN_HELP: Record<string, HelpPatch> = {
   drawing: h({ title: 'A drawing: four kinds of inputs', tryThis: 'Click Flower and set Shape to Line. Then switch Glow off, and choose another shape.',
     notes: ['Each kind of input has its own field: a number, a colour, a choice, a switch.', 'Double-click Flower for the code. Change LEAVES to 5 there: it is another flower.'],
@@ -274,4 +276,13 @@ export const OWN_HELP: Record<string, HelpPatch> = {
       columns: [{ in: { use: 'in' } }, { wave: node('lfo') }, { turn: to('Turn', 0, 360) }, { place: node('transform-2d'), paint: node('fill-paint') }, { star: with_('star', { Radius: 340, Inside: 0.45 }) }, { out: { use: 'out' } }],
       wires: 'in.Speed > wave.Speed; wave.Phase > turn.Input; turn.Output > place.Rotation; in.X > place.Translate X; in.Colour > paint.Colour; in.Spikes > star.Spikes; place.Transform > star.Transform; paint.Paint > star.Paint; star.Layer > out.Drawing', notes: ['On the left is what comes in from outside. On the right is what the node gives.'] })],
     columns: [{ gold: { use: 'block:spinner', name: 'Gold', ...is({ Colour: WARM, Spikes: 7, Speed: 0.05, X: -400 }) }, blue: { use: 'block:spinner', name: 'Blue', ...is({ Colour: COLD, Spikes: 24, Speed: 0.15, X: 400 }) } }, { renderer: r2() }, { wall: screen() }], wires: 'gold.Drawing > renderer.Layers; blue.Drawing > renderer.Layers; renderer.Picture > wall.Picture' }),
+  cable: h({ use: 'block', title: 'Many wires as one: a cable', tryThis: 'Point at the thick wire: you see its names and values. Then click Place on the left node: it opens.',
+    notes: ['Four outputs with the name of one group are one line here. Their four wires are one cable.', 'Drag the dot of a group to another node. Each wire goes to the input with its name.'],
+    blocks: [part('path', 'Path', [], PLACE, {
+      columns: [{ wave: wave(0.12) }, { x: to('Across', -600, 600), size: to('Large', 0.3, 1.3) }, { slow: wave(0.07, 'Slow') }, { y: to('Up', -250, 250), turn: to('Turning', 0, 360) }, { out: { use: 'out' } }],
+      wires: 'wave.Wave > x.Input; slow.Wave > y.Input; slow.Phase > turn.Input; wave.Wave > size.Input; x.Output > out.X; y.Output > out.Y; size.Output > out.Size; turn.Output > out.Turn', notes: ['Click Out. In Details, Group pins puts pins into a group.'] }),
+    part('kite', 'Kite', [...PLACE, colour(WARM)], [{ name: 'Drawing', kind: 'layer' }], {
+      columns: [{ in: { use: 'in' } }, { place: node('transform-2d'), paint: node('fill-paint') }, { star: with_('star', { Spikes: 4, Inside: 0.5, Radius: 200 }) }, { out: { use: 'out' } }],
+      wires: 'in.X > place.Translate X; in.Y > place.Translate Y; in.Turn > place.Rotation; in.Size > place.Scale X; in.Size > place.Scale Y; in.Colour > paint.Colour; place.Transform > star.Transform; paint.Paint > star.Paint; star.Layer > out.Drawing', notes: ['In shows the same group. So a cable can go on into the next patch.'] })],
+    columns: [{ path: { use: 'block:path' } }, { kite: { use: 'block:kite' } }, { renderer: r2() }, { wall: screen() }], wires: 'path.X > kite.X; path.Y > kite.Y; path.Size > kite.Size; path.Turn > kite.Turn; kite.Drawing > renderer.Layers; renderer.Picture > wall.Picture' }),
 };

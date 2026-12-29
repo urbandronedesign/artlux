@@ -1,6 +1,6 @@
 // What an author does, with a real mouse and keyboard, on the real demo: `npm run walk`. IX_SHOTS=<folder> keeps a picture of each step.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs'), { whiles } = require('./walk-while.cjs'), { frames, framesSpeed } = require('./walk-frames.cjs');
+const { start, open } = require('./browser.cjs'), { cables, cablesSpeed } = require('./walk-cables.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs'), { whiles } = require('./walk-while.cjs'), { frames, framesSpeed } = require('./walk-frames.cjs');
 const shots = process.env.IX_SHOTS, SIZES = [[1440, 900], [1366, 768]], began = Date.now();
 const out = side => `.r.o[data-node="${side[0]}"][data-pin="${side[1]}"] .s`, into = side => `.r.i[data-node="${side[0]}"][data-pin="${side[1]}"] .s`;
 const node = id => `[data-n="${id}"]`, head = id => `${node(id)} > .h .nm`, state = id => `[data-state="${id}"]`, arrow = id => `[data-lb="${id}"]`, field = name => `.insp [aria-label="${name}"]`;
@@ -855,7 +855,7 @@ async function learn(b, w, h) {
   await a.button('Fit');
 
   await step('the shelves, with the keys alone', async () => {
-    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', 'Sound', '3D', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
+    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', 'Sound', '3D', 'SDF', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
     assert.equal(await shelf(), 'Blocks'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
     await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'Glide'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
     const was = await nodes(); await a.key('Enter'); assert.equal(await nodes(), was + 1); assert.equal(await a.has('.add'), false);
@@ -988,6 +988,7 @@ async function speed(b) {
     if (process.argv.includes('controls')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await controls(b, w, h, looks, shots)} steps on the controls`); return; }
     if (process.argv.includes('show')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await show(b, w, h, looks, shots)} steps on the show`); return; }
     if (process.argv.includes('frames')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await frames(b, w, h, looks, shots)} steps on ForEach and Repeat`); await framesSpeed(b); return; }
+    if (process.argv.includes('cables')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await cables(b, w, h, looks, shots)} steps on the cables`); await cablesSpeed(b); return; }
     if (process.argv.includes('code')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`); return; }
     if (process.argv.includes('library')) { for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`); return; }
     if (process.argv.includes('scenes')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`);
@@ -1012,10 +1013,11 @@ async function speed(b) {
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await show(b, w, h, looks, shots)} steps on the show`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await frames(b, w, h, looks, shots)} steps on ForEach and Repeat`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await cables(b, w, h, looks, shots)} steps on the cables`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`);
     if (!process.argv.includes('speed')) for (const [w, h] of SIZES) { await begin(b, w, h); console.log(`ok  ${w}x${h}: an empty project`); }
-    if (!process.argv.includes('empty')) { await speed(b); await framesSpeed(b); await crowded(b); await many(b); }
+    if (!process.argv.includes('empty')) { await speed(b); await framesSpeed(b); await cablesSpeed(b); await crowded(b); await many(b); }
     console.log(`ok  ${((Date.now() - began) / 1000).toFixed(0)} s`);
   } finally { await b.stop(); }
 })().catch(e => { console.error(process.argv.includes("empty") ? e.stack : e.message); process.exitCode = 1; });

@@ -2,6 +2,7 @@
 import { useContext, useEffect, useRef } from 'react';
 import type { Id } from '@artlux/ix-contracts';
 import { useApi, useStore } from './api.ts';
+import { wiresOf } from './cable.ts';
 import { useLive, write } from './live.ts';
 import { useRun } from './machine.tsx';
 import { graphAt, nodeName, own, pinName } from './model.ts';
@@ -30,17 +31,37 @@ export const record = (points: [number, number][], t: number, v: unknown): void 
 
 export function WireTip({ trailOf }: { trailOf: (path: string) => Id[] }) {
   const api = useApi(), wire = useStore(api.now, n => n.wire);
-  return wire && graphAt(api.project, wire.path) ? <Tip key={`${wire.path} ${wire.id}`} path={wire.path} id={wire.id} trail={wire.trail ?? trailOf(wire.path)} /> : null;
+  if (!wire || !graphAt(api.project, wire.path)) return null;
+  const T = wiresOf(wire.id).length > 1 ? CableTip : Tip;
+  return <T key={`${wire.path} ${wire.id}`} path={wire.path} id={wire.id} trail={wire.trail ?? trailOf(wire.path)} />;
+}
+/** It stays beside the pointer, and inside the window. */
+const place = (box: { current: HTMLDivElement | null }) => {
+  const f = (e: PointerEvent) => { const b = box.current; if (b) { b.style.left = `${Math.min(e.clientX + 16, innerWidth - b.offsetWidth - 8)}px`; b.style.top = `${Math.min(e.clientY + 16, innerHeight - b.offsetHeight - 8)}px`; b.style.visibility = 'visible'; } };
+  addEventListener('pointermove', f);
+  return () => removeEventListener('pointermove', f);
+};
+/** So many lines can be read in passing. The inspector has them all. */
+const LINES = 14;
+/** What is in a cable, by name, with the values it carries now. */
+function CableTip({ path, id, trail }: { path: string; id: string; trail: Id[] }) {
+  const api = useApi(), box = useRef<HTMLDivElement>(null), run = useRun(trail), all = wiresOf(id), nodes = graphAt(api.project, path)?.nodes, outs = pinsOfNode(api.project, path, all[0]!.from[0], api.pins)?.out ?? [], who = (id: Id) => { const n = own(nodes, id); return n ? nodeName(api.project, n, id) : '?'; };
+  const group = outs.find(p => p.name === all[0]!.from[1])?.group ?? pinsOfNode(api.project, path, all[0]!.to[0], api.pins)?.in.find(p => p.name === all[0]!.to[1])?.group;
+  useEffect(() => place(box), []);
+  useLive(f => {
+    const r = run(), now = f?.visit.now ?? 0;
+    box.current?.querySelectorAll<HTMLElement>('b[data-v]').forEach(e => {
+      const { from } = all[Number(e.dataset.v)]!, t = api.painter.fired.get(`${r}/${from.join('.')}`);
+      if (outs.find(p => p.name === from[1])?.kind === 'event') write(e, t === undefined ? 'an event' : ago(now - t) || 'an event'); else if (r === undefined) write(e, '–'); else writeValue(e, outputNow(f, r, ...from));
+    });
+  }, 'fast');
+  return <div ref={box} className="tip cable" style={{ visibility: 'hidden' }}><span>{who(all[0]!.from[0])} → {who(all[0]!.to[0])}{group && ` · ${group}`}</span><dl>{all.slice(0, LINES).map((w, i) => <div key={i}><dt>{pinName(w.from[1])}</dt><dd><b data-v={i} /></dd></div>)}</dl>{all.length > LINES && <span>+ {all.length - LINES} more</span>}</div>;
 }
 function Tip({ path, id, trail }: { path: string; id: string; trail: Id[] }) {
   const api = useApi(), box = useRef<HTMLDivElement>(null), text = useRef<HTMLElement>(null), pic = useRef<HTMLCanvasElement>(null), points = useRef<[number, number][]>([]), run = useRun(trail);
   const [node, pin] = (JSON.parse(id) as [[Id, string], unknown])[0], n = own(graphAt(api.project, path)?.nodes, node), kind = pinsOfNode(api.project, path, node, api.pins)?.out.find(p => p.name === pin)?.kind;
   const looks = useContext(LooksContext), alone = !!looks && kind !== undefined && DRAWN_ALONE.has(kind), frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const place = (e: PointerEvent) => { const b = box.current; if (b) { b.style.left = `${Math.min(e.clientX + 16, innerWidth - b.offsetWidth - 8)}px`; b.style.top = `${Math.min(e.clientY + 16, innerHeight - b.offsetHeight - 8)}px`; b.style.visibility = 'visible'; } };
-    addEventListener('pointermove', place);
-    return () => removeEventListener('pointermove', place);
-  }, []);
+  useEffect(() => place(box), []);
   useLive(f => {
     const r = run(), t = f?.visit.now ?? 0;
     if (kind === 'event') { const at = api.painter.fired.get(`${r}/${node}.${pin}`); write(text.current, at === undefined ? 'an event' : ago(t - at) || 'more than a minute ago'); return; }

@@ -27,6 +27,8 @@ export interface PinSpec {
   choices?: string[];
   /** One sentence of the author of a part. */
   about?: string;
+  /** One line on the node with the others of this name: see `Pin.group`. */
+  group?: string;
   /** A setting: what a NEW node gets, written into it by whoever adds one (`freshSet`). `value` stays what counts where nothing is written, so an old project stays as it was. */
   fresh?: Value;
 }

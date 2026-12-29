@@ -8,9 +8,11 @@ import { FROM, MOST_ASKED, told, type Card, type Job, type OnCard } from './card
 import { inPixels } from '../core/pass.ts';
 import { boxOf, roomOf } from './crowd.ts';
 import { byDepth, thingOf, touch } from './crowd-touch.ts';
-import { isObject, light, stamp, times, type Copies, type Entity, type Eye, type Fill, type Lamp, type Lamps, type Mist, type Part3, type Particles, type Sea, type Shape, type Sky } from './entity.ts';
+import { isObject, light, stamp, times, type Copies, type Entity, type Eye, type Fill, type Lamp, type Lamps, type Mist, type Part3, type Particles, type Sea, type Shape, type Sky, type World } from './entity.ts';
 import type { Hears, Hits } from './fingers.ts';
 import type { Laid } from './foam.ts';
+import type { Land } from '../sdf/land.ts';
+import { piece } from '../sdf/world.ts';
 import type { Hanging } from './particle-dots.ts';
 import { Ground, type Met } from './places.ts';
 import { ballOf, ballsOf, around as ballAround, cellBalls, cellsOf, choose, listed, CULL, eyesOf, piecesOf, sameEyes, sorted, whole, type Cells, type Cut, type Eyes } from './seen.ts';
@@ -53,7 +55,9 @@ export class Stage {
   /** Only what the patch describes: this hangs in the scene of the table. */
   readonly root = new THREE.Group();
   readonly lamps: { of: Lamps; lamp: Lamp; light: Lit['light'] }[] = [];
-  soft: Fill | null = null; sky: Sky | null = null; mist: Mist | null = null; sea: Sea | null = null;
+  soft: Fill | null = null; sky: Sky | null = null; mist: Mist | null = null; sea: Sea | null = null; world: World | null = null;
+  /** Sky, fog and water as the patch has them: a World brings its own, or makes them fit. */ base: { sky: Sky | null; mist: Mist | null; sea: Sea | null } = { sky: null, mist: null, sea: null };
+  /** The land of its World, where it is seen from now. */ land: Land | null = null; private onLand: Hold[] = [];
   /** It has a light of its own. */ lit = false;
   /** All that is hung, and only what throws a shadow. */ readonly bounds = new THREE.Sphere(); readonly casters = new THREE.Sphere();
   /** What is wrong, and with which entity. */ said: { text: string; of: Entity }[] = [];
@@ -77,7 +81,7 @@ export class Stage {
     // Only who looks has moved, or a material has another colour.
     if (!this.other && this.last.length === this.at) return;
     this.last.length = this.at;
-    this.turn++; this.said = []; this.lamps.length = 0; this.soft = this.sky = this.mist = this.sea = null; this.lit = false; this.copies = 0; this.clouds.length = this.foam.length = 0; this.hears.clear(); this.grounds.clear();
+    this.turn++; this.said = []; this.lamps.length = 0; this.soft = this.sky = this.mist = this.sea = this.world = null; this.onLand = []; this.lit = false; this.copies = 0; this.clouds.length = this.foam.length = 0; this.hears.clear(); this.grounds.clear();
     all.forEach((e, k) => this.walk(e, `${k}`, null, [], 0));
     for (const [k, h] of this.hung) if (h.turn !== this.turn) { this.drop(h); this.hung.delete(k); } else this.fill(k, h);
     for (const [k, m] of this.members) if (m.turn !== this.turn) this.members.delete(k);
@@ -85,6 +89,7 @@ export class Stage {
     for (const [k, l] of this.lights) if (l.turn !== this.turn) { this.scene.remove(l.light); if ('target' in l.light) this.scene.remove(l.light.target); l.light.dispose(); this.lights.delete(k); }
     for (const [o, t] of this.guests) if (t !== this.turn) { if (o.parent?.userData.guest === o) o.parent.removeFromParent(); this.guests.delete(o); this.guestHolds.delete(o); }
     if (this.foam.length && !this.sea) this.say(this.foam[0]!.of, 'Foam lies on water: this scene has no Sea.');
+    this.base = { sky: this.sky, mist: this.mist, sea: this.sea }; if (this.land) this.guestHolds.set(this.land.object, this.onLand);
     this.cast();
     this.hemi.visible = !!this.soft;
     const fill = this.soft as Fill | null, mist = this.mist as Mist | null;
@@ -140,6 +145,7 @@ export class Stage {
       case 'mist': this.around('mist', e); return;
       case 'particles': return this.cloud(e, over);
       case 'sea': if (this.table) this.say(e, 'On the table a Sea is not drawn: wire it to a Renderer, and that picture to the table.'); else if (this.sea && this.sea !== e) this.say(e, 'A scene has one Sea: the first one is drawn.'); else this.sea = e; return;
+      case 'world': if (this.table) this.say(e, 'On the table a World is not drawn: wire it to a Renderer, and that picture to the table.'); else if (this.world && this.world !== e) this.say(e, 'A scene has one World: the first one is drawn.'); else { this.world = e; this.onLand = holds; if (over) this.say(e, 'A World stands still: a Group or a copy does not move it.'); } return;
       case 'foam':
         if (this.table) this.say(e, 'On the table itself no foam is drawn: it lies on a Sea, in the picture of a Renderer.'); else if (over?.job) this.say(e, 'Foam cannot stand on points that the graphics card places. Give its Transform a list of places.'); else this.foam.push({ of: e, over }); return;
     }
@@ -341,8 +347,11 @@ export class Stage {
     for (const { mesh, sphere } of this.hung.values()) if (mesh.visible && sphere.radius < 1e7) { mesh.computeBoundingBox(); if (mesh.boundingBox && !mesh.boundingBox.isEmpty()) all.union(b.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld)); }
     for (const c of this.clouds) if (c.of.look) for (let k = 0; k < c.count; k++) { b.copy(c.of.swarm.box); if (c.m) b.applyMatrix4(N.fromArray(c.m, k * 16)); all.union(b); }
     for (const o of this.guests.keys()) { o.parent!.updateMatrixWorld(true); b.setFromObject(o); if (!b.isEmpty()) all.union(b); }
+    if (this.land) all.union(piece(this.land, b));
     return all.isEmpty() ? all.set(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50)) : all;
   }
+  /** Hangs this land, and no other. */
+  put(land: Land | null): void { if (this.land && this.land !== land) { this.guestHolds.delete(this.land.object); if (this.land.object.parent === this.root) this.land.object.removeFromParent(); } this.land = land; if (!land) return; if (land.object.parent !== this.root) this.root.add(land.object); this.guestHolds.set(land.object, this.onLand); }
   private measure(): void {
     const all = new THREE.Box3(), cast = new THREE.Box3(), b = new THREE.Box3();
     for (const h of this.hung.values()) { if (!h.mesh.visible || !(h.sphere.radius < 1e7)) continue; h.sphere.getBoundingBox(b); all.union(b); if (h.mesh.castShadow) cast.union(b); }
@@ -382,7 +391,7 @@ export class Stage {
   shadows(eye: Eye): void {
     for (const { light: l } of this.lamps) if (l.castShadow) this.fitted(l, eye);
   }
-  fitted(l: Lit['light'], eye: Eye): void { fit(l, this.casters, eye); }
+  fitted(l: Lit['light'], eye: Eye): void { fit(l, this.casters, eye, !!this.world); }
 
   private eyes: Eyes | null = null;
   /** For this eye: clear things from back to front, pictures that look at who looks, and only the copies that it sees or whose shadow it may see. `sun`: the light of a scene that has none (null: it has). Without it all copies are drawn. */
@@ -517,7 +526,7 @@ export class Stage {
     let s = this.shine();
     for (const h of this.hung.values()) { const p = h.members[0]!.part, m = p.surface.material as THREE.Material & { id: number; version: number }; s += `,${m.id}.${m.version - (turned.get(m) ?? 0)}${h.mesh.instanceColor ? 'c' : ''}${p.skin ? 's' : ''}${p.forms ? 'f' : ''}${p.geometry.attributes.tangent ? 't' : ''}${h.mesh.castShadow ? 'd' : ''}`; }
     for (const o of this.guests.keys()) s += `,g${o.id}`;
-    return s;
+    return this.land ? `${s},w${+this.land.object.castShadow}` : s;
   }
   /** Draws, or asks for shaders. What three.js counts on a material while it does so is no change of ours. */
   steady<T>(draw: () => T): T {
@@ -537,7 +546,7 @@ export class Stage {
   }
   materials(): THREE.Material[] { const s = new Set<THREE.Material>(); this.root.traverse(o => { for (const m of [(o as THREE.Mesh).material].flat()) if (m) s.add(m); }); return [...s]; }
   dispose(): void {
-    for (const h of this.hung.values()) this.drop(h);
+    this.put(null); for (const h of this.hung.values()) this.drop(h);
     for (const l of this.lights.values()) l.light.dispose();
     for (const o of this.guests.keys()) if (o.parent?.userData.guest === o && o.parent.parent === this.root) o.parent.removeFromParent();
     this.hung.clear(); this.members.clear(); this.last.length = 0; this.clouds.length = 0; this.lights.clear(); this.joints.clear(); this.guests.clear(); this.guestHolds.clear(); this.lamps.length = 0; this.scene.clear();
@@ -584,7 +593,7 @@ function around(x: Member): void {
 }
 
 /** How far a shadow reaches, and how fine it is. */
-export function fit(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, casters: THREE.Sphere, eye: Eye): void {
+export function fit(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, casters: THREE.Sphere, eye: Eye, /** There is a land, far wider than any stage. */ wide = false): void {
   const s = l.shadow, own = l.userData.shadow as Partial<Lamps> | undefined, size = (l as THREE.PointLight).isPointLight ? 1024 : own?.fine ? 4096 : 2048;
   if (s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; s.needsUpdate = true; }
   // As three.js makes it, but for the colours, which nobody reads: a quarter of the bytes, and 48 MB less for a fine shadow.
@@ -606,7 +615,8 @@ export function fit(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLig
   Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 0, far: reach * 2 }); c.updateProjectionMatrix();
   // Only its direction counts for the light itself.
   l.position.copy(mid).addScaledVector(way, reach); t.copy(mid);
-  s.bias = -0.0002; s.normalBias = pixel * 1.6;
+  // A share of the whole depth: over kilometres of land it would push the shadow of a house meters away from it.
+  s.bias = wide ? -Math.min(0.0002, 4 * pixel / reach) : -0.0002; s.normalBias = pixel * 1.6;
 }
 /** What this camera shows of its whole picture: beside the middle (`shift`, as a lens that is pushed aside: nothing turns, and what is flat stays flat), or a part of it, larger. */
 export function offAxis(c: THREE.PerspectiveCamera | THREE.OrthographicCamera, w: number, h: number, shift: Eye['shift'] | null, part?: { x: number; y: number; scale: number }): void {

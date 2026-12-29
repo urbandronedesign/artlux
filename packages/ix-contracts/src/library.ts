@@ -16,6 +16,7 @@ import { MADE_NODES } from './sound-fx.ts';
 import { TALK, TALK_PINS } from './talk.ts';
 import { OBJECTS, TABLE_OBJECT } from './objects.ts';
 import { LIGHT, lightPins } from './light.ts';
+import { WORLD_POINTS } from './worlds.ts';
 import { DRAW, SHADER, SHADER_MATERIAL, shaderPins } from './draw.ts';
 import { MAX_SIDE, MIN_SIDE, SPACES, THREE_CODE } from './three.ts';
 
@@ -110,6 +111,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   ...TALK,
   ...OBJECTS,
   ...DRAW,
+  ...WORLD_POINTS,
   // It stands in every graph and does nothing: the piece runs the same without it.
   'artlux/note@1': { name: 'Note', category: 'Help', tags: ['comment', 'text', 'words', 'explain', 'write'], about: 'Words on the canvas, for you and for whoever reads the patch. The visitor never sees them. An empty line begins a new paragraph.', in: [], out: [], set: [{ name: 'Text', kind: 'text', value: '', lines: true }, n('Width', 260, { min: 120, max: 900 })] },
 };

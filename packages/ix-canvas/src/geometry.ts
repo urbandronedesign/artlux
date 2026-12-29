@@ -18,17 +18,22 @@ export interface Box { x: number; y: number; w: number; h: number }
 export const snap = (v: number) => Math.round(v / GRID) * GRID;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-export interface Row { side: 'in' | 'out' | 'set' | 'new'; pin: PinSpec; wired: boolean; y: number; /** An optional pin without a wire: under the node, seen while a wire that fits is near, or while one points at the dots. */ hidden?: true }
+export interface Row { side: 'in' | 'out' | 'set' | 'new'; pin: PinSpec; wired: boolean; y: number; /** An optional pin without a wire: under the node, seen while a wire that fits is near, or while one points at the dots. */ hidden?: true; /** In a group that is closed: `y` is that of its line. */ closed?: true }
+/** One line for several pins (`Pin.group`). `y`: of the line itself; open, its pins stand below it. */
+export interface GroupRow { side: 'in' | 'out'; name: string; many: number; y: number; open: boolean; wired: boolean }
 /** One node, ready to draw. `sig` changes when anything drawn changes, so an edit redraws only what it touched. */
 export interface NodeBox extends Box {
   id: Id; node: GraphNode; title: string; kind: string; /** The category, where another node has the same name. */ bracket: string; family: Family; enter: boolean;
-  rows: Row[]; played: PlayedBy[]; machine?: Box; sig: string;
+  rows: Row[]; groups?: GroupRow[]; played: PlayedBy[]; machine?: Box; sig: string;
   /** A live picture under its rows; `h` of the node counts it only when it is open at first. */ look?: { h: number; open: boolean; pin: string };
   /** ForEach or Repeat: a frame with its own graph open in it. `room`: between its two edges. */ frame?: { kind: RegionKind; part: Id; room: { w: number; h: number }; folded: boolean };
   /** *In* or *Out* of a frame: its pins on the inner side of an edge, and no node. */ edge?: 'in' | 'out';
 }
-/** What the hand folded, by `<path> <node>`: only a frame changes its size. */
+/** What the hand folded, by `<path> <node>`, and which groups it opened, by `groupKey`. */
 export type Folds = Readonly<Record<string, boolean>> | undefined;
+
+/** A group is closed until a hand opens it. */
+export const groupKey = (path: string, id: Id, side: 'in' | 'out', name: string): string => `${path} ${id} ${side} ${name}`;
 
 // ── states ──────────────────────────────────────────────────────────
 /** Letters are counted, not measured: near enough for Plex Sans, and the same without a window. */
@@ -64,6 +69,17 @@ export function freePlace(boxes: readonly Box[], x: number, y: number, w: number
   for (let i = -24; i <= 24; i++) for (let j = -24; j <= 24; j++) around.push([i * 16, j * 16, Math.hypot(i, j)]);
   const to = around.sort((a, b) => a[2] - b[2] || b[1] - a[1] || b[0] - a[0]).find(([i, j]) => free(s[0] + i, s[1] + j));
   return to ? [s[0] + to[0], s[1] + to[1]] : [snap(Math.max(...boxes.map(b => b.x + b.w)) + 32), s[1]];
+}
+
+/** How large a name may be when all of it is to stand in this room, broken between words. Letters are counted, not measured. */
+export function nameSize(name: string, w: number, h: number, most = 40): number {
+  const words = name.split(/\s+/).filter(Boolean);
+  for (let s = most; s > 9; s--) {
+    const line = Math.floor(w / (s * 0.6)); let lines = 1, at = 0;
+    for (const x of words) { if (at && at + 1 + x.length > line) { lines++; at = 0; } at += (at ? 1 : 0) + x.length; }
+    if (lines * s * 1.12 <= h && words.every(x => x.length <= line)) return s;
+  }
+  return 9;
 }
 
 // ── a note: words without a box ──
@@ -103,7 +119,7 @@ export function frameRoom(p: Project, part: Part, pins: PinsOf = libraryPins, li
 export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf = libraryPins, lib?: Library, folds?: Folds): NodeBox {
   const frame = regionOf(p, g.nodes[id]!.use), around = g.nodes[id]!.use === 'in' || g.nodes[id]!.use === 'out' ? regionOf(p, path) : undefined;
   if (around) return edgeBox(p, path, g, id, around, pins, lib, folds);
-  const box = plainBox(p, path, g, id, pins, lib), folded = folds?.[`${path} ${id}`] === false;
+  const box = plainBox(p, path, g, id, pins, lib, folds), folded = folds?.[`${path} ${id}`] === false;
   if (!frame) return box;
   const kind = frame.region!.kind, spec = pinsOfNode(p, path, id, pins) ?? { in: [], out: [] }, from = sources(g), used = new Set(g.wires.filter(w => w.from[0] === id).map(w => w.from[1])), room = frameRoom(p, frame, pins, lib, folds), left = rowsIn(frame), right = rowsOut(frame);
   if (folded) return { ...box, kind: REGION_NAMES[kind], frame: { kind, part: frame.id, room, folded }, sig: `${box.sig} folded` };
@@ -117,21 +133,29 @@ function edgeBox(p: Project, path: string, g: Graph, id: Id, part: Part, pins: P
   rows.push({ side: 'new', pin: { name: '', kind: 'number' }, wired: false, y: HEAD + (into ? OWN_ROWS + part.inputs.length : at.size) * ROW + ROW / 2 });
   return { id, node, title: into ? 'In' : 'Out', kind: into ? 'In' : 'Out', bracket: '', family: 'edge', enter: false, rows, played: [], edge: into ? 'in' : 'out', x: into ? -REGION_EDGE : room.w, y: -REGION_HEAD, w: REGION_EDGE, h: REGION_HEAD + room.h, sig: JSON.stringify([rows, room, part.region, part.inputs.map(x => x.edge), part.outputs.map(x => x.edge)]) };
 }
-function plainBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf, lib?: Library): NodeBox {
+function plainBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf, lib?: Library, folds?: Folds): NodeBox {
   const node = g.nodes[id]!, spec = pinsOfNode(p, path, id, pins) ?? { in: [], out: [] }, from = sources(g), used = new Set(g.wires.filter(w => w.from[0] === id).map(w => w.from[1]));
   const played = playedBy(g).get(id) ?? [], auto = node.use === 'automata', rows: Row[] = [], y = (i: number) => HEAD + i * ROW + ROW / 2;
   const put = (side: Row['side'], pin: PinSpec, i: number, wired = false) => rows.push({ side, pin, wired, y: y(i) });
-  const reached = (pin: PinSpec) => from.has(pinKey(id, pin.name)), ins = spec.in.filter(pin => !pin.optional || reached(pin));
-  ins.forEach((pin, i) => put('in', pin, i, reached(pin)));
-  let n = ins.length;
+  const reached = (pin: PinSpec) => from.has(pinKey(id, pin.name)), kept = (pin: PinSpec) => !auto && pin.group !== undefined, ins = spec.in.filter(pin => !pin.optional || kept(pin) || reached(pin)), groups: GroupRow[] = [];
+  let n = 0;
+  // A group stands where its first pin does, with the others under it.
+  const all = (side: 'in' | 'out', pins: PinSpec[], wired: (pin: PinSpec) => boolean) => pins.forEach((pin, i) => {
+    if (!kept(pin)) return put(side, pin, n++, wired(pin));
+    if (pins.findIndex(x => x.group === pin.group) !== i) return;
+    const name = pin.group!, of = pins.filter(x => x.group === name), open = folds?.[groupKey(path, id, side, name)] === true, at = n++;
+    groups.push({ side, name, many: of.length, y: y(at), open, wired: of.some(wired) });
+    for (const x of of) if (open) put(side, x, n++, wired(x)); else rows.push({ side, pin: x, wired: wired(x), y: y(at), closed: true });
+  });
+  all('in', ins, reached);
   // Of an IOBox: the value alone. What arrives counts more than what the hand wrote.
   const boxed = (s: PinSpec) => node.use === IO_BOX && (s.name !== writtenIn(node.set ?? {}).name || ins.some(reached) || 'channel' in (node.in?.Input ?? {}));
   // A block that a state plays gives its outputs through the Automata only: showing them here would invite a wire that is refused.
-  const outs = spec.out.filter(o => used.has(o.name) || (!played.length && !o.optional));
+  const outs = spec.out.filter(o => used.has(o.name) || (!played.length && (!o.optional || kept(o))));
   if (auto) { outs.forEach((pin, i) => put('out', pin, i, used.has(pin.name))); n = 0; }
   else {
     for (const s of spec.set ?? []) if (!quiet(s, node, spec.set) && !boxed(s)) put('set', s, n++);
-    for (const o of outs) put('out', o, n++, used.has(o.name));
+    all('out', outs, o => used.has(o.name));
   }
   // The edge of a part has a free place: a wire dropped there makes a new input or output.
   if (node.use === 'in' || node.use === 'out') put('new', { name: '', kind: 'number' }, n++);
@@ -141,13 +165,13 @@ function plainBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf, lib?
   under.forEach(([side, pin], i) => rows.push({ side, pin, wired: false, y: y(n + i), hidden: true }));
   const states = auto && node.machine ? stateBoxes(p, g, node.machine) : undefined, machine = states && nodeDrawing(p, node.machine!, states, spec.in, outs);
   const title = nodeName(p, node, id), box = {
-    id, node, title, kind: kindName(node.use, lib), bracket: bracket(node.use, lib), family: family(node.use, lib), enter: auto || isPart(node.use), rows, played, ...(machine && { machine }),
+    id, node, title, kind: kindName(node.use, lib), bracket: bracket(node.use, lib), family: family(node.use, lib), enter: auto || isPart(node.use), rows, ...(groups.length && { groups }), played, ...(machine && { machine }),
     x: node.at[0], y: node.at[1], w: machine?.w ?? NODE_W, h: HEAD + n * ROW + (machine?.h ?? 0),
   };
   const live = lookOf(node), look = live && { h: lookHeight(live.ratio), open: live.open, pin: live.pin };
   if (look) Object.assign(box, { look, ...(look.open && { h: box.h + look.h }) });
   if (node.use === NOTE) Object.assign(box, { rows: [], ...noteBox(noteText(node), noteWidth(node)) });
-  return { ...box, sig: JSON.stringify([title, rows, played, machine, look, states?.map(s => s.line)]) };
+  return { ...box, sig: JSON.stringify([title, rows, groups, played, machine, look, states?.map(s => s.line)]) };
 }
 /** `before`: boxes that did not change stay the same objects. */
 export function layout(p: Project, path: string, g: Graph, before?: ReadonlyMap<Id, NodeBox>, pins?: PinsOf, lib?: Library, folds?: Folds): Map<Id, NodeBox> {
@@ -278,14 +302,13 @@ export function opening(b: Box | null, start: Box | null, w: number, h: number):
 }
 export const zoomAt = (c: Cam, x: number, y: number, by: number): Cam => { const z = clamp(c.z * by, 0.15, 2.5); return { z, x: x - ((x - c.x) * z) / c.z, y: y - ((y - c.y) * z) / c.z }; };
 /** The upstream and downstream of a wire: what makes its value, and what it moves. Events are not values, so they stop there. */
-export function flowOf(g: Graph, wire: string, isEvent: (from: PinRef) => boolean): Set<string> {
-  const lit = new Set([wire]), w = g.wires.find(x => wireId(x) === wire);
-  if (!w || isEvent(w.from)) return lit;
+export function flowOf(g: Graph, wire: string, isEvent: (from: PinRef) => boolean, /** Of a cable: all it holds. */ ids: readonly string[] = [wire]): Set<string> {
+  const lit = new Set(ids), of = g.wires.filter(x => lit.has(wireId(x)) && !isEvent(x.from)), up = new Set<Id>(), down = new Set<Id>();
   const go = (id: Id, dir: 'from' | 'to', seen: Set<Id>) => {
     if (seen.has(id)) return;
     seen.add(id);
     for (const x of g.wires) if (x[dir][0] === id && !isEvent(x.from)) { lit.add(wireId(x)); go(x[dir === 'from' ? 'to' : 'from'][0], dir, seen); }
   };
-  go(w.from[0], 'to', new Set()); go(w.to[0], 'from', new Set());
+  for (const w of of) { go(w.from[0], 'to', up); go(w.to[0], 'from', down); }
   return lit;
 }

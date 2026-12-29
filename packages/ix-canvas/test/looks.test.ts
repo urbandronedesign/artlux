@@ -15,7 +15,8 @@ const make = (edits: Parameters<typeof applyEdits>[1], p: Project = { ...autumn(
 const O: Orbit = { yaw: 0.1, pitch: 0.05, distance: 800, target: [10, 20, 30], angle: 45 };
 
 test('what makes a picture shows it: open where it is the point of the node, folded for a filter', () => {
-  for (const use of Object.keys(DRAW)) assert.equal(!!lookOf({ use }), makesPicture(use), use);
+  for (const use of Object.keys(DRAW)) assert.equal(!!lookOf({ use }), makesPicture(use) || DRAW[use]!.out[0]!.kind === 'sdf', use);
+  assert.deepEqual(lookOf({ use: 'artlux/sdf-melt@1' }), { pin: 'SDF', ratio: 1, open: false }, 'a shape that melts shows what it is so far');
   for (const n of ['renderer-3d', 'renderer-2d', 'preview', 'shader', 'three']) assert.equal(lookOf({ use: `artlux/${n}@1` })?.open, true, n);
   assert.equal(lookOf({ use: 'artlux/blur-fx@1' })!.open, false); assert.equal(lookOf({ use: 'artlux/box@1' }), null);
   assert.equal(lookOf({ use: THREE_CODE, set: { Space: 'Table' } }), null);

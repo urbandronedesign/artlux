@@ -8,7 +8,7 @@ import { uses } from './say.ts';
 import { id, line, quote, some } from './text.ts';
 
 /** What is drawn, and what only serves something that is drawn. */
-const DRAWN = new Set(['entity', 'layer', 'picture', 'points']), SERVES = new Set(['material', 'paint', 'camera', 'effects', 'transform']);
+const DRAWN = new Set(['entity', 'layer', 'picture', 'points']), SERVES = new Set(['material', 'paint', 'camera', 'effects', 'transform', 'sdf', 'land']);
 const AROUND = /^artlux\/(button|button-ring|radial-menu|carousel|dial|arc-slider|step-ring|toggle|xy-pad)@/;
 /** A button alone in the root is the first idea of most models. */
 export const INTO_PUCK = 'Buttons and dials belong around a puck. Take it out with removeNode, and add {"do":"makePuck","puck":1,"name":"Answers","things":[{"use":"button-ring","items":["Start","A","B","C"]}]}: each word is then an event output, to wire to the Automata.';

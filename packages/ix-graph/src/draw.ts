@@ -1,5 +1,5 @@
 // The nodes that draw (plans/artlux-interactive/draw.md): the graph gives names, and tells the page flat what each node of a picture has now.
-import { codeScene, DRAW, givesSize, isRef, REF_KINDS, SENDERS, waveAt, wavesOf } from '@artlux/ix-contracts';
+import { codeScene, DRAW, givesSize, isRef, landOf, LANDS, REF_KINDS, SENDERS, waveAt, wavesOf } from '@artlux/ix-contracts';
 import type { Drawn, Ms, NodeCtx, NodeDef, NodeOut, Picture, PinSpec, Project, Ref, RefKind, Transform, Value } from '@artlux/ix-contracts';
 import { aside } from './aside.ts';
 import { fits, own } from './convert.ts';
@@ -66,6 +66,8 @@ export function drawCode(use: string): Pick<NodeDef<any>, 'update' | 'live'> {
     return { kind: 'scene', run: ctx.run, node: ctx.node, width: size?.width ?? WIDE, height: size?.height ?? HIGH };
   };
   const named = (ctx: NodeCtx, i: Values): Values => { const out: Values = {}; for (const p of d.out) if (p.kind === 'picture') out[p.name] = picture(ctx, i); else if (REF_KINDS.includes(p.kind as RefKind)) out[p.name] = ref(p.kind as RefKind, ctx); else if (givesSize(use, p.name)) out[p.name] = sideOf(ctx.set, p.name); return out; };
+  // The name carries the land itself: what stands on it is counted here, and the page asks nobody.
+  if (LANDS.has(use)) return { live: true, update: (ctx, i) => ({ out: { Land: { ...ref('land', ctx), land: landOf(use, i) } as unknown as Value } }) };
   if (use === SEA) return { live: true, update: (ctx, i) => ({ out: { ...named(ctx, i), Afloat: afloat(i) } }) };
   if (use === FLOCK) return { live: true, update: (ctx, i, m: { held?: Held; again: number } | undefined) => { const g = held(ctx, others as PinSpec[], m?.held), again = (m?.again ?? 0) + (ctx.events.some(e => e.pin === 'Reset') ? 1 : 0); return { ...g, out: { ...g.out, ...named(ctx, i), Restarts: again }, memory: { ...(g.memory && { held: g.memory }), again } }; } };
   if (use === PARTICLES) return { live: true, update: (ctx, i, m: { bursts: number; at: Ms } | undefined) => { const all = ctx.events.filter(e => e.pin === 'Burst'), now = all.length ? { bursts: (m?.bursts ?? 0) + all.length, at: ctx.t } : m; return { out: { ...named(ctx, i), Bursts: now?.bursts ?? 0 }, ...(now && { memory: now }) }; } };

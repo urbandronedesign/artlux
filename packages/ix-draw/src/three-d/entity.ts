@@ -1,7 +1,7 @@
 // What a node of the shelf 3D gives: a description, never a three.js object. A thing of three.js has one parent, but a wire can go to two
 // renderers, or twice into one. So each renderer hangs its own thin copy (stage.ts) on the same shapes and materials.
 import * as THREE from 'three';
-import type { Point, Transform, Value, Wave } from '@artlux/ix-contracts';
+import type { LandNow, Point, Transform, Value, Wave } from '@artlux/ix-contracts';
 import type { Finger, Surface, Texture } from '../api.ts';
 import type { HdrSky } from '../core/hdr.ts';
 import type { Crowd } from './crowd.ts';
@@ -21,6 +21,7 @@ export interface Part3 {
   /** Which copy of the node each is; absent: they are in order. */ ids?: Uint32Array;
   /** Turns to who looks, around its middle. */ faces?: true;
   /** It only shows the author where something will be: never on an output. */ hint?: true;
+  /** Its geometry is only the box in which a ray walks (sdf/thing.ts): there is no surface to lay points on. */ walks?: true;
   skin?: THREE.SkinnedMesh; /** How much of each form (morph) is seen. */ forms?: THREE.Mesh;
   /** The same mesh as it was made: without its movement. */ rest?: THREE.Mesh; /** Its places on a picture count v down, as in a glb. */ down?: true;
   /** Of a *Quad*: a finger on the picture that it shows, `at`: −0.5 to 0.5 of its width and height, y down. False: nothing in it wants one. */ tap?(at: Point, kind: Finger, finger: number): boolean;
@@ -43,7 +44,9 @@ export interface Sea { is: 'sea'; level: number; cut: number; left: number; righ
 export interface Foam { is: 'foam'; stamp: number; kind: number; count: number; m: Float32Array; rows: Float32Array }
 /** Dust, snow, a stream. They are drawn after the scene (particle-dots.ts), so nothing hangs for them. `points`: the same ones, for things that stand on them. */
 export interface Particles { is: 'particles'; stamp: number; swarm: Swarm; /** Null: no dots are to be seen. */ look: DotLook | null; points: Points; /** Its programs are there. */ ready: boolean }
-export type Entity = Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | Sea | Foam | Particles | THREE.Object3D;
+/** A land without an edge (sdf/world.ts). A scene has one. `gone`: its node is no more. */
+export interface World { is: 'world'; stamp: number; now: LandNow; haze: number; sky: boolean; shadow: boolean; fast: boolean; gone: boolean }
+export type Entity = World | Shape | Group | Copies | Touchable | Lamps | Fill | Sky | Mist | Sea | Foam | Particles | THREE.Object3D;
 export const isObject = (e: Entity): e is THREE.Object3D => (e as THREE.Object3D).isObject3D === true;
 
 export interface Eye { at: THREE.Vector3; to: THREE.Vector3; angle: number; flat: boolean; roll: number; /** How far the picture is cut out beside the middle: in widths and in heights of the picture, to the right and up. */ shift: { x: number; y: number } }

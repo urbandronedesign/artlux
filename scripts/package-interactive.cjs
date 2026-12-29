@@ -41,6 +41,7 @@ function notices() {
   parts.push(['Open Fixture Library (the library of lamps)', fs.readFileSync(at('resources/fixture-library/LICENSE-OFL.txt'), 'utf8').trim()]);
   parts.push(['AMD FidelityFX Super Resolution 1 (enlarging 3D pictures)', fs.readFileSync(at('packages/ix-draw/LICENSE-fsr1.txt'), 'utf8').trim()]);
   parts.push(['nalu.js (the small waves of the Sea)', fs.readFileSync(at('packages/ix-draw/LICENSE-nalu.txt'), 'utf8').trim()]);
+  parts.push(['Inigo Quilez (formulas of the SDF shapes and of the land)', fs.readFileSync(at('packages/ix-draw/LICENSE-quilez.txt'), 'utf8').trim()]);
   // Its text speaks of both; on macOS only NDI is there, on Linux neither.
   if (WINDOWS || MAC) parts.push(['Live pictures: Spout and NDI', fs.readFileSync(at('native/spout-preview/LICENSES.txt'), 'utf8').trim()]);
   const native = WINDOWS ? [{ manifest: at('engine/artlux-engine/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/ndi/Cargo.toml'), features: ['ndi'] }, { manifest: at('native/spout-preview/Cargo.toml') }, { manifest: at('native/hap/Cargo.toml') }]

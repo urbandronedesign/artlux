@@ -1,5 +1,5 @@
 // The pictures of the help patches, lessons and templates that draw: evaluated here, drawn by ix-draw in a hidden window, laid on sheets for one's own eyes. It also fails on what a drawer says.
-//   node tests/interactive/help-look.mts <folder for the sheets> [word in the title …]
+//   node tests/interactive/help-look.mts <folder for the sheets> [word in the title …]      recipes-sdf: the whole scenes of that file of the skill instead
 // Films and images are the ones of the help, four images a second: a filter is only judged on what it is for.
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import { FORMAT, libraryPins } from '@artlux/ix-contracts';
 import type { Drawn, Picture, Project, Value } from '@artlux/ix-contracts';
 import { playFrame, startPlay, TEST_TABLE } from '@artlux/ix-play';
-import { applyEdits } from '@artlux/ix-project';
+import { applyEdits, pasteNodes, readScene, sceneSpot } from '@artlux/ix-project';
 import { HELP, LESSONS, TEMPLATES } from '../../packages/ix-help/src/index.ts';
 
 // Drawn by the processor, as every test (IX_ANGLE=default: on the card, one test at a time). So only the images that are looked at are drawn, except where a node needs those before.
@@ -15,7 +15,11 @@ const MEMORY = /artlux\/(feedback|frame-difference|reaction-diffusion)-fx@|artlu
 const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('Where shall the sheets go?');
 const EMPTY: Project = { format: FORMAT, name: 'P', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: FORMAT, outputs: {} } };
 const templates = TEMPLATES.map(t => { const r = applyEdits(EMPTY, t.edits, libraryPins); if (!r.ok) throw new Error(t.name); return { title: `Template: ${t.name}`, project: r.project }; });
-const all = [...templates, ...LESSONS, ...Object.values(HELP)].filter(h => !words.length || words.some(w => h.title.toLowerCase().includes(w.toLowerCase())));
+const recipes = words.filter(w => w.startsWith('recipes-')).flatMap(w => readFileSync(new URL(`../../packages/ix-code/skill/node-scenes/${w}.md`, import.meta.url), 'utf8').replace(/\r\n/g, '\n').split(/^(?=## )/m).slice(1)).filter(part => part.includes('```json\n{')).map(part => {
+  const title = /^## (.+)/.exec(part)![1]!, text = [...part.matchAll(/```json\n([^]*?)```/g)].map(m => m[1]!).find(t => t.startsWith('{'))!, clip = readScene(text, { project: EMPTY }); if (!('clip' in clip)) throw new Error(`${title}: ${JSON.stringify(clip)}`);
+  const e = pasteNodes(EMPTY, 'root', clip.clip, sceneSpot(EMPTY, 'root', clip.clip), libraryPins), r = Array.isArray(e) ? applyEdits(EMPTY, e, libraryPins) : { ok: false as const }; if (!r.ok) throw new Error(title); return { title, project: r.project };
+});
+const all = recipes.length ? recipes : [...templates, ...LESSONS, ...Object.values(HELP)].filter(h => !words.length || words.some(w => h.title.toLowerCase().includes(w.toLowerCase())));
 const { open } = createRequire(import.meta.url)('../../packages/ix-draw/test/window.cjs'), w = await open('index.html'), root = new URL('../../packages/ix-help/', import.meta.url);
 const assets: Record<string, string> = Object.fromEntries(readdirSync(new URL('assets', root), { recursive: true }).map(String).filter(f => /\.(glb|png|jpg|svg|mp4)$/.test(f)).map(f => [`assets/${f.replaceAll('\\', '/')}`, readFileSync(new URL(`assets/${f}`, root)).toString('base64')]));
 /** The kinds that a node gives as its picture. */

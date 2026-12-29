@@ -13,6 +13,7 @@ import { TOUCHES_CODE } from './touches.ts';
 import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
 import { ACTOR_CODE, ACTOR_STEADY } from './actor.ts';
 import { PARTS_CODE } from './parts.ts';
+import { WORLD_CODE, WORLD_STEADY } from './worlds.ts';
 import { AV_CODE } from './av.ts';
 import { MADE_CODE } from './sound-fx.ts';
 import { TALK_CODE } from './talk.ts';
@@ -250,6 +251,7 @@ const CODE: Record<string, Code<any>> = {
     update: (ctx, _, m) => { const p = ownPins(ctx.set), g = held(ctx, p.out, m, p.wrong !== null); return { ...g, out: { ...g.out, ...threeOut(ctx) }, ...(p.wrong && { problem: p.wrong }) }; },
   }),
   ...Object.fromEntries(Object.keys(DRAW).map(use => [use, drawCode(use)])),
+  ...WORLD_CODE,
   ...PARTS_CODE,
   ...AV_CODE,
   ...MADE_CODE,
@@ -339,5 +341,5 @@ export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map
 }));
 
 /** The code of these looks at nothing but inputs, settings and what it remembers, which stays as it is as long as the inputs do: with the same ones, the frame before is right again. */
-export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY, ...ACTOR_STEADY,
+export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY, ...ACTOR_STEADY, ...WORLD_STEADY,
   ...['video-file', 'image-file', 'fill', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number', 'point-join', 'point-split', 'from-hsl', 'map-range', 'value-to-colour', 'hour-to-value', 'transform-2d', 'transform-3d', 'transform-video', 'switch', 'preview', 'scene-file'].map(n => `artlux/${n}@1`)].map(use => registry[use]!));

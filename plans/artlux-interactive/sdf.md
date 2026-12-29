@@ -1,6 +1,6 @@
 # SDF: shapes and worlds made of numbers, on the graphics card
 
-> **Status:** 2026-12-28, **started**: the owner said *we start all now*. Step 1 is being built, the nodes follow as soon as it holds. §12 is decided.
+> **Status:** 2026-12-28, **started**: the owner said *we start all now*. 2026-12-29: steps 1 and 2 are built (what differs from the plan: §13), the land of step 5 too. Not measured: other cards, macOS, Linux. §12 is decided.
 > **Asked for by the owner:** *SDF generative world and assets as a new library of nodes running on the GPU, like Sentinel; start with the state of the art in 2026 and build a very professional plan.*
 > Part of [ArtLux Interactive](../artlux-interactive.md). Beside it: [draw.md](draw.md) (3D, copies), [detail.md](detail.md) (speed), [water.md](water.md), [particles.md](particles.md), [code-node.md](code-node.md), [regions.md](regions.md).
 > Signs: **[measured]** on our card, 28 December, §4 · **[web]** read on the page of the maker that day · **[code]** read in our code · **[memory]** known, the source must be opened before it is relied on · **[guess]** to be measured.
@@ -11,7 +11,7 @@
 
 1. **A new shelf, SDF**, in three layers: **shapes** (put together, melt, cut, bend), **assets** (a rock, a tree, a coral, never the same twice), **worlds** (land, erosion, caves, clouds, with no edge).
 2. **They live in our 3D scene.** Same *Renderer*, same lamps, shadows, fog, *Sea*, *Effects*, touch. An SDF rock can stand beside a *ModelFile*, half under water.
-3. **No new engine.** It runs in what we have (three.js, WebGL2), on Windows, macOS and Linux. Measured: 120 melting shapes in 4K, every one moving, take 1.6 ms.
+3. **No new engine.** It runs in what we have (three.js, WebGL2), on Windows, macOS and Linux. Measured in the real scene, with sun, shadow and sky: 120 melting shapes in 4K, every one moving, take 9 ms, and 256 take 12 (§4; the 1.6 ms of the first trial were without our material and lamps).
 4. **Moving a value never makes anybody wait.** The usual way (writing a new shader for each patch) took **2.2 seconds** for 32 shapes. The way chosen here takes none.
 5. **Made for the table.** A puck that melts into a landscape, a finger that pushes a hill up: here SDF is not only a look, it is a way to touch.
 
@@ -68,7 +68,33 @@ Hidden window, our Electron, WebGL2 on Direct3D 11, RTX 5090, the same scene eac
 - **Height pictures around the viewer for land.**
 - **A only for own code**, where there is no other way. Made beside the picture; the old one stays until the new one is ready.
 
-**Not known yet:** a smaller card. One with 8 GB may be 6 to 10 times slower **[guess]**, so 120 shapes in 4K would take 10 to 16 ms there: too much beside a full scene, fine with automatic resolution or full HD. Macs and Linux: not measured. Our lamps and shadows come on top. Step 1 measures all of this.
+**In our real scene, measured 2026-12-29.** The same card, but now as an *SDFThing*: our material, a sun with shadow, *SkyboxLight*, every shape moving. Milliseconds on the card for one picture:
+
+| Shapes that melt | full HD | 4K | 4K with the shader for everything |
+|---|---|---|---|
+| none (the empty scene) | 0.1 | 0.3 | |
+| 10 | 1.5 | 3.5 | 5.8 |
+| 32 | 2.5 | 6.3 | 10.6 |
+| 120 | 3.9 | **9.0** | 15.9 |
+| 256 (250 in the last column) | 4.9 | **11.9** | 20.2 |
+| 256, and a spot and a bulb with shadow | 9.3 | 16.2 | |
+| a garden: 11 shapes with *Cut* and *Twist* | 3.6 | | 8.5 |
+
+So way C costs 6 to 10 times what the first trial said. The walk itself is as fast as it was; the rest is our material, the lamps, and the walk for the shadow. The processor needs 0.3 to 0.7 ms. The first shader takes 4 to 5 s, once, beside the picture.
+
+**The shadow of meshes near the ground is lost under a spot or a bulb [measured, 2026-12-29].** Found while building, not caused by SDF, and **not changed**. `node packages/ix-draw/test/spot-shadow.cjs <folder>` draws it: slabs that float over a floor, lamp at its start values.
+
+| Lamp | shadow is there from this height on | lost |
+|---|---|---|
+| sun | 20 (at 10 a third of it) | 5 |
+| spot, 400 from the floor | 40 | 30 and lower |
+| spot, 800 | nowhere whole; a rim at 160 | 120 and lower |
+| spot, 1600 | – | all, up to 160 |
+| bulb, 800 | – | all, up to 160 |
+
+Why: `fit()` in `stage.ts` pushes the shadow back by a fixed share of the depth (`bias` −0.0008), and its camera begins at a thousandth of the *Radius* (3 units for a spot, 1.5 for a bulb). Depth there is not even: the same share is 39 units at 400, 141 at 800 and 240 for a bulb at 800. This fits what the pictures show. A way out, **not tried**: count the push in units at the distance of the things, or let the camera begin just before the first thing. It changes the look of every scene with such a lamp, so it needs its own step and pictures before and after.
+
+**Not known yet:** a smaller card. One with 8 GB may be 6 to 10 times slower **[guess]**, so 120 shapes would take 23 to 39 ms there in full HD: too much for 60 pictures a second. There it is ten to thirty shapes, or automatic resolution. Macs and Linux: not measured.
 
 ## 5. How it is patched
 
@@ -142,6 +168,7 @@ nodes ─► ix-graph: which nodes, joined how, their values
 
 1. **The list.** Each shape is four rows of numbers in a small texture. Values change: only numbers are sent. Nodes change: a new list, still no new shader. Groups inside groups: four deep; deeper ones are baked, and the node says so. **At most 256 shapes in one thing.** Repeating and mirroring count once.
 2. **Cells.** As measured, extended to *Cut* and *Intersect* with the rules of the paper. A cell may keep a shape too many, never one too few: that is the test.
+   **Two shaders, both ready made.** One knows everything. The other knows only the seven common shapes side by side, with *Melt, Cut, Intersect*, and is nearly twice as fast. The first picture comes from the one for everything; the quick one is made beside the picture and takes over when the list is simple enough. Neither depends on a value.
 3. **In the scene.** The thing is a box, one `InstancedMesh` as all others. Inside our normal material the ray walks to the surface and gives place, normal, colour and **depth**. So lamps, *SkyboxLight*, fog, *Sea* and meshes in front or behind are right. Shadows on others: a second, coarser walk in the shadow picture.
 4. **Bent space tells lies.** After *Twist*, *Displace* or *Bend* the formula promises too much distance and holes appear. Each such node says how much, and the ray takes shorter steps. It costs time, and the node shows it.
 5. **Volumes.** 128 each way for an asset (4 MB), 256 for a large one (34 MB), and a second one for colour. All in one large texture with places for assets, a limit of **512 MB**, the oldest goes first. Baked over several pictures, so nothing stops.
@@ -161,7 +188,7 @@ This is where Sentinel is strong, and we have the parts: MCP, *try_code*, *look*
 - **Three ways to ask**, in this order: a ready block or asset; nodes joined together; *SDFCode*. A small model is good at the first two, because a shape is a list of simple parts.
 - **`try_code` gets SDF**: it answers with a picture from four sides, a slice, the size of the thing, the time on the card, and *holes: yes or no*. So the assistant corrects itself before it proposes.
 - **From a sketch or a photo:** the assistant describes a thing in parts ("a trunk, five branches, round tips") and builds it from shapes.
-- **A skill of its own**, `node-scenes/sdf.md`. SKILL.md and the list of tools are nearly full: they get one line, and something goes out for it.
+- **A skill of its own**, `node-scenes/recipes-sdf.md` (built, for shapes and lands). SKILL.md and the list of tools are nearly full: they get one line, and something goes out for it.
 
 ## 8. Limits, and what we do not promise
 
@@ -195,6 +222,8 @@ Each step ends with something to see, its tests, help patches, page and skill. L
 | **6** | **Assistant and own code** (M): *SDFCode*, `try_code`, skill, handles in the picture | "make me a coral reef" | ten neutral tasks, tried with Claude; with a local model only after a new yes |
 | **7** | **More** (M): *Caves, Clouds, Planet, Creature*, the rest of the shapes, 8 blocks | | as asked for |
 
+**Built:** 1, 2, and the land of 5 (*Land, Erode, Biomes, World, WorldPoint*). **Next:** 3.
+
 Steps 1 to 3 are already worth having alone. 4 and 5 do not need each other and can run side by side.
 
 **Tests that must always hold:** shader and TypeScript give the same distance · a cell never loses a shape · a ray never walks through (random scenes, compared with very small steps) · the same *Seed* gives the same thing on every system · nothing above the time guard. They run on the software renderer in small pictures; only speed is measured on the card, one test at a time, with a fixed number of steps in every loop.
@@ -217,3 +246,14 @@ Proposed to the owner on 2026-12-28 and answered with *we start all now*:
 1. **Worlds before assets** (step 5 before step 4).
 2. **Erosion: our own code**, written from the method. The MPL code is not opened by whoever writes ours.
 3. **No waiting for the week of 4 January.** The gate stays: no node before step 1 has shown that it works in our scene.
+
+## 13. Step 2 as it was built, and what differs
+
+24 nodes: *Sphere, Box, Cylinder, Capsule, Cone, Torus, Plane, Shape · Melt, Cut, Intersect · Transform, Repeat, Ring, Mirror, Twist, Bend, Stretch · Round, Shell, Displace, Ripples · SDFThing, Slice*. Page: [shapes that melt](../../docs/INTERACTIVE-SHAPES.md).
+
+- **Not built:** *Fold, Extrude, Revolve, Curve, Text, Morph, ModelToSDF*, the fields. *Stretch, Shell, Round, Ring* and *Ripples* came earlier than planned.
+- **No turning viewer on each node.** A node shows its shape standing still, and *Slice* is a node of its own.
+- **The colour of a shape and of the material are multiplied**, so the material stays white where shapes have colours.
+- **The wall of a hole takes the colour of the cutter.**
+- **Limits seen:** the line where a mesh goes into an SDF is not smoothed; walls thinner than a pixel get soft; of the material only colour, roughness, metalness and glow count; *Touchable* feels the box (step 3); *Scatter* refuses an SDFThing.
+- **Cells are 48 each way**, not 32.

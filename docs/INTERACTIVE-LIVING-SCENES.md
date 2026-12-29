@@ -113,8 +113,8 @@ are the box in which it snows.
 ```text
 Here: Transform (SRT) [3D]    Translate X -480
 There: Transform (SRT) [3D]   Translate X 480, Translate Y 60
-Small: Sphere                 Radius 60
-Large: Sphere                 Radius 100
+Small: Sphere [3D]            Radius 60
+Large: Sphere [3D]            Radius 100
 Stream: ParticleSystem        Count 700, Life 4, Size 16, Width 28, Bow 0.3
 
 Here.Transform → Small.Transform
@@ -155,7 +155,7 @@ On the stage, with the sheet:
 ```text
 Round: LFO                    Speed 0.05
 Place: Transform (SRT) [3D]   Translate X 300, Translate Y 100
-Ball: Sphere                  Radius 80
+Ball: Sphere [3D]             Radius 80
 Where: WorldToScreen
 Word: Text [2D]               Text "The ball", Size 50
 
@@ -194,9 +194,9 @@ Church: Transform (SRT) [3D]   Translate X -450
 Bridge: Transform (SRT) [3D]   Translate X 0
 Mill: Transform (SRT) [3D]     Translate X 450
 Places: Cons
-Houses: Box                    Size X 150, Size Y 150, Size Z 150
+Houses: Box [3D]               Size X 150, Size Y 150, Size Z 150
 Find: LookUp                   Look For Bridge
-Ring: Torus                    Radius 170, Thickness 14
+Ring: Torus [3D]               Radius 170, Thickness 14
 
 Church.Transform → Places.Input
 Bridge.Transform → Places.Input
@@ -285,11 +285,11 @@ Farm: Transform (SRT) [3D]     Translate X -450
 Mill: Transform (SRT) [3D]     Translate X 0
 Bakery: Transform (SRT) [3D]   Translate X 450
 Places: Cons
-Houses: Box                    Size X 150, Size Y 150, Size Z 150
+Houses: Box [3D]               Size X 150, Size Y 150, Size Z 150
 Who: Relations                 Who Miller, Action "sells to"
 Find: LookUp
 Mark: Transform (SRT) [3D]     Translate Y 160
-Sign: Sphere                   Radius 40
+Sign: Sphere [3D]              Radius 40
 
 Farm.Transform → Places.Input
 Mill.Transform → Places.Input
@@ -332,8 +332,8 @@ Home: Transform (SRT) [3D]   Translate X -450
 Goal: Transform (SRT) [3D]   Translate X 350, Translate Z -200
 Go: LFO                      Shape Square, Speed 0.08
 Walker: Actor                Speed 300, Stop Short 160
-Cart: Box                    Size X 80, Size Y 80, Size Z 180
-Tree: Cylinder               Radius 80, Top 0, Height 300
+Cart: Box [3D]               Size X 80, Size Y 80, Size Z 180
+Tree: Cylinder [3D]          Radius 80, Top 0, Height 300
 
 Home.Transform → Walker.From
 Goal.Transform → Walker.To
@@ -373,10 +373,10 @@ On the stage:
 Wave: LFO                     Speed 0.2
 High: Map (Range)             Out Min 60, Out Max 400
 Place: Transform (SRT) [3D]   Translate X 150
-Ball: Sphere                  Radius 60
+Ball: Sphere [3D]             Radius 60
 Parts: Decompose
 Flat: Transform (SRT) [3D]    Translate Y -100
-Shadow: Cylinder              Radius 60, Top 60, Height 4
+Shadow: Cylinder [3D]         Radius 60, Top 60, Height 4
 
 Wave.Wave → High.Input
 High.Output → Place.Translate Y
@@ -436,7 +436,7 @@ On the stage:
 
 ```text
 Birds: Flock                Count 60, Length 50, Speed 220, Size X 1600
-Bird: Cylinder              Radius 12, Top 0, Height 50, Detail 8
+Bird: Cylinder [3D]         Radius 12, Top 0, Height 50, Detail 8
 Many: CopyToPoints          On Foot off
 Lie: Transform (SRT) [3D]   Rotate Z -90
 
@@ -464,7 +464,7 @@ On the stage:
 ```text
 Clock: Stopwatch
 Boat: Transform (SRT) [3D]   Translate X 100, Translate Y 10, Translate Z -120
-Hull: Box                    Size X 220, Size Y 60, Size Z 90
+Hull: Box [3D]               Size X 220, Size Y 60, Size Z 90
 Water: Sea                   Wave Height 40, Scale 500
 
 Clock.Time → Water.Time
@@ -492,7 +492,7 @@ says how. Until then, *Sky* of the *Sea* is one plain colour in the water.
 Clock: Stopwatch
 Stand: Transform (SRT) [3D]  Translate X -150, Translate Z -250
 Water: Sea                   Wave Height 30, Scale 400
-Pile: Cylinder               Radius 45, Top 45, Height 500
+Pile: Cylinder [3D]          Radius 45, Top 45, Height 500
 Foam: FoamRing               Radius 45, Width 40, Streak 200
 
 Clock.Time → Water.Time
@@ -533,10 +533,10 @@ On the stage:
 
 ```text
 Clear: PBRMaterial          Colour #9fdfe6, Opacity 0.45
-Drop: Sphere                Radius 160
+Drop: Sphere [3D]           Radius 160
 Far: Transform (SRT) [3D]   Translate X -160, Translate Y 100, Translate Z -1200
 Colours: PBRMaterial        Colour #e08a3c
-Post: Box                   Size X 160, Size Y 1400, Size Z 160
+Post: Box [3D]              Size X 160, Size Y 1400, Size Z 160
 Lens: Effects               Blur 0.8, Blur Clear on
 
 Clear.Material → Drop.Material
@@ -607,7 +607,7 @@ Church: Transform (SRT) [3D]   Translate X -450
 Bridge: Transform (SRT) [3D]   Translate X 0
 Mill: Transform (SRT) [3D]     Translate X 450
 Places: Cons
-Houses: Box                    Size X 150, Size Y 150, Size Z 150
+Houses: Box [3D]               Size X 150, Size Y 150, Size Z 150
 Puck: Puck                     Units Picture
 Point: Point at it (block)     Thing Mill
 
@@ -646,9 +646,9 @@ Clock: IOBox                   Value 19
 Soft: Glide                    Seconds 4
 Light: Day and night (block)
 Glow: PBRMaterial              Glow #ffb45a
-Lamp: Sphere                   Radius 90
+Lamp: Sphere [3D]              Radius 90
 Low: Transform (SRT) [3D]      Translate Y -110
-Ground: Cylinder               Radius 700, Top 700, Height 20
+Ground: Cylinder [3D]          Radius 700, Top 700, Height 20
 
 Clock.Output → Soft.Target
 Soft.Value → Light.Hour
@@ -688,9 +688,9 @@ Near: Transform (SRT) [3D]        Translate X 300
 Tiny: Transform (SRT) [3D]        Translate X 300, Translate Y 53
 Stops: Cons
 Widths: IOBox                     Kind List, List "2600, 260, 12"
-Field: Box                        Size X 1400, Size Y 10, Size Z 800
-Stone: Box                        Size X 100, Size Y 100, Size Z 100
-Seed: Sphere                      Radius 3
+Field: Box [3D]                   Size X 1400, Size Y 10, Size Z 800
+Stone: Box [3D]                   Size X 100, Size Y 100, Size Z 100
+Seed: Sphere [3D]                 Radius 3
 Way: Way through scales (block)
 
 Far.Transform → Stops.Input
@@ -744,7 +744,7 @@ Space: Renderer [3D]
 Wall: Screen                   Output Wall
 Grass: PBRMaterial             Colour #5f7a48, Roughness 1
 Low: Transform (SRT) [3D]      Translate Y -10
-Ground: Cylinder               Radius 800, Top 800, Height 20
+Ground: Cylinder [3D]          Radius 800, Top 800, Height 20
 
 View.Camera → Space.Camera
 Light.Lights → Space.Scene
@@ -771,8 +771,8 @@ Up: Transform (SRT) [3D]       Translate Y 60
 Top: Transform (SRT) [3D]      Translate Y 165, Rotate Y 45
 Wood: PBRMaterial              Colour #d8c3a0
 Tiles: PBRMaterial             Colour #9c4a34
-Walls: Box                     Size X 150, Size Y 120, Size Z 150
-Roofs: Cylinder                Radius 135, Top 0, Height 90, Detail 4
+Walls: Box [3D]                Size X 150, Size Y 120, Size Z 150
+Roofs: Cylinder [3D]           Radius 135, Top 0, Height 90, Detail 4
 
 Farm.Transform → Places.Input
 Mill.Transform → Places.Input
@@ -878,8 +878,8 @@ Walker: Actor                  Speed 260, Stop Short 170
 Coat: PBRMaterial              Colour #2f5d8a
 High: Transform (SRT) [3D]     Translate Y 55
 Arms: Transform (SRT) [3D]     Translate Y 60, Translate Z 40
-Body: Cylinder                 Radius 34, Top 14, Height 110
-Bag: Box                       Size X 36, Size Y 30, Size Z 60
+Body: Cylinder [3D]            Radius 34, Top 14, Height 110
+Bag: Box [3D]                  Size X 36, Size Y 30, Size Z 60
 Person: Group [3D]
 
 Square.Transform → Walker.From
@@ -907,7 +907,7 @@ Clock: IOBox                  Value 11
 Soft: Glide                   Seconds 5
 Front: Transform (SRT) [3D]   Translate Y 55, Translate Z 76
 Lamps: PBRMaterial            Colour #3a3f46, Glow #ffc46b
-Windows: Box                  Size X 60, Size Y 46, Size Z 4
+Windows: Box [3D]             Size X 60, Size Y 46, Size Z 4
 
 Clock.Output → Soft.Target
 Soft.Value → Light.Hour

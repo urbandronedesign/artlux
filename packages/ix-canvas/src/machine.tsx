@@ -4,7 +4,7 @@ import type { Edit, Id, Machine, MachinePath, Project, State } from '@artlux/ix-
 import { under, useApi, useStore } from './api.ts';
 import type { CanvasApi, Selection } from './api.ts';
 import type { At, On } from './gesture.ts';
-import { arrowShapes, freePlace, snap, stateBoxes, stateWidth } from './geometry.ts';
+import { arrowShapes, freePlace, nameSize, snap, stateBoxes, stateWidth } from './geometry.ts';
 import type { ArrowShape, StateBox } from './geometry.ts';
 import { useLive, write } from './live.ts';
 import { lanesIn } from '@artlux/ix-graph';
@@ -132,7 +132,7 @@ export const MachineView = memo(function MachineView({ project, at, machine, tra
     {arrows.map(a => { const sign = signs.of(arrowKey(at.graph, at.node, a.id)); return <button key={a.id} className={`lb ${selArrow === a.id ? 'sel' : ''} ${looksAt(a) ? 'chl' : ''} ${signs.proposed?.of(arrowKey(at.graph, at.node, a.id)) ? 'proposed' : ''} ${sign?.level ?? ''}`} data-lb={a.id} {...(signs.proposed?.of(arrowKey(at.graph, at.node, a.id)) && { 'aria-description': 'Proposed' })} style={{ left: a.label[0], top: a.label[1] }}
       title={sign?.texts.join('\n') ?? (a.order ? lookedAt(a.order) : undefined)}
       onPointerDown={e => { if (e.button) return; e.stopPropagation(); api.select({ is: 'arrow', at, trail, id: a.id }); }} onDoubleClick={e => e.stopPropagation()}>{a.order && <i>{a.order}</i>}{a.text}<b className="left" /></button>; })}
-    {boxes.map(b => { const sign = signs.of(stateKey(at.graph, at.node, b.id)); return <div key={b.id} className={`n st ${selState === b.id ? 'sel' : ''} ${b.state.end ? 'end' : ''} ${lit.includes(b.id) ? 'chl' : ''} ${channel !== null && b.state.sets?.some(s => s.channel === channel) ? 'chl' : ''} ${signs.proposed?.of(stateKey(at.graph, at.node, b.id)) ? 'proposed' : ''} ${sign?.level ?? ''}`} data-state={b.id} {...(signs.proposed?.of(stateKey(at.graph, at.node, b.id)) && { title: 'Proposed' })} style={{ left: b.x, top: b.y, width: b.w }}
+    {boxes.map(b => { const sign = signs.of(stateKey(at.graph, at.node, b.id)); return <div key={b.id} className={`n st ${selState === b.id ? 'sel' : ''} ${b.state.end ? 'end' : ''} ${lit.includes(b.id) ? 'chl' : ''} ${channel !== null && b.state.sets?.some(s => s.channel === channel) ? 'chl' : ''} ${signs.proposed?.of(stateKey(at.graph, at.node, b.id)) ? 'proposed' : ''} ${sign?.level ?? ''}`} data-state={b.id} {...(signs.proposed?.of(stateKey(at.graph, at.node, b.id)) && { title: 'Proposed' })} style={{ left: b.x, top: b.y, width: b.w, '--nm': `${nameSize(b.state.name, b.w - 28, 38, 32)}px` } as React.CSSProperties}
       onPointerDown={e => { if (e.button || (e.target as Element).closest('button')) return; e.stopPropagation(); api.select({ is: 'state', at, trail, id: b.id }); moveState(e, b.id); }}
       onDoubleClick={e => { e.stopPropagation(); if (b.state.inside) api.go({ at: 'graph', trail, machine: { node: at.node, inside: [...at.inside ?? [], b.id] } }); }}>
       <span><b>{b.state.name}<i className="sec" /></b>{b.line && <small>{b.line}</small>}</span>

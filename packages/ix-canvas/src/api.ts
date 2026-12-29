@@ -49,7 +49,7 @@ export interface View {
   content?: ContentView;
   /** The windows with a live picture, the one in front last. */
   viewers?: Viewer[];
-  /** Where a picture on a node was opened or folded by hand: `<path> <node>`. */
+  /** Where a picture on a node was opened or folded by hand: `<path> <node>`; and the groups of pins that are open: `groupKey`. */
   folds?: Record<string, boolean>;
   /** What was added last, the newest first: `use`, or *new block*. */
   recent?: string[];
@@ -69,7 +69,9 @@ export const startView = (): Omit<View, 'design'> => ({ panes: [{ at: 'graph', t
 export interface Adding { pane: number; path: string; trail: Id[]; x: number; y: number; at: XY; /** Of the view, for a node that is dragged out of the browser. */ zoom: number; waiting?: Waiting & { node: Id; pin: string } }
 /** A wire that was begun beside the canvas: the graph takes it into the hand. */
 export interface Begun { path: string; side: 'in' | 'out'; node: Id; pin: string; x: number; y: number }
-export interface Now { sel: Selection | null; wire: { path: string; id: string; trail?: Id[] } | null; channel: Id | null; adding: Adding | null; begun: Begun | null; /** A Note that is written now. */ write: Id | null; toast: { text: string; n: number } | null; /** What of a pasted scene could not be done: there until it is closed. */ notes?: { title: string; lines: string[] } | null; /** The block that is being kept in a library: `block:<id>`. */ keep?: string | null; /** Details is to ask about the new version of this one: *Update first* of *Keep*. */ update?: string | null }
+/** The menu of a pin, or of a group. In pixels of the window. */
+export interface PinMenu { path: string; node: Id; side: 'in' | 'out'; pin?: string; group?: string; x: number; y: number }
+export interface Now { sel: Selection | null; menu?: PinMenu | null; /** The group whose name is written now: its `groupKey`. */ naming?: string | null; wire: { path: string; id: string; trail?: Id[] } | null; channel: Id | null; adding: Adding | null; begun: Begun | null; /** A Note that is written now. */ write: Id | null; toast: { text: string; n: number } | null; /** What of a pasted scene could not be done: there until it is closed. */ notes?: { title: string; lines: string[] } | null; /** The block that is being kept in a library: `block:<id>`. */ keep?: string | null; /** Details is to ask about the new version of this one: *Update first* of *Keep*. */ update?: string | null }
 
 export interface Store<T> { get: () => T; set: (change: Partial<T>) => void; subscribe: (fn: () => void) => () => void }
 export function createStore<T extends object>(first: T): Store<T> {

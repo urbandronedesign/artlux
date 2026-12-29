@@ -1,0 +1,102 @@
+// The patches of the wire SDF: shapes that melt, cut and bend. Each shows what a mesh cannot do, and something in it moves by itself.
+import type { HelpPatch, Value } from '@artlux/ix-contracts';
+import { clock, look, r3, to, view, wave, with_ } from './draw.ts';
+import { of, patch, rgb } from './make.ts';
+import type { Bare, Idea } from './make.ts';
+
+const s = (word: string, values: Record<string, Value> = {}, name?: string): Bare => with_(`sdf-${word}`, values, name), at = (x: number, y: number, z = 0, name?: string): Bare => with_('transform-3d', { 'Translate X': x, 'Translate Y': y, 'Translate Z': z }, name);
+const RED = rgb('e8603c'), BLUE = rgb('3c8fd0'), YELLOW = rgb('f3c04f'), GREEN = rgb('5fae7a');
+/** The shape goes into a thing, the thing into a scene. `last`: the node whose SDF is shown. `eye` null: the usual camera, where a patch has nodes enough. */
+const h = (word: string, last: string, idea: Omit<Idea, 'use' | 'show'>, eye: [number, number, number] | null = [250, 330, 900], thing: Record<string, Value> = {}): HelpPatch =>
+  patch({ use: of(`sdf-${word}`), show: 'outputs', ...idea, columns: [...idea.columns, { thing: s('thing', thing), ...(eye && { camera: look(...eye) }) }, { renderer: r3() }], wires: `${idea.wires}; ${last}.SDF > thing.SDFs; thing.Entity > renderer.Scene${eye ? '; camera.Camera > renderer.Camera' : ''}` });
+
+export const SDF_HELP: HelpPatch[] = [
+  // ── Shapes ──
+  h('sphere', 'melt', { title: 'Sphere [SDF]: drops that become one', tryThis: 'Watch the small ball come out of the large one. Then set Radius of Small to 120.',
+    notes: ['This ball is a formula and no mesh. So it can melt into others.', 'Between two colours the skin goes over from one to the other.'],
+    columns: [{ wave: wave() }, { side: to('Side', 0, 320) }, { place: at(0, 0) }, { big: s('sphere', { Radius: 150, Colour: BLUE }, 'Big'), small: s('sphere', { Radius: 80, Colour: YELLOW }, 'Small') }, { melt: s('melt') }],
+    wires: 'wave.Wave > side.Input; side.Output > place.Translate X; place.Transform > small.Transform; big.SDF > melt.SDFs; small.SDF > melt.SDFs' }, null),
+  h('box', 'box', { title: 'Box [SDF]: edges as round as you like', tryThis: 'Watch the edges get round. Then set Size Y to 60: it is a stone for a path.',
+    notes: ['Round takes nothing from the size of the box.', 'It is a formula: wire it to a Melt, a Cut or a Twist next.'],
+    columns: [{ wave: wave() }, { edge: to('Edge', 0, 100) }, { box: s('box', { 'Size X': 320, Colour: RED }) }], wires: 'wave.Wave > edge.Input; edge.Output > box.Round' }),
+  h('cylinder', 'cut', { title: 'Cylinder [SDF]: a column or a drill', tryThis: 'Watch the hole get wide. Then set Height of Drill to 100: it does not go through any more.',
+    notes: ['A disc, a column, a tube: all are this node.', 'As a cutter it makes round holes.'],
+    columns: [{ wave: wave() }, { wide: to('Wide', 20, 120) }, { disc: s('cylinder', { Radius: 220, Height: 120, Round: 20, Colour: BLUE }, 'Disc'), drill: s('cylinder', { Height: 400, Colour: YELLOW }, 'Drill') }, { cut: s('cut') }], wires: 'wave.Wave > wide.Input; wide.Output > drill.Radius; disc.SDF > cut.SDF; drill.SDF > cut.Cutters' }),
+  h('capsule', 'melt', { title: 'Capsule [SDF]: arms and branches', tryThis: 'Watch the arm wave. Then set Softness of Melt to 0: the arm only touches the body.',
+    notes: ['Capsules that melt are the way to make bodies, branches and fingers.', 'Length is only the straight part. At 0 it is a ball.'],
+    columns: [{ wave: wave(0.3) }, { lift: to('Lift', 20, 110) }, { place: at(130, 90) }, { body: s('capsule', { Radius: 90, Length: 200, Colour: GREEN }, 'Body'), arm: s('capsule', { Radius: 34, Length: 220, Colour: GREEN }, 'Arm') }, { melt: s('melt', { Softness: 50 }) }],
+    wires: 'wave.Wave > lift.Input; lift.Output > place.Rotate Z; place.Transform > arm.Transform; body.SDF > melt.SDFs; arm.SDF > melt.SDFs' }, null),
+  h('cone', 'cone', { title: 'Cone [SDF]: a spike or a cup', tryThis: 'Watch the tip get wide. Then set Radius to 0: it stands on its tip.',
+    notes: ['Radius is how wide it is below, Top how wide it is above.', 'With a Ring many cones become a star.'],
+    columns: [{ wave: wave() }, { tip: to('Tip', 0, 180) }, { cone: s('cone', { Radius: 120, Height: 320, Colour: YELLOW }) }], wires: 'wave.Wave > tip.Input; tip.Output > cone.Top' }),
+  h('torus', 'melt', { title: 'Torus [SDF]: a ring through a drop', tryThis: 'Watch the ring go down through the ball. Then set Thickness to 90.',
+    notes: ['It stands as the Torus of the shelf 3D does, but it melts.', 'Rotate X of its Transform lays it down.'],
+    columns: [{ wave: wave() }, { high: to('High', -160, 160) }, { place: with_('transform-3d', { 'Rotate X': 90 }) }, { ring: s('torus', { Radius: 170, Colour: YELLOW }), ball: s('sphere', { Radius: 110, Colour: BLUE }) }, { melt: s('melt') }],
+    wires: 'wave.Wave > high.Input; high.Output > place.Translate Y; place.Transform > ring.Transform; ring.SDF > melt.SDFs; ball.SDF > melt.SDFs' }, null),
+  h('plane', 'melt', { title: 'Plane [SDF]: a ground that melts', tryThis: 'Watch the ball come out of the ground. Then set Softness of Melt to 150.',
+    notes: ['It is all that lies below a level, without an end.', 'In a Cut it is a knife: it takes one half away.', 'Reach of the SDFThing says how far one sees it.'],
+    columns: [{ wave: wave() }, { high: to('High', -100, 200) }, { place: at(0, 0) }, { ground: s('plane', { Colour: BLUE }), ball: s('sphere', { Colour: YELLOW }) }, { melt: s('melt') }],
+    wires: 'wave.Wave > high.Input; high.Output > place.Translate Y; place.Transform > ball.Transform; ground.SDF > melt.SDFs; ball.SDF > melt.SDFs' }, null),
+  h('shape', 'shape', { title: 'Shape [SDF]: crystal, spring, sponge', tryThis: 'Click Shape and go through the list of Kind, one after the other.',
+    notes: ['Rare shapes share this one node. Not every pin means something for each of them.', 'Count is the sides of a Prism, the turns of a Spring and the waves of a Gyroid.'],
+    columns: [{ wave: wave(0.1) }, { turn: to('Turn', 0, 360) }, { place: at(0, 0) }, { shape: s('shape', { Kind: 'Gyroid', Size: 170, Colour: RED }) }], wires: 'wave.Phase > turn.Input; turn.Output > place.Rotate Y; place.Transform > shape.Transform' }),
+  // ── Put together ──
+  h('melt', 'melt', { title: 'Melt: shapes run into each other', tryThis: 'Watch the two become one body. Then set Softness by hand: pull the wire off first.',
+    notes: ['Softness says how far they reach out for each other. At 0 they only touch.', 'A list on one shape is many shapes, and each of them melts.'],
+    columns: [{ wave: wave(), left: at(-150, 60) }, { soft: to('Soft', 0, 200) }, { ball: s('sphere', { Colour: RED }), box: s('box', { 'Size X': 130, 'Size Y': 130, 'Size Z': 130, Colour: BLUE }) }, { melt: s('melt') }],
+    wires: 'wave.Wave > soft.Input; soft.Output > melt.Softness; left.Transform > ball.Transform; ball.SDF > melt.SDFs; box.SDF > melt.SDFs' }, null),
+  h('cut', 'cut', { title: 'Cut: take a bite out of it', tryThis: 'Watch the ball bite into the box. Then set Softness of Cut to 60: the edge is round.',
+    notes: ['The hole has the colour of what cuts.', 'Every wire into Cutters takes something away, and so does each copy of a list.'],
+    columns: [{ wave: wave() }, { near: to('Near', 260, 60) }, { place: at(0, 90, 90) }, { box: s('box', { 'Size X': 300, 'Size Y': 300, 'Size Z': 300, Round: 20, Colour: BLUE }), bite: s('sphere', { Radius: 130, Colour: YELLOW }, 'Bite') }, { cut: s('cut') }],
+    wires: 'wave.Wave > near.Input; near.Output > place.Translate X; place.Transform > bite.Transform; box.SDF > cut.SDF; bite.SDF > cut.Cutters' }, null),
+  h('intersect', 'both', { title: 'Intersect: only what both have', tryThis: 'Watch the box become a die, and then a ball. Set Softness to 40.',
+    notes: ['What one of the shapes does not have is gone.', 'With a flat Box you cut a slice out of any shape.'],
+    columns: [{ wave: wave() }, { size: to('Size', 150, 270) }, { box: s('box', { 'Size X': 300, 'Size Y': 300, 'Size Z': 300, Colour: RED }), ball: s('sphere', { Colour: YELLOW }) }, { both: s('intersect') }], wires: 'wave.Wave > size.Input; size.Output > ball.Radius; box.SDF > both.SDFs; ball.SDF > both.SDFs' }),
+  // ── Bend space ──
+  h('transform', 'all', { title: 'Transform [SDF]: move what has melted', tryThis: 'Watch both turn as one. Then set Scale X, Y and Z of Spin to 1.5.',
+    notes: ['Each shape has a Transform of its own. This one moves all that came together before it.', 'Use one size for all three directions: a formula cannot be pressed flat.'],
+    columns: [{ degrees: with_('stopwatch', { Speed: 40 }, 'Degrees') }, { ball: s('sphere', { Radius: 120, Colour: BLUE }), bar: s('box', { 'Size X': 440, 'Size Y': 60, 'Size Z': 60, Round: 20, Colour: YELLOW }) }, { melt: s('melt', { Softness: 40 }), spin: with_('transform-3d', {}, 'Spin') }, { all: s('transform') }],
+    wires: 'degrees.Time > spin.Rotate Z; ball.SDF > melt.SDFs; bar.SDF > melt.SDFs; melt.SDF > all.SDF; spin.Transform > all.Transform' }, null),
+  h('repeat', 'rows', { title: 'Repeat [SDF]: a field out of one', tryThis: 'Watch the balls grow into each other. Then set Count X to 0: the row goes on for ever.',
+    notes: ['Only one ball is computed, however many you see.', 'Every second copy is mirrored. For a ball that makes no difference.'],
+    columns: [{ wave: wave() }, { size: to('Size', 40, 110) }, { ball: s('sphere', { Colour: YELLOW }) }, { rows: s('repeat', { 'Step X': 200, 'Step Z': 200, 'Count X': 5, 'Count Z': 5 }) }], wires: 'wave.Wave > size.Input; size.Output > ball.Radius; ball.SDF > rows.SDF' }, [300, 700, 1300]),
+  h('ring', 'ring', { title: 'Ring [SDF]: petals around a middle', tryThis: 'Watch the flower open. Then set Count to 5, or to 40.',
+    notes: ['One petal is drawn, the Ring shows it many times.', 'The first one stands at the right. Lean it with its own Transform.'],
+    columns: [{ wave: wave() }, { open: to('Open', 10, 85) }, { place: at(0, 0) }, { petal: s('capsule', { Radius: 36, Length: 160, Colour: RED }, 'Petal') }, { ring: s('ring', { Count: 12, Radius: 130 }) }], wires: 'wave.Wave > open.Input; open.Output > place.Rotate Z; place.Transform > petal.Transform; petal.SDF > ring.SDF' }, [200, 500, 800]),
+  h('mirror', 'mirror', { title: 'Mirror [SDF]: build half, get all', tryThis: 'Watch both ears move, though there is only one. Then switch Y on as well.',
+    notes: ['What stands on the right is seen on the left too.', 'It saves half of the shapes: good for faces and animals.'],
+    columns: [{ wave: wave(0.4) }, { lean: to('Lean', -60, 0) }, { place: at(90, 130) }, { head: s('sphere', { Radius: 130, Colour: GREEN }, 'Head'), ear: s('capsule', { Radius: 26, Length: 110, Colour: YELLOW }, 'Ear') }, { mirror: s('mirror') }],
+    wires: 'wave.Wave > lean.Input; lean.Output > place.Rotate Z; place.Transform > ear.Transform; ear.SDF > mirror.SDF; head.SDF > thing.SDFs' }, null),
+  h('twist', 'twist', { title: 'Twist [SDF]: wring it like a towel', tryThis: 'Watch the column turn into a screw. Then set Size X of the Box to 40.',
+    notes: ['Turn is in degrees for each 100 units of height.', 'What is wide and turns much is slower to draw.'],
+    columns: [{ wave: wave() }, { turn: to('Turn', -90, 90) }, { box: s('box', { 'Size X': 140, 'Size Y': 400, 'Size Z': 140, Round: 14, Colour: YELLOW }) }, { twist: s('twist') }], wires: 'wave.Wave > turn.Input; turn.Output > twist.Turn; box.SDF > twist.SDF' }),
+  h('bend', 'bend', { title: 'Bend [SDF]: from a bar to an arch', tryThis: 'Watch the bar bend up and down. Then set Size X of the Box to 300.',
+    notes: ['It bends what lies from left to right.', 'Wire a Transform before it to bend in another direction.'],
+    columns: [{ wave: wave() }, { turn: to('Turn', -45, 45) }, { bar: s('box', { 'Size X': 500, 'Size Y': 70, 'Size Z': 140, Round: 20, Colour: RED }) }, { bend: s('bend') }], wires: 'wave.Wave > turn.Input; turn.Output > bend.Turn; bar.SDF > bend.SDF' }),
+  h('stretch', 'long', { title: 'Stretch [SDF]: longer, not thicker', tryThis: 'Watch the ring become a link of a chain. Then set X to 200.',
+    notes: ['Only the middle grows. The round ends stay as they are.', 'A Transform would make everything larger, also the thickness.'],
+    columns: [{ wave: wave() }, { high: to('High', 0, 260) }, { ring: s('torus', { Colour: BLUE }) }, { long: s('stretch') }], wires: 'wave.Wave > high.Input; high.Output > long.Y; ring.SDF > long.SDF' }),
+  // ── Skin ──
+  h('round', 'fat', { title: 'Round [SDF]: thicker all around', tryThis: 'Watch the frame get thick and round. Then set Radius to -5 by hand.',
+    notes: ['It adds the same everywhere, also inside holes.', 'Below 0 it takes away: thin parts vanish.'],
+    columns: [{ wave: wave() }, { more: to('More', 0, 45) }, { frame: s('shape', { Kind: 'Frame', Size: 140, Height: 280, Colour: GREEN }, 'Frame') }, { fat: s('round') }], wires: 'wave.Wave > more.Input; more.Output > fat.Radius; frame.SDF > fat.SDF' }),
+  h('shell', 'open', { title: 'Shell [SDF]: hollow, and cut open', tryThis: 'Watch the wall get thick. Then set Radius of Drill to 40.',
+    notes: ['Alone a hollow ball looks like a full one. So a Cut opens it here.', 'Cups, bells, caves and eggs are made like this.'],
+    columns: [{ wave: wave() }, { thick: to('Thick', 8, 90) }, { ball: s('sphere', { Radius: 190, Colour: BLUE }), drill: s('cylinder', { Radius: 110, Height: 600, Colour: YELLOW }, 'Drill') }, { shell: s('shell') }, { open: s('cut') }],
+    wires: 'wave.Wave > thick.Input; thick.Output > shell.Thickness; ball.SDF > shell.SDF; shell.SDF > open.SDF; drill.SDF > open.Cutters' }, null),
+  h('displace', 'rough', { title: 'Displace [SDF]: from a ball to a rock', tryThis: 'Watch the ball become a rock. Then set Layers to 4, and Seed to another number.',
+    notes: ['Size is how wide a bump is, Depth how deep.', 'It is noise in space, so there is no seam anywhere.'],
+    columns: [{ wave: wave() }, { deep: to('Deep', 0, 50) }, { ball: s('sphere', { Radius: 180, Colour: rgb('b9ab95') }) }, { rough: s('displace', { Size: 120, Layers: 3 }) }], wires: 'wave.Wave > deep.Input; deep.Output > rough.Depth; ball.SDF > rough.SDF' }),
+  h('ripples', 'waves', { title: 'Ripples [SDF]: waves that run', tryThis: 'Watch the rings run outwards. Then set Kind to Knobs, and Length to 40.',
+    notes: ['Time of the Stopwatch goes into Phase: 1 is one whole wave.', 'Stripes lie over each other, like the rings of a worm.'],
+    columns: [{ seconds: clock() }, { disc: s('cylinder', { Radius: 260, Height: 60, Colour: BLUE }) }, { waves: s('ripples', { Kind: 'Rings', Height: 8, Length: 70 }) }], wires: 'seconds.Time > waves.Phase; disc.SDF > waves.SDF' }, [150, 500, 800]),
+  // ── Show ──
+  patch({ use: of('sdf-thing'), show: 'outputs', title: 'SDFThing: melting shapes in a 3D scene', tryThis: 'Watch the waves run over the steel. Then set Roughness of the Material to 0.6.',
+    notes: ['Shapes are only formulas. This node puts them into a scene, with light and shadow.', 'Its colour is that of the Material, times that of each shape.', 'One SDFThing for all shapes is faster than one for each.'],
+    columns: [{ seconds: clock() }, { ring: s('torus', { Radius: 190, Thickness: 60 }), ball: s('sphere', { Radius: 120 }) }, { melt: s('melt', { Softness: 90 }) }, { waves: s('ripples', { Height: 10, Length: 140 }), steel: with_('pbr-material', { Colour: rgb('c9d2da'), Metalness: 0.6, Roughness: 0.25 }, 'Material') }, { thing: s('thing') }, { renderer: r3() }],
+    wires: 'ring.SDF > melt.SDFs; ball.SDF > melt.SDFs; melt.SDF > waves.SDF; seconds.Time > waves.Phase; waves.SDF > thing.SDFs; steel.Material > thing.Material; thing.Entity > renderer.Scene' }),
+  patch({ use: of('sdf-slice'), show: 'outputs', title: 'Slice: look inside an SDF', tryThis: 'Watch the lines run together where the two melt. Then set At to 80: the cut moves forward.',
+    notes: ['Each line is one step away from the skin, like heights on a map.', 'Warm is inside, cold is outside, white is the skin.', 'It is a picture: a screen can show it too.'],
+    columns: [{ wave: wave() }, { side: to('Side', 60, 300) }, { place: at(0, 0) }, { ball: s('sphere', { Radius: 140 }), box: s('box', { 'Size X': 140, 'Size Y': 140 }) }, { melt: s('melt', { Softness: 100 }) }, { slice: s('slice', { Size: 1000 }) }, { view: view() }],
+    wires: 'wave.Wave > side.Input; side.Output > place.Translate X; place.Transform > box.Transform; ball.SDF > melt.SDFs; box.SDF > melt.SDFs; melt.SDF > slice.SDFs; slice.Picture > view.Picture' }),
+];

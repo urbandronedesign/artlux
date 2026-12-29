@@ -74,7 +74,7 @@ export class Air {
     }
     m.used = performance.now();
     if (m.version !== p.version || p.version === undefined) {
-      m.version = p.version ?? 0; this.decode.uniforms.map!.value = p.texture; this.decode.uniforms.light!.value = p.light === true; (this.passes ??= new Passes(r)).run(this.decode, m.light); this.decode.uniforms.map!.value = null; if (p.light) p.texture.dispose(); // A sky is large, and the card needs only the copy.
+      m.version = p.version ?? 0; this.decode.uniforms.map!.value = p.texture; this.decode.uniforms.light!.value = p.light === true; (this.passes ??= new Passes(r)).run(this.decode, m.light); this.decode.uniforms.map!.value = null; if (p.light && !p.ours) p.texture.dispose(); // A sky is large, and the card needs only the copy.
       if (mixed) m.turn = undefined; else if (sky) { m.soft = this.gen(r, p.width).fromEquirectangular(m.light.texture, m.soft); fresh = true; }
     }
     if (!seen && fresh) { m.cube?.dispose(); m.cube = null; }
@@ -101,7 +101,7 @@ export class Air {
     return { ...end, soft: x.out.texture };
   }
   /** The files of this sky that are not on the card yet. One alone and one that is mixed are kept in two ways. */
-  wants(sky: Sky | null): THREE.Texture[] { const from = sky?.mixed ? this.made.mixed : this.made.sky; return (sky?.mixed ? sky.mixed.all.map(x => x.picture) : sky?.picture ? [sky.picture] : []).filter(p => p.light && !from.has(p.texture)).map(p => p.texture); }
+  wants(sky: Sky | null): THREE.Texture[] { const from = sky?.mixed ? this.made.mixed : this.made.sky; return (sky?.mixed ? sky.mixed.all.map(x => x.picture) : sky?.picture ? [sky.picture] : []).filter(p => p.light && !p.ours && !from.has(p.texture)).map(p => p.texture); }
   /** After each image. `needs`: what the scenes that live will want again. Their skies stay if `keep`; the shaders for them always, for they are small, and without them the first image would wait. The studio itself stays as well. */
   end(needs: Needs, keep: boolean): void {
     const now = performance.now();

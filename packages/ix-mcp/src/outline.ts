@@ -1,6 +1,6 @@
 // The piece as a page of text: names beside ids, one line for one thing, the inside of a part only when asked.
-import { DEVICE_KINDS, libraryPins, lightMode, lightPlan, lightRow, REGION_NAMES, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
-import type { Channel, Graph, GraphNode, HelpPatch, LightOut, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
+import { DEVICE_KINDS, LIBRARY, libraryPins, lightMode, lightPlan, lightRow, REGION_NAMES, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
+import type { Channel, Graph, GraphNode, HelpPatch, LightOut, Machine, Output, Part, PinSpec, Problem, Project, Wire } from '@artlux/ix-contracts';
 import { graphAt, graphs, nodeName, pinsOfNode, playedNodes, regionOf, splitUse } from '@artlux/ix-project';
 import { arrowText, channelAt, channelNames, deviceNames, find, nodeNames, outputNames, sentBy, uses } from './say.ts';
 import { contentLines, fileLines } from './content.ts';
@@ -8,6 +8,7 @@ import type { Content } from './content.ts';
 import { trackCount, trackLines, withoutTracks } from './tracks.ts';
 import { among, id, json, only, line, MAX_ANSWER, pin, plural, quote, refuse, sentence, some, value } from './text.ts';
 import { pageLines } from './pucks.ts';
+import { pageSize, pinNames, stands } from './parts.ts';
 import { stateWord } from './states.ts';
 
 /** The nodes that hold code, by the name an assistant gives them. */
@@ -39,14 +40,26 @@ export function digest(v: unknown, withoutPlaces = false): string {
 /** What else a choice can be: a word that is not in the list is refused. */
 export const others = (s: PinSpec): string => { const l = s.kind === 'choice' ? s.choices?.filter(c => c !== s.value) ?? [] : []; return l.length ? ` (or ${l.slice(0, 40).map(c => quote(c, 40).slice(1, -1)).join(', ')}${l.length > 40 ? ` … ${l.length - 40} more` : ''})` : ''; };
 export const pinText = (s: PinSpec): string => `${pin(s.name)}${s.optional ? ' (optional)' : ''} ${s.kind}${s.many ? ' or list' : ''}${s.value !== undefined && s.value !== null && s.value !== '' ? ` = ${value(s.value, 40)}` : ''}${s.unit ? ` ${quote(s.unit, 20).slice(1, -1)}` : ''}${s.min !== undefined || s.max !== undefined ? ` (${s.min ?? ''}..${s.max ?? ''})` : ''}${others(s)}`;
+/** Groups first by their name, then the pins without one. */
+const grouped = (l: PinSpec[]): string => (l.some(x => x.group !== undefined) ? ` Groups: ${pinNames(l.filter(x => x.group !== undefined), 20)}.` : '');
 const pinList = (l: PinSpec[], max = 12) => (l.length > max ? [...l.slice(0, max).map(pinText), `${l.length - max} more`] : l.map(pinText)).join(', ') || 'none';
 
 /** What the edge of a frame does with each pin. */
 const edgeOf = (part: Part): string[] => { const l = (e: string) => part.inputs.filter(x => x.edge === e).map(x => pin(x.name)); return [...(l('split').length ? [`one item for each run: ${some(l('split'), 12)}`] : []), ...(l('carry').length ? [`from round to round: ${some(l('carry'), 12)}`] : [])]; };
-function nodeLines(p: Project, path: string, g: Graph, deep = 0): string[] {
-  const played = playedNodes(g), from = new Map<string, string[]>(), out: string[] = [];
-  for (const w of g.wires) from.set(w.from[0], [...(from.get(w.from[0]) ?? []), `.${pin(w.from[1])} > ${id(w.to[0])}.${pin(w.to[1])}`]);
+/** Many wires to one node are one thing: a cable where the pins have a group, else the first names and how many. The node itself, looked at, tells each. */
+function wiresOf(p: Project, path: string, g: Graph): Map<string, string[]> {
+  const by = new Map<string, Wire[]>(), from = new Map<string, string[]>(); for (const w of g.wires) { const k = JSON.stringify([w.from[0], w.to[0]]), l = by.get(k); if (l) l.push(w); else by.set(k, [w]); }
+  for (const l of by.values()) {
+    const [a, b] = [l[0]!.from[0], l[0]!.to[0]], add = (s: string) => { const x = from.get(a); if (x) x.push(s); else from.set(a, [s]); }; if (l.length < 4 || !g.nodes[b]) { for (const w of l) add(`.${pin(w.from[1])} > ${id(b)}.${pin(w.to[1])}`); continue; }
+    const outs = g.nodes[a] ? pinsOfNode(p, path, a, libraryPins)?.out ?? [] : [], ins = pinsOfNode(p, path, b, libraryPins)?.in ?? [], of = (list: PinSpec[], n: string): { name: string; group?: string | undefined } => list.find(x => x.name === n) ?? { name: n };
+    add(`${l.length} wires (${pinNames(l.map(w => of(outs, w.from[1])), 4)}) > ${id(b)} (${pinNames(l.map(w => of(ins, w.to[1])), 4)})`);
+  }
+  return from;
+}
+function nodeLines(p: Project, path: string, g: Graph, deep = 0, chosen?: ReadonlySet<string>): string[] {
+  const played = playedNodes(g), from = wiresOf(p, path, g), out: string[] = [];
   for (const i of Object.keys(g.nodes).sort()) {
+    if (chosen && !chosen.has(i)) continue;
     const n = g.nodes[i]!, name = nodeName(p, n, i), more: string[] = [];
     if (n.puck) more.push(`puck ${n.puck} only`);
     if (n.during !== undefined) more.push(`only while ${id(n.during)} plays`);
@@ -81,7 +94,7 @@ export function machineLines(m: Machine, pad: string, depth = 0): string[] {
   return out;
 }
 const partLine = (p: Project, path: string, part: Part, used: number) => {
-  const pins = (l: Part['inputs']) => some(l.map(x => `${pin(x.name)} ${x.kind}`), 12), n = Object.keys(part.graph.nodes).length, autos = Object.keys(part.graph.nodes).filter(i => part.graph.nodes[i]!.machine);
+  const pins = (l: Part['inputs']) => (l.some(x => x.group !== undefined) ? pinNames(l) : some(l.map(x => `${pin(x.name)} ${x.kind}`), 12)), n = Object.keys(part.graph.nodes).length, autos = Object.keys(part.graph.nodes).filter(i => part.graph.nodes[i]!.machine);
   return `${path} ${quote(part.name, 60)}${part.region ? ` (${[REGION_NAMES[part.region.kind], ...edgeOf(part)].join('; ')})` : ''}: in ${pins(part.inputs)}; out ${pins(part.outputs)}; ${plural(n, 'node')}${autos.length ? `, automata ${some(autos.map(id), 6)}` : ''}, used ${plural(used, 'time')}`;
 };
 const channelLine = (k: string, c: Channel) => `${id(k)} ${quote(c.name, 60)}: ${c.kind}, starts at ${value(c.start, 60)}${c.min !== undefined || c.max !== undefined ? `, ${c.min ?? ''}..${c.max ?? ''}` : ''}${c.unit ? ` ${quote(c.unit, 20)}` : ''}${c.choices ? `, one of ${some(c.choices.map(x => quote(x, 40)), 12)}` : ''}${c.of === 'puck' ? ', one per puck' : ''}${c.write === 'logic' ? ', written only by states' : ''}${c.keep ? ', kept between visits' : ''}`;
@@ -111,7 +124,9 @@ export function overview(p: Project, problems: Problem[]): string[] {
     lines.push(...list.slice(0, n), ...(n < list.length ? [`… ${list.length - n} more lines: look at ${where}`] : []), ...(list.length ? [] : ['none']));
   };
   const parts = graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, used.get(g.path) ?? 0));
-  section(`root: the project, ${Object.keys(p.root.nodes).length} nodes`, nodeLines(p, 'root', p.root), 4000, '"root"');
+  // A large page: first what it is made of. A small model drowns in two hundred lines of small maths, and saw only those that begin with an a.
+  const main = pageSize(p.root) > 40 ? stands(p.root) : undefined, rest = main ? Object.values(p.root.nodes).filter((_, i) => !main.has(Object.keys(p.root.nodes)[i]!)) : [], sorts = new Map<string, number>(); for (const n of rest) { const k = LIBRARY[n.use]?.name ?? n.use; sorts.set(k, (sorts.get(k) ?? 0) + 1); }
+  section(`root: the project, ${Object.keys(p.root.nodes).length} nodes${rest.length ? `. Here its parts; ${rest.length} small ones are only counted` : ''}`, [...(rest.length ? [`small nodes (look at "root" for each): ${some([...sorts].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`), 12)}`] : []), ...nodeLines(p, 'root', p.root, 0, main)], 4000, '"root"');
   section('blocks and puck UIs (look at "block:<id>" or "puck:<id>" for the inside)', parts, 2500, '"parts"');
   section('channels', Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!)), 1800, '"channels"');
   section('room outputs', Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), 1000, '"room"');
@@ -152,7 +167,7 @@ export function detail(p: Project, at: string, content: Content | null): string[
   if (f.node) at = [f.path, f.id!, ...f.chain].join('/');
   if (!f.node) {
     const [kind, k] = splitUse(f.path), part = kind === 'block' ? p.blocks[k] : kind === 'puck' ? p.pucks[k] : undefined;
-    return [`## ${f.path}${part ? ` ${quote(part.name)}: in ${pinList(part.inputs)}; out ${pinList(part.outputs)}` : ': the project'}`, ...(kind === 'puck' ? pageLines(p, k) : []), ...nodeLines(p, f.path, f.graph)];
+    return [`## ${f.path}${part ? ` ${quote(part.name)}: in ${pinList(part.inputs)}; out ${pinList(part.outputs)}.${grouped([...part.inputs, ...part.outputs])}` : ': the project'}`, ...(kind === 'puck' ? pageLines(p, k) : []), ...nodeLines(p, f.path, f.graph)];
   }
   if (f.state) {
     const arrows = f.machine!.arrows.filter(a => a.from === f.chain.at(-1) || a.to === f.chain.at(-1));

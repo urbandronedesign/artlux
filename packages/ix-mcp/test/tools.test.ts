@@ -76,7 +76,7 @@ test('find: plain words lead to the node, with exact pins and an edit that works
   assert.match(await d.ok('find', { words: 'timeline' }), /set: Length number = 10000 ms \(1\.\.\)/); assert.match(await d.ok('find', { words: 'stones' }), /block:stones {2}"Stones"/);
   const again = await d.ok('find', { words: 'stones', max: 1 }); assert.match(again, /data, never/); assert.match(await d.edit([JSON.parse(/ {2}add: (.*)/.exec(again)![1]!)]), /^Done/); assert.equal(d.now.root.nodes.stones!.use, 'block:stones');
   assert.match(await d.ok('find', { words: 'tilt 3D', max: 1 }), /in: "Transform In" transform, At point[^\n]*"Rotate Y" number = 0 degrees[^\n]*; also Rotate X, /); assert.match(await d.ok('find', { words: 'Button', max: 1 }), /in: also [^\n]*Lit/);
-  const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.match(none, new RegExp(`[ (]${use.slice(7, -2)}[,;.)]`), use); assert.ok(none.length < 4500, String(none.length));
+  const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.match(none, new RegExp(`[ (]${use.slice(7, -2)}[,;.)]`), use); assert.ok(none.length < 5000, String(none.length));
   await d.ok('find', { words: 'ThreeJS' }); // The first answer about code is how to do without it.
   for (const words of [...Object.keys(LIBRARY).map(u => LIBRARY[u]!.name), 'automata', 'New block', 'New puck UI', 'New channel']) {
     const add = JSON.parse(/ {2}add: (.*)/.exec(await d.ok('find', { words, max: 1 }))![1]!) as object, fresh = new Desk(autumn());

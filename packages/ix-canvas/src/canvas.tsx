@@ -3,7 +3,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { LIBRARY, libraryPins, REGION_NAMES, TIMELINE } from '@artlux/ix-contracts';
 import type { ContentSide, Edit, Hand, Id, PinsOf, Problem, Project, RegionKind } from '@artlux/ix-contracts';
-import { applyEdits, askForScene, copyNodes, extractBlock, isClip, pasteNodes, regionOf } from '@artlux/ix-project';
+import { applyEdits, askForScene, copyNodes, extractBlock, isClip, keepOrder, pasteNodes, regionOf } from '@artlux/ix-project';
 import { drawnIn, placeOfWay } from './region.ts';
 import { frameKind, wrap } from './region-make.ts';
 import { Runs } from './region.tsx';
@@ -22,6 +22,9 @@ import { dropThings } from './drops.ts';
 import { clamp, settle } from './geometry.ts';
 import { RailMark } from './icons.tsx';
 import { Inspector } from './inspector.tsx';
+import { wiresIn } from './cable.ts';
+import { groupOwner } from './groups.ts';
+import { PinMenuView } from './groups.tsx';
 import { createLive, Painter, useIsoEffect } from './live.ts';
 import type { Live } from './live.ts';
 import { rebased } from './merge.ts';
@@ -193,7 +196,7 @@ export function Canvas(props: CanvasProps) {
       hand(h) { if (latest.current.onHand) latest.current.onHand(h); else me.say('Nothing is running'); },
       say(text) { now.set({ toast: { text, n: (now.get().toast?.n ?? 0) + 1 } }); },
       select(sel) { now.set({ sel }); },
-      go(place, pane = view.get().active) { const v = view.get(), same = JSON.stringify(v.panes[pane]) === JSON.stringify(place); now.set({ wire: null, adding: null, channel: null, ...(!same && { sel: null }) }); view.set({ panes: v.panes.map((p, i) => (i === pane ? place : p)), active: pane }); },
+      go(place, pane = view.get().active) { const v = view.get(), same = JSON.stringify(v.panes[pane]) === JSON.stringify(place); now.set({ wire: null, adding: null, menu: null, channel: null, ...(!same && { sel: null }) }); view.set({ panes: v.panes.map((p, i) => (i === pane ? place : p)), active: pane }); },
       leave(pane = view.get().active) {
         const p = view.get().panes[pane] ?? ROOT;
         me.go(up(p), pane);
@@ -239,7 +242,7 @@ const TEXT = 'textarea, input:not([type=checkbox], [type=color], [type=range])';
 interface ShellProps { project: Project; problems: readonly Problem[]; signs: Signs; view: Store<View>; handles: { current: (PaneHandle | null)[] }; history: CanvasProps['history']; bar: ReactNode; side: ReactNode; inside: Inside | undefined; covered: boolean }
 function Shell({ project, problems, signs, view, handles, history, bar, side, inside, covered }: ShellProps) {
   useTouchWatch(useContext(PuckContext)?.feed);
-  const api = useApi(), help = useContext(HelpContext), under = useRef(covered), offered = useOffered(), pages = PAGES.filter(p => offered(p.at)), v = useStore(view, x => x), root = useRef<HTMLDivElement>(null), adding = useStore(api.now, n => n.adding), place = v.panes[v.active] ?? ROOT, twin = (a: string, b: string) => a === b || (a === 'table' && b === 'outputs') || (a === 'outputs' && b === 'table') || /* The table is never bent. */ (a === 'mapping' && b === 'table'), dock = v.dock && offered(v.docked) && !v.panes.some(p => twin(p.at, v.docked)) ? v.dock : null;
+  const api = useApi(), help = useContext(HelpContext), under = useRef(covered), offered = useOffered(), pages = PAGES.filter(p => offered(p.at)), v = useStore(view, x => x), root = useRef<HTMLDivElement>(null), adding = useStore(api.now, n => n.adding), menu = useStore(api.now, n => n.menu), place = v.panes[v.active] ?? ROOT, twin = (a: string, b: string) => a === b || (a === 'table' && b === 'outputs') || (a === 'outputs' && b === 'table') || /* The table is never bent. */ (a === 'mapping' && b === 'table'), dock = v.dock && offered(v.docked) && !v.panes.some(p => twin(p.at, v.docked)) ? v.dock : null;
   const here = () => { const p = view.get().panes[view.get().active] ?? ROOT; return p.at === 'graph' ? resolve(api.project, p) : null; }, handle = () => handles.current[view.get().active];
   /** Keys only act on what the active half shows: with two halves, or a page, the selection may be somewhere else. */
   const shown = () => { const s = api.now.get().sel, v = view.get(); return s && (s.is === 'things' ? !!api.line.current : s.is === 'channel' || s.is === 'output' ? (v.dock !== null && v.docked === `${s.is}s`) || v.panes[v.active]?.at === `${s.is}s` : visible(s, v.panes[v.active] ?? ROOT, here(), (at, trail) => drawnIn(api.project, at, trail, v.folds))) ? s : null; };
@@ -249,8 +252,11 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
   const block = () => {
     const s = nodes(), p = api.project;
     if (!s?.graph) return api.say('Choose the nodes first: Shift and drag around them');
-    const name = freshName(Object.values(p.blocks).map(b => b.name), 'NewBlock').replace(' ', ''), edits = extractBlock(p, s.path, s.ids, freshId(p.blocks, name), name, api.pins);
-    if (api.send(edits) && Array.isArray(edits)) api.select({ is: 'nodes', path: s.path, trail: s.trail, ids: added(edits) });
+    const name = freshName(Object.values(p.blocks).map(b => b.name), 'NewBlock').replace(' ', ''), made = extractBlock(p, s.path, s.ids, freshId(p.blocks, name), name, api.pins), kept = Array.isArray(made) ? keepOrder(p, s.path, s.ids, made, api.pins) : null, edits = kept?.edits ?? made;
+    if (!api.send(edits) || !Array.isArray(edits)) return;
+    api.select({ is: 'nodes', path: s.path, trail: s.trail, ids: added(edits) });
+    // Layers lie over each other from the top of the canvas down, and a patch stands at one height.
+    if (kept?.turned.length) { const g = graphAt(p, s.path)!; api.say(`The order changed at "${nodeName(p, g.nodes[kept.turned[0]!]!, kept.turned[0]!)}": something else stands between these nodes. Ctrl+Z takes it back`); }
   };
   const frame = (kind: RegionKind) => { const s = nodes(); if (!s?.graph) return api.say('Choose the nodes first: Shift and drag around them'); wrap(api, s.path, s.trail, s.ids, kind); };
   const remove = () => {
@@ -258,7 +264,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
     if (!s) { if (api.now.get().sel) api.say('What is selected is not in this half'); return; }
     // Never a node: what lies on a Timeline is taken off there.
     if (s.is === 'things') return api.line.current!.remove();
-    const edits: Edit[] = s.is === 'nodes' ? (g => (g ? removal(g, s.path, s.ids) : []))(graphAt(p, s.path)) : s.is === 'wire' ? (w => [{ do: 'disconnect', graph: s.path, from: w[0], to: w[1] }] as Edit[])(JSON.parse(s.wire) as [[Id, string], [Id, string]])
+    const edits: Edit[] = s.is === 'nodes' ? (g => (g ? removal(g, s.path, s.ids) : []))(graphAt(p, s.path)) : s.is === 'wire' ? wiresIn(graphAt(p, s.path), s.wire).map((w): Edit => ({ do: 'disconnect', graph: s.path, from: w.from, to: w.to }))
       : s.is === 'state' ? [{ do: 'removeState', machine: s.at, id: s.id }] : s.is === 'arrow' ? [{ do: 'removeArrow', machine: s.at, id: s.id }] : s.is === 'output' ? [{ do: 'removeOutput', id: s.id }] : [{ do: 'removeChannel', id: s.id }];
     if (edits.length && api.send(edits)) api.select(null);
   };
@@ -395,6 +401,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
       {!wide && (v.inspector || inside?.steps) && <aside className="side">{inside?.steps}{v.inspector && <div className="insp"><Inspector project={project} problems={problems} signs={signs} multi={{ copy: twice, block, frame, ask: e => void ask(e) }} /></div>}{!((dock && v.docked !== 'channels') || v.panes.some(p => p.at === 'outputs' || p.at === 'table' || p.at === 'mapping')) && side}</aside>}
     </div>
     <WireTip trailOf={path => { for (const p of [place, ...v.panes]) if (p.at === 'graph') { const h = resolve(project, p); if (h.path === path) return h.trail; } return []; }} />
+    {menu && groupOwner(project, menu.path, menu.node, menu.side) && <PinMenuView key={`${menu.x} ${menu.y}`} at={menu} />}
     {adding && !gone && <AddNode key={`${adding.x} ${adding.y}`} adding={adding} />}
     {blocks && !api.readOnly && <KeepDialog project={project} />}
     <Notes />

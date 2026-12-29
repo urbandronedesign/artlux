@@ -1,7 +1,7 @@
 // Where new things stand, so that nobody who writes a scene has to invent a coordinate: left to right along the wires, on nothing else.
 // Used by the text form of a scene and by the MCP server. Sizes are estimates on the safe side of what ix-canvas draws; nothing here has to be exact.
-import { libraryPins, makesPicture, REGION_EDGE, REGION_HEAD, REGION_PAD, THREE_CODE } from '@artlux/ix-contracts';
-import type { Graph, Id, Part, Project, State } from '@artlux/ix-contracts';
+import { groupsOf, libraryPins, makesPicture, REGION_EDGE, REGION_HEAD, REGION_PAD, THREE_CODE } from '@artlux/ix-contracts';
+import type { Graph, Id, Part, Pins, Project, State } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import { regionOf } from './region-of.ts';
 
@@ -42,10 +42,12 @@ export function placeItems(items: PlaceItem[], gapY: number, start?: Id): Map<Id
 export const stateWidth = (s: State): number => gridUp(Math.max(96, s.name.length * 8.2 + 88, (s.play ? s.play.length * 7 : 0) + 60));
 /** Its live picture, on the nodes that show one. */
 const LOOK = 104;
+/** A group is closed at first: one line for all its pins. */
+const inGroups = (pins: Pins): number => [pins.in, pins.out].reduce((n, l) => groupsOf(l).reduce((m, g) => m + g.pins.filter(x => !x.optional).length - 1, n), 0);
 export function nodeSize(p: Project, path: string, g: Graph, id: Id): { w: number; h: number } {
   const n = g.nodes[id]!, pins = pinsOfNode(p, path, id, libraryPins) ?? { in: [], out: [] };
   // What is seldom used is shown only when a wire arrives.
-  const rows = pins.in.filter(x => !x.optional || g.wires.some(w => w.to[0] === id && w.to[1] === x.name)).length + pins.out.length + (pins.set ?? []).filter(x => !x.optional).length;
+  const rows = pins.in.filter(x => !x.optional || g.wires.some(w => w.to[0] === id && w.to[1] === x.name)).length + pins.out.length - inGroups(pins) + (pins.set ?? []).filter(x => !x.optional).length;
   const frame = regionOf(p, n.use);
   if (frame) { const r = roomInside(p, frame); return { w: r.w + 2 * REGION_EDGE, h: REGION_HEAD + Math.max(r.h, 24 * Math.max(pins.in.length, pins.out.length)) }; }
   if (!n.machine) return { w: 168, h: 24 + 24 * rows + (makesPicture(n.use) || n.use === THREE_CODE || n.use === 'artlux/preview@1' ? LOOK : 0) };
