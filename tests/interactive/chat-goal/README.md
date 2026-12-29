@@ -11,6 +11,15 @@
 
 20 tasks are open (`tasks/a.ts` to `d.ts`). 20 are **held back** (`tasks/held-back.ts`): only for the final score. Do not read, try or repair the chat with them. What was tuned on a task is no longer measured by it.
 
+## The sets
+
+| Set | What | For |
+|---|---|---|
+| `--set easy` | 8 small wishes of one message, each in English and in French (`tasks/easy.ts`). No complaint afterwards: right or not | a weaker model, and a quick look at any |
+| `--set short` | 8 of the open tasks, each in English and in French (`tasks/short.ts`) | after each change |
+| nothing | the 20 open tasks | the end of a larger step |
+| `--held-back` | the other 20 | before a release only |
+
 ## Run
 
 Node 24 or later. A Chrome or Edge on the PC; it opens no window. All pictures are drawn by the processor.
@@ -24,6 +33,8 @@ node tests/interactive/chat-goal/run.ts --agent tests/interactive/chat-goal/agen
 | Option | |
 |---|---|
 | `--held-back` | the other 20 |
+| `--set easy` | another set, see above |
+| `--times 3` | each task several times: one right answer can be luck |
 | `--rounds 2` | how often the person says what is still missing, in their own words, three things at the most |
 | `--parts 2` | how many tasks at the same time |
 | `--minutes 20` | for one task, with everything |
@@ -31,7 +42,29 @@ node tests/interactive/chat-goal/run.ts --agent tests/interactive/chat-goal/agen
 | `--pictures` | keeps what the judges saw |
 
 It writes a table, and one JSON for each run: every wish, every answer, the finished project, and for each point what the judge saw.
-Columns: `right` = every point after the last wish of the talk. `+2 rounds` = also after the complaints. `points` = the mean share of points at first, `at the end` = after the complaints.
+
+| Column | |
+|---|---|
+| `right` | every point after the last wish of the talk |
+| `95 % range` | where the true share lies, 95 of 100 times. 8 of 8 right means "68 % or more", not "always" |
+| `+ rounds` | right at the latest after the complaints |
+| `points` | the mean share of points, before a complaint |
+| `questions`, `read`, `written`, `s model`, `s tools` | the middle task: how often the model was asked, tokens to it and from it, seconds of the model and of our tools |
+| `refused` | share of its calls that a tool gave back |
+| `kept` | share of the tokens read that the server still had in memory |
+| `cut off` | ended by a limit, a fault or the clock |
+
+A task that failed because of the server, the line or this kit is left out and named: it says nothing about the model.
+
+## Compare
+
+```bash
+node tests/interactive/chat-goal/table.ts <run.json> [more.json …]              # several runs of one model together
+node tests/interactive/chat-goal/table.ts --compare <before.json> <after.json>  # better, worse, or only chance
+node tests/interactive/chat-goal/table.ts --again <run.json>                    # after a repair of a judge: scores the saved pieces again, asks nobody
+```
+
+It compares only the tasks that both runs have. *Worse* ends with 1. Chance is large: with 48 answers on each side, only a change of about 20 points of 100 or more shows.
 
 ## Try another chat
 
@@ -42,7 +75,17 @@ A module exports `createAgent(args)`, see `Agent` and `Session` in `kit/types.ts
 - `accept(proposal)` is the yes of the person
 - `look()` gives the project, and the show, as they are now
 
-`agents/ix-chat.ts` is the chat of the app. `agents/false.ts` gives made-up answers: `right`, `nothing`, `half`, `late` (wrong first, right after a complaint), `deaf`.
+`agents/ix-chat.ts` is the chat of the app, with its tools, checks and limits, for any address (`-- <host:port> --model <name>`).
+
+`agents/farm.ts` is the same chat with a model of a LlmOnLan in this network:
+
+```bash
+node tests/interactive/chat-goal/run.ts --agent tests/interactive/chat-goal/agents/farm.ts --set easy --times 3 --rounds 0 --parts 1 -- --serves "<a part of the model's name>"
+```
+
+Other people work on such a machine. So it asks one question at a time, begins a wish only when nobody else works there, and waits up to ten minutes. The address is heard in the network and never written. A question with something of this PC in it (user, name of the PC, its folders) is not sent. Ask the owner of the machine first.
+
+ `agents/false.ts` gives made-up answers: `right`, `nothing`, `half`, `late` (wrong first, right after a complaint), `deaf`.
 
 ## Are the judges good?
 
@@ -66,3 +109,4 @@ For each task there is at least one right solution, which must have every point,
 - How heavy a shader is on a real graphics card.
 - Sound.
 - How it feels: false fingers always hit.
+- The length of a film: here the chat is not told it, in the app it is.

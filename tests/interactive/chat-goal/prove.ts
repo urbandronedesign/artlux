@@ -1,5 +1,5 @@
 // Are the judges good? Every right solution must have every point, and every wrong one must miss exactly the points that are named for it.
-//   node tests/interactive/chat-goal/prove.ts [task or group …] [--held-back] [--parts 4] [--pictures <folder>]
+//   node tests/interactive/chat-goal/prove.ts [task or group …] [--set easy | short] [--held-back] [--parts 4] [--pictures <folder>]
 import { fork } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -7,10 +7,11 @@ import { buildPages, openEye } from './kit/eye.ts';
 import type { Eye } from './kit/eye.ts';
 import { scoreOf } from './kit/score.ts';
 import type { Made, Proof, Task } from './kit/types.ts';
+import { proofsOf, setOf } from './tasks/sets.ts';
 
 export interface Case { task: string; name: string; right: boolean; expected: string[]; missing: string[]; ok: boolean; score: number; seconds: number; seen: Record<string, string>; problems: string[] }
-const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(`--${n}`); return i < 0 ? undefined : args[i + 1]; }, words = args.filter((a, i) => !a.startsWith('--') && !['--parts', '--pictures'].includes(args[i - 1] ?? '')).map(w => w.toLowerCase());
-const picked = async (): Promise<{ tasks: Task[]; proofs: Record<string, () => Proof> }> => { const held = args.includes('--held-back'), { TASKS, PROOFS } = held ? await import('./tasks/held-back.proof.ts') : await import('./tasks/all.proof.ts'); return { tasks: TASKS.filter(t => !words.length || words.some(w => t.group.toLowerCase() === w || t.id.startsWith(w))), proofs: PROOFS }; };
+const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(`--${n}`); return i < 0 ? undefined : args[i + 1]; }, words = args.filter((a, i) => !a.startsWith('--') && !['--parts', '--pictures', '--set'].includes(args[i - 1] ?? '')).map(w => w.toLowerCase());
+const picked = async (): Promise<{ tasks: Task[]; proofs: Record<string, () => Proof> }> => { const { TASKS, PROOFS } = await proofsOf(setOf(args)); return { tasks: TASKS.filter(t => !words.length || words.some(w => t.group.toLowerCase() === w || t.id.startsWith(w))), proofs: PROOFS }; };
 const casesOf = (t: Task, p: Proof): { name: string; right: boolean; made: Made; expected: string[] }[] => [...Object.entries(p.right).map(([name, made]) => ({ name, right: true, made, expected: Object.entries(t.points).filter(([, x]) => x.gap && !made.show).map(([k]) => k) })), ...p.wrong.map(w => ({ name: w.why, right: false, made: w.made, expected: w.misses === 'all' ? [...Object.keys(t.points), 'sound'] : w.misses }))];
 
 if (process.env.CHAT_GOAL_PART) {

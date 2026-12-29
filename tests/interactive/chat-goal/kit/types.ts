@@ -13,12 +13,12 @@ export interface Judge {
   room(o?: { eye?: boolean; clock?: { ms: number; day: number } }): Promise<Room>;
 }
 export interface Task {
-  id: string; group: 'A' | 'B' | 'C' | 'D'; level: 'medium' | 'hard'; language: 'en' | 'fr'; title: string;
+  id: string; group: 'A' | 'B' | 'C' | 'D' | 'E'; level: 'easy' | 'medium' | 'hard'; language: 'en' | 'fr'; title: string;
   /** Where it begins, and the files that lie in its folder with their length in ms. */
   start: () => Project; files?: Record<string, number>;
   /** There is a show open, with these projects in its folder. */ show?: { projects: { project: string; name: string }[]; file: ShowFile };
   /** The first wish, and what the person says next, one after the other. */
-  talk: string[];
+  talk: string[]; /** Nobody complains afterwards: what is missing is only written down in one language. */ once?: true;
   points: Record<string, Point>;
   /** It needs own code that runs, or pixels. */ eye?: boolean;
   judge: (j: Judge) => Promise<void> | void;
@@ -28,8 +28,12 @@ export interface Proof { right: Record<string, Made>; wrong: Wrong[] }
 
 // ── what a chat must be able to do, to be tried here ──
 export interface Start { project: Project; /** The files of its folder `assets`, with the length of the films in ms. */ files: Record<string, number>; show?: Task['show'] }
-export interface Answer { /** What it says to the person. */ words: string; /** To be accepted, in this order. Anything: only `accept` looks into it. */ proposals: unknown[]; /** `done`, or why it stopped. */ end: string; /** For the eye of a person who reads the run: calls, refusals, tokens. */ notes?: unknown }
+export interface Answer { /** What it says to the person. */ words: string; /** To be accepted, in this order. Anything: only `accept` looks into it. */ proposals: unknown[]; /** `done`, or why it stopped. */ end: string; /** For the eye of a person who reads the run: calls, refusals. */ notes?: unknown; cost?: Cost }
+/** What one message has cost. `fresh`: tokens that the server had to read anew. `model`, `tools`: seconds. */
+/** No tokens: the server did not say. */
+export interface Cost { questions: number; calls: number; refused: number; in?: number; fresh?: number; out?: number; model: number; tools: number }
 export interface Session { say(wish: string, signal: AbortSignal): Promise<Answer>; /** The person says yes. */ accept(proposal: unknown): Promise<void>; look(): Made | Promise<Made>; close?(): void | Promise<void> }
-export interface Agent { /** Stands in the result: no address and no key in it. */ name: string; open(start: Start, about: { /** Only for a false one: a real chat never looks at it. */ task: string }): Session | Promise<Session> }
+export interface Agent { /** Stands in the result: no address and no key in it. */ name: string; /** Ends what the module holds open. */ close?(): void; /** Before the clock of a message starts: waits until it may ask. Throws an error with the code `busy` when that takes too long. */ ready?(): Promise<void>; open(start: Start, about: { /** Only for a false one: a real chat never looks at it. */ task: string }): Session | Promise<Session> }
 /** What the module behind `--agent` exports. `args`: all that stands after `--` on the line. */
+/** A module may also export `ONE = true`: only one task at a time, whatever `--parts` says. */
 export type CreateAgent = (args: string[]) => Agent | Promise<Agent>;
