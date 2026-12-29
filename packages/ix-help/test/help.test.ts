@@ -35,7 +35,7 @@ test('small, and few words', () => {
   const bad: string[] = [], ok = (is: unknown, what: string) => { if (!is) bad.push(what); };
   for (const h of ALL) {
     const { graph } = ideaOf(h), l = Object.values(graph.nodes), notes = graphs(h.project).flatMap(g => Object.values(g.graph.nodes)).filter(n => n.use === NOTE).map(n => String(n.set!.Text)), here = l.filter(n => n.use === NOTE).length, rest = l.filter(n => !EDGE.includes(n.use)).length;
-    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball|flight over islands/.test(h.title) ? 9 : 8) /* WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen. A flight: land, water, the way and the camera */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
+    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball|flight over islands|PdSound: water|the blade that one hears/.test(h.title) ? 9 : 8) /* WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen. A flight: land, water, the way and the camera */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
     const said: [string, number][] = [[h.title, 40], [h.tryThis, 160], ...notes.map((n): [string, number] => [n, 140]), ...((h as Lesson).steps ?? []).map((s): [string, number] => [s, 120])];
     for (const [text, most] of said) { ok(text.trim() && text.length <= most, `${h.title}: ${text.length} letters, ${most} at most: ${text}`); ok(!/[—–;]/.test(text), `${h.title}: a sentence that is two: ${text}`); }
     // Many readers have English as their second or third language.
@@ -176,10 +176,12 @@ test('from left to right, and nothing lies on anything', () => {
 // ── it runs ──
 type Out = PlayOut;
 /** The hand of `tryThis`, for what does not move by itself. `tap`: a finger, short. `turn`: the puck. `lift`: the puck away and back. `press`: the first thing that can be touched. */
-const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part' | 'lane' | 'object'> = { 'artlux/table-object@1': 'object', 'how:touch-each': 'lane', 'how:room': 'turn', 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/osc-sender@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'relations', 'hit-zone', 'audio-player', 'video-in', 'audio-in', 'engine-sound', 'underwater-sound', 'noise-sound', 'tone-sound', 'sound-place', 'pd-sound'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
+const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing' | 'place' | 'code' | 'pinch' | 'part' | 'lane' | 'object'> = { 'artlux/table-object@1': 'object', 'how:touch-each': 'lane', 'how:room': 'turn', 'how:pd-water': 'tap', 'how:pd-turbine': 'tap', 'how:pd-own': 'tap', 'artlux/touch-gesture@1': 'pinch', 'artlux/touch-orbit@1': 'pinch', 'artlux/model-parts@1': 'part', 'own:touch': 'code', 'how:score': 'tap', 'how:chance': 'tap', 'how:colour': 'pull', 'artlux/touch-3d@1': 'thing', 'artlux/touch-2d@1': 'thing', 'artlux/touch-places@1': 'place', automata: 'tap', 'artlux/animator@1': 'tap', 'artlux/show@1': 'tap', 'artlux/osc-sender@1': 'tap', 'artlux/touches@1': 'tap', 'artlux/map-range@1': 'turn', 'artlux/divide@1': 'turn', 'artlux/equal@1': 'turn', ...Object.fromEntries(['and', 'random-item', 'sample-hold', 'counter', 'mono-flop', 'random', 'format-text', 'randomizer', 'relations', 'hit-zone', 'audio-player', 'video-in', 'audio-in', 'engine-sound', 'underwater-sound', 'noise-sound', 'tone-sound', 'sound-place', 'pd-sound'].map(w => [`artlux/${w}@1`, 'tap' as const])), 'artlux/puck@1': 'turn', 'artlux/transform-2d@1': 'turn', 'artlux/layer@1': 'kite', puck: 'press', channel: 'pull',
   ...Object.fromEntries(['button', 'radial-menu', 'button-ring', 'toggle', 'carousel', 'dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad'].map(w => [`artlux/${w}@1`, 'press' as const])), ...Object.fromEntries(Object.entries(PUCK_HANDS).map(([use, id]) => [use, id === 'puck' ? 'turn' as const : 'press' as const])) };
 /** These only name something, or draw it: what they give never changes, so that is looked for where it is seen. */
 const NAMES = ['artlux/random-spread@1', 'artlux/film-info@1', 'artlux/video-file@1', 'artlux/image-file@1', 'artlux/ndi-receiver@1', 'artlux/spout-receiver@1', 'artlux/scene-file@1', /* Gives only an event. */ 'artlux/changed@1', NOTE];
+/** Its sound is all it gives: the last test here listens for it. */
+const ONLY_HEARD = ['how:pd-own'];
 
 /** What the window of the app says of the sound, the camera and the microphone (renderer/av.ts). */
 const AV = (f: number) => ({ sounds: { 'assets/bell.wav': { ms: 1600, level: Array.from({ length: 80 }, (_, i) => 1 - i / 80) } }, cameras: { '': { is: 'running' as const, width: 640, height: 480 } }, mics: { '': { is: 'running' as const, level: f % 60 / 60, bass: f % 40 / 40, middle: 0.5, treble: f % 30 / 30 } } });
@@ -234,7 +236,7 @@ test('ten seconds without a fault, and the node of the patch really does somethi
     assert.ok(room || ends(h).length && pictured || path.startsWith('puck:') && any || Object.keys(graph.nodes).some(id => graph.nodes[id]!.use === 'artlux/layer@1' && r.moved(id)), `${h.title}: nothing changes that anybody sees`);
     // The node itself: what it gives, or what stands on its output. For the things on a page the test of ix-puck looks at each one (tests/interactive/puck-help.test.ts).
     const its = h.use === 'channel' ? r.moved('channels') : NAMES.includes(h.use!) || ON_PAGE.has(h.use!) ? any : mine.some(id => r.moved(id) || r.moved(`room ${out(id)}`) || TALKS[h.use!]?.does === 'says' && r.moved(`said ${graph.nodes[id]!.set?.Device}`) || (r.seen.has(`drawn ${id}`) || /* A block that gives a drawing: its things move inside. */ ['block', 'foreach', 'repeat'].includes(h.use!)) && (pictured || room));
-    if (!its) still.push(key);
+    if (!its && !ONLY_HEARD.includes(key)) still.push(key);
     // Nobody is told to use a hand where none is needed, and the other way round.
     if (need) { const words = { tap: /\b[Tt]ap\b|finger/, turn: /[Tt]urn/, press: /[Pp]ress|[Ss]witch|[Tt]ap|[Pp]ull|[Tt]urn/, pull: /[Pp]ull/, kite: /[Tt]ap the kite/, thing: /^Tap/, lane: /^Tap/, pinch: /two fingers/i, part: /^Tap/, place: /^Pull/, code: /^Tap/, object: /[Tt]urn/ }[need]; assert.match(h.tryThis, words, h.title); }
   }
@@ -249,5 +251,14 @@ test('a help that opens makes no noise: what is computed waits for the tap, and 
     // One tap after 3 s.
     for (let f = 0; f <= 480; f++) { if (f) ({ play, out } = playFrame(play, { ...base, t: f * 1000 / 60, clock: { ms: 43_200_000 + f * 1000 / 60, day: 1 }, hands: [], touch: [...testFeet(1, MIDDLE.x, MIDDLE.y, 0), ...(f > 180 && f < 192 ? [{ id: 7, x: 300, y: 300 }] : [])] })); for (const [k, m] of wantsOf(out.values, play.frame.memory).made) if (out.values[k]!.Playing === true && m.volume * m.fade > 0) (f <= 180 ? early : late).push(f); }
     assert.deepEqual(early, [], `${h.title}: it sounds by itself`); assert.ok(late.length > 5, `${h.title}: nothing after the tap`);
+  }
+});
+test('the patches of Pure Data wait for the tap too', () => {
+  for (const key of ['artlux/pd-sound@1', 'how:pd-water', 'how:pd-turbine', 'how:pd-own']) {
+    const h = HELP[key]!, base = { table: TEST_TABLE, films: LONG }; let { play, out } = startPlay(h.project, 0, { ...base, clock: { ms: 43_200_000, day: 1 } }); let early = 0, late = 0;
+    for (let f = 1; f <= 300; f++) { ({ play, out } = playFrame(play, { ...base, t: f * 1000 / 60, clock: { ms: 43_200_000 + f * 1000 / 60, day: 1 }, hands: [], touch: [...testFeet(1, MIDDLE.x, MIDDLE.y, 0), ...(f > 120 && f < 132 ? [{ id: 7, x: 300, y: 300 }] : [])] }));
+      // One that waits for an event sounds with the event, the others with their volume.
+      for (const m of wantsOf(out.values, play.frame.memory).patches.values()) { const loud = key === 'how:pd-own' ? Object.values(m.hits).some(n => n > 0) : m.volume * m.fade > 0; if (loud) f <= 120 ? early++ : late++; } }
+    assert.equal(early, 0, `${h.title}: it sounds by itself`); assert.ok(late > 5, `${h.title}: nothing after the tap`);
   }
 });

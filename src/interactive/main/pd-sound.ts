@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { readPatch } from '@artlux/ix-contracts';
+import { patchText, readPatch } from '@artlux/ix-contracts';
 import type { PatchOrder, SoundOut } from '../preload/bridge.ts';
 
 const REST_MS = 20_000, MOST = 32;
@@ -22,7 +22,7 @@ export function createPdSound(o: PdSoundOptions) {
   const say = (x: object) => { if (child?.stdin?.writable) child.stdin.write(`${JSON.stringify(x)}\n`); };
   const fault = (key: string, text: string | null) => { if ((wrong[key] ?? null) === text) return; const { [key]: _, ...others } = wrong; wrong = text === null ? others : { ...others, [key]: text }; o.tell(wrong); };
   const master = (ms = 20) => { if (out) say({ do: 'master', volume: (out.mute ? 0 : out.volume) * dark, ms, delay: Math.max(0, out.delay) / 1000 }); };
-  const fileOf = (code: string) => { folder ??= mkdtempSync(join(tmpdir(), 'artlux-patches-')); mkdirSync(folder, { recursive: true }); const f = join(folder, `${createHash('sha256').update(code).digest('hex').slice(0, 24)}.pd`); if (!existsSync(f)) writeFileSync(f, code); return f; };
+  const fileOf = (code: string) => { folder ??= mkdtempSync(join(tmpdir(), 'artlux-patches-')); mkdirSync(folder, { recursive: true }); const f = join(folder, `${createHash('sha256').update(code).digest('hex').slice(0, 24)}.pd`); if (!existsSync(f)) writeFileSync(f, patchText(code)); return f; };
   const tell = (m: Playing & { code: string }, pins = m.pins) => say({ do: 'play', id: m.id, patch: fileOf(m.code), channels: m.channels, volume: m.volume, pan: m.pan, around: m.around, pins });
   function begin(): void {
     if (child || over) return; const at = o.places.find(p => existsSync(p)); if (!at) { fault('', 'cannot be heard: the part of the app that plays Pure Data is not on this PC'); return; }

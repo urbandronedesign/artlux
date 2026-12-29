@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ICONS, libraryPins, LIBRARY, MAX_COPIES } from '@artlux/ix-contracts';
+import { ICONS, libraryPins, LIBRARY, MAX_COPIES, PD_SOUND, READY_SOUNDS } from '@artlux/ix-contracts';
 import type { Value } from '@artlux/ix-contracts';
 import { ALL, ASSETS, FILES, made, MORE, nodeTable, PICTURE, READABLE, RECIPES, SKILL } from '../scripts/node-table.ts';
 
@@ -45,6 +45,6 @@ test('the recipes and the way from a picture: exact names of nodes and pins, sea
   }
   assert.ok(n >= 8 && values.size > 100);
   // What stands in backticks with a small letter and a line is a node; what stands there with a capital is a pin or a setting of one.
-  const names = new Set(Object.values(LIBRARY).flatMap(l => [...l.in, ...l.out, ...l.set ?? []].flatMap(p => [p.name, ...p.choices ?? []])));
+  const names = new Set(Object.values(LIBRARY).flatMap(l => [...l.in, ...l.out, ...l.set ?? []].flatMap(p => [p.name, ...p.choices ?? []])).concat(READY_SOUNDS.flatMap(r => [r, ...libraryPins(PD_SOUND, { Patch: r })!.in.map(p => p.name)])));
   for (const f of [PICTURE, ASSETS, READABLE, ...RECIPES]) for (const [, w] of read(f).replace(/```json\n[^]*?```/g, '').matchAll(/`([^`\n]+)`/g)) { if (/^[a-z]+(-[a-z\d]+)+$/.test(w!)) assert.ok(Object.hasOwn(LIBRARY, `artlux/${w}@1`), w); else if (/^[A-Z][A-Za-z\d ]*$/.test(w!)) assert.ok(names.has(w!) || (ICONS as readonly string[]).includes(w!) || /^Icon (File |Path )?\d$/.test(w!), w); }
 });

@@ -2,8 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
-- **Your own sounds, made in Pure Data.** The new node *PdSound* plays a patch from a `.pd` file, and each `[r name]` in it becomes a
-  pin. A patch that hangs or stops is started again, and the other sounds play on. See
+- **A wind, water and a wind turbine that sound more real, and sounds of your own.** The new node *PdSound* has these three ready, made by
+  comparing them with recordings from outdoors. It also plays a Pure Data patch from a `.pd` file: each `[r name]` in it becomes a pin. A patch that hangs or stops is started again, and the other sounds play on. See
   [a sound of your own](docs/INTERACTIVE-START.md). **Not tested yet:** a real sound card, macOS and Linux. The program that plays it
   is not in the installers yet: on a PC for development, run `npm run build:pd-sound`.
 - **A plain block only tidies the canvas.** Two blocks can now give values to each other: one node of the first goes into

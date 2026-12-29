@@ -57,5 +57,7 @@ for late,fac,left,right in ((60,1,0.8,0.35),(330,0.71,0.35,0.8),(700,1.55,0.6,0.
     u=wind(late,75,0.9); v=k(u,20*200*fac); fr=p('clip~ 25 6000',(p('/~',(v,0,0),(p('clip~ 1 60',(mm,0,0)),0,1)),0,0))
     t=p('vcf~ 16',(noise(),0,0),(fr,0,1)); t=mul(mul(t,power(u,3)),ropes)
     out[0].append(k(t,left*7)); out[1].append(k(t,right*7))
-ends=[p('clip~ -0.95 0.95',(p('*~ 0.12',*[(q,0,0) for q in parts]),0,0)) for parts in out]
+ends=[]                                 # twice as loud as measured, bent softly, never above 0.88
+for parts in out:
+    x=p('*~ 0.27',*[(q,0,0) for q in parts]); m=p('rsqrt~',(p('+~ 1',(mul(x,x),0,0)),0,0)); ends.append(k(mul(x,m),0.88))
 p('dac~ 1 2',(ends[0],0,0),(ends[1],0,1)); p.save('wind.pd'); print(len(p.o),'objects')

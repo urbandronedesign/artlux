@@ -45,7 +45,7 @@ def rnd(bang,lo,hi,e=1):               # a number by chance; e > 1: small ones a
 
 # what was set against the recordings
 PICT,SWELL,GROUP,SWAY,LICK,RUSHM=8,220,430,110,105,45
-BED=(3.2,1.1,0.32); WAVE=(3.2,1.3,0.5,0.7); GAP=(3200,9500); SLAPS=(0.09,0.5); SLAP=(4.0,3.6,0.8,5.5,0.2,3.0); RUSH=(3.0,0.6,0.35); GAIN=0.3
+BED=(3.2,1.1,0.32); WAVE=(3.2,1.3,0.5,0.7); GAP=(3200,9500); SLAPS=(0.09,0.5); SLAP=(4.0,3.6,0.8,5.5,0.2,3.0); RUSH=(3.0,0.6,0.35); GAIN=0.6
 fsea,flap,frush,fhull,fdist,frise=ctl('sea',0.4),ctl('lapping',0.5),ctl('rush',0),ctl('hull',0.5),ctl('distance',0.4),ctl('rise',-1)
 sea,lapp,rush,hull,dist=[sig(f) for f in (fsea,flap,frush,fhull,fdist)]
 near=inv(dist); out=([],[]); rootsea=p('sqrt',(fsea,0,0)); rootlap=p('sqrt',(flap,0,0))

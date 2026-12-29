@@ -2,7 +2,7 @@
 //   artlux-sound host [--silent]     orders come as lines of JSON on stdin, what happens goes out the same way. --silent opens no sound card: for tests.
 //   artlux-sound worker <file> …     one patch, started by the host.
 //   artlux-sound even                      numbers of the head filter, before and after what evens it out.
-//   artlux-sound render <patch> <wav> <seconds> [pin=value …] [--other=7]     to a file, as fast as it goes; --other: another chance.
+//   artlux-sound render <patch> <wav> <seconds> [pin=value …] [--other=7] [--moves=<file>]     to a file, as fast as it goes; --other: another chance; --moves: lines "second pin value" or "second pin !", in order.
 // Each patch has a process of its own: one that hangs or dies is started again, and the others play on. It makes its sound a little ahead,
 // into memory that both see. The host never waits for it: what is not there in time is silence.
 //
@@ -245,8 +245,10 @@ static int render(int c, char** v) {
   Patch p(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(v[2])), 2, rate, juce::File::createTempFile(".pd"), other); if (!p.file) { std::printf("cannot be opened. %s\n", told.said); return 1; }
   for (int i = 5; i < c; ++i) { const juce::String a(v[i]); libpd_float(a.upToFirstOccurrenceOf("=", false, false).toRawUTF8(), a.fromFirstOccurrenceOf("=", false, false).getFloatValue()); }
   const auto f = juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(v[3])); f.deleteFile(); juce::WavAudioFormat w; std::unique_ptr<juce::AudioFormatWriter> to(w.createWriterFor(new juce::FileOutputStream(f), rate, 2, 24, {}, 0)); if (!to) return 1;
-  juce::AudioBuffer<float> b(2, kTick); float x[kTick * 2], top = 0; const int n = (int) (juce::String(v[4]).getDoubleValue() * rate / kTick);
-  for (int i = 0; i < n; ++i) { libpd_process_float(1, nullptr, x); for (int k = 0; k < kTick; ++k) for (int q = 0; q < 2; ++q) b.setSample(q, k, x[k * 2 + q]); top = juce::jmax(top, b.getMagnitude(0, kTick)); to->writeFromAudioSampleBuffer(b, 0, kTick); }
+  std::vector<std::tuple<double, std::string, float, bool>> moves; for (int i = 5; i < c; ++i) if (juce::String(v[i]).startsWith("--moves=")) for (auto& l : juce::StringArray::fromLines(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(v[i]).substring(8)).loadFileAsString())) { const auto w = juce::StringArray::fromTokens(l, false); if (w.size() == 3) moves.push_back({ w[0].getDoubleValue(), w[1].toStdString(), w[2].getFloatValue(), w[2] == "!" }); }
+  size_t move = 0; juce::AudioBuffer<float> b(2, kTick); float x[kTick * 2], top = 0; const int n = (int) (juce::String(v[4]).getDoubleValue() * rate / kTick);
+  for (int i = 0; i < n; ++i) { for (; move < moves.size() && std::get<0>(moves[move]) * rate <= (double) i * kTick; ++move) { const auto& [t, pin, value, hit] = moves[move]; if (hit) libpd_bang(pin.c_str()); else libpd_float(pin.c_str(), value); }
+    libpd_process_float(1, nullptr, x); for (int k = 0; k < kTick; ++k) for (int q = 0; q < 2; ++q) b.setSample(q, k, x[k * 2 + q]); top = juce::jmax(top, b.getMagnitude(0, kTick)); to->writeFromAudioSampleBuffer(b, 0, kTick); }
   std::printf("peak %.3f. %s\n", top, told.said); return 0;
 }
 /** For a check: how loud each part of the sound is, all around, before and after. */

@@ -9,12 +9,14 @@ Whole and right. Connected to the app (MCP)? `{"do": "addRecipe", "name": …}` 
 | wind, a storm, howling in ropes | `wind-sound`: `Strength`, `Gusts`, `Howl`. `Gust` bends grass, trees, sails |
 | a wind turbine, a large fan | `turbine-sound`: `Angle` turns the rotor of the picture, or a rotor that turns already goes into `Rotor` |
 | sea, a lake, a boat that lies or goes | `water-sound`: `Sea`, `Lapping` at a hull, `Rush` along it. `Rise` lifts the boat |
+| wind, water or a turbine that must sound **real** (Windows only) | `pd-sound` with the setting `Patch` = `Wind`, `Water` or `Turbine`; the pins stand below |
 | under water: a reef, an aquarium, a dive | `underwater-sound`: more life, more `Crackle` and `Fish`; deeper, more `Depth` |
 | a boat, a tractor, a generator | `engine-sound`: `Speed` through a `damper` from 0 is its start |
 | steam, a waterfall, a thud, a whoosh, a far road | `noise-sound` with `Low` and `High`; a wire on `Play` makes one puff |
 | a beep, a signal, a hum | `tone-sound` |
 | a voice, music, an animal, a bell, rain, thunder | a file of the person in an `audio-player`: no node computes these |
 
+- **`pd-sound`: its pins follow `Patch`.** `Wind`: `Strength`=0.6, `Gust`=0.5, `Leaves`=0.5 (at sea 0.1), `Ropes`=0.15, `Ear`=0.2, `Rope`=8 mm. `Water`: `Sea`=0.4, `Lapping`=0.5, `Rush`=0, `Hull`=0.5, `Distance`=0.4 (all 0 to 1), `Rise` (-1 to 1: the height of the water in the picture), the event `Wave`. `Turbine`: `Speed`=10, `Angle` (degrees of the rotor in the picture; then `Speed` does not count), `Swish`=0.5, `Hum`=0.3, `Tower`=0.3, `Distance`=200 m. It gives no `Gust`, `Rise` or `Angle`: move the picture with an `lfo` or a `stopwatch`, and wire the same value into the sound. Never write a Pure Data patch yourself unless they ask for one.
 - **Quiet is right.** Three or four sounds at once: one in front with `Volume` 0.6 to 1, the others 0.2 to 0.5.
 - **The picture moves with the sound**, never beside it: wire `Gust`, `Angle` and `Rise` into it.
 - **From a place:** `sound-place` gives `Volume` and `Pan` for any sound. A `turbine-sound` has its own `Distance`: give it `Distance` and `Pan`, not `Volume`, or it counts twice.

@@ -1,6 +1,6 @@
 #N canvas 60 60 1250 900 12;
 #X text 20 20 pin speed 10 0 40 Turns in a minute. A large one makes 5 to 12.;
-#X text 170 20 pin angle -1 -1 360 The angle of a rotor that turns already \, in degrees. -1: nothing is wired \, and Speed counts.;
+#X text 170 20 angle angle Of a rotor that turns already: then one hears the blade one sees \, and Speed does not count.;
 #X text 320 20 pin swish 0.5 0 1 How much each blade stands out. 0: an even rush.;
 #X text 470 20 pin hum 0.3 0 1 How loud the machine is. Its tone rises with the speed.;
 #X text 620 20 pin tower 0.3 0 1 The soft thump when a blade passes the tower.;
@@ -529,7 +529,7 @@
 #X obj 1070 2230 *~;
 #X obj 20 2264 lop~ 2500;
 #X obj 170 2264 lop~ 3900;
-#X obj 320 2264 *~ 0.6;
+#X obj 320 2264 *~ 1.2;
 #X obj 470 2264 *~;
 #X obj 620 2264 +~ 1;
 #X obj 770 2264 rsqrt~;
@@ -539,7 +539,7 @@
 #X obj 170 2298 *~;
 #X obj 320 2298 lop~ 2500;
 #X obj 470 2298 lop~ 3900;
-#X obj 620 2298 *~ 0.6;
+#X obj 620 2298 *~ 1.2;
 #X obj 770 2298 *~;
 #X obj 920 2298 +~ 1;
 #X obj 1070 2298 rsqrt~;

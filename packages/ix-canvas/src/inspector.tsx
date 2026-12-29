@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, PD_SOUND, PUCKS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -210,10 +210,13 @@ function Input({ project, path, trail, id, node, pin, part: block }: { project: 
 const limitsOf = (p: PinSpec): Partial<Channel> => (p.kind === 'number' ? { min: p.min ?? 0, max: p.max ?? Math.max(1, typeof p.value === 'number' ? p.value * 2 : 1), ...(p.unit && { unit: p.unit }) } : { min: undefined, max: undefined, ...(p.choices && { choices: p.choices }) } as Partial<Channel>);
 /** The patch of a PdSound is made in Pure Data: here it comes in from a file, and goes out as a text. */
 function PatchFile({ path, id, node }: { path: string; id: Id; node: GraphNode }) {
-  const api = useApi(), pick = useRef<HTMLInputElement>(null), code = typeof node.set?.Patch === 'string' ? node.set.Patch : '';
-  const take = async (f: File | undefined) => { if (!f) return; const text = (await f.text()).replace(/\r\n?/g, '\n'), { wrong } = readPatch(text); if (wrong) { api.say(`"${f.name}" cannot be used: ${wrong}.`); return; } api.send([{ do: 'setSetting', graph: path, id, name: 'Patch', value: text }, ...(node.name ? [] : [{ do: 'renameNode', graph: path, id, name: f.name.replace(/\.pd$/i, '') } as Edit])]); };
-  return <p className="buttons"><Bt onClick={() => pick.current?.click()}>Take a .pd file</Bt>{code && <Bt onClick={async () => { api.say(await toClipboard(code) ? 'Copied. Paste it into an empty text file that ends with .pd, and open that in Pure Data.' : 'It could not be copied.'); }}>Copy the patch</Bt>}
-    <input ref={pick} type="file" accept=".pd" hidden aria-label="A patch of Pure Data" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} /></p>;
+  const api = useApi(), pick = useRef<HTMLInputElement>(null), code = patchOf(node.set?.Patch), OWN = 'My own', ready = READY_SOUNDS.some(r => r === code);
+  /** The title follows the sound, until the author gives another one. */
+  const choose = (to: string) => { if (to !== OWN) api.send([{ do: 'setSetting', graph: path, id, name: 'Patch', value: to }, ...(!node.name || READY_SOUNDS.some(r => r === node.name) ? [{ do: 'renameNode', graph: path, id, name: to } as Edit] : [])]); };
+  const take = async (f: File | undefined) => { if (!f) return; const text = (await f.text()).replace(/\r\n?/g, '\n'), { wrong } = readPatch(text); if (wrong) { api.say(`"${f.name}" cannot be used: ${wrong}.`); return; } api.send([{ do: 'setSetting', graph: path, id, name: 'Patch', value: text }, ...(node.name && !READY_SOUNDS.some(r => r === node.name) ? [] : [{ do: 'renameNode', graph: path, id, name: f.name.replace(/\.pd$/i, '') } as Edit])]); };
+  return <><Row label="Sound" title="A ready sound, or a patch of your own"><Pick label="Sound" value={ready ? code : OWN} options={[...READY_SOUNDS.map((r): [string, string] => [r, r]), ...(ready ? [] : [[OWN, OWN] as [string, string]])]} onPick={choose} /></Row>
+    <p className="buttons"><Bt onClick={() => pick.current?.click()}>Take a .pd file</Bt>{code && <Bt onClick={async () => { api.say(await toClipboard(patchText(code)) ? 'Copied. Paste it into an empty text file that ends with .pd, and open that in Pure Data.' : 'It could not be copied.'); }}>Copy the patch</Bt>}
+    <input ref={pick} type="file" accept=".pd" hidden aria-label="A patch of Pure Data" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} /></p></>;
 }
 function Setting({ project, path, id, node, pin }: { project: Project; path: string; id: Id; node: GraphNode; pin: PinSpec }) {
   const api = useApi(), v = node.set?.[pin.name] ?? pin.value ?? null, /* The title follows the file, until the author gives another one. */ mine = pin.name === 'File' && !!node.name && node.name === fileTitle(node.use, v),

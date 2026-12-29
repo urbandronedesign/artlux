@@ -168,12 +168,43 @@ These nodes make their sound themselves. There is no recording, so it never repe
 
 The assistant knows a whole scene with all of them: ask for *a boat in front of wind turbines*.
 
-**A sound of your own, from Pure Data.** *PdSound* plays a patch that you make in [Pure Data](https://puredata.info). A new one plays a wind: *Strength*, *Gust*
-(how much it comes and goes), *Leaves*, *Ropes* (how loud they sing), *Rope* (how thick, in mm) and *Ear* (the rush of air at your ear).
+### Wind, water and a turbine that sound more real
+
+*PdSound* is one node with three ready sounds. They were made by comparing them with recordings from outdoors, so they come closer to
+the real thing than *WindSound*, *WaterSound* and *TurbineSound* above. Click the node and choose under **Sound**. Its pins change with the choice.
+
+| Sound | Pin | What it does |
+| --- | --- | --- |
+| **Wind** | *Strength* | From no wind to a storm. |
+| | *Gust* | How much it comes and goes. |
+| | *Leaves* | Trees and grass. At sea: 0 to 0.2. |
+| | *Ropes*, *Rope* | How loud ropes and stays sing, and how thick they are, in mm. Thin ones sing higher. |
+| | *Ear* | The rush of air at your own ear. |
+| **Water** | *Sea*, *Distance* | How high the waves are, and how far away they break. |
+| | *Lapping*, *Hull* | How much it slaps at the boat, and how hollow the boat answers. |
+| | *Rush* | How fast the boat goes. 0: it lies still. |
+| | *Rise* | The height of the water in your picture, from -1 to 1. Then the slaps follow the waves one sees. |
+| | *Wave* | An event: one wave now. |
+| **Turbine** | *Speed* | Turns in a minute. A large one makes 5 to 12. |
+| | *Angle* | The angle of the rotor in your picture. Then one hears the blade one sees, and *Speed* does not count. |
+| | *Swish*, *Hum*, *Tower* | The blades, the machine, and the soft thump when a blade passes the tower. |
+| | *Distance* | In metres. Farther is quieter and duller. |
+
+All of them also have *Volume*, *Pan*, *Around*, *Fade In*, *Fade Out* and *Enabled*.
+
+- **Learn it by trying:** press F1 on the node. Behind the wind there are three more examples: water at a boat, a turbine, and a bell of your own.
+- **From a place in a 3D scene:** a *SoundPlace* gives *Volume* and *Pan*. For the turbine take its *Distance* and *Pan*, and not its *Volume*.
+- **Two of the same** never sound as one: each start is a little different.
+- **Only on Windows for now.** On another system the node says that it cannot be heard.
+
+### A sound of your own, from Pure Data
+
+*PdSound* also plays a patch that you make in [Pure Data](https://puredata.info).
 
 1. In your patch, give each input a name with `[r strength]`, and end with `[dac~]`.
 2. Put a comment beside it: `pin strength 0.5 0 1 How strong it is`. That is the value at the beginning, the smallest, the largest, and
-   the help. For a bang: `event slap One wave against the hull`.
+   the help. For a bang: `event slap One wave against the hull`. For an angle, any number of turns: `angle rotor Of the rotor`. The patch
+   gets 0 to 360, or -1 while nothing is wired.
 3. Click the node, then **Take a .pd file**. Each input is a pin now. After a change in Pure Data, take the file again.
 
 - The patch stands in the project itself, so nothing gets lost when you copy the project.

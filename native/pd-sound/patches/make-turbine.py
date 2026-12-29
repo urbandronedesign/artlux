@@ -34,7 +34,7 @@ def noise(): return p('noise~')
 def power(u,e): return p(f'pow~ {e}',(u,0,0))
 def wander(hz,amp): return k(lop(noise(),hz,hz*3),amp/(1.0*math.sqrt(hz/24000*math.pi/2)*0.577*0.85))   # slow, about -amp to amp (one sd)
 def exp(a): return p('exp~',(a,0,0))
-for t in ('pin speed 10 0 40 Turns in a minute. A large one makes 5 to 12.','pin angle -1 -1 360 The angle of a rotor that turns already \\, in degrees. -1: nothing is wired \\, and Speed counts.','pin swish 0.5 0 1 How much each blade stands out. 0: an even rush.',
+for t in ('pin speed 10 0 40 Turns in a minute. A large one makes 5 to 12.','angle angle Of a rotor that turns already: then one hears the blade one sees \\, and Speed does not count.','pin swish 0.5 0 1 How much each blade stands out. 0: an even rush.',
           'pin hum 0.3 0 1 How loud the machine is. Its tone rises with the speed.','pin tower 0.3 0 1 The soft thump when a blade passes the tower.','pin distance 200 0 20000 How far away it is \\, in metres. Farther is quieter and duller.'): p.note(t)
 speed=inp('speed',10,400); swish=inp('swish',0.5); swish=mul(swish,plus(k(swish,-0.3),1.15)); hum=inp('hum',0.3); tower=inp('tower',0.3); metres=num('distance',200)
 # --- where the rotor is, as cosine and sine: these two have no jump from 360 to 0, and a step of the picture becomes a short straight line
@@ -84,6 +84,6 @@ d=p('max 20',(p('line 200 20',(p(r'\$1 300',(metres,0,0),kind='msg'),0,0)),0,0))
 inv=p('* 900',(p('pow 0.65',(p('/',(w,0,0),(w,1,1)),0,0)),0,0)); h1=p('min 7000',(inv,0,0)); h2=p('min 7400',(p('* 1.55',(inv,0,0)),0,0))
 ends=[]
 for q in sides:
-    s=mul(add(*q),fall); s=p('lop~ 2500',(s,0,0),(h1,0,1)); s=p('lop~ 3900',(s,0,0),(h2,0,1)); s=k(s,0.60)
+    s=mul(add(*q),fall); s=p('lop~ 2500',(s,0,0),(h1,0,1)); s=p('lop~ 3900',(s,0,0),(h2,0,1)); s=k(s,1.20)
     m=p('rsqrt~',(plus(mul(s,s),1),0,0)); ends.append(k(mul(s,m),0.88))      # bends what is loud, never above 0.88
 p('dac~ 1 2',(ends[0],0,0),(ends[1],0,1)); p.save(NAME); print(len(p.o),'objects')

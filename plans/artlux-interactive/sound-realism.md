@@ -38,7 +38,7 @@ Three versions were made (`patches/wind-better-v1.pd`, `-v2.pd`, `wind-better.pd
 
 ## The patch
 
-`native/pd-sound/patches/wind.pd`, 226 objects, plain Pd, stereo, 1 % of one core (first wind 0.25 %). Written by `make.py` beside it.
+`native/pd-sound/patches/wind.pd`, 234 objects, plain Pd, stereo, 1 % of one core (first wind 0.25 %). Written by `make.py` beside it.
 Inputs: `strength` 0-1 (0 is silent), `gust` 0-1, `leaves` 0-1, `ropes` 0-1, `rope` (2-30 mm), `ear` 0-1. It has start values, so it plays alone.
 Twice the wind gives about 8 dB more [measured]; for trees 23 to 35 x log(speed) was measured, which is 7 to 10 dB [page: Bolin 2006, https://puc.sd.gov/commission/dockets/electric/2018/EL18-053/prefiledexhibits/intervenors/kilby/K28.pdf].
 **For the scene:** if the picture has gusts of its own, set `gust` to 0 and drive `strength`, so that both stay one. At sea: `leaves` 0 to 0.2, `ropes` 0.3 to 0.6.

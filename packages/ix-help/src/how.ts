@@ -10,7 +10,54 @@ const how = (word: string, find: string, idea: Omit<Idea, 'use' | 'show'> & { sh
 /** Its states in rows, so that the drawing of four is not a long strip. */
 const inRows = (m: Machine, wide = 2): Machine => ({ ...m, states: Object.fromEntries(Object.entries(m.states).map(([id, s], i) => [id, { ...s, at: [i % wide * 240, Math.floor(i / wide) * 130] as [number, number] }])) });
 
+/** One tap is on, the next one off: a help makes no noise by itself. */
+const onOff = () => node('counter', { Mode: 'Wrap' }, is({ Max: 1 }));
+const flat = () => node('renderer-2d', { Size: 'As the screen' }, is({ Background: DARK, Transparent: false }));
+/** The smallest whole patch: one number, one event, one sound. */
+const BELL = String.raw`#N canvas 60 60 640 420 12;
+#X text 20 20 pin pitch 440 100 2000 How high the bell is \, in Hz.;
+#X text 320 20 event strike Strikes the bell once.;
+#X obj 20 60 r pitch;
+#X obj 320 60 r strike;
+#X obj 20 160 osc~ 440;
+#X obj 140 110 * 2.76;
+#X obj 140 160 osc~ 1214;
+#X msg 320 110 1 4 \, 0 1800 4;
+#X obj 320 160 vline~;
+#X obj 320 210 *~;
+#X obj 140 210 *~ 0.4;
+#X obj 20 260 *~;
+#X obj 20 310 *~ 0.35;
+#X obj 20 360 dac~ 1 2;
+#X connect 2 0 4 0;
+#X connect 2 0 5 0;
+#X connect 5 0 6 0;
+#X connect 3 0 7 0;
+#X connect 7 0 8 0;
+#X connect 8 0 9 0;
+#X connect 8 0 9 1;
+#X connect 6 0 10 0;
+#X connect 4 0 11 0;
+#X connect 10 0 11 0;
+#X connect 9 0 11 1;
+#X connect 11 0 12 0;
+#X connect 12 0 13 0;
+#X connect 12 0 13 1;
+`;
+
 export const HOW_HELP: Record<string, HelpPatch> = {
+  'pd-water': how('pd-sound', 'realistic water, sea sound, waves, lapping, hull, boat sound, shore', { title: 'PdSound: water at a boat', show: 'table', tryThis: 'Tap the table with one finger: you hear the sea, and it slaps at the boat. Then click Water and set Rush to 1: the boat goes.',
+    notes: ['The boat is seen when the sound plays. One Wave lifts it and goes into Rise too.', 'Sea: how high the waves are. Lapping: the slaps. Hull: how hollow the boat answers.', 'Wave is an event: a tap or a button there makes one wave break beside you.'],
+    columns: [{ touches: node('touches'), wave: wave(0.15) }, { count: onOff(), high: to('Up and down', 160, -160) }, { water: node('pd-sound', { Patch: 'Water' }, { name: 'Water' }), place: node('transform-2d') }, { boat: node('rectangle', undefined, is({ Width: 700, Height: 160, Round: 60 })) }, { view: flat() }, { wall: screen() }],
+    wires: 'touches.Tapped > count.Up; count.At Max > water.Enabled; wave.Wave > water.Rise; water.Playing > place.Scale X; wave.Wave > high.Input; high.Output > place.Translate Y; place.Transform > boat.Transform; boat.Layer > view.Layers; view.Picture > wall.Picture' }),
+  'pd-turbine': how('pd-sound', 'realistic turbine, windmill, rotor sound, blades, swish, far away', { title: 'PdSound: the blade that one hears', show: 'table', tryThis: 'Tap the table with one finger: each blade swishes on its way down. Then click Turbine and set Distance to 2000: it is far away.',
+    notes: ['One angle turns the rotor and goes into Angle. So sound and picture cannot run apart. Speed does not count then.', 'Distance is in metres. Far away it is quieter and duller, so do not make Volume smaller too.', 'Swish is how much each blade stands out, Hum the machine, Tower the soft thump at the tower.'],
+    columns: [{ touches: node('touches'), degrees: with_('stopwatch', { Speed: 60 }, 'Degrees') }, { count: onOff() }, { turbine: node('pd-sound', { Patch: 'Turbine' }, { name: 'Turbine' }), three: node('add', undefined, is({ B: [0, 120, 240] })) }, { turn: node('transform-2d') }, { rotor: node('rectangle', undefined, is({ At: { x: 0, y: -220 }, Width: 50, Height: 420, Round: 25 })) }, { view: flat() }, { wall: screen() }],
+    wires: 'touches.Tapped > count.Up; count.At Max > turbine.Enabled; degrees.Time > turbine.Angle; degrees.Time > three.A; turbine.Playing > turn.Scale X; three.Result > turn.Rotation; turn.Transform > rotor.Transform; rotor.Layer > view.Layers; view.Picture > wall.Picture' }),
+  'pd-own': how('pd-sound', 'make my own sound, pd file, puredata tutorial, bell, first patch, write a patch', { title: 'PdSound: your own patch, a bell', show: 'table', tryThis: 'Tap the table with one finger: the bell rings. Turn the puck, and tap again: it is higher.',
+    notes: ['The patch has [r pitch] and [r strike]. So the node has the pins Pitch and Strike.', 'A comment in the patch says the rest: "pin pitch 440 100 2000 How high it is", or "event strike Strikes it".', 'Click Bell, then Copy the patch. Paste it into a text file that ends with .pd. Change it in Pure Data, then Take a .pd file.'],
+    columns: [{ touches: node('touches'), puck: node('puck') }, { high: with_('map-range', { 'In Max': 360, 'Out Min': 220, 'Out Max': 1200 }, 'Hz') }, { bell: node('pd-sound', { Patch: BELL }, { name: 'Bell' }), warm: with_('map-range', { 'In Min': 220, 'In Max': 1200, 'Out Min': 0, 'Out Max': 1 }, 'How high') }, { lamps: strip() }],
+    wires: 'touches.Tapped > bell.Strike; puck.Angle > high.Input; high.Output > bell.Pitch; high.Output > warm.Input; bell.Playing > warm.Out Max; warm.Output > lamps.Colour' }),
   room: how('puck', 'units, picture under puck, ring around puck, draw at puck, mm to picture, millimetres, puck in 2d', { title: 'A picture makes room for a puck', show: 'table', tryThis: 'Move the puck: the lines make room for it. Turn the puck: they turn too. Lift it: they come back.',
     notes: ['Units of the Puck is on Picture. So At fits what a Renderer draws, and the picture lies right under the puck.', 'Here is the Strength. The Damper makes it soft, so nothing jumps when the puck comes or goes.', 'The Renderer has the size of the table. Its picture is the Background there.'],
     columns: [{ puck: node('puck', { Which: '1', Units: 'Picture' }), grid: with_('grid-spread', { Columns: 27, Rows: 15, Width: 1680, Height: 900 }) }, { soft: with_('damper', { Time: 0.3 }) }, { room: with_('push-away', { Radius: 170 }) }, { place: node('transform-2d') }, { line: with_('rectangle', { Width: 40, Height: 8 }, 'Line') }, { sheet: node('renderer-2d', { Size: 'As the screen' }, is({ Background: DARK, Transparent: false })) }, { table: table() }],

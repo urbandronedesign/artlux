@@ -24,7 +24,6 @@ export * from './sdf.ts';
 export * from './av.ts';
 export * from './sound-fx.ts';
 export * from './pd.ts';
-export { PD_STARTER } from './pd-starter.ts';
 export * from './talk.ts';
 export * from './objects.ts';
 export * from './light.ts';

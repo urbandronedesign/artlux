@@ -1,5 +1,4 @@
 // The patches of sound, camera and microphone. A help that opens must not make a noise, light the lamp of a camera or listen: each of them waits for a tap.
-import { PD_STARTER } from '@artlux/ix-contracts';
 import type { HelpPatch } from '@artlux/ix-contracts';
 import { coldToWarm, colours, DARK, image, is, node, of, patch, screen, strip, WARM } from './make.ts';
 
@@ -52,8 +51,8 @@ export const AV_HELP: HelpPatch[] = [
     notes: ['The finger is where the sound comes from, and the puck is the ears.', 'In a 3D scene: the Transform of the thing into Place, and the Camera of the Renderer into Camera.', 'Near: up to there it is at full volume. Twice as far is half as loud.'],
     columns: [{ touches: node('touches'), puck: node('puck') }, { ear: node('sound-place', undefined, is({ Near: 200, Far: 1500 })) }, { beep: node('tone-sound', undefined, is({ Length: 0.8 })) }, { both: node('multiply') }, { mix: colours([DARK, WARM]) }, { lamps: strip() }],
     wires: 'touches.At > ear.Place; puck.At > ear.Listener; touches.Tapped > beep.Play; ear.Volume > beep.Volume; ear.Pan > beep.Pan; ear.Volume > both.A; beep.Playing > both.B; both.Result > mix.Value; mix.Colour > lamps.Colour' }),
-  patch({ use: of('pd-sound'), title: 'PdSound: a wind made in Pure Data', show: 'table', tryThis: 'Tap the table with one finger: the wind begins. Turn the puck to the right: it becomes a storm. Tap again: it fades away.',
-    notes: ['Each pin is an [r name] in the patch: Strength, Gust, Leaves, Ropes, Ear, Rope. Your own patch brings its own pins.', 'To use your own, click PdSound and give it a .pd file. Only plain Pure Data works, without extra libraries.', 'With headphones: give Around a number, and the wind comes from there.'],
-    columns: [{ touches: node('touches'), puck: node('puck') }, { count: onOff(), storm: node('map-range', undefined, is({ 'In Max': 360 })) }, { wind: node('pd-sound', { Patch: PD_STARTER }) }, { mix: colours([DARK, WARM]) }, { lamps: strip() }],
+  patch({ use: of('pd-sound'), title: 'PdSound: a wind, made in Pure Data', show: 'table', tryThis: 'Tap the table with one finger: the wind begins. Turn the puck to the right: it becomes a storm. Tap again: it fades away.',
+    notes: ['Click Wind: under Sound you choose Wind, Water or Turbine. Each has its own pins.', 'Gust is how much it comes and goes. Leaves are trees and grass, Ropes sing. At sea: few Leaves, more Ropes.', 'With headphones: give Around a number, and the wind comes from there.'],
+    columns: [{ touches: node('touches'), puck: node('puck') }, { count: onOff(), storm: node('map-range', undefined, is({ 'In Max': 360 })) }, { wind: node('pd-sound', { Patch: 'Wind' }, { name: 'Wind' }) }, { mix: colours([DARK, WARM]) }, { lamps: strip() }],
     wires: 'touches.Tapped > count.Up; puck.Angle > storm.Input; count.At Max > wind.Enabled; storm.Output > wind.Strength; wind.Playing > mix.Value; mix.Colour > lamps.Colour' }),
 ];
