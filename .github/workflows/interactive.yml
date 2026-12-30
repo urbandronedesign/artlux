@@ -142,6 +142,16 @@ jobs:
           cargo build --release --manifest-path native/hap/Cargo.toml
           node scripts/copy-native.cjs
 
+      # The Art-Net and sACN packets as they leave these systems. The test is skipped without the addon, and the `test` job
+      # builds none, so it runs here; the `test -f` keeps a moved file from turning it into a silent skip.
+      - name: The lamp output on the wire (macOS, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f native/output-engine/output-engine.node
+          node --test tests/interactive/app-lights.test.ts
+
       - name: Install the NDI SDK (macOS)
         if: runner.os == 'macOS'
         run: |
