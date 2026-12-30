@@ -44,6 +44,8 @@ async function launch(userData, args = [], raw = false) {
   const env = { ...process.env, ARTLUX_IX_HIDDEN: '1', ARTLUX_IX_NODE: process.execPath };
   // Set in a terminal of VS Code, it would make Electron a plain Node.
   delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL;
+  // Left over in a shell, it would let a test app hear the real machines of the network and connect to one by itself. A walk with farms of its own gives a port.
+  if (env.ARTLUX_IX_EARS === 'network') delete env.ARTLUX_IX_EARS;
   const child = spawn(process.env.IX_EXE ?? electron(), ['--inspect=127.0.0.1:0', ...process.env.IX_EXE ? [] : [entry], `--user-data-dir=${userData}`, '--remote-debugging-port=0', ...CARD ? [] : SOFTWARE, ...args], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   alive.add(child);
   let log = '';
