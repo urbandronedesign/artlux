@@ -7,6 +7,7 @@ import { applyEdits, takeBlock } from '@artlux/ix-project';
 import { leaving } from '../src/model.ts';
 import { findNodes, innerOf } from '../src/search.ts';
 import { tryBlock } from '../src/try-block.ts';
+import { readFileSync } from 'node:fs';
 
 const part = (id: string, inputs: Pin[], outputs: Pin[], nodes: Record<string, GraphNode> = {}): Part => ({ format: FORMAT, id, name: id, inputs, outputs, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [400, 0] }, ...nodes }, wires: [] } });
 const block = (id: string, name: string, outputs: Pin[], inputs: Pin[] = []): LibraryBlock => ({ card: { format: FORMAT, id, name, version: 1, sheet: { about: 'One sentence.' }, main: { as: 'block', id }, example: {} } as LibraryBlock['card'], code: false,
@@ -38,4 +39,12 @@ test('Try: played by a state, and an event has a button', () => {
   const t = tryBlock(block('show', 'Show', [WALL, FINISHED], [{ name: 'Next', kind: 'event' }]), 'artlux', libraryPins); assert.ok(!('reason' in t));
   assert.equal(t.see, 'wall'); assert.deepEqual(t.press.map(x => x.pin), ['Next']); assert.ok(t.project.root.wires.some(w => w.to[0] === 'wall'));
   const v = tryBlock(block('sum', 'Sum', [{ name: 'Value', kind: 'number' }]), 'artlux', libraryPins); assert.ok(!('reason' in v)); assert.equal(v.see, 'values'); assert.deepEqual(v.reads.map(r => r.pin.name), ['Value']);
+});
+test('Try: an example with any ending that the app takes as a film is played as a film', () => {
+  const list = /film: \[([^\]]*)\]/.exec(readFileSync(new URL('../../../src/interactive/preload/bridge.ts', import.meta.url), 'utf8'))![1]!, films = [...list.matchAll(/'(\w+)'/g)].map(m => m[1]!);
+  assert.ok(films.includes('m4v'), list);
+  for (const end of films) {
+    const b = block('show', 'Show', [WALL], [{ name: 'Film', kind: 'content' }]); b.card.example = { Film: `examples/clip.${end}` };
+    const t = tryBlock(b, 'artlux', libraryPins); assert.ok(!('reason' in t)); assert.equal(t.project.root.nodes['file0']?.use, 'artlux/video-file@1', end);
+  }
 });

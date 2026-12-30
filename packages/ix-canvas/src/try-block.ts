@@ -7,7 +7,8 @@ import { applyEdits, isExamplePath, pinsOfNode, takeBlock } from '@artlux/ix-pro
 export interface Trying { project: Project; see: 'wall' | 'puck' | 'values'; press: { node: Id; pin: string }[]; reads: { node: Id; pin: PinSpec }[] }
 /** Before it begins again. */
 const PAUSE = 900;
-const FILM = /\.(mp4|mov|webm)$/i, EXAMPLES = 'assets/';
+// The endings that the app takes as a film are `ENDS.film` in its preload, which a package may not import: the test holds this to it.
+const FILM = /\.(mp4|m4v|mov|webm)$/i, EXAMPLES = 'assets/';
 /** The root node of the block, whose events the buttons are. */
 export const SAYS = 'says';
 
