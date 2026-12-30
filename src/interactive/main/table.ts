@@ -8,6 +8,7 @@ import type { TableShow, TableWindow, TableSays } from './outputs.ts';
 import { NOTHING, TABLE_PAGE } from './page.ts';
 import type { Side } from '../preload/stage.ts';
 import { unseen } from './unseen.ts';
+import { createLogPace } from './log-pace.ts';
 
 /** To the visit: a page is there and needs a port; it has died and is loaded again; there is no window any more. */
 export type TableNews = 'wants' | 'lost' | 'gone';
@@ -37,6 +38,8 @@ interface Pane { c: WebContents; view: WebContentsView | null; hello: boolean; e
 export function createTable(o: Options): TableDoor {
   let w: BrowserWindow | null = null, now: TableShow | null = null, /** Where it stands: a display, or a place at the desk. */ stands = '', seen = false, front: Side = 0, /** Of the black: 1 is no picture at all. */ dark = 0, veils = 0;
   const panes: [Pane | null, Pane | null] = [null, null];
+  /** A page that cannot load or dies again and again is tried for ever, and must not fill the log. */
+  const fault = createLogPace();
 
   /** On its display, or at its place. Only when that is another one: a window under the hand of the author is left alone. */
   const put = () => {
@@ -79,10 +82,10 @@ export function createTable(o: Options): TableDoor {
       const k = i.key.toLowerCase(), c = !mod(i) || i.alt ? null : k === 's' ? (i.shift ? 'saveAs' : 'save') : k === 'z' ? (i.shift ? 'redo' : 'undo') : k === 'y' ? 'redo' : null;
       if (c) { e.preventDefault(); if (!i.isAutoRepeat || c === 'undo' || c === 'redo') o.key(c); }
     });
-    c.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) { console.error(`[table] ${url}: ${text} (${code})`); setTimeout(() => { if (mine() && !p.empty) load(p); }, 1000); } });
+    c.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) { fault(`[table] ${url}: ${text} (${code})`); setTimeout(() => { if (mine() && !p.empty) load(p); }, 1000); } });
     c.on('render-process-gone', (_e, d) => {
       if (!mine()) return;
-      console.error(`[table] died: ${d.reason}`);
+      fault(`[table] died: ${d.reason}`);
       if (!p.empty) o.died?.(side);
       // The one that was ended for its silence is known already.
       if (p.hello && !p.ended) o.tell('lost', side);
@@ -104,7 +107,7 @@ export function createTable(o: Options): TableDoor {
     view.setBackgroundColor('#000000'); view.setVisible(false); t.contentView.addChildView(view); view.setBounds({ x: 0, y: 0, width: width!, height: height! });
     const p = wire(side, view.webContents, view);
     // A page can close itself, and Electron does not ask. Then it is one that has died.
-    view.webContents.on('destroyed', () => { if (panes[side] !== p || w !== t) return; panes[side] = null; t.contentView.removeChildView(view); console.error('[table] died: closed'); if (!p.empty) o.died?.(side); if (p.hello && !p.ended) o.tell('lost', side); if (!p.empty) setTimeout(() => { if (w === t && !panes[side]) { const q = paneOf(side); if (q) { q.empty = false; load(q); if (side === front) q.view?.setVisible(true); } } }, 1000); });
+    view.webContents.on('destroyed', () => { if (panes[side] !== p || w !== t) return; panes[side] = null; t.contentView.removeChildView(view); fault('[table] died: closed'); if (!p.empty) o.died?.(side); if (p.hello && !p.ended) o.tell('lost', side); if (!p.empty) setTimeout(() => { if (w === t && !panes[side]) { const q = paneOf(side); if (q) { q.empty = false; load(q); if (side === front) q.view?.setVisible(true); } } }, 1000); });
     return p;
   };
   const open = () => {
@@ -127,7 +130,7 @@ export function createTable(o: Options): TableDoor {
     panes[1] = null;
     const base = wire(0, t.webContents, null);
     // A page can close its window, and Electron does not ask. Then it is one that has died.
-    t.on('closed', () => { if (w !== t) return; w = null; const told = panes.flatMap((p, i) => (p && p.hello && !p.ended ? [i as Side] : [])), was = panes.map(p => p !== null && !p.empty); panes[0] = panes[1] = null; console.error('[table] died: closed'); if (was[front]) o.died?.(front); for (const s of told) o.tell('lost', s); setTimeout(() => { if (!w && now) { open(); if (was[other(front)]) me.ahead(other(front)); } }, 1000); });
+    t.on('closed', () => { if (w !== t) return; w = null; const told = panes.flatMap((p, i) => (p && p.hello && !p.ended ? [i as Side] : [])), was = panes.map(p => p !== null && !p.empty); panes[0] = panes[1] = null; fault('[table] died: closed'); if (was[front]) o.died?.(front); for (const s of told) o.tell('lost', s); setTimeout(() => { if (!w && now) { open(); if (was[other(front)]) me.ahead(other(front)); } }, 1000); });
     put();
     if (blank) { away(base); return; }
     if (front) { away(base); const p = paneOf(1)!; p.empty = false; load(p); p.view!.setVisible(true); } else { base.empty = false; load(base); }
