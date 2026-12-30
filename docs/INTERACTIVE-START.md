@@ -173,6 +173,8 @@ The assistant knows a whole scene with all of them: ask for *a boat in front of 
 *PdSound* is one node with three ready sounds. They were made by comparing them with recordings from outdoors, so they come closer to
 the real thing than *WindSound*, *WaterSound* and *TurbineSound* above. Click the node and choose under **Sound**. Its pins change with the choice.
 
+**The installers do not have *PdSound* yet:** in an installed app, the node says that it cannot be heard.
+
 | Sound | Pin | What it does |
 | --- | --- | --- |
 | **Wind** | *Strength* | From no wind to a storm. |
