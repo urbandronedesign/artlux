@@ -49,7 +49,7 @@
 - `nearest` At*=0,0, Places*=0,0, Names*="", Reach=100 → Name, Index, Place, Distance, Found. On which thing the puck stands: the nearest of several places, and its name
 
 **Controls, Pucks**
-- `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Tells where a puck is and how it is turned
+- `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Where a puck is and how it is turned
 
 **Controls, Objects**
 - `table-object` Object="", Units=Millimetres/Picture → Here, At, Angle, Turns, Moving, Near

@@ -5530,7 +5530,7 @@ What is drawn around a puck.
 
 ### Puck
 
-Tells where a puck is and how it is turned. Placed does not fire for a puck that is there at the start. In a puck UI, Placed and Lifted never fire: use "start" of the node In there. Only two pucks play at once: a third one is Waiting.
+Where a puck is and how it is turned. "While it lies there": wire Here. Placed and Lifted are the moments; Placed misses a puck there at the start, and neither fires in a puck UI (use "start" of In). A third puck is Waiting.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
