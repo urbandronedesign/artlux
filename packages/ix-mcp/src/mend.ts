@@ -1,12 +1,12 @@
 // A small model writes the name of a node where its id is wanted, "film.Film" for a pin, a bare number for an input. When only ONE thing can be meant, it is
 // taken; what could be two things is refused as before. Only an edit that was refused comes here, so a right one is never touched.
-import { LIBRARY, libraryPins, NEW_THING } from '@artlux/ix-contracts';
-import type { PinSpec, Project } from '@artlux/ix-contracts';
-import { applyEdits, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
+import { ID, inEnglish, knows, LIBRARY, libraryPins, NEW_THING } from '@artlux/ix-contracts';
+import type { Graph, PinSpec, Pins, Project } from '@artlux/ix-contracts';
+import { applyEdits, graphAt, graphs, nodeName, pinsOfNode, playedNodes } from '@artlux/ix-project';
 import { machineAt } from './place.ts';
 import { channelNames, deviceNames, graphNames, graphOf, nodeNames, objectNames, outputNames, stateNames } from './say.ts';
 import { asStates } from './states.ts';
-import { only } from './text.ts';
+import { bare, id as word, json, only, pin, quote, refuse } from './text.ts';
 import type { Named } from './text.ts';
 
 type Obj = Record<string, any>;
@@ -16,9 +16,143 @@ const pins = (l: PinSpec[] | undefined): Named[] => (l ?? []).map(x => ({ id: x.
 const only1 = <T>(l: T[]): T | undefined => (l.length === 1 ? l[0] : undefined);
 export const idFrom = (s: string): string | undefined => s.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || undefined;
 /** What each of the common edits can say. The last thing that is tried: another name for a field has been understood before. */
-const FIELDS: Record<string, string[]> = { addPart: ['as', 'part'], addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], renameNode: ['graph', 'id', 'name'], setInput: ['graph', 'id', 'name', 'input'], setSetting: ['graph', 'id', 'name', 'value'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
+export const FIELDS: Record<string, string[]> = { addPart: ['as', 'part'], addNode: ['graph', 'id', 'node'], removeNode: ['graph', 'id'], renameNode: ['graph', 'id', 'name'], setInput: ['graph', 'id', 'name', 'input'], setSetting: ['graph', 'id', 'name', 'value'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'], addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], removeArrow: ['machine', 'id'], removePart: ['as', 'id'] };
 const STRAY = new Set([...Object.values(FIELDS).flat(), 'play', 'as', 'to', 'from', 'settings']);
+// ── values, as a model writes them ─────────────────────────────────
+type RGB = { r: number; g: number; b: number };
+const COLOURS: [string, number, number, number][] = [['red rouge', 1, 0, 0], ['green vert', 0, 1, 0], ['blue bleu', 0, 0, 1], ['yellow jaune', 1, 1, 0], ['orange', 1, 0.5, 0], ['purple violet', 0.5, 0, 0.5], ['pink rose', 1, 0.4, 0.7], ['white blanc', 1, 1, 1], ['black noir', 0, 0, 0], ['grey gray gris', 0.5, 0.5, 0.5], ['brown marron', 0.6, 0.3, 0.1], ['turquoise', 0.25, 0.88, 0.82]];
+const colourSaid = (c: RGB) => json(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 100) / 100])));
+/** {"r":255,"g":128,"b":0}: whole numbers to 255, one of them 2 or more, can only be counted to 255. Null: it is not that. */
+function fromBytes(v: unknown, said: string[]): RGB | null {
+  if (!isObj(v) || Object.keys(v).sort().join() !== 'b,g,r') return null;
+  const l = [v.r, v.g, v.b]; if (!l.every(x => Number.isInteger(x) && x >= 0 && x <= 255) || !l.some(x => x >= 2)) return null;
+  const c = { r: v.r / 255, g: v.g / 255, b: v.b / 255 };
+  said.push(`Taken as ${colourSaid(c)}: a colour goes from 0 to 1.`); return c;
+}
+/** A comma and three digits is a thousand for one person and a fraction for the next: not taken. */
+const NUMBER = /^-?(\d+(\.\d+)?|\d+,(\d\d?|\d{4,})|0,\d+)$/;
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), pair = (x: unknown): x is [number, number] => Array.isArray(x) && x.length === 2 && x.every(isNum);
+/** What a pin of this kind can only mean by it. Anything else comes back as it is, to be refused. */
+function value(v: unknown, s: PinSpec | undefined, said: string[]): unknown {
+  if (!s) return v;
+  if (isObj(v) && 'value' in v) return { ...v, value: value(v.value, s, said) };
+  const many = !!s.many || !!s.also?.includes('list'), each = () => (many ? (v as unknown[]).map(x => value(x, s, said)) : v), took = (c: RGB, why?: string) => { said.push(`Taken as ${colourSaid(c)}${why ? `: ${why}` : ''}.`); return c; };
+  if (s.kind === 'colour') {
+    if (Array.isArray(v)) return v.length === 3 && v.every(x => isNum(x) && x >= 0 && x <= 1) ? took({ r: v[0], g: v[1], b: v[2] }) : each();
+    if (typeof v === 'string') {
+      const t = v.trim().toLowerCase(), long = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(t); if (long) return { r: parseInt(long[1]!, 16) / 255, g: parseInt(long[2]!, 16) / 255, b: parseInt(long[3]!, 16) / 255 };
+      const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(t); if (short) return took({ r: parseInt(short[1]!, 16) / 15, g: parseInt(short[2]!, 16) / 15, b: parseInt(short[3]!, 16) / 15 });
+      const fn = /^rgb\(\s*(\d+)(?:\s*,\s*|\s+)(\d+)(?:\s*,\s*|\s+)(\d+)\s*\)$/.exec(t), l = fn?.slice(1).map(Number); if (l && l.every(x => x <= 255)) return took({ r: l[0]! / 255, g: l[1]! / 255, b: l[2]! / 255 });
+      const named = COLOURS.find(c => c[0].split(' ').includes(t)); return named ? took({ r: named[1], g: named[2], b: named[3] }, t) : v;
+    }
+    // Half a colour: what is not said is dark.
+    const full = isObj(v) && !('channel' in v) && Object.keys(v).length && Object.keys(v).every(k => 'rgb'.includes(k)) ? { r: 0, g: 0, b: 0, ...v } : v;
+    return fromBytes(full, said) ?? full;
+  }
+  if (Array.isArray(v)) {
+    if (s.kind === 'point') return pair(v) ? { x: v[0], y: v[1] } : many && v.length && v.every(pair) ? v.map(([x, y]) => ({ x, y })) : each();
+    if (s.kind === 'number' && !many && v.length === 1) { const one = value(v[0], s, said); return isNum(one) ? one : v; }
+    return each();
+  }
+  if (s.kind === 'number' && typeof v === 'string' && NUMBER.test(v.trim())) return Number(v.trim().replace(',', '.'));
+  if (s.kind === 'switch' && (v === 'true' || v === 'false')) return v === 'true';
+  return v;
+}
+/** The pins of a block or puck UI of the project, or of one that the list makes. */
+function partPins(p: Project, use: string, list: unknown[] = []): Pins | null {
+  const m = /^(block|puck):(.+)$/.exec(use); if (!m) return null;
+  const made = (list as (Obj | null)[]).find(e => e?.do === 'addPart' && e.as === m[1] && e.part?.id === m[2])?.part, had = p[`${m[1] as 'block' | 'puck'}s`], part = made ?? (Object.hasOwn(had, m[2]!) ? had[m[2]!] : undefined);
+  // A part that the model has written may be anything at all.
+  const named = (l: unknown) => (Array.isArray(l) ? l.filter(x => isObj(x) && typeof x.name === 'string') : []) as PinSpec[];
+  return part ? { in: named(part.inputs), out: named(part.outputs) } : null;
+}
+/** A colour counted to 255 is taken by the contract as it is, and then glows white: so this one looks at every edit, not only at a refused one. */
+export function colours(p: Project, list: unknown[], say: (k: number, s: string) => void): unknown[] {
+  const nodes = new Map<string, Obj>();
+  const pinsOf = (n: Obj | undefined): Pins | null => (typeof n?.use !== 'string' ? null : partPins(p, n.use, list) ?? libraryPins(n.use, isObj(n.set) ? n.set : {}));
+  return list.map((given, k) => {
+    if (!isObj(given)) return given;
+    const said: string[] = [], colour = (v: unknown, s: PinSpec | undefined): unknown => {
+      if (s?.kind !== 'colour') return v;
+      if (Array.isArray(v)) return v.map(x => colour(x, s));
+      if (isObj(v) && 'value' in v) { const is = colour(v.value, s); return is === v.value ? v : { ...v, value: is }; }
+      return fromBytes(v, said) ?? v;
+    };
+    const side = (o: unknown, specs: PinSpec[] | undefined) => (isObj(o) ? Object.fromEntries(Object.entries(o).map(([n, v]) => [n, colour(v, specs?.find(x => x.name === n))])) : o);
+    const node = (n: Obj) => { const l = pinsOf(n); return l ? { ...n, ...(n.in !== undefined && { in: side(n.in, l.in) }), ...(n.set !== undefined && { set: side(n.set, l.set) }) } : n; };
+    let e: Obj = given;
+    if (e.do === 'addNode' && isObj(e.node)) { nodes.set(`${e.graph ?? 'root'} ${e.id}`, e.node); e = { ...e, node: node(e.node) }; }
+    else if (e.do === 'addPart' && isObj(e.part?.graph?.nodes)) e = { ...e, part: { ...e.part, graph: { ...e.part.graph, nodes: Object.fromEntries(Object.entries(e.part.graph.nodes as Obj).map(([n, x]) => [n, isObj(x) ? node(x) : x])) } } };
+    else if (e.do === 'setInput' || e.do === 'setSetting') {
+      const path = String(e.graph ?? 'root'), there = graphAt(p, path)?.nodes, l = pinsOf(nodes.get(`${path} ${e.id}`) ?? (there && Object.hasOwn(there, String(e.id)) ? there[String(e.id)] : undefined));
+      if (l) e = e.do === 'setInput' ? { ...e, input: colour(e.input, l.in.find(x => x.name === e.name)) } : { ...e, value: colour(e.value, l.set?.find(x => x.name === e.name)) };
+    }
+    for (const s of said) say(k, s);
+    return said.length ? e : given;
+  });
+}
+
+// ── connect, names and ids, before the edits are read ───────────────
+/** `connect` as other programs write it. An end that is said twice could be either. `where`: how a refusal begins. */
+export function ends(given: unknown, where: string): unknown {
+  if (!isObj(given) || given.do !== 'connect' && given.do !== 'disconnect') return given;
+  const e: Obj = { ...given }, twice = (a: string, b: string) => refuse(`${where}"${a}" and "${b}" say the same end: send one of them. Nothing was changed.`);
+  for (const [other, k] of [['source', 'from'], ['target', 'to']] as const) if (other in e) { if (k in e) twice(k, other); e[k] = e[other]; delete e[other]; }
+  if (typeof e.wire === 'string') { const l = e.wire.split(/\s*-?>\s*/); if (l.length === 2) { for (const k of ['from', 'to']) if (k in e) twice(k, 'wire'); [e.from, e.to] = l; delete e.wire; } }
+  // Several wires in one: each becomes a connect of its own, under the number of this edit.
+  if (Array.isArray(e.wires) && e.wires.every(isObj)) { for (const k of ['from', 'to']) if (k in e) twice(k, 'wires'); const { do: of, ...rest } = e; return { ...rest, do: 'wires', of }; }
+  for (const k of ['from', 'to']) { const x = e[k]; if (isObj(x) && Object.keys(x).length === 2 && typeof x.node === 'string' && typeof x.pin === 'string') e[k] = [x.node, x.pin]; }
+  return e;
+}
+const english = knows(Object.values(LIBRARY));
+const libraryNames = (): Named[] => Object.keys(LIBRARY).flatMap(id => [{ id, name: LIBRARY[id]!.name }, { id, name: id.replace(/^artlux\/|@.*$/g, '') }]);
+/** Two nodes of one name need more than the name to be told apart. */
+const BLURB: Record<string, string> = { 'artlux/text-2d@1': 'flat words', 'artlux/text-3d@1': 'words in a 3D scene' };
+/** The node of the library that a name can only mean: another version of it, or its French word. Null: leave it. */
+function nodeMeant(p: Project, use: string, taken: ReadonlySet<string>, where: string): string | null {
+  if (Object.hasOwn(LIBRARY, use) || ['automata', 'in', 'out'].includes(use) || taken.has(use)) return null;
+  const other = /^artlux\/([\w-]+)(?:@\d+)?$/.exec(use); if (other) return Object.hasOwn(LIBRARY, `artlux/${other[1]}@1`) ? `artlux/${other[1]}@1` : null;
+  if (/[/:]/.test(use) || only(use, [...libraryNames(), ...graphNames(p).slice(1)]) !== undefined) return null;
+  const called = (w: string) => [...new Set(libraryNames().filter(x => bare(x.name!) === bare(w)).map(x => x.id))].sort();
+  let hits = called(use);
+  if (!hits.length) { const { text, read, sure } = inEnglish(use, english); hits = read.length && sure ? called(text) : []; }
+  if (hits.length > 1) refuse(`${where}${quote(use, 60)} can be ${hits.map(k => `${k} (${BLURB[k] ?? LIBRARY[k]!.category})`).join(' or ')}. Nothing was changed.`);
+  return hits[0] ?? null;
+}
+const MAKES = /^(add(Node|State|Block)|make[A-Z]\w*|set(Channel|Output|Object))$/;
+/** "éclair", "3d" and 3 cannot be ids, and what each can only become is plain. Put right in the whole list, wherever it is named; and a node by another name. `say`: for the edit k, what was done instead. */
+export function putRight(p: Project, given: unknown[], where: (k: number, e: Obj) => string, say: (k: number, s: string) => void): unknown[] {
+  const l = given as (Obj | null)[], there = graphs(p).flatMap(g => Object.keys(g.graph.nodes));
+  const declared = l.flatMap((e, k) => (!isObj(e) ? [] : [e.do === 'addPart' ? e.part?.id : e.do === 'addArrow' ? e.arrow?.id : MAKES.test(String(e.do)) ? e.id : undefined].flatMap(x => (typeof x === 'string' || typeof x === 'number' ? [{ k, x }] : []))));
+  const taken = new Set([...there, ...[p.channels, p.blocks, p.pucks, p.room.outputs, p.room.objects ?? {}].flatMap(r => Object.keys(r)), ...declared.map(d => String(d.x))]), now = new Map<string, string>();
+  for (const { k, x } of declared) {
+    const old = String(x); if (now.has(old) || typeof x === 'string' && ID.test(x)) continue;
+    const plain = old.normalize('NFD').replace(/\p{M}/gu, ''), want = /^\d/.test(plain) ? `n${plain}` : plain;
+    if (want === old || !ID.test(want) || taken.has(want)) continue;
+    taken.add(want); now.set(old, want); say(k, `Taken as ${want}: an id has letters, digits, - and _, and begins with a letter.`);
+  }
+  /** Only where an id or a pin of one stands: a text "3" stays a text. */
+  const id = (v: unknown): unknown => (typeof v === 'string' || typeof v === 'number' ? now.get(String(v)) ?? v : v);
+  const end = (v: unknown): unknown => { if (Array.isArray(v)) return v.length === 2 && typeof v[1] === 'string' ? [id(v[0]), v[1]] : v.map(end); if (typeof v !== 'string') return walk(v); const dot = v.indexOf('.'); return now.get(v) ?? (dot > 0 && now.has(v.slice(0, dot)) ? now.get(v.slice(0, dot)) + v.slice(dot) : v); };
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    // Not the project that stands on a makeScene: it is no plain text of the model.
+    if (!isObj(v) || Object.getPrototypeOf(v) !== Object.prototype) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ['id', 'node', 'play', 'first', 'channel', 'Channel', 'Output', 'Object'].includes(k) && !isObj(x) ? id(x) : ['from', 'to', 'nodes', 'split', 'out', 'key', 'in'].includes(k) && !isObj(x) ? end(x) : (k === 'use' || k === 'graph') && typeof x === 'string' ? x.replace(/^(block|puck):(.+)$/, (s, as: string, n: string) => (now.has(n) ? `${as}:${now.get(n)}` : s)) : walk(x)]));
+  };
+  // A place where "from" and "to" are words and not nodes.
+  const renamed = !now.size ? l : l.map(e => (!isObj(e) || /^rename/.test(String(e.do)) ? e : walk(e) as Obj));
+  const names = new Set([...there, ...declared.map(d => now.get(String(d.x)) ?? String(d.x))]);
+  return renamed.map((e, k) => {
+    if (!isObj(e)) return e;
+    const use = (n: unknown): unknown => { if (!isObj(n) || typeof n.use !== 'string') return n; const meant = nodeMeant(p, n.use, names, where(k, e)); if (meant === null) return n; say(k, `Taken as ${meant}.`); return { ...n, use: meant }; };
+    if (e.do === 'addNode') return isObj(e.node) ? { ...e, node: use(e.node) } : use(e);
+    if (e.do === 'addPart' && isObj(e.part?.graph?.nodes)) return { ...e, part: { ...e.part, graph: { ...e.part.graph, nodes: Object.fromEntries(Object.entries(e.part.graph.nodes as Obj).map(([n, x]) => [n, use(x)])) } } };
+    return e;
+  });
+}
+
 /** `p`: the piece with the edits before this one. `left`: gets the fields that were left out, `said` what was understood in another way than it stands there. The same object when nothing can be put right. */
 export function mend(p: Project, given: unknown, left: string[] = [], said: string[] = []): unknown {
   if (!isObj(given)) return given;
@@ -64,14 +198,6 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     if (isObj(arrow.when) && isObj(arrow.when.value) && Array.isArray(arrow.when.value.all) && isObj(arrow.if) && Array.isArray(arrow.if.all)) { const had = new Set(arrow.when.value.all.map((x: unknown) => JSON.stringify(x))); arrow.when = { ...arrow.when, value: { all: [...arrow.when.value.all, ...arrow.if.all.filter((x: unknown) => !had.has(JSON.stringify(x)))] } }; delete arrow.if; said.push(`An arrow on a value has one condition: what stood in "if" of ${JSON.stringify(arrow.id ?? 'the arrow').slice(0, 60)} is in "when" now.`); }
   };
   /** `{"value": …}` around a value that stands alone. */
-  /** Half a colour, or one as the web writes it. */
-  const colour = (v: unknown, kind: unknown): unknown => {
-    if (kind !== 'colour') return v;
-    if (isObj(v) && 'value' in v) return { ...v, value: colour(v.value, kind) };
-    if (Array.isArray(v)) return v.map(x => colour(x, kind));
-    const h = typeof v === 'string' ? /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v) : null; if (h) return { r: parseInt(h[1]!, 16) / 255, g: parseInt(h[2]!, 16) / 255, b: parseInt(h[3]!, 16) / 255 };
-    return isObj(v) && !('channel' in v) && Object.keys(v).length && Object.keys(v).every(k => 'rgb'.includes(k)) ? { r: 0, g: 0, b: 0, ...v } : v;
-  };
   const input = (v: unknown, path: string) => { if (isObj(v) && ('states' in v || 'while' in v)) return { states: asStates(p, v.states ?? v.while, path) }; if (isObj(v) && 'channel' in v) { fix(v, 'channel', channels); return v; } return isObj(v) && 'value' in v || v === null ? v : { value: v }; };
   /** What a state writes, as a small model says it: {"score": 0}, or under another name. */
   const sets = (s: unknown): void => {
@@ -93,7 +219,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
     machine(n.machine);
     if (typeof n.use === 'string') n.use = only(n.use, [...Object.keys(LIBRARY).flatMap(id => [{ id, name: LIBRARY[id]!.name }, { id, name: id.replace(/^artlux\/|@.*$/g, '') }]), { id: 'automata' }, ...graphNames(p).slice(1)]) ?? n.use;
     if (isObj(n.set)) for (const [k, known] of [['Channel', channels], ['Output', outputNames(p)], ['Device', deviceNames(p)], ['Object', objectNames(p)]] as const) fix(n.set, k, known);
-    const l = Object.hasOwn(LIBRARY, String(n.use)) ? libraryPins(n.use, isObj(n.set) ? n.set : {}) : null;
+    const l = Object.hasOwn(LIBRARY, String(n.use)) ? libraryPins(n.use, isObj(n.set) ? n.set : {}) : partPins(p, String(n.use));
     if (!l) return;
     // Entries, not `set[k] = v`: a key called __proto__ must arrive, to be refused.
     const set: [string, unknown][] = [], ins: [string, unknown][] = [];
@@ -101,7 +227,7 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
       const asIn = only(k, pins(l.in)), asSet = only(k, pins(l.set)), into = side === 'in' ? (asIn ?? !asSet) : !asSet && asIn;
       // An empty field for what takes no words, or an empty channel: nothing stands there yet.
       if (into && (isObj(v) && v.channel === '' || (isObj(v) ? v.value : v) === '' && !['text', undefined].includes(l.in.find(y => y.name === asIn)?.kind))) continue;
-      if (into) ins.push([asIn ?? k, input(colour(v, l.in.find(y => y.name === asIn)?.kind), path)]); else set.push([asSet ?? k, colour(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, l.set?.find(y => y.name === asSet)?.kind)]);
+      if (into) ins.push([asIn ?? k, input(value(v, l.in.find(y => y.name === asIn), said), path)]); else set.push([asSet ?? k, value(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, l.set?.find(y => y.name === asSet), said)]);
     }
     if (set.length) n.set = Object.fromEntries(set); else delete n.set;
     if (ins.length) n.in = Object.fromEntries(ins); else delete n.in;
@@ -155,13 +281,27 @@ export function mend(p: Project, given: unknown, left: string[] = [], said: stri
       const [a, b] = [e.from, e.to] as [string[], string[]], goes = (from: string[], to: string[]) => applyEdits(p, [{ do: 'connect', graph: path, from: from as [string, string], to: to as [string, string] }], libraryPins).ok;
       if (b.length === 1) { const l = (of(b[0])?.in ?? []).filter(i => goes(a, [b[0]!, i.name])); if (l.length === 1) e.to = [b[0], l[0]!.name]; } else { const l = (of(a[0])?.out ?? []).filter(o => goes([a[0]!, o.name], b)); if (l.length === 1) e.from = [a[0], l[0]!.name]; }
     }
+    if (e.do === 'connect' && Array.isArray(e.from) && Array.isArray(e.to) && e.from.length === 2 && e.to.length === 2) {
+      // A frame has an Index of its own inside, so the pin that was asked for as "Index" is called "Index 2".
+      const [to, name] = e.to as [string, string], use = Object.hasOwn(g.nodes, to) ? g.nodes[to]!.use : '', part = use.startsWith('block:') && Object.hasOwn(p.blocks, use.slice(6)) ? p.blocks[use.slice(6)]! : null;
+      if (part?.region && typeof name === 'string' && !of(to)?.in.some(x => x.name === name)) {
+        const l = part.inputs.filter(x => x.name.toLowerCase().startsWith(`${name.toLowerCase()} `) && /^\d+$/.test(x.name.slice(name.length + 1)));
+        if (l.length === 1) { e.to = [to, l[0]!.name]; said.push(`Taken as ${word(to)}.${pin(l[0]!.name)}.`); }
+      }
+      // A block that a state plays has no wires of its own: what it gives leaves by the Automata that plays it.
+      const [from, out] = e.from as [string, string];
+      if (Object.hasOwn(g.nodes, from) && typeof out === 'string' && playedNodes(g).has(from)) {
+        const autos = Object.keys(g.nodes).filter(k => g.nodes[k]!.machine && playedNodes({ nodes: { [k]: g.nodes[k]! }, wires: [] } as Graph).has(from)), spec = of(from)?.out.find(x => x.name === out);
+        if (autos.length === 1 && spec && (spec.kind !== 'event' || out === 'finished') && of(autos[0])?.out.some(x => x.name === out)) { e.from = [autos[0]!, out]; said.push(`Taken as ${word(autos[0]!)}.${pin(out)}: ${quote(nodeName(p, g.nodes[from]!, from), 60)} is played by a state.`); }
+      }
+    }
     // From a channel: the input reads it, no wire is needed.
     if (e.do === 'connect' && Array.isArray(e.from) && Array.isArray(e.to) && e.to.length === 2 && !Object.hasOwn(g.nodes, String(e.from[0]))) { const said = String(Array.isArray(given.from) && given.from.length > 1 && !String(given.from).includes('/') ? given.from[0] : given.from).replace(/^channels?[:/]/, ''), c = only(said, channels) ?? only(said.replace(/\.(Value|Output)$/i, ''), channels) ?? only(String(e.from[0]), channels); if (c !== undefined) { e.do = 'setInput'; e.id = e.to[0]; e.name = e.to[1]; e.input = { channel: c }; delete e.from; delete e.to; } }
     if (e.do === 'setInput' || e.do === 'setSetting') {
       const have = of(e.id), v = e.do === 'setInput' ? e.input : e.value;
       const asIn = typeof e.name === 'string' ? only(e.name, pins(have?.in)) : undefined, asSet = typeof e.name === 'string' ? only(e.name, pins(have?.set)) : undefined;
-      if (asIn !== undefined && (e.do === 'setInput' || asSet === undefined)) { e.do = 'setInput'; e.name = asIn; e.input = input(colour(v ?? e.value ?? null, have?.in.find(y => y.name === asIn)?.kind), path); delete e.value; }
-      else if (asSet !== undefined) { e.do = 'setSetting'; e.name = asSet; e.value = colour(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, have?.set?.find(y => y.name === asSet)?.kind); delete e.input; if (asSet === 'Channel') fix(e, 'value', channels); if (asSet === 'Output') fix(e, 'value', outputNames(p)); }
+      if (asIn !== undefined && (e.do === 'setInput' || asSet === undefined)) { e.do = 'setInput'; e.name = asIn; e.input = input(value(v ?? e.value ?? null, have?.in.find(y => y.name === asIn), said), path); delete e.value; }
+      else if (asSet !== undefined) { e.do = 'setSetting'; e.name = asSet; e.value = value(isObj(v) && Object.keys(v).join() === 'value' ? v.value : v, have?.set?.find(y => y.name === asSet), said); delete e.input; if (asSet === 'Channel') fix(e, 'value', channels); if (asSet === 'Output') fix(e, 'value', outputNames(p)); }
     }
   }
   // What changes is written like what is made, or under the name of the thing.

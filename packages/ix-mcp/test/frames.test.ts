@@ -38,3 +38,13 @@ test('find: the words of other programs, copied as it stands, twice', async () =
   for (const [w, use] of [['foreach', 'foreach'], ['for each', 'foreach'], ['ForEach', 'foreach'], ['repeat', 'repeat'], ['Repeat', 'repeat']] as const) { const t = await d.ok('find', { words: w, max: 2 }); assert.match(t, new RegExp(`^${use} {2}`, 'm'), w); for (let k = 0; k < 2; k++) assert.match(await d.edit(JSON.parse(/ {2}add: (.*)/.exec(t)![1]!)), /^Done/); }
   assert.match(await d.ok('find', { words: 'for loop' }), /^(foreach|repeat) {2}/); assert.match(await d.ok('find', { words: 'makeForEach' }), /makeRepeat \{name.*carry/s); assert.match(await d.ok('check'), /0 errors|No problem/);
 });
+test('a list into a pin Index: the hint names the input as it will be called, and the short word is taken', async () => {
+  const room = { ...empty(), room: { format: 1, outputs: {} } }, fe = [N('row', 'linear-spread'), N('birds', 'picture-folder', { set: { Folder: 'assets/birds' } })];
+  const d = new Desk(room), no = await d.noEdit([...fe, wire('row.Values', 'birds.Index')]);
+  const hint = JSON.parse(/own memory: (\{.*?\}), then wire the list into/.exec(no)![1]!), into = /wire the list into (\S+?\."[^"]+"|\S+?)\. In/.exec(no)![1]!;
+  assert.equal(into, 'each."Index 2"'); assert.match(await d.edit([...fe, hint, wire('row.Values', into)]), /^Done/);
+  const e = new Desk(room), said = await e.edit([...fe, hint, wire('row.Values', 'each.Index')]); assert.match(said, /Taken as each\."Index 2"\./);
+  assert.deepEqual(e.now.root.wires.at(-1), { from: ['row', 'Values'], to: ['each', 'Index 2'] });
+  // Two that could be meant, or no frame: refused.
+  assert.match(await e.noEdit([wire('row.Values', 'each.Inde')]), /no input/);
+});

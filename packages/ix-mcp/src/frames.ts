@@ -56,6 +56,18 @@ export function makeFrame(now: Project, x: Loose, id: (name: string) => Id, no: 
   const lost = r.lost.filter(l => ![...kept].some(k => l.endsWith(`to "${nodeName(now, g.nodes[k]!, k)}"`)));
   return { edits, said: `${title}: node ${word(place.id)}, its inside is ${inside}, made of ${some(ids.map(word), 12)}. ${cut.length ? `One item for each run: ${cut.join(', ')}.` : kind === 'each' ? `Nothing is cut up yet, so it runs once: name an input with "split", and wire a list into it.` : ''}${whole.length ? ` The same for all runs: ${whole.join(', ')}.` : ''}${carried.length ? ` From round to round: ${carried.join(', ')}.` : ''}${lists.length ? ` It gives lists: ${lists.join(', ')}.` : outputs.length ? '' : ' Nothing comes out of it yet: name it with "out".'} Inside, the node in also gives Index (the first is 0), Count and start.${lost.length ? ` These wires are gone, because a list does not fit there: ${lost.join('; ')}.` : ''}` };
 }
+/** What makeFrame would call the input that cuts up this pin, and its node: asked of it, so that what is said and what is made cannot differ. Null: no frame goes around it. */
+export function splitName(now: Project, graph: string, node: string, pin: string, name: string, id: (name: string) => Id): [node: Id, pin: string] | null {
+  const stop = Symbol(), x = { do: 'makeForEach', name, graph, nodes: [node], split: [`${node}.${/^[\w+*-]+$/.test(pin) ? pin : `"${pin}"`}`] };
+  try {
+    const made = applyEdits(now, makeFrame(now, x, id, () => { throw stop; }).edits, libraryPins); if (!made.ok) return null;
+    for (const [k, n] of Object.entries(graphAt(made.project, graph)?.nodes ?? {})) {
+      const part = n.use.startsWith('block:') && !graphAt(now, graph)?.nodes[k] ? made.project.blocks[n.use.slice(6)] : undefined, wire = part?.graph.wires.find(w => w.to[0] === node && w.to[1] === pin && part.graph.nodes[w.from[0]]?.use === 'in');
+      if (wire) return [k, wire.from[1]];
+    }
+    return null;
+  } catch (e) { if (e === stop) return null; throw e; }
+}
 /** A frame written with addPart: only its kind is needed. */
 export function wholeFrame(part: Loose): void {
   if (part.region === undefined) return;

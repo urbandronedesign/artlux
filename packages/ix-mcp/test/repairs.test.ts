@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncBuiltinESMExports } from 'node:module';
 import { autumn } from '@artlux/ix-contracts/fixtures';
-import { libraryPins } from '@artlux/ix-contracts';
+import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
 import type { Edit, Output, Project } from '@artlux/ix-contracts';
 import { applyEdits, saveProject } from '@artlux/ix-project';
 import { isTrue } from '@artlux/ix-logic';
@@ -18,7 +18,7 @@ import { apart, createTools } from '../src/index.ts';
 import { simulate } from '../src/simulate.ts';
 import { Refusal } from '../src/text.ts';
 import type { Host } from '../src/index.ts';
-import { Desk, freeze } from './help.ts';
+import { Desk, empty, freeze } from './help.ts';
 
 const m = { graph: 'root', node: 'logic' }, logic = (p: Project) => p.root.nodes.logic!.machine!;
 const temp = (t: { after(f: () => void): void }) => { const d = mkdtempSync(join(tmpdir(), 'ix-mcp-')); t.after(() => rmSync(d, { recursive: true, force: true, maxRetries: 5 })); return d; };
@@ -201,5 +201,81 @@ test('states inside of a state, written beside its name instead of in "inside"',
   const machine = { graph: 'root', node: 'logic' }, states = { ask: { name: 'Ask' }, go: { name: 'Go' } }, arrows = [{ id: 'g1', from: 'ask', to: 'go', when: { after: 1000 } }];
   for (const e of [{ do: 'changeState', machine, id: 'rest', change: { first: 'ask', states, arrows } }, { do: 'changeState', machine, id: 'rest', state: { states, arrows } }, { do: 'addState', machine, id: 'both', state: { name: 'Both', first: 'ask', states, arrows } }]) {
     const d = new Desk(autumn()); await d.edit([e]); const s = d.now.root.nodes.logic!.machine!.states[e.id]!; assert.equal(s.inside?.first, 'ask'); assert.deepEqual(Object.keys(s.inside!.states), ['ask', 'go']); assert.equal(s.inside!.arrows.length, 1);
+  }
+});
+
+// ── refusals that teach right ───────────────────────────────────────
+const stage = (): Project => ({ ...empty(), room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } } } }) as Project;
+const node = (use: string, more: object = {}, id: string | number = 'n') => ({ do: 'addNode', id, use: use.includes('/') || use.includes(':') ? use : `artlux/${use}@1`, ...more });
+/** Each on an empty piece: the answer, and the node `n` if it was made. */
+const tryOne = async (edits: unknown[], p = stage()) => { const d = new Desk(p), r = await d.tools.call('edit', { rev: await d.rev(), why: 'x', edits }); return { ok: !r.isError, t: r.text, n: d.now.root.nodes.n, d }; };
+
+test('a value that can mean one thing is taken, its neighbour is not', async () => {
+  const red = { r: 1, g: 0, b: 0 };
+  const taken: [string, string, unknown, unknown][] = [['lfo', 'Speed', '0.5', 0.5], ['lfo', 'Speed', '0,5', 0.5], ['lfo', 'Speed', '-3', -3], ['lfo', 'Speed', [0.5], 0.5], ['text-2d', 'Enabled', 'false', false],
+    ['transform-2d', 'At', [10, 20], { x: 10, y: 20 }], ['fill', 'Colour', '#f00', red], ['fill', 'Colour', 'rgb(255,0,0)', red], ['fill', 'Colour', 'rgb(255 0 0)', red], ['fill', 'Colour', [1, 0, 0], red],
+    ['fill', 'Colour', 'red', red], ['fill', 'Colour', 'rouge', red], ['fill', 'Colour', 'Gris', { r: 0.5, g: 0.5, b: 0.5 }], ['fill', 'Colour', { r: 255, g: 0, b: 0 }, red], ['fill', 'Colour', { r: 255 }, red]];
+  for (const [use, pin, given, want] of taken) { const r = await tryOne([node(use, { in: { [pin]: given } })]); assert.ok(r.ok, `${JSON.stringify(given)}\n${r.t}`); assert.deepEqual(r.n!.in![pin], { value: want }, JSON.stringify(given)); }
+  for (const [use, pin, given] of [['lfo', 'Speed', '1,000'], ['lfo', 'Speed', '2 s'], ['lfo', 'Speed', 'fast'], ['lfo', 'Speed', [1, 2]], ['text-2d', 'Enabled', 'on'], ['text-2d', 'Enabled', 1.5], ['transform-2d', 'At', [1, 2, 3]], ['fill', 'Colour', '#ff00'], ['fill', 'Colour', 'rgb(300,0,0)'], ['fill', 'Colour', 'warm']] as const) {
+    const r = await tryOne([node(use, { in: { [pin]: given } })]); assert.ok(!r.ok, `${JSON.stringify(given)} must be refused\n${r.t}`); if (pin === 'Colour') has(r.t, 'A colour is "#ff8800".');
+  }
+  // A list of points where a list is taken; one of another length is not.
+  const two = await tryOne([node('transform-2d', { in: { At: [[10, 20], [30, 40]] } })]); assert.ok(two.ok, two.t); assert.deepEqual(two.n!.in!.At, { value: [{ x: 10, y: 20 }, { x: 30, y: 40 }] });
+  assert.ok(!(await tryOne([node('transform-2d', { in: { At: [[10, 20], [30]] } })])).ok);
+  // What was changed is said: a colour of 255, a name. What only looked otherwise is not.
+  has((await tryOne([node('fill', { in: { Colour: { r: 255, g: 128, b: 0 } } })])).t, 'Taken as {"r":1,"g":0.5,"b":0}: a colour goes from 0 to 1.');
+  has((await tryOne([node('fill', { in: { Colour: 'blue' } })])).t, 'Taken as {"r":0,"g":0,"b":1}: blue.');
+  assert.doesNotMatch((await tryOne([node('lfo', { in: { Speed: '0.5' } })])).t, /Taken as/);
+  // Also in set, setInput and setSetting, and behind a node of the same list.
+  const later = await tryOne([node('fill'), { do: 'setInput', id: 'n', name: 'Colour', input: { r: 0, g: 255, b: 0 } }]); assert.deepEqual(later.n!.in!.Colour, { value: { r: 0, g: 1, b: 0 } }, later.t);
+  const set = await tryOne([node('lfo'), { do: 'setInput', id: 'n', name: 'Speed', input: '2,5' }]); assert.deepEqual(set.n!.in!.Speed, { value: 2.5 }, set.t);
+  // Not every number to 255 is meant: of 1.5 nobody knows.
+  assert.doesNotMatch((await tryOne([node('fill', { in: { Colour: { r: 1.5, g: 0, b: 0 } } })])).t, /Taken as/);
+});
+test('a node by another version or its French word; two that fit are both named', async () => {
+  for (const [use, want] of [['artlux/lfo', 'artlux/lfo@1'], ['artlux/lfo@2', 'artlux/lfo@1'], ['Écran', 'artlux/screen@1']] as const) { const r = await tryOne([{ do: 'addNode', id: 'n', use }]); assert.ok(r.ok, r.t); assert.equal(r.n!.use, want); has(r.t, `Taken as ${want}.`); }
+  const two = await tryOne([{ do: 'addNode', id: 'n', use: 'Texte' }]); assert.ok(!two.ok); has(two.t, '"Texte" can be artlux/text-2d@1 (flat words) or artlux/text-3d@1 (words in a 3D scene).');
+  const no = await tryOne([{ do: 'addNode', id: 'n', use: 'artlux/glow@1' }]); assert.ok(!no.ok); has(no.t, 'find knows more.'); assert.ok(/The nearest: (.*)\. find/.exec(no.t)![1]!.split(', ').length <= 3, no.t); assert.doesNotMatch(no.t, /Example:/);
+});
+test('an id that cannot be is written as it can, everywhere it is named; a taken one is not', async () => {
+  for (const [bad, good] of [['éclair', 'eclair'], ['3d', 'n3d'], [3, 'n3']] as const) {
+    const r = await tryOne([node('lfo', {}, bad), node('damper', {}, 'soft'), { do: 'connect', from: `${bad}.Wave`, to: 'soft.Input' }]); assert.ok(r.ok, r.t);
+    assert.deepEqual(r.d.now.root.wires, [{ from: [good, 'Wave'], to: ['soft', 'Input'] }]); assert.equal(r.t.split(`Taken as ${good}:`).length, 2, r.t);
+  }
+  const taken = await tryOne([node('lfo', {}, 'n3d'), node('lfo', {}, '3d')]); assert.ok(!taken.ok); has(taken.t, 'An id has letters, digits, - and _, and begins with a letter.');
+});
+test('connect as other programs write it; an end said twice is refused', async () => {
+  const two = [node('lfo'), node('damper', {}, 'soft')], wire = [{ from: ['n', 'Wave'], to: ['soft', 'Input'] }];
+  for (const e of [{ source: 'n.Wave', target: 'soft.Input' }, { from: { node: 'n', pin: 'Wave' }, to: { node: 'soft', pin: 'Input' } }, { wire: 'n.Wave > soft.Input' }, { wire: 'n.Wave->soft.Input' }, { wires: [{ from: 'n.Wave', to: 'soft.Input' }] }]) {
+    const r = await tryOne([...two, { do: 'connect', ...e }]); assert.ok(r.ok, r.t); assert.deepEqual(r.d.now.root.wires, wire, JSON.stringify(e));
+  }
+  const many = await tryOne([...two, node('damper', {}, 'more'), { do: 'connect', wires: [{ from: 'n.Wave', to: 'soft.Input' }, { from: 'n.Wave', to: 'more.Input' }] }]); assert.ok(many.ok, many.t); assert.equal(many.d.now.root.wires.length, 2);
+  for (const e of [{ from: 'n.Wave', source: 'n.Wave', to: 'soft.Input' }, { from: 'n.Wave', to: 'soft.Input', target: 'soft.Input' }, { from: 'n.Wave', wire: 'n.Wave > soft.Input' }, { to: 'soft.Input', wires: [] }]) { const r = await tryOne([...two, { do: 'connect', ...e }]); assert.ok(!r.ok); has(r.t, 'say the same end'); }
+});
+test('a wire from a block that a state plays starts at its Automata', async () => {
+  const said = 'Taken as logic.Wall: "', played = [{ do: 'addBlock', id: 'quiz', name: 'Quiz', play: true }];
+  const d = new Desk(stage()), one = await d.edit([...played, { do: 'connect', from: 'quiz.Wall', to: 'screen.Picture' }]);
+  has(one, said, 'is played by a state.'); const wires = d.now.root.wires.filter(w => w.to[0] === 'screen' && w.to[1] === 'Picture'); assert.deepEqual(wires, [{ from: ['logic', 'Wall'], to: ['screen', 'Picture'] }]);
+  // Once more: nothing is added, and it is said the same way.
+  has(await d.edit([{ do: 'connect', from: 'quiz.Wall', to: 'screen.Picture' }]), said, 'change nothing');
+  // Two Automata play it, or an event of its own: as before.
+  const logic = d.now.root.nodes.logic!, other = change(d.now, { do: 'addNode', graph: 'root', id: 'second', node: { use: 'automata', at: [0, 900], machine: logic.machine! } });
+  has(await new Desk(other).noEdit([{ do: 'connect', from: 'quiz.Wall', to: 'screen.Picture' }]), 'wire from the Automata');
+  const events = d.now.blocks[d.now.root.nodes.quiz!.use.slice(6)]!.outputs.filter(o => o.kind === 'event' && o.name !== 'finished');
+  for (const o of events.slice(0, 1)) has(await d.noEdit([node('counter'), { do: 'connect', from: `quiz."${o.name}"`, to: 'n.Up' }]), 'wire from the Automata');
+});
+test('a lesson speaks of what was refused, and in plain words', async () => {
+  const zone = await tryOne([node('hit-zone', { in: { Radius: 3 } })]); assert.ok(!zone.ok); assert.doesNotMatch(zone.t, /lfo|do you mean/i); has(zone.t, 'Nothing was changed. Send it again, corrected.');
+  const many = await tryOne([node('lfo'), node('lfo', { in: { Wrong: 1 } }, 'm')]); has(many.t, 'send the whole list once more');
+  const end = await tryOne([node('lfo'), { do: 'connect', from: 'n.Wave' }]); assert.doesNotMatch(end.t, /wire\.wires|\[node, pin\]|Example/); has(end.t, '"to" is "node.Pin", such as "wall.Picture".');
+  const far = await tryOne([node('lfo', { in: { Fréquence: 1 } })]); assert.doesNotMatch(far.t, /do you mean/i); has(far.t, 'Speed');
+  has((await tryOne([node('lfo', { in: { Speeed: 1 } })])).t, 'do you mean Speed');
+  const long = await new Desk(stage()).no('edit', { rev: 'x', why: 'x', edits: Array.from({ length: 201 }, (_, i) => node('lfo', {}, `n${i}`)) }); has(long, 'At most 200 edits in one call. Send the first part now, the rest after it.');
+});
+test('walk: no example of any node of the library shows another one', async () => {
+  const d = new Desk(stage()), rev = await d.rev();
+  for (const use of Object.keys(LIBRARY)) {
+    const r = await d.tools.call('edit', { rev, why: 'x', edits: [{ do: 'addNode', id: 'n', use, in: { 'No Such Pin': 1 } }] }); assert.ok(r.isError, use);
+    const ex = /\nExample: (.*)/.exec(r.text)?.[1]; if (ex) assert.equal(JSON.parse(ex).use, use, r.text);
   }
 });

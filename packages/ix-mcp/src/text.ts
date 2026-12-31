@@ -89,7 +89,14 @@ export function nearest(word: string, known: Named[]): Named | undefined {
   for (const k of known.slice(0, 2000)) { const d = Math.min(far(k.id), k.name === undefined ? Infinity : far(k.name)); if (d < least) { least = d; best = k; } }
   return least <= Math.max(2, w.length * 0.5) ? best : undefined;
 }
-const bare = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const bare = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** Near enough to be offered as what was meant: a third of the letters at most are others. Further off, a name is a guess that sends a model wrong. */
+export const near = (word: string, other: string): boolean => { const a = bare(word.slice(0, 48)), b = bare(other.slice(0, 48)); return distance(a, b) * 3 <= Math.max(a.length, b.length); };
+/** The `n` names that are least far off. */
+export function closest(word: string, known: Named[], n: number): Named[] {
+  const w = bare(word.slice(0, 48)), far = (k: Named) => Math.min(distance(w, bare(k.id.replace(/^artlux\/|@.*$/g, '')).slice(0, 48)), k.name === undefined ? Infinity : distance(w, bare(k.name).slice(0, 48)));
+  return known.slice(0, 2000).map(k => ({ k, d: far(k) })).sort((a, b) => a.d - b.d).slice(0, n).map(x => x.k);
+}
 /** The one thing that is meant: its id, or the only one with this id or name when capitals, spaces and signs do not count. Undefined: none, or more than one. */
 export function only(word: string, known: Named[]): string | undefined {
   if (known.some(k => k.id === word)) return word;
@@ -101,11 +108,11 @@ export function only(word: string, known: Named[]): string | undefined {
 }
 /** Nearly the name of one that is there: a letter or two apart, but not only in a number, for "sheet" and "sheet2" are two things. */
 export const slip = (word: string, known: string[]): boolean => { const w = bare(word), no = (s: string) => s.replace(/\d+/g, ''); return known.some(k => { const b = bare(k); return b === w || no(b) !== no(w) && w.length > 2 && distance(w.slice(0, 48), b.slice(0, 48)) <= (w.length < 8 ? 1 : 2); }); };
-export function among(what: string, word: string, known: Named[]): string {
+export function among(what: string, word: string, known: Named[], /** For the lesson of an edit: only one that is near is offered, and none that `not` says was given already. */ strict?: { not?: (k: Named) => boolean }): string {
   if (!known.length) return `There is no ${what} yet.`;
-  const near = nearest(word, known), twins = known.filter(k => k.name !== undefined && bare(k.name) === bare(word)), say = (k: Named) => (k.name !== undefined && k.name !== k.id ? `${id(k.id)} ${quote(k.name, 40)}` : pin(k.id));
+  const found = nearest(word, strict?.not ? known.filter(k => !strict.not!(k)) : known), meant = found && (!strict || near(word, found.id) || found.name !== undefined && near(word, found.name)) ? found : undefined, twins = known.filter(k => k.name !== undefined && bare(k.name) === bare(word)), say = (k: Named) => (k.name !== undefined && k.name !== k.id ? `${id(k.id)} ${quote(k.name, 40)}` : pin(k.id));
   if (twins.length > 1) return `${some(twins.map(say), 8)} have this name. Say which one, by its id.`;
-  return `${near ? `Do you mean ${say(near)}? ` : ''}There is: ${some(known.map(say), 20)}.`;
+  return `${meant ? `Do you mean ${say(meant)}? ` : ''}There is: ${some(known.map(say), 20)}.`;
 }
 
 // ── arguments ───────────────────────────────────────────────────────
@@ -124,13 +131,15 @@ export function wrong(v: unknown, s: Schema, at = ''): string | null {
   if (typeof v === 'number' && (v < (s.minimum ?? -Infinity) || v > (s.maximum ?? Infinity))) return `${me} must be from ${s.minimum ?? 'any'} to ${s.maximum ?? 'any'}`;
   if (typeof v === 'string' && v.length > (s.maxLength ?? Infinity)) return `${me} is too long: ${s.maxLength} letters at most`;
   if (Array.isArray(v)) {
+    // The one limit that a whole piece can meet: then it is sent in two halves, and that is said.
+    if (at === 'edits' && v.length > (s.maxItems ?? Infinity)) return `At most ${s.maxItems} edits in one call. Send the first part now, the rest after it`;
     if (v.length < (s.minItems ?? 0) || v.length > (s.maxItems ?? Infinity)) return `${me} must have ${s.minItems ?? 0} to ${s.maxItems ?? 'any number of'} items`;
     if (s.items) for (let i = 0; i < v.length; i++) { const e = wrong(v[i], s.items, `${at}[${i}]`); if (e) return e; }
   } else if (s.properties) {
     const o = v as Record<string, unknown>, join = (k: string) => (at ? `${at}.${k}` : k), known = Object.keys(s.properties);
     for (const k of s.required ?? []) if (!Object.hasOwn(o, k)) return `${join(k)} is missing`;
     for (const k of Object.keys(o)) {
-      if (!Object.hasOwn(s.properties, k)) { if (s.additionalProperties === false) return `${me} cannot have ${quote(k)}. ${among('field', k, known.map(x => ({ id: x })))}`; continue; }
+      if (!Object.hasOwn(s.properties, k)) { if (s.additionalProperties === false) return `${me} cannot have ${quote(k)}. ${among('field', k, known.map(x => ({ id: x })), { not: x => Object.hasOwn(o, x.id) })}`; continue; }
       const e = wrong(o[k], s.properties[k]!, join(k));
       if (e) return e;
     }

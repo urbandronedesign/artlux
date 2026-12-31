@@ -1,14 +1,14 @@
 // The edits of the contract, tried on a copy. A refusal says which one, why, what is there, and how a right one looks.
-import { FORMULA, LIBRARY, libraryPins, PUCKS, readFormula, SENDERS } from '@artlux/ix-contracts';
+import { FORMULA, ID, LIBRARY, libraryPins, PUCKS, readFormula, SENDERS } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Machine, Pins, Project, PuckId, SendBy } from '@artlux/ix-contracts';
 import { applyEdits, freshId, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { ADDS_SENDER, HERE, codesOf, reordered, sending } from './border.ts';
 import { fitPlan, noFit, SIZES } from '@artlux/ix-content/fit';
 import { brief, full } from './brief.ts';
 import { MAKE_ONE, makeOne } from './one.ts';
-import { FRAME_TEXT, FRAME_SHORT, FRAMES, MAKE_FRAME, makeFrame } from './frames.ts';
+import { FRAME_TEXT, FRAME_SHORT, FRAMES, MAKE_FRAME, makeFrame, splitName } from './frames.ts';
 import { block, blockExample, blockNames, pinsOfBlock, recipe, recipeNames } from './library.ts';
-import { idFrom, mend } from './mend.ts';
+import { colours, ends, FIELDS, idFrom, mend, putRight } from './mend.ts';
 import { fromFile, named, settle, takenBy } from './settle.ts';
 import { makeRest, REST_TEXT } from './rest.ts';
 import { MAKE_PUCK, makePuck, openHands, pucksOf } from './pucks.ts';
@@ -22,7 +22,7 @@ import { byWire } from './wires.ts';
 import { nearestRight, undead } from './dead.ts';
 import { cable, cuts, hasGroup, intoPart, intoParts, pinNames } from './parts.ts';
 import type { Cut } from './parts.ts';
-import { among, id as word, json, line, only, pin, plural, quote, refuse, sentence, some } from './text.ts';
+import { among, closest, id as word, json, line, near, only, pin, plural, quote, refuse, sentence, some } from './text.ts';
 import type { Named } from './text.ts';
 
 /** One right edit of each sort. A test applies them all to the test project, so none can go stale. */
@@ -163,13 +163,16 @@ function whose(given: unknown[]): unknown[] {
 
 /** Complete, placed, and tried. Refuses with a lesson. `skip`: so many at the start were taken before, and are not counted when one is named. */
 export function prepare(p: Project, given: unknown[], places: Given = new Map(), code = false, skip = 0): Prepared {
-  const calls: string[] = [];
+  const calls: string[] = [], early: string[] = [], old = skip;
+  // What can be meant one way only, and must be read before anything else is: other ways to write a connect, ids that cannot be, names of nodes.
+  const where = (k: number, e: unknown) => `Edit ${k + 1 - old} (${line(String((e as Loose | null)?.do), 40)}): `;
+  given = putRight(p, given.map((e, k) => ends(e, where(k, e))), where, (k, s) => { if (k >= old) early.push(s); });
   const roomy = rooms(p, given.map(full), calls, skip); skip = roomy.skip; given = named(p, whose(roomy.list));
   // Only the app knows from which library a part was taken.
   const lie = given.slice(skip).findIndex(e => (CLOSED as readonly unknown[]).includes((e as Loose | null)?.do));
   if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : /Device$/.test(d) ? 'for the author only, with the button Devices of the page Outputs: tell them which one is missing' : d === 'removeObject' ? 'for the author only, below the table on the page Outputs' : /Area$/.test(d) ? 'for the author only: an area is measured in the room' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
   if (!code) noCode(given.slice(skip));
-  const { list, from, made: spreaded } = spread(p, given, skip), recipes = [...calls, ...spreaded], left = new Set<string>(), said: string[] = [], { given: right, ...placed } = place(p, list, places, from, left, said), n = right.length, made = { ...placed, asked: n, said: [...new Set(said)], made: [...recipes, ...new Set(said), ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, n)), ...unseen(placed.project, placed.edits.slice(0, n)), ...pucksOf(placed.project, placed.edits.slice(0, n))] };
+  const spreadOut = spread(p, given, skip), { from, made: spreaded } = spreadOut, said = early, list = colours(p, spreadOut.list, (k, s) => { if (from[k]! >= 0) said.push(s); }), recipes = [...calls, ...spreaded], left = new Set<string>(), { given: right, ...placed } = place(p, list, places, from, left, said), n = right.length, made = { ...placed, asked: n, said: [...new Set(said)], made: [...recipes, ...new Set(said), ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, n)), ...unseen(placed.project, placed.edits.slice(0, n)), ...pucksOf(placed.project, placed.edits.slice(0, n))] };
   // Nothing dead that this call brought stays behind, whatever edit made it: a wire inside of a new part is not looked at by the contract.
   const dead = undead(p, made.project, made.edits); const r = dead.edits.length ? applyEdits(made.project, dead.edits, libraryPins) : null; if (r?.ok) { made.edits = [...made.edits, ...dead.edits]; made.project = r.project; } if (!r || r.ok) made.made = [...dead.said, ...made.made];
   const no = made.project === p ? null : sending(p, made.project);
@@ -210,13 +213,21 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
   // A block is made of nodes that are there: written before them, it waits until they are.
   // But not longer than until an edit speaks of the block itself.
   const until = (x: Loose, i: number) => { const id = String(x.id ?? idFrom(String(x.name ?? ''))), k = given.findIndex((y, k) => k > i && ((z: Loose | null) => z?.id === id || z?.graph === `block:${id}` || z?.node?.use === `block:${id}`)(y as Loose | null)); return k < 0 ? given.length : k; };
-  const order = given.map((e, i) => { const x = e as Loose | null, l = x && (x.do === 'makeBlock' || Object.hasOwn(FRAMES, String(x.do))) && Array.isArray(x.nodes) ? x.nodes.map(String) : [], end = l.length ? until(x!, i) : 0; return { e, i, at: x?.do === 'makeParts' ? (i < skip ? skip : given.length) : l.length ? given.slice(0, end).reduce<number>((m, y, k) => { const z = y as Loose | null; return z?.do === 'addNode' && l.includes(String(z.id)) || z?.do === 'connect' && [z.from, z.to].some(q => l.includes(String(Array.isArray(q) ? q[0] : q).split('.')[0]!)) ? Math.max(m, k + 0.5) : m; }, i) : i }; }).sort((a, b) => a.at - b.at || a.i - b.i);
+  const order = given.map((e, i) => { const x = e as Loose | null, l = x && (x.do === 'makeBlock' || Object.hasOwn(FRAMES, String(x.do))) && Array.isArray(x.nodes) ? x.nodes.map(String) : [], end = l.length ? until(x!, i) : 0; return { e, i, at: x?.do === 'makeParts' ? (i < skip ? skip : given.length) : l.length ? given.slice(0, end).reduce<number>((m, y, k) => { const z = y as Loose | null; return z?.do === 'addNode' && l.includes(String(z.id)) || z?.do === 'connect' && [z.from, z.to].some(q => l.includes(String(Array.isArray(q) ? q[0] : q).split('.')[0]!)) ? Math.max(m, k + 0.5) : m; }, i) : i }; });
+  // A wire to a pin of the block itself waits for the block, however early it stands: so the hint for ForEach has it written.
+  const had = [...Object.keys(p.blocks), ...Object.keys(p.pucks), ...graphs(p).flatMap(g => Object.keys(g.graph.nodes))];
+  // Its id is the one it will get: a second frame of the same name is "each_2".
+  for (const f of order) { const x = f.e as Loose | null; if (!x || x.do !== 'makeBlock' && !Object.hasOwn(FRAMES, String(x.do))) continue; const id = String(x.id ?? freshId(had, idFrom(String(x.name ?? '')) ?? 'frame')); had.push(id); if (Object.hasOwn(p.root.nodes, id) || (given as (Loose | null)[]).some(y => y?.do === 'addNode' && y.id === id)) continue;
+    for (const w of order) { const y = w.e as Loose | null; if (y?.do === 'connect' && w.at < f.at && [y.from, y.to].some(q => String(Array.isArray(q) ? q[0] : q).split('.')[0] === id)) w.at = f.at + 0.1; } }
+  order.sort((a, b) => a.at - b.at || a.i - b.i);
   const list: unknown[] = [], from: number[] = [], made: string[] = [], taken = new Set<string>();
   // What waits already was said when it came.
   const say = (i: number, s: string) => { if (i >= skip) made.push(s); };
   const pages = new Map<string, Loose>();
   const one = (e: unknown, i: number): void => {
     if (e === GONE) return;
+    // Several wires in one connect: each is one, under its number.
+    const w = e as Loose | null; if (w?.do === 'wires') { for (const y of w.wires as Loose[]) { const graph = y.graph ?? w.graph; one(full(ends({ ...y, do: w.of, ...(graph !== undefined && { graph }) }, `Edit ${i + 1 - skip} (${String(w.of)}): `)), i); } return; }
     const page = (e as Loose | null)?.do === 'addNode' ? pages.get(String((e as Loose).node?.use)) : undefined; if (page) e = { ...(e as Loose), node: { ...page, ...(e as Loose).node } };
     const o1 = onceMore(p, list, e); if (o1) { e = o1.edit; say(i, o1.said); }
     const s = shown(p, list, given, e); if (s) { list.push(s); from.push(i - skip); }
@@ -300,7 +311,7 @@ function alsoWrong(p: Project, given: unknown[], from: number[], first: number):
       const r = applyEdits(p, complete(l).edits, libraryPins); if (r.ok || r.index >= l.length) return no;
       at = r.index; const was = applyEdits(p, complete(l.slice(0, at)).edits, libraryPins), e = l[at], better = was.ok && at > last ? righted(was.project, e) : null; last = at;
       if (better) { l = l.toSpliced(at, 1, ...better); f = f.toSpliced(at, 1, ...better.map(() => f[at]!)); last = at - (better.length ? 0 : 1); continue; }
-      if (![...bad].some(b => JSON.stringify(e).includes(b))) no.push(`Edit ${(f[at] ?? at) + 1} (${String((e as Loose | null)?.do)}): ${line(sentence(p, r.reason, 200), 260)}.${tip(byWire(was.ok ? was.project : p, l, e))}`);
+      if (![...bad].some(b => JSON.stringify(e).includes(b))) no.push(`Edit ${(f[at] ?? at) + 1} (${String((e as Loose | null)?.do)}): ${line(sentence(p, plain(r.reason, (e ?? {}) as Loose), 200), 260)}.${tip(byWire(was.ok ? was.project : p, l, e))}`);
       break;
     }
   }
@@ -343,7 +354,7 @@ function ready(p: Project, x: Loose, before: unknown[], nr: number): Exclude<Ret
     // Its kind may stand behind the name, as in the list: Goodbye text.
     const s = b.inputs.find(i => i.name === (only(k, b.inputs.map(i => ({ id: i.name, name: `${i.name} ${i.kind}` }))) ?? k)); if (!s) return refuse(`Edit ${nr}: "${b.name}" has no input ${quote(k, 60)}. Its inputs: ${pinsOfBlock(b.inputs)}. Nothing was changed.`);
     const whole = v !== null && typeof v === 'object' && ('value' in v || 'channel' in v || 'states' in v), y = whole && 'value' in v ? v.value : v, files = fromFile(now, [b.node, s.name], s.kind, y, [...b.edits, ...more]);
-    const dot = !files && typeof y === 'string' && !['text', 'choice', 'colour'].includes(s.kind) ? /^([\w-]+)\.(.+)$/.exec(y) : null;
+    const dot = !files && typeof y === 'string' && !['text', 'choice', 'colour'].includes(s.kind) ? /^([A-Za-z_][\w-]*)\.(.+)$/.exec(y) : null;
     more.push(...files ?? [dot ? { do: 'connect', graph: 'root', from: [dot[1], dot[2]], to: [b.node, s.name] } : { do: 'setInput', graph: 'root', id: b.node, name: s.name, input: whole ? v : { value: v } }]); return s.name;
   });
   // Sent once more, though it is there already with all of this.
@@ -601,13 +612,52 @@ function place(p: Project, given: unknown[], places: Given, from: number[], left
 }
 
 type Loose = Record<string, any>;
+/** In the words of whoever writes the edit. "Do you mean" only when it is near, and never for a field that was given: a far guess sends a model wrong. */
+function plain(reason: string, e: Loose): string {
+  const end = /^wire\.wires\[\d+\]\.(from|to)\b/.exec(reason)?.[1]; if (end) return `"${end}" is "node.Pin", such as "${end === 'from' ? 'logic.Wall' : 'wall.Picture'}"`;
+  const m = /^(.*): do you mean (.+)\?$/s.exec(reason); if (!m) return reason;
+  const [, head, meant] = m as unknown as [string, string, string], quoted = /"([^"]*)"$/.exec(head)?.[1];
+  if (near(quoted ?? head, meant) && (quoted !== undefined || !Object.hasOwn(e, meant))) return reason;
+  // A pin or a setting: those there are stand below. A field: said here.
+  if (quoted !== undefined) return head;
+  const has = Object.hasOwn(e, head) ? FIELDS[String(e.do)] : undefined;
+  return `"${head}" is no field ${has ? `of ${String(e.do)}. It has: ${has.join(', ')}` : 'here'}`;
+}
+/** An example that speaks of what was refused, or none: one of another node is copied as it stands. `p`: the piece before this edit. */
+function example(p: Project, e: Loose, said: Do): object | null {
+  const ex = EXAMPLES[said] as Loose, path = String(e.graph ?? 'root'), g = graphAt(p, path), there = (k: unknown): k is string => typeof k === 'string' && !!g && Object.hasOwn(g.nodes, k), at = { do: said, graph: path };
+  const goes = (made: Loose) => (applyEdits(p, complete([made]).edits, libraryPins).ok ? made : null);
+  if (said === 'addNode') {
+    const use = e.node?.use, l = typeof use !== 'string' ? null : Object.hasOwn(LIBRARY, use) ? libraryPins(use, {}) : /^(block|puck):/.test(use) ? { in: [], out: [] } : null; if (!l) return null;
+    const s = l.in.find(x => !x.optional && ['number', 'text', 'switch'].includes(x.kind) && x.value !== undefined), id = typeof e.id === 'string' && ID.test(e.id) ? e.id : 'new';
+    return goes({ ...at, id: freshId(Object.keys(g?.nodes ?? {}), id), node: { use, ...(s && { in: { [s.name]: { value: s.value } } }) } });
+  }
+  if (said === 'setInput' || said === 'setSetting') {
+    if (!there(e.id)) return null;
+    const pins = pinsOfNode(p, path, e.id, libraryPins), l = (said === 'setInput' ? pins?.in : pins?.set) ?? [], s = l.find(x => x.name === e.name) ?? l.find(x => x.value !== undefined);
+    return !s || s.value === undefined ? null : goes(said === 'setInput' ? { ...at, id: e.id, name: s.name, input: { value: s.value } } : { ...at, id: e.id, name: s.name, value: s.value });
+  }
+  // The wire that was meant stands above, where there is one.
+  if (said === 'connect' || said === 'disconnect') return null;
+  if ('machine' in ex) return typeof e.machine === 'object' && e.machine ? { ...ex, machine: e.machine } : ex;
+  if (['removeNode', 'renameNode', 'moveNode', 'setPuck', 'setTracks'].includes(said)) return there(e.id) ? { ...ex, graph: path, id: e.id } : null;
+  if (said === 'renameWord') return there(e.node) ? { ...ex, graph: path, node: e.node } : null;
+  if (['setPins', 'setSheet', 'renamePin', 'renamePart', 'removePart', 'setRegion'].includes(said)) return { ...ex, ...(typeof e.as === 'string' && { as: e.as }), ...(typeof e.id === 'string' && { id: e.id }) };
+  return ex;
+}
 function lesson(p: Project, edits: Edit[], index: number, reason: string, given: unknown[], from: number[]): string {
-  const e = (edits[index] ?? {}) as Loose, said = String((given[index] as Loose | null | undefined)?.do ?? e?.do), ex = Object.hasOwn(EXAMPLES, said) ? EXAMPLES[said as Do] : null;
+  const e = (edits[index] ?? {}) as Loose, said = String((given[index] as Loose | null | undefined)?.do ?? e?.do), known = Object.hasOwn(EXAMPLES, said);
   // The things made by the edits before this one count as there.
-  const before = applyEdits(p, edits.slice(0, index), libraryPins), wires = byWire(before.ok ? before.project : p, edits, e), tips = wires ? [`${wires}.`] : ex ? options(before.ok ? before.project : p, e, reason) : [among('edit', String(e?.do), DOS.map(id => ({ id })))];
+  const before = applyEdits(p, edits.slice(0, index), libraryPins), was = before.ok ? before.project : p, wires = byWire(was, edits, e), tips = wires ? [`${wires}.`] : known ? options(was, e, reason) : [among('edit', String(e?.do), DOS.map(id => ({ id })), {})];
   if (/(is|gives) a number[;:].* (needs|takes) a text/.test(reason)) tips.unshift('A number becomes words through a node: {"do":"addNode","id":"words1","use":"artlux/format-number@1","in":{"Value":{"channel":"<id>"},"After":" points"}}, then connect words1.Text to the text input.');
-  if (e.do === 'connect' && Array.isArray(e.to) && /gives a list[;:].* takes an? /.test(reason)) tips.unshift(`For each item its own copy of ${word(String(e.to[0]))}, with its own memory: ${json({ do: 'makeForEach', name: 'Each', nodes: [e.to[0]], split: [`${e.to[0]}.${e.to[1]}`] })}, then wire the list into each.${pin(String(e.to[1]))}. In "nodes" name all that works on one item, also what draws it.`);
-  return [`Edit ${(from[index] ?? index) + 1} of ${Math.max(0, ...from) + 1}${ex ? ` (${said})` : ''}: ${sentence(before.ok ? before.project : p, reason, 400)}.`, ...tips, ...(ex && !wires ? [`Example: ${json(brief(ex))}`] : []), ...((l: string[]) => (l.length ? ['Also wrong in this list:', ...l] : []))(alsoWrong(p, given, from, index)), 'Nothing was changed. Correct all of these, then send the whole list once more.'].join('\n');
+  if (e.do === 'connect' && Array.isArray(e.to) && /gives a list[;:].* takes an? /.test(reason)) {
+    const path = String(e.graph ?? 'root'), [node, name] = e.to as [string, string], made = splitName(was, path, node, name, 'Each', n => freshId([...Object.keys(was.blocks), ...Object.keys(was.pucks), ...graphs(was).flatMap(g => Object.keys(g.graph.nodes))], idFrom(n) ?? 'frame'));
+    if (made) tips.unshift(`For each item its own copy of ${word(node)}, with its own memory: ${json({ do: 'makeForEach', ...(path !== 'root' && { graph: path }), name: 'Each', nodes: [node], split: [`${node}.${name}`] })}, then wire the list into ${word(made[0])}.${pin(made[1])}. In "nodes" name all that works on one item, also what draws it.`);
+  }
+  if (/needs a colour|takes a colour/.test(reason)) tips.push('A colour is "#ff8800".');
+  if (/cannot be an id/.test(reason)) tips.push('An id has letters, digits, - and _, and begins with a letter.');
+  const ex = known && !wires && !tips.some(t => t.includes('{"do":')) ? example(was, e, said as Do) : null, one = Math.max(0, ...from) === 0;
+  return [`Edit ${(from[index] ?? index) + 1} of ${Math.max(0, ...from) + 1}${known ? ` (${said})` : ''}: ${sentence(was, plain(reason, e), 400)}.`, ...tips, ...(ex ? [`Example: ${json(brief(ex))}`] : []), ...((l: string[]) => (l.length ? ['Also wrong in this list:', ...l] : []))(alsoWrong(p, given, from, index)), `Nothing was changed. ${one ? 'Send it again, corrected.' : 'Correct all of these, then send the whole list once more.'}`].join('\n');
 }
 
 function arrowOf(m: Machine | undefined, id: string, inside: string[] = []): { arrow: Arrow; inside: string[] } | null {
@@ -622,7 +672,7 @@ export const PLAYED = ' A picture of the block leaves by the Automata, by an out
 function options(p: Project, e: Loose, reason: string): string[] {
   const start = /"start" is a reserved name/.test(reason) ? [`"in" already has the event "start", when the block begins: leave it out of the inputs and wire it, as ${json({ do: 'connect', graph: `block:${typeof (e.part?.id ?? e.id) === 'string' ? e.part?.id ?? e.id : 'intro'}`, from: ['in', 'start'], to: ['film', 'Start'] })}.`] : [];
   const m = typeof e.machine === 'object' && e.machine ? (e.machine as Loose) : null, path = String(m ? m.graph : e.graph), tips: string[] = [...start, ...(/is played by a state: wire from/.test(reason) ? [PLAYED.trim()] : [])];
-  const text = (v: unknown) => (typeof v === 'string' ? v : ''), tell = (what: string, word: unknown, known: Named[]) => { if (typeof word === 'string' && !known.some(k => k.id === word)) tips.push(among(what, word, known)); };
+  const text = (v: unknown) => (typeof v === 'string' ? v : ''), tell = (what: string, word: unknown, known: Named[]) => { if (typeof word === 'string' && !known.some(k => k.id === word)) tips.push(among(what, word, known, {})); };
   const g = 'graph' in e || m ? graphAt(p, path) : undefined;
   if (('graph' in e || m) && !g) tell('graph', path, graphNames(p));
   const pins = (id: string): Pins | null => pinsOfNode(p, path, id, libraryPins);
@@ -659,16 +709,17 @@ function options(p: Project, e: Loose, reason: string): string[] {
       const same = takenBy(p, e); if (same.length) return [...tips, ...same].map(t => line(t, 900));
       const use = text(e.node?.use), l = Object.hasOwn(LIBRARY, use) ? LIBRARY[use]! : null;
       if (l) tips.push(`${l.name}: inputs ${l.in.map(pinText).join(', ') || 'none'}; settings ${(l.set ?? []).map(pinText).join(', ') || 'none'}.`);
-      else if (use && !['automata', 'in', 'out'].includes(use) && !graphAt(p, use)) tips.push(`${among('node to use', use, [...Object.keys(LIBRARY).map(k => ({ id: k, name: LIBRARY[k]!.name })), { id: 'automata' }, ...graphNames(p).slice(1)])} A new block or puck UI is made with addPart first.`);
+      // Three, not all: of a list of twenty a small model takes the first one.
+      else if (use && !['automata', 'in', 'out'].includes(use) && !graphAt(p, use)) tips.push(`The nearest: ${closest(use.replace(/^artlux\/|@.*$/g, ''), [...Object.keys(LIBRARY).map(k => ({ id: k, name: LIBRARY[k]!.name })), { id: 'automata' }, ...graphNames(p).slice(1)], 3).map(k => `${word(k.id)}${k.name !== undefined && k.name !== k.id ? ` ${quote(k.name, 40)}` : ''}`).join(', ')}. find knows more. A new block or puck UI is made with addPart first.`);
     }
   }
   if ('as' in e && typeof e.id === 'string') { const as = e.as === 'puck' ? 'puck' : 'block', l = p[`${as}s`]; tell(as, e.id, Object.keys(l).sort().map(k => ({ id: k, name: l[k]!.name })));
     const part = Object.hasOwn(l, e.id) ? l[e.id]! : null; if (part && e.do === 'renamePin') tips.push(`It has: ${part[e.side === 'in' ? 'inputs' : 'outputs'].map(x => quote(x.name)).join(', ') || 'none'}.`); }
   const channel = /There is no channel "([^"]*)"/.exec(reason)?.[1];
   if (channel !== undefined) tell('channel', channel, channelNames(p));
-  if (/no output "[^"]*"$/.test(reason) && ('output' in e || e.name === 'Output' || e.do === 'removeOutput' || e.node?.set?.Output !== undefined)) tips.push(among('room output', String(e.do === 'removeOutput' ? e.id : e.value ?? e.node?.set?.Output), outputNames(p)));
-  if (/device/i.test(reason) && (e.name === 'Device' || e.node?.set?.Device !== undefined)) tips.push(deviceNames(p).length ? among('device', String(e.value ?? e.node?.set?.Device), deviceNames(p)) : NO_DEVICE);
-  if (/no object/.test(reason) && (e.name === 'Object' || e.node?.set?.Object !== undefined)) tips.push(`${objectNames(p).length ? `${among('object', String(e.value ?? e.node?.set?.Object), objectNames(p))} ` : ''}A new one, earlier in the same list: ${json(EXAMPLES.setObject)}.`);
+  if (/no output "[^"]*"$/.test(reason) && ('output' in e || e.name === 'Output' || e.do === 'removeOutput' || e.node?.set?.Output !== undefined)) tips.push(among('room output', String(e.do === 'removeOutput' ? e.id : e.value ?? e.node?.set?.Output), outputNames(p), {}));
+  if (/device/i.test(reason) && (e.name === 'Device' || e.node?.set?.Device !== undefined)) tips.push(deviceNames(p).length ? among('device', String(e.value ?? e.node?.set?.Device), deviceNames(p), {}) : NO_DEVICE);
+  if (/no object/.test(reason) && (e.name === 'Object' || e.node?.set?.Object !== undefined)) tips.push(`${objectNames(p).length ? `${among('object', String(e.value ?? e.node?.set?.Object), objectNames(p), {})} ` : ''}A new one, earlier in the same list: ${json(EXAMPLES.setObject)}.`);
   return tips.map(t => line(t, 900));
 }
 
