@@ -69,3 +69,10 @@ test('a tap while the window takes nothing is told when it asks again: its comin
     assert.ok(told.some(m => m.hands.length === 1), JSON.stringify(told)); assert.equal(told.flatMap(m => m.ups).length, 1, JSON.stringify(told));
   } finally { out.close(); await ear.stop(); }
 });
+test('the door says that the sensor is there before it gives its first dots, so no window takes a hand away that holds still', async () => {
+  const s = createSocket('udp4'), port = await new Promise<number>(ok => { const f = createSocket('udp4'); f.bind(0, '127.0.0.1', () => { const { port } = f.address(); f.close(() => ok(port)); }); }), log: string[] = [];
+  // Slow words about the state, as in the app, where they come every 250 ms and the dots every 16.
+  const ear = createEar({ place: { card: null, port }, ms: { tell: 60_000 } }, now => log.push(now.is), undefined, undefined, snap => { if (snap) log.push('dots'); ear.got(); }, async () => false);
+  const say = setInterval(() => { for (const [a, v] of [['/MUR/specs/Scalex', 6], ['/MUR/specs/Scaley', 3], ['/MUR/blobs/blob0/id', 1], ['/MUR/blobs/blob0/tx', 1], ['/MUR/blobs/blob0/ty', 0.5]] as const) s.send(encodeTyped(a, [{ t: 'f', v }]), port, '127.0.0.1'); }, 20);
+  try { for (let k = 0; k < 300 && !log.includes('dots'); k++) await new Promise(ok => setTimeout(ok, 10)); assert.deepEqual(log.slice(0, 2), ['there', 'dots']); } finally { clearInterval(say); await ear.stop(); s.close(); }
+});

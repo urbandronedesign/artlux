@@ -174,12 +174,13 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
   /** Of the take that plays, in the words of the gate. */
   const played = (p: NonNullable<typeof player>): HearsNow => ({ is: 'there', why: null, perSecond: 0, dropped: 0, play: Math.round(p.at(clock()) * 10) / 10,
     surfaces: (p.snap?.surfaces ?? []).map(s => ({ surface: s.surface, width: s.scaleX, height: s.scaleY, dots: s.blobs.length })) });
-  const telling = setInterval(() => {
+  const tellNow = () => {
     // Not open and not refused yet: the port is still looked up.
     if (!player && !socket && !fault) return;
     const g = gate.now(clock()), now: HearsNow = player ? played(player) : { is: fault?.is ?? (g.there ? 'there' : 'waits'), why: fault?.why ?? null, perSecond: g.perSecond, dropped: g.dropped, surfaces: g.surfaces };
     const text = JSON.stringify(now); if (text !== said) { said = text; tell(now); }
-  }, o.ms?.tell ?? 250);
+  };
+  const telling = setInterval(tellNow, o.ms?.tell ?? 250);
   // Only the newest, and the next one when the last has arrived: a slow window never has a line of them.
   let waits = false, sent = 0, sentAt = -Infinity, there = false;
   // The hands are looked for at every turn, also while the window has not taken the last word.
@@ -197,6 +198,8 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
     hands.step(t, snap, player ? player.heard : gate.heard);
     if (waits || !hands.waits && news === sent && t - sentAt < ALIVE_MS) return;
     if (!snap && !there && !hands.waits) return;
+    // That it is there comes before its first dots: a window that still hears "waits" takes the hands away again, and one that holds still is not told twice.
+    if (snap && !there) tellNow();
     there = !!snap; sent = news; sentAt = t; waits = true; give(snap, hands.waits ? hands.take() : undefined);
   }, o.ms?.send ?? SEND_MS);
   /** The list for the page, five times a second while it is looked at. */
