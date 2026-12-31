@@ -103,7 +103,7 @@ const LIVE = `
     > Running: On while pictures of this sender arrive. Off until the first one has come, and a few seconds after the last one.`;
 const TOUCHED = `
     > Down: On as long as a finger is on it.
-    > Which: Which one was touched last, when there are many: 0 is the first.
+    > Which: Which one was touched last: 0 is the first. The words on three cards count too, as 3 to 5.
     > Tapped: Fires when one is tapped.`;
 
 const SAYS: Record<string, string> = {

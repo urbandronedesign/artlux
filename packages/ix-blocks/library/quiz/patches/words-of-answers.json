@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "words-of-answers",
+  "name": "Words of the answers",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [720, 144]
+      },
+      "texts": {
+        "name": "Words",
+        "use": "artlux/cons@1",
+        "at": [248, 24]
+      },
+      "words": {
+        "name": "Words shown",
+        "use": "artlux/get-slice@1",
+        "at": [488, 72],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Answer 1"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 2"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 3"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 4"], "to": ["texts", "Input"] },
+      { "from": ["in", "Index"], "to": ["words", "Index"] },
+      { "from": ["texts", "List"], "to": ["words", "List"] },
+      { "from": ["words", "Value"], "to": ["out", "Words"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Answer 1", "kind": "text", "value": "Answer 1", "about": "The words of answer 1." },
+    { "name": "Answer 2", "kind": "text", "value": "Answer 2", "about": "The words of answer 2." },
+    { "name": "Answer 3", "kind": "text", "value": "Answer 3", "about": "The words of answer 3." },
+    { "name": "Answer 4", "kind": "text", "value": "Answer 4", "about": "The words of answer 4." },
+    { "name": "Index", "kind": "list", "about": "Which ones, from 0." }
+  ],
+  "outputs": [
+    { "name": "Words", "kind": "list", "about": "The words of those that are shown." }
+  ]
+}

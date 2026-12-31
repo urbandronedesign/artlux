@@ -4,18 +4,22 @@
   "name": "Answers",
   "graph": {
     "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1560, 752]
+      },
       "card": {
         "use": "block:card",
-        "at": [1064, 376]
+        "at": [1080, 776]
       },
       "fit": {
         "use": "block:fit",
-        "at": [536, 776]
+        "at": [512, 1392]
       },
       "from0": {
         "name": "From 0",
         "use": "artlux/subtract@1",
-        "at": [536, 72],
+        "at": [512, 952],
         "in": {
           "B": {
             "value": 1
@@ -23,16 +27,16 @@
         }
       },
       "in": {
-        "at": [0, 216],
+        "at": [0, 1056],
         "use": "in"
       },
       "light": {
         "use": "block:answer-light",
-        "at": [536, 584]
+        "at": [512, 1200]
       },
       "list": {
         "use": "block:numbers",
-        "at": [272, 0]
+        "at": [248, 608]
       },
       "note1": {
         "use": "artlux/note@1",
@@ -45,7 +49,7 @@
       "one": {
         "name": "From 1",
         "use": "artlux/add@1",
-        "at": [1528, 248],
+        "at": [1560, 896],
         "in": {
           "B": {
             "value": 1
@@ -54,16 +58,16 @@
       },
       "out": {
         "use": "out",
-        "at": [1776, 152]
+        "at": [1808, 728]
       },
       "places": {
         "use": "block:answer-places",
-        "at": [272, 240]
+        "at": [248, 728]
       },
       "size": {
         "name": "Size",
         "use": "artlux/multiply@1",
-        "at": [792, 800],
+        "at": [784, 792],
         "in": {
           "B": {
             "value": 32
@@ -73,38 +77,34 @@
       "spots": {
         "name": "Places shown",
         "use": "artlux/get-slice@1",
-        "at": [792, 312],
+        "at": [784, 624],
         "set": {
           "Kind": "Point"
         }
       },
-      "texts": {
-        "name": "Words",
-        "use": "artlux/cons@1",
-        "at": [272, 120]
-      },
       "touch": {
         "use": "artlux/touch-2d@1",
-        "at": [1296, 104]
+        "at": [1312, 0]
       },
       "words": {
-        "name": "Words shown",
-        "use": "artlux/get-slice@1",
-        "at": [792, 144],
-        "set": {
-          "Kind": "Text"
-        }
+        "use": "block:words-of-answers",
+        "at": [784, 408]
+      },
+      "zone": {
+        "use": "block:answer-zones",
+        "at": [1080, 1064]
       }
     },
     "wires": [
-      { "from": ["card", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["card", "Layer"], "to": ["all", "Layers"] },
       { "from": ["fit", "Scale"], "to": ["size", "A"] },
       { "from": ["from0", "Result"], "to": ["spots", "Index"] },
       { "from": ["from0", "Result"], "to": ["words", "Index"] },
-      { "from": ["in", "Answer 1"], "to": ["texts", "Input"] },
-      { "from": ["in", "Answer 2"], "to": ["texts", "Input"] },
-      { "from": ["in", "Answer 3"], "to": ["texts", "Input"] },
-      { "from": ["in", "Answer 4"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 1"], "to": ["words", "Answer 1"] },
+      { "from": ["in", "Answer 2"], "to": ["words", "Answer 2"] },
+      { "from": ["in", "Answer 3"], "to": ["words", "Answer 3"] },
+      { "from": ["in", "Answer 4"], "to": ["words", "Answer 4"] },
       { "from": ["in", "Chosen"], "to": ["light", "Chosen"] },
       { "from": ["in", "Colour"], "to": ["card", "Colour"] },
       { "from": ["in", "Count"], "to": ["list", "Count"] },
@@ -119,15 +119,18 @@
       { "from": ["list", "List"], "to": ["light", "Number"] },
       { "from": ["one", "Result"], "to": ["out", "Which"] },
       { "from": ["places", "Height"], "to": ["card", "Height"] },
+      { "from": ["places", "Height"], "to": ["zone", "Height"] },
       { "from": ["places", "Points"], "to": ["spots", "List"] },
       { "from": ["places", "Width"], "to": ["card", "Width"] },
+      { "from": ["places", "Width"], "to": ["zone", "Width"] },
       { "from": ["size", "Result"], "to": ["card", "Size"] },
       { "from": ["spots", "Value"], "to": ["card", "At"] },
-      { "from": ["texts", "List"], "to": ["words", "List"] },
-      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["spots", "Value"], "to": ["zone", "At"] },
+      { "from": ["touch", "Layer"], "to": ["all", "Layers"] },
       { "from": ["touch", "Tapped"], "to": ["out", "Tapped"] },
       { "from": ["touch", "Which"], "to": ["one", "A"] },
-      { "from": ["words", "Value"], "to": ["card", "Text"] }
+      { "from": ["words", "Words"], "to": ["card", "Text"] },
+      { "from": ["zone", "Layer"], "to": ["touch", "Layers"] }
     ]
   },
   "inputs": [

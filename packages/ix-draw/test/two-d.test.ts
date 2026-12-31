@@ -97,6 +97,9 @@ test('Touchable: the topmost, the number of the copy, what is not touchable lets
   const t = node<Touch>('touch-2d', { Layers: [node('circle', { Radius: 50, At: [p(0, 0), p(200, 0)] }).it] }), g = node<Group>('group-2d', { Layers: [t.it, node('rectangle', { Width: 900, Height: 900 }).it] });
   const f = g.it.find(200, 0, ID, 0)!; assert.equal(f.touch, t.it); assert.equal(f.which, 1); assert.equal(g.it.find(400, 0, ID, 0), null);
   t.it.down(7, 1); assert.deepEqual(t.outs, { Down: true, Which: 1 }); t.it.down(8, 0); t.it.up(7, true); assert.equal(t.outs.Down, true); t.it.up(8, false); assert.equal(t.outs.Down, false); assert.deepEqual(t.events, ['Tapped']);
+  // Three cards with a word on each (a text needs the page, so here a small plate stands for it): what the pin Which says of it, and why a card that is touched stands alone in its Touchable.
+  const three = [p(-300, 0), p(0, 0), p(300, 0)], plates = node('rectangle', { Width: 250, Height: 200, At: three }), words = node('rectangle', { Width: 90, Height: 40, At: three }), both = node<Touch>('touch-2d', { Layers: [plates.it, words.it] }).it;
+  assert.deepEqual([[0, 80], [0, 0], [300, 0]].map(([x, y]) => both.find(x!, y!, ID, 0)?.which), [1, 4, 5]);
   t.set({ Layers: [node('circle', { Radius: 50 }).it], Enabled: false }); assert.equal(g.it.find(0, 0, ID, 0), null);
 });
 /** Is anything of it drawn: does it ask the sheet for a place. */

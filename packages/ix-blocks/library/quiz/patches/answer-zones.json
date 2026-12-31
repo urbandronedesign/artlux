@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "answer-zones",
+  "name": "Where one touches",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 24],
+        "use": "in"
+      },
+      "none": {
+        "name": "Not seen",
+        "use": "artlux/fill-paint@1",
+        "at": [224, 120],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Only these plates are in the Touchable, not the letters: each thing in there has a number of its own.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [704, 144]
+      },
+      "zone": {
+        "name": "Places",
+        "use": "artlux/rectangle@1",
+        "at": [472, 0]
+      }
+    },
+    "wires": [
+      { "from": ["in", "At"], "to": ["zone", "At"] },
+      { "from": ["in", "Height"], "to": ["zone", "Height"] },
+      { "from": ["in", "Width"], "to": ["zone", "Width"] },
+      { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
+      { "from": ["zone", "Layer"], "to": ["out", "Layer"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each answer." },
+    { "name": "Width", "kind": "number", "value": 500, "about": "How wide an answer is.", "max": 10000, "min": 0 },
+    { "name": "Height", "kind": "number", "value": 130, "about": "How high it is.", "max": 10000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Nobody sees it." }
+  ]
+}

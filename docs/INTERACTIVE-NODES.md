@@ -4644,7 +4644,7 @@ Makes drawings that a finger can touch.
 | --- | --- | --- |
 | **Layer** | layer | The same drawings, for the Layers of a Renderer. |
 | **Down** | switch | On as long as a finger is on it. |
-| **Which** | number | Which one was touched last, when there are many: 0 is the first. |
+| **Which** | number | Which one was touched last: 0 is the first. The words on three cards count too, as 3 to 5. |
 | **Tapped** | event | Fires when one is tapped. |
 | **At** (More) | point | Where the finger is, also beside the drawing: in units, from the middle. It stays there when the finger is lifted. |
 
@@ -5246,7 +5246,7 @@ Makes things of a 3D scene that a finger can touch, on the table or on a touch s
 | --- | --- | --- |
 | **Entity** | entity | The same things, for the Scene of a Renderer. |
 | **Down** | switch | On as long as a finger is on it. |
-| **Which** | number | Which one was touched last, when there are many: 0 is the first. |
+| **Which** | number | Which one was touched last: 0 is the first. The words on three cards count too, as 3 to 5. |
 | **Tapped** | event | Fires when one is tapped. |
 | **At** (More) | point | Where the finger is: on the table in mm, as Touches says it; in a picture in units, from its middle. |
 
