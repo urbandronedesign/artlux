@@ -225,3 +225,14 @@ test('a sky that cannot be read for a moment does not stop the list, then or lat
   writeFileSync(b.at('assets/later.csv'), 'a\n1\n');
   assert.equal((await listContent(b.root)).items.length, 3);
 });
+
+test('a file that its reader trips over says nothing, and does not stop the list, then or later', async t => {
+  const b = bench(t);
+  // Right JSON that is no model: asked for its version, it throws.
+  mkdirSync(b.at('assets'), { recursive: true }); writeFileSync(b.at('assets/odd.gltf'), '{"asset":{"version":{"toString":1}}}'); writeFileSync(b.at('assets/sheet.csv'), 'a,b\n1,2\n');
+  const first = (await listContent(b.root)).items;
+  assert.deepEqual(first.map(i => i.file), ['assets/odd.gltf', 'assets/sheet.csv']);
+  assert.match(first[1]!.inside!, /1 row/);
+  writeFileSync(b.at('assets/later.csv'), 'a\n1\n');
+  assert.equal((await listContent(b.root)).items.length, 3);
+});

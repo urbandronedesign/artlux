@@ -77,8 +77,11 @@ const readFacts = async () => {
     const next = waiting.entries().next().value;
     if (!next) break;
     const [path, { stamp, kind }] = next, page = PAGES.includes(extname(path).slice(1).toLowerCase());
-    const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'drawing' ? await svgOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : kind === 'sky' ? await skyOf(path) : kind === 'table' ? await tableOf(path) : await factsOf(path), is = page || kind === 'drawing' || kind === 'model' || kind === 'font' || kind === 'sound' || kind === 'sky' || kind === 'table' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
-    known.set(path, { stamp, facts: { ...facts, ...(wrong && { wrong }), ...(kind === 'film' && !wrong && { sound: await soundIn(path) }) } });
+    // A reader that throws must not end the reading: it is shared, and every later list would be refused. Of this file nothing is known.
+    try {
+      const facts: Facts & { wrong?: string } = kind === 'model' ? await modelOf(path) : kind === 'drawing' ? await svgOf(path) : kind === 'font' ? await fontOf(path) : kind === 'sound' ? await soundOf(path) : kind === 'sky' ? await skyOf(path) : kind === 'table' ? await tableOf(path) : await factsOf(path), is = page || kind === 'drawing' || kind === 'model' || kind === 'font' || kind === 'sound' || kind === 'sky' || kind === 'table' ? null : probe(path), wrong = page ? 'Only for the page of a puck: a screen cannot show it.' : typeof is === 'string' ? `It ${is}.` : is && (is.kind === 'image') !== (kind === 'image') ? `It is ${is.kind === 'image' ? 'an image' : 'a film'}: its name ends as that of ${kind === 'image' ? 'an image' : 'a film'}.` : undefined;
+      known.set(path, { stamp, facts: { ...facts, ...(wrong && { wrong }), ...(kind === 'film' && !wrong && { sound: await soundIn(path) }) } });
+    } catch (e) { console.error(`[content] ${basename(path)}:`, e); known.set(path, { stamp, facts: {} }); }
     if (waiting.get(path)?.stamp === stamp) waiting.delete(path);
     // `probe` does not let go of the thread.
     await new Promise(r => setImmediate(r));
