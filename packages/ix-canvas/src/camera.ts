@@ -33,7 +33,10 @@ export function useCamera(key: string, look: { all: () => Box | null; start: () 
     w.style.transform = `translate(${c.x}px,${c.y}px) scale(${c.z})`; w.style.setProperty('--z', c.z.toFixed(4)); w.style.setProperty('--vw', String(e.clientWidth)); w.style.setProperty('--t', `${Math.min(32, Math.max(13, 10 / c.z)).toFixed(2)}px`);
     const g = 16 * c.z * (c.z < 0.6 ? 2 : 1) * (c.z < 0.3 ? 2 : 1);
     e.style.backgroundSize = `${g}px ${g}px`; e.style.backgroundPosition = `${c.x}px ${c.y}px`;
+    const hid = e.classList.contains('less');
     e.classList.toggle('less', c.z < (api.small ? 0.7 : READ - 0.001)); e.classList.toggle('far', c.z < (api.small ? 0.55 : NAMES));
+    // The values were not written while they were hidden: all at once now, also when nothing plays.
+    if (hid && !e.classList.contains('less')) api.painter.all();
   };
   const keep = (c: Cam, mine = true) => { put(c, mine); clearTimeout(later.current); later.current = setTimeout(store, 250); };
   const first = () => { const e = cv.current; return e?.clientWidth ? api.small ? fit(what.current.look.all(), e.clientWidth, e.clientHeight, 1, 26) : opening(what.current.look.all(), what.current.look.start(), e.clientWidth, e.clientHeight) : null; };

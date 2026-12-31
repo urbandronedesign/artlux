@@ -9,7 +9,7 @@ import { clamp, nameSize, NOTE_LEAST, NOTE_MOST, noteText } from './geometry.ts'
 import type { NodeBox, Row } from './geometry.ts';
 import type { At, On } from './gesture.ts';
 import { stateName } from '@artlux/ix-project';
-import { useLive, write } from './live.ts';
+import { useLive, write, zoomedOut } from './live.ts';
 import { lineAt } from './line.ts';
 import { MachineView, useRun } from './machine.tsx';
 import { MiniLine, openLine } from './timeline.tsx';
@@ -88,7 +88,8 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
 
   useLive(f => {
     const r = run();
-    root.current?.querySelectorAll<HTMLElement>('[data-v]').forEach(e => {
+    // Zoomed out, the values are hidden: they are written when the zoom is back (camera.ts).
+    if (!zoomedOut(root.current)) root.current?.querySelectorAll<HTMLElement>('[data-v]').forEach(e => {
       const row = box.rows[Number(e.dataset.v)];
       if (!row) return;
       if (row.pin.kind === 'event') write(e, row.side === 'out' && f ? ago(((t?: number) => (t === undefined ? undefined : f.visit.now - t))(api.painter.fired.get(`${r}/${id}.${row.pin.name}`))) : '');

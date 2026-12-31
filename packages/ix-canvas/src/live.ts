@@ -70,5 +70,8 @@ export function useLive(paint: Paint, speed: 'fast' | 'slow' = 'slow'): void {
     return () => { set.delete(p); };
   }, [painter, speed]);
 }
+/** The zoom hides the values (canvas.css, `.less`). Marks that stay visible are not asked. */
+export const zoomedOut = (node: Element | null): boolean => !!node?.closest('.cv.less');
+
 /** Writes only what changed: the page then has nothing to lay out again. */
 export const write = (e: HTMLElement | null, text: string) => { if (e && e.textContent !== text) e.textContent = text; };

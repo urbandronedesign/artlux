@@ -7,7 +7,7 @@ import { gesture, stepOf, useApi } from './api.ts';
 import { newGesture } from './gesture.ts';
 import { FileField, KINDS } from './files.tsx';
 import type { FileKind } from './files.tsx';
-import { useLive, write } from './live.ts';
+import { useLive, write, zoomedOut } from './live.ts';
 import { channelValue } from './model.ts';
 import { colourText, dragged, numberText, parseNumber, scaleOf, textOf } from './values.ts';
 
@@ -23,8 +23,9 @@ export const Num = memo(function Num({ value, min, max, unit, label, channel, wh
   change.current = onChange; known.current = { value, read };
   const now = () => known.current.read?.() ?? known.current.value, limit = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
   useLive(() => {
-    const e = box.current, v = now();
-    if (!e) return;
+    const e = box.current;
+    if (!e || zoomedOut(e.closest('.n'))) return;
+    const v = now();
     write(e, `${numberText(+(v / by).toFixed(4))}${shown && !bare ? `${shown === '°' ? '' : ' '}${shown}` : ''}`);
     const f = fillOf(v, min, max);
     if (e.style.getPropertyValue('--f') !== f) e.style.setProperty('--f', f);
