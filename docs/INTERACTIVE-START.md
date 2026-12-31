@@ -41,6 +41,29 @@ You can mix them. What the chat makes are ordinary nodes, and you can change eac
 | **Output** | A place in the room: the table, a screen, a strip of lights. |
 | **Show** | Several projects, one after the other. |
 
+## Find a node
+
+Double-click an empty place of the canvas, or press `Tab`. The nodes are sorted in twelve categories, by what you want to do:
+
+| Category | When you want to |
+| --- | --- |
+| **Patch** | make your own parts, and write on the canvas |
+| **Logic** | decide what happens, and when |
+| **Time** | make something move by itself |
+| **Numbers** | calculate, write words, make many |
+| **Input** | react to people and devices |
+| **Interface** | give them something to press, turn and read |
+| **Pictures** | show a film, an image, a colour or an effect |
+| **Sound** | be heard, and hear |
+| **2D** | draw flat shapes and words |
+| **3D** | build a scene |
+| **SDF** | make shapes that melt and lands without an edge |
+| **Outputs** | send it to a table, a screen, a light or a program |
+
+Or just write what you look for, in English or French: **smooth**, **film**, **3d box**. The search looks in all categories.
+Pull a wire onto an empty place, and you see only what takes it. **Last used** and, for a wire, **Fits best** stand on top.
+Every node: [all nodes](INTERACTIVE-NODES.md).
+
 ## From the desk to the room
 
 1. Save the project first. A new project has no folder before that, and files are copied into its folder.
@@ -595,12 +618,12 @@ the view turns to it. A part that is hidden behind another is not selected. *Sel
 
 1. In Inkscape, Illustrator, Figma or Affinity, give each part that you want alone a **name**, and turn texts into paths.
    Save as `.svg`.
-2. Pull the file onto the patch: it becomes an *SVGFile*. Wire it to *Layers* of a *Renderer* of the shelf 2D.
+2. Pull the file onto the patch: it becomes an *SVGFile*. Wire it to *Layers* of a *Renderer* of the category 2D.
 3. Click the *SVGFile*: under **Parts of the drawing** stand the names. A click shows only that part. **Part** draws it
    from nothing to all of it, **Colour** gives it one colour.
 
 It stays sharp at every size. What it cannot draw it says by name: filters, texts and pictures inside the drawing are
-left out. For one shape as a thick plate in 3D, copy its SVG path into *Path* of the shelf 3D.
+left out. For one shape as a thick plate in 3D, copy its SVG path into *Path* of the category 3D.
 
 ### A scene that looks like a photo
 

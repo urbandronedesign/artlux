@@ -89,7 +89,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
 - `local-time` → Hours, Minutes, Seconds, Day, Time. The clock of this PC
 
-**Values**
+**Numbers**
 - `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output. Changes one range of numbers into another
 - `lerp` A*=0, B*=1, Amount*=0.5, Kind=Number/Colour/Point → Result
 - `round` Input*=0, Step*=1, Mode=Nearest/Down/Up → Output. Goes to the nearest step
@@ -103,25 +103,122 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `sine` Input*=0 turns → Output. A wave from -1 to 1
 - `cosine` Input*=0 turns → Output. The same wave as Sine, a quarter of a turn earlier
 
-**Values, Words**
+**Numbers, Words**
 - `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text
 - `format-text` Text*="{A} {B}", A*="", B*="", C*="", D*="" → Result. Puts words and numbers into one text, such as "3 of 7 found"
 - `separate` Text*="", Separator="" → Parts[], Count. Cuts a text into a list: one item for each line, or at each comma
+
+**Lists**
+- `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
+- `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
+- `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
+- `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
+- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
+
+**Lists, take**
+- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
+- `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
+- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Only When[], Count, Actions[], Later[], Things[]
+- `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
+- `nearest` At*=0,0, Places*=0,0, Names*="", Reach=100 → Name, Index, Place, Distance, Found. On which thing the puck stands: the nearest of several places, and its name
+
+**Input, On the table**
+- `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Where a puck is and how it is turned
+- `table-object` Object="", Units=Millimetres/Picture → Here, At, Angle, Turns, Moving, Near
+
+**Input, Touch**
+- `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button
 
 **Pictures**
 - `video-file` File<file> → Film. A film of the project
 - `film-info` Film<file> → Length. How long a film is
 - `image-file` File<file> → Picture. An image of the project
-- `transform-video` Picture<picture>, Transform<transform> → Picture. Moves, turns and sizes a picture on its screen
 - `fill` Colour=#000000 → Picture. A picture of one plain colour, for a screen
 - `value-to-colour` Value*=0, Colours=2 (2 to 5), Colour 1=#000000, Colour 2=#ffffff, Colour 3=#ffffff, Colour 4=#ffffff, Colour 5=#ffffff, Loop=false → Colour. Changes a number into a colour of a small palette
 - `from-hsl` Hue*=0 turns, Saturation*=1, Lightness*=0.5 → Colour. Makes a colour from three numbers
+- `transform-video` Picture<picture>, Transform<transform> → Picture. Moves, turns and sizes a picture on its screen
+
+**Pictures, Make** → Picture. All have: Size=As the screen/Own
+- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff. Soft clouds in two colours
+- `gradient-fx` From=#000000, To=#ffffff, Kind=Linear/Radial/Around, Angle=0°
+- `stripes-fx` Count=10, Phase=0 turns, Angle=0°, Soft=0, Colour A=#000000, Colour B=#ffffff. Stripes in two colours, sharp or soft
+- `plasma-fx` Time=0 s, Scale=3, Colour A=#1a33e6, Colour B=#e61a80, Colour C=#ffcc4d. Three colours that flow into each other
+- `water-fx` Time=0 s, Scale=4, Bright=1, Colour=#005980. Light on moving water
+
+**Pictures, Colour** → Picture. All have: Picture<picture>
+- `colour-fx` Brightness=0, Contrast=1 (0 to 3), Saturation=1 (0 to 3), Hue=0 turns
+- `map-colour-fx` Dark=#000000, Bright=#ffffff, Amount=1
+- `invert-fx` Amount=1
+- `key-fx` Colour=#00ff00, Range=0.3, Soft=0.1
+
+**Pictures, Shape** → Picture. All have: Picture<picture>
+- `transform-fx` X=0, Y=0, Zoom=1, Turn=0°, Outside=Empty/Repeat/Mirror
+- `tiles-fx` Columns=3, Rows=3, Shift=0, Mirror=false, Gap=0
+- `mirror-fx` Angle=0°, At=0,0, Both Ways=false
+- `kaleidoscope-fx` Slices=6 (1 to 64), Turn=0 turns, Zoom=1
+- `ripple-fx` Phase=0 turns, Height=15, Length=120, At=0,0
+- `displace-fx` Map<picture>, X=100, Y=100
+
+**Pictures, Blur**
+- `blur-fx` Picture<picture>, Strength=0.2 → Picture
+- `glow-fx` Picture<picture>, Strength=0.3, From=0.6, Amount=1 → Picture. Lets the bright parts of a picture shine
+
+**Pictures, Edges**
+- `edge-fx` Picture<picture>, Width=2, Amount=1 → Picture. Draws the edges in a picture as lines
+
+**Pictures, Look** → Picture. All have: Picture<picture>
+- `pixelate-fx` Count=40. Makes a picture of large pixels
+- `grain-fx` Time=0 s, Amount=0.6, Size=4 (0.5 to 50), Coloured=0
+- `vignette-fx` Amount=0.8, From=0.4, Colour=#000000
+- `glitch-fx` Time=0 s, Strength=0.5, Count=24. Breaks a picture like a bad signal
+
+**Mix**
+- `blend-fx` Picture<picture>, Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken → Picture. Lays a second picture over the first one
+- `mask-fx` Picture<picture>, Mask<picture>, Invert=false → Picture
+
+**Pictures, In time**
+- `feedback-fx` Picture<picture>, Stay=0.95, Zoom=1.01 (0.5 to 2), Turn=0° → Picture
 
 **Sound, Made sounds**
 
 **Sound, Place**
 
 **Sound, Your own**
+
+**2D, Renderer**
+- `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
+
+**2D, Shapes**. All have: Transform*<transform>
+- `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints> → Layer. A rectangle, with sharp or round corners
+- `circle` At*=0,0, Radius*=100, Paint<paints> → Layer
+- `arc` At*=0,0, Radius*=200, Inside*=150, From*=0 turns, To*=0.75 turns, Paint<paints> → Layer. A part of a ring, or a slice of a pie, clockwise from the top
+- `line` From*=-150,0, To*=150,0, Paint<paints> → Layer. A straight line between two points
+- `polygon` Points<list>, Closed=true, Smooth=0, Paint<paints> → Layer. A shape through a list of points, with corners or as a curve
+- `star` At*=0,0, Radius*=150, Inside*=0.5, Spikes=5, Paint<paints> → Layer. A star, or a regular shape: Inside 1 and 3 spikes is a triangle
+- `points` Points<list>, Size*=20, Paint<paints> → Layer. A dot at each point of a list
+- `path` SVG Path="M-100 0 C-50 -10…", Part=1, Paint<paints> → Layer. A shape from a drawing program, as an SVG path
+- `svg-file` Part Name="", Size*=400, Part=1, Colour*<colour>, Opacity*=1, File<file> → Layer, Names[], Width, Height. A drawing from a drawing program, an SVG file
+- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false → Layer. Words on the sheet, in one line or several
+- `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1 → Layer. A picture on the sheet: an image, a film, a shader or another Renderer
+
+**2D, Group**
+- `group-2d` Transform*<transform>, Layers<layers>, Opacity=1 → Layer. Puts drawings over each other, so that one Transform moves them all
+- `mask-2d` Layers<layers>, Mask<layer>, Invert=false → Layer. Shows drawings only inside of another shape
+
+**2D, Paint** → Paint
+- `fill-paint` Colour*=#ffffff, Opacity*=1. Fills a shape with one colour
+- `stroke` Colour*=#ffffff, Width*=6, Opacity*=1. Draws the outline of a shape
+- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°, Opacity*=1. Fills a shape with two colours that go softly into each other
+- `soft` Paint<paint>, Blur=0, Glow=0, Shadow=0. Makes a paint soft, lets it glow, or gives it a shadow
+
+**2D, Place**
+- `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Says where a thing is, how large it is and how it is turned
+- `point-join` X*=0, Y*=0 → Point. Makes a point from X and Y
+- `point-split` Point*=0,0 → X, Y. The X and the Y of a point, or of each point of a list
+- `heading` Points*=0,0, Smooth=0.15 s (0 to 10), Looks=Right/Down/Left/Up, Upright=true → Transform, Angle. Turns each thing so that it looks where it goes
+- `push-away` Points*=0,0, Places<points>, Radius*=120, Strength=1, Soft=0.5 → Points, Angle, Near. Points make room for a puck or a finger, and come back behind it
+- `make-room` At*=0,0, Radius*=50, Text*="", Size*=30, Break=0, Keep Clear*=0,0, Clear Radius*=0, Angle=0°, Ratio=1.7777777777777777, Time=0.4 s → At, Free, Width, Height
+- `sample-path` SVG Path="M-100 0 C-50 -10…", Part*=0, Loop=true, Closed=false, Transform<transform> → Points, Angle, Length
 
 **3D, Renderer**
 - `renderer-3d` Scene<entities>, Camera<camera>, Effects<effects>, Background=#000000, Size=As the screen/Own → Picture, Width, Height. Makes a picture of a 3D scene
@@ -197,105 +294,6 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 **SDF, World**
 - `land` Kind=Mountains/Hills/Islands/Dunes/Canyon, Seed=1, Size=4000, Height=1 (0 to 3) → Land
 - `world` Land<land>, Haze=0.5 → Entity. Shows a land in a 3D scene, as far as one sees
-
-**2D, Renderer**
-- `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
-
-**2D, Shapes**. All have: Transform*<transform>
-- `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints> → Layer. A rectangle, with sharp or round corners
-- `circle` At*=0,0, Radius*=100, Paint<paints> → Layer
-- `arc` At*=0,0, Radius*=200, Inside*=150, From*=0 turns, To*=0.75 turns, Paint<paints> → Layer. A part of a ring, or a slice of a pie, clockwise from the top
-- `line` From*=-150,0, To*=150,0, Paint<paints> → Layer. A straight line between two points
-- `polygon` Points<list>, Closed=true, Smooth=0, Paint<paints> → Layer. A shape through a list of points, with corners or as a curve
-- `star` At*=0,0, Radius*=150, Inside*=0.5, Spikes=5, Paint<paints> → Layer. A star, or a regular shape: Inside 1 and 3 spikes is a triangle
-- `points` Points<list>, Size*=20, Paint<paints> → Layer. A dot at each point of a list
-- `path` SVG Path="M-100 0 C-50 -10…", Part=1, Paint<paints> → Layer. A shape from a drawing program, as an SVG path
-- `svg-file` Part Name="", Size*=400, Part=1, Colour*<colour>, Opacity*=1, File<file> → Layer, Names[], Width, Height. A drawing from a drawing program, an SVG file
-- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false → Layer. Words on the sheet, in one line or several
-- `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1 → Layer. A picture on the sheet: an image, a film, a shader or another Renderer
-
-**2D, Group**
-- `group-2d` Transform*<transform>, Layers<layers>, Opacity=1 → Layer. Puts drawings over each other, so that one Transform moves them all
-- `mask-2d` Layers<layers>, Mask<layer>, Invert=false → Layer. Shows drawings only inside of another shape
-
-**2D, Paint** → Paint
-- `fill-paint` Colour*=#ffffff, Opacity*=1. Fills a shape with one colour
-- `stroke` Colour*=#ffffff, Width*=6, Opacity*=1. Draws the outline of a shape
-- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°, Opacity*=1. Fills a shape with two colours that go softly into each other
-- `soft` Paint<paint>, Blur=0, Glow=0, Shadow=0. Makes a paint soft, lets it glow, or gives it a shadow
-
-**2D, Place**
-- `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Says where a thing is, how large it is and how it is turned
-- `point-join` X*=0, Y*=0 → Point. Makes a point from X and Y
-- `point-split` Point*=0,0 → X, Y. The X and the Y of a point, or of each point of a list
-- `heading` Points*=0,0, Smooth=0.15 s (0 to 10), Looks=Right/Down/Left/Up, Upright=true → Transform, Angle. Turns each thing so that it looks where it goes
-- `push-away` Points*=0,0, Places<points>, Radius*=120, Strength=1, Soft=0.5 → Points, Angle, Near. Points make room for a puck or a finger, and come back behind it
-- `make-room` At*=0,0, Radius*=50, Text*="", Size*=30, Break=0, Keep Clear*=0,0, Clear Radius*=0, Angle=0°, Ratio=1.7777777777777777, Time=0.4 s → At, Free, Width, Height
-- `sample-path` SVG Path="M-100 0 C-50 -10…", Part*=0, Loop=true, Closed=false, Transform<transform> → Points, Angle, Length
-
-**Shaders, Sources** → Picture. All have: Size=As the screen/Own
-- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff. Soft clouds in two colours
-- `gradient-fx` From=#000000, To=#ffffff, Kind=Linear/Radial/Around, Angle=0°
-- `stripes-fx` Count=10, Phase=0 turns, Angle=0°, Soft=0, Colour A=#000000, Colour B=#ffffff. Stripes in two colours, sharp or soft
-- `plasma-fx` Time=0 s, Scale=3, Colour A=#1a33e6, Colour B=#e61a80, Colour C=#ffcc4d. Three colours that flow into each other
-- `water-fx` Time=0 s, Scale=4, Bright=1, Colour=#005980. Light on moving water
-
-**Shaders, Colour** → Picture. All have: Picture<picture>
-- `colour-fx` Brightness=0, Contrast=1 (0 to 3), Saturation=1 (0 to 3), Hue=0 turns
-- `map-colour-fx` Dark=#000000, Bright=#ffffff, Amount=1
-- `invert-fx` Amount=1
-- `key-fx` Colour=#00ff00, Range=0.3, Soft=0.1
-
-**Shaders, Blur**
-- `blur-fx` Picture<picture>, Strength=0.2 → Picture
-- `glow-fx` Picture<picture>, Strength=0.3, From=0.6, Amount=1 → Picture. Lets the bright parts of a picture shine
-
-**Shaders, Edges**
-- `edge-fx` Picture<picture>, Width=2, Amount=1 → Picture. Draws the edges in a picture as lines
-
-**Shaders, Look** → Picture. All have: Picture<picture>
-- `pixelate-fx` Count=40. Makes a picture of large pixels
-- `grain-fx` Time=0 s, Amount=0.6, Size=4 (0.5 to 50), Coloured=0
-- `vignette-fx` Amount=0.8, From=0.4, Colour=#000000
-- `glitch-fx` Time=0 s, Strength=0.5, Count=24. Breaks a picture like a bad signal
-
-**Shaders, Shape** → Picture. All have: Picture<picture>
-- `transform-fx` X=0, Y=0, Zoom=1, Turn=0°, Outside=Empty/Repeat/Mirror
-- `tiles-fx` Columns=3, Rows=3, Shift=0, Mirror=false, Gap=0
-- `mirror-fx` Angle=0°, At=0,0, Both Ways=false
-- `kaleidoscope-fx` Slices=6 (1 to 64), Turn=0 turns, Zoom=1
-- `ripple-fx` Phase=0 turns, Height=15, Length=120, At=0,0
-- `displace-fx` Map<picture>, X=100, Y=100
-
-**Shaders, Mix**
-- `blend-fx` Picture<picture>, Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken → Picture. Lays a second picture over the first one
-- `mask-fx` Picture<picture>, Mask<picture>, Invert=false → Picture
-
-**Shaders, In time**
-- `feedback-fx` Picture<picture>, Stay=0.95, Zoom=1.01 (0.5 to 2), Turn=0° → Picture
-
-**Lists**
-- `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
-- `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
-- `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
-- `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
-- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
-
-**Lists, Change and take**
-- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
-- `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
-- `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Only When[], Count, Actions[], Later[], Things[]
-- `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
-- `nearest` At*=0,0, Places*=0,0, Names*="", Reach=100 → Name, Index, Place, Distance, Found. On which thing the puck stands: the nearest of several places, and its name
-
-**Controls, Pucks**
-- `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Where a puck is and how it is turned
-
-**Controls, Objects**
-- `table-object` Object="", Units=Millimetres/Picture → Here, At, Angle, Turns, Moving, Near
-
-**Controls, Touch**
-- `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button
 
 **Outputs**
 - `preview` Picture<picture> → Picture. Shows a picture on the canvas before it goes to a screen

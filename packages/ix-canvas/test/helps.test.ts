@@ -7,7 +7,7 @@ import { autumn } from '@artlux/ix-contracts/fixtures';
 import { arrange, helpKey, helpName, helpShelves, helpView, markOf, moreRow } from '../src/helps.ts';
 import { bracket, family } from '../src/model.ts';
 import { noteBox, noteWidth } from '../src/geometry.ts';
-import { LAST, shelves } from '../src/search.ts';
+import { findNodes, LAST, shelves } from '../src/search.ts';
 
 const p = autumn(), at = (path = 'root', recent: string[] = [], accepts?: Parameters<typeof shelves>[4]) => shelves(p, path, LIBRARY, recent, accepts), keys = (l: ReturnType<typeof at>, name: string) => l.find(s => s.name === name)?.groups.flatMap(g => g.items.map(i => i.key)) ?? [];
 test('the shelves stand in the one order, and every node stands on one', () => {
@@ -18,9 +18,9 @@ test('the shelves stand in the one order, and every node stands on one', () => {
   assert.equal(l.some(s => s.name === 'More'), false, 'nothing without a place');
 });
 test('what the project has stands with its kind', () => {
-  assert.ok(keys(at(), 'Blocks').includes('block:stones')); assert.equal(keys(at(), 'Blocks')[0], 'new block');
-  for (const id of Object.keys(p.pucks)) assert.ok(keys(at(), 'Controls').includes(`puck:${id}`));
-  assert.ok(!keys(at('block:stones'), 'Blocks').includes('block:stones'), 'never into itself');
+  assert.ok(keys(at(), 'Patch').includes('block:stones')); assert.equal(keys(at(), 'Patch')[0], 'new block');
+  for (const id of Object.keys(p.pucks)) assert.ok(keys(at(), 'Patch').includes(`puck:${id}`));
+  assert.ok(!keys(at('block:stones'), 'Patch').includes('block:stones'), 'never into itself');
 });
 test('what cannot stand here is there, with its reason', () => {
   const f = at('block:stones').flatMap(s => s.groups.flatMap(g => g.items)).find(i => i.key === 'artlux/video-file@1')!;
@@ -52,7 +52,7 @@ test('a part of the project has the help of its kind', () => {
 const patch = (use: string | undefined, show: HelpPatch['show'], project = p): HelpPatch => ({ ...(use && { use }), title: 't', tryThis: 't', show, project });
 test('help by shelf, each once; a foreign key is not lost', () => {
   const l = helpShelves({ 'artlux/damper@1': patch(undefined, 'table'), block: patch(undefined, 'table'), automata: patch(undefined, 'table'), odd: patch(undefined, 'table') });
-  assert.deepEqual(l.map(s => [s.name, s.keys]), [['Blocks', ['block']], ['Logic', ['automata']], ['Time', ['artlux/damper@1']], ['More', ['odd']]]);
+  assert.deepEqual(l.map(s => [s.name, s.keys]), [['Patch', ['block']], ['Logic', ['automata']], ['Time', ['artlux/damper@1']], ['More', ['odd']]]);
 });
 test('patches for a node of one\'s own stand together, named by their title, after the Interface', () => {
   const t = patch('artlux/three@1', 'outputs'), all = { 'own:drawing': t, odd: t, 'artlux/three@1': t, 'own:block': patch('block', 'outputs'), 'artlux/button@1': t, 'artlux/screen@1': t, block: t, 'artlux/damper@1': t }, l = helpShelves(all), names = l.map(s => s.name), i = names.indexOf('Your own node');
@@ -88,3 +88,9 @@ test('the two halves share a small place so that the patch is as large as it can
   const a = arrange({ w: 1100, h: 300 }, 974, 598, { w: 400, h: 300 }); assert.ok(598 * (1 - a.split) >= 299, 'the page of a puck keeps its room');
 });
 test('what is about channels opens them', () => { assert.equal(helpView(patch('channel', 'table')).channels, true); assert.equal(helpView(patch('block', 'table')).channels, false); assert.equal(helpView({ ...patch(undefined, 'table'), id: 'x', steps: ['Find the card in Channels.'] } as HelpPatch).channels, true); });
+test('a category by its name of before still brings its nodes', () => {
+  const found = (w: string) => findNodes(autumn(), 'root', LIBRARY, w).map(f => f.key), a = (n: string) => `artlux/${n}@1`;
+  const before: [string, string[]][] = [['blocks', ['new block', 'block:stones']], ['values', [a('map-range'), a('multiply'), a('separate')]], ['lists', [a('linear-spread'), a('nearest'), 'new foreach']],
+    ['shaders', [a('blur-fx'), a('shader'), a('noise-fx')]], ['controls', ['new puck', a('puck'), a('osc-receiver')]], ['channels', ['new channel', a('channel')]], ['help', [a('note'), a('io-box')]], ['listes', [a('linear-spread')]]];
+  for (const [word, keys] of before) for (const k of keys) assert.ok(found(word).includes(k), `${word}: ${k}`);
+});

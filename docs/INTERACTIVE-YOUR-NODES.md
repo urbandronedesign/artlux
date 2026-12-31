@@ -778,7 +778,7 @@ void main() {
 - A shader has no outputs and no events.
 - Code from [Shadertoy](https://www.shadertoy.com) with `mainImage` works too, when it has only one part. Look at its licence
   before you use it.
-- Many shaders need no code at all: the shelf [Shaders](INTERACTIVE-NODES.md#shaders) has ready nodes that you wire one
+- Many shaders need no code at all: the category [Pictures](INTERACTIVE-NODES.md#pictures) has ready nodes that you wire one
   after the other.
 
 ## The ShaderMaterial node

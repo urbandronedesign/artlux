@@ -82,16 +82,52 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
 
-**Values**
+**Numbers**
 - `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output. Changes one range of numbers into another
 - `multiply` A*=1, B*=1 → Result
 - `add` A*=0, B*=0 → Result
 - `sine` Input*=0 turns → Output. A wave from -1 to 1
 - `cosine` Input*=0 turns → Output. The same wave as Sine, a quarter of a turn earlier
 
+**Lists**
+- `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
+- `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
+- `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
+- `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
+- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
+
 **Pictures**
 - `image-file` File<file> → Picture. An image of the project
 - `from-hsl` Hue*=0 turns, Saturation*=1, Lightness*=0.5 → Colour. Makes a colour from three numbers
+
+**Pictures, Make**
+- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff, Size=As the screen/Own → Picture. Soft clouds in two colours
+
+**Pictures, Blur**
+- `blur-fx` Picture<picture>, Strength=0.2 → Picture
+- `glow-fx` Picture<picture>, Strength=0.3, From=0.6, Amount=1 → Picture. Lets the bright parts of a picture shine
+
+**Mix**
+- `blend-fx` Picture<picture>, Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken → Picture. Lays a second picture over the first one
+
+**2D, Renderer**
+- `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
+
+**2D, Shapes** → Layer. All have: Transform*<transform>
+- `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints>. A rectangle, with sharp or round corners
+- `circle` At*=0,0, Radius*=100, Paint<paints>
+- `line` From*=-150,0, To*=150,0, Paint<paints>. A straight line between two points
+- `points` Points<list>, Size*=20, Paint<paints>. A dot at each point of a list
+- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false. Words on the sheet, in one line or several
+- `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1. A picture on the sheet: an image, a film, a shader or another Renderer
+
+**2D, Paint** → Paint. All have: Opacity*=1
+- `fill-paint` Colour*=#ffffff. Fills a shape with one colour
+- `stroke` Colour*=#ffffff, Width*=6. Draws the outline of a shape
+- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°. Fills a shape with two colours that go softly into each other
+
+**2D, Place**
+- `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Says where a thing is, how large it is and how it is turned
 
 **3D, Renderer**
 - `renderer-3d` Scene<entities>, Camera<camera>, Effects<effects>, Background=#000000, Size=As the screen/Own → Picture, Width, Height. Makes a picture of a 3D scene
@@ -125,42 +161,6 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 **3D, Place**
 - `transform-3d` At*=0,0, Rotate X*=0°, Rotate Y*=0°, Rotate Z*=0°, Scale X*=1, Scale Y*=1, Scale Z*=1, Translate X*=0, Translate Y*=0, Translate Z*=0 → Transform. Says where a thing stands in 3D, how large it is and how it is turned
 
-**2D, Renderer**
-- `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
-
-**2D, Shapes** → Layer. All have: Transform*<transform>
-- `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints>. A rectangle, with sharp or round corners
-- `circle` At*=0,0, Radius*=100, Paint<paints>
-- `line` From*=-150,0, To*=150,0, Paint<paints>. A straight line between two points
-- `points` Points<list>, Size*=20, Paint<paints>. A dot at each point of a list
-- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false. Words on the sheet, in one line or several
-- `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1. A picture on the sheet: an image, a film, a shader or another Renderer
-
-**2D, Paint** → Paint. All have: Opacity*=1
-- `fill-paint` Colour*=#ffffff. Fills a shape with one colour
-- `stroke` Colour*=#ffffff, Width*=6. Draws the outline of a shape
-- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°. Fills a shape with two colours that go softly into each other
-
-**2D, Place**
-- `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Says where a thing is, how large it is and how it is turned
-
-**Shaders, Sources**
-- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff, Size=As the screen/Own → Picture. Soft clouds in two colours
-
-**Shaders, Blur**
-- `blur-fx` Picture<picture>, Strength=0.2 → Picture
-- `glow-fx` Picture<picture>, Strength=0.3, From=0.6, Amount=1 → Picture. Lets the bright parts of a picture shine
-
-**Shaders, Mix**
-- `blend-fx` Picture<picture>, Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken → Picture. Lays a second picture over the first one
-
-**Lists**
-- `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
-- `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance, to throw copies about
-- `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
-- `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
-- `cons` Input<lists> → List[], Count. Makes one list of all that arrives
-
 **Outputs**
 - `preview` Picture<picture> → Picture. Shows a picture on the canvas before it goes to a screen
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
@@ -170,7 +170,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, foam-ring, wake, foam-patch, world-to-screen, decompose
 - `nodes-sdf.md`: sdf-sphere, sdf-box, sdf-cylinder, sdf-capsule, sdf-cone, sdf-torus, sdf-plane, sdf-shape, sdf-melt, sdf-cut, sdf-intersect, sdf-transform, sdf-repeat, sdf-ring, sdf-mirror, sdf-twist, sdf-bend, sdf-stretch, sdf-round, sdf-shell, sdf-displace, sdf-ripples, sdf-thing, sdf-slice, land, erode, biomes, world, world-point
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path
-- `nodes-pictures.md`: video-file, film-info, transform-video, fill, value-to-colour, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
+- `nodes-pictures.md`: video-file, film-info, fill, value-to-colour, transform-video, cells-fx, gradient-fx, checkerboard-fx, stripes-fx, plasma-fx, water-fx, halo-fx, colour-fx, levels-fx, map-colour-fx, invert-fx, threshold-fx, posterize-fx, key-fx, transform-fx, tiles-fx, mirror-fx, kaleidoscope-fx, twirl-fx, ripple-fx, displace-fx, directional-blur-fx, radial-blur-fx, edge-fx, sharpen-fx, drop-shadow-fx, pixelate-fx, led-panel-fx, grain-fx, vignette-fx, glitch-fx, mask-fx, dissolve-fx, wipe-fx, feedback-fx, table
 - `nodes-sound.md`: wind-sound, water-sound, underwater-sound, turbine-sound, engine-sound, noise-sound, tone-sound, sound-place, pd-sound
 - `more.md`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 

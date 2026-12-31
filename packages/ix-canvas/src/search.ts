@@ -1,5 +1,5 @@
 // What can be added here, found by name, by kind, or by a plain word: "smooth" finds Damper. Pure.
-import { answer, begunInFrench, exact, inEnglish, knows, LIBRARY, libraryPins, moreWords, REGION_NAMES, REGION_SAYS, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
+import { answer, begunInFrench, exact, inEnglish, knows, LIBRARY, libraryPins, moreWords, REGION_NAMES, REGION_SAYS, PLACES, scoreWord, SHELVES, WHOLE, wordsOf } from '@artlux/ix-contracts';
 import type { PinKind, Project } from '@artlux/ix-contracts';
 import { frameAround, graphs, notInRegion } from '@artlux/ix-project';
 import { about, bracket, category, kindName, namesFile, splitUse } from './model.ts';
@@ -13,7 +13,6 @@ export interface Found { key: string; what: What; name: string; /** The word beh
 export interface Waiting { side: 'in' | 'out'; kind: PinKind }
 
 type Entry = Found & { tags: string[] };
-const SHELF = new Map(SHELVES.flatMap(s => s.groups.flatMap(g => g.uses.map(u => [u, s.name] as const))));
 /** For a node that has no shelf yet: it must be found all the same. */
 const MORE = 'More';
 /** Patches that came inside a block of the Library and are used nowhere else. Six blocks bring seventy: they would hide what the author made. Inside the block that has them they are there. */
@@ -31,16 +30,16 @@ function everything(p: Project, path: string, lib: Library): Entry[] {
   const root = path === 'root', puck = splitUse(path)[0] === 'puck', list: Entry[] = [], frame = frameAround(p, path);
   /** Why it cannot run many times: the part of the sentence behind the name. */
   const many = (use: string, name: string): Partial<Found> => { const no = frame && notInRegion(p, { use, at: [0, 0] }, name, frame, libraryPins); return no ? { not: `it does not run in ${REGION_NAMES[frame.region!.kind]}${no.slice(no.indexOf(REGION_NAMES[frame.region!.kind]) + REGION_NAMES[frame.region!.kind].length)}` } : {}; };
-  const named = (use: string, tags: string[], more: Partial<Found> = {}) => list.push({ key: use, what: { use }, name: kindName(use, lib), bracket: bracket(use, lib), category: category(use, lib), about: about(use, lib), tags, shelf: SHELF.get(use) ?? MORE, ...more });
+  const named = (use: string, tags: string[], more: Partial<Found> = {}) => list.push({ key: use, what: { use }, name: kindName(use, lib), bracket: bracket(use, lib), category: category(use, lib), about: about(use, lib), tags, shelf: PLACES.get(use)?.shelf ?? MORE, ...more });
   named('automata', ['states', 'state machine', 'logic', 'when', 'if', ...moreWords('automata')], many('automata', 'Automata'));
   const blocks = puck ? { not: 'it stands in the project or in a block' } : {}, pucks = root ? {} : { not: 'it stands in the project' };
-  list.push({ key: 'new block', what: { make: 'block' }, name: 'New block', bracket: '', category: 'Blocks', shelf: 'Blocks', about: 'An empty block. Double-click it, and put nodes in its patch.', tags: ['block', 'patch', 'group', 'scene'], ...blocks });
-  for (const make of ['each', 'repeat'] as const) list.push({ key: `new ${REGION_NAMES[make].toLowerCase()}`, what: { make }, name: REGION_NAMES[make], bracket: '', category: 'Lists', shelf: 'Lists', about: `${REGION_SAYS[make]}. With several nodes chosen it goes around them.`, tags: ['region', ...moreWords(`new ${REGION_NAMES[make].toLowerCase()}`)], ...blocks });
+  list.push({ key: 'new block', what: { make: 'block' }, name: 'New block', bracket: '', category: 'Blocks', shelf: 'Patch', about: 'An empty block. Double-click it, and put nodes in its patch.', tags: ['block', 'patch', 'group', 'scene'], ...blocks });
+  for (const make of ['each', 'repeat'] as const) list.push({ key: `new ${REGION_NAMES[make].toLowerCase()}`, what: { make }, name: REGION_NAMES[make], bracket: '', category: 'Lists', shelf: 'Numbers', about: `${REGION_SAYS[make]}. With several nodes chosen it goes around them.`, tags: ['region', ...moreWords(`new ${REGION_NAMES[make].toLowerCase()}`)], ...blocks });
   const inner = innerOf(p, path);
-  if (!puck) for (const id of Object.keys(p.blocks).sort()) if (`block:${id}` !== path && !inner.has(id) && !p.blocks[id]!.region) named(`block:${id}`, ['block', 'again', 'copy'], { name: p.blocks[id]!.name, shelf: 'Blocks', about: 'This block once more, with other content.', ...many(`block:${id}`, p.blocks[id]!.name) });
-  list.push({ key: 'new puck', what: { make: 'puck' }, name: 'New puck UI', bracket: '', category: 'Controls', shelf: 'Controls', about: 'What is drawn around a puck.', tags: ['puck', 'object', 'menu', 'page'], ...pucks });
-  if (root) for (const id of Object.keys(p.pucks).sort()) named(`puck:${id}`, ['puck', 'object'], { name: p.pucks[id]!.name, shelf: 'Controls' });
-  list.push({ key: 'new channel', what: { make: 'channel' }, name: 'New channel', bracket: '', category: 'Channels', shelf: 'Channels', about: 'A value with a name, that anything can read. It opens in the list of channels.', tags: ['channel', 'variable', 'value', 'send', 'receive', ...moreWords('new channel')] });
+  if (!puck) for (const id of Object.keys(p.blocks).sort()) if (`block:${id}` !== path && !inner.has(id) && !p.blocks[id]!.region) named(`block:${id}`, ['block', 'again', 'copy'], { name: p.blocks[id]!.name, shelf: 'Patch', about: 'This block once more, with other content.', ...many(`block:${id}`, p.blocks[id]!.name) });
+  list.push({ key: 'new puck', what: { make: 'puck' }, name: 'New puck UI', bracket: '', category: 'Controls', shelf: 'Patch', about: 'What is drawn around a puck.', tags: ['puck', 'object', 'menu', 'page'], ...pucks });
+  if (root) for (const id of Object.keys(p.pucks).sort()) named(`puck:${id}`, ['puck', 'object'], { name: p.pucks[id]!.name, shelf: 'Patch' });
+  list.push({ key: 'new channel', what: { make: 'channel' }, name: 'New channel', bracket: '', category: 'Channels', shelf: 'Patch', about: 'A value with a name, that anything can read. It opens in the list of channels.', tags: ['channel', 'variable', 'value', 'send', 'receive', ...moreWords('new channel')] });
   for (const use of Object.keys(lib).sort()) {
     // A block gets its files from outside, so it can be used again with others.
     const l = lib[use]!, not = l.place === 'root' && !root ? 'it stands in the project' : l.place === 'puck' && !puck ? 'it stands in a puck UI' : !root && !l.place && namesFile(use, lib) ? 'content stays outside: give the block an input' : undefined;
@@ -57,9 +56,9 @@ export interface ShelfView { name: string; about: string; groups: { name?: strin
 /** Everything by shelf, in the one order. With `accepts` only what fits. `recent`: keys, for a shelf of its own on top. */
 export function shelves(p: Project, path: string, lib: Library, recent: readonly string[] = [], accepts?: (what: What) => boolean, kind?: PinKind): ShelfView[] {
   const all = new Map(everything(p, path, lib).filter(f => !accepts || (!f.not && accepts(f.what))).map(({ tags: _t, ...f }) => [f.key, f as Found])), of = (keys: readonly string[]) => keys.flatMap(k => all.get(k) ?? []);
-  const own = (kind: string) => [...all.keys()].filter(k => k.startsWith(kind)), placed = (s: string, uses: readonly string[]) => (s === 'Blocks' ? [...uses, ...own('block:')] : s === 'Controls' ? uses.flatMap(u => (u === 'new puck' ? [u, ...own('puck:')] : [u])) : uses);
+  const own = (kind: string) => [...all.keys()].filter(k => k.startsWith(kind)), /* What the project has stands behind the thing that makes one. */ placed = (uses: readonly string[]) => uses.flatMap(u => (u === 'new block' ? [u, ...own('block:')] : u === 'new puck' ? [u, ...own('puck:')] : [u]));
   const best = of(firstOf(kind)).filter(f => !f.not);
-  return [{ name: BEST, about: '', groups: [{ items: best.length > 1 ? best : [] }] }, { name: LAST, about: '', groups: [{ items: of(recent).filter(f => !f.not) }] }, ...SHELVES.map(s => ({ name: s.name, about: s.about, groups: s.groups.map(g => ({ ...(g.name !== undefined && { name: g.name }), items: of(placed(s.name, g.uses)).sort((a, b) => Number(!!a.not) - Number(!!b.not)) })) })), { name: MORE, about: '', groups: [{ items: [...all.values()].filter(f => f.shelf === MORE) }] }]
+  return [{ name: BEST, about: '', groups: [{ items: best.length > 1 ? best : [] }] }, { name: LAST, about: '', groups: [{ items: of(recent).filter(f => !f.not) }] }, ...SHELVES.map(s => ({ name: s.name, about: s.about, groups: s.groups.map(g => ({ ...(g.name !== undefined && { name: g.name }), items: of(placed(g.uses)).sort((a, b) => Number(!!a.not) - Number(!!b.not)) })) })), { name: MORE, about: '', groups: [{ items: [...all.values()].filter(f => f.shelf === MORE) }] }]
     .map((s): ShelfView => { const groups = s.groups.filter(g => g.items.length), items = groups.flatMap(g => g.items), not = items[0]?.not; return { ...s, groups, ...(not !== undefined && items.every(f => f.not === not) && { not }) }; }).filter(s => s.groups.length);
 }
 export const LAST = 'Last used', BEST = 'Fits best';
@@ -84,9 +83,11 @@ export function findNodes(p: Project, path: string, lib: Library, text: string, 
   const own = as.read.length && as.sure ? first.filter(f => /^(block|puck):/.test(f.key)) : first, has = new Set<string>();
   return [...own, ...more].filter(f => !has.has(f.key) && has.add(f.key));
 }
+/** A block or a puck UI of the project is found by the words of the thing that makes one. */
+const wordsKey = (key: string): string => (key.startsWith('block:') ? 'new block' : key.startsWith('puck:') ? 'new puck' : key);
 function findWords(p: Project, path: string, lib: Library, text: string, accepts?: (what: What) => boolean, kind?: PinKind): Found[] {
   const first = firstOf(kind), list = everything(p, path, lib).filter(f => !accepts || f.key !== 'new channel'), words = wordsOf(text);
-  const seen = (f: Entry) => ({ key: f.key, name: f.name, where: `${f.shelf} ${f.category}`, tags: f.tags, about: f.about });
+  const seen = (f: Entry) => ({ key: f.key, name: f.name, /* Not *Numbers* for a frame: what one makes comes first, and would do so for every word about a number. */ where: `${'make' in f.what && (f.what.make === 'each' || f.what.make === 'repeat') ? '' : f.shelf} ${PLACES.get(wordsKey(f.key))?.words ?? ''} ${f.category}`, tags: f.tags, about: f.about });
   const least = words.length && answer(text) !== null ? WHOLE : 1;
   return list.filter(f => !accepts || (!f.not && accepts(f.what)))
     // What cannot stand here is only shown to someone who asks for it by name: otherwise they would think it does not exist.

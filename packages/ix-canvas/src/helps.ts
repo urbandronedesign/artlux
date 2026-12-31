@@ -1,5 +1,5 @@
 // Which help there is, in which order, and what one sees first of it. Pure.
-import { LIBRARY, scoreWord, SHELVES, wordsOf } from '@artlux/ix-contracts';
+import { LIBRARY, PLACES, scoreWord, SHELVES, wordsOf } from '@artlux/ix-contracts';
 import type { HelpPatch, Lesson } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { bounds, clamp, nodeBox } from './geometry.ts';
@@ -37,8 +37,10 @@ export function findHow(patches: Patches, text: string): { key: string; name: st
   if (text.trim().length < 3) return [];
   return Object.entries(patches).filter(([k]) => isMore(k)).map(([key, p]) => ({ key, name: helpName(key, p.title), title: p.title, s: fits(text, helpName(key, p.title), wordsIn(p)) })).filter(x => x.s).sort((a, b) => b.s - a.s).slice(0, 3).map(({ s: _, ...x }) => x);
 }
+/** Where the node of a help stands; of one more patch about a node, that node. */
+const placeOf = (key: string, patch: HelpPatch | undefined) => [key, `new ${key}`, patch?.use ?? '', `new ${helpKey(patch?.use ?? '')}`].map(k => PLACES.get(k)).find(Boolean);
 /** For Learn: what stays in the list while somebody writes. A shelf by its name brings all that stands on it. */
-export const helpFits = (key: string, patch: HelpPatch | undefined, shelf: string, text: string): boolean => !wordsOf(text).length || fits(text, helpName(key, patch?.title), [...(own(LIBRARY, key)?.tags ?? []), ...wordsIn(patch)], `${shelf} ${patch?.title ?? ''}`) > 0;
+export const helpFits = (key: string, patch: HelpPatch | undefined, shelf: string, text: string): boolean => !wordsOf(text).length || fits(text, helpName(key, patch?.title), [...(own(LIBRARY, key)?.tags ?? []), ...wordsIn(patch)], `${shelf} ${placeOf(key, patch)?.words ?? ''} ${patch?.title ?? ''}`) > 0;
 export const lessonFits = (l: Lesson, text: string): boolean => !wordsOf(text).length || fits(text, l.title, [], `${l.title} ${l.tryThis}`) > 0;
 /** Two halves in a small place: beside each other or one over the other, whatever leaves the patch larger. `box`: all of the patch. */
 export function arrange(box: { w: number; h: number }, w: number, h: number, /** The least that what stands beside it can be used at. */ least: { w: number; h: number } = { w: 360, h: 230 }): { stack: boolean; split: number } {

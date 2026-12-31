@@ -4,7 +4,7 @@ Two drops that run into each other, a hole that opens in a stone, a column that 
 cannot do this, because it is a skin made of triangles. These shapes are a **formula**: for each place in space it says how
 far away the nearest surface is. This is called an **SDF**. So shapes can melt, cut and bend at any time, and they stay smooth.
 
-The nodes stand on the shelf **SDF**. Each has a help patch that moves: click the node and press **F1**.
+The nodes stand in the category **SDF**. Each has a help patch that moves: click the node and press **F1**.
 
 | I want to … | → take … |
 | --- | --- |
@@ -174,4 +174,4 @@ material does not fit. Then help it with what you see: *"softer"*, *"thinner arm
   many lamps with *Shadow*. Two small things cost less than one that fills the picture.
 - **Touchable feels the box around it,** and not yet the shape itself.
 - **Scatter does not work on it.** Wire places to *Transform* instead.
-- **It needs a real graphics card.** For a simple ball that never melts, the Sphere of the 3D shelf is much faster.
+- **It needs a real graphics card.** For a simple ball that never melts, the Sphere of the category 3D is much faster.

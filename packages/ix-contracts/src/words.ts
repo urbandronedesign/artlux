@@ -157,7 +157,7 @@ const ANSWERS: [words: string, say: string][] = [
   ['chart, graph, plot data, diagram', 'No node draws a chart. Make one from Rectangles, with a list on Height.'],
   ['fps, frame rate, framecounter, performance', 'No node tells how fast the piece runs. Double-click a picture on a node, then press F2: there it stands.'],
   ['console, log, print', 'To look at a value, use IOBox.'],
-  ['dropdown, text field, input field, colorpicker', 'There is no such widget yet. See the shelf Interface for those that are there.'],
+  ['dropdown, text field, input field, colorpicker', 'There is no such widget yet. See the category Interface for those that are there.'],
   ['lottie, gif', 'This kind of file cannot be played yet. Films come in with VideoFile.'],
   ['tooltip, teapot, heightmap, phyllotaxis, pdf, web page, browser, iframe', 'There is no node for this.'],
 ];

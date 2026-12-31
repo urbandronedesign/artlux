@@ -65,7 +65,7 @@ function TouchPage({ project }: { project: Project }) {
       </div>
       <section className="listens"><h4>In the project</h4>
         {all.map(l => <button key={`${l.path} ${l.node}`} className="listen" data-listens={`${l.path} ${l.node}`} disabled={l.apart} title={l.apart ? 'Nothing in the project uses this yet' : 'Show it on the canvas'} onClick={() => shows(api, l)}><b>{l.name}</b><span className="mute">{l.use === IDLE ? `after ${l.seconds} s` : 'fingers and taps'}</span><span className="stands">{l.place || project.name}</span></button>)}
-        {!all.length && <p className="mute">No Touches or Idle node yet. They are in the shelf Controls.</p>}</section>
+        {!all.length && <p className="mute">No Touches or Idle node yet. They are in the category Input.</p>}</section>
     </div></div>;
 }
 const shows = (api: CanvasApi, l: { path: string; node: string }) => { api.show(l.path, l.node); };

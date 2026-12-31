@@ -17,5 +17,5 @@ test('zero, false and an empty text are first values too', () => {
 test('the names that fit are the names of the nodes behind them', () => {
   assert.equal(FIT.gives.finished, 'event'); assert.equal(FIT.turns, 'Turn');
   assert.equal(new Set(BLOCK_SHELVES).size, BLOCK_SHELVES.length);
-  assert.ok(Object.keys(DRAW).length > 60 && SHELVES[0]!.name === 'Blocks');
+  assert.ok(Object.keys(DRAW).length > 60 && SHELVES[0]!.name === 'Patch');
 });

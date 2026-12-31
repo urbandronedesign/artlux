@@ -45,7 +45,7 @@ function shelvesOf(project: Project, path: string, lib: Parameters<typeof shelve
   const view = views.find(v => v.kind === from), root = path === 'root', blocks = BLOCK_SHELVES.map((name): Shelf => ({ name, lines: ofShelf(view, name) })), patches: Shelf = { name: PATCH_SHELF, lines: ofShelf(view, PATCH_SHELF) };
   if (from !== 'artlux') return [...(root ? [...blocks, patches] : [patches, ...blocks])].filter(s => s.lines.length);
   const own = (k: string) => k.startsWith('block:') || k.startsWith('puck:'), all = shelves(project, path, lib, recent).filter(s => s.name !== BEST && s.name !== LAST).map(s => ({ name: s.name, items: s.groups.flatMap(g => g.items).filter(f => f.key !== 'new channel') }));
-  const here: Shelf = { name: HERE, lines: all.flatMap(s => s.items.filter(f => own(f.key) && !f.not)).map(nodeLine) }, nodes = all.map((s): Shelf => ({ name: s.name === 'Blocks' ? 'New' : s.name, lines: s.items.filter(f => !own(f.key) && !f.not).map(nodeLine), shut: true }));
+  const here: Shelf = { name: HERE, lines: all.flatMap(s => s.items.filter(f => own(f.key) && !f.not)).map(nodeLine) }, nodes = all.map((s): Shelf => ({ name: s.name, lines: s.items.filter(f => !own(f.key) && !f.not).map(nodeLine), shut: true }));
   // Two shelves of blocks and of nodes may have one name: the nodes say what they are.
   const named = nodes.map(s => (blocks.some(b => b.name === s.name) ? { ...s, name: `${s.name}: nodes` } : s));
   return (root ? [...blocks, here, { ...patches, shut: true as const }, ...named] : [patches, here, ...named, ...blocks.map(b => ({ ...b, shut: true as const }))]).filter(s => s.lines.length);

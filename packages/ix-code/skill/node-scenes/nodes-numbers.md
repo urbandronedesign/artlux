@@ -1,5 +1,5 @@
 <!-- Made by scripts/node-table.ts. Do not edit. -->
-# Nodes: Time, Values, Lists, Controls
+# Nodes: Time, Numbers, Input
 
 `Name=value` is an input and the value it has when you say nothing. `*`: it takes a list too. `=A/B/C`: a choice; it starts with the first. `<entity>`: it takes only a wire of this kind, never a value. After `→` stand the outputs; `[]` is a list. Renderers, `three` and the shader sources also have `Width=1920` and `Height=1080`, in pixels.
 
@@ -15,7 +15,7 @@
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
 - `local-time` → Hours, Minutes, Seconds, Day, Time. The clock of this PC
 
-**Values**
+**Numbers**
 - `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output. Changes one range of numbers into another
 - `lerp` A*=0, B*=1, Amount*=0.5, Kind=Number/Colour/Point → Result
 - `round` Input*=0, Step*=1, Mode=Nearest/Down/Up → Output. Goes to the nearest step
@@ -29,7 +29,7 @@
 - `sine` Input*=0 turns → Output. A wave from -1 to 1
 - `cosine` Input*=0 turns → Output. The same wave as Sine, a quarter of a turn earlier
 
-**Values, Words**
+**Numbers, Words**
 - `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text
 - `format-text` Text*="{A} {B}", A*="", B*="", C*="", D*="" → Result. Puts words and numbers into one text, such as "3 of 7 found"
 - `separate` Text*="", Separator="" → Parts[], Count. Cuts a text into a list: one item for each line, or at each comma
@@ -41,18 +41,16 @@
 - `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
 - `cons` Input<lists> → List[], Count. Makes one list of all that arrives
 
-**Lists, Change and take**
+**Lists, take**
 - `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point/Transform → Value, Count. Takes one thing from a list
 - `sum` Input<lists> → Sum, Count. Adds up all numbers of a list
 - `relations` Table*="# who | action /…", Who="", Action*="", When*="", There*="", Only*="", Not Now=Left out/Keep the place, Side=Both/Who does it/Done to Who → Partners[], Way[], From[], To[], Does[], Class[], Now[], Only When[], Count, Actions[], Later[], Things[]
 - `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
 - `nearest` At*=0,0, Places*=0,0, Names*="", Reach=100 → Name, Index, Place, Distance, Found. On which thing the puck stands: the nearest of several places, and its name
 
-**Controls, Pucks**
+**Input, On the table**
 - `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Where a puck is and how it is turned
-
-**Controls, Objects**
 - `table-object` Object="", Units=Millimetres/Picture → Here, At, Angle, Turns, Moving, Near
 
-**Controls, Touch**
+**Input, Touch**
 - `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button

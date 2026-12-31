@@ -4,7 +4,7 @@ Mountains, hills, islands, dunes or a canyon, as far as one sees, with sun, sky 
 model to build: the land is computed on the graphics card while you look at it. It can grow, get snow, or sink into the sea
 while somebody turns a puck.
 
-The nodes stand on the shelf **SDF**, in the group **World**. To see them all at work, press **F1** and look for
+The nodes stand in the category **SDF**, in the group **World**. To see them all at work, press **F1** and look for
 *Living landscape*.
 
 | I want to … | → take … |

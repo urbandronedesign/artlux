@@ -855,8 +855,8 @@ async function learn(b, w, h) {
   await a.button('Fit');
 
   await step('the shelves, with the keys alone', async () => {
-    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', 'Sound', '3D', 'SDF', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
-    assert.equal(await shelf(), 'Blocks'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
+    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Patch', 'Logic', 'Time', 'Numbers', 'Input', 'Interface', 'Pictures', 'Sound', '2D', '3D', 'SDF', 'Outputs']);
+    assert.equal(await shelf(), 'Patch'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
     await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'Glide'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
     const was = await nodes(); await a.key('Enter'); assert.equal(await nodes(), was + 1); assert.equal(await a.has('.add'), false);
   });
@@ -873,10 +873,10 @@ async function learn(b, w, h) {
     await a.key('Escape'); while ((await a.text('.crumbs')).includes('›')) await a.key('Escape');
   });
   await step('a wire that waits', async () => {
-    const wires = () => a.project(p => p.root.wires.length), n = await wires(); await a.drag(out(['logic', 'Strip']), await a.empty()); const l = await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)); assert.ok(l.includes('Values'), l.join()); assert.equal(await a.count('.found button:disabled'), 0); await looksAt('wire');
+    const wires = () => a.project(p => p.root.wires.length), n = await wires(); await a.drag(out(['logic', 'Strip']), await a.empty()); const l = await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)); assert.ok(l.includes('Numbers'), l.join()); assert.equal(await a.count('.found button:disabled'), 0); await looksAt('wire');
     // A wire may write into a channel and into an IOBox. A new channel and a Note take none, so they are not offered.
-    const offered = async n => { await pick(n); return a.page.evaluate(() => [...document.querySelectorAll('.found .item b')].map(e => e.textContent)); }; assert.deepEqual(await offered('Channels'), ['Channel']); assert.deepEqual(await offered('Help'), ['IOBox']);
-    await pick('Values'); await a.click('.found .item b'); assert.equal(await wires(), n + 1); await a.key('z', 'Control'); assert.equal(await wires(), n);
+    const offered = async n => { await pick(n); return a.page.evaluate(() => [...document.querySelectorAll('.found .item b')].map(e => e.textContent)); }; assert.deepEqual(await offered('Patch'), ['Channel', 'IOBox']);
+    await pick('Numbers'); await a.click('.found .item b'); assert.equal(await wires(), n + 1); await a.key('z', 'Control'); assert.equal(await wires(), n);
   });
   await step('a node is pulled out onto the canvas', async () => {
     const n = await nodes(), m = a.page.mouse, to = await a.empty(); await a.twice(to); await pick('Time'); const p = await a.at('.found [data-key="artlux/damper@1"] b'), q = [Math.round(w * 0.6), 130]; await m.move(...p); await m.down(); await m.move(p[0] + 30, p[1] - 30, { steps: 4 }); await m.move(...q, { steps: 6 }); await a.wait(40); assert.equal(await a.text('.ghost-node'), 'Damper'); assert.equal(await a.has('.ghost-node.no'), false);

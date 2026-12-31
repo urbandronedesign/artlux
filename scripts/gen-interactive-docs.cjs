@@ -76,7 +76,7 @@ function nodes() {
   const { shelves, LIBRARY, HELP } = load(), empty = { format: 1, name: '', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } }, out = [], seen = new Set();
   // As the browser shows them, but in the order that is written: there, what cannot stand on the open page goes to the end.
   const { SHELVES } = load(), found = new Map(shelves(empty, 'root', LIBRARY).flatMap((s) => s.groups.flatMap((g) => g.items.map((i) => [i.key, i]))));
-  out.push(`**The shelves:** ${SHELVES.map((s) => `[${s.name}](#${s.name.toLowerCase()})`).join(' · ')}`, '');
+  out.push(`**The categories:** ${SHELVES.map((s) => `[${s.name}](#${s.name.toLowerCase()})`).join(' · ')}`, '');
   for (const s of SHELVES) {
     const groups = s.groups.map((g) => ({ ...g, items: g.uses.map((u) => found.get(u) ?? (() => { throw new Error(`gen-interactive-docs: ${u} is not in the node browser`); })()) }));
     out.push(`## ${s.name}`, '', `${s.about}.`, '');

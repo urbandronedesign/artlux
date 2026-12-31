@@ -30,7 +30,7 @@ export const SDF_HELP: HelpPatch[] = [
     notes: ['Radius is how wide it is below, Top how wide it is above.', 'With a Ring many cones become a star.'],
     columns: [{ wave: wave() }, { tip: to('Tip', 0, 180) }, { cone: s('cone', { Radius: 120, Height: 320, Colour: YELLOW }) }], wires: 'wave.Wave > tip.Input; tip.Output > cone.Top' }),
   h('torus', 'melt', { title: 'Torus [SDF]: a ring through a drop', tryThis: 'Watch the ring go down through the ball. Then set Thickness to 90.',
-    notes: ['It stands as the Torus of the shelf 3D does, but it melts.', 'Rotate X of its Transform lays it down.'],
+    notes: ['It stands as the Torus of the category 3D does, but it melts.', 'Rotate X of its Transform lays it down.'],
     columns: [{ wave: wave() }, { high: to('High', -160, 160) }, { place: with_('transform-3d', { 'Rotate X': 90 }) }, { ring: s('torus', { Radius: 170, Colour: YELLOW }), ball: s('sphere', { Radius: 110, Colour: BLUE }) }, { melt: s('melt') }],
     wires: 'wave.Wave > high.Input; high.Output > place.Translate Y; place.Transform > ring.Transform; ring.SDF > melt.SDFs; ball.SDF > melt.SDFs' }, null),
   h('plane', 'melt', { title: 'Plane [SDF]: a ground that melts', tryThis: 'Watch the ball come out of the ground. Then set Softness of Melt to 150.',
