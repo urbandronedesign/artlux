@@ -7,11 +7,11 @@ import { slider } from './a.proof.ts';
 import { room } from './a.ts';
 import { inFrench } from './easy.ts';
 
-const text = (l: Look) => readable(l.outputs.Wall).map(w => w.text).join('\n');
+export const text = (l: Look) => readable(l.outputs.Wall).map(w => w.text).join('\n');
 /** One of the numbers on Wall is this one. Rounded to a whole number is as good. */
-const shows = (l: Look, to: number, by = 0.55): boolean => [...text(l).matchAll(/-?\d+(?:[.,]\d+)?/g)].some(m => Math.abs(Number(m[0].replace(',', '.')) - to) <= by);
+export const shows = (l: Look, to: number, by = 0.55): boolean => [...text(l).matchAll(/-?\d+(?:[.,]\d+)?/g)].some(m => Math.abs(Number(m[0].replace(',', '.')) - to) <= by);
 /** A slider from 0 to 10 beside puck 1. */
-const set = async (r: Room, to: number, word?: string) => { const ok = await r.slide(to / 10, { puck: 1, ...(word && { word }) }); await r.wait(1200); return ok; };
+export const set = async (r: Room, to: number, word?: string) => { const ok = await r.slide(to / 10, { puck: 1, ...(word && { word }) }); await r.wait(1200); return ok; };
 /** The seconds of a time such as 2:30. Two figures behind the colon, or it is no time. */
 const time = (l: Look): number | null => { const m = /(?:^|\D)(\d{1,2}):([0-5]\d)(?!\d)/.exec(text(l)); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 

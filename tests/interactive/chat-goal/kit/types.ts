@@ -13,7 +13,7 @@ export interface Judge {
   room(o?: { eye?: boolean; clock?: { ms: number; day: number } }): Promise<Room>;
 }
 export interface Task {
-  id: string; group: 'A' | 'B' | 'C' | 'D' | 'E' | 'M'; level: 'easy' | 'medium' | 'hard'; language: 'en' | 'fr'; title: string;
+  id: string; group: 'A' | 'B' | 'C' | 'D' | 'E' | 'M' | 'N'; level: 'easy' | 'medium' | 'hard'; language: 'en' | 'fr'; title: string;
   /** Where it begins, and the files that lie in its folder with their length in ms. */
   start: () => Project; files?: Record<string, number>;
   /** There is a show open, with these projects in its folder. */ show?: { projects: { project: string; name: string }[]; file: ShowFile };
