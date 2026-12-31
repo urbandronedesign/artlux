@@ -50,3 +50,19 @@ test('Blackout is taken back while it still fades: the light comes from where it
 test('Blackout, Next, and light again before the next one is ready: the old one is seen again', async () => {
   const { s, did, run, until, plays } = make(); await plays('A'); await wait(5); did.length = 0; const on = s.dark(true, 0.1), p = s.go(row('B'), 0); await on; await until(() => run('b')); assert.deepEqual(did, ['fade 0', 'dark']); await s.dark(false, 0.01); assert.deepEqual(did, ['fade 0', 'dark', 'fade 0', 'light', 'fade 1']); s.leave(); assert.equal((await p as { left?: true }).left, true);
 });
+
+test('stopped while the first project still fades in over what the author had open: the table is not left black', async () => {
+  let dark = 0, asked: number[] = [], now: StageNow | null = null;
+  // As table.ts: the black stays until another fade takes it away, also over a page that is loaded later.
+  const table = { ahead: () => true, clear: () => {}, swap: () => {}, empty: () => {}, stands: false, fade: async (to: 0 | 1, ms: number) => { asked.push(to); dark = 1 - to; await wait(ms); } };
+  const s = createStage({ outputs: { swap: () => {}, fade: async (_to, ms) => { await wait(ms); }, waits: () => [], dark: () => {} }, table: () => table, assets: { ahead: () => {}, opened: () => {} }, clean: async () => {}, air: () => {}, known: () => null, tell: x => { now = x; }, said: () => {}, broken: () => {} });
+  // `true`: the author has a room open, and it is seen until the first project is there.
+  for (const change of ['project', 'black'] as const) {
+    s.begin(dir, true); asked = [];
+    const p = change === 'project' ? s.go(row('A'), 0.2) : s.black(0.2);
+    for (const end = performance.now() + 30_000; performance.now() < end && !asked.includes(0);) { const x = (now as StageNow | null)?.runs.find(r => r.row === 'a'); if (x) s.said(x.n, { is: 'waits', waits: [], table: true }); await wait(10); }
+    assert.equal(dark, 1, 'it fades to black');
+    await s.end(0); await p;
+    assert.equal(dark, 0, change);
+  }
+});

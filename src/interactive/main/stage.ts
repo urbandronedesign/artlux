@@ -172,7 +172,8 @@ export function createStage(o: StageOptions) {
       plays = false; const was = before; before = shut = false; nights++; o.outputs.dark(false);
       if (next) o.assets.ahead(next.n, null);
       air = next = null; o.air('piece');
-      if (!was) { const t = o.table(); t?.swap(0); t?.empty(); void t?.fade(1, 0); } else o.table()?.clear(1);
+      // What the author had open was never replaced. A first change may have begun to fade it out all the same, and the black of the table stays until another fade.
+      const t = o.table(); if (!was) { t?.swap(0); t?.empty(); } else t?.clear(1); void t?.fade(1, 0);
       tell();
     },
     said(n: number, s: StageSaid) {
