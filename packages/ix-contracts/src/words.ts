@@ -76,6 +76,7 @@ const WORDS: Record<string, string> = {
   path: 'bezier',
   'svg-file': 'svgloader, load svg, vector graphic, vectorimage, clipart, pictogram, illustration, drawing file, coloured paths, line drawing, layers of a drawing',
   'sample-path': 'pathfollower, pathfollow, getpoint, get point at, point on spline, path point, point path, position on line, along line, arrow on a line, run along, circuit, route on a map',
+  drag: 'draggable objects, drag drop, put in order by hand, matching game, move cards, tangram, throw',
   'push-away': 'separate, separation, clearance, scare, scatter from finger, flee, shy, bubble around',
   heading: 'lookat 2d, look at, rotate to direction, turn to movement, bearing, nose first, autorotate, auto rotate',
   threshold: '>, <, greater than, less than, larger, smaller, higher than, compare number',

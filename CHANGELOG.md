@@ -4,6 +4,8 @@
 
 - **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
   shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
+- **Drag: things that fingers take, move and put down.** Several people at once. A thing never jumps to the finger, it clicks
+  into the nearest free place, and *Place* says where each one lies. For sorting, for puzzles and for putting things in order.
 - **Text letter by letter.** *Part* of the 2D *Text*, under More, says how many of its letters are seen. An *Animator* there is
   a typewriter. The lines stay where they are while it writes.
 - **Animator with Easing, Delay and Reset, and an LFO that fires.** *Easing* makes the movement soft, lets it go too far or

@@ -1628,7 +1628,7 @@ Runs what is inside a number of rounds, one after the other in the same image. W
 What people and devices do.
 
 - **On the table:** Puck, TableObject
-- **Touch:** Touches, TouchGesture, TouchOrbit, HitZone
+- **Touch:** Touches, TouchGesture, TouchOrbit, HitZone, Drag
 - **Devices:** WebSocketReceiver, OSCReceiver
 - **Anyone:** Idle
 
@@ -1837,6 +1837,39 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 **Try this (F1):** Put one finger on the kite and hold it: the kite shines. Go away with the finger: it is dark again.
 
 Also found by: zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop.
+
+### Drag
+
+Things that fingers take, move and put down, several people at once. It says where each thing is: wire Points to At of a drawing. Units on Picture at the Touches makes both fit.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Start** | point, or a list; several wires | 1 values |  | Where the things lie at first: one place for each thing. |
+| **Points** | point, or a list; several wires | nothing |  | The fingers: Points of Touches. Or At of a Puck. |
+| **Id** | number, or a list | 0 |  | Which finger is which: Id of Touches. Without it, two fingers may change their things. |
+| **Radius** | number, or a list | 40 | 0 or more | How near to its middle a finger takes a thing, in the measure of Points. A list gives each thing its own. |
+| **Places** | point, or a list; several wires | nothing |  | Where a thing clicks in when it is dropped near by. Without places it stays where it is dropped. |
+| **Reset** | event |  |  | All things go back to Start, also those that a finger holds. |
+| **Reach** (More) | number | 40 | 0 or more | How near to a place a thing must be dropped. |
+| **Here** (More) | switch, or a list | on |  | Off: this point does not count. Wire Here of a Puck. |
+| **Enabled** (More) | switch, or a list | on |  | Off: nobody can take it. A list says it for each thing. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **One Each** (More) | switch | on | On: a place takes only one thing, and the next one goes to the nearest free place. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Points** | point, or a list | Where each thing is now, in the order of Start. |
+| **Held** | switch, or a list | On for each thing that a finger holds. |
+| **Place** | number, or a list | In which place each thing lies: 0 is the first. -1: in none. |
+| **Taken** | event | Fires when a finger takes a thing, and carries its number. |
+| **Dropped** | event | Fires when a thing is put down, and carries its number. |
+| **Which** | number | The thing that was taken or dropped last: 0 is the first. -1: none yet. |
+
+**Try this (F1):** Pull a disc with one finger into a ring: it clicks in. With two fingers you move two discs at once.
+
+Also found by: drag and drop, move things, take, pick up, put down, drop, snap, magnet, slot, puzzle, sort things by hand, jigsaw, card, sticker, pull things, movable, draggable, draggable objects, drag drop, put in order by hand, matching game, move cards, tangram, throw.
 
 ### WebSocketReceiver
 

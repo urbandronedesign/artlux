@@ -12,6 +12,7 @@ import { NEAREST_CODE } from './nearest.ts';
 import { RELATIONS_CODE } from './relations.ts';
 import { ROOM_CODE } from './room.ts';
 import { ZONE_CODE } from './zone.ts';
+import { DRAG_CODE } from './drag.ts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
 const code = <M>(c: Code<M>): Code<M> => c, num = (v: Value | undefined): number => v as number;
@@ -212,6 +213,6 @@ const VALUES: Record<string, Code<any>> = {
   } }),
 };
 
-export const SMALL_CODE: Record<string, Code<any>> = { ...LOGIC, ...VALUES, ...FORMULA_CODE, ...SORT_CODE, ...CHANCE_CODE, ...ZONE_CODE, ...RELATIONS_CODE, ...LOOK_UP_CODE, ...NEAREST_CODE, ...ROOM_CODE };
+export const SMALL_CODE: Record<string, Code<any>> = { ...LOGIC, ...VALUES, ...FORMULA_CODE, ...SORT_CODE, ...CHANCE_CODE, ...ZONE_CODE, ...DRAG_CODE, ...RELATIONS_CODE, ...LOOK_UP_CODE, ...NEAREST_CODE, ...ROOM_CODE };
 /** Those that look at nothing but their inputs and settings. Not Switch and IOBox: they also look at which inputs somebody uses. */
 export const SMALL_STEADY = ['equal', 'and', 'or', 'not', 'lerp', 'round', 'keys', 'distance', 'format-text', 'separate', 'relations', 'look-up', 'nearest', 'formula', 'sort'].map(n => `artlux/${n}@1`);

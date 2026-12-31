@@ -47,6 +47,7 @@ const FOUND = `
   iobox, slider value, print, log, console, debug, watch value: IOBox
   concat, join text, stringbuilder, template, sentence: FormatText
   proximity, zone, inside, area: HitZone
+  drag, drag and drop, drop, snap, puzzle, pick up: Drag
   distance, length between, how far: Distance
   angle: Distance, Puck, Transform (SRT)
   select, choose, switch, multiplexer, choice: Switch

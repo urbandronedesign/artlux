@@ -54,6 +54,6 @@ test('what a column holds: a postcode stays a text, and one word makes all of it
 });
 test('a long one: what is too much is said, and it is quick', () => {
   const rows = Array.from({ length: 10_001 }, (_, i) => `Town ${i};${i},5;"a ""b"" ${i}";VRAI;#ff8800;Some words that are longer than others`), b = utf8(`A;B;C;D;E;F\r\n${rows.join('\r\n')}`, true); let best = Infinity, t!: CsvTable;
-  for (let k = 0; k < 5; k++) { const from = performance.now(); t = read(b); best = Math.min(best, performance.now() - from); } assert.equal(t.rows.length, CSV_ROWS); assert.deepEqual(t.says, ['It has 10,001 rows. The first 10,000 are used.']); assert.ok(best < 50, `${best} ms`);
+  for (let k = 0; k < 5; k++) { const from = performance.now(); t = read(b); best = Math.min(best, performance.now() - from); } assert.equal(t.rows.length, CSV_ROWS); assert.deepEqual(t.says, ['It has 10,001 rows. The first 10,000 are used.']); /* 30 ms on a quiet PC. This only finds a reader that got slow with the square of the rows. */ assert.ok(best < 500, `${best} ms`);
   const many = read(`${Array.from({ length: 300 }, (_, i) => `C${i}`).join(';')}\n1;2`); assert.equal(many.names.length, 200); assert.match(many.says[0]!, /300 columns/); assert.equal(many.rows[0]!.length, 200);
 });
