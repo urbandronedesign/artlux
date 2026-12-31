@@ -10,12 +10,12 @@ export interface Judge {
   /** Says once whether a point is there. `seen`: what the judge saw, for a person who reads it. */
   is(point: string, right: boolean, seen?: unknown): void;
   /** A room of its own. `eye`: own code runs and pictures can be looked at. */
-  room(o?: { eye?: boolean; clock?: { ms: number; day: number } }): Promise<Room>;
+  room(o?: { eye?: boolean; clock?: { ms: number; day: number }; /** Another content for some of its small files. */ texts?: Record<string, string> }): Promise<Room>;
 }
 export interface Task {
   id: string; group: 'A' | 'B' | 'C' | 'D' | 'E' | 'M' | 'N'; level: 'easy' | 'medium' | 'hard'; language: 'en' | 'fr'; title: string;
   /** Where it begins, and the files that lie in its folder with their length in ms. */
-  start: () => Project; files?: Record<string, number>;
+  start: () => Project; files?: Record<string, number>; /** What stands in those that only this task has, such as a table. The others lie in packages/ix-help/assets. */ texts?: Record<string, string>;
   /** There is a show open, with these projects in its folder. */ show?: { projects: { project: string; name: string }[]; file: ShowFile };
   /** The first wish, and what the person says next, one after the other. */
   talk: string[]; /** Nobody complains afterwards: what is missing is only written down in one language. */ once?: true;
@@ -27,7 +27,7 @@ export interface Wrong { why: string; made: Made; /** Exactly these points are m
 export interface Proof { right: Record<string, Made>; wrong: Wrong[] }
 
 // ── what a chat must be able to do, to be tried here ──
-export interface Start { project: Project; /** The files of its folder `assets`, with the length of the films in ms. */ files: Record<string, number>; show?: Task['show'] }
+export interface Start { project: Project; /** The files of its folder `assets`, with the length of the films in ms. */ files: Record<string, number>; texts?: Record<string, string>; show?: Task['show'] }
 export interface Answer { /** What it says to the person. */ words: string; /** To be accepted, in this order. Anything: only `accept` looks into it. */ proposals: unknown[]; /** `done`, or why it stopped. */ end: string; /** For the eye of a person who reads the run: calls, refusals. */ notes?: unknown; cost?: Cost }
 /** What one message has cost. `fresh`: tokens that the server had to read anew. `model`, `tools`: seconds. */
 /** No tokens: the server did not say. */

@@ -1,20 +1,20 @@
 // A room that plays a project with a false clock, false pucks and false fingers, and says in plain data what a visitor sees.
 // The same code runs in Node (fast, nothing is drawn) and in the page of the eye (page/main.tsx), where own code is really drawn and can answer.
 import { clockLater, daysLater, libraryPins, NOON, THREE_CODE } from '@artlux/ix-contracts';
-import type { Drawn, Graph, Hand, Id, Layer, PlayOut, Point, Project, PuckId, Value, WallClock } from '@artlux/ix-contracts';
+import type { Drawn, Folders, Graph, Hand, Id, Layer, PlayOut, Point, Project, PuckId, Tables, Value, WallClock } from '@artlux/ix-contracts';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import { blockButtons, handsOf, playFrame, shownPage, startPlay, testTable, testFeet, touchable } from '@artlux/ix-play';
 import type { Play, Touchable } from '@artlux/ix-play';
 
 export type RGB = [number, number, number];
-/** One thing that a node draws, `copies` times. `at`: the middle of each copy in the units of its scene. */
-export interface Thing { node: string; use: string; name: string; opacity: number; in: Record<string, unknown>; at: [number, number, number][]; colour?: RGB[]; glow?: number }
+/** One thing that a node draws, `copies` times. `at`: the middle of each copy in the units of its scene. `big`: how much larger than it says, when it stands in something that is made larger or smaller. */
+export interface Thing { node: string; use: string; name: string; opacity: number; in: Record<string, unknown>; at: [number, number, number][]; big?: number; colour?: RGB[]; glow?: number }
 export interface Says { text: string; opacity: number; size?: number; at?: [number, number, number]; colour?: RGB; /** From the text of a code: nobody knows if it is really drawn. */ code?: true }
 export interface Film { file: string; time: number; playing: boolean; opacity: number; /** Fills the output by itself, not inside a scene. */ whole: boolean }
 export interface Seen { kind: 'table' | 'screen' | 'strip'; words: Says[]; films: Film[]; images: { file: string; opacity: number; whole: boolean }[]; fills: { colour: RGB; opacity: number }[]; things: Thing[]; /** Nodes with own code or a shader that draw here. */ codes: { node: string; use: string; opacity: number }[]; layers: number; /** Of a strip. Null: it reads a picture, and only the eye knows its colours. */ leds?: RGB[] | null }
 export interface PuckSeen { here: boolean; page: string | null; words: string[]; widgets: { name: string; kind: Touchable['kind']; items?: string[]; front?: string; channel?: string; use: string }[] }
 export interface Look { t: number; /** By name of the output. */ outputs: Record<string, Seen>; pucks: Partial<Record<PuckId, PuckSeen>>; /** `machine` → the names of its states now, from the outermost to the innermost. */ states: Record<string, string[]>; channels: Record<string, Value>; problems: string[]; visit: number; values: Record<string, Record<string, unknown>> }
-export interface WorldOptions { clock?: WallClock; films?: Record<string, number>; /** Draws this image and comes back when it is done. */ draw?: (p: Project, out: PlayOut) => Promise<void> }
+export interface WorldOptions { clock?: WallClock; films?: Record<string, number>; /** What the files hold (kit/files.ts). */ tables?: Tables; folders?: Folders; /** Draws this image and comes back when it is done. */ draw?: (p: Project, out: PlayOut) => Promise<void> }
 
 type Untimed = Hand extends infer H ? (H extends unknown ? Omit<H, 't'> : never) : never;
 /** A judge says only the hour and the day of the week: the date is then one of the first week of 2024, which began on a Monday. */
@@ -25,6 +25,10 @@ const rgb = (c: { r: number; g: number; b: number }): RGB => [c.r, c.g, c.b];
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
 const most = (v: unknown): number => Math.max(...listOf(v).map(x => (typeof x === 'number' ? x : 1)), 0);
 type M = number[];
+/** A *Touchable* of a flat picture, and where it lies. */
+type Tap = { d: Drawn; m: M };
+/** What one sees of a text: with *Part* only its first letters, as ix-draw writes them. */
+const partly = (text: string, part: unknown): string => { if (typeof part !== 'number' || part >= 1) return text; const all = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment); return all.slice(0, Math.max(0, Math.floor(part * all.length + 1e-6))).join(''); };
 const ONE: M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const times = (a: M, b: M): M => Array.from({ length: 16 }, (_, i) => { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + (i & 3)]! * b[(i >> 2) * 4 + k]!; return s; });
 /** The places of the copies of a node: `Transform` or `At`, one or a list. */
@@ -42,12 +46,12 @@ export class World {
   readonly project: Project; t = 0; play: Play; out: PlayOut; readonly faults = new Set<string>(); hands: Untimed[] = [];
   /** What own code has said, as `press <node>.<event>` and `gave <node>`. The judge may empty it. */
   heard: string[] = [];
-  readonly clock: WallClock; readonly films: Record<string, number>;
+  readonly clock: WallClock; readonly films: Record<string, number>; private readonly content: { tables?: Tables; folders?: Folders };
   private readonly draw: WorldOptions['draw'];
-  private pucks = new Map<PuckId, { x: number; y: number; angle: number }>(); private fingers = new Map<number, Point>(); private ids = 7; private state = nothingDrawn();
+  private pucks = new Map<PuckId, { x: number; y: number; angle: number }>(); private fingers = new Map<number, Point>(); private ids = 7; private taps: Tap[] | null = null; private state = nothingDrawn();
   constructor(project: Project, o: WorldOptions = {}) {
-    this.project = project; this.clock = withDate(o.clock ?? NOON); this.films = o.films ?? {}; this.draw = o.draw;
-    ({ play: this.play, out: this.out } = startPlay(project, 0, { table: testTable(project), clock: this.clock, films: this.films })); this.hear();
+    this.project = project; this.clock = withDate(o.clock ?? NOON); this.films = o.films ?? {}; this.content = { ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }) }; this.draw = o.draw;
+    ({ play: this.play, out: this.out } = startPlay(project, 0, { table: testTable(project), clock: this.clock, films: this.films, ...this.content })); this.hear();
   }
   private hear(): void { for (const p of this.out.problems) this.faults.add(p.text); }
   private wall(): WallClock { return clockLater(this.clock, this.t); }
@@ -56,7 +60,7 @@ export class World {
     this.t += dt;
     const touch = [...this.pucks].flatMap(([k, p]) => testFeet(k, p.x, p.y, p.angle)); for (const [id, p] of this.fingers) touch.push({ id, ...p });
     const hands = this.hands.splice(0).map(h => ({ ...h, t: this.t }) as Hand);
-    ({ play: this.play, out: this.out } = playFrame(this.play, { t: this.t, touch, hands, clock: this.wall(), films: this.films })); this.hear();
+    ({ play: this.play, out: this.out } = playFrame(this.play, { t: this.t, touch, hands, clock: this.wall(), films: this.films, ...this.content })); this.hear();
     // As the pages do it: what a fading block still shows is remembered.
     this.state = drawn(this.out.values, { values: this.wanted() }, this.state, this.t).state;
     await this.draw?.(this.project, this.out);
@@ -119,13 +123,15 @@ export class World {
     const part = this.out.visit.runs[d.run]?.part, name = (part && partOf(this.project, part)?.nodes[d.node]?.name) || d.node, code = typeof d.set.Code === 'string' ? d.set.Code : '';
     let mine = op * (SHAPE.test(d.use) || !('Opacity' in d.in) ? 1 : most(d.in.Opacity));
     if (d.use === THREE_CODE || /\/shader@/.test(d.use)) { s.codes.push({ node: name, use: d.use, opacity: mine }); if (d.use === THREE_CODE) { for (const t of [...literals(code), ...Object.values(d.in).flatMap(listOf).filter((t): t is string => typeof t === 'string')]) s.words.push({ text: t, opacity: mine, code: true }); } }
+    if (d.use === 'artlux/touch-2d@1') this.taps?.push({ d, m });
     const own = SHAPE.test(d.use) || LIGHT.test(d.use) ? placesOf(d, true).map(x => times(m, x)) : [m];
     if (SHAPE.test(d.use) || LIGHT.test(d.use)) {
       const paints = [...listOf(d.in.Paint), d.in.Material].filter(isObj).map(r => all.get(`${(r as { run: number }).run}/${(r as { node: string }).node}`)).filter((x): x is Drawn => !!x).map(x => (x.in.Paint && isObj(x.in.Paint) ? all.get(`${(x.in.Paint as { run: number }).run}/${(x.in.Paint as { node: string }).node}`) ?? x : x));
       const see = paints.length ? Math.max(...paints.map(x => most(x.in.Opacity ?? 1))) : 1, colours = (paints.length ? paints.flatMap(x => listOf(x.in.Colour ?? x.in.From)) : listOf(d.in.Colour)).filter(isColour).map(rgb), at = own.map(x => [x[12]!, x[13]!, x[14]!] as [number, number, number]);
       const opacity = mine * see * ('Opacity' in d.in ? most(d.in.Opacity) : 1), glow = Math.max(0, ...paints.map(x => (isColour(x.in.Glow) ? Math.max(...rgb(x.in.Glow)) * most(x.in['Glow Amount'] ?? 1) : 0)));
-      s.things.push({ node: name, use: d.use.slice(7, -2), name, opacity, at, in: Object.fromEntries(Object.entries(d.in).map(([k, v]) => [k, plain(v)])), ...(colours.length && { colour: colours }), ...(glow && { glow }) });
-      if (/\/text-/.test(d.use)) listOf(d.in.Text).forEach((text, i, l) => { if (typeof text === 'string' && text.trim()) s.words.push({ text, opacity: mine * (paints.length ? Math.max(...paints.map(x => { const o = listOf(x.in.Opacity ?? 1); return Number(o[i % o.length]); })) : 1), size: Number(listOf(d.in.Size)[i % listOf(d.in.Size).length]), at: at[i % at.length]!, ...(colours.length && { colour: colours[i % colours.length]! }) }); void l; });
+      const big = Math.round(Math.hypot(own[0]![0]!, own[0]![1]!, own[0]![2]!) * 1000) / 1000;
+      s.things.push({ node: name, use: d.use.slice(7, -2), name, opacity, at, in: Object.fromEntries(Object.entries(d.in).map(([k, v]) => [k, plain(v)])), ...(colours.length && { colour: colours }), ...(glow && { glow }), ...(big !== 1 && { big }) });
+      if (/\/text-/.test(d.use)) listOf(d.in.Text).forEach((whole, i, l) => { const P = listOf(d.in.Part), text = typeof whole === 'string' ? partly(whole, P[i % P.length]) : ''; if (text.trim()) s.words.push({ text, opacity: mine * (paints.length ? Math.max(...paints.map(x => { const o = listOf(x.in.Opacity ?? 1); return Number(o[i % o.length]); })) : 1), size: Number(listOf(d.in.Size)[i % listOf(d.in.Size).length]), at: at[i % at.length]!, ...(colours.length && { colour: colours[i % colours.length]! }) }); void l; });
     }
     const f = typeof d.in.Fader === 'number' ? d.in.Fader : null, into = /\/group-3d@|\/group-2d@/.test(d.use) ? placesOf({ ...d, in: { Transform: d.in.Transform ?? null } }, true).map(x => times(m, x)) : [m];
     for (const [k, v] of Object.entries(d.in)) if (k !== 'Paint' && k !== 'Material' && k !== 'Transform' && k !== 'Camera' && k !== 'Effects') for (const g of into.slice(0, 200)) this.walk(s, v, mine * (f === null ? 1 : k === 'Picture' ? 1 - f : k === 'Picture 2' ? f : 1), false, all, g, deep + 1);
@@ -153,9 +159,33 @@ export class World {
     for (const x of all) if (x.kind === 'toggle' && re.test(x.name)) return does(x, { to: !(this.look().channels[this.project.channels[x.channel ?? '']?.name ?? ''] === true) });
     if (puck !== undefined) return false;
     const lies = blockButtons(this.project, this.out.visit, this.out.values).find(b => !b.off && re.test(b.name)); if (lies) { this.hands.push({ kind: 'press', run: lies.run, node: lies.node, pin: 'Pressed' }); await this.wait(150); return true; }
-    const at = this.spots().find(o => o.words.some(w => re.test(w))); if (!at) return false;
-    await this.tap(at); return true;
+    const at = this.spots().find(o => o.words.some(w => re.test(w))); if (at) { await this.tap(at); return true; }
+    const flat = this.where(re); if (!flat) return false; await this.stroke(flat, flat, 0); return true;
   }
+  /** Where a word stands on the table, in units of its picture. The shortest text that has it: an answer, and not the question that names it too. */
+  private where(re: RegExp): Point | null {
+    const w = Object.values(this.look().outputs).filter(o => o.kind === 'table').flatMap(o => o.words).filter(w => w.at && w.opacity > 0.3 && re.test(w.text)).sort((a, b) => a.text.length - b.text.length)[0];
+    return w ? { x: w.at![0], y: w.at![2] } : null;
+  }
+  /** The flat thing on top at a place, when it lies in a *Touchable*, with its number there as the page that draws counts it: all copies of all its things, from the back to the front. How wide a text is, is guessed. */
+  private under({ x, y }: Point): { run: number; node: string; which: number } | null {
+    const see = (): Seen => ({ kind: 'table', words: [], films: [], images: [], fills: [], things: [], codes: [], layers: 0 }), all = this.state.all, taps: Tap[] = this.taps = []; let hit: ReturnType<World['under']> = null;
+    for (const [id, n] of Object.entries(this.project.root.nodes)) if (n.use === 'artlux/table@1') this.walk(see(), this.out.values[`0/${id}`]?.Background, 1, true, all); this.taps = null;
+    for (const { d, m } of taps) { const s = see(); this.walk(s, d.in.Layers as Value, 1, false, all, m); let which = 0;
+      for (const t of s.things) t.at.forEach((at, i) => { const n = (k: string, or: number): number => { const l = listOf(t.in[k]), v = l[i % Math.max(1, l.length)]; return typeof v === 'number' ? v : or; }, big = t.big ?? 1, texts = listOf(t.in.Text), size = n('Size', 80), wide = Math.max(...String(texts[i % texts.length] ?? '').split('\n').map(l => l.length)) * size * 0.8, side = t.in.Align === 'Left' ? 0.5 : t.in.Align === 'Right' ? -0.5 : 0;
+        const [w, h, off] = t.use === 'text-2d' ? [wide, size * 1.6, side * wide] : t.use === 'rectangle' ? [n('Width', 300), n('Height', 200), 0] : t.use === 'draw-picture' ? [n('Height', 400) * 1.5, n('Height', 400), 0] : [2 * n('Radius', 60), 2 * n('Radius', 60), 0];
+        if (Math.abs(x - at[0] - off * big) <= w * big / 2 && Math.abs(y - at[2]) <= h * big / 2) hit = { run: d.run, node: d.node, which }; which++; }); }
+    return hit;
+  }
+  /** A finger goes down at one place of the table and is lifted at another. The table feels it, and the *Touchable* under it too, as in the app. */
+  private async stroke(from: Point, to: Point, ms: number): Promise<void> {
+    const id = this.ids++, hit = this.under(from), mm = (p: Point): Point => ({ x: 830 + p.x * 0.93, y: 465 + p.y * 0.93 }), gave = (values: Record<string, Value>) => { if (hit) this.hands.push({ kind: 'gave', run: hit.run, node: hit.node, values }); };
+    this.fingers.set(id, mm(from)); gave({ Which: hit?.which ?? 0, Down: true, At: from }); await this.wait(100);
+    for (let i = 1, n = Math.round(ms / 33); i <= n; i++) { const p = { x: from.x + (to.x - from.x) * i / n, y: from.y + (to.y - from.y) * i / n }; this.fingers.set(id, mm(p)); gave({ At: p }); await this.frame(1000 / 30); }
+    if (ms) await this.wait(100); this.fingers.delete(id); gave({ Down: false }); if (hit && !ms) this.hands.push({ kind: 'press', run: hit.run, node: hit.node, pin: 'Tapped' }); await this.wait(150);
+  }
+  /** Pulls the word that lies on the table onto another word there. False: one of them is not there. */
+  async pull(word: string, onto: string, ms = 500): Promise<boolean> { const a = this.where(new RegExp(word, 'i')), b = this.where(new RegExp(onto, 'i')); if (!a || !b) return false; await this.stroke(a, b, ms); return true; }
   private async tap(o: { run: number; node: string; which: number }): Promise<void> {
     this.hands.push({ kind: 'gave', run: o.run, node: o.node, values: { Which: o.which, Down: true } }); await this.wait(80);
     this.hands.push({ kind: 'gave', run: o.run, node: o.node, values: { Which: o.which, Down: false } }, { kind: 'press', run: o.run, node: o.node, pin: 'Tapped' }); await this.wait(150);

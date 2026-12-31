@@ -1,8 +1,9 @@
 // Makes the folder of each session with the piece a task starts from, and writes the brief of its solver.
-//   node prepare.ts <set>:<task>:<session> … [--work <folder>]      set: easy, short, maths, wave1 or open. The held-back tasks cannot be asked for.
+//   node prepare.ts <set>:<task>:<session> … [--work <folder>]      set: easy, short, maths, wave1, wave1b or open. The held-back tasks cannot be asked for.
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { saveProject } from '@artlux/ix-project';
+import { bytesOf } from '../kit/files.ts';
 import { SETS, tasksOf } from '../tasks/sets.ts';
 import { line, runOf } from './common.ts';
 
@@ -32,10 +33,10 @@ for (const spec of words) {
   const task = (await tasksOf(set)).find(t => t.id === id), dir = runOf(work, session);
   if (!task) throw new Error(`the set ${set} has no task "${id}"`);
   rmSync(dir, { recursive: true, force: true });
-  const put = (file: string, text: string) => { mkdirSync(dirname(join(dir, 'piece', file)), { recursive: true }); writeFileSync(join(dir, 'piece', file), text); };
+  const put = (file: string, text: string | Uint8Array) => { mkdirSync(dirname(join(dir, 'piece', file)), { recursive: true }); writeFileSync(join(dir, 'piece', file), text); };
   for (const [file, text] of Object.entries(saveProject(task.start()))) put(file, text);
-  // A film is only there by its name: the judges are told its length by the task.
-  for (const file of Object.keys(task.files ?? {})) put(file, 'x'.repeat(2000));
+  // A film is only there by its name: the judges are told its length by the task. A table and a picture are real: a visit reads the rows.
+  for (const [file, ms] of Object.entries(task.files ?? {})) put(file, (ms ? null : bytesOf(task, file)) ?? 'x'.repeat(2000));
   writeFileSync(join(dir, 'task.json'), JSON.stringify({ set, id, talk: task.talk }));
   writeFileSync(join(dir, 'brief.txt'), brief(session, task.talk[0]!, task.talk.length > 1));
   console.log(`${session} ${id}: ${join(dir, 'brief.txt')}${task.talk.length > 1 ? `\n  then, one at a time: ${task.talk.slice(1).map(t => JSON.stringify(t)).join('  ')}` : ''}`);

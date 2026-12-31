@@ -2,6 +2,7 @@
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Problem, Project } from '@artlux/ix-contracts';
 import { checkProject } from '@artlux/ix-project';
+import { contentOf, hasIn } from './files.ts';
 import { openRoom } from './room.ts';
 import type { Shot } from './room.ts';
 import type { Eye } from './eye.ts';
@@ -13,7 +14,7 @@ export interface Score { /** 0 to 1, of all. */ score: number; /** 0 to 1, of wh
 export const SOUND: Point = { say: 'The app shows errors, please repair them.' };
 const words = (v: unknown): string => (typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v, (_, x: unknown) => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x)) ?? '').slice(0, 600);
 /** Only what makes the piece wrong. That a code has not been run is no fault. */
-export const errorsOf = (p: Project, files: Record<string, number> = {}): string[] => { let all: Problem[]; try { all = checkProject(p, libraryPins, f => Object.hasOwn(files, f)); } catch (e) { return [`the project cannot be read: ${String(e)}`]; } return all.filter(x => x.level === 'error').map(x => x.text); };
+export const errorsOf = (p: Project, files: Record<string, number> = {}): string[] => { let all: Problem[]; try { all = checkProject(p, libraryPins, f => hasIn(files, f)); } catch (e) { return [`the project cannot be read: ${String(e)}`]; } return all.filter(x => x.level === 'error').map(x => x.text); };
 /** `eye`: opened by who calls, one for many tasks. Without it a task that needs one has no picture, and says so. */
 export async function scoreOf(task: Task, made: Made, o: { eye?: () => Promise<Eye>; shot?: Shot } = {}): Promise<Score> {
   const from = performance.now(), got = new Map<string, { right: boolean; seen: string }>(), faults = new Set<string>(), project = made.project;
@@ -23,7 +24,7 @@ export async function scoreOf(task: Task, made: Made, o: { eye?: () => Promise<E
   try {
     await task.judge({ made, project,
       is(name, right, seen) { if (!Object.hasOwn(task.points, name)) throw new Error(`${task.id} has no point "${name}"`); if (got.has(name)) throw new Error(`${task.id}: "${name}" was said twice`); got.set(name, { right: right === true, seen: words(seen) }); },
-      async room({ eye = false, clock } = {}) { await keep(); if (eye && !o.eye) throw new Error('no eye was given'); const r = await openRoom(project, { films: files, ...(clock && { clock }) }, eye ? await o.eye!() : null, o.shot && ((name, png) => o.shot!(`${n}-${name}`, png))); n++; rooms.push(r); return r; } });
+      async room({ eye = false, clock, texts } = {}) { await keep(); if (eye && !o.eye) throw new Error('no eye was given'); const r = await openRoom(project, { films: files, ...(task.files && contentOf({ files: task.files, texts: { ...task.texts, ...texts } })), ...(clock && { clock }) }, eye ? await o.eye!() : null, o.shot && ((name, png) => o.shot!(`${n}-${name}`, png))); n++; rooms.push(r); return r; } });
   } catch (e) { failed = e instanceof Error ? e.message : String(e); if (e instanceof Error && /has no point|was said twice|is not a function|undefined/.test(failed)) failed += `\n${e.stack}`; }
   await keep();
   const points: Record<string, PointResult> = {}, all = { ...task.points };

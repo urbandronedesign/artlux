@@ -1,5 +1,5 @@
 // Can the chat build a complete experience? Each task is one chat of a beginner: a wish, the next wishes, and then what is still missing, in their words.
-//   node tests/interactive/chat-goal/run.ts --agent <module> [task or group …] [--set easy | short | maths] [--held-back] [--times 3] [--rounds 2] [--parts 2] [--minutes 20] [--out <folder>] [--pictures] [-- what the module wants]
+//   node tests/interactive/chat-goal/run.ts --agent <module> [task or group …] [--set easy | short | maths | wave1 | wave1b] [--held-back] [--times 3] [--rounds 2] [--parts 2] [--minutes 20] [--out <folder>] [--pictures] [-- what the module wants]
 //   without a network: --agent tests/interactive/chat-goal/agents/false.ts -- right | nothing | half | late
 //   --list: only the tasks. --rounds: how often the person says what is missing. --minutes: for one task, with everything.
 import { execFileSync, fork } from 'node:child_process';
@@ -27,7 +27,7 @@ const AWAY = new Set(['busy', 'offline', 'no-answer', 'key', 'no-model', 'money'
 /** One for the whole process: some listen to the network. */
 let made0: Promise<Agent> | undefined;
 async function tryTask(t: Task, create: CreateAgent, eye: () => Promise<Eye>, pictures: string | null): Promise<Result> {
-  const from = performance.now(), agent = await (made0 ??= Promise.resolve(create(rest))), start = { project: t.start(), files: { ...t.files }, ...(t.show && { show: structuredClone(t.show) }) }, stop = new AbortController(), clock = stop.signal, turns: Turn[] = [], scores: Score[] = [];
+  const from = performance.now(), agent = await (made0 ??= Promise.resolve(create(rest))), start = { project: t.start(), files: { ...t.files }, ...(t.texts && { texts: { ...t.texts } }), ...(t.show && { show: structuredClone(t.show) }) }, stop = new AbortController(), clock = stop.signal, turns: Turn[] = [], scores: Score[] = [];
   let left = minutes * 60_000, failed: string | undefined, away = false, made: Made = { project: start.project }; const session = await agent.open(start, { task: t.id });
   /** A chat that does not hear the signal must not hold the whole run. */
   const late = new Promise<never>((_, no) => { clock.addEventListener('abort', () => no(new Error(`more than ${minutes} minutes`)), { once: true }); }); late.catch(() => {});

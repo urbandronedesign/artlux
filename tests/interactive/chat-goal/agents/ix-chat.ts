@@ -13,6 +13,7 @@ import { createPlayer } from '@artlux/ix-show';
 import type { ShowFile } from '@artlux/ix-show';
 import { addressOf, ask, CLAUDE_URL, createCheck, createTalk, SYSTEM } from '../../../../packages/ix-chat/src/index.ts';
 import type { Model } from '../../../../packages/ix-chat/src/index.ts';
+import { bytesOf, hasIn } from '../kit/files.ts';
 import { createTrial } from '../kit/try.ts';
 import type { Answer, CreateAgent } from '../kit/types.ts';
 
@@ -40,8 +41,8 @@ export const createAgent: CreateAgent = args => {
   return { name: `ix-chat, ${name}`, open(start) {
     const trial = createTrial(); let project = start.project, waits: Proposal[] = [], file = start.show?.file, n = 0, rev = 0, asked = 0, worked = 0, wishes = 0; const news: string[] = []; const files = Object.keys(start.files), accepted = new Set<string>();
     // As in the app: the piece is the one that is accepted, and the proposal that waits grows. The tools put it together with the piece.
-    const host: Host = { project: () => project, adds: () => true, tryCode: trial.tryCode, see: trial.see, decided: id => (accepted.has(id) ? 'accepted' : 'waiting'), undo: () => ({ ok: false, reason: 'the person does it' }), assets: () => ({ files, more: false }), has: f => files.includes(f),
-      async propose(edits, why, on) { const r = applyEdits(on, edits, libraryPins); if (!r.ok) return r; const missing: string[] = []; checkProject(r.project, libraryPins, f => { if (!files.includes(f)) missing.push(f); return true; }); const bad = await check(on, r.project, missing); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` }; const id = `p${++n}`; waits = [...waits.filter(p => 'file' in p), { id, why, is: r.project }]; return { ok: true, id }; },
+    const host: Host = { project: () => project, adds: () => true, tryCode: trial.tryCode, see: trial.see, decided: id => (accepted.has(id) ? 'accepted' : 'waiting'), undo: () => ({ ok: false, reason: 'the person does it' }), assets: () => ({ files, more: false }), has: f => hasIn(start.files, f), bytes: (f, most) => { const b = bytesOf(start, f); return b && b.length <= most ? b : null; },
+      async propose(edits, why, on) { const r = applyEdits(on, edits, libraryPins); if (!r.ok) return r; const missing: string[] = []; checkProject(r.project, libraryPins, f => { if (!hasIn(start.files, f)) missing.push(f); return true; }); const bad = await check(on, r.project, missing); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` }; const id = `p${++n}`; waits = [...waits.filter(p => 'file' in p), { id, why, is: r.project }]; return { ok: true, id }; },
       ...(start.show && file && { show: { read: () => ({ now: { ...createPlayer({ file: file!, at: Date.now() }).now(), rev }, file: file!, projects: start.show!.projects, more: false }), propose: (p: { file: ShowFile }) => { waits.push({ file: p.file }); return { ok: true as const, id: `s${++n}` }; } } }) } as Host;
     const tools = createTools(host, { simulate, rehearse }), timed = { ...tools, call: async (...q: Parameters<typeof tools.call>) => { const at = performance.now(); try { return await tools.call(...q); } finally { worked += performance.now() - at; } } };
     const talk = createTalk({ model, system: SYSTEM, tools: async () => timed, limits: { ms: minutes * 60_000 }, ask: (...q) => { asked++; return alone(...q); } });

@@ -18,6 +18,8 @@
 | `--set easy` | 8 small wishes of one message, each in English and in French (`tasks/easy.ts`). No complaint afterwards: right or not | a weaker model, and a quick look at any |
 | `--set short` | 8 of the open tasks, each in English and in French (`tasks/short.ts`) | after each change |
 | `--set maths` | 4 small wishes with some maths, each in English and in French (`tasks/maths.ts`). Two want several steps, one a single node, one a repair | a change of *Formula*, of its page or its sentences |
+| `--set wave1` | 6 wishes for the nodes of wave 1, each in English and in French (`tasks/wave1.ts`): order, average, a slow change, the last button, a ring, a second wish | a change of those nodes, or of the texts about them |
+| `--set wave1b` | 1 whole thing made with them, each in English and in French (`tasks/wave1b.ts`): a chart from a CSV file | the same |
 | nothing | the 20 open tasks | the end of a larger step |
 | `--held-back` | the other 20 | before a release only |
 
