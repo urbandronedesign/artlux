@@ -55,7 +55,8 @@ async function launch(userData, args = [], raw = false) {
   const line = re => until(`${re} in:\n${log}`, () => re.exec(log)?.[1] ?? (child.exitCode !== null ? (() => { throw new Error(`the app ended: ${child.exitCode}\n${log}`); })() : null), 15000);
   const main = await inspector(await line(/Debugger listening on (ws:\S+)/)), browser = await puppeteer.connect({ browserWSEndpoint: await line(/DevTools listening on (ws:\S+)/), defaultViewport: null });
   const page = await until('the window', async () => (await browser.pages()).find(p => p.url().includes('index.html'))), errors = [];
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push(`thrown: ${e.message}`));
+  /** The window closes: the app has let go of the project, and its page may still ask for a picture of it. */ let leaving = false;
+  page.on('console', m => { if (m.type() !== 'error') return; const load = /Failed to load resource/.test(m.text()), url = m.location()?.url ?? ''; if (load && leaving && url.startsWith('app://project/')) return; errors.push(load ? `${m.text()} ${url}` : m.text()); }); page.on('pageerror', e => errors.push(`thrown: ${e.message}`));
   const visible = sel => page.evaluate(s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, sel);
   let cdp = null;
   const me = {
@@ -73,13 +74,19 @@ async function launch(userData, args = [], raw = false) {
     button: async text => { const h = await until(`the button "${text}"`, () => page.evaluateHandle(t => { const all = document.querySelector('dialog[open]') ?? document; return [...all.querySelectorAll('button')].find(b => b.textContent.trim() === t && b.getClientRects().length) ?? null; }, text).then(x => x.asElement())); await h.click(); },
     /** Without the Library: it stands open in a project nobody has looked at, and takes the place of the canvas. */
     lean: async () => { await until('the canvas', () => visible('.rail')); await wait(100); if (await visible('.lib')) { await page.click('.lib header .x'); await until('no Library', async () => !(await visible('.lib'))); /* The view follows a moment later. */ await wait(300); } },
+    /** Zoomed out, or outside the view, the values of a node are hidden and nothing writes them. So all is shown, and the wheel is turned over the node, as one does to read it. */
+    near: async n => {
+      const sel = `.cv .n[data-n="${n}"]`, there = () => page.evaluate(s => { const e = document.querySelector(s); if (!e) return true; if (document.querySelector('.cv.less')) return false; const r = e.getBoundingClientRect(), v = document.querySelector('.cv').getBoundingClientRect(); return r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom; }, sel);
+      if (await there()) return; await me.button('Fit'); await wait(150);
+      for (let i = 0; i < 20 && await me.has('.cv.less'); i++) { await page.mouse.move(...await me.center(`${sel} > .h`)); await page.mouse.wheel({ deltaY: -120 }); await wait(60); }
+    },
     center: sel => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel),
     drag: async (sel, dx, dy) => {
       const node = sel.includes('data-n'); if (node && await visible('.lib')) await me.lean();
       // A node beside what one sees, or under a panel: all of them in sight first.
       if (node && await page.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return !e.closest('[data-n]').contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }, sel)) await me.button('Fit');
       let was = ''; await until(`${sel} stands still`, async () => { const now = String(await me.center(sel)), is = now === was; was = now; await wait(100); return is; }); const [x, y] = await me.center(sel), m = page.mouse; await m.move(x, y); await m.down(); await m.move(x + dx / 2, y + dy / 2, { steps: 4 }); await m.move(x + dx, y + dy, { steps: 4 }); await m.up(); },
-    close: () => main.run('void electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes("index.html")).close()'),
+    close: () => { leaving = true; return main.run('void electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes("index.html")).close()'); },
     /** As a power cut: nothing is told to anybody. */
     kill: async () => { child.kill('SIGKILL'); await ended; },
     // Node waits for its inspector before it ends. What the app itself does gets 8 s, up to its last step ("[end] window").
@@ -110,5 +117,5 @@ const glass = page => {
     } };
 };
 /** Only what this test started, by pid. */
-const killAll = async () => { for (const c of [...alive]) { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }); else c.kill('SIGKILL'); } await wait(100); if (/interactive-run-\d+$/.test(out)) fs.rmSync(path.join(root, out), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); };
+const killAll = async () => { for (const c of [...alive]) { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }); else c.kill('SIGKILL'); } await wait(100); /* Given by IX_OUT it belongs to the walk that started this one, and others still play from it. */ if (!process.env.IX_OUT && /interactive-run-\d+$/.test(out)) fs.rmSync(path.join(root, out), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); };
 module.exports = { glass, build, launch, killAll, until, wait, root, out };
