@@ -5,12 +5,14 @@ import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ask, bodyOf, createTalk, listModels, reach, Trouble } from '../src/index.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const q = { system: 's', tools: [], turns: [{ who: 'person' as const, text: 'x' }] };
 async function at<T>(answer: (r: ServerResponse) => void, use: (url: string) => Promise<T>): Promise<{ sent: () => number; error: unknown; still: number }> {
   let bytes = 0; const s = createServer((x, r) => { const w = r.write.bind(r); r.write = ((b: string | Buffer) => { bytes += b.length; return w(b); }) as typeof r.write; x.resume(); answer(r); });
   await new Promise<void>(ok => s.listen(0, '127.0.0.1', ok));
-  let still = 0, last = performance.now(), error: unknown; const beat = setInterval(() => { const t = performance.now(); still = Math.max(still, t - last); last = t; }, 5);
+  let still = 0, last = cpu(), error: unknown; /* The longest work between two beats, in processor time: a stall that others make does not count. */ const beat = setInterval(() => { const t = cpu(); still = Math.max(still, t - last); last = t; }, 5);
   try { await use(`http://127.0.0.1:${(s.address() as AddressInfo).port}/v1`); } catch (e) { error = e; }
   await new Promise(ok => setTimeout(ok, 10)); clearInterval(beat); s.closeAllConnections(); s.close();
   return { sent: () => bytes, error, still };
@@ -29,8 +31,8 @@ test('a list, a complaint and an answer without end are cut off, not collected',
 test('words that are made to be slow do not hold the app', async () => {
   const words = await at(r => { head(r, 500, 'text/plain'); r.end(`tool ${'require '.repeat(100_000)}`); }, url => listModels({ kind: 'openai', url })); says(words.error, 'server'); assert.ok(words.still < 500, `${words.still} ms`);
   const calls = await at(r => { head(r, 200, 'text/event-stream'); r.end(Array.from({ length: 20_000 }, (_, i) => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: i, id: `i${i}`, function: { name: 'x' } }] } }] })}\n\n`).join('')); }, url => ask({ kind: 'openai', url, model: 'm' }, q)); says(calls.error, 'odd'); assert.ok(calls.still < 500, `${calls.still} ms`);
-  const talk = createTalk({ model: { kind: 'openai', url: 'x', model: 'm' }, system: '', tools: async () => ({ list: [], call: async () => ({ text: '', isError: false }) }) as never, ask: async () => ({ text: `\`\`\`${'a'.repeat(200_000)}`, calls: [], end: 'done', size: 1 }) } as never), t = performance.now();
-  await talk.say('x'); assert.ok(performance.now() - t < 500);
+  const talk = createTalk({ model: { kind: 'openai', url: 'x', model: 'm' }, system: '', tools: async () => ({ list: [], call: async () => ({ text: '', isError: false }) }) as never, ask: async () => ({ text: `\`\`\`${'a'.repeat(200_000)}`, calls: [], end: 'done', size: 1 }) } as never), t = cpu();
+  await talk.say('x'); assert.ok(cpu() - t < 500);
 });
 test('http:// goes to this network only, and to the address that was looked at', async () => {
   const at = (...l: string[]) => async () => l.map(address => ({ address })), far = (p: Promise<unknown>) => assert.rejects(p, (e: unknown) => e instanceof Trouble && e.code === 'far');

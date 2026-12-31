@@ -8,6 +8,8 @@ import { autumn } from '@artlux/ix-contracts/fixtures';
 import { mediaIn, probe, startRoomEngine, toEngine } from '../src/index.ts';
 import { stage } from './help.ts';
 import type { Fake } from './help.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const dir = mkdtempSync(join(tmpdir(), 'ix-engine-t-')); mkdirSync(join(dir, 'assets')); after(() => rmSync(dir, { recursive: true, force: true }));
 const box = (type: string, ...inside: (Buffer | number[])[]) => { const b = Buffer.concat(inside.map(x => Buffer.from(x as Buffer))), h = Buffer.alloc(8); h.writeUInt32BE(b.length + 8); h.write(type, 4, 'latin1'); return Buffer.concat([h, b]); };
@@ -114,10 +116,10 @@ test('a file of fill bytes or of tiny boxes does not hold up the app', () => {
   const tiny = Buffer.alloc(32 << 20); for (let at = 0; at < tiny.length; at += 8) { tiny.writeUInt32BE(8, at); tiny.write('free', at + 4); }
   const plain = jpg(640, 480), filled = Buffer.concat([plain.subarray(0, 2), Buffer.alloc(100_000, 0xff), plain.subarray(2)]);
   put('fill.jpg', fill); put('tiny.mp4', tiny); put('filled.jpg', filled);
-  const from = Date.now();
+  const from = cpu();
   assert.match(String(probe(join(dir, 'assets', 'fill.jpg'))), /not complete/); assert.match(String(probe(join(dir, 'assets', 'tiny.mp4'))), /not a film/);
   assert.deepEqual(probe(join(dir, 'assets', 'filled.jpg')), { kind: 'image', alpha: false, wide: 4 / 3 });
-  assert.ok(Date.now() - from < 3000, `${Date.now() - from} ms`);
+  assert.ok(cpu() - from < 3000, `${cpu() - from} ms`);
 });
 
 const image = (n: string): Layer => ({ key: `image:${n}`, picture: { kind: 'image', file: `assets/${n}` }, opacity: 1 });

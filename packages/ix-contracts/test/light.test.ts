@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dimLight, keptProfile, LIGHT, LIBRARY, lightLooks, lightPins, lightPlan, litLight, packLight, plainProfile, PLAIN_LIGHTS, type LightMode, type LightOut, type LightProfile } from '@artlux/ix-contracts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url)), lib = at('../../../resources/fixture-library/');
 const all: LightProfile[] = readdirSync(lib).filter(f => f.endsWith('.json') && !/^(index|MANIFEST)\.json$/.test(f)).flatMap(f => JSON.parse(readFileSync(lib + f, 'utf8')) as LightProfile[]);
@@ -163,9 +165,9 @@ test('Strobe reaches the wide part of the flashing, not the first narrow one, no
   assert.deepEqual(flash('blizzard/hotbox-rgbw')[0], [15, 255]); assert.deepEqual(flash('american-dj/quad-phase-hp')[0], [1, 255]); assert.deepEqual(flash('martin/mac-250-krypton')[0]!.length, 2);
 });
 test('a damaged project with the largest rows does not stop the app', () => {
-  const o = light(plainProfile(512), 'all', { count: 512 }), bytes = pack(o), t = process.hrtime.bigint(); for (let i = 0; i < 5; i++) dimLight(o, bytes, 0.5);
+  const o = light(plainProfile(512), 'all', { count: 512 }), bytes = pack(o), t = cpu(); for (let i = 0; i < 5; i++) dimLight(o, bytes, 0.5);
   // 0.15 s; it was 2 s and more. Wide enough for a busy PC.
-  assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 1200);
+  assert.ok(cpu() - t < 1200);
 });
 test('a device that nobody described: its channels are its inputs, and a dark room turns them down', () => {
   const o = light(plainProfile(3, ['Fan', '', 'Fan']), 'all'), pins = lightPins(LIBRARY[LIGHT]!, { l: o }, { Output: 'l' }).in;

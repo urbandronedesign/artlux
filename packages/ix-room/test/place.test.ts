@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Picture, Transform } from '@artlux/ix-contracts';
 import { flatten } from '../src/picture.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const film = (player: string): Picture => ({ kind: 'film', player, file: `${player}.mp4`, time: 0, playing: true });
 const mix = (a: Picture | null, b: Picture | null, amount: number): Picture => ({ kind: 'mix', a, b, amount });
@@ -50,6 +52,6 @@ test('a Transform that is none is said and left out; nothing inside is nothing; 
   for (const transform of [null, undefined, 5, { m: [1, 2] }, { m: new Array(16).fill(NaN) }, { m: new Array(16).fill('1') }]) { const f = flatten({ kind: 'placed', picture: film('a'), transform }); assert.ok(f.lost); assert.equal(f.layers[0]!.transform, undefined); assert.equal(f.layers[0]!.opacity, 1); }
   assert.ok(!flatten(placed(film('a'), T(0, 0))).lost); for (const picture of [null, 5, {}]) for (const over of [false, true]) assert.equal(flatten({ kind: 'placed', picture, transform: T(0, 0) }, over).layers.length, over ? 0 : 1);
   let deep: Picture = film('a'); for (let i = 0; i < 40; i++) deep = placed(deep, T(1, 0)); assert.ok(flatten(deep).full);
-  let twice: Picture = film('a'); for (let i = 0; i < 31; i++) twice = i % 2 ? placed(twice, T(1, 0)) : mix(twice, twice, 0.5); const t = performance.now(); assert.ok(flatten(twice).full); assert.ok(performance.now() - t < 500);
+  let twice: Picture = film('a'); for (let i = 0; i < 31; i++) twice = i % 2 ? placed(twice, T(1, 0)) : mix(twice, twice, 0.5); const t = cpu(); assert.ok(flatten(twice).full); assert.ok(cpu() - t < 500);
   const loop: any = { kind: 'placed', transform: T(1, 1) }; loop.picture = loop; assert.ok(flatten(loop).full);
 });

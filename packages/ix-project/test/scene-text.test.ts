@@ -9,6 +9,8 @@ import { applyEdits, askForScene, copyNodes, graphAt, isClip, nodeSize, pasteNod
 import type { SceneRead } from '../src/index.ts';
 import { over } from '../src/place.ts';
 import { broken, ok, project } from './help.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const empty = (): Project => ({ format: 1, name: 'New', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } });
 const read = (v: unknown, here = {}): SceneRead => { const r = readScene(typeof v === 'string' ? v : JSON.stringify(v), here); assert.ok('clip' in r, 'reason' in r ? r.reason : ''); return r; };
@@ -82,14 +84,14 @@ test('said: why nothing can be made', () => {
   assert.match(reason(EXAMPLES[0]!.slice(0, 400)), /stops in the middle/); assert.match(reason('{\n"nodes": { "a": ] } }'), /line 2/); assert.match(reason(skill), /what the assistant must read/);
 });
 test('hostile text ends quickly, and no key of it becomes more than a name', () => {
-  const start = performance.now();
+  const start = cpu();
   for (const t of ['{'.repeat(200_000), '{"nodes":'.repeat(50_000), `{"nodes":${'['.repeat(100_000)}`, '{"nodes":{"a":"'.repeat(20_000), '"'.repeat(100_000), 'x'.repeat(3_000_000), `{"nodes":{${Array.from({ length: 5000 }, (_, i) => `"a${i}":"box"`).join()}}}`]) assert.ok(reason(t));
   const wild = read({ nodes: { ...BOX, 'constructor': { use: 'box' }, 'toString': 'box', 'a b.c': 'box', '7': { use: 'box', in: { 'Size X': 1 } } }, wires: ['a b.c.Entity -> view.Scene', '7.Entity -> view.Scene', ...Array.from({ length: 3000 }, (_, i) => `x${i}.A -> y.B`)] }); assert.deepEqual(Object.keys(wild.clip.nodes).sort(), ['a_b_c', 'box', 'n_7', 'view']); assert.match(wild.notes.join(), /"constructor" cannot be used as a name/); assert.equal(wild.clip.wires.length, 2); assert.ok(wild.notes.length <= 21); put(empty(), wild);
   const proto = read('{ "nodes": { "__proto__": { "use": "box", "polluted": 1 }, "a": { "use": "box", "in": { "__proto__": 5, "Size X": 1e999 } } }, "__proto__": { "polluted": 1 } }'); assert.deepEqual(Object.keys(proto.clip.nodes), ['a']); assert.equal(({} as { polluted?: number }).polluted, undefined); assert.match(proto.notes.join(), /cannot be used as a name.*"Size X" of "a" needs a number/); assert.equal((clean('{nodes: {a: {use: plane, Facing: Front}}}').clip.nodes.a!.in!.Facing as { value: unknown }).value, 'Front');
   // A note is one line, and short: nothing in a name can look like the app speaking.
   for (const s of read({ nodes: { ...BOX, [`x\n\u202e${'y'.repeat(500)}`]: { use: `wizard\n${'z'.repeat(9000)}` } } }).notes) { assert.doesNotMatch(s, /[\n\u202e]/); assert.ok(s.length < 400, String(s.length)); }
   const many = clean({ nodes: Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`n${i}`, { use: 'add' }])), wires: Array.from({ length: 999 }, (_, i) => `n${i}.Result -> n${i + 1}.A`) }); assert.equal(many.clip.wires.length, 999);
-  const ms = performance.now() - start; console.log(`hostile and large texts: ${ms.toFixed(0)} ms`); assert.ok(ms < 20_000, `${ms} ms`);
+  const ms = cpu() - start; console.log(`hostile and large texts: ${ms.toFixed(0)} ms`); assert.ok(ms < 20_000, `${ms} ms`);
   for (const v of [undefined, null, 5, {}]) assert.ok('reason' in readScene(v as never));
 });
 

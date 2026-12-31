@@ -14,12 +14,15 @@ import { pack } from '../src/studio-page/pack.ts';
 import { refsIn, wantedByTable } from '../src/table-page/read.ts';
 import { readTried } from '../src/try-page/say.ts';
 import type { TryScene } from '../src/try-page/say.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const pins = '{"inputs":[],"outputs":[{"name":"Taps","kind":"number","value":0},{"name":"Word","kind":"text","value":""}],"events":["Tapped"]}';
 const project = (nodes: Record<string, { use: string; set?: Record<string, Value> }>, wires: unknown[] = []): Project => ({ format: 1, name: 'P', root: { nodes: Object.fromEntries(Object.entries(nodes).map(([k, n]) => [k, { at: [0, 0], ...n }])), wires }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } }) as unknown as Project;
 const visit = { visit: 7, now: 5, runs: { 0: { id: 0, part: 'root', since: 0 } }, pucks: {} } as unknown as Visit;
 const whole = { format: 1, now: 0, visit: 1, nextRun: 100, runs: { 0: { id: 0, part: 'root', node: null, parent: null, since: 0 } }, machines: {}, channels: {}, pucks: {} } as unknown as Visit;
-const wait = (ms = 60) => new Promise(q => setTimeout(q, ms));
+// A message crosses a port in a turn of the loop, not in a time: after a stall the timer of `ms` comes first. So: the time, and then some turns.
+const wait = async (ms = 60) => { await new Promise(q => setTimeout(q, ms)); for (let k = 0; k < 4; k++) await new Promise(q => setImmediate(q)); };
 
 test('a fault names the line of the author, and a file by its own name', () => {
   assert.deepEqual(tidy('code:root/code-a', 'x is not defined (code-a/scene.js, line 12)'), { text: 'x is not defined (line 12)', line: 12 });
@@ -95,14 +98,14 @@ test('a stop of the graphics card: the shader changed last goes back to its last
 /** One list thirty times in a list, and that one again: small in memory, without an end on a wire. */
 const shared = (deep: number): unknown => { let v: unknown = [1]; for (let k = 0; k < deep; k++) v = Array(30).fill(v); return v; };
 test('what travels has an end: lists that hold one another are refused quickly, also many small ones together', () => {
-  const p = project({ a: { use: 'artlux/three@1', set: { Pins: '{"inputs":[],"outputs":[{"name":"L","kind":"list","value":[]}],"events":["Tapped"]}' } } }), at = performance.now();
+  const p = project({ a: { use: 'artlux/three@1', set: { Pins: '{"inputs":[],"outputs":[{"name":"L","kind":"list","value":[]}],"events":["Tapped"]}' } } }), at = cpu();
   for (const deep of [4, 6, 8]) {
     assert.equal(plain(shared(deep)), false); assert.equal(outOf(shared(deep), { name: 'L', kind: 'list' } as never), undefined);
     assert.equal(goodPress(p, visit, { run: 0, node: 'a', pin: 'Tapped', data: shared(deep) }), false); assert.deepEqual(goodGave(p, visit, { run: 0, node: 'a', values: { L: shared(deep) } }) ?? {}, {});
   }
   assert.equal(plain('x'.repeat(1e8)), false);
   const left = budget(300_000); let taken = 0; for (let k = 0; k < 1000; k++) if (plain(shared(2), left)) taken++;
-  assert.ok(taken > 100 && taken < 400, `${taken}`); assert.ok(performance.now() - at < 500);
+  assert.ok(taken > 100 && taken < 400, `${taken}`); assert.ok(cpu() - at < 500);
   assert.equal(plain(shared(2)), true); assert.equal(plain(Array(20_000).fill(0.5)), true);
 });
 

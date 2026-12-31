@@ -10,7 +10,8 @@ const f = (phase: 'down' | 'move' | 'up' | 'cancel', id = 1, x = 0): TableEvent 
 const project = (at = 0): Project => ({ format: 1, name: 'P', root: { nodes: { a: { use: 'artlux/layer@1', at: [at, 0], in: { Scene: { value: 'assets/s' } } }, t: { use: 'artlux/table@1', at: [0, 0] }, x: { use: 'artlux/lfo@1', at: [0, 0] } }, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } }) as unknown as Project;
 const visit = { visit: 7, now: 5, runs: { 0: { id: 0, part: 'root', since: 3 } }, pucks: {}, machines: { big: 1 } } as unknown as Visit;
 const values = { '0/a': { Scene: 'assets/s', '3D Scene': { kind: 'layer', run: 0, node: 'a' }, V: 2 }, '0/t': { Background: { kind: 'layer', run: 0, node: 'a' } }, '0/x': { Value: 1 } } as never;
-const wait = (ms = 100) => new Promise(q => setTimeout(q, ms));
+// A message crosses a port in a turn of the loop, not in a time: after a stall the timer of `ms` comes first. So: the time, and then some turns.
+const wait = async (ms = 100) => { await new Promise(q => setTimeout(q, ms)); for (let k = 0; k < 4; k++) await new Promise(q => setImmediate(q)); };
 
 test('two images become one: a tap is whole, the middle of a movement goes', () => {
   assert.deepEqual(joinTouches([f('down'), f('move', 1, 1)], [f('move', 1, 2), f('up', 1, 2), f('down', 2)]), [f('down'), f('move', 1, 2), f('up', 1, 2), f('down', 2)]);

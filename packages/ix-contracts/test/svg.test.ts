@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_SVG, partOf, readSvg, svgText, type SvgGroup, type SvgShape, type SvgThing } from '../src/svg.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const doc = (inner: string, at = 'viewBox="0 0 100 100"') => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${at}>${inner}</svg>`;
 const flat = (g: SvgThing): SvgShape[] => (g.is === 'shape' ? [g] : g.kids.flatMap(flat));
@@ -31,8 +33,8 @@ test('use, symbol and things in things: but never without end', () => {
   const a = readSvg(doc('<defs><g id="leaf"><path d="M0 0h1v1z"/></g><symbol id="sign" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol></defs><use href="#leaf" x="5"/><use xlink:href="#leaf" fill="red" transform="scale(3)"/><use href="#sign" x="10" width="20" height="20"/>')), s = flat(a.root);
   assert.deepEqual(s.map(x => hex(x)), ['000000', 'ff0000', '000000']); assert.deepEqual(put(s[0]!, 0, 0), [-45, -50]); assert.deepEqual(put(s[2]!, 10, 10), [-20, -30]);
   assert.equal(flat(readSvg(doc('<g id="a"><path d="M0 0h1"/><use href="#a"/></g>')).root).length, 1 + 1);
-  const bomb = `<g id="l0"><path d="M0 0h1"/></g>${Array.from({ length: 19 }, (_, i) => `<g id="l${i + 1}">${`<use href="#l${i}"/>`.repeat(10)}</g>`).join('')}`, t = Date.now();
-  assert.throws(() => readSvg(doc(bomb)), /Make it simpler|too often/); assert.ok(Date.now() - t < 3000);
+  const bomb = `<g id="l0"><path d="M0 0h1"/></g>${Array.from({ length: 19 }, (_, i) => `<g id="l${i + 1}">${`<use href="#l${i}"/>`.repeat(10)}</g>`).join('')}`, t = cpu();
+  assert.throws(() => readSvg(doc(bomb)), /Make it simpler|too often/); assert.ok(cpu() - t < 3000);
 });
 test('an entity bomb does nothing, a link goes nowhere, a script is only named', () => {
   const lol = `<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;"><!ENTITY x SYSTEM "file:///c:/secret.txt">]>`;
@@ -70,6 +72,6 @@ test('no drawing, or only half of one', () => {
   for (const s of ['viewBox="0 0 0 0"', 'viewBox="a"', 'width="-5" height="NaN"', 'width="1e999" height="3"']) { const a = readSvg(doc('<path d="M0 0h5v5"/>', s)); assert.ok(Number.isFinite(a.width) && a.width > 0 && Number.isFinite(a.height), s); }
 });
 test('1 MB in good time, also with thousands of classes', () => {
-  const one = (i: number) => `<path id="part${i}" class="c${i % 3000}" d="M${i} 0c1.234 5.678 9.012 3.456 7.89 1.23l4.5-6.7 8.9-1.2C10.5 20.25 30.75 40.125 50.5 60.25z"/>`, n = 7500, text = doc(`<style>${Array.from({ length: 3000 }, (_, i) => `.c${i}{fill:#${(i + 4096).toString(16).padStart(6, '0')}}`).join('')}</style>${Array.from({ length: n }, (_, i) => one(i)).join('')}`), t = performance.now(), a = readSvg(text), ms = performance.now() - t;
+  const one = (i: number) => `<path id="part${i}" class="c${i % 3000}" d="M${i} 0c1.234 5.678 9.012 3.456 7.89 1.23l4.5-6.7 8.9-1.2C10.5 20.25 30.75 40.125 50.5 60.25z"/>`, n = 7500, text = doc(`<style>${Array.from({ length: 3000 }, (_, i) => `.c${i}{fill:#${(i + 4096).toString(16).padStart(6, '0')}}`).join('')}</style>${Array.from({ length: n }, (_, i) => one(i)).join('')}`), t = cpu(), a = readSvg(text), ms = cpu() - t;
   console.log(`    ${(text.length / 1e6).toFixed(2)} MB, ${a.shapes} shapes: ${ms.toFixed(0)} ms`); assert.ok(text.length > 1e6 && ms < 2000 && a.shapes === n);
 });

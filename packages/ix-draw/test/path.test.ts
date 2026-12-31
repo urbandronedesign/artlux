@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { DRAW } from '@artlux/ix-contracts';
 import type * as THREE from 'three';
 import { sheetOf, solid } from '../src/three-d/path.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const box = (x: number, y: number, s: number, back = false) => back ? `M${x} ${y}v${s}h${s}v${-s}z` : `M${x} ${y}h${s}v${s}h${-s}z`;
 /** The front of a flat shape, and whether each triangle looks to the front. */
@@ -43,6 +45,6 @@ test('what cannot be drawn is said', () => {
   assert.ok(solid(sheetOf('M0 -100L59 81L-95 -31L95 -31L-59 81z'), true, true).userData.crossed);
 });
 test('a map with thousands of places is quick', () => {
-  const ring = (cx: number, cy: number, r: number, n: number) => `M${Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI, q = r * (1 + 0.1 * Math.sin(i * 0.7)); return `${(cx + q * Math.cos(a)).toFixed(2)} ${(cy + q * Math.sin(a)).toFixed(2)}`; }).join('L')}z`, d = Array.from({ length: 200 }, (_, i) => ring(i % 20 * 50, Math.floor(i / 20) * 50, 20, 60)).join(''), t = performance.now(), s = sheetOf(d), g = solid(s, true, true);
-  assert.equal(s.faces.length, 200); assert.ok(!g.userData.crossed); assert.ok(performance.now() - t < 1000, `${performance.now() - t} ms`);
+  const ring = (cx: number, cy: number, r: number, n: number) => `M${Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI, q = r * (1 + 0.1 * Math.sin(i * 0.7)); return `${(cx + q * Math.cos(a)).toFixed(2)} ${(cy + q * Math.sin(a)).toFixed(2)}`; }).join('L')}z`, d = Array.from({ length: 200 }, (_, i) => ring(i % 20 * 50, Math.floor(i / 20) * 50, 20, 60)).join(''), t = cpu(), s = sheetOf(d), g = solid(s, true, true);
+  assert.equal(s.faces.length, 200); assert.ok(!g.userData.crossed); assert.ok(cpu() - t < 1000, `${cpu() - t} ms`);
 });

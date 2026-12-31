@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import type * as C from '../src/calibration.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 const { damageOf, readCalibration } = await import('../src/calibration.ts') as typeof C, SHOW = '../../../src/main/mpcdi.ts';
 const { buildMpcdi } = await import(SHOW) as { buildMpcdi(r: object[], date?: string): Buffer };
 const dir = mkdtempSync(join(tmpdir(), 'ix-cal-')), cache = join(dir, 'cache'); after(() => rmSync(dir, { recursive: true, force: true }));
@@ -35,8 +37,8 @@ test('damaged: refused within a moment, never read for ever', { timeout: 20_000 
     ['no size', zip({ 'mpcdi.xml': xml(), 'm.pfm': pfm('PF\nx y\n-1\n') }), /damaged/], ['size 0', zip({ 'mpcdi.xml': xml(), 'm.pfm': pfm('PF\n0 2\n-1\n') }), /damaged/], ['too large', zip({ 'mpcdi.xml': xml(), 'm.pfm': pfm('PF\n8193 2\n-1\n') }), /8192 is the most/], ['half', zip({ 'mpcdi.xml': xml(), 'm.pfm': pfm('PF\n4 2\n-1\n', 23) }), /not complete/],
     ['blend of 4 thousand million', zip({ 'mpcdi.xml': good, 'm.pfm': pfm('PF\n4 2\n-1\n'), 'a.png': png(4e9, 4e9) }), /8192 is the most/], ['blend, no picture', zip({ 'mpcdi.xml': good, 'm.pfm': pfm('PF\n4 2\n-1\n'), 'a.png': Buffer.from('hello') }), /blend picture in it is damaged/],
     ['endless words', zip({ 'mpcdi.xml': Buffer.from('<region id="a" '.repeat(100_000)) }), /too long/]];
-  for (const [n, b, why] of cases) { const t = performance.now(), r = read(b); assert.ok(!r.ok, n); assert.match(r.reason, why, n); assert.ok(performance.now() - t < 1000, n); }
+  for (const [n, b, why] of cases) { const t = cpu(), r = read(b); assert.ok(!r.ok, n); assert.match(r.reason, why, n); assert.ok(cpu() - t < 1000, n); }
   assert.ok(read(zip({ 'mpcdi.xml': xml(), 'm.pfm': pfm('PF\n4 2\n-1.0\n') }, true)).ok, 'a good one, packed'); assert.equal(damageOf(buildMpcdi([region('a')])), '');
   // Cut off anywhere, and with single bytes wrong: always an answer.
-  const whole = buildMpcdi([region('a')]); for (let i = 0; i < whole.length; i += 3) read(whole.subarray(0, i)); let s = 7; for (let i = 0; i < 1500; i++) { const b = Buffer.from(whole); for (let k = 0; k < 3; k++) { s = s * 48271 % 2147483647; b[s % b.length] = s >> 8 & 255; } const t = performance.now(); read(b); assert.ok(performance.now() - t < 2000, `${i}`); }
+  const whole = buildMpcdi([region('a')]); for (let i = 0; i < whole.length; i += 3) read(whole.subarray(0, i)); let s = 7; for (let i = 0; i < 1500; i++) { const b = Buffer.from(whole); for (let k = 0; k < 3; k++) { s = s * 48271 % 2147483647; b[s % b.length] = s >> 8 & 255; } const t = cpu(); read(b); assert.ok(cpu() - t < 2000, `${i}`); }
 });

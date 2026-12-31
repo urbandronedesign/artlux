@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFilmSound } from '../../src/interactive/main/film-sound.ts';
 import { samplesOf } from '../../src/interactive/renderer/film-sound.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const at = (name: string) => decodeURIComponent(new URL(`./films/${name}`, import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '');
 test('how it is made, how long it is, and why it cannot be played', async () => {
@@ -51,7 +53,7 @@ test('a small file that says it holds millions of packets takes no memory', asyn
   const stbl = box('stbl', box('stsd', n(0, 1), e), box('stts', n(0, 1, 0xffffffff, 1)), box('stsc', n(0, 1, 1, 4096, 1)), box('stsz', n(0, 1, 0xffffffff)), box('stco', n(0, chunks), Buffer.alloc(chunks * 4)));
   const dir = await mkdtemp(join(tmpdir(), 'ix-film-')), p = join(dir, 'a.mp4'); t.after(() => rm(dir, { recursive: true, force: true })); await writeFile(p, box('moov', box('mvhd', n(0, 0, 0, 1000, 0)), box('trak', box('mdia', box('mdhd', n(0, 0, 0, 48000, 0)), box('hdlr', n(0, 0), Buffer.from('soun')), box('minf', stbl)))));
   // Before, 40 kB took 800 MB, and 400 kB more than the PC has.
-  const before = process.memoryUsage().arrayBuffers, x = await createFilmSound().look(p); assert.match(x!.inside!, /Opus/); assert.ok(x!.ms < 1000, `${x!.ms}`); assert.ok(process.memoryUsage().arrayBuffers - before < 20e6);
+  const before = process.memoryUsage().arrayBuffers, from = cpu(), x = await createFilmSound().look(p), took = cpu() - from; assert.match(x!.inside!, /Opus/); assert.ok(took < 1000, `${took}`); assert.ok(process.memoryUsage().arrayBuffers - before < 20e6);
 });
 test('packets that lie far apart are not read with all that lies between them', async t => {
   const box = (name: string, ...b: Buffer[]) => { const d = Buffer.concat(b), h = Buffer.alloc(8); h.writeUInt32BE(d.length + 8); h.write(name, 4, 'latin1'); return Buffer.concat([h, d]); }, n = (...l: number[]) => { const b = Buffer.alloc(l.length * 4); l.forEach((x, i) => b.writeUInt32BE(x, i * 4)); return b; };

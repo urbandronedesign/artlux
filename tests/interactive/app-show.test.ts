@@ -69,7 +69,7 @@ test('the app ends while the show of last time is still being opened: nothing li
 const crashed = (more: object = {}) => make({ open: false, state: { plays: true, mark: { row: 'b', dark: false, at: Date.now() - 1000 }, ...more }, count: 300 });
 const kept = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as { plays: boolean; again: number[]; mark: unknown };
 test('after a crash the show goes on where it was, after a countdown', async () => {
-  const { s, says, file, did } = await crashed(); await s.open(); const at = says.at(-1)!.comes!.at; assert.ok(at > Date.now() && at <= Date.now() + 300); assert.equal(s.plays, false); assert.deepEqual(did, []);
+  const { s, says, file, did } = await crashed(), opened = Date.now(); await s.open(); const at = says.at(-1)!.comes!.at; assert.ok(at >= opened + 295 && at <= Date.now() + 300, `${at - opened}`); assert.equal(s.plays, false); assert.deepEqual(did, []);
   await wait(100); s.seen(); assert.ok(says.at(-1)!.comes!.at > at, 'it counts from when one can see it'); s.seen(); assert.equal(kept(file).plays, true, 'and a crash in the countdown counts too'); await until(() => s.plays); assert.equal(says.at(-1)!.comes, undefined); assert.deepEqual(did, ['begin', 'go b']); assert.equal(says.at(-1)!.now!.row, 'b'); await until(() => kept(file).again.length === 1);
 });
 test('somebody stops the countdown, or the show, or closes the app: it stays stopped; when the PC goes down it does not', async () => {

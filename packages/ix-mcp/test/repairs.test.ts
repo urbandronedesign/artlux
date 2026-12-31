@@ -111,7 +111,7 @@ test('10 a program that dies in the middle of a change: the next one finishes th
   const d = fresh(t), folder = new URL('../bin/folder.ts', import.meta.url).href;
   const child = `import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';let n=2;const r=fs.promises.rename;fs.promises.rename=async(a,b)=>{if(String(a).endsWith('.tmp')&&n--<=0)process.kill(process.pid,'SIGKILL');return r(a,b)};syncBuiltinESMExports();const {openFolder}=await import(${JSON.stringify(folder)});const h=openFolder(process.argv[1]);await h.apply([{do:'renamePin',as:'block',id:'stones',side:'in',from:'Film 1',to:'First Film'}],'x',await h.project());console.log('not killed');`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', child, d], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) }); assert.doesNotMatch(r.stdout, /not killed/, r.stderr); assert.ok(readdirSync(d).some(f => f.endsWith('.tmp')), r.stderr);
-  const begun = performance.now(), h = openFolder(d), p = await h.project(), tools = createTools(h); assert.ok(performance.now() - begun < 2000);
+  const begun = performance.now(), h = openFolder(d), p = await h.project(), tools = createTools(h); assert.ok(performance.now() - begun < 5000);   // Under the 6 s for which a living lock is waited for.
   assert.match((await tools.call('look')).text, /NOTICE: A change that was cut off.*has been finished now: .*project\.json/); assert.doesNotMatch((await tools.call('look')).text, /NOTICE/);
   assert.deepEqual(saveProject(p), saveProject(change(autumn(), { do: 'renamePin', as: 'block', id: 'stones', side: 'in', from: 'Film 1', to: 'First Film' }))); assert.ok(!readdirSync(d).some(f => f.endsWith('.tmp') || f.startsWith('.artlux')));
 });

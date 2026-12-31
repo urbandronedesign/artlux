@@ -13,6 +13,8 @@ import type { LightOut, LightProfile } from '../../packages/ix-contracts/src/ind
 import { toUniverses } from '../../packages/ix-room/src/index.ts';
 import { createLamps } from '../../src/interactive/main/lights.ts';
 import { createOwnLamps, lampInGdtf, showFolders, soundLamp } from '../../src/interactive/main/own-lamps.ts';
+/** Processor time of this process, in ms: what others do on the PC does not count, slow code does. */
+const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), LOCAL = join(root, 'resources/fixture-library-local'), LIBRARY = join(root, 'resources/fixture-library');
 const scratch = async (f: (dir: string) => Promise<void>) => { const d = mkdtempSync(join(tmpdir(), 'ix-own-lamps-')); try { await f(d); } finally { rmSync(d, { recursive: true, force: true }); } };
@@ -171,7 +173,7 @@ test('a file that is no lamp is refused in one sentence, soon, and leaves nothin
     'many functions': [lamp(HEAD('A', several('700', [['Control1', Array.from({ length: 90_000 }, (_, i): F => [`f${i}`, 'Control1', i % 256])]]))), /512/],
     'very deep': [lamp(HEAD().replace('<Geometries>', `<Geometries>${'<Geometry Name="a">'.repeat(90_000)}`)), /./], 'one long quote': [lamp(`<FixtureType a="${big(7 << 20)}`), /does not describe/], 'spaces': [lamp(`<a${' '.repeat(7 << 20)}`), /does not describe/],
   };
-  for (const [what, [data, why]] of Object.entries(bad)) { const f = join(dir, 'x.gdtf'); writeFileSync(f, data); const t = performance.now(), r = await own.bring(f), ms = performance.now() - t; assert.ok('why' in r, what); assert.match(r.why, why, what); assert.ok(r.why.length < 100 && !r.why.includes('\\'), r.why); assert.ok(ms < 3000, `${what}: ${ms.toFixed(0)} ms`); }
+  for (const [what, [data, why]] of Object.entries(bad)) { const f = join(dir, 'x.gdtf'); writeFileSync(f, data); const t = cpu(), r = await own.bring(f), ms = cpu() - t; assert.ok('why' in r, what); assert.match(r.why, why, what); assert.ok(r.why.length < 100 && !r.why.includes('\\'), r.why); assert.ok(ms < 3000, `${what}: ${ms.toFixed(0)} ms`); }
   for (const p of [join(dir, 'none.gdtf'), dir, 'C:/x.txt', '', null, 3, { a: 1 }]) assert.ok('why' in await own.bring(p)); mkdirSync(join(dir, 'd.gdtf')); assert.ok('why' in await own.bring(join(dir, 'd.gdtf')));
   // Names that every object has.
   const odd = await lampInGdtf(lamp(HEAD('constructor', `${channel('1', 'constructor')}${channel('2', '__proto__')}${channel('3', 'Dimmer')}`))); assert.deepEqual(odd.channels.map(c => c.role), ['unknown', 'unknown', 'dimmer']); assert.equal(({} as Record<string, unknown>).x, undefined);
