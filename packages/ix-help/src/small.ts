@@ -1,7 +1,7 @@
 // The patches of the small nodes: decide, keep and count, chance, words, zones, a value on the canvas, and the node Channel.
 // Two of them are also examples of a whole idea: Switch is a film that is never the same twice in a row, AND is a counter that waits for a puck.
 import type { HelpPatch, Value } from '@artlux/ix-contracts';
-import { ASIDE, channel, COLD, coldToWarm, colours, DARK, film, follows, is, layer, node, of, patch, rgb, scene, screen, strip, table, WARM } from './make.ts';
+import { ASIDE, channel, COLD, coldToWarm, colours, DARK, film, follows, is, layer, node, of, patch, PLANETS, rgb, scene, screen, strip, table, WARM } from './make.ts';
 import type { Idea } from './make.ts';
 import { PLANE } from './codes.ts';
 import { fill, r2, to, wave, with_, words } from './draw.ts';
@@ -88,6 +88,10 @@ export const SMALL_HELP: HelpPatch[] = [
     notes: ['Names go into List, their points into By. Both have the same order.', 'Without By, a list is sorted by itself: numbers by size, words from A to Z.', 'Here waves play the points.'],
     columns: [{ later: with_('linear-spread', { Count: 4, Width: 1 }, 'Later') }, { waves: wave(0.1, 'Waves') }, { points: to('Points', 0, 100), names: box('Names', { Kind: 'List', List: 'Ada, Ben, Cleo, Dan' }) }, { sort: node('sort', { Order: 'Largest first' }), places: with_('grid-spread', { Columns: 1, Rows: 4, Height: 800 }) }, { who: words('', 140) }, { sheet: r2() }],
     wires: 'later.Values > waves.Shift; waves.Wave > points.Input; points.Output > sort.By; names.Output > sort.List; sort.List > who.Text; places.Points > who.At; who.Layer > sheet.Layers' }),
+  h('table-file', { title: 'TableFile: words from a table', tryThis: 'Eight planets come, each with its size. Then click Planets and write Diameter in Sort By: now they grow.',
+    notes: ['planets.csv is a table, as Excel saves it. Columns says what comes out of it.', 'Give is One row: Row says which planet. Give All rows, and each output is a list.', 'Change the table, save it again, and the piece shows it at once.'],
+    columns: [{ wave: wave(0.1) }, { next: to('Next', 0, 8) }, { planets: node('table-file', { File: PLANETS, Columns: 'Planet\nDiameter: number\nColour: colour', Give: 'One row' }, { name: 'Planets' }) }, { size: with_('map-range', { 'In Max': 142984, 'Out Max': 340 }, 'Size') }, { paint: node('fill-paint') }, { disc: with_('circle', { At: { x: 0, y: -60 } }), name: words('', 110, { At: { x: 0, y: 400 } }) }, { sheet: r2() }],
+    wires: 'wave.Phase > next.Input; next.Output > planets.Row; planets.Diameter > size.Input; size.Output > disc.Radius; planets.Colour > paint.Colour; paint.Paint > disc.Paint; planets.Planet > name.Text; disc.Layer > sheet.Layers; name.Layer > sheet.Layers' }),
   h('randomizer', { title: 'Randomizer: the same, in another order', show: 'table', tryThis: 'Tap the table with one finger. The letters change their places, like cards that are mixed.',
     notes: ['A list goes in, and the same list comes out in another order. Nothing is lost.', 'It stays until the next Shuffle. With Fixed on, it is the same order at each start.'],
     columns: [{ touches: node('touches'), letters: box('Letters', { Kind: 'List', List: 'A, B, C, D, E' }) }, { cards: node('randomizer'), row: with_('grid-spread', { Rows: 1, Width: 1300 }) }, { words: words('', 160) }, { sheet: r2() }, { wall: screen() }],

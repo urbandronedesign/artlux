@@ -6,14 +6,15 @@ import type { GraphRef } from '@artlux/ix-project';
 
 /** What a tile gives when it is dragged: `dataTransfer.setData(DRAG, JSON.stringify({ items }))`. */
 export const DRAG = 'application/artlux-ix-content';
-export type Thing = { file: string; kind: ContentKind } | LiveItem;
+/** `columns`: of a table, those that its node begins with. */
+export type Thing = { file: string; kind: ContentKind; columns?: string } | LiveItem;
 export interface Dragged { items: Thing[] }
 /** Null: it is not ours, or it is broken. A page that is not this one could have made it. */
 export function readDrag(text: string): Thing[] | null {
   let j: unknown;
   try { j = JSON.parse(text); } catch { return null; }
   const l = (j as Partial<Dragged> | null)?.items;
-  const good = (x: unknown): x is Thing => { const t = x as Record<string, unknown> | null; return !!t && typeof t === 'object' && (typeof t.file === 'string' && t.file.startsWith('assets/') ? ['film', 'image', 'drawing', 'model', 'scene', 'font', 'sound', 'sky'].includes(t.kind as string) : typeof t.source === 'string' && !!t.source && (t.from === 'ndi' || t.from === 'spout')); };
+  const good = (x: unknown): x is Thing => { const t = x as Record<string, unknown> | null; return !!t && typeof t === 'object' && (typeof t.file === 'string' && t.file.startsWith('assets/') ? ['film', 'image', 'drawing', 'model', 'scene', 'font', 'sound', 'sky', 'table'].includes(t.kind as string) : typeof t.source === 'string' && !!t.source && (t.from === 'ndi' || t.from === 'spout')); };
   return Array.isArray(l) && l.length > 0 && l.every(good) ? l : null;
 }
 /** A use the contract has no place for yet: the first value of a channel, or what a state writes or an arrow compares. Then `node` is '' for a channel, and for an output that a calibration file bends. */
@@ -210,9 +211,9 @@ export function useFontFile(p: Project, was: Pick<PcFontUse, 'name' | 'bold' | '
   return (f?.at ?? []).flatMap(({ graph, node }): Edit[] => { const put = (name: string, value: Value): Edit => ({ do: 'setSetting', graph, id: node, name, value }); return [put('Font', got.file), ...(got.bold ? [put('Bold', false)] : []), ...(got.italic ? [put('Italic', false)] : [])]; });
 }
 
-const NODES = { film: 'artlux/video-file@1', image: 'artlux/image-file@1', drawing: 'artlux/svg-file@1', model: 'artlux/model-file@1', scene: 'artlux/scene-file@1', font: 'artlux/text-2d@1', sound: 'artlux/audio-player@1', sky: 'artlux/skybox-light@1', ndi: 'artlux/ndi-receiver@1', spout: 'artlux/spout-receiver@1' } as const;
+const NODES = { film: 'artlux/video-file@1', image: 'artlux/image-file@1', drawing: 'artlux/svg-file@1', model: 'artlux/model-file@1', scene: 'artlux/scene-file@1', font: 'artlux/text-2d@1', sound: 'artlux/audio-player@1', sky: 'artlux/skybox-light@1', table: 'artlux/table-file@1', ndi: 'artlux/ndi-receiver@1', spout: 'artlux/spout-receiver@1' } as const;
 /** The node that brings this content: its `use` and its setting. */
-export const nodeFor = (t: Thing): { use: string; set: Record<string, Value> } => ('file' in t ? { use: NODES[t.kind], set: { [t.kind === 'font' ? 'Font' : 'File']: t.file } } : { use: NODES[t.from], set: { Source: t.source } });
+export const nodeFor = (t: Thing): { use: string; set: Record<string, Value> } => ('file' in t ? { use: NODES[t.kind], set: { [t.kind === 'font' ? 'Font' : 'File']: t.file, ...(t.kind === 'table' && typeof t.columns === 'string' && { Columns: t.columns }) } } : { use: NODES[t.from], set: { Source: t.source } });
 /** The place of one node of a file below the one before it. */
 const STEP = 80;
 /** On the canvas, the first at `at`, the others below it. `ids`: to select them. */

@@ -1,7 +1,7 @@
 // A visit played with nobody and no window: ix-play on a copy, pucks with real feet, and a page that says what happened.
 // Its result never goes to a room: nothing here knows a lamp or the piece that runs.
 import { hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MAX_VALUES, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, WRITES } from '@artlux/ix-contracts';
-import type { Graph, Hand, LogLine, ObjectPose, PlayOut, Project, PuckId, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
+import type { Graph, Hand, LogLine, ObjectPose, PlayOut, Project, PuckId, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
 import { handsOf, playFrame, shownPage, startPlay, testFeet, testTable, touchable } from '@artlux/ix-play';
 import { graphAt, pinsOfNode } from '@artlux/ix-project';
 import { feedsOf } from '@artlux/ix-graph';
@@ -106,7 +106,7 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
 export interface Eyes { image(p: Project, out: PlayOut, t: number): Promise<void>; hands(): Hand[]; look(p: Project, out: PlayOut, t: number): Promise<void> }
 /** What one person did. `answered`: something changed, or a node heard it. A word that no arrow waits for is no answer. Null: it cannot be told here. */
 export interface Act { who: string; what: string; t: number; answered: boolean | null }
-export interface SimulateOptions { eyes?: Eyes; /** Every act is put in here. */ acts?: Act[]; /** Asked when the script is over: what is done next, seen what is there. Null: nothing more. */ more?: (out: PlayOut, t: number) => Move | null; signal?: AbortSignal; /** Computing time at most. */ maxMs: number; now: () => number }
+export interface SimulateOptions { eyes?: Eyes; /** Every act is put in here. */ acts?: Act[]; /** Asked when the script is over: what is done next, seen what is there. Null: nothing more. */ more?: (out: PlayOut, t: number) => Move | null; signal?: AbortSignal; /** Computing time at most. */ maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables }
 /** The same, wherever it is computed: here, or in a thread of its own (apart.ts). */
 export type Simulate = (p: Project, script: Move[], o: Omit<SimulateOptions, 'now' | 'eyes' | 'acts' | 'more'>) => Promise<string>;
 
@@ -159,7 +159,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   let noon = { ms: 43_200_000, day: 1, at: 0 }; const clock = (at: number) => { const all = noon.ms + at - noon.at, DAY = 86_400_000; return { ms: all % DAY, day: (noon.day - 1 + Math.floor(all / DAY)) % 7 + 1 }; };
   // Every device is there and says nothing, until a move says otherwise.
   const facts0: TalkFacts | undefined = p.room.devices && Object.fromEntries(Object.entries(p.room.devices).map(([k, d]) => [k, { kind: d.kind, there: true, open: true, links: 1, now: {} }]));
-  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(facts0 && { talk: facts0 }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
+  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(facts0 && { talk: facts0 }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
   const spot: Partial<Record<PuckId, [number, number]>> = {}, angles: Partial<Record<PuckId, number>> = {};
   // What the piece sends goes nowhere: only the last value of each name is told.
   const sent = new Map<string, string>();
@@ -185,7 +185,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
     if (stopped) return;
     t += dt;
     for (const [k, f] of fingers) if (t >= f.until) { fingers.delete(k); left = t; }
-    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...fingers.values(), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
+    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(o.tables && { tables: o.tables }), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...fingers.values(), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
     hear(out); if (loud) { facts = quietly(); loud = false; }
     // A finger on the page of a puck is for that page: nothing that lies under it is touched.
     await o.eyes?.image(p, out.touches.some(e => e.kind === 'finger' && e.id >= PAGE) ? { ...out, touches: out.touches.filter(e => e.kind !== 'finger' || e.id < PAGE) } : out, t);

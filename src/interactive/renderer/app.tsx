@@ -27,7 +27,8 @@ import type { Kept } from '@artlux/ix-puck';
 import { devices, roomLive, sound } from './av.ts';
 import { talkSide } from './talk.ts';
 import { feeds } from './feeds.ts';
-import { contentSide, fitFile, lengthsOf } from './content.ts';
+import { contentSide, fitFile } from './content.ts';
+import { createKnown } from './known.ts';
 import { aged, copied, filesOf, filesSide, urlOf, whyOf } from './files.ts';
 import { Glass } from './glass.tsx';
 import { help, playAlone, ticked } from './help.tsx';
@@ -127,8 +128,8 @@ export function App() {
       const odd = o.strange.length > 1 ? `${o.strange.length} files, such as ${o.strange[0]}, have names` : `${o.strange[0]} has a name`;
       setNote(o.healed ? 'A save was cut off. It is finished now.' : o.strange.length ? `${odd} that cannot be used here. Not used, and not changed.` : lost ? 'The visit could not go on: a new one has begun.' : '');
       // Nobody waits for it. A list comes again for each change on the disk, and when more films are read.
-      let asks = false, again = false;
-      const lengths = async () => { again = true; if (asks) return; asks = true; while (again && doc.current?.running === running) { again = false; await lengthsOf(o.session).then(f => running.lengths(f)).catch(e => console.warn('[content]', e)); } asks = false; };
+      let asks = false, again = false; const ask1 = createKnown(o.session);
+      const lengths = async () => { again = true; if (asks) return; asks = true; while (again && doc.current?.running === running) { again = false; await ask1().then(k => running.known(k)).catch(e => console.warn('[content]', e)); } asks = false; };
       onFiles.add(() => void lengths()); void lengths();
       let due: ReturnType<typeof setTimeout> | undefined;
       running.sim.subscribe(() => { due ??= setTimeout(() => { due = undefined; if (doc.current?.running === running) noteTable(); }, 400); });

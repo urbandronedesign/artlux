@@ -15,6 +15,7 @@ import { createTableLink } from '@artlux/ix-scene/table-link';
 import type { LayerIn, LinkFiles, SceneMeasure, TableLink } from '@artlux/ix-scene/table-link';
 import type { Who } from '../preload/bridge.ts';
 import { createAv, liveLook } from './av.ts';
+import type { Known as FilesKnown } from './known.ts';
 import { createSends } from './feeds.ts';
 import { forget, reload } from './glass.tsx';
 import { createPressed, onFingers } from './pressed.ts';
@@ -47,8 +48,8 @@ export interface Running {
   change(project: Project): void;
   /** A file has another name now. What the visit remembers of it goes on under the new one: a channel may hold it, and a film that fades out. */
   rename(project: Project, from: string, to: string): void;
-  /** How long the films are, as far as somebody has read them. */
-  lengths(films: Films): void;
+  /** What was read of the files: how long the films are, and the sheets. */
+  known(k: FilesKnown): void;
   /** Files of the project, on the disk. */
   changed(files: string[]): void;
   save(): string;
@@ -64,7 +65,8 @@ export interface Running {
 export interface Door { on(f: (what: 'wants' | 'lost' | 'gone') => void): () => void; ready(): void; port(p: MessagePort): void; dead(): void }
 export interface Sink { door: Door; /** Whose page draws the pictures. */ who: Who; /** Whose files it plays. */ session: number; room(r: Project['room']): void; frame(f: RoomFrame): void }
 /** A project of a show (stage.ts). `held`: it stands at its first image and shows it, but no time passes and nobody is heard. */
-export interface Onstage { held: boolean; films: Films; /** Its images go to the room. */ air(): boolean; facts(there: boolean): ShowFacts | undefined; wish(w: ShowWish): void; /** After each image that was played. */ played(play: Play, out: PlayOut): void }
+export interface Onstage { held: boolean; known: FilesKnown; /** Its images go to the room. */ air(): boolean; facts(there: boolean): ShowFacts | undefined; wish(w: ShowWish): void; /** After each image that was played. */ played(play: Play, out: PlayOut): void }
+interface Long { now: Films | undefined; /** Not in the save: they are read again. */ tables: FilesKnown['tables'] | undefined }
 /** What this PC knows of the table of this project; and the printed pucks used last, for a project that is new here. */
 export interface Known { table: unknown; printed: readonly [number, number] | null }
 
@@ -82,7 +84,7 @@ const older = (v: unknown): unknown => (isObj(v) ? { pucks: Object.fromEntries(O
 export function run(project: Project, live: Live, saved: string | null, known: Known, sink: Sink, files: LinkFiles, stage?: Onstage): { running: Running; /** Why the visit of the save does not go on. */ lost: string | null } {
   let play: Play | null = null, table: unknown = null, ending: LayerIn[] = [], lost: string | null = null;
   /** Those of the kept visit, until the disk is read again. */
-  const long: { now: Films | undefined } = { now: stage?.films }, time = createTime(stage?.held === true);
+  const long: Long = { now: stage?.known.films, tables: stage?.known.tables }, time = createTime(stage?.held === true);
   if (saved !== null) try {
     const s = JSON.parse(saved) as { play: PlaySave; sim?: SimSave; pucks?: unknown; ending?: LayerIn[]; films?: Films }, r = restorePlay(project, s.play, { table: testTable(project) });
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
@@ -101,11 +103,11 @@ function createTime(held: boolean) {
 /** By the local clock, so summer time is right. */
 const wall = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: d.getDay() || 7 }; };
 
-function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: { now: Films | undefined }, time: ReturnType<typeof createTime>, talk: Talk & { room(r: Project['room']): void }, sends: ReturnType<typeof createSends>, stage?: Onstage): Running {
+function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: Long, time: ReturnType<typeof createTime>, talk: Talk & { room(r: Project['room']): void }, sends: ReturnType<typeof createSends>, stage?: Onstage): Running {
   /** A project that is edited belongs to no show. */
   function showNow(): { show?: ShowFacts } { const show = stage?.facts(!time.held); return show ? { show } : {}; }
   /** Sound, cameras and microphones. */
-  const av = createAv(sink.who, sink.session), given = () => ({ av: av.facts });
+  const av = createAv(sink.who, sink.session), given = () => ({ av: av.facts, ...(long.tables && { tables: long.tables }) });
   av.project(project);
   const told = talk.facts();
   sends.look();
@@ -223,9 +225,9 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, get sizes() { return { ...sizes, ...sizesInRoom }; }, sim, feed, link, studio,
     hand: h => sim.hand(h),
     change(p) { play = changeProject(play, p); sends.project(p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); sim.setObjects(p.room.objects); },
-    rename(p, from, to) { sends.project(p); const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); },
+    rename(p, from, to) { sends.project(p); const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); if (long.tables) long.tables = Object.fromEntries(Object.entries(long.tables).map(([k, t]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, t])); },
     // The same object as long as nothing changes; a list comes for each file that is touched.
-    lengths(f) { if (JSON.stringify(f) !== JSON.stringify(long.now ?? {})) long.now = f; },
+    known({ films, tables }) { if (JSON.stringify(films) !== JSON.stringify(long.now ?? {})) long.now = films; long.tables = tables; },
     changed(files) { av.changed(files); link.changed(files); real?.changed(files); studio.changed(files); },
     waits: missing, release() { time.go(); },
     save: () => JSON.stringify({ play: savePlay(play), sim: sim.save(), ending: link.ending, ...(long.now && { films: long.now }) }),

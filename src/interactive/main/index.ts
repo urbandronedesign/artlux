@@ -36,7 +36,7 @@ import { BROWSER_OUTPUT, createBrowserOutput } from './browser-output.ts';
 import { deskOf, endOld, engineFor, monitors, senderEngine } from './desk.ts';
 import ico from './icon.ico?asset';
 import png from '../../../build/icon-interactive.png?asset';
-import { factsOf } from './facts.ts';
+import { factsOf, tableOf } from './facts.ts';
 import { askBrowser, bringPcFont } from './fonts.ts';
 import { createFeeds } from './feeds.ts';
 import { openProject } from '@artlux/ix-project';
@@ -54,10 +54,10 @@ import { createTalk } from './talk.ts';
 import { adapters } from '@artlux/ix-remote';
 import { createTouch } from './touch.ts';
 import { createAssets } from './assets.ts';
-import { bringIn } from './bring.ts';
+import { bringIn, CHOOSE } from './bring.ts';
 import { bringLine, lineAt, oldLines } from './lines.ts';
 import { mappingIn, mappingOut, SAVED_END } from './saved.ts';
-import { bringAll, bringLight, keepPicture, keptPicture, listContent, makeFolder, move, pathOf, remove, replace, tidyPictures } from './content.ts';
+import { bringAll, bringLight, keepPicture, keptPicture, kindOf, listContent, makeFolder, move, pathOf, remove, replace, tidyPictures } from './content.ts';
 import { announce, devUrl, forgetScenes, outputSession, showFiles, shut, PAGE, serve, studioSession, TABLE_PAGE, tableSession } from './page.ts';
 import { createProjects } from './projects.ts';
 import { createShow } from './show.ts';
@@ -386,14 +386,14 @@ async function start(): Promise<void> {
     try { return await over; } finally { bringing = null; }
   };
   answer('bring', async (n: number, kind: FileKind): Promise<Brought> => (Object.hasOwn(ENDS, kind) ? bring(n, async () => {
-    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', drawing: 'An SVG drawing for this project', sound: 'A sound for this project', model: 'A 3D model for this project', font: 'A font for this project', sky: 'A sky for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', drawing: 'SVG drawings', sound: 'Sounds', model: '3D models', font: 'Fonts', sky: 'Skies', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
+    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', drawing: 'An SVG drawing for this project', sound: 'A sound for this project', model: 'A 3D model for this project', font: 'A font for this project', sky: 'A sky for this project', table: 'A table for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', drawing: 'SVG drawings', sound: 'Sounds', model: '3D models', font: 'Fonts', sky: 'Skies', table: 'Tables (CSV)', scene: 'scene.json' }[kind], extensions: [...CHOOSE[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
     return f.canceled || !from ? null : { from, kind };
   }) : { ok: false, reason: '' }));
   answer('drop-in', async (n: number, path: unknown) => {
     if (typeof path !== 'string' || !path) return { ok: false, reason: 'This is not a file of this PC.' };
-    const at = await stat(path).catch(() => null), from = at?.isDirectory() ? join(path, 'scene.json') : path, end = extname(from).slice(1).toLowerCase(), kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(end));
+    const at = await stat(path).catch(() => null), from = at?.isDirectory() ? join(path, 'scene.json') : path, end = extname(from).slice(1).toLowerCase(), kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(end)) ?? (kindOf(from) === 'table' ? 'table' as const : undefined);
     if (at?.isDirectory() && !(await stat(from).catch(() => null))) return { ok: false, reason: `"${basename(path)}" is a folder without a scene.json. Drop the files themselves.` };
-    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}, a drawing with .svg, a 3D model with ${ENDS.model.map(x => `.${x}`).join(', ')}, a font with ${ENDS.font.map(x => `.${x}`).join(', ')}, a sound with ${ENDS.sound.map(x => `.${x}`).join(', ')}, a sky with .hdr.` };
+    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}, a drawing with .svg, a 3D model with ${ENDS.model.map(x => `.${x}`).join(', ')}, a font with ${ENDS.font.map(x => `.${x}`).join(', ')}, a sound with ${ENDS.sound.map(x => `.${x}`).join(', ')}, a sky with .hdr, a table with .csv.` };
     return bring(n, async () => ({ from, kind }));
   });
   hear('stop-bring', () => bringing?.stop.abort());
@@ -404,8 +404,8 @@ async function start(): Promise<void> {
   let tidied = -1;
   answer('content-list', async (n: number) => {
     if (n === HELP_FILES) return listContent(helpRoot);
-    // Of a block that is tried, and of a project in a show: only its films, for their lengths. Nothing is written there.
-    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.flatMap(f => { const end = extname(f).slice(1).toLowerCase(), kind = (['film', 'sound'] as const).find(k => ENDS[k].includes(end)); return kind ? [{ f, kind }] : []; }).map(async ({ f, kind }) => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind, size: s.size, modified: s.mtimeMs, ...await (kind === 'film' ? factsOf(p) : soundOf(p)), ...(kind === 'film' && { sound: await soundIn(p) }) }; })), folders: [] }; }
+    // Of a block that is tried, and of a project in a show: only its films, for their lengths, and its tables. Nothing is written there.
+    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.flatMap(f => { const end = extname(f).slice(1).toLowerCase(), kind = (['film', 'sound', 'table'] as const).find(k => ENDS[k].includes(end)); return kind ? [{ f, kind }] : []; }).map(async ({ f, kind }) => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind, size: s.size, modified: s.mtimeMs, ...await (kind === 'film' ? factsOf(p) : kind === 'table' ? tableOf(p) : soundOf(p)), ...(kind === 'film' && { sound: await soundIn(p) }) }; })), folders: [] }; }
     const root = assets.root(n);
     if (root === null) return { items: [], folders: [] };
     const all = await listContent(root, () => win?.webContents.send('ix:assets', { session: n, files: [], folders: [] }));
@@ -434,7 +434,7 @@ async function start(): Promise<void> {
   answer('reference-picture', (n: number, file: string) => readReference(assets.root(n), String(file)).catch(() => null));
   answer('content-bring', (n: number, folder: string, from: string[] | null) => copying(n, async () => {
     if (from) return from.filter(Boolean);
-    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes and fonts for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes, fonts and tables for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes, fonts and tables', extensions: Object.values(CHOOSE).flat().filter(x => x !== 'txt') }], properties: ['openFile', 'multiSelections'] });
     return f.canceled || !f.filePaths.length ? null : f.filePaths;
   }, (c, paths) => bringAll({ ...c, folder, paths })));
   answer('given-bring', (n: number, files: unknown) => copying(n, async () => (Array.isArray(files) ? files.map(String) : []), ({ signal, progress }, f) => given.bring(n, f, signal, progress)));
@@ -442,8 +442,8 @@ async function start(): Promise<void> {
   answer('content-light', (n: number, to: string, bytes: Uint8Array) => copying(n, async () => bytes, (c, b) => bringLight({ ...c, to: String(to), bytes: b })));
   answer('content-replace', (n: number, file: string, from: string | null) => copying(n, async () => {
     if (from !== null) return from || null;
-    const kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(extname(file).slice(1).toLowerCase())) ?? 'scene';
-    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', drawing: 'SVG drawings', sound: 'Sounds', model: '3D models', font: 'Fonts', sky: 'Skies', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] });
+    const kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(extname(file).slice(1).toLowerCase())) ?? (kindOf(file) === 'table' ? 'table' : 'scene');
+    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', drawing: 'SVG drawings', sound: 'Sounds', model: '3D models', font: 'Fonts', sky: 'Skies', table: 'Tables (CSV)', scene: 'scene.json' }[kind], extensions: [...CHOOSE[kind]] }], properties: ['openFile'] });
     return f.canceled ? null : f.filePaths[0] ?? null;
   }, (c, path) => replace({ ...c, file, from: path, trash })));
   const fontsAsked = new Map<number, (good: boolean) => void>();
@@ -504,7 +504,7 @@ async function start(): Promise<void> {
       const all = await Promise.all(from.slice(0, 100).map(async (f): Promise<[string, Way]> => (f instanceof Uint8Array ? [await pasted(f), 'paste'] : [String(f), 'file'])));
       return chat.act({ give: all.map(x => x[0]), way: all.map(x => x[1]), talk });
     }
-    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes and fonts for the chat', buttonLabel: 'Add', filters: [{ name: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes, fonts and tables for the chat', buttonLabel: 'Add', filters: [{ name: 'Films, images, SVG drawings, sounds, 3D models, 3D scenes, fonts and tables', extensions: Object.values(CHOOSE).flat().filter(x => x !== 'txt') }], properties: ['openFile', 'multiSelections'] });
     return chat.act(f.canceled ? 'state' : { give: f.filePaths, way: 'file', talk });
   });
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);

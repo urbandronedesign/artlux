@@ -5,14 +5,14 @@ import { made } from './convert.ts';
 /** `É` stands beside `e`, large beside small. */
 const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ø/g, 'o').trim();
 /** What a value is compared by. Numbers first, then words, then what has no order: a colour, a place. */
-type Key = { is: 0; n: number } | { is: 1; parts: (string | number)[] } | { is: 2 };
-function keyOf(v: Value | undefined): Key {
+export type Key = { is: 0; n: number } | { is: 1; parts: (string | number)[] } | { is: 2 };
+export function keyOf(v: Value | undefined): Key {
   if (typeof v === 'boolean') return { is: 0, n: +v };
   if (typeof v === 'number') return Number.isFinite(v) ? { is: 0, n: v } : { is: 2 };
   // "Room 2" before "Room 10": figures inside of a word count as a number.
   return typeof v === 'string' ? { is: 1, parts: plain(v).split(/(\d+)/).filter(Boolean).map(p => (/^\d/.test(p) ? Number(p) : p)) } : { is: 2 };
 }
-function compare(a: Key, b: Key): number {
+export function compare(a: Key, b: Key): number {
   if (a.is !== b.is || a.is === 2) return 0;
   if (a.is === 0) return a.n - (b as { n: number }).n;
   const p = a.parts, q = (b as { parts: (string | number)[] }).parts;

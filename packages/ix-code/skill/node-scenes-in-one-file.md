@@ -124,6 +124,9 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `look-up` Keys*="", Values<lists>, Look For*="", Kind=Transform/Point/Number/Text/Colour/Switch → Value, Index, Found. From a name to what belongs to it: its place, its text, its colour
 - `nearest` At*=0,0, Places*=0,0, Names*="", Reach=100 → Name, Index, Place, Distance, Found. On which thing the puck stands: the nearest of several places, and its name
 
+**Numbers, Data**
+- `table-file` Row=0, Is="", File<file>, Columns="", Give=All rows/One row, Only Where="", Sort By="" → Count. A table of the project, saved as CSV by Excel or another program
+
 **Input, On the table**
 - `puck` Which=This one/1/2/3, Units=Millimetres/Picture → Here, At, Angle, Turns, Waiting. Where a puck is and how it is turned
 - `table-object` Object="", Units=Millimetres/Picture → Here, At, Angle, Turns, Moving, Near

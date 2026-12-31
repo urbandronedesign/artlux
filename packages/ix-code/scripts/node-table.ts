@@ -8,7 +8,7 @@ import { DRAW, LIBRARY, SHELVES } from '@artlux/ix-contracts';
 import type { PinSpec, Shelf, Value } from '@artlux/ix-contracts';
 
 const at = (name: string) => new URL(`../skill/${name}`, import.meta.url);
-export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), READABLE = at('node-scenes/readable.md'), FORMULA = at('node-scenes/formula.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes', 'camera', 'room', 'sound', 'sdf'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
+export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), READABLE = at('node-scenes/readable.md'), FORMULA = at('node-scenes/formula.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes', 'camera', 'room', 'sound', 'sdf', 'table'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
 /** The files of the other nodes, by category. A category that stands in none of them is an error, not a hole. */
 export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Numbers', 'Input'], 'nodes-3d': ['3D'], 'nodes-sdf': ['SDF'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Outputs'], 'nodes-sound': ['Sound'] };
 /** The nodes that most scenes need. For a new one that belongs here, take another one out: the test holds the size. */
@@ -99,6 +99,7 @@ ${others()}
 - \`recipes-meadow.md\`: flowers of several parts, each in its own colour, in the wind
 - \`recipes-puck.md\`: a lens that shows another time; topics around a puck with a card; a ring of things and what each does with the others
 - \`recipes-words.md\`: a sentence for each thing and what it does, beside the puck
+- \`recipes-table.md\`: a chart, or texts, from a CSV file
 - \`recipes-light.md\`: morning to night with a dial; light as in a photo
 - \`recipes-scenes.md\`: a house, a room, a drawer: several scenes, chapters or projects in one
 - \`recipes-camera.md\`: one camera from a map to a close view, without a cut; a view between two others

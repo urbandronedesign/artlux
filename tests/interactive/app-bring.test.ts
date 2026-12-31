@@ -78,3 +78,9 @@ test('a name that only macOS and Linux allow becomes one that every PC takes', a
   for (const n of ['What?.mp4', 'a*b<c>|"d".png', 'tab\there.png', 'aux.mp4', 'COM1', 'Reef.', 'Reef ', '...', '?']) { const x = safe(n); assert.equal(badName(x), null, `${n} → ${x}`); assert.equal(safe(x), x, 'and stays'); }
   for (const n of ['Été nº1.mp4', 'gull (512).glb', 'a.b-c_d.png', 'auxiliary.png']) assert.equal(safe(n), n);
 });
+test('a table: a text file becomes a .csv, and a file of Excel is not copied but answered', async t => {
+  const b = bench(t), put = (f: string, x: string | Buffer) => { const p = join(b.src('x.png', 'arrow.png'), '..', f); writeFileSync(p, x); return p; };
+  assert.deepEqual(await b.bring('table', put('Open data.txt', 'A\tB\n1\t2\n')), { ok: true, file: 'assets/Open data.csv' }); assert.deepEqual(await b.bring('table', put('t.csv', 'A;B\n1;2\n')), { ok: true, file: 'assets/t.csv' });
+  for (const f of ['book.xlsx', 'renamed.csv']) await no(b.bring('table', put(f, Buffer.from([0x50, 0x4b, 3, 4, 20, 0]))), /is an Excel file\. In Excel: File, Save As/);
+  await no(b.bring('table', b.src('hills.jpg', 'hills.jpg')), /./); assert.deepEqual(b.all(), ['assets', 'assets/Open data.csv', 'assets/t.csv'], 'and no half file is left');
+});

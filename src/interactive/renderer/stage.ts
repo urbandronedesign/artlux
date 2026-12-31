@@ -4,7 +4,7 @@ import type { ShowFacts } from '@artlux/ix-contracts';
 import type { ShowNow } from '@artlux/ix-show';
 import type { Who } from '../preload/bridge.ts';
 import type { StageNow, StageRun, StageSaid } from '../preload/stage.ts';
-import { lengthsOf } from './content.ts';
+import { createKnown } from './known.ts';
 import { doorOf } from './door.ts';
 import { filesOf } from './files.ts';
 import { createPresence } from './presence.ts';
@@ -32,11 +32,11 @@ export function createStageRuns(o: { /** An engine plays the room. */ wanted: ()
     const x: One = { is, running: null, said: '', saved: performance.now(), rests: false }, { n } = is, presence = createPresence();
     all.set(n, x);
     // Before its first image: a film that ends must do so at the right moment.
-    const films = await lengthsOf(n).catch(() => ({}));
+    const known = await createKnown(n)().catch(() => ({ films: {}, tables: {} }));
     if (all.get(n) !== x) return;
     let use = false, visit = false;
     const r = run(is.project, createLive(), is.visit, { table: is.table, printed: null }, { door: doorOf(is.side), who: WHO[is.side], session: n, room: () => { /* Main has it from the project itself. */ }, frame: f => { if (air === n && o.wanted()) window.ix.frame(n, f); } }, filesOf(n), {
-      held: is.held, films, air: () => air === n, facts: there => factsOf(o.now(), x.is.row, there), wish: wish => { if (air === n) say(n, { is: 'wish', wish }); },
+      held: is.held, known, air: () => air === n, facts: there => factsOf(o.now(), x.is.row, there), wish: wish => { if (air === n) say(n, { is: 'wish', wish }); },
       played(play, out) {
         const p = presence.see(performance.now(), play.table.touches.some(t => t.role === 'finger'), out.pucks, out.visit.visit);
         if (p.use !== use) say(n, { is: 'use', on: use = p.use });

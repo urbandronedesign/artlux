@@ -4,6 +4,7 @@ import type { Channel } from './document.ts';
 import { FORMULA } from './formula.ts';
 import type { LibraryPins } from './library.ts';
 import type { Pins, PinSpec } from './nodes.ts';
+import { TABLE_NODE, TABLE_PINS } from './table-file.ts';
 import type { PinKind, Value, ValueKind } from './values.ts';
 
 type More = Partial<PinSpec>;
@@ -35,6 +36,7 @@ export const writtenIn = (set: Record<string, Value>): PinSpec => { const p = WR
 
 const TABLE = '# who | action / as the other one calls it | whom | class | when\nFarmer | sells to / buys from | Miller | sure | day\nMiller | sells to / buys from | Baker\nBaker | sells to / buys from | Farmer';
 export const SMALL: Record<string, LibraryPins> = {
+  ...TABLE_NODE,
   // Logic: decide
   [SWITCH]: row('Switch', 'Logic', 'select, choose, multiplexer, one of several, pick picture, alternative, choice, input selector, change camera, other view', 'Chooses one of several inputs and gives it on: which film, which picture, which colour, which camera. Which says the number of it, and 0 is the first. Kind says what they are.',
     [n('Which', 0, 'The number of the input: 0 is the first. After the last one it begins again.'), ...[1, 2, 3, 4, 5, 6, 7, 8].map(input)], [pin('Output', 'picture', 'What arrives on the chosen input.')],
@@ -161,6 +163,7 @@ const same = (use: string, names: string[], first: ValueKind) => (set: Record<st
 const HEIGHT = n('Height', 200, 'How high the zone is.', { ...pos, unit: 'mm', ...many });
 /** The pins that a setting changes. */
 export const SMALL_PINS: Record<string, (set: Record<string, Value>) => Pins> = {
+  ...TABLE_PINS,
   [SWITCH]: same(SWITCH, [1, 2, 3, 4, 5, 6, 7, 8].map(i => `Input ${i}`).concat('Output'), 'picture'),
   'artlux/sample-hold@1': same('artlux/sample-hold@1', ['Input', 'Output'], 'number'),
   'artlux/random-item@1': same('artlux/random-item@1', ['Value'], 'number'),

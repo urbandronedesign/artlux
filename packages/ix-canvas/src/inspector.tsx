@@ -2,12 +2,13 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
+import { ContentContext } from './library-page.tsx';
 import { byName } from './channels.tsx';
 import { toClipboard } from './clipboard.ts';
 import { Act, Bt, Cross, Look, Num, Pick, Tick, Txt, ValueField } from './fields.tsx';
@@ -20,6 +21,8 @@ import { FeedsContext, kindsOf } from './files.tsx';
 import { NDI, SPOUT } from './line.ts';
 import { FontField } from './font.tsx';
 import { ModelNames } from './model-parts.tsx';
+import { TableColumns } from './table-columns.tsx';
+import { takeTable } from './table-lines.ts';
 import { DeviceField, DevicesContext, SenderField } from './sound.tsx';
 import { useLive } from './live.ts';
 import { useRun } from './machine.tsx';
@@ -154,6 +157,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
       {onPage && <><h4>Slot</h4><Setting project={project} path={path} id={id} node={node} pin={spec!.set!.find(s => s.name === 'On Page')!} /><DesignSlot project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} /></>}
       {onPage ? <>{looks}{values}</> : <>{values}{looks}</>}
       <ModelNames project={project} path={path} id={id} node={node} />
+      <TableColumns path={path} id={id} node={node} />
       {events.length > 0 && <><h4>Events</h4>{onPage && <DesignLeads project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} />}{events.map(o => <Fires key={o.name} project={project} path={path} trail={trail} id={id} pin={o} />)}</>}
       {!onPage && given.length > 0 && <><h4>Outputs</h4>{results}</>}
       {(rest.ins.length > 0 || rest.sets.length > 0 || (onPage && given.length > 0)) && <details><summary>More</summary>{settings(rest.sets)}{inputs(rest.ins)}{onPage && results}</details>}</>}
@@ -219,8 +223,8 @@ function PatchFile({ path, id, node }: { path: string; id: Id; node: GraphNode }
     <input ref={pick} type="file" accept=".pd" hidden aria-label="A patch of Pure Data" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} /></p></>;
 }
 function Setting({ project, path, id, node, pin }: { project: Project; path: string; id: Id; node: GraphNode; pin: PinSpec }) {
-  const api = useApi(), v = node.set?.[pin.name] ?? pin.value ?? null, /* The title follows the file, until the author gives another one. */ mine = pin.name === 'File' && !!node.name && node.name === fileTitle(node.use, v),
-    put = (value: Value, merge?: string) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value }, ...(mine ? [{ do: 'renameNode', graph: path, id, name: '' } as Edit] : [])], merge), text = typeof v === 'string' ? v : '';
+  const api = useApi(), content = useContext(ContentContext), v = node.set?.[pin.name] ?? pin.value ?? null, /* The title follows the file, until the author gives another one. */ mine = pin.name === 'File' && !!node.name && node.name === fileTitle(node.use, v),
+    put = (value: Value, merge?: string) => (node.use === TABLE_FILE && pin.name === 'File' && content && typeof value === 'string') ? void takeTable(api, async f => (await content.list()).items.find(i => i.file === f)?.table?.columns ?? [], path, id, node, value) : api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value }, ...(mine ? [{ do: 'renameNode', graph: path, id, name: '' } as Edit] : [])], merge), text = typeof v === 'string' ? v : '';
   // Five settings name something of the project: they are chosen, not typed.
   const side = useContext(OutputsContext), outputs = outputKind(node.use), channel = pin.name === 'Channel';
   const paged = pin.name === 'On Page', EVERY = 'every page', pages = paged ? [...new Set(Object.values(graphAt(project, path)!.nodes).flatMap(n => (n.machine ? Object.values(n.machine.states).map(s => s.name) : [])))] : [];

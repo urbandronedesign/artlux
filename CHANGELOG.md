@@ -4,6 +4,10 @@
 
 - **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
   shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
+- **TableFile: words and numbers from a table.** Save a sheet of Excel as CSV and pull it onto the patch: each column is an
+  output, as a list or one row at a time. It can sort, and find a row by a name. Save the file again and the piece shows it at
+  once. See [words and numbers from a table](docs/INTERACTIVE-START.md#words-and-numbers-from-a-table). **Not tested yet:**
+  files that were really saved by Excel.
 - **QRCode: a page for the phone of the visitor.** The new 2D node draws a code from a text. It says when a text is too long or
   a colour too light. See [a code for the phone](docs/INTERACTIVE-START.md#a-code-for-the-phone).
 - **Drag: things that fingers take, move and put down.** Several people at once. A thing never jumps to the finger, it clicks

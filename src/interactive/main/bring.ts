@@ -2,14 +2,14 @@
 import { randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, statfs } from 'node:fs/promises';
 import { basename, dirname, extname, join, sep } from 'node:path';
-import { isReference } from '@artlux/ix-contracts';
+import { isReference, OFFICE } from '@artlux/ix-contracts';
 import { probe } from '@artlux/ix-engine';
 import { code, copy, equal, patiently, Said, sizeInWords as mb, Stopped, sweep, within } from '@artlux/ix-files';
 import type { Part } from '@artlux/ix-files';
 import { readAbout } from '@artlux/ix-scene/file';
 import { ENDS } from '../preload/bridge.ts';
 import type { Brought, FileKind } from '../preload/bridge.ts';
-import { modelOf, skyOf, svgOf } from './facts.ts';
+import { modelOf, skyOf, svgOf, tableOf } from './facts.ts';
 import { why } from './files.ts';
 import { fontOf, FONTS } from './fonts.ts';
 import { soundOf, SOUNDS } from './sound-facts.ts';
@@ -22,6 +22,8 @@ export const there = (p: string) => lstat(p).catch(e => { if (code(e) === 'ENOEN
 /** What stands there under this name, large and small letters alike: its own path, or null. Linux would keep `Sea` beside `sea`, and on Windows one of them would then be lost. */
 export const namesake = async (p: string): Promise<string | null> => { if (await there(p)) return p; const n = basename(p).toLowerCase(), x = (await readdir(dirname(p)).catch(() => [])).find(f => f.toLowerCase() === n); return x === undefined ? null : join(dirname(p), x); };
 
+/** What a dialog lets one choose. A table may also be a text file, which becomes a .csv in the project. And a file of Excel, for the app says how to save it. */
+export const CHOOSE: Record<FileKind, readonly string[]> = { ...ENDS, table: [...ENDS.table, 'txt', ...OFFICE] };
 export interface Bring { /** The folder of the project. */ root: string; from: string; /** A calibration file is chosen at its screen (lines.ts), never on the page Content. */ kind: FileKind | 'calibration'; /** The folder it goes into: `assets`, or one below it. Absent: `assets`, for a scene `assets/scenes`, for a font `assets/fonts`. */ to?: string; /** The name it gets there, if that is not its own. */ as?: string; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
 
 const freeOn = async (d: string): Promise<number> => { const s = await statfs(d); return s.bavail * s.bsize; };
@@ -30,7 +32,7 @@ export async function bringIn({ root, from, kind, to, as, signal, progress, free
   const go = () => { if (signal.aborted) throw new Stopped(); };
   try {
     // For a scene its scene.json is chosen: in a dialog for folders nobody sees what is in them.
-    const real = await realpath(from), scene = kind === 'scene', thing = scene ? dirname(real) : real, name = safe(as ?? basename(thing));
+    const real = await realpath(from), scene = kind === 'scene', thing = scene ? dirname(real) : real, name = safe(as ?? (kind === 'table' ? basename(thing).replace(/\.txt$/i, '.csv') : basename(thing)));
     if (!(await stat(real)).isFile()) throw new Said(`"${basename(real)}" is not a file.`);
     await fits(real, kind);
     const assets = await folder(root, 'assets'), own = within(assets, thing);
@@ -113,8 +115,9 @@ export async function fits(path: string, kind: FileKind | 'calibration'): Promis
   }
   // What is in it was read when it was chosen.
   if (kind === 'calibration') { if (extname(file).toLowerCase() !== '.mpcdi') throw new Said(`"${file}" is not a calibration file: its name ends with .mpcdi.`); return; }
+  if (kind === 'table') { const { wrong } = await tableOf(path); if (wrong) throw new Said(wrong); if (CHOOSE.table.includes(extname(file).slice(1).toLowerCase())) return; }
   // The pages know the type by the end of the name.
-  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', drawing: 'an SVG drawing', model: 'a 3D model', font: 'a font', sound: 'a sound', sky: 'a sky' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
+  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', drawing: 'an SVG drawing', model: 'a 3D model', font: 'a font', sound: 'a sound', sky: 'a sky', table: 'a table' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
   if (kind === 'model') { const { wrong } = await modelOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   if (kind === 'drawing') { const { wrong } = await svgOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   if (kind === 'sky') { const { wrong } = await skyOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }

@@ -1,8 +1,9 @@
 // Finds the places of files that a person writes in the middle of a sentence, such as D:\films\tide.mp4. What is found is only looked at in the main process (main/given.ts), and a message
 // with a place that leads nowhere is not sent. So a place that looks like one is better found than not: no model hears where something lies on this PC.
+import { OFFICE } from '@artlux/ix-contracts';
 import { ENDS } from '../preload/bridge.ts';
 
-const END = `\\.(?:${[...new Set(Object.values(ENDS).flat())].join('|')})(?![\\w.])`, HEAD = '(?:[A-Za-z]:[\\\\/]|\\\\\\\\|~[\\\\/]|file:\\/\\/|\\/(?=[^\\s/]+\\/))';
+const END = `\\.(?:${[...new Set([...Object.values(ENDS).flat(), /* It gets an answer: how to save it as CSV. */ ...OFFICE])].join('|')})(?![\\w.])`, HEAD = '(?:[A-Za-z]:[\\\\/]|\\\\\\\\|~[\\\\/]|file:\\/\\/|\\/(?=[^\\s/]+\\/))';
 /** Folders of macOS and Linux where people keep files. Not every word that begins with a line is a place: `/table/start` is an address of OSC. */
 const HOMES = '\\/(?:home|Users|Volumes|media|mnt|tmp|var|opt|srv|root|private|run)\\/';
 const quoted = [['"', '"'], ["'", "'(?!\\w)"], ['“', '”'], ['«', '»']].map(([a, b]) => `${a}\\s*(${HEAD}[^\\n]{1,1000}?)\\s*${b}`), BEFORE = '(?<![\\w/\\\\.:])';

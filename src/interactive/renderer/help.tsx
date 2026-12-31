@@ -4,7 +4,8 @@ import type { HelpRun, HelpSide, OutputsSide } from '@artlux/ix-canvas';
 import type { Project } from '@artlux/ix-contracts';
 import { HELP, LESSONS } from '@artlux/ix-help';
 import { HELP_FILES } from '../preload/bridge.ts';
-import { contentSide, lengthsOf } from './content.ts';
+import { contentSide } from './content.ts';
+import { createKnown } from './known.ts';
 import { devices } from './av.ts';
 import { feeds } from './feeds.ts';
 import { filesOf, filesSide, urlOf, whyOf } from './files.ts';
@@ -25,7 +26,7 @@ export function playAlone(project: Project, session: number): HelpRun & Required
   const live = createLive(), { running } = run(project, live, null, { table: null, printed: null }, { ...NOWHERE, session }, files), pictures = createPictures(url, why, running.studio.look);
   const looks = createLooks(running, pictures), ears = new Set<() => void>(), heard = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
   let now = project;
-  void lengthsOf(session).then(f => running.lengths(f)).catch(e => console.warn('[content]', e));
+  void createKnown(session)().then(k => running.known(k)).catch(e => console.warn('[content]', e));
   return { live, looks, puck: { feed: running.feed, sim: running.sim, url, picture: scale => <Glass running={running} scale={scale} /> },
     outputs: { preview: output => <Preview key={output} running={running} pictures={pictures} output={output} dark={LIT} />, reads: (output, onWide) => <Reads key={output} running={running} pictures={pictures} output={output} onWide={onWide} />, picture: l => (l.kind === 'image' ? url(l.file) ?? undefined : undefined), map: (output, send, page) => <MapQuiet key={output} page={page} output={output} now={() => now} heard={heard} running={running} pictures={pictures} send={send} /> },
     get problems() { return running.problems; }, hand: h => running.hand(h), change: p => { now = p; running.change(p); for (const f of ears) f(); }, stop() { looks.stop(); running.stop(); pictures.stop(); } };

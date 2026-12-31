@@ -63,9 +63,9 @@ export interface LibraryBridge {
   tried(n: number): void;
 }
 /** What a pin can name. A scene is a folder, with scene.json in it. */
-export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | 'sky';
+export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | 'sky' | 'table';
 /** How the names of those end that the engine and the pages can play. */
-export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], drawing: ['svg'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'], sound: ['wav', 'mp3', 'ogg', 'm4a', 'flac'], sky: ['hdr'] };
+export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], drawing: ['svg'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'], sound: ['wav', 'mp3', 'ogg', 'm4a', 'flac'], sky: ['hdr'], table: ['csv', 'tsv'] };
 /** A font of this PC as the browser hands it over: its whole file, and which one of it is meant. */
 export interface PcFont { name: string; postscript: string; bytes: Uint8Array }
 /** `file`: as it stands in a pin. `reason`: '' when the author gave up. */

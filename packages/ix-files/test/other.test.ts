@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { copyFrom, namesFor, projectsBeside } from '../src/index.ts';
+import { copyFrom, namesFor, projectsBeside, smallFile } from '../src/index.ts';
 
 function two(t: TestContext) {
   const up = mkdtempSync(join(tmpdir(), 'ix-other-')); t.after(() => rmSync(up, { recursive: true, force: true }));
@@ -34,4 +34,9 @@ test('nothing leaves or comes from outside', async t => {
   assert.deepEqual(r.names, {}); assert.ok(r.missing.length >= 7);
   await assert.rejects(copyFrom(there, here, { 'assets/a.png': 'assets/../a.png' })); await assert.rejects(copyFrom(there, here, { 'assets/far/key.txt': 'assets/key.txt' })); await assert.rejects(copyFrom(there, here, { 'assets/scenes/x': 'assets/scenes/x' }), /link/);
   rmSync(join(here, 'assets'), { recursive: true }); symlinkSync(join(up, 'secret'), join(here, 'assets'), 'junction'); await assert.rejects(copyFrom(there, here, { 'assets/a.png': 'assets/a.png' })); assert.deepEqual(readdirSync(join(up, 'secret')), ['key.txt']);
+});
+test('a small file is read whole; a large one, one outside and one that is not there are not', async t => {
+  const { put, here } = two(t); put('here/assets/a.csv', 'A\n1\n'); put('secret.csv', 'x');
+  assert.equal(new TextDecoder().decode((await smallFile(here, 'assets/a.csv', 100))!), 'A\n1\n'); assert.equal(await smallFile(here, 'assets/a.csv', 3), null);
+  for (const f of ['assets/b.csv', 'assets', '../secret.csv', 'assets/../../secret.csv', join(here, 'assets/a.csv')]) assert.equal(await smallFile(here, f, 100), null, f);
 });

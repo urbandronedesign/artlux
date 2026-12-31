@@ -34,6 +34,7 @@ export class Ctx<L extends { run: { id: number; since: number }; puck?: PuckId }
   get resumed() { return this.#h.resumed; }
   get clock() { return this.#h.frame.clock!; }
   get films() { return this.#h.frame.films!; }
+  get tables() { return this.#h.frame.tables!; }
   get av() { return this.#h.frame.av!; }
   get talk() { return this.#h.frame.talk!; }
   get objects() { return this.#h.frame.objects!; }

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { FORMAT, libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { usesOf } from '@artlux/ix-content/uses';
-import { copyFrom, hasFile, listAssets, listReferences, namesFor, newFolder, onlySketches, projectsBeside, readFolder, weighFiles, why, writeFolder } from '@artlux/ix-files';
+import { copyFrom, hasFile, listAssets, listReferences, namesFor, newFolder, onlySketches, projectsBeside, readFolder, smallFile, weighFiles, why, writeFolder } from '@artlux/ix-files';
 import type { Files } from '@artlux/ix-files';
 import { applyEdits, openProject, saveProject, takenIn } from '@artlux/ix-project';
 import { addedDead, deadLine } from '../src/dead.ts';
@@ -127,6 +127,7 @@ export function openFolder(folder: string): Host {
     assets: () => listAssets(root),
     references: () => listReferences(root),
     has: file => hasFile(root, file),
+    bytes: (file, most) => smallFile(root, file, most),
     weigh: files => weighFiles(root, files),
     notices() { const n = news; news = []; return n; },
   };

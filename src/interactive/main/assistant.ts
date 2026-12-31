@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { chmod } from 'node:fs/promises';
+import { chmod, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
@@ -17,7 +17,7 @@ import { fitted, originOf } from '@artlux/ix-content/fit';
 import { usesOf } from '@artlux/ix-content/uses';
 import { applyEdits, checkProject, openProject } from '@artlux/ix-project';
 import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided, ShowCard } from '../preload/assistant.ts';
-import { listReferences, projectsBeside, readFolder, weighFile, weighFiles } from '@artlux/ix-files';
+import { listReferences, projectsBeside, readFolder, smallFile, weighFile, weighFiles } from '@artlux/ix-files';
 import { hasFile, listAssets, why, writeSafe } from './files.ts';
 import { HOST, openDoor, PATH } from './door.ts';
 import type { Caller, Client, Door } from './door.ts';
@@ -227,6 +227,11 @@ export function createAssistant(o: AssistantOptions) {
         // One that is not made yet costs what it will.
         if (f !== null) for (const x of files) { const s = l[x] ? null : await lightOf(x), w = s && (await weighFiles(f, [s.file]))[s.file]; if (w) l[x] = { ...w, pictures: w.pictures.map(p => ({ ...fitted(p, s.size), key: `${p.key}@${s.size}` })) }; }
         return l; },
+      async bytes(file, most) {
+        const f = folder(), here = f === null ? null : await smallFile(f, file, most); if (here) return here;
+        // Given in the chat, and not copied yet.
+        const real = hears(file) === null ? null : o.given!.real(session!, file), s = real ? await stat(real).catch(() => null) : null; return real && s?.isFile() && s.size <= most ? readFile(real) : null;
+      },
       async has(file) { const f = folder(); return f !== null && await hasFile(f, file) || hears(file) !== null || await lightOf(file) !== null; },
       ...(o.tryCode && { tryCode: (v, s) => (within.getStore() ? o.tryCode! : o.outside?.tryCode ?? o.tryCode!)(v, s) }), ...(o.see && { see: (v, s) => (within.getStore() ? o.see! : o.outside?.see ?? o.see!)(v, s) }),
       ...(o.show && { show: { read: async () => await o.show!()?.read() ?? null, propose: proposeShow } }),

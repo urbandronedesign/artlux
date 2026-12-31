@@ -1,7 +1,6 @@
 // What the app gives to the Content page. The disk belongs to main (main/content.ts); the names in the document belong to this window, and change in the same turn.
 import { makeFit } from '@artlux/ix-content/make-fit';
-import { sameFile } from '@artlux/ix-content/uses';
-import type { ContentSide, Done, Films, Work } from '@artlux/ix-contracts';
+import type { ContentSide, Done, Work } from '@artlux/ix-contracts';
 import { feeds } from './feeds.ts';
 import { aged, among, copied, urlOf } from './files.ts';
 import { fontOfPc, sample, tryFonts } from './fonts.ts';
@@ -10,15 +9,13 @@ import type { Thumbs } from './thumbs.ts';
 /** Of films that are looked through under the hand. */
 const KEEP = 300;
 /** The window can neither play nor draw one: it may not even fetch it (page.ts). */
-const MODEL = /\.(glb|gltf)$/i, FONT = /\.(ttf|otf|ttc|woff2?)$/i, SOUND = /\.(wav|mp3|ogg|m4a|flac)$/i, SKY = /\.hdr$/i, /** Of a font that is read whole for its small picture. */ MOST_FONT = 32 << 20;
+const MODEL = /\.(glb|gltf)$/i, FONT = /\.(ttf|otf|ttc|woff2?)$/i, SOUND = /\.(wav|mp3|ogg|m4a|flac)$/i, SKY = /\.hdr$/i, TABLE = /\.(csv|tsv|xls[xmb]?|ods|numbers)$/i, /** Of a font that is read whole for its small picture. */ MOST_FONT = 32 << 20;
 /** `turn`: never while the project is saved or another one opens. `renamed`: everything the window holds gets the new name. */
 export interface Host { onChange(f: (files: string[]) => void): () => void; turn<T extends object>(f: () => Promise<Done<T>>): Promise<Done<T>>; renamed(from: string, to: string): void; /** Nobody here opens these until the answer is called: Windows moves no folder in which somebody reads. */ hold(files: string[]): () => void; /** Another version of it is there. */ fresh(file: string): void }
 
 const webp = (b: ImageBitmap): Promise<Blob> => { const c = new OffscreenCanvas(b.width, b.height); c.getContext('2d')!.drawImage(b, 0, 0); b.close(); return c.convertToBlob({ type: 'image/webp', quality: 0.8 }); };
 const text = (b: Blob): Promise<string> => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 
-/** How long the films are, for *FilmInfo*. One that nobody has read yet is not in it: `onAssets` comes again when it is. */
-export const lengthsOf = async (session: number): Promise<Films> => { const { items } = await window.ix.content.list(session); return Object.fromEntries(items.filter(i => i.kind === 'film' && i.ms).map(i => [sameFile(i.file), i.ms!])); };
 /** The light one is made in this window, and written by main. For the page Content, and for a proposal that is accepted. */
 export const fitFile = async (session: number, from: string, to: string, how: { size: number; role: 'colour' | 'numbers' | 'normal' }, work: Work): Promise<Done<{ file: string }>> => {
   const was = await window.ix.asset('read', session, from); if (!was.ok) return was; if (work.signal.aborted) return { ok: false, reason: '' };
@@ -42,7 +39,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
     async list() { const r = await window.ix.content.list(session); hap.clear(); for (const i of r.items) if (i.inside?.startsWith('HAP')) hap.add(i.file); return r; },
     async live() { return (await Promise.all((['ndi', 'spout'] as const).map(async from => (await feeds.senders(from)).names.map(source => ({ from, source }))))).flat(); },
     picture(file, at) {
-      if (MODEL.test(file) || SOUND.test(file) || SKY.test(file)) return Promise.resolve(null);
+      if (MODEL.test(file) || SOUND.test(file) || SKY.test(file) || TABLE.test(file)) return Promise.resolve(null);
       const ms = at === undefined ? '' : Math.round(at / 250) * 250, k = `${ms} ${file}`, had = made.get(k);
       if (had) return had;
       const p = make(file, at).catch(() => null);
@@ -53,7 +50,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
       return p;
     },
     listen: url,
-    url: file => (hap.has(file) || MODEL.test(file) || FONT.test(file) || !/\.[a-z0-9]+$/i.test(file) ? null : url(file)),
+    url: file => (hap.has(file) || MODEL.test(file) || FONT.test(file) || TABLE.test(file) || !/\.[a-z0-9]+$/i.test(file) ? null : url(file)),
   } satisfies Partial<ContentSide>;
   if (!host) { const no = () => Promise.resolve({ ok: false as const, reason: 'The files of the help stay as they are.' }); return { ...looks, onChange: () => () => {}, bring: no, makeFolder: no, move: no, replace: no, remove: no, reveal() {} }; }
   host.onChange(gone); tryFonts();

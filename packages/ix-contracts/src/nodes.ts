@@ -4,6 +4,7 @@ import type { PinKind } from './values.ts';
 import type { AvFacts } from './av.ts';
 import type { Said, TalkFacts } from './talk.ts';
 import type { ObjectPose, TableThing } from './objects.ts';
+import type { Tables } from './table-file.ts';
 import type { Project } from './document.ts';
 import type { ScreenFinger, TouchFrame, PuckPose } from './table.ts';
 import type { Input, Order, Visit } from './visit.ts';
@@ -109,6 +110,7 @@ export interface NodeCtx {
   /** The clock on the wall, if the caller has said it. */
   clock?: WallClock;
   films?: Films;
+  tables?: Tables;
   show?: ShowFacts;
   av?: AvFacts;
   talk?: TalkFacts;
@@ -154,6 +156,8 @@ export interface FrameIn {
   clock?: WallClock;
   /** Given by the caller as well, for *FilmInfo*. */
   films?: Films;
+  /** Given by the caller as well, for *TableFile*. Absent: nobody has read them yet. */
+  tables?: Tables;
   /** Given by the caller as well: sounds, cameras and microphones. */
   av?: AvFacts;
   /** Given by the caller as well: what the devices of the room said since the last image. */

@@ -659,6 +659,35 @@ left out. For one shape as a thick plate in 3D, copy its SVG path into *Path* of
 - The phone needs a net to open the page. The table needs none to draw the code.
 - Try it in the venue, with two phones, in the light of the venue and from where the visitors stand.
 
+### Words and numbers from a table
+
+Write the names, texts and numbers in Excel or another program for tables, and let *TableFile* read them. Whoever writes the
+texts needs no ArtLux: they change the file, save it, and the piece shows the new words at once.
+
+1. The first row of the sheet holds the names of the columns. Each row below is one thing: a town, a bird, a question.
+2. Save it as CSV. In Excel: **File**, **Save As**, **CSV UTF-8**. In LibreOffice: **Save As**, **Text CSV**. In Numbers:
+   **Export To**, **CSV**.
+3. Pull the file onto the patch. It becomes a *TableFile* with the first four columns. The others stand in the Inspector under
+   **Columns of the table**: a click makes an output of one, or takes it away.
+4. Choose in *Give*: **All rows**, and each output is a list. **One row**, and each output is one value.
+
+In *Columns* one line is one column. A text is only its name: `Town`. For the others the kind stands behind it: `Year: number`,
+`Open: switch`, `Paint: colour`.
+
+| You want | Set |
+|---|---|
+| The text of the thing under a puck | *Give* **One row**, *Only Where* `Town`, and the name into *Is* |
+| One after the other | *Give* **One row**, and a number into *Row*. 0 is the first; after the last it begins again |
+| Only the towns of one country | *Only Where* `Country`, and `France` in *Is*. *Count* says how many |
+| The largest first | *Sort By* `-People`. Without the `-` the smallest is first |
+
+- **A number comes as the cell shows it.** A cell that shows 3.5 for 3.4567 gives 3.5.
+- **A date stays a text**, for nobody can know if 03/04 is in March or in April. To sort by dates write `2026-12-31`.
+- An empty cell is an empty text, 0, off or black. A word in a column of numbers is 0, and the node says in which row it stands.
+- A table has at most 2 MB, 10,000 rows and 32 outputs.
+- If you save a table that cannot be read, the visitors keep the last good one, and the node says what is wrong.
+- An Excel file (`.xlsx`) cannot be read. The app says how to save it.
+
 ### A scene that looks like a photo
 
 1. Pull a sky onto the patch: a panorama as a `.hdr` file, 4096 × 2048 or larger. It becomes a *SkyboxLight*. Switch
@@ -785,5 +814,5 @@ back. When you report a problem, write the version with it.
 ## What is not tested yet
 
 Nobody has used it yet with a real touch table, real pucks, a projector or lamps, or on a Mac or a Linux PC. Sound,
-camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. Try it in
-your room well before the day you need it.
+camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. The tables were tried only with files that we wrote ourselves in the ways Excel is known to write them, not with real ones.
+Try it in your room well before the day you need it.

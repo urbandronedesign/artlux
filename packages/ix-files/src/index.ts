@@ -4,7 +4,7 @@ import { constants, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm,
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { code, patiently } from './copy.ts';
 import { BUSY, lock, locked, patience, quiet } from './lock.ts';
-export { hasFile, listAssets, listReferences } from './look.ts';
+export { hasFile, listAssets, listReferences, smallFile } from './look.ts';
 export { pictureSize, weighFile, weighFiles } from './weigh.ts';
 export * from './library.ts';
 export { copyFrom, namesFor, projectsBeside } from './other.ts';

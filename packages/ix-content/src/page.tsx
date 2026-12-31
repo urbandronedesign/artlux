@@ -1,6 +1,7 @@
 // The Content page. The folder `assets` is the library, so nothing is kept here: the list comes from the host, the uses from the document. A move is asked of the host, which changes the document with it.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent as Key, ReactNode } from 'react';
+import { FIRST_COLUMNS } from '@artlux/ix-contracts';
 import type { ContentItem, ContentKind, ContentSide, Done, Edit, GraphPath, Id, LiveItem, PcFace, Project, Weight, Work } from '@artlux/ix-contracts';
 import { Find, Fit, Sure } from './asks.tsx';
 import { describeUse, Details } from './details.tsx';
@@ -31,13 +32,13 @@ export interface ContentPageProps {
   view?: Partial<ContentView>; onView?(v: ContentView): void;
 }
 const ALL = 'assets', FOLDER = 'application/artlux-ix-folder', LIVE_MS = 3000, PAD = 8, GAP = 8, ROW = 30, TEXT = { small: 40, middle: 42, large: 42 }, WIDE = { small: 84, middle: 116, large: 200 };
-const LOOKS: Look[] = ['small', 'middle', 'large', 'list'], ONLY: [Only, string][] = [['all', 'All'], ['film', 'Films'], ['image', 'Images'], ['sound', 'Sounds'], ['scene', '3D'], ['font', 'Fonts'], ['live', 'Live']], SORTS: [Sort, string][] = [['name', 'Name'], ['new', 'Newest'], ['size', 'Largest'], ['unused', 'Not used first']];
+const LOOKS: Look[] = ['small', 'middle', 'large', 'list'], ONLY: [Only, string][] = [['all', 'All'], ['film', 'Films'], ['image', 'Images'], ['sound', 'Sounds'], ['scene', '3D'], ['font', 'Fonts'], ['table', 'Tables'], ['live', 'Live']], SORTS: [Sort, string][] = [['name', 'Name'], ['new', 'Newest'], ['size', 'Largest'], ['unused', 'Not used first']];
 const LOOK_NAMES: Record<Look, string> = { small: 'Small', middle: 'Medium', large: 'Large', list: 'List' }, PLAIN = { shiftKey: false, ctrlKey: false, metaKey: false };
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare, NONE: readonly Use[] = [], EMPTY = { items: [] as ContentItem[], folders: [] as string[] };
 const isIn = (file: string, folder: string) => folder === ALL || file.startsWith(`${folder}/`);
 const isSame = (file: string, at: string) => sameFile(file) === sameFile(at) || sameFile(file).startsWith(`${sameFile(at)}/`);
 const pathsOf = (l: readonly Entry[]) => l.flatMap(e => (e.is === 'file' ? [e.item.file] : e.is === 'folder' ? [e.folder] : []));
-const thingsOf = (l: readonly Entry[]): Thing[] => l.flatMap((e): Thing[] => (e.is === 'file' ? [{ file: e.item.file, kind: e.item.kind }] : e.is === 'live' ? [e.live] : []));
+const thingsOf = (l: readonly Entry[]): Thing[] => l.flatMap((e): Thing[] => (e.is === 'file' ? [{ file: e.item.file, kind: e.item.kind, ...(e.item.table && { columns: e.item.table.columns.slice(0, FIRST_COLUMNS).join('\n') }) }] : e.is === 'live' ? [e.live] : []));
 /** What was kept may be of another version. */
 const start = (v: Partial<ContentView> | undefined): ContentView => ({ folder: typeof v?.folder === 'string' ? v.folder : ALL, look: LOOKS.find(l => l === v?.look) ?? 'middle', sort: SORTS.find(s => s[0] === v?.sort)?.[0] ?? 'name', only: ONLY.find(o => o[0] === v?.only)?.[0] ?? 'all', shut: Array.isArray(v?.shut) ? v.shut.filter(s => typeof s === 'string') : [] });
 

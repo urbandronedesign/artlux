@@ -1,6 +1,6 @@
 // Films, images and live senders that do not exist, for the Timeline editor: `?line`. `?line=plain`: only the simple node. `?line=many`: 32 tracks with 200 things each, to measure.
-import { writeTracks } from '@artlux/ix-contracts';
-import type { ContentItem, ContentSide, Project, Track, Tracks } from '@artlux/ix-contracts';
+import { tableLook, writeTracks } from '@artlux/ix-contracts';
+import type { ContentItem, ContentSide, Project, Tables, Track, Tracks } from '@artlux/ix-contracts';
 import type { FeedsSide, FileKind, FilesSide } from '../src/index.ts';
 
 const EASE = ['linear', 'easeInOutCubic', 'hold', 'easeOutBack', 'easeInOutSine', 'easeOutBounce'];
@@ -52,10 +52,11 @@ export const FEEDS: FeedsSide = {
   picture: (from, source) => { if (from !== 'ndi' || !source.startsWith('STAGE') || !pic) return null; const c = pic.getContext('2d')!, t = performance.now() / 900; c.fillStyle = '#334'; c.fillRect(0, 0, 160, 90); c.fillStyle = '#cdf'; c.beginPath(); c.arc(80 + 40 * Math.sin(t), 45, 16, 0, 7); c.fill(); return { image: pic, width: 160, height: 90 }; },
 };
 /** The page Content of these files. `fixed`: those of the help, which nobody changes. */
-export function contentOfFiles(side: FilesSide, fixed: boolean): ContentSide {
+export function contentOfFiles(side: FilesSide, fixed: boolean, tables: Tables = {}): ContentSide {
   const no = async () => ({ ok: false as const, reason: fixed ? 'The files of the help stay as they are.' : 'Not in this demo.' });
+  const sheet = (f: string) => { const t = tables[f]; return t && !('wrong' in t) ? t : undefined; };
   return {
-    list: async () => { const l = await Promise.all((['film', 'image', 'model', 'scene', 'font'] as const).map(async kind => (await side.list(kind)).map((f, i): ContentItem => ({ file: f.file, kind, size: f.size ?? 0, modified: 1.7e12 + i, ...(kind === 'film' && { ms: LONG[f.file] ?? 10000, width: 1920, height: 1080 }) })))); return { items: l.flat(), folders: ['assets/fonts'] }; },
+    list: async () => { const l = await Promise.all((['film', 'image', 'model', 'scene', 'font', 'table'] as const).map(async kind => (await side.list(kind)).map((f, i): ContentItem => ({ file: f.file, kind, size: f.size ?? 0, modified: 1.7e12 + i, ...(kind === 'film' && { ms: LONG[f.file] ?? 10000, width: 1920, height: 1080 }), ...(sheet(f.file) && { table: tableLook(sheet(f.file)!) }) })))); return { items: l.flat(), folders: ['assets/fonts'] }; },
     onChange: f => side.onChange?.(() => f()) ?? (() => {}), ...(!fixed && { live: async () => [{ from: 'ndi' as const, source: 'STAGE (Camera 2)' }] }),
     picture: async (file, at) => { const c = document.createElement('canvas'), g = c.getContext('2d')!, hue = [...file].reduce((n, x) => n + x.charCodeAt(0) * 7, 0) % 360; c.width = 160; c.height = 90; g.fillStyle = `hsl(${hue + (at ?? 0) / 60} 40% 45%)`; g.fillRect(0, 0, 160, 90); return c.toDataURL(); },
     url: () => null, bring: no, makeFolder: no, move: no, replace: no, remove: no, reveal() {},

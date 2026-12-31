@@ -1,6 +1,8 @@
 // What stands inside a file of the project, for whoever looks for one: its size in pixels, how long it is, how it was made. A few small reads at the places that say it, never the whole file: a film can be 100 GB.
 import { open, readFile, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { CSV_BYTES, notCsv, readCsv, tableLook, type TableLook } from '@artlux/ix-contracts';
 import { MAX_SVG, readSvg, svgText } from '@artlux/ix-contracts/svg';
 import { namesOfPlan } from '@artlux/ix-draw/names';
 
@@ -59,6 +61,16 @@ export async function skyOf(path: string): Promise<Facts & { wrong?: string }> {
   const f = await open(path), b = Buffer.alloc(4096); try { await f.read(b, 0, 4096, 0); } finally { await f.close(); }
   const s = b.toString('latin1'), size = /\n-Y (\d+) \+X (\d+)\n/.exec(s);
   return s.startsWith('#?') && size ? { inside: 'HDR', width: Number(size[2]), height: Number(size[1]) } : { inside: 'HDR', wrong: 'This is no sky. Save it as a Radiance .hdr file.' };
+}
+/** A sheet: how large it is, its columns and its first rows. `wrong`: a whole sentence, also for a file of Excel. */
+export async function tableOf(path: string): Promise<Facts & { table?: TableLook; wrong?: string }> {
+  try {
+    const file = basename(path), no = notCsv(file), { size } = await stat(path); if (no) return { inside: 'No table', wrong: no };
+    // Nobody waits for a file of 2 GB to hear that it is too large.
+    const t = size > CSV_BYTES ? readCsv({ length: size } as Uint8Array, file) : readCsv(await readFile(path), file); if ('wrong' in t) return { inside: 'CSV', wrong: t.wrong };
+    const count = t.rows.length, wide = t.names.length;
+    return { inside: `CSV, ${count.toLocaleString('en')} ${count === 1 ? 'row' : 'rows'}, ${wide} ${wide === 1 ? 'column' : 'columns'}`, table: tableLook(t) };
+  } catch { return {}; }
 }
 /** Larger ones are drawn as well, but their names are not read here: that would stop the app for too long. */
 const MOST_DRAWING = 2 << 20;

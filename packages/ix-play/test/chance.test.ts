@@ -1,6 +1,7 @@
 // Chance: another one at each start, the same one within a start, and one that a test or a preview can choose.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readCsv } from '@artlux/ix-contracts';
 import type { NodeDef, PlaySave, Project, Value } from '@artlux/ix-contracts';
 import { registry } from '@artlux/ix-graph';
 import { playFrame, restorePlay, savePlay, startPlay } from '../src/index.ts';
@@ -42,4 +43,9 @@ test('a save goes on with its own number; an old save without one opens, and goe
 test('a damaged visit keeps its number, and a number that is none is left out', () => {
   const a = begin(9), broken = { ...a.play, visit: { ...a.play.visit, machines: null as never } }; assert.equal(go(broken, 16).play.visit.chance, 9);
   assert.ok(!('chance' in begin(NaN).play.visit)); assert.notDeepEqual(all(begin(0).out), all(begin().out));
+});
+test('the sheets of the project reach the nodes, at the start and later', () => {
+  const what = (k: number) => ({ 'assets/a.csv': readCsv(new TextEncoder().encode(`A\n${k}\n`), 'a.csv') }), q: Project = { ...p, root: { nodes: { t: { use: 'artlux/table-file@1', at: [0, 0], set: { File: 'assets/A.csv', Columns: 'A: number', Give: 'One row' } } }, wires: [] } };
+  const one = startPlay(q, 0, { tables: what(1) }); assert.equal(one.out.values['0/t']!.A, 1); const two = playFrame(one.play, { t: 16, touch: [], hands: [], tables: what(2) }); assert.equal(two.out.values['0/t']!.A, 2);
+  assert.deepEqual(playFrame(two.play, { t: 32, touch: [], hands: [] }).out.problems, [], 'not read yet: nothing is said');
 });

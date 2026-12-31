@@ -25,6 +25,7 @@ function Large({ item, side }: { item: ContentItem; side: ContentSide }) {
   useEffect(() => { setBad(false); setPlace(null); }, [item.file, item.size, item.modified]);
   if (own && item.kind === 'film') return <video key={`${item.file} ${item.modified}`} className="f-large" src={url} controls loop playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" onError={() => setBad(true)} />;
   if (item.kind === 'sound' && url !== null) return <><span className="f-large"><Sign of="sound" /></span><audio key={`${item.file} ${item.modified}`} className="f-play" src={url} controls preload="none" controlsList="nodownload noremoteplayback" /></>;
+  if (item.table) return <div className="f-sheet"><table><thead><tr>{item.table.columns.map(c => <th key={c}>{c.replace(/: (number|switch|colour|text)$/, '')}</th>)}</tr></thead><tbody>{item.table.rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k}>{c}</td>)}</tr>)}</tbody></table></div>;
   if (own) return <img className="f-large f-checks" src={url} alt="" onError={() => setBad(true)} />;
   return <><span className="f-large">{small ? <img src={small} alt="" /> : <Sign of={item.kind} />}</span>
     {item.kind === 'film' && !!item.ms && small && <label className="f-wind"><input type="range" min={0} max={0.999} step={0.001} value={place ?? 0} aria-label="Look through the film" onChange={e => setPlace(Number(e.target.value))} /><span>{clock((place ?? 0) * item.ms)}</span></label>}

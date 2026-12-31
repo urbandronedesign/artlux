@@ -1,5 +1,5 @@
 // Which films and pictures a project has. Names only: what is in a film is nobody's business here. No link is followed, so nothing outside of the folder is ever seen.
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const MAX_LISTED = 5000, MAX_DEEP = 40;
@@ -30,6 +30,12 @@ export async function listReferences(root: string): Promise<{ file: string; size
   return (await Promise.all(all.map(async e => ({ file: `${SKETCHES}/${e.name}`, size: (await lstat(join(root, ...SKETCHES.split('/'), e.name)).catch(() => null))?.size ?? 0 })))).sort((a, b) => (a.file < b.file ? -1 : 1));
 }
 
+/** A small file of the project, whole. Null: it is not there, no file, or larger than `most`. */
+export async function smallFile(root: string, file: string, most: number): Promise<Uint8Array | null> {
+  if (!(await hasFile(root, file))) return null;
+  const at = join(root, ...file.replace(/\\/g, '/').split('/')), s = await lstat(at);
+  return s.isFile() && s.size <= most ? readFile(at) : null;
+}
 /** Is this file of the project there? `file` is a text of the project, so it may say anything. */
 export async function hasFile(root: string, file: string): Promise<boolean> {
   const way = file.replace(/\\/g, '/').split('/').filter(s => s !== '' && s !== '.');

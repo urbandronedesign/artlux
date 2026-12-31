@@ -11,7 +11,7 @@ import { freePin, freshId, mayConnect, own, partOf, pinKey, sources, splitUse, u
 /** `ids`: what is chosen after it. */
 export interface Dropped { edits: Edit[]; ids: Id[]; says: string | null }
 const base = (f: string) => f.split('/').pop() || f;
-export const thingTitle = (t: Thing): string => ('file' in t ? base(t.file).replace(/\.(mp4|mov|png|jpe?g|svg|glb|gltf|ttf|otf|ttc|woff2?|wav|mp3|ogg|m4a|flac|hdr)$/i, '') : t.source);
+export const thingTitle = (t: Thing): string => ('file' in t ? base(t.file).replace(/\.(mp4|mov|png|jpe?g|svg|glb|gltf|ttf|otf|ttc|woff2?|wav|mp3|ogg|m4a|flac|hdr|csv|tsv)$/i, '') : t.source);
 const outOf = (t: Thing) => ('file' in t && t.kind === 'film' ? 'Film' : 'file' in t && t.kind === 'scene' ? 'Scene' : 'file' in t && (t.kind === 'model' || t.kind === 'sky') ? 'Entity' : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'Layer' : 'Picture');
 const kindOf = (t: Thing) => ('file' in t && (t.kind === 'model' || t.kind === 'sky') ? 'entity' as const : 'file' in t && (t.kind === 'font' || t.kind === 'drawing') ? 'layer' as const : 'file' in t && t.kind !== 'image' ? 'content' as const : 'picture' as const);
 const same = (t: Thing) => { const w = nodeFor(t), k = Object.keys(w.set)[0]!; return (n: GraphNode | undefined): boolean => n?.use === w.use && n.set?.[k] === w.set[k]; };
@@ -51,8 +51,8 @@ export function dropThings(p: Project, path: string, things: readonly Thing[], a
   const wired = target ? sources(graphAt(p, path)!) : null, taken = new Set<string>();
   for (const [i, t] of things.entries()) {
     let from: PinRef;
-    // The words with this font are drawn where they are, also in a block. A sound plays there as well.
-    if (path === 'root' || ('file' in t && (t.kind === 'font' || t.kind === 'sound'))) {
+    // The words with this font are drawn where they are, also in a block. A sound plays there as well, and a table has a pin for each column.
+    if (path === 'root' || ('file' in t && (t.kind === 'font' || t.kind === 'sound' || t.kind === 'table'))) {
       const where: XY = target ? freePlace(boxes(now, path, pins), target.at[0] - NODE_W - 48, target.at[1], NODE_W, HEAD + 3 * ROW) : [spot[0], spot[1] + i * 80], l = place(now, path, [t], where), no = add(l.edits);
       if (no) return { reason: no };
       ids.push(...l.ids); from = [l.ids[0]!, outOf(t)];
@@ -62,7 +62,7 @@ export function dropThings(p: Project, path: string, things: readonly Thing[], a
       if (!ids.includes(o.from[0])) ids.push(o.from[0]);
       from = o.from; says.push(o.says);
     }
-    if (!on || !target || 'file' in t && t.kind === 'sound') continue;
+    if (!on || !target || 'file' in t && (t.kind === 'sound' || t.kind === 'table')) continue;
     // Into the input under the hand, or else into the first free one that takes it.
     const spec = pinsOfNode(now, path, on.node, pins)?.in ?? [], list = on.pin !== undefined && i === 0 ? [on.pin] : spec.filter(x => x.kind !== 'event' && !taken.has(x.name) && own(target.in, x.name) === undefined && (x.many || !wired!.has(pinKey(on.node, x.name)))).map(x => x.name);
     const pin = list.find(x => mayConnect(now, path, from, [on.node, x], pins).ok);

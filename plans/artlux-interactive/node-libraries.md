@@ -290,10 +290,10 @@ A sheet saved as CSV lies in the project. Each column is an output.
 | in Row (More when Give is All rows) | number | 0 |
 | in Is | text | empty |
 | set File | content: a table | none |
-| set Columns | text, one a line: `Name`, `Year number` | the first four of the file, when the file is chosen |
+| set Columns | text, one a line: `Name`, `Year: number` | the first four of the file, when the file is chosen |
 | set Give | All rows, One row | All rows |
 | set Only Where | text: a column | empty |
-| set Sort By (More) | text: a column; `-Year` for largest first | empty |
+| set Sort By | text: a column; `-Year` for largest first | empty |
 | out one for each column | text, number, switch or colour; a **list** with All rows, one value with One row | – |
 | out Count | number: the rows that are left | 0 |
 
@@ -331,7 +331,8 @@ A sheet saved as CSV lies in the project. Each column is an output.
 
 - **1.7a, the file:** content kind `table` (`csv`, `tsv`, and `txt` only when it is chosen for a table), a reader in `ix-contracts` with no Node in it, a small preview in Content, the facts to the graph (as the lengths of films go there), also for the assistant's rehearsal and the tests.
 - **1.7b, the node:** own pins by `Columns`, as *ThreeJS* has. In the panel the columns of the file stand there to be ticked; nobody needs to type them.
-- **Help patch:** six towns with a year; a dial takes the row. **Tests:** the real files from Excel, each row of the table above, every Excel ending and a renamed one with its sentence, empty file, only a head, unlike rows, two columns of one name, a column named `Count`, 10,000 rows in under 50 ms, the file changes during the visit.
+- **As built (1.7b):** the kind stands behind a `:`, for a name may have spaces and may end with "number". A column named *Row*, *Is* or *Count* gets a 2 behind its pin: *Count 2*. A `.txt` that is chosen for a table is copied as `.csv`. An Excel file that lies in `assets` stands in Content with the sentence on how to save it. A visit that is recorded does not hold the rows: a replay uses the table of today. The recipe "Bars from a table" and `look` tell the assistant what there is.
+- **Help patch:** the eight planets with their size, one row after the other (`planets.csv`). **Tests:** the real files from Excel, each row of the table above, every Excel ending and a renamed one with its sentence, empty file, only a head, unlike rows, two columns of one name, a column named `Count`, 10,000 rows in under 50 ms, the file changes during the visit.
 
 ### 1.8 `PictureFolder` · *Pictures ▸ Files*
 

@@ -5,6 +5,7 @@ import { libraryPins, writeTracks } from '@artlux/ix-contracts';
 import type { Project, Tracks } from '@artlux/ix-contracts';
 import { applyEdits } from '@artlux/ix-project';
 import { dropThings } from '../src/drops.ts';
+import { takeTable, tickColumn } from '../src/table-lines.ts';
 import { bring, clock, contentOf, endEdit, FILM_FILE, lineAt, NDI, nextThing, putClip, snapBy, snapPoints, tickStep, timelines, tracksEdit, withSpans } from '../src/line.ts';
 
 const T: Tracks = { inputs: ['Sea'], tracks: [{ id: 'a', name: 'A', kind: 'pictures', clips: [{ id: 'one', in: 'Sea', start: 0, length: 1000 }, { id: 'two', in: 'Sea', start: 4000, length: 1000 }] }, { id: 'b', name: 'B', kind: 'pictures', clips: [] }, { id: 'v', name: 'V', kind: 'value', min: 0, max: 1, keys: [{ id: 'k', t: 4100, v: 1 }] }] };
@@ -50,4 +51,12 @@ test('an SVG drawing becomes an SVGFile, wired to the Renderer under the hand; a
   const go = (node: string) => { const r = dropThings(p, 'root', [tree], [0, 0], { node }, libraryPins); if ('reason' in r) throw new Error(r.reason); return { r, g: apply(p, r.edits).root }; };
   const a = go('sheet'), id = a.r.ids[0]!; assert.deepEqual([a.g.nodes[id]!.use, a.g.nodes[id]!.set], ['artlux/svg-file@1', { File: 'assets/tree.svg' }]); assert.ok(a.g.wires.some(w => w.from[0] === id && w.from[1] === 'Layer' && w.to[0] === 'sheet' && w.to[1] === 'Layers'));
   assert.equal(go('photo').g.nodes.photo!.set!.File, 'assets/tree.svg');
+});
+test('a table becomes a TableFile where it is let go, and its columns are ticked', async () => {
+  const p = piece(), towns = { file: 'assets/towns.csv', kind: 'table' as const, columns: 'Town\nYear: number' }, r = dropThings(p, 'block:b', [towns], [0, 0], null, libraryPins); if ('reason' in r) throw new Error(r.reason);
+  const q = apply(p, r.edits), made = q.blocks.b!.graph.nodes[r.ids[0]!]!; assert.deepEqual([made.use, made.set], ['artlux/table-file@1', { File: towns.file, Columns: towns.columns }]); assert.equal(q.root, p.root);
+  assert.equal(tickColumn('Town\nYear: text', 'People: number'), 'Town\nYear\nPeople: number'); assert.equal(tickColumn('Town\nYear: text', 'Year: number'), 'Town', 'away, whatever kind the author gave it'); assert.equal(tickColumn(null, 'Town'), 'Town');
+  const sent: unknown[] = [], api = { send: (e: unknown[]) => { sent.push(...e); } } as never, five = async () => ['A', 'B', 'C', 'D', 'E'], node = { use: 'artlux/table-file@1', at: [0, 0] as [number, number] };
+  await takeTable(api, five, 'root', 'n', node, 'assets/a.csv'); assert.deepEqual(sent.splice(0).map(e => (e as { value: unknown }).value), ['assets/a.csv', 'A\nB\nC\nD']);
+  await takeTable(api, five, 'root', 'n', { ...node, set: { Columns: 'Mine' } }, 'assets/b.csv'); assert.equal(sent.splice(0).length, 1, 'what the author wrote stays');
 });

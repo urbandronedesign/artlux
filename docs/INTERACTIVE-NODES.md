@@ -960,6 +960,7 @@ Calculate, write, make many.
 - **Make a list:** LinearSpread, RandomSpread, GridSpread, CircularSpread, Cons
 - **Use a list:** Randomizer, GetSlice, Sum, Sort, RandomItem, Relations, LookUp, Nearest
 - **Many times:** ForEach, Repeat
+- **Data:** TableFile
 
 ### Map (Range)
 
@@ -1622,6 +1623,33 @@ Runs what is inside once for each item of a list. Each run has its own memory: 2
 Runs what is inside a number of rounds, one after the other in the same image. With a carry, each round goes on with what the round before gave: a sum, a chain, a branch. With several nodes chosen it goes around them.
 
 **Try this (F1):** Watch the tail curl. Then click Tail and set Count to 20: it gets longer.
+
+### TableFile
+
+A table of the project, saved as CSV by Excel or another program. Each column is an output: a list of all rows, or the values of one row.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Row** (More) | number | 0 | With One row: which one of the rows that are left. 0 is the first. After the last it begins again. |
+| **Is** | text | empty | Only rows where the column of Only Where has this text. Empty: all rows. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **File** | content | nothing |  | The table: a CSV file of the project. In Excel: File, Save As, CSV UTF-8. |
+| **Columns** | text | empty |  | One column on each line, as the first row of the sheet calls it. For a number write Year: number. Also: switch, colour. |
+| **Give** | choice | All rows | All rows, One row | All rows: each output is a list. One row: each output is one value, and Row says which. |
+| **Only Where** | text | empty |  | The column in which Is is looked for. |
+| **Sort By** | text | empty |  | The column that orders the rows. With - before it the largest comes first: -Year. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Count** | number | How many rows are left. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Eight planets come, each with its size. Then click Planets and write Diameter in Sort By: now they grow.
+
+Also found by: table, csv, spreadsheet, excel, sheet, data, database, read file, filereader, rows, columns, quiz questions, translations, names and texts, open data, statistics.
 
 ## Input
 

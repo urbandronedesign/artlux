@@ -186,3 +186,27 @@ test('small pictures are kept beside the project, and only for the file they wer
   appendFileSync(b.at('assets/a.mp4'), 'x'); assert.equal((await keptPicture(b.root, 'assets/a.mp4')).picture, null, 'another version'); await keepPicture(b.root, 'assets/a.mp4', k.stamp, webp); assert.equal((await keptPicture(b.root, 'assets/a.mp4')).picture, null, 'made of the one before');
   await tidyPictures(b.root, (await listContent(b.root)).items); assert.deepEqual(readdirSync(b.at('.artlux-cache/pictures')), []); await assert.rejects(keptPicture(b.root, 'assets/../project.json'));
 });
+test('tables: by hand, brought, written over, and what Excel keeps in its own way', async t => {
+  const b = bench(t); mkdirSync(b.at('assets')); const put = (f: string, x: string | Buffer) => writeFileSync(b.at(`assets/${f}`), x), zip = Buffer.from([0x50, 0x4b, 3, 4, 20, 0, 6, 0]);
+  put('Villes.csv', 'Ville;Année\nNîmes;-28\nLyon;-43\n'); put('tabs.TSV', 'A\tB\n1\t2\n'); put('notes.txt', 'A,B\n1,2\n'); put('renamed.csv', zip); put('empty.csv', '');
+  for (const e of ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'numbers']) put(`book.${e}`, zip);
+  const { items } = await listContent(b.root), of = (f: string) => items.find(i => i.file === `assets/${f}`)!;
+  assert.ok(items.every(i => i.kind === 'table') && !of('notes.txt'), 'a text of any kind is no table'); assert.deepEqual(of('Villes.csv').table, { columns: ['Ville', 'Année: number'], rows: [['Nîmes', '-28'], ['Lyon', '-43']], count: 2 }); assert.equal(of('Villes.csv').inside, 'CSV, 2 rows, 2 columns'); assert.equal(of('tabs.TSV').table!.count, 1);
+  for (const f of ['book.xlsx', 'book.xlsm', 'book.xlsb', 'book.xls', 'renamed.csv']) assert.match(of(f).wrong!, /is an Excel file\. In Excel: File, Save As, choose "CSV UTF-8"/, f);
+  assert.match(of('book.ods').wrong!, /LibreOffice/); assert.match(of('book.numbers').wrong!, /Export To, CSV/); assert.ok(of('empty.csv').wrong);
+  const from = (f: string, x: string | Buffer) => { const p = join(b.from, f); writeFileSync(p, x); return p; }, two = from('Two.csv', 'A\n1\n'), done = await b.bring('assets', two); assert.ok(done.ok && done.files[0] === 'assets/Two.csv');
+  assert.ok((await replace({ ...b.more, file: 'assets/Two.csv', from: from('Three.csv', 'A\n1\n2\n'), trash: b.trash })).ok); assert.equal((await listContent(b.root)).items.find(i => i.file === 'assets/Two.csv')!.table!.count, 2, 'read again, for it has changed');
+  // A long one is there with its size, and nobody reads it whole.
+  put('long.csv', Buffer.alloc(3_000_000, 'a,b\n')); assert.match((await listContent(b.root)).items.find(i => i.file === 'assets/long.csv')!.wrong!, /MB/);
+});
+test('the sheets of the piece: read once, again when they change, and the last good one stays', async t => {
+  let bytes: Record<string, string> = { 'assets/Towns.csv': 'Town\nOslo\n', 'assets/sea.mp4': '' }, reads = 0, stamp = 1, half = 0;
+  const was = (globalThis as { window?: unknown }).window; t.after(() => { (globalThis as { window?: unknown }).window = was; });
+  (globalThis as { window?: unknown }).window = { ix: { content: { list: async () => ({ items: Object.keys(bytes).map(file => ({ file, kind: file.endsWith('.csv') ? 'table' : 'film', ...(file.endsWith('.mp4') && { ms: 8000 }), size: bytes[file]!.length, modified: stamp })), folders: [] }) }, asset: async (_: string, _n: number, f: string) => { reads++; return half-- > 0 ? { ok: false, reason: 'another program holds it' } : { ok: true, is: new TextEncoder().encode(bytes[f]!) }; } } };
+  const { createKnown } = await import('../../src/interactive/renderer/known.ts'), known = createKnown(1), one = await known(), rows = (k: Awaited<ReturnType<typeof known>>) => { const x = k.tables['assets/towns.csv']!; return 'wrong' in x ? x.wrong : x.rows.map(r => r[0]); };
+  assert.deepEqual(rows(one), ['Oslo']); assert.deepEqual(one.films, { 'assets/sea.mp4': 8000 }); const same = await known(); assert.equal(same.tables, one.tables); assert.equal(reads, 1);
+  // Excel holds the file for a moment.
+  bytes = { ...bytes, 'assets/Towns.csv': 'Town\nOslo\nRiga\n' }; stamp++; half = 2; assert.deepEqual(rows(await known()), ['Oslo', 'Riga']);
+  bytes = { ...bytes, 'assets/Towns.csv': '' }; stamp++; const bad = await known(); assert.deepEqual(rows(bad), ['Oslo', 'Riga']); const x = bad.tables['assets/towns.csv']!; assert.ok(!('wrong' in x) && x.says[0]!.startsWith('the last good table is used.'), JSON.stringify(x));
+  bytes = { 'assets/sea.mp4': '' }; assert.deepEqual((await known()).tables, {});
+});

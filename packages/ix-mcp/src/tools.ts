@@ -1,10 +1,10 @@
 // The tools an assistant is given. Few, one job each, with an example in each: small models choose badly among many, and lose what is long.
-import { LIBRARY, libraryPins, MAX_CODE, MAX_SIDE, MIN_SIDE } from '@artlux/ix-contracts';
-import type { Problem, Project } from '@artlux/ix-contracts';
+import { CSV_BYTES, LIBRARY, libraryPins, readCsv, MAX_CODE, MAX_SIDE, MIN_SIDE } from '@artlux/ix-contracts';
+import type { Problem, Project, Tables } from '@artlux/ix-contracts';
 import { checkProject, graphs } from '@artlux/ix-project';
 import { codesOf, plain, reordered, unplugged } from './border.ts';
 import { markOf, pngOf, saidOf, sceneOf, useOf, writing } from './code.ts';
-import type { CodeArgs, Tried, TryScene, WriteArgs } from './code.ts';
+import type { CodeArgs, See, Tried, TryScene, WriteArgs } from './code.ts';
 import { Other, withOthers } from './scenes.ts';
 import { did, DOS, lostWires, manual, MAX_EDITS, NO_CODE, onlyWhile, PLAYED, prepare, SHORT, SUGAR, twoPages } from './edit.ts';
 import type { Prepared } from './edit.ts';
@@ -171,6 +171,12 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const grows = () => proposing && !!host.adds?.();
   /** The edits that `see` or `simulate` tried last: kept with one word, instead of being written once more. */
   let lastTried: { edits: unknown[]; talk: unknown } | null = null; const tryingNow = (edits: unknown[] | undefined) => { if (edits && grows()) lastTried = { edits, talk: host.adds!() }; };
+  /** The tables that this piece names, read now: a visit that is tried plays with the rows of the real file. */
+  const sheets = async (p: Project): Promise<{ tables?: Tables }> => {
+    if (!host.bytes) return {};
+    const files = [...new Set(usesOf(p).map(u => u.file))].filter(f => /\.(csv|tsv)$/i.test(f)), all = await Promise.all(files.map(async f => [sameFile(f), await (async () => host.bytes!(f, CSV_BYTES))().catch(() => null), f] as const));
+    return { tables: Object.fromEntries(all.flatMap(([k, b, f]) => (b ? [[k, readCsv(b, f)]] : []))) };
+  };
   const mine: { id: string; after: string; why: string }[] = [];
   const places: Given = new Map();
   /** The last one, until the next. `on`: the version it was made on. */
@@ -435,10 +441,10 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
     async check(a: { from?: number; visits?: boolean; wish?: string }, signal) {
       const real = await host.project(), { p, note } = await base(real);
       if (a.visits) {
-        const go: Rehearse = options.rehearse ?? ((x, o) => rehearse(x, { ...o, now: () => performance.now() })), wish = a.wish ?? '', o = { wish, ...(signal && { signal }) };
+        const go: Rehearse = options.rehearse ?? ((x, o) => rehearse(x, { ...o, now: () => performance.now() })), wish = a.wish ?? '', o = { wish, ...(signal && { signal }) }, t = await sheets(p), look: See | undefined = host.see && ((v, s) => host.see!({ ...v, ...t }, s));
         const key = `${touches(wish)} ${JSON.stringify(p)}`;
         // The drawn half takes seconds. The model asks for it, and then the app for the same piece: it is played once.
-        const [f, d] = await Promise.all([go(p, { ...o, maxMs: REHEARSE_MS }), !host.see ? null : drawnOnce?.key === key ? drawnOnce.is : rehearseDrawn(p, host.see, o)]); drawnOnce = d && !d.untried.some(t => /no answer|too slow/.test(t)) && !signal?.aborted ? { key, is: d } : null; if (asked) delete f.plan; else asked = f.plan !== undefined; return `${head(real)}${p === real ? '' : note}\n${rehearsed(f, d)}`;
+        const [f, d] = await Promise.all([go(p, { ...o, ...t, maxMs: REHEARSE_MS }), !look ? null : drawnOnce?.key === key ? drawnOnce.is : rehearseDrawn(p, look, o)]); drawnOnce = d && !d.untried.some(t => /no answer|too slow/.test(t)) && !signal?.aborted ? { key, is: d } : null; if (asked) delete f.plan; else asked = f.plan !== undefined; return `${head(real)}${p === real ? '' : note}\n${rehearsed(f, d)}`;
       }
       const l = await problems(p), errors = l.filter(x => x.level === 'error').length;
       return `${head(real)}${p === real ? '' : note}\n${l.length ? `${plural(errors, 'error')}, ${plural(l.length - errors, 'warning')}.\n${page(l.map(problemLine(p)), a.from ?? 0, n => `check with "from": ${n}`)}` : 'No problem found. That does not prove that the piece moves as wanted: simulate a visit.'}${(h => (h.length && !a.from ? `\nFor the people who come (hints, no faults):\n${h.map(x => `- ${x.text}`).join('\n')}` : ''))(people(p).filter(x => !x.key.startsWith('alone')))}${[...(a.from ? [] : [...deadLines(p), ...fullPages(p)]), ...await total(p)].map(x => `\n${x}`).join('')}`;
@@ -454,7 +460,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       if (heavy > MAX_RUNNING) refuse(`${tooMany(heavy)}. Nothing was simulated.`);
       tryingNow(all);
       const go: Simulate = options.simulate ?? ((x, s, o) => simulate(x, s, { ...o, now: () => performance.now() }));
-      return `${head(p)} Simulated${a.edits ? ` with your edits${t?.on != null ? ` on top of your proposal ${quote(t.on, 120)}` : ''}, which are NOT in the piece${grows() ? '. To keep them: edit with {"keepTried": true}' : ''}` : ''}: no lamp, no screen, nothing kept.${b?.note ?? ''}${more}\n${await go(q, a.script ?? [{ wait: 10 }], { ...(signal && { signal }), maxMs: options.maxMs ?? 10_000 })}`;
+      return `${head(p)} Simulated${a.edits ? ` with your edits${t?.on != null ? ` on top of your proposal ${quote(t.on, 120)}` : ''}, which are NOT in the piece${grows() ? '. To keep them: edit with {"keepTried": true}' : ''}` : ''}: no lamp, no screen, nothing kept.${b?.note ?? ''}${more}\n${await go(q, a.script ?? [{ wait: 10 }], { ...(signal && { signal }), ...await sheets(q), maxMs: options.maxMs ?? 10_000 })}`;
     },
     async picture(a: { file: string; width?: number; part?: Box; seconds?: number }, signal) {
       const file = await named(a.file), r = await host.picture!({ file, width: a.width ?? SMALL, ...(a.part && { part: a.part }), ...(a.seconds !== undefined && { seconds: a.seconds }) }, signal);
@@ -476,7 +482,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const p = await host.project(), { t, all, more } = await trying(p, a.edits), b = t ? null : await base(p), q = t?.made.project ?? b!.p, heavy = running(q);
       if (heavy > MAX_RUNNING) refuse(`${tooMany(heavy)}. Nothing was played.`);
       const eye = eyeOf(q, a, a.beside === undefined ? [] : await sketches(), a.beside === undefined ? [] : await files());
-      const r = await host.see!({ ...(eye && { eye }), project: q, script: a.script?.length ? a.script : [{ wait: 2 }, { look: true }, { wait: 2 }], maxMs: 60_000 }, signal);
+      const r = await host.see!({ ...(eye && { eye }), project: q, script: a.script?.length ? a.script : [{ wait: 2 }, { look: true }, { wait: 2 }], ...await sheets(q), maxMs: 60_000 }, signal);
       if (signal?.aborted) refuse('Cancelled. Nothing was done.');
       if (r.refused !== undefined) refuse(`${line(r.refused, 1500)}${/^Nothing is wired to the table/.test(r.refused) ? ` ${emptyTable(q, eye?.output ?? Object.keys(q.room.outputs).find(k => q.room.outputs[k]!.kind === 'table') ?? 'table')}${!a.edits && grows() && lastTried?.talk === host.adds!() ? ' Was the wire only in edits that you tried? They are not in the piece: keep them with edit {"keepTried": true}, or give the same "edits" to see.' : ''}` : ''}`);
       shown = pngOf(r.png); tryingNow(all); const cost = [...drawnLine(r.drawn), ...costLines(q, await weigh(namedFiles(q)), true)];

@@ -35,6 +35,8 @@ export interface Host {
   assets?(): Soon<{ files: string[]; more: boolean }>;
   /** The same files with what is known of them, as the page Content shows them. Then `assets` is not asked. A film that is still being read has no length yet. */
   content?(): Soon<{ items: ContentItem[] }>;
+  /** The bytes of a small file of the project, for the sheet of a *TableFile* in a visit that is tried. Null: it is not there, or it has more than `most`. Absent: such a node has no rows then. */
+  bytes?(file: string, most: number): Soon<Uint8Array | null>;
   /** Is this file of the project there? Asked for each file the piece names, never from the list above: that one may be cut. */
   has?(file: string): Soon<boolean>;
   /** Code of a ThreeJS or a Shader, tried in a closed page beside the piece. Absent: nothing here can, and the tool `try_code` is not offered. */
