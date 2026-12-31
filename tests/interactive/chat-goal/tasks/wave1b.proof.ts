@@ -1,6 +1,7 @@
 import type { Project, Value } from '@artlux/ix-contracts';
 import { change, connect, give, place } from '../../../../packages/ix-blocks/test/stage.ts';
-import { but, BLACK, Make, rgb } from '../kit/make.ts';
+import { but, BLACK, Make, machine, rgb } from '../kit/make.ts';
+import type { ArrowSpec } from '../kit/make.ts';
 import type { Proof } from '../kit/types.ts';
 import { nothing as none } from './a.proof.ts';
 import { TASKS as BOTH, WAVE1B } from './wave1b.ts';
@@ -26,11 +27,20 @@ const generous = (p: Project) => but(p, q => { const g = q.blocks['quiz-from-tab
 /** It stands still: a poster with the first question. */
 const poster = (words: [text: string, x: number, y: number, size?: number][]) => { const m = new Make('Poster').table(); words.forEach(([Text, x, y, Size = 40], i) => m.add(`t${i}`, 'text-2d', { Text, Size, At: { x, y } })); return sheet(m, words.map((_, i) => `t${i}`), 'table.Background'); };
 const THINGS = { 'Things 1': 'Whale, Crab', 'Things 2': 'Fox, Snail', 'Things 3': 'Owl, Bee' }, NINE: [string, number, number][] = ['Water', 'Land', 'Air'].map((w, i): [string, number, number] => [w, (i - 1) * 500, -300]).concat(['Whale', 'Crab', 'Fox', 'Snail', 'Owl', 'Bee'].map((w, i): [string, number, number] => [w, (i - 2.5) * 250, 300]));
+// ── a circle on a spring ──
+const spring = (Bounce: number, { wrong = false, swings = false } = {}) => {
+  const states = { mid: ['Middle', undefined, { sets: [{ channel: 'to', to: 0 }] }], left: ['Left', undefined, { sets: [{ channel: 'to', to: wrong ? 500 : -500 }] }], right: ['Right', undefined, { sets: [{ channel: 'to', to: wrong ? -500 : 500 }] }] } as Parameters<typeof machine>[0], arrows: ArrowSpec[] = [['mid', 'left', 'Left'], ['mid', 'right', 'Right'], ['left', 'right', 'Right'], ['right', 'left', 'Left']];
+  const m = new Make('Spring').table().screen('Wall').channel('to', 'number', 0, { write: 'logic', min: -900, max: 900 }).puckUI('menu', 'Menu', {}, d => d.add('l', 'button', {}, { name: 'Left' }).add('r', 'button', {}, { name: 'Right' }).add('p', 'puck-page', { Otherwise: 'Page' }).wire('l.Pressed > out.Left; r.Pressed > out.Right; p.Puck UI > out.Puck UI'));
+  m.project.pucks.menu!.outputs.unshift({ name: 'Left', kind: 'event' }, { name: 'Right', kind: 'event' });
+  m.add('menuui', 'puck:menu', {}, { puck: 1 }).logic('logic', 'Logic', machine(states, arrows)).add('soft', 'damper', { Time: 0.8, Bounce, Input: { channel: 'to' } }).add('sway', 'lfo', { Speed: 0.7 }).add('x', 'formula', { Formula: swings ? 'A + if(abs(C) > 1, (B - 0.5) * 120, 0)' : 'A', C: { channel: 'to' } }).add('at', 'point-join').add('red', 'fill-paint', { Colour: RED }).add('ball', 'circle', { Radius: 90 })
+    .wire('menuui.Puck UI > table.Puck UI; menuui.Left > logic.Left; menuui.Right > logic.Right; soft.Output > x.A; sway.Wave > x.B; x.Result > at.X; at.Point > ball.At; red.Paint > ball.Paint'); return sheet(m, ['ball']);
+};
 
 const N: Record<string, () => Proof> = {
   'n7-chart': () => ({ right: { table: made(chart()) }, wrong: [...nothing('n7-chart'), { why: 'the numbers were copied', made: made(chart(undefined, { fixed: true })), misses: ['file'] }, { why: 'all bars as long', made: made(chart('900')), misses: ['lengths', 'file'] }, { why: 'the largest first', made: made(chart(undefined, { sort: '-Diameter' })), misses: ['lengths', 'file'] }] }),
   'n8-quiz': () => ({ right: { block: made(quiz()), 'in order': made(quiz({ 'By chance': false })) }, wrong: [...nothing('n8-quiz'), { why: 'only ten questions', made: made(quiz({ Questions: 10 })), misses: ['all', 'score'] }, { why: 'each answer gives a point', made: made(quiz({}, generous)), misses: ['score'] }, { why: 'the first question, and nothing answers', made: made(poster([['How many legs has a spider?', 0, -200], ['Six', -400, 200], ['Eight', 0, 200], ['Ten', 400, 200]])), misses: ['next', 'all', 'score'] }] }),
   'n9-sort': () => ({ right: { block: made(ready('into-place', { ...THINGS, Words: 'Well done' })) }, wrong: [...nothing('n9-sort'), { why: 'words that do not move', made: made(poster(NINE)), misses: ['done', 'careful'] }, { why: 'it always says well done', made: made(poster([...NINE, ['Well done', 0, 0]])), misses: ['done', 'careful'] }, { why: 'another word comes', made: made(ready('into-place', { ...THINGS, Words: 'All in place' })), misses: ['done', 'careful'] }] }),
+  'n10-spring': () => ({ right: { damper: made(spring(0.6)) }, wrong: [...nothing('n10-spring'), { why: 'it stops softly', made: made(spring(0)), misses: ['swings'] }, { why: 'the wrong side', made: made(spring(0.6, { wrong: true })), misses: ['goes', 'swings', 'rests'] }, { why: 'it never rests', made: made(spring(0.6, { swings: true })), misses: ['rests'] }] }),
 };
 // The judge is the same in both languages, so it is proven once.
 export const PROOFS: Record<string, () => Proof> = { ...N, ...Object.fromEntries(Object.entries(N).map(([k, f]) => [`${k}-fr`, f])) };

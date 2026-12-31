@@ -3,7 +3,7 @@
 import { isHue } from '../kit/pixels.ts';
 import type { Pixels } from '../kit/pixels.ts';
 import { readable, says } from '../kit/room.ts';
-import type { Look, Seen } from '../kit/room.ts';
+import type { Look, Room, Seen } from '../kit/room.ts';
 import type { Task } from '../kit/types.ts';
 import { room } from './a.ts';
 import { inFrench } from './easy.ts';
@@ -28,6 +28,9 @@ const QUESTIONS: [question: string, a: string, b: string, c: string, right: 'A' 
 export const QUIZ = `Question,A,B,C,Right,Why\n${QUESTIONS.map(q => `${q.join(',')},The right one is ${q['ABC'.indexOf(q[4]) + 1]!.toLowerCase()}.`).join('\n')}\n`;
 const exact = (word: string): string => `^\\s*(?:[ABC123][.):\\s]+)?${word.replace(/[^\w ]/g, '\\$&')}\\s*$`;
 const onTable = (l: Look): Seen | undefined => l.outputs.Table;
+
+/** The middle of what is red, from 0 to 1. Null: nothing is. */
+const red = async (r: Room): Promise<number | null> => { const b = (await r.see('Wall')).box('red'); return b.share > 0.002 ? b.x + b.w / 2 : null; };
 
 export const WAVE1B: Task[] = [
   { id: 'n7-chart', group: 'N', level: 'medium', language: 'en', title: 'A chart from a file', eye: true, start: room('Planets', 'Wall'), files: { 'assets/planets.csv': 0 }, talk: ['The file planets.csv has the names and the diameters of the planets. Show them on Wall as a bar chart: one red bar for each planet, lying, one below the other in the order of the file, with the white name on its left. The longer the diameter, the longer the bar. When I change the file, the chart has to change too.'],
@@ -58,10 +61,19 @@ export const WAVE1B: Task[] = [
       let ok = !well(l); for (const [w, to] of Object.entries(THERE)) { ok = await r.pull(exact(w), exact(w === 'Fox' ? 'Water' : to)) && ok; await r.wait(300); }
       const early = (await r.watch(4000)).some(well); await r.pull(exact('Fox'), exact('Land')); const late = await r.until(well, 8000); j.is('done', ok && late !== null, late); j.is('careful', !early);
     } },
+  { id: 'n10-spring', group: 'N', level: 'medium', language: 'en', title: 'A circle on a spring', eye: true, start: room('Spring', 'Table', 'Wall'), talk: ['Wall shows a red circle in the middle. Around puck 1 add two buttons "Left" and "Right". The circle goes to that side of Wall as if it hung on a spring: it goes a little too far, swings back, and comes to rest.'],
+    points: { middle: { say: 'The red circle should be in the middle at the start.' }, goes: { say: 'The circle does not go to the side whose button I touch.', needs: ['middle'] }, swings: { say: 'It should go too far and swing back, like on a spring.', needs: ['goes'] }, rests: { say: 'The circle never comes to rest.', needs: ['goes'] } },
+    async judge(j) {
+      const r = await j.room({ eye: true }); await r.place(1); await r.wait(1500); const from = await red(r); j.is('middle', from !== null && Math.abs(from - 0.5) < 0.04, from);
+      const go = async (word: string) => { const ok = await r.press(word, { puck: 1 }), way: number[] = []; for (let i = 0; i < 40; i++) { way.push(await red(r) ?? -1); await r.wait(100); } await r.wait(6000); const end = await red(r) ?? -1; await r.wait(700); return { ok, way, end, still: Math.abs((await red(r) ?? -1) - end) < 0.006 }; };
+      const a = await go('Left'), b = await go('Right'), seen = [a, b].map(x => ({ way: x.way.map(v => Math.round(v * 100)), end: x.end })); j.is('goes', a.ok && b.ok && a.end > 0 && a.end < 0.4 && b.end > 0.6, seen);
+      j.is('swings', Math.min(...a.way.filter(v => v >= 0)) < a.end - 0.012 && Math.max(...b.way) > b.end + 0.012, seen); j.is('rests', a.still && b.still);
+    } },
 ];
 const FRENCH: Record<string, string> = {
   'n7-chart': 'Le fichier planets.csv contient les noms et les diamètres des planètes. Montre-les sur Wall dans un graphique : une barre rouge par planète, couchée, l\'une sous l\'autre dans l\'ordre du fichier, avec le nom en blanc à sa gauche. Plus le diamètre est grand, plus la barre est longue. Quand je change le fichier, le graphique doit changer aussi.',
   'n8-quiz': 'Le fichier questions.csv contient 20 questions, chacune avec trois réponses A, B et C. Right est la lettre de la bonne, et Why une phrase qui l\'explique. Fais-en un quiz sur la table : une question à la fois, et on touche une réponse avec le doigt. Une bonne réponse donne un point. Puis la question suivante arrive, jusqu\'à ce que les 20 soient passées, chacune une seule fois. À la fin, la table montre combien de réponses étaient bonnes.',
   'n9-sort': 'Un jeu sur la table : les trois grands mots Water, Land et Air, et six petits mots : Whale, Crab, Fox, Snail, Owl, Bee. On tire chaque petit mot avec le doigt sur le grand mot où il va : Whale et Crab vers Water, Fox et Snail vers Land, Owl et Bee vers Air. Quand les six sont bien placés, "Well done" apparaît, pas avant.',
+  'n10-spring': 'Wall montre un cercle rouge au milieu. Ajoute autour du puck 1 deux boutons "Left" et "Right". Le cercle va de ce côté de Wall comme au bout d\'un ressort : il va un peu trop loin, revient, puis s\'arrête.',
 };
 export const TASKS: Task[] = WAVE1B.flatMap(t => [t, inFrench(t, FRENCH[t.id]!)]);
