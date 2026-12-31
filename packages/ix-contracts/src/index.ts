@@ -33,6 +33,7 @@ export * from './talk.ts';
 export * from './area.ts';
 export * from './objects.ts';
 export * from './people.ts';
+export * from './tracking.ts';
 export * from './light.ts';
 export * from './widgets.ts';
 export * from './play.ts';

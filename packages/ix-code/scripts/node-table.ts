@@ -10,7 +10,7 @@ import type { PinSpec, Shelf, Value } from '@artlux/ix-contracts';
 const at = (name: string) => new URL(`../skill/${name}`, import.meta.url);
 export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), READABLE = at('node-scenes/readable.md'), FORMULA = at('node-scenes/formula.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes', 'camera', 'room', 'sound', 'sdf', 'table'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
 /** The files of the other nodes, by category. A category that stands in none of them is an error, not a hole. */
-export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Numbers', 'Input'], 'nodes-3d': ['3D'], 'nodes-sdf': ['SDF'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Outputs'], 'nodes-sound': ['Sound'] };
+export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Numbers', 'Input', 'Tracking'], 'nodes-3d': ['3D'], 'nodes-sdf': ['SDF'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Outputs'], 'nodes-sound': ['Sound'] };
 /** The nodes that most scenes need. For a new one that belongs here, take another one out: the test holds the size. */
 const MAIN = new Set(`lfo damper stopwatch map-range multiply add sine cosine image-file from-hsl
   renderer-3d box sphere plane cylinder quad text-3d group-3d pbr-material directional-light spot-light skybox-light camera orbit-camera effects transform-3d

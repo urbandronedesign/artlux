@@ -180,8 +180,8 @@ No "see also" rows in the list.
 
 `node-libraries.md` was not there yet when this was written. The rule for it:
 
-- A new node names one of the 12 categories and a group. It may make a new group.
-- A 13th category needs the owner's yes. The test caps the number at 12.
+- A new node names one of the 13 categories and a group. It may make a new group.
+- A 14th category needs the owner's yes. The test caps the number at 13. The 13th is *Tracking* ([tracking-nodes.md](tracking-nodes.md)): a room with a sensor is a kind of piece of its own, and in *Input* its nodes would stand among pucks and boards.
 - Likely places: sensors and boards → Input and Outputs › Devices; text, tables, network data → Numbers ▸ Words, or a new group *Data*; sound of [sound-library.md](sound-library.md) → Sound; physics and crowds → 3D.
 - A node from a library file declares it in its manifest (`category`, `group`); it is added after the built-in ones. Built together with the libraries, not before. No manifest is read today.
 

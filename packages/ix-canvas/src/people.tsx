@@ -1,6 +1,6 @@
 // The kind *People* of the page Controls: a floor seen from above. Its people are simulated; what the piece knows of them has a number, as the node *People* gives it.
 import { useContext, useEffect, useReducer, useRef } from 'react';
-import { PEOPLE } from '@artlux/ix-contracts';
+import { HEARS_SENSOR } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { FLOOR, MOST_ABOUT, SIZES } from '@artlux/ix-puck';
 import { graphs, nodeName } from '@artlux/ix-project';
@@ -24,7 +24,7 @@ export function PeoplePage({ project }: { project: Project }) {
   // Who is heard: the sensor of the room, or those who are put on this floor.
   const who = sim?.hears, crowd = Object.entries(side?.feed.now?.people ?? {}), count = (n: number, name?: string) => (walls.has(name ?? '') ? `${n} ${n === 1 ? 'hand' : 'hands'}` : n === 1 ? '1 person' : `${n} people`);
   const says = who === 'floor' ? 'Simulated people. Take them away to hear the sensor.' : who === 'sensor' ? !crowd.some(([, a]) => a.heard) ? 'The sensor is silent.' : `The sensor is heard: ${crowd.length > 1 ? crowd.map(([name, a]) => `${name} ${count(a.people.length, name)}`).join(', ') : count((area ?? crowd[0]?.[1])?.people.length ?? 0, crowd[0]?.[0])}` : null;
-  const can = floor && sim!.speed === null, asks = graphs(project).flatMap(({ path, graph }) => Object.keys(graph.nodes).sort().filter(id => graph.nodes[id]!.use === PEOPLE).map(id => ({ path, id, name: nodeName(project, graph.nodes[id]!, id), apart: !trailTo(project, path), place: path === 'root' ? project.name : partOf(project, path)?.name ?? '?' })));
+  const can = floor && sim!.speed === null, asks = graphs(project).flatMap(({ path, graph }) => Object.keys(graph.nodes).sort().filter(id => HEARS_SENSOR.has(graph.nodes[id]!.use)).map(id => ({ path, id, name: nodeName(project, graph.nodes[id]!, id), apart: !trailTo(project, path), place: path === 'root' ? project.name : partOf(project, path)?.name ?? '?' })));
   return <div className="touches on-floor">
     <svg ref={map} className={can ? 'glass floor can' : 'glass floor'} viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`} style={{ aspectRatio: `${W} / ${H}`, '--as': W / H } as React.CSSProperties} role="img" aria-label="The floor"
       onPointerDown={e => { if (e.button !== 0 || !can) return; const id = near(e)?.id ?? floor.add(at(e)); if (id === null) return; e.currentTarget.setPointerCapture(e.pointerId); held.current.set(e.pointerId, id); }}
@@ -49,6 +49,6 @@ export function PeoplePage({ project }: { project: Project }) {
     </div>
     <section className="listens"><h4>In the project</h4>
       {asks.map(l => <button key={`${l.path} ${l.id}`} className="listen" data-listens={`${l.path} ${l.id}`} disabled={l.apart} title={l.apart ? 'Nothing in the project uses this yet' : 'Show it on the canvas'} onClick={() => api.show(l.path, l.id)}><b>{l.name}</b><span className="mute">people</span><span className="stands">{l.place}</span></button>)}
-      {!asks.length && <p className="mute">No People node yet. It is in the category Input.</p>}</section>
+      {!asks.length && <p className="mute">No node that hears the sensor yet. They are in the category Tracking.</p>}</section>
   </div>;
 }

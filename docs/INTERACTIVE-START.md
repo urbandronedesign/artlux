@@ -59,7 +59,7 @@ You can mix them. What the chat makes are ordinary nodes, and you can change eac
 
 ## Find a node
 
-Double-click an empty place of the canvas, or press `Tab`. The nodes are sorted in twelve categories, by what you want to do:
+Double-click an empty place of the canvas, or press `Tab`. The nodes are sorted in thirteen categories, by what you want to do:
 
 | Category | When you want to |
 | --- | --- |
@@ -68,6 +68,7 @@ Double-click an empty place of the canvas, or press `Tab`. The nodes are sorted 
 | **Time** | make something move by itself |
 | **Numbers** | calculate, write words, make many |
 | **Input** | react to people and devices |
+| **Tracking** | know who walks there, and whose hand is on the wall |
 | **Interface** | give them something to press, turn and read |
 | **Pictures** | show a film, an image, a colour or an effect |
 | **Sound** | be heard, and hear |
@@ -428,7 +429,7 @@ is left to that program: the sensor is not heard here, and *People* says why.
 To choose another port or a network card, and to lay the floor into the picture, open **Outputs** and press **Sensor**:
 [Set the sensor up](INTERACTIVE-SENSORS.md#set-the-sensor-up).
 
-1. Add a **People**. It is in *Input*. Click it and press F1: its help draws a circle for each person.
+1. Add a **People**. It is in *Tracking*. Click it and press F1: its help draws a circle for each person.
 2. Wire *Points* to *At* of a *Circle*, the *Circle* to a *Renderer*, and the *Renderer* to a *Screen*.
 3. Open the page **Controls** and press **People**. Click on the floor: somebody stands there. Pull them: they walk. Pull
    them over the edge, or click with the right button: they are gone.

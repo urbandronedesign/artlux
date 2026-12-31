@@ -262,7 +262,7 @@ photographer does. Search for *lens shift* and you find it, with a patch that sh
 
 <!-- generated:interactive-nodes — DO NOT EDIT BY HAND. Regenerate with: npm run docs:gen -->
 
-**The categories:** [Patch](#patch) · [Logic](#logic) · [Time](#time) · [Numbers](#numbers) · [Input](#input) · [Interface](#interface) · [Pictures](#pictures) · [Sound](#sound) · [2D](#2d) · [3D](#3d) · [SDF](#sdf) · [Outputs](#outputs)
+**The categories:** [Patch](#patch) · [Logic](#logic) · [Time](#time) · [Numbers](#numbers) · [Input](#input) · [Tracking](#tracking) · [Interface](#interface) · [Pictures](#pictures) · [Sound](#sound) · [2D](#2d) · [3D](#3d) · [SDF](#sdf) · [Outputs](#outputs)
 
 ## Patch
 
@@ -1680,7 +1680,6 @@ What people and devices do.
 
 - **On the table:** Puck, TableObject
 - **Touch:** Touches, TouchGesture, TouchOrbit, HitZone, Drag
-- **People:** People
 - **Devices:** WebSocketReceiver, OSCReceiver
 - **Anyone:** Idle
 
@@ -1931,35 +1930,6 @@ Things that fingers take, move and put down, several people at once. It says whe
 
 Also found by: drag and drop, move things, take, pick up, put down, drop, snap, magnet, slot, puzzle, sort things by hand, jigsaw, card, sticker, pull things, movable, draggable, draggable objects, drag drop, put in order by hand, matching game, move cards, tangram, throw.
 
-### People
-
-Tells where people are on a floor, or hands on a wall, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.
-
-| Setting | Kind | Starts at | Limits or choices | Meaning |
-| --- | --- | --- | --- | --- |
-| **Where** | text | empty |  | Which floor or wall: the name of an area of the room. A wall for hands gives one for each hand. Empty: the first floor. |
-| **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor or wall, from its middle. |
-| **Most** (More) | number | 30 | 1 to 100 | More people than this are left out. Those who came first stay. |
-
-| Output | Gives | Meaning |
-| --- | --- | --- |
-| **Count** | number | How many people, or hands, are there. |
-| **Points** | point, or a list, in mm | Where each one is, as Units says. |
-| **Ids** | number, or a list | A number for each one, for Key of a ForEach. It stays with them, and no other one gets it in this visit. |
-| **Entered** | event | Fires when somebody comes, and carries the place. Not for those who are there at the start. |
-| **Left** | event | Fires when somebody goes, and carries the last place. |
-| **Speed** (More) | number, or a list, in m/s | How fast each one walks, in metres a second. |
-| **Direction** (More) | number, or a list, in degrees | Where each one walks to: 0 is up, 90 is to the right. Who stands still keeps the last one. |
-| **Duration** (More) | number, or a list, in seconds | How long each one has been there. |
-| **Size** (More) | number, or a list | How wide each one is, in the unit of Points. 0: the sensor does not tell. |
-| **Running** (More) | switch | On while something tells where people are. |
-
-Its inputs and outputs change with its settings or its code. Above are those of a new one.
-
-**Try this (F1):** Click on the floor: somebody stands there, and gets a circle. Pull them: they walk.
-
-Also found by: hand, wall, touch wall, person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
-
 ### WebSocketReceiver
 
 Hears one value from a small board or a program, such as {"distance": 12.3}. The device connects to this PC, or this PC to it: that is in the room.
@@ -2034,6 +2004,41 @@ Tells when nobody has used the table for some time, to go back to the start. Wha
 **Try this (F1):** Do not touch the table for 3 seconds: the strip gets cold. Then touch it.
 
 Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensaver, nobody there.
+
+## Tracking
+
+Who walks there, and whose hand is on the wall.
+
+- **Who is there:** People
+
+### People
+
+Tells where people are on a floor, or hands on a wall, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | empty |  | Which floor or wall: the name of an area of the room. A wall for hands gives one for each hand. Empty: the first floor. |
+| **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor or wall, from its middle. |
+| **Most** (More) | number | 30 | 1 to 100 | More people than this are left out. Those who came first stay. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Count** | number | How many people, or hands, are there. |
+| **Points** | point, or a list, in mm | Where each one is, as Units says. |
+| **Ids** | number, or a list | A number for each one, for Key of a ForEach. It stays with them, and no other one gets it in this visit. |
+| **Entered** | event | Fires when somebody comes, and carries the place. Not for those who are there at the start. |
+| **Left** | event | Fires when somebody goes, and carries the last place. |
+| **Speed** (More) | number, or a list, in m/s | How fast each one walks, in metres a second. |
+| **Direction** (More) | number, or a list, in degrees | Where each one walks to: 0 is up, 90 is to the right. Who stands still keeps the last one. |
+| **Duration** (More) | number, or a list, in seconds | How long each one has been there. |
+| **Size** (More) | number, or a list | How wide each one is, in the unit of Points. 0: the sensor does not tell. |
+| **Running** (More) | switch | On while something tells where people are. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Click on the floor: somebody stands there, and gets a circle. Pull them: they walk.
+
+Also found by: hand, wall, touch wall, person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
 
 ## Interface
 

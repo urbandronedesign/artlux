@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, SHADER, SHADER_MATERIAL, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, HEARS_SENSOR, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, SHADER, SHADER_MATERIAL, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -231,8 +231,10 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
   const paged = pin.name === 'On Page', EVERY = 'every page', pages = paged ? [...new Set(Object.values(graphAt(project, path)!.nodes).flatMap(n => (n.machine ? Object.values(n.machine.states).map(s => s.name) : [])))] : [];
   /** The table, all, or one screen: whose glass is heard. */
   const glass = pin.name === 'Where' && pin.value === ON_TABLE ? [ON_TABLE, ...outputOrder(project.room.outputs).filter(o => project.room.outputs[o]!.kind === 'screen'), ON_ALL].map((o): [string, string] => [o, own(project.room.outputs, o)?.name ?? o]) : null;
+  /** The areas of the room, for the nodes that hear the sensor. A name that is there no longer stays, with a question mark. */
+  const areas = pin.name === 'Where' && HEARS_SENSOR.has(node.use) ? [['', node.use === 'artlux/hands@1' ? 'The first wall' : 'The first floor'] as [string, string], ...Object.keys(project.room.areas ?? {}).sort().map((a): [string, string] => [project.room.areas![a]!.name, project.room.areas![a]!.name])] : null;
   const device = deviceOf(node.use, pin.name), devices = useContext(DevicesContext), feeds = useContext(FeedsContext), from = pin.name !== 'Source' ? null : node.use === NDI ? 'ndi' : node.use === SPOUT ? 'spout' : null;
-  const options: [string, string][] | null = glass ?? (pin.name === 'Object' && node.use === TABLE_OBJECT ? objectOptions(project) : pin.name === 'Device' && deviceNeed(node.use) ? deviceOptions(project, node.use) : pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => fitsOutput(node.use, project.room.outputs[o])).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
+  const options: [string, string][] | null = glass ?? areas ?? (pin.name === 'Object' && node.use === TABLE_OBJECT ? objectOptions(project) : pin.name === 'Device' && deviceNeed(node.use) ? deviceOptions(project, node.use) : pin.name === 'Output' && outputs ? [...(outputs === 'table' ? [] : [['+', `+ new ${outputs}…`] as [string, string]]), ...Object.keys(project.room.outputs).sort().filter(o => fitsOutput(node.use, project.room.outputs[o])).map((o): [string, string] => [o, project.room.outputs[o]!.name])]
     : channel ? [['+', NEW], ...byName(project).filter(c => node.use === CHANNEL_NODE || project.channels[c]!.kind === 'number').map((c): [string, string] => [c, project.channels[c]!.name])] : pin.name === 'Otherwise' && node.use === 'artlux/puck-page@1' ? otherPages(graphAt(project, path)) : pages.length ? [['', EVERY], ...pages.map((s): [string, string] => [s, s])] : null);
   const choose = (to: string) => {
     if (pin.name === 'Object' && node.use === TABLE_OBJECT) return chooseObject(api, project, path, id, to);

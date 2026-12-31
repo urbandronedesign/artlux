@@ -202,6 +202,24 @@ test('a program on 127.0.0.1 sends, and its person stands in the facts of a visi
   // Nobody wants it: the door closes.
   clearInterval(images); ears.want(false, 'studio'); await until('closed', () => r.d.pid() === undefined);
 });
+test('a project with another node of the sensor and no People is heard too, and its wall is told as a wall', async () => {
+  const port = await freePort(), r = room(() => ({ port, card: null }));
+  (globalThis as { window?: unknown }).window = { ix: r.win };
+  // A copy of the module of its own: the one of the test above holds on to the window that it had.
+  const again = '../../src/interactive/renderer/hears.ts?again', { createListening } = await import(again) as typeof import('../../src/interactive/renderer/hears.ts');
+  const { HEARS_SENSOR } = await import('@artlux/ix-contracts');
+  // Stands for a node that is to come.
+  const OTHER = 'artlux/hit-zone@1'; (HEARS_SENSOR as Set<string>).add(OTHER); ends.push(() => (HEARS_SENSOR as Set<string>).delete(OTHER));
+  const area = (name: string, kind: string, from: string) => ({ name, kind, from, screens: ['left'], place: { by: 'numbers', width: 5.825, height: 3.125, x: 0, y: 0, turn: 0, mirror: false } });
+  const project = { room: { format: 1, outputs: { left: { kind: 'screen', name: 'Left', width: 1920, height: 1080 } }, areas: { a: area('Floor', 'people', 'SOL'), b: area('Wall', 'touch', 'MUR') } }, root: { nodes: { who: { use: OTHER, at: [0, 0] } }, wires: [] }, blocks: {}, pucks: {}, channels: {} } as unknown as Project;
+  const ears = createListening(1, project), seeing = createSeeing();
+  let facts: PeopleFacts = {}, t = 0;
+  const images = setInterval(() => { ears.want(true, 'studio'); facts = seeing.step(t += 16, ears.see()); }, 16);
+  ends.push(() => { clearInterval(images); ears.stop(); });
+  const end = await program(port, () => 1);
+  await until('somebody', () => facts.Floor?.people.length === 1 && facts.Wall?.people.length === 1);
+  assert.equal(facts.Wall!.touch, true); assert.equal(facts.Floor!.touch, undefined); end(); ears.want(false, 'studio');
+});
 test('a window that has not said it has the dots gets no more; a new one begins again', async () => {
   const port = await freePort(), r = room(() => ({ port, card: null }), { slow: true }), dots = () => r.got.filter(m => m.is === 'dots').length;
   r.win.onHears(() => {}); r.win.hears({ do: 'hello' }); r.win.hears({ do: 'need', needs: [{ n: 1, on: true, by: 'studio' }] });

@@ -1,7 +1,7 @@
 // The sensor, for the visit of each project: which visits want it, the newest dots of the door (main/hears.ts), and the areas of the room made ready for them.
 // Join, tracker and smoothing are not here (ix-puck/seen.ts): a visit that nobody looks at does them in its own images.
 // Hands on a wall are made at the door (main/hands.ts); here they become fingers of their screens (ix-puck/hands.ts) the moment they are told, not at the next image.
-import { areaDefault, areaMap, HEARS_FINGERS, outputOrder, PEOPLE, pictureSize } from '@artlux/ix-contracts';
+import { areaDefault, areaMap, HEARS_FINGERS, hearsSensor, outputOrder, pictureSize } from '@artlux/ix-contracts';
 import type { AreaMap, Project, RoomArea } from '@artlux/ix-contracts';
 // By its own door: the barrel holds pages too, and the tests of the app read this file in node.
 import { createHandFingers, HAND_IN_M, HAND_OUT_M } from '@artlux/ix-puck/hands';
@@ -63,7 +63,7 @@ export function sensorSide(n: number): SensorSide {
 }
 
 export interface Listening {
-  /** Once for each image: whether this visit wants to hear now. A project without *People* wants nothing. */
+  /** Once for each image: whether this visit wants to hear now. A project without a node of `HEARS_SENSOR` wants nothing for people. */
   want(on: boolean, by: HearsNeed['by']): void;
   /** For `createSim`: what the sensor says, or undefined when this PC knows of none. */
   see(): Seen | undefined;
@@ -86,7 +86,7 @@ export function createListening(n: number, first: Project, touch?: (w: OnScreens
   const ready = (a: RoomArea, says?: string): SeenArea => {
     const size = sizeOf(a), key = JSON.stringify([a.place, size.width, size.height]);
     let m = maps.get(a.name); if (m?.key !== key) maps.set(a.name, m = { key, map: areaMap(a, size) });
-    return { name: a.name, from: a.from, join: a.join, smooth: a.smooth, ahead: a.ahead, edgeIn: a.edgeIn, edgeOut: a.edgeOut, map: m.map, ...(says && { says }) };
+    return { name: a.name, from: a.from, join: a.join, smooth: a.smooth, ahead: a.ahead, edgeIn: a.edgeIn, edgeOut: a.edgeOut, map: m.map, ...(a.kind === 'touch' && { touch: true as const }), ...(says && { says }) };
   };
   const walls = () => Object.keys(project.room.areas ?? {}).sort().map(id => project.room.areas![id]!).filter(a => a.kind === 'touch');
   /** A wall for hands, for *People*: nothing joined, and its edges are those of the fingers. One that names no surface reads the wall, else the first that sends. */
@@ -138,7 +138,7 @@ export function createListening(n: number, first: Project, touch?: (w: OnScreens
     want(on, by) {
       if (has === null) {
         const uses = graphs(project).flatMap(({ graph }) => Object.values(graph.nodes).map(x => x.use));
-        has = uses.includes(PEOPLE);
+        has = hearsSensor(project);
         // A wall one can touch is heard for touch nodes too, with nobody on a floor.
         hands = Object.values(project.room.areas ?? {}).some(a => a.kind === 'touch') && uses.some(u => HEARS_FINGERS.includes(u));
       }

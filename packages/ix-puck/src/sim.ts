@@ -84,11 +84,11 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
   function withWalls(when: number, floors: PeopleFacts, rooms: RoomFloors | undefined, silent: boolean): PeopleFacts {
     const l = walls?.() ?? [];
     handled ||= glassOn.some(f => l.some(w => w.screens.includes(f.output)));
-    const hands = byHand.step(when, l.length && handled && !silent ? { areas: l.map(w => ({ ...w.area, from: w.area.name })), snap: { surfaces: l.map(w => ({ surface: w.area.name, scaleX: w.width, scaleY: w.height,
+    const hands = byHand.step(when, l.length && handled && !silent ? { areas: l.map(w => ({ ...w.area, from: w.area.name, touch: true as const })), snap: { surfaces: l.map(w => ({ surface: w.area.name, scaleX: w.width, scaleY: w.height,
       blobs: glassOn.filter(f => w.screens.includes(f.output)).map((f, slot) => { const [tx, ty] = w.back([f.x, f.y]); return { slot, id: f.id, tx, ty, u: 0, v: 0, updatedAt: when }; }) })) } } : undefined);
     if (!l.length) return floors;
     // A wall with no hand is told too, silent: or a node *People* that names it would take the simulated floor, which stands for every name, and somebody who walks there would be on the wall.
-    if (quiet?.of !== l) quiet = { of: l, is: Object.fromEntries(l.map(w => [w.area.name, { width: w.width, height: w.height, heard: false, people: [] }])) };
+    if (quiet?.of !== l) quiet = { of: l, is: Object.fromEntries(l.map(w => [w.area.name, { width: w.width, height: w.height, heard: false, people: [], touch: true as const }])) };
     const told = Object.keys(hands).length ? hands : quiet.is;
     if (merged?.of !== floors || merged.and !== told) {
       const under = Object.keys(floors).length ? floors : Object.fromEntries((rooms?.areas ?? []).map(a => [a.name, { width: rooms!.width, height: rooms!.height, heard: false, people: [] }]));

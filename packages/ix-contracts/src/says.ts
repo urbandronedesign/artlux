@@ -1210,6 +1210,20 @@ const SAYS: Record<string, string> = {
     Colour A: The colour of the ground.
     Colour B: The colour of what grows.
     Picture: It grows only where this picture is bright. Nothing wired: everywhere.`,
+  // The pins of the category Tracking. Each step writes only at its own mark, and takes the mark away.
+  // T1
+  //
+  //
+  //
+  // T2
+  //
+  //
+  //
+  // T3
+  //
+  //
+  //
+  // T4
 };
 
 type Told = { in: Map<string, string>; out: Map<string, string> };

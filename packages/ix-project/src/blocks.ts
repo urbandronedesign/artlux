@@ -1,6 +1,6 @@
 // Building blocks (plans/artlux-interactive/building-blocks.md): taken from a library, compared with it, brought up to date, and kept in one.
 // Nothing here writes: each function gives ordinary edits, so all of it is checked and undone like any other.
-import { AUDIO_IN, FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, THREE_CODE, VIDEO_IN, wiresInto } from '@artlux/ix-contracts';
+import { HEARS_SENSOR, AUDIO_IN, FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, THREE_CODE, VIDEO_IN, wiresInto } from '@artlux/ix-contracts';
 import type { BlockCard, Channel, Edit, Graph, GraphNode, GraphPath, Id, LibraryBlock, Machine, MachinePath, Need, Origin, Part, PinRef, Pins, PinsOf, Project, Sheet, State, Value } from '@artlux/ix-contracts';
 import { channelFits, clean, cmp, get, graphAt, graphs, isDeviceName, isObj, jsonBad, machines, nodeName, playedNodes, same, sorted, splitUse, takes, tooNested } from './core.ts';
 import { applyEdits } from './apply.ts';
@@ -487,7 +487,7 @@ export function keepBlock(project: Project, partId: string, fields: KeepFields =
 // ── what still lacks ────────────────────────────────────────────────
 export interface Lack { text: string; graph: GraphPath; node: Id; pin?: string; state?: Id }
 const A: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck UI', table: 'a table', light: 'a light', touch: 'a table to touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone', people: 'people on a floor' };
-const THERE: Partial<Record<Need, (use: string) => boolean>> = { puck: u => u.startsWith('puck:'), table: u => u === 'artlux/table@1', touch: u => u === 'artlux/table@1', light: u => u === 'artlux/led-strip@1', people: u => u === 'artlux/people@1' };
+const THERE: Partial<Record<Need, (use: string) => boolean>> = { puck: u => u.startsWith('puck:'), table: u => u === 'artlux/table@1', touch: u => u === 'artlux/table@1', light: u => u === 'artlux/led-strip@1', people: u => HEARS_SENSOR.has(u) };
 /** The things to do of the first page, short, each with the place to go to. In the order of the canvas: from top to bottom. */
 export function lacking(project: Project, pins: PinsOf = libraryPins): Lack[] {
   if (tooNested(project)) return [];

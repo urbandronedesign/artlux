@@ -1,6 +1,6 @@
 // A visit played with nobody and no window: ix-play on a copy, pucks with real feet, and a page that says what happened.
 // Its result never goes to a room: nothing here knows a lamp or the piece that runs.
-import { clockLater, dateParts, daysLater, hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MOST_PEOPLE, PEOPLE, MAX_VALUES, NOON, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, weekdayOf, WRITES } from '@artlux/ix-contracts';
+import { clockLater, dateParts, daysLater, hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MOST_PEOPLE, hearsSensor, MAX_VALUES, NOON, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, weekdayOf, WRITES } from '@artlux/ix-contracts';
 import type { Graph, Hand, LogLine, ObjectPose, PeopleFacts, PersonPose, PlayOut, Project, PuckId, Folders, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
 import { handsOf, playFrame, shownPage, startPlay, testFeet, testTable, touchable } from '@artlux/ix-play';
 import { graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
@@ -92,7 +92,7 @@ function verb(p: Project, m: Move, i: number, /** Those who came on the floor. *
   if (v === 'put' || v === 'take' && !(who.has(m.take!) && only(m.take!, objectNames(p)) === undefined)) { const o = only(m[v]!, objectNames(p)); if (o === undefined) refuse(`${at}: ${objectNames(p).length ? among('object', m[v]!, objectNames(p)) : 'the room has no object. Make one with the edit setObject, and a node TableObject that looks for it.'}`); m[v] = o; }
   if ((v === 'off' || v === 'on') && !feedsOf(p).some(k => senderOf(k) === m[v])) refuse(`${at}: ${feedsOf(p).length ? among('sender', m[v]!, feedsOf(p).map(k => ({ id: senderOf(k) }))) : 'no NDIReceiver or SpoutReceiver has a Source yet.'}`);
   if (v === 'person') who.add(m.person!);
-  if (v === 'person' && !hasPeople(p)) refuse(`${at}: no node People looks at the floor. Add one first.`);
+  if (v === 'person' && !hearsSensor(p)) refuse(`${at}: no node People looks at the floor. Add one first.`);
   if (v === 'person' && m.at && (Math.abs(m.at[0]) > half(p) + 1 || Math.abs(m.at[1]) > 500)) refuse(`${at}: that is beside the floor. "at" is from [-${half(p)}, -500] to [${half(p)}, 500], with 0, 0 in the middle.`);
   for (const s of m.values ?? []) if (!framePlace(p, s) && !find(p, s).id) refuse(`${at}: ${quote(s)} is a graph. Name a node, as "block:water/lfo".`);
   const place = v === 'go' || v === 'until' ? find(p, m[v]!) : null;
@@ -110,7 +110,8 @@ function verb(p: Project, m: Move, i: number, /** Those who came on the floor. *
   return v;
 }
 
-const hasPeople = (p: Project): boolean => graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE));
+/** The walls for hands of the room, silent: no move of a script puts a hand there, and whoever names one must not get the floor. */
+const quietWalls = (p: Project): PeopleFacts => Object.fromEntries(Object.keys(p.room.areas ?? {}).sort().map(id => p.room.areas![id]!).filter(a => a.kind === 'touch').map(a => [a.name, { width: FLOOR.width, height: FLOOR.height, heard: false, people: [], touch: true as const }]));
 /** The floor of a script: as high as the picture, so 1000 units are its height. */
 const FLOOR = { width: 6.4, height: 3.6 }, WALK = 1.2;
 /** With two screens or more the floor may be the picture of two beside each other. */
@@ -173,15 +174,15 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   let noon = { ...NOON, at: 0 }; const clock = (at: number) => clockLater({ ms: noon.ms, day: noon.day, date: noon.date! }, at - noon.at);
   // Every device is there and says nothing, until a move says otherwise.
   const facts0: TalkFacts | undefined = p.room.devices && Object.fromEntries(Object.entries(p.room.devices).map(([k, d]) => [k, { kind: d.kind, there: true, open: true, links: 1, now: {} }]));
-  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }), ...(hasPeople(p) && { people: { Floor: { ...FLOOR, heard: true, people: [] } } }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
+  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }), ...(hearsSensor(p) && { people: { ...quietWalls(p), Floor: { ...FLOOR, heard: true, people: [] } } }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
   const spot: Partial<Record<PuckId, [number, number]>> = {}, angles: Partial<Record<PuckId, number>> = {};
   // What the piece sends goes nowhere: only the last value of each name is told.
   const sent = new Map<string, string>();
   const tells = () => (sent.size ? [`sent to devices: ${some([...sent].map(([k, x]) => `${k} = ${x}`), 12)}`] : []);
   let objects: readonly ObjectPose[] = [];
   // A floor that sees everybody at once, and exactly: how a real one loses people is seen on the page Controls.
-  const floor = hasPeople(p), crowd = new Map<string, PersonPose>(); let born = 1;
-  const size = { ...FLOOR, width: FLOOR.width * half(p) / 889 }, onFloor = (): { people?: PeopleFacts } => (floor ? { people: { Floor: { ...size, heard: true, people: [...crowd.values()] } } } : {});
+  const floor = hearsSensor(p), walls = quietWalls(p), crowd = new Map<string, PersonPose>(); let born = 1;
+  const size = { ...FLOOR, width: FLOOR.width * half(p) / 889 }, onFloor = (): { people?: PeopleFacts } => (floor ? { people: { ...walls, Floor: { ...size, heard: true, people: [...crowd.values()] } } } : {});
   const silent = new Set<string>();
   let facts = facts0, loud = false; const quietly = (): TalkFacts => Object.fromEntries(Object.entries(facts!).map(([k, { heard: _, ...f }]) => [k, f]));
   const hear = (x: PlayOut) => {

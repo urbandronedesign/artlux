@@ -7,7 +7,7 @@ import type { TrackingSnapshot } from './track.d.ts';
 
 export type { TrackingSnapshot };
 /** One area of the room, ready to be asked: how its dots count, and where they are in its picture. `map` null: its marks say no place. */
-export interface SeenArea extends Pick<RoomArea, 'name' | 'from' | 'join' | 'smooth' | 'ahead' | 'edgeIn' | 'edgeOut'> { map: Pick<AreaMap, 'to' | 'metres'> | null; /** For the author, while something is heard. */ says?: string }
+export interface SeenArea extends Pick<RoomArea, 'name' | 'from' | 'join' | 'smooth' | 'ahead' | 'edgeIn' | 'edgeOut'> { /** A wall for hands: what is told of it says so (`PeopleArea.touch`). */ touch?: true; map: Pick<AreaMap, 'to' | 'metres'> | null; /** For the author, while something is heard. */ says?: string }
 /** What a source says for one image. */
 export interface Seen {
   /** Null: the source is silent now. An empty area (`blobs: []`) is no silence: it says that nobody is there. */
@@ -51,7 +51,7 @@ export function createSeeing() {
   }
   function inArea(a: SeenArea, surfaces: Surface[], t: Ms): PeopleArea {
     const s = a.from ? surfaces.find(x => x.surface === a.from) : surfaces[0], was = facts[a.name];
-    if (!s || !a.map) { byArea.delete(a.name); return { width: was?.width ?? 4, height: was?.height ?? 3, heard: false, people: [], says: !a.map ? (a.says ?? 'the marks of the floor say no place: Outputs ▸ Sensor') : `the sensor sends no surface "${a.from}"` }; }
+    if (!s || !a.map) { byArea.delete(a.name); return { width: was?.width ?? 4, height: was?.height ?? 3, heard: false, people: [], ...(a.touch && { touch: a.touch }), says: !a.map ? (a.says ?? 'the marks of the floor say no place: Outputs ▸ Sensor') : `the sensor sends no surface "${a.from}"` }; }
     let st = byArea.get(a.name); if (!st) byArea.set(a.name, st = track());
     const [{ W, H, l }] = people(st, [s], { near: a.join ?? HOW.near, smoothing: a.smooth ?? HOW.smoothing, predictMs: a.ahead ?? HOW.predictMs }, t) as [ReturnType<typeof people>[number]];
     const map = a.map, there = new Set<number>(), ways = new Map<number, number>(), found: PersonPose[] = [];
@@ -63,7 +63,7 @@ export function createSeeing() {
       if (found.length < MOST_PEOPLE) found.push({ id: p.id, x: r(p.x, 1000), y: r(-p.y, 1000), at: { x: r(u, 10), y: r(v, 10) }, speed: p.speed, direction: way });
     }
     st.there = there; st.way = ways;
-    return { width: W, height: H, heard: true, people: found, ...(a.says && { says: a.says }) };
+    return { width: W, height: H, heard: true, people: found, ...(a.touch && { touch: a.touch }), ...(a.says && { says: a.says }) };
   }
   return {
     /** The same object as long as nothing changes. Empty: there is no source. */
@@ -78,7 +78,7 @@ export function createSeeing() {
         for (const name of byArea.keys()) if (!mine.some(a => a.name === name)) byArea.delete(name);
         // Heard again after silence, they are new persons.
         if (!sized) byArea.clear();
-        areas = Object.fromEntries(mine.map(a => [a.name, sized ? inArea(a, sized, t) : { width: facts[a.name]?.width ?? 4, height: facts[a.name]?.height ?? 3, heard: false, people: [], ...(seen.why && { says: seen.why }) }]));
+        areas = Object.fromEntries(mine.map(a => [a.name, sized ? inArea(a, sized, t) : { width: facts[a.name]?.width ?? 4, height: facts[a.name]?.height ?? 3, heard: false, people: [], ...(a.touch && { touch: a.touch }), ...(seen.why && { says: seen.why }) }]));
       } else if (!sized) {
         if (t - heardAt < SILENT_MS) return facts;
         areas = Object.fromEntries(Object.entries(facts).map(([name, a]) => [name, { ...a, heard: false, people: [] }]));

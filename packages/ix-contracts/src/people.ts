@@ -10,7 +10,7 @@ export const PEOPLE = 'artlux/people@1';
 export interface PersonPose extends Point { id: number; speed: number; direction: number; /** Where this is in the picture of the area, in its units: told when somebody has laid the floor into one. */ at?: Point; /** How wide, in metres. Absent: nobody tells. */ size?: number }
 /** One area of the room. In metres. `heard`: something tells about it now. When not, nobody is known to be there.
  *  `says`: a sentence for the author about what tells. `all`: the simulated floor, which stands for every area that is asked for. */
-export interface PeopleArea { width: number; height: number; heard: boolean; people: readonly PersonPose[]; says?: string; all?: true }
+export interface PeopleArea { width: number; height: number; heard: boolean; people: readonly PersonPose[]; says?: string; all?: true; /** A wall for hands: each of its people is a hand. Absent: a floor. */ touch?: true }
 /** By the name of the area. */
 export type PeopleFacts = Readonly<Record<string, PeopleArea>>;
 /** With the number that they have in this visit, and since when they are there. The lowest number came first. */
@@ -22,7 +22,7 @@ export type NumberedPeople = Readonly<Record<string, NumberedArea>>;
 export const MOST_PEOPLE = 100, MOST_AREAS = 8;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v), rec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Of a kept visit, from a file. */
-export const isPeople = (v: unknown): v is PeopleFacts => rec(v) && Object.keys(v).length <= MOST_AREAS && Object.values(v).every(a => rec(a) && [a.width, a.height].every(n => num(n) && n > 0 && n <= 1000) && typeof a.heard === 'boolean' && (a.says === undefined || typeof a.says === 'string') && (a.all === undefined || a.all === true)
+export const isPeople = (v: unknown): v is PeopleFacts => rec(v) && Object.keys(v).length <= MOST_AREAS && Object.values(v).every(a => rec(a) && [a.width, a.height].every(n => num(n) && n > 0 && n <= 1000) && typeof a.heard === 'boolean' && (a.says === undefined || typeof a.says === 'string') && (a.all === undefined || a.all === true) && (a.touch === undefined || a.touch === true)
   && Array.isArray(a.people) && a.people.length <= MOST_PEOPLE && a.people.every(p => rec(p) && [p.id, p.x, p.y, p.speed, p.direction].every(num) && (p.size === undefined || num(p.size)) && (p.at === undefined || rec(p.at) && num(p.at.x) && num(p.at.y))));
 /** Metres of an area as places of a picture that fills its height: from its middle, 1000 units high, as in a Renderer. */
 export const floorToPicture = (p: Point, height: number): Point => ({ x: p.x * 1000 / height, y: p.y * 1000 / height });

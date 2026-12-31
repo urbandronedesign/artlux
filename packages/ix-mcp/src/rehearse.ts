@@ -1,6 +1,6 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
-import { PEOPLE, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
+import { hearsSensor, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
 import type { Hand, Id, PlayOut, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
@@ -159,7 +159,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   }
 
   // Somebody on the floor, against an empty one.
-  if (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE))) {
+  if (hearsSensor(p)) {
     if (over()) not('people on the floor');
     else {
       const there = await play([{ wait: 1 }, { person: 'ana', at: [-300, 100] }, { person: 'ben', at: [300, -100] }, { wait: 0.8 }, L, { wait: 1.5 }, L]), none = await play([{ wait: 1.4 }, { wait: 0.8 }, L, { wait: 1.5 }, L]);

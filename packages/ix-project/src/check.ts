@@ -1,6 +1,6 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { badArea, badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PEOPLE, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badArea, badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, HEARS_SENSOR, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
@@ -310,7 +310,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
   if (node.use === TIMELINE) checkTracks(ctx, g, id, q, where);
   if (Object.hasOwn(TALKS, node.use)) checkTalk(ctx, node, q, where);
   if (node.use === TABLE_OBJECT) checkObject(ctx, node, q, where);
-  if (node.use === PEOPLE) {
+  if (HEARS_SENSOR.has(node.use)) {
     const name = String(get(node.set, 'Where') ?? '').trim(), areas = Object.values(ctx.p.room.areas ?? {});
     // A wall for hands is watched as a floor is. Without any floor the first one that is made is named Floor, and the sensor is heard under that name.
     if (name && !areas.some(a => a.name === name) && !(!areas.some(a => a.kind === 'people') && name === 'Floor') && !(!areas.length && name === 'Wall')) ctx.say('warning', `${q} watches the area "${name}", and the room has no area of that name`, where);

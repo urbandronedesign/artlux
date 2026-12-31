@@ -1,5 +1,5 @@
 // What a piece does with the people who come: read from its arrows and puck UIs, without playing it. Hints only, for a lone scene needs none of it.
-import { LIBRARY, libraryPins, PEOPLE, pucksOf, TABLE_OBJECT } from '@artlux/ix-contracts';
+import { HEARS_SENSOR, hearsSensor, LIBRARY, libraryPins, pucksOf, TABLE_OBJECT } from '@artlux/ix-contracts';
 import type { Arrow, Graph, Machine, Project, PuckId } from '@artlux/ix-contracts';
 import { graphs, machines, nodeName, pinsOfNode } from '@artlux/ix-project';
 import { hasCode } from './outline.ts';
@@ -15,7 +15,7 @@ export function sendersOf(graph: Graph, node: string, word: string): { as: Sende
   return graph.wires.filter(w => w.to[0] === node && w.to[1] === word).map(w => {
     const n = graph.nodes[w.from[0]], use = n?.use ?? '', at = { from: w.from[0], pin: w.from[1] };
     if (use === 'artlux/puck@1') return { ...at, as: w.from[1] === 'Placed' ? 'placed' as const : 'gone' as const };
-    if (use === TABLE_OBJECT || use === PEOPLE) return { ...at, as: 'hand' as const };
+    if (use === TABLE_OBJECT || HEARS_SENSOR.has(use)) return { ...at, as: 'hand' as const };
     if (use === 'artlux/idle@1') return { ...at, as: w.from[1] === 'Goes Idle' ? 'idle' as const : 'back' as const };
     if (use.startsWith('puck:')) return { ...at, as: 'hand' as const, part: use };
     return { ...at, as: /^artlux\/(button|button-ring|radial-menu|carousel|toggle|touches|touch-3d|touch-2d)@/.test(use) ? 'hand' as const : 'other' as const };
@@ -65,7 +65,7 @@ export function people(p: Project): Told[] {
   const has = new Set<PuckId>(uis.flatMap(u => u.pucks)), looked = new Set<string>(graphs(p).flatMap(({ graph }) => Object.values(graph.nodes).filter(n => n.use === 'artlux/puck@1').map(n => String(n.set?.Which ?? '1')))), code = graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => hasCode(n.use) && /\bpucks\b/.test(String(n.set?.Code))));
   if (uis.length && has.size === 1 && !code) { const k = [...has][0]!, other = k === 1 ? 2 : 1; if (!looked.has(String(other))) { const u = uis.find(u => u.pucks.includes(k))!; out.push({ key: `alone ${other}`, text: `Puck ${other} has nothing: a second person who puts it down sees nothing. Is this piece for one puck only? For both: ${JSON.stringify({ do: 'setPuck', ...(u.graph !== 'root' && { graph: u.graph }), id: u.id, puck: null })}.` }); } }
   // Idle hears fingers and pucks by itself, people not (people start nothing by themselves): a full floor would count as nobody.
-  if (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE))) for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) {
+  if (hearsSensor(p)) for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) {
     if (n.use === 'artlux/idle@1' && n.in?.Somebody === undefined && !graph.wires.some(w => w.to[0] === i && w.to[1] === 'Somebody')) out.push({ key: `somebody ${path} ${i}`, text: `${quote(nodeName(p, n, i), 60)} (${path}/${id(i)}) does not notice people: who only stands on the floor counts as nobody. Wire "Count" of a People node to a Threshold (Limit 0.5), and its "Above" to "Somebody" of this Idle.` });
   }
   const nothing = beginning(p); if (nothing) out.push({ key: 'beginning', text: nothing });

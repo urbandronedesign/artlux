@@ -93,3 +93,20 @@ test('who walks on the simulated floor is never on the wall, also in a room that
   assert.deepEqual([people!.Wall!.people.length, Object.values(people!).some(a => a.people.length === 1)], [0, true], JSON.stringify(people));
   assert.notEqual(Object.keys(people!)[0], 'Wall', 'and without a name it is the floor');
 });
+
+test('the facts of a wall say that it is one, heard or not, and those of a floor do not', () => {
+  const size = { width: 1920, height: 1080 }, map = areaMap(areaDefault([], { width: 6, height: 3 }), size)!;
+  const floor = { name: 'Floor', from: 'SOL', map }, wallSeen = { name: 'Wall', from: 'MUR', join: 0, touch: true as const, map }, kinds = (f: PlayIn['people']) => [f!.Floor!.touch, f!.Wall!.touch];
+  const sees = createSeeing(), sends = (surfaces: string[]) => ({ snap: { surfaces: surfaces.map(surface => ({ surface, scaleX: 6, scaleY: 3, blobs: [] })) }, areas: [floor, wallSeen] });
+  assert.deepEqual(kinds(sees.step(20, sends(['SOL', 'MUR']))), [undefined, true], 'heard');
+  assert.deepEqual(kinds(sees.step(40, sends(['SOL']))), [undefined, true], 'its surface does not send');
+  assert.deepEqual(kinds(sees.step(60, { snap: null, areas: [floor, wallSeen] })), [undefined, true], 'silent');
+  // Those of the mouse, and the empty wall before a hand is played.
+  let real = 0;
+  const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, room: () => ({ width: 6, height: 3, areas: [floor] }), walls: () => walls });
+  const walls = [{ area: { name: 'Wall', from: 'MUR', join: 0, map }, screens: ['w'], width: 6, height: 3, back: map.back }];
+  const run = () => { let f: PlayIn['people']; for (let i = 0; i < 20; i++) { real += 20; f = [...sim.frames()].at(-1)!.people ?? f; } return f!; };
+  assert.equal(run().Wall!.touch, true, 'empty');
+  sim.onScreens({ points: [{ id: 900_000_000, x: 0, y: 0, output: 'w' }], ups: [] });
+  const played = run(); assert.equal(played.Wall!.people.length, 1); assert.equal(played.Wall!.touch, true, 'played'); assert.ok(Object.values(played).filter(a => a !== played.Wall).every(a => !a.touch));
+});

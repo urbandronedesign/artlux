@@ -1,5 +1,5 @@
 <!-- Made by scripts/node-table.ts. Do not edit. -->
-# Nodes: Time, Numbers, Input
+# Nodes: Time, Numbers, Input, Tracking
 
 `Name=value` is an input and the value it has when you say nothing. `*`: it takes a list too. `=A/B/C`: a choice; it starts with the first. `<entity>`: it takes only a wire of this kind, never a value. After `→` stand the outputs; `[]` is a list. Renderers, `three` and the shader sources also have `Width=1920` and `Height=1080`, in pixels.
 

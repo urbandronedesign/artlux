@@ -4,18 +4,21 @@
 // The word in brackets behind a name ([3D]) is not this: it is the `category` of the node, and behaviour depends on it.
 import type { Project } from './document.ts';
 import { DRAW } from './draw.ts';
+import { HEARS_SENSOR } from './tracking.ts';
 
 /** `words`: more words by which the search finds what stands here, above all the names that a category had before. */
 export interface Group { name?: string; words?: string; /** `use` of each node; `new block`, `new puck`, `new channel`, `new foreach` and `new repeat` are the things one makes. */ uses: string[] }
 export interface Shelf { name: string; /** A few plain words. */ about: string; groups: Group[] }
 /** More than this are a list that nobody reads; a new node takes one of them, and may open a group. */
-export const MAX_SHELVES = 12;
+export const MAX_SHELVES = 13;
 const a = (...names: string[]) => names.map(n => `artlux/${n}@1`);
-/** Its groups in the order of the catalogue. */
-function drawn(category: string): Group[] { const l: Group[] = []; for (const [use, d] of Object.entries(DRAW)) if (d.category === category) { const g = l.find(x => x.name === d.group); if (g) g.uses.push(use); else l.push({ name: d.group, uses: [use] }); } return l; }
+/** Its groups in the order of the catalogue. A node that draws and hears the sensor stands in *Tracking* alone. */
+function drawn(category: string): Group[] { const l: Group[] = []; for (const [use, d] of Object.entries(DRAW)) if (d.category === category && !HEARS_SENSOR.has(use)) { const g = l.find(x => x.name === d.group); if (g) g.uses.push(use); else l.push({ name: d.group, uses: [use] }); } return l; }
 /** The effects, group by group: they stand in *Pictures*, among the films and colours. */
 const EFFECTS = drawn('Shader');
 const fx = (group: string): string[] => EFFECTS.find(g => g.name === group)!.uses;
+/** The words by which the groups of *Tracking* are found, those of its old places among them. */
+const TRACKED = 'tracking lidar sensor controls people';
 export const SHELVES: Shelf[] = [
   { name: 'Patch', about: 'Your own parts, and words on the canvas', groups: [{ name: 'Blocks', words: 'blocks', uses: ['new block'] }, { name: 'Puck UIs', words: 'controls', uses: ['new puck'] }, { name: 'Channels', words: 'channels', uses: ['new channel', ...a('channel')] }, { name: 'On the canvas', words: 'help', uses: a('note', 'io-box') }] },
   { name: 'Logic', about: 'What happens, and when', groups: [{ name: 'States', uses: ['automata'] }, { name: 'Decide', uses: a('choose', 'switch', 'threshold', 'equal', 'and', 'or', 'not', 'changed') }, { name: 'Keep and count', uses: a('sample-hold', 'counter', 'mono-flop', 'framedelay') }, { name: 'Several projects', uses: a('show') }] },
@@ -27,7 +30,24 @@ export const SHELVES: Shelf[] = [
     { name: 'Use a list', words: 'lists', uses: a('randomizer', 'get-slice', 'sum', 'sort', 'random-item', 'relations', 'look-up', 'nearest') },
     { name: 'Many times', words: 'lists', uses: ['new foreach', 'new repeat'] },
     { name: 'Data', words: 'lists', uses: a('table-file') }] },
-  { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone', 'drag') }, { name: 'People', words: 'controls', uses: a('people') }, { name: 'Devices', words: 'controls', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
+  { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone', 'drag') }, { name: 'Devices', words: 'controls', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
+  { name: 'Tracking', about: 'Who walks there, and whose hand is on the wall', groups: [
+    { name: 'Who is there', words: TRACKED, uses: a('people',
+      // T1
+      //
+      //
+      //
+      // T2
+    ) },
+    //
+    //
+    //
+    // T3: the group What they do
+    //
+    //
+    //
+    // T4: the group To see
+  ] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },
     { name: 'Set a value', uses: a('dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad') },

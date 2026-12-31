@@ -17,6 +17,7 @@ import { MADE_NODES } from './sound-fx.ts';
 import { TALK, TALK_PINS } from './talk.ts';
 import { OBJECTS, TABLE_OBJECT } from './objects.ts';
 import { PEOPLE, PEOPLE_PINS } from './people.ts';
+import { TRACKING_BY_SETTINGS, TRACKING_PINS } from './tracking.ts';
 import { LIGHT, lightPins } from './light.ts';
 import { WORLD_POINTS } from './worlds.ts';
 import { DRAW, SHADER, SHADER_MATERIAL, shaderPins } from './draw.ts';
@@ -114,6 +115,7 @@ export const LIBRARY: Record<string, LibraryPins> = {
   ...TALK,
   ...OBJECTS,
   ...PEOPLE_PINS,
+  ...TRACKING_PINS,
   ...DRAW,
   ...WORLD_POINTS,
   // It stands in every graph and does nothing: the piece runs the same without it.
@@ -202,6 +204,7 @@ export const PINS_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pi
   [PD_SOUND]: pdPins,
   ...SMALL_PINS,
   ...TALK_PINS,
+  ...TRACKING_BY_SETTINGS,
   ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1', TABLE_OBJECT, PEOPLE].map(use => [use, unitPins(LIBRARY[use]!)])),
   'artlux/framedelay@1': set => { const d = LIBRARY['artlux/framedelay@1']!, kind = kindOf(set, 'number'); return kind === 'number' ? d : { ...d, in: swap(d.in, ['Input'], kind), out: swap(d.out, ['Output'], kind) }; },
   'artlux/damper@1': set => { const d = LIBRARY['artlux/damper@1']!, kind = { Point: 'point', Colour: 'colour' }[set.Kind as string] as ValueKind | undefined, turns = (l: PinSpec[], name: string) => l.map(p => (p.name === name ? { ...p, unit: 'degrees' } : p)); return kind ? { ...d, in: swap(d.in, ['Input'], kind, { also: ['list'] }), out: swap(d.out, ['Output'], kind, { also: ['list'] }) } : set.Kind === 'Angle' ? { ...d, in: turns(d.in, 'Input'), out: turns(d.out, 'Output') } : d; },

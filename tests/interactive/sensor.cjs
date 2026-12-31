@@ -87,7 +87,7 @@ const tick = () => { if (sending) for (const b of [...hand('MUR', W, H, presses)
     await lit('the person, and the zone of the wall', [0.75, 0.25], ZONED); await until('the live view', async () => (await view()).people === 1, 15000);
     assert.match(await a.text('.sensor-page .sx-areas'), /Joined below/); await a.button('Wall'); await until('the wall', async () => /each dot is a hand/.test(await a.text('.sensor-page .sx-areas') ?? '')); assert.doesNotMatch(await a.text('.sensor-page .sx-areas'), /Joined below|Comes in/);
     const hands = () => a.page.evaluate(() => document.querySelector('.sensor-page .sx-view').dataset.hands);
-    await until('the hand, pressed', async () => await hands() === '1 1', 15000); await view(); await pictures('wall-pressed');
+    const saw = []; await until('the hand, pressed', async () => { const h = await hands(); if (saw.at(-1) !== h) saw.push(h); return h === '1 1'; }, 15000).catch(async e => { throw new Error(`${e.message}: the view said ${JSON.stringify(saw)}, the page ${await sentence()}`); }); await view(); await pictures('wall-pressed');
     presses = [W * 0.6, 0]; await until('beside the picture', async () => await hands() === '1 0', 15000); presses = null; await until('no hand', async () => await hands() === '0 0', 15000); await lit('no hand: the zone is empty', [0.75, 0.25], null); presses = [-W / 4, 0]; await lit('the hand again', [0.75, 0.25], ZONED);
     await a.button('Floor');
   });
