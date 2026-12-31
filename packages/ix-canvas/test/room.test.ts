@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { libraryPins, plainProfile } from '@artlux/ix-contracts';
 import type { Edit, Layer, LightOut, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
-import { applyEdits, checkProject } from '@artlux/ix-project';
-import { after, bandOf, findLamps, hasPlace, isAddress, isShown, lineOf, LINES, moved, moveEnd, moveLine, newOutput, nextFree, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seen, seenText, senders, stateOf, whyNot } from '../src/room.ts';
+import { applyEdits, checkProject, createHistory, did, undo } from '@artlux/ix-project';
+import { after, bandOf, findLamps, hasPlace, isAddress, isShown, lineOf, LINES, moved, moveEnd, moveLine, newOutput, nextFree, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seen, seenText, senders, stateOf, unseen, whyNot, hasTable } from '../src/room.ts';
 import { fitsOutput } from '../src/model.ts';
 import type { LampRow, OutputsSide, Strip } from '../src/room.ts';
 
@@ -145,4 +145,17 @@ test('a lamp is found by its maker, its name and its kind', () => {
   const rows = JSON.parse(readFileSync(new URL('../../../resources/fixture-library/index.json', import.meta.url), 'utf8')) as LampRow[], names = (t: string) => findLamps(rows, t).map(r => r.id);
   assert.equal(names('spica 250')[0], '5star-systems/spica-250m'); assert.equal(names('spica250')[0], '5star-systems/spica-250m'); assert.deepEqual(names('  '), []); assert.deepEqual(names('no such lamp'), []);
   assert.ok(names('moving head').length === 30); for (const r of rows) assert.ok(names(`${r.manufacturer} ${r.model}`).includes(r.id), r.id);
+});
+
+test('the table goes with the nodes that showed it, one undo brings all back, and it can be added again', () => {
+  const p = autumn(), id = Object.keys(p.room.outputs).find(o => p.room.outputs[o]!.kind === 'table')!;
+  const by = senders(p, id), pages = unseen(p, id);
+  assert.ok(by.length > 0 && pages.length > 0, 'the example shows puck pages on its table');
+  assert.deepEqual(unseen(p, Object.keys(p.room.outputs).find(o => p.room.outputs[o]!.kind === 'screen')!), []);
+  const gone = applyEdits(p, removed(p, id), libraryPins); assert.ok(gone.ok, gone.ok ? '' : gone.reason);
+  assert.equal(hasTable(gone.project), false); assert.equal(senders(gone.project, id).length, 0);
+  assert.equal(undo(did(createHistory(p), gone.project)).now, p);
+  const n = newOutput(gone.project, 'table', libraryPins), back = applyEdits(gone.project, n.edits, libraryPins); assert.ok(back.ok, back.ok ? '' : back.reason);
+  assert.deepEqual(n.output, { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 });
+  assert.equal(hasTable(back.project), true); assert.equal(senders(back.project, n.id).length, 1);
 });

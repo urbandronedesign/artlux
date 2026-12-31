@@ -90,7 +90,7 @@ const nodes = () => a.page.evaluate(() => [...document.querySelectorAll('.cv [da
     assert.ok(!JSON.stringify(near.heads).includes(KEY), 'to nobody else');
   });
   await step('the chat stays while the panel is closed; another project has its own; a new chat is empty', async () => {
-    await a.page.click('.chat-bt'); assert.equal(await a.has('.chat'), false); await a.page.click('.chat-bt'); assert.match((await lines('.model')).at(-1), /Hello/); await a.menu('new'); await until('empty', async () => (await a.text('.project')) === 'Untitled' && (await a.has('.chat .hello')) && !(await a.has('.lib'))); await wait(300); await shot('new');
+    await a.page.click('.chat-bt'); assert.equal(await a.has('.chat'), false); await a.page.click('.chat-bt'); assert.match((await lines('.model')).at(-1), /Hello/); await a.menu('new'); await a.button('With a table'); await until('empty', async () => (await a.text('.project')) === 'Untitled' && (await a.has('.chat .hello')) && !(await a.has('.lib'))); await wait(300); await shot('new');
     await say('here', { text: 'Yes, here.' }); await still(); await a.button('New chat'); await until('empty', () => a.has('.chat .hello'));
   });
   await step('in French: the app says its own words in French too, and the buttons stay', async () => {
@@ -108,11 +108,11 @@ const nodes = () => a.page.evaluate(() => [...document.querySelectorAll('.cv [da
   });
   await step('at the next start the model and its key are there, and nobody has been asked', async () => {
     const n = claude.heads.length + near.heads.length; await a.close(); await a.end();
-    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.see('.chat textarea'); /* It was open. */ assert.match(await who(), /Claude Opus 5\.6/); assert.equal(claude.heads.length + near.heads.length, n); await say('hello', { text: 'Again.' }); await still(); assert.equal(claude.heads.at(-1)['x-api-key'], KEY);
+    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.button('With a table'); await a.see('.chat textarea'); /* It was open. */ assert.match(await who(), /Claude Opus 5\.6/); assert.equal(claude.heads.length + near.heads.length, n); await say('hello', { text: 'Again.' }); await still(); assert.equal(claude.heads.at(-1)['x-api-key'], KEY);
   });
   await step('by itself again, and Off stays off', async () => {
     await setup(); await a.button('Connect by itself again'); await on(); await setup(); await a.button('Turn the chat off'); await until('off', async () => /^The chat is off/.test(await who())); await wait(200); await shot('off'); const n = near.heads.length; await a.close(); await a.end();
-    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.see('.chat .who'); await wait(1500); assert.match(await who(), /^The chat is off/); assert.equal(near.heads.length, n); await a.button('Turn it on'); await on();
+    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.button('With a table'); await a.see('.chat .who'); await wait(1500); assert.match(await who(), /^The chat is off/); assert.equal(near.heads.length, n); await a.button('Turn it on'); await on();
     a.errors.length && console.log('errors', a.errors); await a.close(); await a.end();
   });
   console.log(`${done} steps, all right`);

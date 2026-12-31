@@ -222,7 +222,7 @@ const DO = {
     ['Click the Circle and set Radius to 150. Each light is larger.', async s => { await s.click('Circle'); assert.match(await s.set('Radius', 150), /^150/); }],
     ['Click the Feedback and set Stay to 0.98: the tails get long.', async s => { await s.click('Feedback'); assert.match(await s.set('Stay', 0.98), /^0\.98/); }],
     ['Click Left and set Width to 900. This side notices more now.', async s => { await s.click('Left'); assert.match(await s.set('Width', 900), /^900/); }],
-    ['Click the state Left and choose another colour for "light". Press on the left side of the floor.', async s => { await state(s, 'Left'); await s.colour('light', '#00ff00'); const [x, y, w, h] = await onFloor(s); await s.page.mouse.click(x + w * 0.2, y + h * 0.5); await s.until('Left', async () => await s.lit() === 'Left', 12000); }],
+    ['Pull the canvas left with the right mouse button. In the Story click the state Left. Choose another colour for "light".', async s => { { const c = await s.page.evaluate(() => { const r = document.querySelector('.helpbox .cv').getBoundingClientRect(); return [r.right - 30, r.top + 30]; }); await s.page.mouse.move(...c); await s.page.mouse.down({ button: 'right' }); await s.page.mouse.move(c[0] - 380, c[1], { steps: 5 }); await s.page.mouse.up({ button: 'right' }); await s.wait(200); } await state(s, 'Left'); await s.colour('light', '#00ff00'); const [x, y, w, h] = await onFloor(s); await s.page.mouse.click(x + w * 0.2, y + h * 0.5); await s.until('Left', async () => await s.lit() === 'Left', 12000); }],
     ['Press All away: after a moment the floor is empty, and the Story is in Nobody.', async s => { await s.press('All away'); await s.until('Nobody', async () => await s.lit() === 'Nobody', 9000); }],
   ],
 };

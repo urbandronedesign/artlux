@@ -19,7 +19,7 @@ import type { Assistant } from './assistant.tsx';
 import { About } from './about.tsx';
 import { LostCard, Start, Starting } from './start.tsx';
 import { CODER, withDrafts } from './coder.ts';
-import { STARTS } from './starts.ts';
+import { hasTable, startsFor } from './starts.ts';
 import { TEMPLATES } from '@artlux/ix-help';
 import type { Template } from '@artlux/ix-help';
 import { isKept } from '@artlux/ix-puck';
@@ -83,14 +83,13 @@ const takeAndGoOn = () => {
 };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** What was kept on this PC may be of another version, or damaged: a place without a number would show an empty canvas. */
-function kept(v: unknown): Partial<View> | undefined {
-  // The first look: the table beside the nodes. Also for what was kept before it had a place in the canvas.
-  const first: Partial<View> = { dock: 'right', lastDock: 'right', docked: 'table', dockSize: { bottom: 240, side: 460 } };
+function kept(v: unknown, table: boolean): Partial<View> | undefined {
+  // The first look: the table beside the nodes, and in a room without one the outputs. Also for what was kept before it had a place in the canvas.
+  const first: Partial<View> = { dock: 'right', lastDock: 'right', docked: table ? 'table' : 'outputs', dockSize: { bottom: 240, side: 460 } };
   if (!isObj(v)) return first;
   const { cams, panes, ...rest } = v as Partial<View>, good = isObj(cams) ? Object.fromEntries(Object.entries(cams).filter(([, c]) => isObj(c) && [c.x, c.y, c.z].every(Number.isFinite) && (c.z as number) > 0.1)) : {};
   return { ...rest, ...(!('design' in v) && first), ...(Array.isArray(panes) && panes.length > 0 && panes.every(isObj) && { panes }), cams: good as NonNullable<View['cams']> };
 }
-const BEGINS = [...STARTS, ...TEMPLATES];
 /** A number of the map editor that holds nothing half written leaves *Undo* to the project. */
 const MAC = navigator.platform.startsWith('Mac'), /** Of a command: Ctrl, and Cmd on a Mac. */ mod = (e: KeyboardEvent) => (MAC ? e.metaKey : e.ctrlKey);
 const typing = () => !!document.activeElement?.matches('input:not([data-undo=document]),textarea');
@@ -119,7 +118,7 @@ export function App() {
       doc.current?.running.stop(); doc.current?.looks.stop(); doc.current?.pictures.stop(); doc.current?.files.stop();
       const url = urlOf(o.session);
       const live = createLive(), { running, lost } = run(o.project, live, o.visit, o, { door: doorOf(0), who: 'piece', session: o.session, room: r => window.ix.room(o.session, r), frame: f => { if (wanted.current) window.ix.frame(o.session, f); } }, filesOf(o.session)), fresh = createHistory(o.saved), unsaved = o.saved !== o.project && JSON.stringify(o.saved) !== JSON.stringify(o.project);
-      const view = { ...kept(o.view), ...more }, onChange = (f: (files: string[]) => void) => { onFiles.add(f); return () => { onFiles.delete(f); }; };
+      const view = { ...kept(o.view, hasTable(o.project)), ...more }, onChange = (f: (files: string[]) => void) => { onFiles.add(f); return () => { onFiles.delete(f); }; };
       onFiles.clear();
       const pictures = createPictures(url, whyOf(o.session), running.studio.look), files = filesSide(o.session, { onChange }), content = contentSide(o.session, files.thumbs, { onChange, renamed: (from, to) => renamedFile(from, to), fresh: f => { files.thumbs.changed([f]); pictures.changed([f]); }, hold: f => { files.thumbs.changed(f); return pictures.hold(f); },
         turn: <T extends object>(f: () => Promise<Done<T>>) => new Promise<Done<T>>(res => inLine.current({ turn: async () => { try { res(doc.current?.session === o.session ? await f() : { ok: false, reason: 'Another project is open now.' }); } catch (e) { res({ ok: false, reason: String(e instanceof Error ? e.message : e) }); } } })) });
@@ -213,7 +212,11 @@ export function App() {
       else if (await act.mayGo()) {
         // In a show nobody may be there to answer: what is not saved is offered at the next start.
         if (c === 'close') window.ix.leave(!!onAir.current && (parked.current === null || dirty(parked.current)));
-        else if (c === 'new' || c === 'example') await act.opened(await window.ix.start(c));
+        else if (c === 'new') {
+          // One thing is asked, after the save of what is open: a room cannot be told from its empty project.
+          const room = await act.ask('New project', 'Is there a touch table in the room?', 'With a table', 'Without a table', 'Cancel');
+          if (room < 2) await act.opened(await window.ix.start(room ? 'bare' : 'new'));
+        } else if (c === 'example') await act.opened(await window.ix.start(c));
         else if (c === 'open') await act.opened(await window.ix.open(null));
         else if (typeof c === 'object' && 'template' in c) await act.template(c.template);
         else if (typeof c === 'object' && 'open' in c) await act.opened(await window.ix.open(c.open));
@@ -392,11 +395,13 @@ function Piece({ d, show, assistant, chat, outputs, real, put, note, trouble, on
   const onTrial = useCallback((p: { name: string; project: Project } | null) => setTrial(p && { ...p, run: playAlone(p.project, d.session) }), [d.session]);
   useEffect(() => () => trial?.run.stop(), [trial]);
   useEffect(() => { if (trial && !tried) setTrial(null); }, [trial, tried]);
+  // What an empty piece begins with depends on what the room has.
+  const begins = useMemo(() => [...startsFor(now), ...TEMPLATES], [now.room.outputs]);
   return <div className="piece" ref={box}><Guard onUndo={() => put(undo(real().h))} onSave={onSave}><Canvas key={tried ? 'tried' : again} project={tried?.project ?? shown?.project ?? now} live={tried?.run.live ?? live} problems={shown?.problems ?? problems} readOnly={!!shown || !!tried} marks={shown?.marks} view={d.look.view} onView={onView}
     history={{ canUndo: d.h.past.length > 0, canRedo: d.h.future.length > 0, undo: () => put(undo(real().h)), redo: () => put(redo(real().h)) }}
     onHand={h => (tried?.run ?? running).hand(h)} outputs={tried && side ? { ...side, ...tried.run.outputs, ...STILL } : side}
     // A number under the hand: only the piece that runs tries it. The document, its undo and the recovery hear of it when it is let go.
-    starts={BEGINS}
+    starts={begins}
     onTry={p => running.change(p ?? real().h.now)}
     onEdit={(edits, merge) => { const r = applyEdits(real().h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(real().h, r.project, merge)); }}
     bar={<><ChatButton c={chat} /><AssistantButton a={assistant} /><span className="note" role="status">{note}</span>{running.studio.rests && <span className="trouble" role="alert" title="Your work is safe. The page that draws stopped three times in a minute: perhaps the last thing you changed is too heavy for the graphics card.">Nothing is drawn now <button className="bt" onClick={() => running.studio.again()}>Start again</button></span>}{trouble !== null && <span className="trouble" role="alert" title={`The copy that is kept for a crash cannot be written: ${trouble}. Save often.`}>No protection against a crash: {trouble}</span>}<span className={`saved ${unsaved ? 'not' : ''}`} role="status">{unsaved ? 'Not saved' : 'Saved'}</span><button className="bt" title={MAC ? '⌘S' : 'Ctrl+S'} onClick={onSave}>Save</button></>}

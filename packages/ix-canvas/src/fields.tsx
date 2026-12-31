@@ -10,6 +10,7 @@ import type { FileKind } from './files.tsx';
 import { useLive, valuesSeen, write } from './live.ts';
 import { channelValue } from './model.ts';
 import { colourText, dragged, numberText, parseNumber, scaleOf, textOf } from './values.ts';
+import { hasTable } from './room.ts';
 
 /** The project is only looked at: fields show and take nothing. */
 export const Look = createContext(false);
@@ -151,7 +152,7 @@ export function ValueField({ kind, value, label, min, max, unit, choices, lines,
 export function ChannelValue({ id, channel }: { id: Id; channel: Channel }) {
   const api = useApi(), box = useRef<HTMLSpanElement>(null);
   const puck = () => PUCKS.find(p => api.painter.now?.visit.pucks[p]?.here), now = () => channelValue(api.project, api.painter.now?.visit, id, puck());
-  const set = (value: Value) => { const p = channel.of === 'puck' ? puck() : undefined; if (channel.of === 'puck' && p === undefined) api.say('This channel belongs to a puck, and none is on the table'); else api.hand({ kind: 'set', channel: id, value, ...(p !== undefined && { puck: p }) }); };
+  const set = (value: Value) => { const p = channel.of === 'puck' ? puck() : undefined; if (channel.of === 'puck' && p === undefined) api.say(hasTable(api.project) ? 'This channel belongs to a puck, and none is on the table' : 'This channel belongs to a puck, and there is none'); else api.hand({ kind: 'set', channel: id, value, ...(p !== undefined && { puck: p }) }); };
   useLive(() => write(box.current, textOf(now())));
   if (channel.kind === 'number') return <Num channel label={channel.name} value={typeof channel.start === 'number' ? channel.start : 0} {...(channel.min !== undefined && { min: channel.min })} {...(channel.max !== undefined && { max: channel.max })} {...(channel.unit !== undefined && { unit: channel.unit })} read={() => { const v = now(); return typeof v === 'number' ? v : null; }} onChange={set} />;
   const next = () => { const v = now(); if (channel.kind === 'switch') set(v !== true); else if (channel.choices?.length) set(channel.choices[(channel.choices.indexOf(String(v)) + 1) % channel.choices.length]!); };

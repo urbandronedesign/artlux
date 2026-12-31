@@ -8,20 +8,22 @@ async function step(name, f) { const t = Date.now(); try { await f(); } catch (e
 /** The picture of the wall in the app: how much of it is blue, and where the middle of the blue is. */
 const blue = () => a.page.evaluate(() => { const c = document.querySelector('[data-output="wall"] canvas.preview'); if (!c?.width) return null; const g = new OffscreenCanvas(160, 90).getContext('2d'); g.drawImage(c, 0, 0, 160, 90); const d = g.getImageData(0, 0, 160, 90).data; let n = 0, y = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 60 && d[i + 2] > d[i] * 1.5) { n++; y += (i >> 2) / 160; } return { n, y: n ? y / n : 0 }; });
 const drawn = what => until(what, async () => { const b = await blue(); return b && b.n > 100 && b; }, 15000);
+/* Without a table Outputs is docked from the start: it is asked for only when it is not there. */
+const outputs = async () => { await wait(300); if (!await a.has('[data-output]')) await a.button('Outputs'); };
 const moves = async what => { const one = await drawn(what); await until(`${what}, and it moves`, async () => { const b = await blue(); return b && b.n > 100 && (Math.abs(b.y - one.y) > 1.5 || Math.abs(b.n - one.n) > 40); }); };
 const page = () => a.browser.targets().find(t => t.url() === 'app://studio/'), pid = () => a.main.run(`electron.webContents.getAllWebContents().find(c => c.getURL() === 'app://studio/')?.getOSProcessId() ?? 0`);
 
 (async () => {
   if (!process.argv.includes('--no-build')) build();
   const { saveProject } = await import(pathToFileURL(path.join(root, 'packages/ix-project/src/index.ts'))), { STARTERS } = await import(pathToFileURL(path.join(root, 'packages/ix-contracts/src/three.ts')));
-  const write = (code, d = dir) => { fs.mkdirSync(d, { recursive: true }); for (const [f, text] of Object.entries(saveProject({ format: 1, name: 'Piece', blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } } },
+  const write = (code, d = dir, more = {}) => { fs.mkdirSync(d, { recursive: true }); for (const [f, text] of Object.entries(saveProject({ format: 1, name: 'Piece', blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }, ...more } },
     root: { nodes: { ...(code && { box: { use: 'artlux/three@1', at: [0, 0], set: { Space: '3D', Code: code, Pins: STARTERS['3D'].pins, Width: 1280, Height: 720 } } }), wall: { use: 'artlux/screen@1', at: [400, 0], set: { Output: 'wall' } } }, wires: code ? [{ from: ['box', 'Picture'], to: ['wall', 'Picture'] }] : [] } }))) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), text); } };
-  write(STARTERS['3D'].code); write(null, at('Empty')); write(STARTERS['3D'].code.replace('const seconds', 'for (;;);\n          const seconds'), at('Endless'));
+  write(STARTERS['3D'].code); write(null, at('Empty')); write(STARTERS['3D'].code.replace('const seconds', 'for (;;);\n          const seconds'), at('Endless'), /* A table keeps the docked page on the table, so the wall is not in view when the project opens. */ { table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } });
   const saved = () => fs.readdirSync(dir, { recursive: true }).map(String).filter(f => /\.(json|js)$/.test(f)).map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   /** The caret behind this text. */
   const find = async text => { await a.page.evaluate(t => { const w = document.createTreeWalker(document.querySelector('.cm-content'), NodeFilter.SHOW_TEXT), l = [...document.querySelectorAll('.cm-line')].find(x => x.textContent.includes(t)); let left = l.textContent.indexOf(t) + t.length; w.currentNode = l; for (let n = w.nextNode(); n; n = w.nextNode()) { if (left <= n.length) { document.querySelector('.cm-content').focus(); getSelection().collapse(n, left); return; } left -= n.length; } }, text); await wait(80); };
   const log = at('engine.log'); Object.assign(process.env, { ARTLUX_IX_ENGINE: path.join(__dirname, 'app-engine.cjs'), IX_ENGINE_LOG: log });
-  a = await launch(at('profile'), [dir]); await a.titled(/Piece - /); await a.see('.rail'); await a.button('Outputs'); await a.see('[data-output="wall"] canvas.preview');
+  a = await launch(at('profile'), [dir]); await a.titled(/Piece - /); await a.see('.rail'); await outputs(); await a.see('[data-output="wall"] canvas.preview');
 
   await step('code that draws a box: its picture is on the wall, and it moves', async () => { await moves('the box'); await shot('s1-box'); assert.equal(a.main && await a.main.run(`electron.BrowserWindow.getAllWindows().filter(w => w.isVisible()).length`), 0); });
   await step('its page has a process of its own, and no way out: no Node, no network, no other page', async () => {
@@ -43,7 +45,7 @@ const page = () => a.browser.targets().find(t => t.url() === 'app://studio/'), p
     assert.equal(await a.page.evaluate(() => getComputedStyle(document.querySelector('.code-area')).overflow !== '' && document.documentElement.scrollWidth <= innerWidth), true, 'the page keeps to its place');
     // Back to a good one, with another size: seen at once.
     for (let i = 0; i < 9; i++) await a.page.keyboard.press('Backspace'); await a.page.keyboard.press('Delete'); await until('good again', async () => !/Line \d+/.test(await a.text('.code-area')));
-    await a.button('Outputs'); await moves('the box after its code was wrong');
+    await outputs(); await moves('the box after its code was wrong');
   });
   await step('its code: a number is changed, and the picture beside it changes', async () => {
     await a.button('Canvas'); if (!await a.has('.cm-content')) { const node = '.cv .n[data-n="box"]'; await a.see(node); await a.page.click(`${node} > .h .nm`, { count: 2 }); await a.see('.cm-content'); }
@@ -56,7 +58,7 @@ const page = () => a.browser.targets().find(t => t.url() === 'app://studio/'), p
     // Another project in between: then what the window itself keeps is gone.
     await a.folder(at('Empty')); await a.menu('open'); await until('the other one', async () => !page() && !await a.has('.cm-content') && await a.has('[data-n="wall"]') && !await a.has('[data-n="box"]'), 15000); await wait(500); await a.folder(dir); await a.menu('open'); await until('back', () => !!page(), 15000); const again = async () => { await a.button('Canvas'); const node = '.cv .n[data-n="box"]'; await until('the node or its code', async () => await a.has(node) || await a.has('.cm-content')); if (!await a.has('.cm-content')) await a.page.click(`${node} > .h .nm`, { count: 2 }); await until('the text', async () => /unfinished \(/.test(await a.text('.cm-content') ?? '')); };
     await again(); await shot('c3-draft'); await a.close(); await a.end(); a = await launch(at('profile'), [dir]); await a.titled(/Piece - /); await a.see('.rail'); await again(); assert.match(await a.text('.code-area'), /is not in use yet/i); await a.button('Show what is in use'); await until('the good one', async () => !/unfinished/.test(await a.text('.cm-content')));
-    await a.button('Outputs'); await a.see('[data-output="wall"] canvas.preview'); await moves('the box, wide'); await a.menu('save'); await wait(300);
+    await outputs(); await a.see('[data-output="wall"] canvas.preview'); await moves('the box, wide'); await a.menu('save'); await wait(300);
   });
   await step('its process dies: the picture comes back by itself', async () => { const was = await pid(); process.kill(was); await until('another process', async () => { const p = await pid().catch(() => 0); return p > 0 && p !== was; }); await wait(1600); await moves('the box again'); });
   /** Its process ends, once it has drawn something. */

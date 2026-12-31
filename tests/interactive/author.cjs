@@ -58,7 +58,7 @@ let ids = {}, states = {};
   await start([]);
 
   await step('a new project: nodes, a block, an Automata, a puck UI', async () => {
-    await a.button('New project'); await a.see('.cv'); await a.titled(/^Untitled - /); await a.lean();
+    await a.button('New project'); await a.button('With a table'); await a.see('.cv'); await a.titled(/^Untitled - /); await a.lean();
     ids.lfo = await add('lfo', 0.14, 0.12); ids.mul = await add('multiply', 0.5, 0.12); ids.puck = await add('new puck', 0.14, 0.42); ids.auto = await add('automata', 0.45, 0.42); ids.block = await add('new block', 0.14, 0.72);
     assert.equal((await nodes()).length, 5); await a.titled(/^● Untitled/);
     assert.deepEqual(await a.main.run(`['new','open','save','saveAs','undo','redo','quit'].map(i => electron.Menu.getApplicationMenu().getMenuItemById(i).accelerator)`), ['CmdOrCtrl+N', 'CmdOrCtrl+O', 'CmdOrCtrl+S', 'CmdOrCtrl+Shift+S', 'CmdOrCtrl+Z', 'Ctrl+Y', 'Ctrl+Q'], 'the keys an author expects');
@@ -147,9 +147,9 @@ let ids = {}, states = {};
     await a.close(); assert.equal(await a.end(), 0, 'nothing to save'); await start([piece]); await a.see(head(ids.auto)); await click('.rail .learn'); assert.match(await a.text(`[data-lesson="${lessons.at(-1)}"]`), /1 of \d|✓/); await click('.help-head .x'); await wait(300); assert.deepEqual(await view(), stood);
   });
   await step('a film of this PC comes into the project; and the ticks of the lessons stay, whatever project is open', async () => {
-    const FIELD = '.insp button.file[aria-label="File"]', own = at('Mes pièces', 'Choix'), film = at('Vagues été.mp4'), help = path.join(__dirname, '../../packages/ix-help/assets'), marks = async () => { await click('.rail .learn'); await a.see('[data-lesson]'); const l = await a.page.evaluate(() => [...document.querySelectorAll('[data-lesson]')].filter(e => /1 of \d|✓/.test(e.textContent)).map(e => e.dataset.lesson)); await click('.help-head .x'); await wait(100); return l; };
+    const last = (await import('../../packages/ix-help/src/index.ts')).LESSONS.at(-1).id, FIELD = '.insp button.file[aria-label="File"]', own = at('Mes pièces', 'Choix'), film = at('Vagues été.mp4'), help = path.join(__dirname, '../../packages/ix-help/assets'), marks = async () => { await click('.rail .learn'); await a.see('[data-lesson]'); const l = await a.page.evaluate(() => [...document.querySelectorAll('[data-lesson]')].filter(e => /1 of \d|✓/.test(e.textContent)).map(e => e.dataset.lesson)); await click('.help-head .x'); await wait(100); return l; };
     fs.copyFileSync(path.join(help, 'waves.mp4'), film);
-    await a.menu('new'); await a.titled(/^Untitled/); assert.deepEqual(await marks(), ['own']); await click('.rail .learn'); await a.see('[data-lesson="colour"]'); await a.page.click('[data-lesson="colour"]'); await a.see('.helpbox .steps input'); await a.page.click('.helpbox .steps input'); await click('.help-head .x'); assert.deepEqual(await marks(), ['colour', 'own']);
+    await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/); assert.deepEqual(await marks(), [last]); await click('.rail .learn'); await a.see('[data-lesson="colour"]'); await a.page.click('[data-lesson="colour"]'); await a.see('.helpbox .steps input'); await a.page.click('.helpbox .steps input'); await click('.help-head .x'); assert.deepEqual(await marks(), ['colour', last]);
     const id = await add('VideoFile', 0.3, 0.3); await click(head(id)); await a.see(FIELD); await a.folder(film); await click(FIELD); await click('.files [data-bring="film"]'); await until('where to?', async () => /Save it first/.test(await a.text('.files')));
     await a.page.keyboard.press('Escape'); await a.folder(own); await a.menu('save'); await a.titled(/^Choix - /);
     const name = () => json(path.join(own, 'project.json')).root?.nodes?.[id]?.set?.File ?? json(path.join(own, 'project.json')).nodes?.[id]?.set?.File;
@@ -161,7 +161,7 @@ let ids = {}, states = {};
     fs.writeFileSync(film, 'no film at all, only some words'); await click(FIELD); await a.see('.files [data-file="assets/Vagues été-2.mp4"]'); await click('.files [data-bring="film"]'); await until('why not', async () => /is not/.test(await a.text('.files .problem'))); await a.page.click('.files [data-file="assets/Vagues été.mp4"]'); await until('the first again', async () => (await a.text(FIELD)) === 'Vagues été.mp4'); assert.deepEqual(fs.readdirSync(own).filter(n => n.startsWith('.') && n !== '.artlux-cache'), [], 'no half file');
     // In the help: its own files, and nothing to bring.
     await click('.rail .learn'); await a.see('[data-help="artlux/video-file@1"]'); await a.page.click('[data-help="artlux/video-file@1"]'); await until('its nodes', () => a.has('.helpbox .world .n')); const node = await a.page.evaluate(() => [...document.querySelectorAll('.helpbox .n[data-n]')].find(e => e.textContent.includes('VideoFile')).dataset.n); await a.page.click(`.helpbox .n[data-n="${node}"] > .h .nm`); await wait(200); if (!await a.has('.helpbox button.file')) await a.page.evaluate(() => [...document.querySelectorAll('.helpbox button')].find(b => b.textContent === 'Inspector').click()); await a.see('.helpbox button.file'); await a.page.click('.helpbox button.file'); await a.see('.files [data-file="assets/embers.mp4"]'); assert.equal(await a.has('.files [data-bring]'), false); await a.page.keyboard.press('Escape'); await click('.help-head .x');
-    await save(); await a.close(); assert.equal(await a.end(), 0); await start([piece]); await a.see(head(ids.auto)); assert.deepEqual(await marks(), ['colour', 'own']);
+    await save(); await a.close(); assert.equal(await a.end(), 0); await start([piece]); await a.see(head(ids.auto)); assert.deepEqual(await marks(), ['colour', last]);
   });
   await step('undo and redo, as far as one likes', async () => {
     // The tree is open too: without the table all nodes are in sight.
@@ -182,7 +182,7 @@ let ids = {}, states = {};
     await key('e'); await a.see('.ixp-table');
   });
   await step('closing a new project: giving up the folder dialog keeps the work', async () => {
-    await a.menu('new'); await a.titled(/^Untitled/); ids.n = await add('lfo', 0.2, 0.2); await a.titled(/^●/);
+    await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/); ids.n = await add('lfo', 0.2, 0.2); await a.titled(/^●/);
     await a.folder(null); await a.close(); await answer(/Save the changes/, 'Save'); await wait(400);
     assert.equal(await a.has(head(ids.n)), true, 'still open, nothing lost'); await a.titled(/^● Untitled/);
   });
@@ -194,7 +194,7 @@ let ids = {}, states = {};
     await a.titled(/^● Busy/); await wait(200); assert.equal(await a.text('.saved'), 'Not saved');
     assert.match(await a.title(), /^● Busy/); assert.equal(ids.late in root(at('Busy')).nodes, false);
     await a.folder(null); await save(); assert.ok(ids.late in root(at('Busy')).nodes);
-    await a.menu('new'); await a.titled(/^Untitled/); ids.n = await add('lfo', 0.2, 0.2); await a.titled(/^●/);
+    await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/); ids.n = await add('lfo', 0.2, 0.2); await a.titled(/^●/);
   });
   await step('a crash in the middle of work, on a project that was never saved', async () => {
     ids.m = await add('automata', 0.5, 0.5);
@@ -255,7 +255,7 @@ let ids = {}, states = {};
     await key('z', 'Control'); await a.titled(/^● Très loin - /); await key('y', 'Control'); await a.titled(/^Très loin - /);
     const before = await picture(); await a.close(); await a.end();
     await start([path.join(long, 'project.json')]); await a.titled(/^Très loin - /); assert.equal(await picture(), before);
-    await a.menu('new'); await a.titled(/^Untitled/);
+    await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/);
     await a.main.run(`electron.Menu.getApplicationMenu().getMenuItemById('recent').submenu.items.find(i => i.label.startsWith('Très')).click()`); await a.titled(/^Très loin - /);
   });
   await step('a file that is not a project', async () => {

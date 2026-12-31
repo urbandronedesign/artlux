@@ -1,7 +1,7 @@
 # ArtLux Interactive: start here
 
-ArtLux Interactive makes pieces for a touch table. Visitors move pucks and press buttons; films, 3D scenes and lights
-answer. It is an app of its own, beside ArtLux Show and the Calibrator.
+ArtLux Interactive makes pieces that answer people: on a touch table, on walls and on floors. Visitors move pucks and
+press buttons on a table, or touch a screen; films, 3D scenes and lights answer. It is an app of its own, beside ArtLux Show and the Calibrator.
 
 It comes only as a test build so far. [How to install it](INSTALL.md).
 
@@ -18,6 +18,22 @@ It comes only as a test build so far. [How to install it](INSTALL.md).
    **How it is made** opens a patch that shows the way. The search field in **Learn** finds them too.
 
 Now make your own: **New project**, or one of the pieces under **Begin with**.
+
+## With a table, or without
+
+**New project** asks one thing.
+
+| Choose | The room has at the start |
+| --- | --- |
+| **With a table** | a table, and two screens: *Wall* and *SideScreen* |
+| **Without a table** | two screens in full HD: *Screen 1* and *Screen 2* |
+
+Without a table you are not shown one: the page **Outputs** stands beside the nodes, and there is no page **Table**.
+An empty piece offers **A circle that moves**, which plays on *Screen 1*. To show it on the second screen too, add a
+**Screen** node and wire the same picture to it.
+
+You can change your mind. In **Outputs**, press **+ Table** to add one (a room has one at most), or choose **Remove** on
+the table. It asks first when nodes use it, and says whose puck pages nobody would see any more. **Undo** brings it back.
 
 ## Two ways to work
 

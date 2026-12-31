@@ -14,7 +14,7 @@ import { outputKind, own } from './model.ts';
 import type { Signs } from './model.ts';
 import { OutputsContext, paintLayers, urlOf } from './picture.ts';
 import { Lamps, LightPanel } from './light.tsx';
-import { hasPlace, isAddress, isLamps, isShown, moved, newOutput, nodeFor, NOT_LIVE, noWay, orderFrom, ORDERS, placeBack, placeOn, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
+import { hasPlace, hasTable, unseen, isAddress, isLamps, isShown, moved, newOutput, nodeFor, NOT_LIVE, noWay, orderFrom, ORDERS, placeBack, placeOn, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
 import type { NewKind, OutputsSide, ScreenPlace, Seen, Sender, Strip } from './room.ts';
 import { Problems } from './sign.tsx';
 import { ObjectsList } from './objects.tsx';
@@ -178,12 +178,17 @@ export function add(api: CanvasApi, kind: NewKind, side: OutputsSide | undefined
   choose(api, n.id);
   api.say(`${n.output.name} is on the canvas too, not wired yet`);
 }
+/** What the question before a removal says. */
+export function Uses({ project, id }: { project: Project; id: Id }) {
+  const by = senders(project, id), pages = unseen(project, id);
+  return <><p>{by.map(s => s.name).join(', ')} on the canvas {by.length > 1 ? 'use' : 'uses'} it.</p>{pages.length > 0 && <p>The puck pages of {pages.join(', ')} are no longer seen.</p>}</>;
+}
 /** On is asked, off is not. */
 export function Send({ project, side }: { project: Project; side: OutputsSide }) {
   const [asks, ask] = useState(false), ready = { ...side, live: true, dark: false }, not = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => { const why = hasPlace(o) && !placeOn(side, id).open ? null : whyNot(ready, id, o); return why === null ? [] : [[id, o.name, why]]; }), to = Object.entries(project.room.outputs).flatMap(([id, o]): [Id, string, string][] => (isLamps(o) ? (noWay(side, o) === null ? [[id, o.name, o.protocol === 'enttec' ? own(side.ports ?? {}, o.host) ?? '' : o.host]] : []) : o.kind === 'sender' ? (o.by === 'spout' && !side.noSend?.spout ? [[id, o.name, 'other programs on this PC']] : []) : !isShown(side, id) && isShown(ready, id) ? [[id, o.name, monitor(side, placeOn(side, id))!.name]] : []));
   const net = Object.entries(project.room.outputs).filter(([id, o]) => (o.kind === 'sender' ? o.by === 'ndi' && !side.noSend?.ndi : o.kind === 'screen' && o.ndi && !side.noNdi && isShown(ready, id)));
   return <span className="send"><button className={`sw ${side.live ? 'on' : ''}`} role="switch" aria-checked={side.live} title="Full screen on other displays, and the lamps" onClick={() => (side.live ? side.setLive(false) : ask(!asks))}><i />Send to the room</button>
-    <Bt on={side.dark} title="Screens and lights are black, and all sound is silent. The table and the piece go on." onClick={() => side.setDark(!side.dark)}>Blackout</Bt>
+    <Bt on={side.dark} title={hasTable(project) ? 'Screens and lights are black, and all sound is silent. The table and the piece go on.' : 'Screens and lights are black, and all sound is silent. The piece goes on.'} onClick={() => side.setDark(!side.dark)}>Blackout</Bt>
     {asks && !side.live && <Ask className="ask" label="Send to the room" yes="Send" onYes={() => { ask(false); side.setLive(true); }} onNo={() => ask(false)}><p>{to.length ? 'These light up for real:' : net.length ? 'No lamp, and no other display.' : 'No lamp, and nothing that is open on another display.'}</p>
       {to.map(([id, name, where]) => <p key={id}><b>{name}</b> <span className="mute">{where}</span></p>)}
       {net.length > 0 && <><p>Everybody in this network can see these (NDI):</p>{net.map(([id, o]) => <p key={id}><b>{o.name}</b></p>)}</>}
@@ -251,6 +256,6 @@ export function OutputPanel({ project, id, signs, onNode }: { project: Project; 
         <Row label="Protocol"><Pick label="Protocol" value={o.protocol} options={[['artnet', 'Art-Net'], ['sacn', 'sACN']]} onPick={v => put(moved(project, id, { ...o, protocol: v as Strip['protocol'] }))} /></Row>
         <Row label="Colours"><Pick label="Order of the colours" value={o.order} options={ORDERS.map(o => [o, o.toUpperCase()])} onPick={v => put({ ...o, order: v as Strip['order'] })} /></Row></details></>}
     {!onNode && <><Row label="Canvas">{by.length ? by.map(s => <button key={s.path + s.node} className="chip" title="Show it on the canvas" onClick={() => api.show(s.path, s.node)}>{s.name}</button>) : <Act onClick={() => api.send([nodeFor(project, id, o, api.pins, api.lib)])}>Put it there</Act>}{by.length > 0 && !by.some(s => s.wired) && <span className="mute">not wired</span>}</Row>
-      {o.kind !== 'table' && !api.readOnly && (asks && by.length ? <Ask className="over-app" label="Remove" yes="Remove both" onYes={remove} no="Keep" onNo={() => ask(false)}><p>{by.map(s => s.name).join(', ')} on the canvas {by.length > 1 ? 'use' : 'uses'} it.</p></Ask> : <p className="buttons"><Bt onClick={() => (by.length ? ask(true) : remove())}>Remove</Bt></p>)}</>}
+      {!api.readOnly && (asks && by.length ? <Ask className="over-app" label="Remove" yes="Remove both" onYes={remove} no="Keep" onNo={() => ask(false)}><Uses project={project} id={id} /></Ask> : <p className="buttons"><Bt onClick={() => (by.length ? ask(true) : remove())}>Remove</Bt></p>)}</>}
   </>;
 }

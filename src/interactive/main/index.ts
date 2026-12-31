@@ -352,7 +352,7 @@ async function start(): Promise<void> {
     unanswered = false; outputs.opened(-1, null, false); talk.opened(-1, null, false); await projects.discard(); await recovery.clear(); });
   answer('drop', (n: number, p: Project) => projects.drop(n, p));
   answer('back', (n: number) => projects.bringBack(n));
-  answer('start', async (what: 'new' | 'example') => { const r = await cleaned(await projects.start(what)); menu(); return r; });
+  answer('start', async (what: 'new' | 'bare' | 'example') => { const r = await cleaned(await projects.start(what)); menu(); return r; });
   answer('open', async (path: string | null) => {
     if (path === null) {
       const r = await dialog.showOpenDialog(win!, { title: 'Open a project: choose its folder', properties: ['openDirectory'] });

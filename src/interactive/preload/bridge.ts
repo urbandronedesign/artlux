@@ -133,7 +133,8 @@ export interface Bridge {
   /** `auto`: only the window died. */
   recover(auto: boolean): Promise<OpenedOrNot>;
   discard(): Promise<void>;
-  start(what: 'new' | 'example'): Promise<OpenedOrNot>;
+  /** `bare`: a new project without a table. */
+  start(what: 'new' | 'bare' | 'example'): Promise<OpenedOrNot>;
   /** null: ask for the folder. */
   open(path: string | null): Promise<OpenedOrNot>;
   save(request: SaveRequest): Promise<Saved>;

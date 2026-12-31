@@ -1,5 +1,5 @@
 // The canvas of the app: panes on a project, the tree, the inspector, the channels. It owns no document: every change is handed out, and the project comes back.
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { LIBRARY, libraryPins, REGION_NAMES, TIMELINE } from '@artlux/ix-contracts';
 import type { ContentSide, Edit, Hand, Id, PinsOf, Problem, Project, RegionKind } from '@artlux/ix-contracts';
@@ -49,6 +49,7 @@ import { ControlsPage, useTouchWatch } from './controls.tsx';
 import { Modes, PuckContext, TablePage, useOffered } from './puck.tsx';
 import type { PuckSide } from './puck.tsx';
 import type { OutputsSide } from './room.ts';
+import { hasTable } from './room.ts';
 import { ContentContext, ContentPage } from './library-page.tsx';
 import { ShowContext, ShowPage } from './show-page.tsx';
 import type { ShowSide } from './show.ts';
@@ -243,7 +244,13 @@ const TEXT = 'textarea, input:not([type=checkbox], [type=color], [type=range])';
 interface ShellProps { project: Project; problems: readonly Problem[]; signs: Signs; view: Store<View>; handles: { current: (PaneHandle | null)[] }; history: CanvasProps['history']; bar: ReactNode; side: ReactNode; inside: Inside | undefined; covered: boolean }
 function Shell({ project, problems, signs, view, handles, history, bar, side, inside, covered }: ShellProps) {
   useTouchWatch(useContext(PuckContext)?.feed);
-  const api = useApi(), help = useContext(HelpContext), under = useRef(covered), offered = useOffered(), pages = PAGES.filter(p => offered(p.at)), v = useStore(view, x => x), root = useRef<HTMLDivElement>(null), adding = useStore(api.now, n => n.adding), menu = useStore(api.now, n => n.menu), place = v.panes[v.active] ?? ROOT, twin = (a: string, b: string) => a === b || (a === 'table' && b === 'outputs') || (a === 'outputs' && b === 'table') || /* The table is never bent. */ (a === 'mapping' && b === 'table'), dock = v.dock && offered(v.docked) && !v.panes.some(p => twin(p.at, v.docked)) ? v.dock : null;
+  const api = useApi(), help = useContext(HelpContext), under = useRef(covered), offered = useOffered(project), pages = PAGES.filter(p => offered(p.at)), v = useStore(view, x => x), root = useRef<HTMLDivElement>(null), adding = useStore(api.now, n => n.adding), menu = useStore(api.now, n => n.menu), place = v.panes[v.active] ?? ROOT, twin = (a: string, b: string) => a === b || (a === 'table' && b === 'outputs') || (a === 'outputs' && b === 'table') || /* The table is never bent. */ (a === 'mapping' && b === 'table'), dock = v.dock && offered(v.docked) && !v.panes.some(p => twin(p.at, v.docked)) ? v.dock : null;
+  // The table went, or a kept view names it in a room without one: what showed it closes.
+  const noTable = !hasTable(project);
+  useLayoutEffect(() => { const x = view.get(); if (noTable && (x.panes.some(p => p.at === 'table') || (x.dock && x.docked === 'table'))) view.set({ panes: x.panes.map(p => (p.at === 'table' ? ROOT : p)), ...(x.docked === 'table' && { dock: null }) }); });
+  /* Without a table Outputs is the dock that is there from the start. Opening Mapping puts it away, so the picture has the room; it can be asked back. */
+  const mapping = v.panes.some(p => p.at === 'mapping'), mapped = useRef(mapping);
+  useLayoutEffect(() => { const x = view.get(), opened = mapping && !mapped.current; mapped.current = mapping; if (opened && noTable && x.dock && x.docked === 'outputs') view.set({ dock: null }); }, [mapping]);
   const here = () => { const p = view.get().panes[view.get().active] ?? ROOT; return p.at === 'graph' ? resolve(api.project, p) : null; }, handle = () => handles.current[view.get().active];
   /** Keys only act on what the active half shows: with two halves, or a page, the selection may be somewhere else. */
   const shown = () => { const s = api.now.get().sel, v = view.get(); return s && (s.is === 'things' ? !!api.line.current : s.is === 'channel' || s.is === 'output' ? (v.dock !== null && v.docked === `${s.is}s`) || v.panes[v.active]?.at === `${s.is}s` : visible(s, v.panes[v.active] ?? ROOT, here(), (at, trail) => drawnIn(api.project, at, trail, v.folds))) ? s : null; };

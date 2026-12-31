@@ -66,6 +66,14 @@ export function orderFrom(sent: Strip['order'], red: Seen, green: Seen): Strip['
 // ── making, naming, removing ────────────────────────────────────────
 /** The nodes that send to an output, wherever they stand. */
 export const senders = (p: Project, output: Id): { path: string; node: Id; name: string; wired: boolean }[] => graphs(p).flatMap(g => Object.keys(g.graph.nodes).sort().flatMap(node => { const n = g.graph.nodes[node]!; return n.set?.Output === output && outputKind(n.use) ? [{ path: g.path, node, name: nodeName(p, n, node), wired: g.graph.wires.some(w => w.to[0] === node) || Object.keys(n.in ?? {}).length > 0 }] : []; }));
+/** A room has one table at most. */
+export const hasTable = (p: Project): boolean => Object.values(p.room.outputs).some(o => o.kind === 'table');
+/** The nodes whose pages lie on the table: without it nobody sees them. */
+export const unseen = (p: Project, id: Id): string[] => {
+  if (p.room.outputs[id]?.kind !== 'table') return [];
+  const tables = new Set(senders(p, id).filter(s => s.path === 'root').map(s => s.node));
+  return [...new Set(p.root.wires.filter(w => tables.has(w.to[0]) && w.to[1] === 'Puck UI').map(w => w.from[0]))].map(n => nodeName(p, p.root.nodes[n]!, n));
+};
 /** Its node, under those of the room that are already on the canvas. */
 export function nodeFor(p: Project, id: Id, o: Output, pins?: PinsOf, lib?: Library): Edit {
   const boxes = [...layout(p, 'root', p.root, undefined, pins, lib).values()], room = boxes.filter(b => b.family === 'room');
@@ -74,9 +82,9 @@ export function nodeFor(p: Project, id: Id, o: Output, pins?: PinsOf, lib?: Libr
 }
 /** `places`: a removed output may have left its place on this PC. A new one must not open there by itself. */
 /** What can be added. A sender by its way: that never changes, its node is another one. */
-export type NewKind = 'screen' | 'strip' | 'light' | SendBy;
+export type NewKind = 'table' | 'screen' | 'strip' | 'light' | SendBy;
 export function newOutput(p: Project, kind: NewKind, pins?: PinsOf, lib?: Library, places: object = {}): { id: Id; output: Output; edits: [Edit, Edit] } {
-  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind === 'ndi' || kind === 'spout' ? 'sender' : kind), name = freshName(all.map(o => o.name), { screen: 'Screen', strip: 'LEDStrip', light: 'DMXLight', ndi: 'NDISender', spout: 'SpoutSender' }[kind]);
+  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind === 'ndi' || kind === 'spout' ? 'sender' : kind), name = freshName(all.map(o => o.name), { table: 'Table', screen: 'Screen', strip: 'LEDStrip', light: 'DMXLight', ndi: 'NDISender', spout: 'SpoutSender' }[kind]);
   // One more strip hangs most often on the same box, and is wired in the same order.
   if (kind === 'light') {
     // One more light is most often the same lamp, on the same wire.
@@ -85,7 +93,7 @@ export function newOutput(p: Project, kind: NewKind, pins?: PinsOf, lib?: Librar
     return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
   }
   const last = all.filter((o): o is Strip => o.kind === 'strip').at(-1), box = { host: last?.host ?? '', protocol: last?.protocol ?? 'artnet' as const };
-  const output: Output = kind === 'ndi' || kind === 'spout' ? { kind: 'sender', name, by: kind, width: 1920, height: 1080 } : kind === 'screen' ? { kind, name, width: 1920, height: 1080 } : { kind, name, count: 60, ...box, ...nextFree(p, box), order: last?.order ?? 'rgb' };
+  const output: Output = kind === 'table' ? { kind, name, widthMm: 1660, heightMm: 930 } : kind === 'ndi' || kind === 'spout' ? { kind: 'sender', name, by: kind, width: 1920, height: 1080 } : kind === 'screen' ? { kind, name, width: 1920, height: 1080 } : { kind, name, count: 60, ...box, ...nextFree(p, box), order: last?.order ?? 'rgb' };
   return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
 }
 /** The nodes that have the same name follow: for the author it is one thing. Two outputs never have one name: nobody could tell them apart in the room. */

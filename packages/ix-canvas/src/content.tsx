@@ -10,6 +10,7 @@ import type { FilesSide, Info } from './files.tsx';
 import { bring, contentOf, contentTitle, FILM_FILE, IMAGE_FILE, lineAt, NDI, putClip, SPOUT, tracksEdit, withSpans } from './line.ts';
 import type { Wanted } from './line.ts';
 import type { Thing } from '@artlux/ix-content/uses';
+import { hasTable } from './room.ts';
 
 /** One Timeline, seen through one copy of its block. */
 export interface LineHere { path: string; node: Id; trail: Id[] }
@@ -81,7 +82,7 @@ export async function addContents(api: CanvasApi, here: LineHere, wanted: readon
 export async function dropContents(api: CanvasApi, here: LineHere, things: readonly Thing[], at: Ms, track: Id | undefined): Promise<void> {
   const wanted = things.flatMap((t): Wanted[] => (!('file' in t) ? [{ use: t.from === 'ndi' ? NDI : SPOUT, source: t.source }] : t.kind === 'scene' || t.kind === 'model' || t.kind === 'font' || t.kind === 'sound' || t.kind === 'drawing' || t.kind === 'sky' || t.kind === 'table' ? [] : [{ use: t.kind === 'film' ? FILM_FILE : IMAGE_FILE, file: t.file }]));
   if (wanted.length) await addContents(api, here, wanted, at, { track });
-  if (wanted.length < things.length) api.say(things.some(t => 'file' in t && t.kind === 'sound') ? 'A sound cannot lie on a Timeline: an AudioPlayer plays it, and an event track can start it' : things.some(t => 'file' in t && t.kind === 'font') ? 'A font cannot lie on a Timeline: a Text [2D] writes with it' : things.some(t => 'file' in t && t.kind === 'table') ? 'A table cannot lie on a Timeline: a TableFile gives its values' : things.some(t => 'file' in t && t.kind === 'sky') ? 'A sky cannot lie on a Timeline: a SkyboxLight brings it into a 3D scene' : things.some(t => 'file' in t && t.kind === 'model') ? 'A 3D model cannot lie on a Timeline: a Renderer [3D] draws it' : things.some(t => 'file' in t && t.kind === 'drawing') ? 'An SVG drawing cannot lie on a Timeline: a Renderer [2D] draws it, and its Picture can' : 'A 3D scene cannot lie on a Timeline: a Table or a Screen shows it');
+  if (wanted.length < things.length) api.say(things.some(t => 'file' in t && t.kind === 'sound') ? 'A sound cannot lie on a Timeline: an AudioPlayer plays it, and an event track can start it' : things.some(t => 'file' in t && t.kind === 'font') ? 'A font cannot lie on a Timeline: a Text [2D] writes with it' : things.some(t => 'file' in t && t.kind === 'table') ? 'A table cannot lie on a Timeline: a TableFile gives its values' : things.some(t => 'file' in t && t.kind === 'sky') ? 'A sky cannot lie on a Timeline: a SkyboxLight brings it into a 3D scene' : things.some(t => 'file' in t && t.kind === 'model') ? 'A 3D model cannot lie on a Timeline: a Renderer [3D] draws it' : things.some(t => 'file' in t && t.kind === 'drawing') ? 'An SVG drawing cannot lie on a Timeline: a Renderer [2D] draws it, and its Picture can' : `A 3D scene cannot lie on a Timeline: a ${hasTable(api.project) ? 'Table or a Screen' : 'Screen'} shows it`);
 }
 
 // ── the menu ────────────────────────────────────────────────────────

@@ -93,7 +93,7 @@ export function carry(api: CanvasApi, id: Id, e: React.PointerEvent): void {
   });
 }
 export const Dock = memo(function Dock({ project, side, signs, what }: { project: Project; side: Side; signs: Signs; what: Docked }) {
-  const api = useApi(), offered = useOffered(), sel = useStore(api.now, n => (n.sel?.is === 'channel' ? n.sel.id : null)), ids = useMemo(() => byName(project), [project]);
+  const api = useApi(), offered = useOffered(project), sel = useStore(api.now, n => (n.sel?.is === 'channel' ? n.sel.id : null)), ids = useMemo(() => byName(project), [project]);
   const move = (e: React.PointerEvent) => {
     if ((e.target as Element).closest('button')) return;
     const mid = (e.target as Element).closest('.mid')!, was = api.view.get();

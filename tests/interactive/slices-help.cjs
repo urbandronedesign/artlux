@@ -24,7 +24,7 @@ const pull = async (sel, dx, dy) => { const [x, y, w, h] = await box(sel), m = a
   a = await launch(path.join(tmp, 'profile'), [dir]); await a.folder(null); await a.main.run('(electron.dialog.showMessageBox = async () => ({ response: 1 }), electron.dialog.showErrorBox = () => {}, true)');
   await step('from the help of Screen one goes to Slices', async () => {
     await a.titled(/Mine - /); await a.see('.rail .learn'); await a.lean(); await a.page.click('.rail .learn'); await a.see(`[data-help="${SCREEN}"]`); await a.page.evaluate(s => document.querySelector(s).click(), `[data-help="${SCREEN}"]`);
-    await until('its help', async () => (await a.text('.help-head b')) === 'Help: Screen'); await a.button('Slices'); await until('Slices', async () => (await a.text('.help-head b')) === 'Help: Slices');
+    await until('its help', async () => (await a.text('.help-head b')) === 'Help: Screen'); await a.page.evaluate(() => [...document.querySelectorAll('.helpbox button')].find(b => b.textContent.trim() === 'Slices' && !b.closest('[data-output]')).click()); await until('Slices', async () => (await a.text('.help-head b')) === 'Help: Slices');
   });
   await step('the film lies on three things, and between them it is dark', async () => {
     const on = [[0.17, 0.5], [0.48, 0.5], [0.85, 0.5]], off = [[0.02, 0.5], [0.33, 0.5], [0.62, 0.5], [0.99, 0.5], [0.38, 0.06], [0.06, 0.14]];

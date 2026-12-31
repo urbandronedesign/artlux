@@ -74,7 +74,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     a.errors.length = 0;
   });
   await step('new, edit, save, open again: the same', async () => {
-    await a.button('New project'); await a.see('.ixc'); await a.titled(/^Untitled - ArtLux Interactive$/);
+    await a.button('New project'); await a.button('With a table'); await a.see('.ixc'); await a.titled(/^Untitled - ArtLux Interactive$/);
     const [x, y] = await a.center('.cv');
     await a.page.mouse.click(x, y + 200, { count: 2 }); await until('the search', () => a.page.evaluate(() => document.activeElement.matches('.ixc input'))); await a.page.keyboard.type('LFO', { delay: 15 }); await wait(150); await a.page.keyboard.press('Enter');
     await a.see('.cv .n'); await a.titled(/^● Untitled/); await until('Save is possible', () => a.enabled('save'));
@@ -82,7 +82,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     const p = project(one); assert.equal(p.name, 'First & only'); assert.deepEqual(Object.values(p.root.nodes).map(n => n.use), ['artlux/lfo@1']);
     fs.writeFileSync(path.join(one, 'notes.txt'), 'mine'); fs.writeFileSync(path.join(one, 'assets/film.bin'), 'film');
     const before = all(one, true);
-    await a.menu('new'); await a.titled(/^Untitled/); await a.menu('open'); await a.titled(/^First & only - /); await a.see('.cv .n');
+    await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/); await a.menu('open'); await a.titled(/^First & only - /); await a.see('.cv .n');
     await a.menu('save'); await until('it says so', async () => (await a.text('.saved')) === 'Saved');
     assert.deepEqual(all(one, true), before, 'nothing changed, so nothing is written');
   });
@@ -213,7 +213,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
   await step('what one did not want to save can be brought back', async () => {
     const name = '.insp input[aria-label="Name"]', disk = () => project(example).blocks.quiz.name, seen = () => a.page.evaluate(s => document.querySelector(s).textContent, head('quiz'));
     assert.equal(await a.enabled('back'), false); await a.page.click(head('quiz')); await a.see(name); await a.page.click(name, { count: 3 }); await a.page.keyboard.type('Secrets'); await a.page.keyboard.press('Enter'); await a.titled(/^● Autumn/);
-    await a.menu('new'); await a.see('dialog[open]'); assert.match(await a.text('dialog p'), /bring them back from the File menu/); await a.button('Do not save'); await a.titled(/^Untitled/); assert.equal(disk(), 'Questions'); assert.equal(await a.enabled('back'), false, 'it is of another project');
+    await a.menu('new'); await a.see('dialog[open]'); assert.match(await a.text('dialog p'), /bring them back from the File menu/); await a.button('Do not save'); await a.button('With a table'); await a.titled(/^Untitled/); assert.equal(disk(), 'Questions'); assert.equal(await a.enabled('back'), false, 'it is of another project');
     await a.folder(example); await a.menu('open'); await a.titled(/^Autumn - /); await until('offered', () => a.enabled('back')); assert.doesNotMatch(await seen(), /Secrets/);
     await a.menu('back'); await a.titled(/^● Autumn/); await until('it is back', async () => /Secrets/.test(await seen())); await a.menu('undo'); await a.titled(/^Autumn - /); assert.equal(await a.enabled('undo'), false, 'one step'); await a.menu('redo'); await a.titled(/^● Autumn/);
     await a.menu('save'); await until('it is on the disk', () => { try { return disk() === 'Secrets'; } catch { return false; } }); await until('not offered any more', async () => !(await a.enabled('back')));
@@ -346,13 +346,13 @@ const head = id => `[data-n="${id}"] > .h .nm`;
       await a.drag(head('quiz'), 8, 60); await a.titled(/^● /); await until('all is kept', () => three.every(n => fs.existsSync(recovery(n)))); await wait(100); await a.kill(); old(); const { now } = json(recovery('visit.json')).play.visit;
       a = await launch(profile); await a.see('.lost'); assert.match(await a.text('.lost'), saved ? /not saved/ : /never saved/); assert.doesNotMatch(await a.text('.lost'), /damaged/); await a.button('Recover it'); await a.titled(saved ? /^● Gone/ : /^● Autumn table/);
       await until('the visit goes on', () => { const v = json(recovery('visit.json')); return v.token && JSON.parse(v.visit).play.visit.now > now; });
-      if (saved) { await a.menu('save'); await a.titled(/^Gone - /); } else { await a.menu('new'); await a.button('Do not save'); await a.titled(/^Untitled/); }
+      if (saved) { await a.menu('save'); await a.titled(/^Gone - /); } else { await a.menu('new'); await a.button('Do not save'); await a.button('With a table'); await a.titled(/^Untitled/); }
     }
     assert.equal(copies(), before, 'nothing was called damaged');
   });
   await step('the folder is gone for good: the work can still be saved, each way', async () => {
     const parts = Object.keys(all(gone)), asks = async () => { await until('the question', async () => (await a.text('dialog[open] p')) === 'Its films and pictures cannot be copied. Save without them?'); };
-    const lose = async () => { await a.menu('new'); await a.titled(/^Untitled/); await a.folder(gone); await a.menu('open'); await a.titled(/^(Gone|Rescue 1) - /); await a.see(head('quiz')); await a.drag(head('quiz'), 8, 60); await a.titled(/^● /); fs.rmSync(gone, { recursive: true }); }, again = () => fs.cpSync(at('Rescue 1'), gone, { recursive: true });
+    const lose = async () => { await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/); await a.folder(gone); await a.menu('open'); await a.titled(/^(Gone|Rescue 1) - /); await a.see(head('quiz')); await a.drag(head('quiz'), 8, 60); await a.titled(/^● /); fs.rmSync(gone, { recursive: true }); }, again = () => fs.cpSync(at('Rescue 1'), gone, { recursive: true });
     await lose(); await a.menu('save'); await asks(); await shot(a, '14-gone'); await a.button('Cancel'); await a.titled(/^● Gone/);
     await a.folder(at('Rescue 1')); await a.menu('save'); await asks(); await a.button('Save without them'); await a.titled(/^Rescue 1 - /); assert.deepEqual(Object.keys(all(at('Rescue 1'))), parts); assert.equal(project(at('Rescue 1')).name, 'Rescue 1');
     again(); await lose(); await a.folder(at('Rescue 2')); await a.menu('saveAs'); await asks(); await a.button('Save without them'); await a.titled(/^Rescue 2 - /);
@@ -362,7 +362,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
   await step('damaged, and the folder is gone: what was saved can still be opened', async () => {
     fs.cpSync(at('Rescue 1'), gone, { recursive: true }); a = await launch(profile, [gone]); await a.titled(/^Rescue 1 - /); await a.see(head('quiz')); await a.drag(head('quiz'), 8, 60); await a.titled(/^● /); await until('kept', () => fs.existsSync(recovery('document.json'))); await wait(100); await a.kill(); fs.writeFileSync(recovery('document.json'), '{"to'); fs.rmSync(gone, { recursive: true });
     a = await launch(profile); await a.see('.lost'); assert.match(await a.text('.lost'), /damaged.*copy of it as it was last saved/s); await shot(a, '15-copy'); await a.button('Open the copy'); await a.titled(/^● Rescue 1/); await a.see(head('quiz'));
-    await a.menu('new'); await a.button('Do not save'); await a.titled(/^Untitled/);
+    await a.menu('new'); await a.button('Do not save'); await a.button('With a table'); await a.titled(/^Untitled/);
   });
   await step('the last second before the end of the session is kept', async () => {
     await a.folder(example); await a.menu('open'); await a.titled(/^Pulled - /); const name = '.insp input[aria-label="Name"]'; await a.see(head('quiz')); await a.page.click(head('quiz')); await a.see(name); await a.page.click(name, { count: 3 }); await a.page.keyboard.type('LAST WORDS');
@@ -382,14 +382,14 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     assert.doesNotMatch(await a.page.evaluate(() => { const e = document.querySelector('.trouble'); return e.textContent + e.title; }), /[A-Z]{4,}|[A-Z]:\\|mkdir/); await a.close(); await a.end(); a = await launch(profile);
   });
   await step('the first things for an empty piece fit in one', async () => {
-    const at_ = f => import(pathToFileURL(path.join(root, f))), { STARTS } = await at_('src/interactive/renderer/starts.ts'), { applyEdits, checkProject } = await at_('packages/ix-project/src/index.ts'), { libraryPins } = await at_('packages/ix-contracts/src/index.ts');
-    await a.button('New project'); await a.titled(/^Untitled/); await shot(a, '16-empty'); 
+    const at_ = f => import(pathToFileURL(path.join(root, f))), { startsFor } = await at_('src/interactive/renderer/starts.ts'), { applyEdits, checkProject } = await at_('packages/ix-project/src/index.ts'), { libraryPins } = await at_('packages/ix-contracts/src/index.ts');
+    await a.button('New project'); await a.button('With a table'); await a.titled(/^Untitled/); await shot(a, '16-empty'); 
     const [cx, cy] = await a.center('.cv .empty'), [vx, vy] = await a.center('.cv'); assert.ok(Math.hypot(cx - vx, cy - vy) < 60, 'in the middle');
     // One click, and the simulated table has a puck with a button; one step back, and it is empty again.
     await a.button('A puck with a button'); await a.see(head('puck')); await a.button('Puck 1'); await until('its button', async () => (await glass(a.page).button()) === 'Start'); await shot(a, '18-begun');
     await a.menu('undo'); await a.see('.cv .empty'); await until('nothing more to undo', async () => !(await a.enabled('undo'))); await a.titled(/^Untitled - /);
     await a.folder(at('Blank')); await a.menu('save'); await a.titled(/^Blank - /); const blank = project(at('Blank'));
-    for (const s of STARTS) { const r = applyEdits(blank, s.edits, libraryPins); assert.ok(r.ok, `${s.name}: ${r.reason}`); assert.deepEqual(checkProject(r.project, libraryPins).filter(x => x.level === 'error'), []); }
+    for (const s of startsFor(blank)) { const r = applyEdits(blank, s.edits, libraryPins); assert.ok(r.ok, `${s.name}: ${r.reason}`); assert.deepEqual(checkProject(r.project, libraryPins).filter(x => x.level === 'error'), []); }
     await a.close(); await a.end(); a = await launch(profile);
   });
   await step('the outputs of this PC: a window, the switch, and the engine outlives the window', async () => {
@@ -471,7 +471,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     assert.deepEqual(a.errors, []);
   });
   await step('a window that hangs can still be closed', async () => {
-    await a.menu('new'); await a.titled(/^Untitled/); void a.page.evaluate(() => { for (;;); }).catch(() => {}); await wait(200);
+    await a.menu('new'); await a.button('With a table'); await a.titled(/^Untitled/); void a.page.evaluate(() => { for (;;); }).catch(() => {}); await wait(200);
     await a.close(); await a.end();
   });
   if (real) assert.equal(fs.existsSync(real), had, 'the real profile was made by a test');

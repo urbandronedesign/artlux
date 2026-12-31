@@ -10,6 +10,7 @@ import { ContentContext } from './library-page.tsx';
 import { ShowContext } from './show-page.tsx';
 import { OutputsContext } from './picture.ts';
 import { trailTo } from './model.ts';
+import { hasTable } from './room.ts';
 import type { Page } from './model.ts';
 
 /** What the running piece gives to both, made once by the host. */
@@ -19,8 +20,8 @@ export interface PuckSide { /** In a help patch: the table without the tools of 
 export const PuckContext = createContext<PuckSide | undefined>(undefined);
 /** Nothing runs: the pages are drawn with their first values. */
 const STILL = createFeed();
-/** The table needs a simulation; Content and Show somebody who has them. */
-export function useOffered(): (at: Page) => boolean { const sim = !!useContext(PuckContext)?.sim, has = !!useContext(ContentContext), show = !!useContext(ShowContext), maps = !!useContext(OutputsContext)?.map; return at => (at === 'table' ? sim : at === 'mapping' ? maps : at === 'show' ? show : at !== 'content' || has); }
+/** The table needs a simulation and a table in the room; Content and Show somebody who has them. */
+export function useOffered(project: Project): (at: Page) => boolean { const sim = !!useContext(PuckContext)?.sim, has = !!useContext(ContentContext), show = !!useContext(ShowContext), maps = !!useContext(OutputsContext)?.map; return at => (at === 'table' ? sim && hasTable(project) : at === 'mapping' ? maps : at === 'show' ? show : at !== 'content' || has); }
 
 /** Over the graph of a puck UI. The designer has the same switch at the same place, and what is selected stays selected both ways. */
 export function Modes({ path, pane }: { path: string; pane: number }) {
@@ -44,7 +45,7 @@ export const DesignerPage = memo(function DesignerPage({ project, lead }: { proj
 /** The same table as a page, and `framed` in a window of the outputs. */
 export const TablePage = memo(function TablePage({ project, framed, look, onLook }: { project: Project } & Pick<PuckTableProps, 'framed' | 'look' | 'onLook'>) {
   const side = useContext(PuckContext);
-  return <div className="hosts">{side?.sim && <PuckTable project={project} sim={side.sim} feed={side.feed} url={side.url} picture={side.picture} framed={framed ?? (side.calm && 'bar')} look={side.calm ?? look} onLook={onLook} />}</div>;
+  return <div className="hosts">{side?.sim && hasTable(project) && <PuckTable project={project} sim={side.sim} feed={side.feed} url={side.url} picture={side.picture} framed={framed ?? (side.calm && 'bar')} look={side.calm ?? look} onLook={onLook} />}</div>;
 });
 /** In the inspector: what the window of the table leaves out. */
 export function TableDetails() { const sim = useContext(PuckContext)?.sim; return sim ? <div className="tooling"><TableTools sim={sim} /></div> : null; }

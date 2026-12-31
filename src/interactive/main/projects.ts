@@ -15,9 +15,11 @@ import { withLines } from '../preload/lines.ts';
 import type { Left, openDropped, openRecovery, openState } from './keep.ts';
 
 export const UNTITLED = 'Untitled';
-/** With a table and two screens: the canvas cannot make an output yet, and without one *Screen* has nothing to show on. */
-const empty = (): Project => ({ format: FORMAT, name: UNTITLED, root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: FORMAT, outputs: {
-  table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 }, wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }, side: { kind: 'screen', name: 'SideScreen', width: 1920, height: 1080 } } } });
+/** The two rooms one begins with. Never without a screen: the canvas cannot make an output by itself, and without one *Screen* has nothing to show on. The one with a table is what it always was: tests and people's copies compare it. */
+const screen = (name: string) => ({ kind: 'screen' as const, name, width: 1920, height: 1080 });
+const empty = (table: boolean): Project => ({ format: FORMAT, name: UNTITLED, root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: FORMAT, outputs: table
+  ? { table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 }, wall: screen('Wall'), side: screen('SideScreen') }
+  : { screen1: screen('Screen 1'), screen2: screen('Screen 2') } } });
 
 /** Who plays the room must know which project it is. `again`: the one that was open when the window died. */
 export interface Rooms { opened(session: number, path: string | null, again: boolean, /** As it is saved. */ name: string): void; moved(path: string, name: string): void }
@@ -58,9 +60,9 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
   return {
     /** Before a place is asked for: an author chooses it once. */
     gone,
-    async start(what: 'new' | 'example'): Promise<OpenedOrNot> {
+    async start(what: 'new' | 'bare' | 'example'): Promise<OpenedOrNot> {
       const not = shut(); if (not !== null) return { ok: false, reason: not };
-      const project = what === 'new' ? empty() : autumn();
+      const project = what === 'example' ? autumn() : empty(what === 'new');
       take(null, saveProject(project));
       recovery.begin(null, base);
       return opened(project, project, null);
@@ -182,7 +184,7 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
         take(r.path, base, true);
         recovery.resume(r);
         if (path !== null) keeper.remember(path, document.name);
-        return opened(document, was ?? empty(), r.visit, path !== null && !(await hasProject(path)));
+        return opened(document, was ?? empty(Object.values(document.room.outputs).some(o => o.kind === 'table')), r.visit, path !== null && !(await hasProject(path)));
       }
       // Nothing unsaved: the folder is right, and not what we knew of it. Somebody may have worked on it since.
       const now: Awaited<ReturnType<typeof read>> = r.path === null ? { ok: false, reason: 'There is nothing to recover.' } : await read(r.path);

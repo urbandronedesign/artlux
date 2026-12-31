@@ -34,7 +34,7 @@ import { chooseObject, objectOfNode, objectOptions, ObjectPanel } from './object
 import { chooseDevice, deviceNeed, deviceOptions, DevicePanel, showDevice } from './devices.tsx';
 import { OutputPanel, showOutput } from './outputs.tsx';
 import { OutputsContext } from './picture.ts';
-import { newOutput, renamed } from './room.ts';
+import { hasTable, newOutput, renamed } from './room.ts';
 import { lookAtRun } from './region.ts';
 import { tellLost } from './region-make.ts';
 import { Problems } from './sign.tsx';
@@ -99,7 +99,7 @@ export const Inspector = memo(function Inspector({ project, problems, signs, mul
   if (sel?.is === 'arrow') { const m = machineAt(project, sel.at), a = m?.arrows.find(a => a.id === sel.id); if (a) return <OneArrow key={JSON.stringify([sel.at, sel.id])} project={project} at={sel.at} trail={sel.trail} arrow={a} signs={signs} />; }
   if (sel?.is === 'channel' && own(project.channels, sel.id)) return <OneChannel key={sel.id} project={project} id={sel.id} signs={signs} />;
   if (sel?.is === 'output' && own(project.room.outputs, sel.id)) return <OutputPanel key={sel.id} project={project} id={sel.id} signs={signs} />;
-  return <><p className="mute">{outs ? 'Select the table, a screen or a strip.' : 'Select a node, a wire, a state or an arrow.'}</p>{onGraph && <p className="buttons"><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt></p>}{problems.length > 0 && <><h4>To look at</h4>{problems.map((x, i) => <button key={i} className={`problem ${x.level}`} onClick={() => { if (x.runs && lookAtRun(api.painter.now, x.runs.run, api.looked)) api.painter.all(); return x.node !== undefined ? api.show(x.part ?? 'root', x.node, { ...(x.state !== undefined && { state: x.state }), ...(x.arrow !== undefined && { arrow: x.arrow }) }) : x.channel !== undefined ? api.select({ is: 'channel', id: x.channel }) : x.output !== undefined ? showOutput(api, x.output) : x.device !== undefined ? showDevice(api, x.device) : x.part !== undefined ? api.show(x.part, null) : undefined; }}>{problemText(x)}</button>)}</>}</>;
+  return <><p className="mute">{outs ? (hasTable(project) ? 'Select the table, a screen or a strip.' : 'Select a screen or a strip.') : 'Select a node, a wire, a state or an arrow.'}</p>{onGraph && <p className="buttons"><Bt title={ASK} onClick={multi.ask}>Copy for an assistant</Bt></p>}{problems.length > 0 && <><h4>To look at</h4>{problems.map((x, i) => <button key={i} className={`problem ${x.level}`} onClick={() => { if (x.runs && lookAtRun(api.painter.now, x.runs.run, api.looked)) api.painter.all(); return x.node !== undefined ? api.show(x.part ?? 'root', x.node, { ...(x.state !== undefined && { state: x.state }), ...(x.arrow !== undefined && { arrow: x.arrow }) }) : x.channel !== undefined ? api.select({ is: 'channel', id: x.channel }) : x.output !== undefined ? showOutput(api, x.output) : x.device !== undefined ? showDevice(api, x.device) : x.part !== undefined ? api.show(x.part, null) : undefined; }}>{problemText(x)}</button>)}</>}</>;
 });
 
 // ── a node ──────────────────────────────────────────────────────────
@@ -336,7 +336,7 @@ function OneChannel({ project, id, signs }: { project: Project; id: Id; signs: S
     {c.kind === 'choice' && <Row label="Choices" title="Separated by commas"><Txt label="Choices" value={(c.choices ?? []).join(', ')} onDone={v => { const choices = v.split(',').map(x => x.trim()).filter(Boolean); if (choices.length) set({ choices, start: choices.includes(String(c.start)) ? c.start : choices[0]! }); }} /></Row>}
     <Row label="First value" title="Back to it at each new visit"><ValueField kind={c.kind} label="First value" value={c.start} {...limits(c)} onChange={(start, g) => set({ start }, g)} /></Row>
     {c.kind === 'number' && <><Row label="Limits"><span className="two">{bound('min')}{bound('max')}</span></Row><Row label="Unit"><Txt label="Unit" value={c.unit ?? ''} onDone={v => set({ unit: v || undefined })} /></Row></>}
-    <Row label="Belongs to"><Pick label="Belongs to" value={c.of} options={[['table', 'the table'], ['puck', 'each puck']]} onPick={v => set({ of: v as Channel['of'], ...(v === 'puck' && { keep: undefined }) })} /></Row>
+    <Row label="Belongs to"><Pick label="Belongs to" value={c.of} options={[['table', hasTable(project) ? 'the table' : 'the piece'], ['puck', 'each puck']]} onPick={v => set({ of: v as Channel['of'], ...(v === 'puck' && { keep: undefined }) })} /></Row>
     <Row label="Changed by"><Pick label="Changed by" value={c.write} options={[['all', 'everybody'], ['logic', 'only the logic']]} onPick={v => set({ write: v as Channel['write'] })} /></Row>
     {c.of === 'table' && <Tick on={!!c.keep} onPut={on => set({ keep: on ? true : undefined })}>keep between visits</Tick>}
     <p className="buttons"><Act off={uses.length > 0} title={uses.length ? `Used by ${uses.length === 1 ? 'one thing' : `${uses.length} things`}` : 'Remove'} onClick={() => { if (api.send([{ do: 'removeChannel', id }])) api.select(null); }}>Remove</Act></p>

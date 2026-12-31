@@ -8,13 +8,13 @@ import { cleanDesk, covered, DESK, GRIPS, heightOf, inside, keyOf, moved, places
 import type { Desk, Grip, Rect, Thing } from './desk.ts';
 import { Act, Ask, Bt } from './fields.tsx';
 import type { Signs } from './model.ts';
-import { add, MAPPING, openMapping, Picture, Send, sorted, StateWord, useWhere } from './outputs.tsx';
+import { add, MAPPING, openMapping, Picture, Send, sorted, StateWord, useWhere, Uses } from './outputs.tsx';
 import type { Shown } from './outputs.tsx';
 import { OutputsContext } from './picture.ts';
 import { PuckContext, TablePage } from './puck.tsx';
 import type { LookName } from './puck.tsx';
 import { lampsWide } from './light.tsx';
-import { hasPlace, readerOf, removed, senders, whyNot } from './room.ts';
+import { hasPlace, hasTable, readerOf, removed, senders, whyNot } from './room.ts';
 import { SignMark } from './sign.tsx';
 import { DevicesButton } from './devices.tsx';
 import { SoundButton } from './sound.tsx';
@@ -93,12 +93,12 @@ const Win = memo(function Win({ id, o, project, signs, rect, z, hidden, line, bi
     {!big && GRIPS.filter(g => o.kind !== 'strip' || line || !/^[ns]$/.test(g)).map(g => <i key={g} className={`grip-${g}`} onPointerDown={e => { if (!e.button) does.grab(id, e, g); }} />)}
     {chooses && out && <Menu label="Display" onClose={() => setChooses(false)}>{out.free.map(d => <Item key={d.id} on={p?.as === 'full' && p.display === d.id} onClick={() => out.go({ open: true, as: 'full', display: d.id })}>{d.name}<small>{d.app ? 'this app' : `${d.width} × ${d.height}`}</small></Item>)}</Menu>}
     {out?.asks && <Over><Ask className="ask" label="Over this app" yes="Cover it" onYes={() => out.put(out.asks!)} onNo={() => out.ask(null)}><p>It covers this app. Escape brings it back.</p></Ask></Over>}
-    {drops && <Over><Ask className="ask" label="Remove" yes="Remove both" onYes={remove} no="Keep" onNo={() => setDrops(false)}><p>{uses.map(s => s.name).join(', ')} on the canvas {uses.length > 1 ? 'use' : 'uses'} it.</p></Ask></Over>}
+    {drops && <Over><Ask className="ask" label="Remove" yes="Remove both" onYes={remove} no="Keep" onNo={() => setDrops(false)}><Uses project={project} id={id} /></Ask></Over>}
     {menu && <Menu label={o.name} at={menu} onClose={() => setMenu(null)}><Item onClick={settings}>Settings</Item>{side && !side.still && <Item onClick={identify}>Identify</Item>}
       {table && <><Item on={view === 'whole'} onClick={() => setView('whole')}>Whole table</Item><Item on={view === 'follow'} onClick={() => setView('follow')}>Follow the puck</Item></>}
       {out && p && <><Item on={p.open && p.as === 'full'} onClick={full}>Full screen</Item><Item on={p.open && p.as === 'window'} onClick={own}>A window of its own</Item></>}{side?.map && o.kind === 'screen' && <Item onClick={() => openMapping(api, id)}>{MAPPING}</Item>}{reads && <Item on={line} onClick={() => does.line(id)}>The line on the picture</Item>}
       {out && p?.open && p.as === 'window' && <>{o.kind === 'screen' && <><Item onClick={() => out.size(1)}>Real size</Item><Item onClick={() => out.size(0.5)}>Half</Item></>}{side?.front && <Item onClick={() => side.front!(id)}>To front</Item>}</>}
-      {o.kind !== 'table' && !api.readOnly && <Item onClick={() => (by ? setDrops(true) : remove())}>{by ? 'Remove…' : 'Remove'}</Item>}</Menu>}
+      {!api.readOnly && <Item onClick={() => (by ? setDrops(true) : remove())}>{by ? 'Remove…' : 'Remove'}</Item>}</Menu>}
   </section>;
 });
 
@@ -145,7 +145,7 @@ export const Outputs = memo(function Outputs({ project, signs, area }: { project
   useEffect(() => { if (sel === null) return; if (small.some(t => t.id === sel)) does.small(sel, false); if (desk.big !== undefined && desk.big !== sel) does.big(desk.big); does.raise(sel); }, [sel]);
   const [ways, setWays] = useState(false), WAYS: [SendBy, string, string][] = [['ndi', 'NDI', 'to this network'], ['spout', 'Spout', 'on this PC']];
   const open = list.filter(t => rects.has(t.id)).map(t => t.id).sort();
-  return <div className="outs"><div className="does"><Act onClick={() => add(api, 'screen', side)}>+ Screen</Act><Act onClick={() => add(api, 'strip', side)}>+ Strip</Act><Act title="A lamp that DMX drives, from a plain one to a moving head" onClick={() => add(api, 'light', side)}>+ Light</Act><Act title="A picture for another program" onClick={() => setWays(true)}>+ Sender</Act><Bt title="Side by side, as large as possible" onClick={() => api.view.set({ desk: { ...api.view.get().desk, [area]: { ...DESK, lines: desk.lines } } })}>Arrange</Bt><span className="tray" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{small.map(t => { const { name } = project.room.outputs[t.id]!; return <button key={t.id} className="bt" data-small={t.id} title={`Open ${name} again`} onClick={() => does.small(t.id, false)}>{name}</button>; })}</span>{!side?.still && <DevicesButton project={project} signs={signs} />}{side?.sound && !side.still && <SoundButton side={side.sound} />}{side && !side.still ? <Send project={project} side={side} /> : <span className="mute">Preview</span>}</div>
+  return <div className="outs"><div className="does">{!hasTable(project) && <Act title="A touch table, one in a room" onClick={() => add(api, 'table', side)}>+ Table</Act>}<Act onClick={() => add(api, 'screen', side)}>+ Screen</Act><Act onClick={() => add(api, 'strip', side)}>+ Strip</Act><Act title="A lamp that DMX drives, from a plain one to a moving head" onClick={() => add(api, 'light', side)}>+ Light</Act><Act title="A picture for another program" onClick={() => setWays(true)}>+ Sender</Act><Bt title="Side by side, as large as possible" onClick={() => api.view.set({ desk: { ...api.view.get().desk, [area]: { ...DESK, lines: desk.lines } } })}>Arrange</Bt><span className="tray" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{small.map(t => { const { name } = project.room.outputs[t.id]!; return <button key={t.id} className="bt" data-small={t.id} title={`Open ${name} again`} onClick={() => does.small(t.id, false)}>{name}</button>; })}</span>{!side?.still && <DevicesButton project={project} signs={signs} />}{side?.sound && !side.still && <SoundButton side={side.sound} />}{side && !side.still ? <Send project={project} side={side} /> : <span className="mute">Preview</span>}</div>
     <div ref={box} className={`desk ${area === 'dock' ? 'in-dock' : ''}`}>{!list.length && <p className="none">Add a screen, a strip or a light</p>}
       {ways && <Menu label="Send by" at={{ x: 240, y: 4 }} onClose={() => setWays(false)}>{WAYS.map(([by, name, where]) => <Item key={by} onClick={() => add(api, by, side)}>{name}<small>{side?.noSend?.[by] ?? where}</small></Item>)}</Menu>}
       {open.map(id => <Win key={id} id={id} o={project.room.outputs[id]!} project={project} signs={signs} rect={rects.get(id)!} z={order.indexOf(id) + 1} hidden={hidden.has(id)} line={desk.lines.includes(id) && !!readerOf(project, id)} big={desk.big === id} proposed={!!signs.proposed?.of(`o ${id}`)} bare={area === 'dock'} does={does} />)}</div></div>;

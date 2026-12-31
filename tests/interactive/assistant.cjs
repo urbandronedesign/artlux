@@ -29,7 +29,7 @@ const add = async (n, why) => use('edit', { rev: await rev(), why, edits: [{ do:
   fs.mkdirSync(profile, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ port: await freePort() }));
   a = await launch(profile);
   await step('off at the start: no port, no key', async () => {
-    await a.see('.start'); await a.menu('new'); await a.see('.bt.assistant'); assert.equal(await says(), 'Assistant'); assert.equal(await a.has('.assistant-line'), false); assert.ok(!fs.readFileSync(file, 'utf8').includes('key')); assert.equal(await panel(), false);
+    await a.see('.start'); await a.menu('new'); await a.button('With a table'); await a.see('.bt.assistant'); assert.equal(await says(), 'Assistant'); assert.equal(await a.has('.assistant-line'), false); assert.ok(!fs.readFileSync(file, 'utf8').includes('key')); assert.equal(await panel(), false);
   });
   await step('the panel: one switch, and it listens, on this PC only; what each program needs', async () => {
     await show(true); await shot(a, 'off'); await a.page.click('#assistant-panel .switch input'); await until('on', async () => (await says()) === 'Assistant: on'); await shot(a, 'on');
@@ -138,12 +138,12 @@ const add = async (n, why) => use('edit', { rev: await rev(), why, edits: [{ do:
   await step('off again after a restart, with no key left; the app ends at once with somebody connected', async () => {
     assert.deepEqual(keys(), []); await turn(true, 'Assistant: on'); const was = door();
     const s = require('node:net').connect(was.port, '127.0.0.1'); s.on('error', () => {}); await wait(100); await a.close(); await a.end(); s.destroy(); assert.deepEqual(keys(), []);
-    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.see('.bt.assistant'); assert.equal(await says(), 'Assistant');
+    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.button('With a table'); await a.see('.bt.assistant'); assert.equal(await says(), 'Assistant');
     assert.deepEqual(a.errors, []);
   });
   await step('Open with the app: it is on after a restart, with the same key', async () => {
     await turn(true, 'Assistant: on'); await show(true); await a.page.evaluate(() => [...document.querySelectorAll('#assistant-panel .switch input')].at(-1).click()); await until('kept', () => JSON.parse(fs.readFileSync(file, 'utf8')).open === true); const was = door(); await a.close(); await a.end();
-    a = await launch(profile); await a.see('.start'); await a.menu('new'); await until('on by itself', async () => (await says()) === 'Assistant: on'); assert.deepEqual(door(), was); assert.match(await use('look'), /Piece/); assert.deepEqual(a.errors, []);
+    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.button('With a table'); await until('on by itself', async () => (await says()) === 'Assistant: on'); assert.deepEqual(door(), was); assert.match(await use('look'), /Piece/); assert.deepEqual(a.errors, []);
   });
   console.log(`${done} steps`);
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await killAll(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); process.exit(); });
