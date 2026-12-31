@@ -2,6 +2,8 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoderSide } from './code-page.tsx';
 import type { LooksSide } from './looks.ts';
+import { TryKeys } from './try-keys.tsx';
+import type { KeysSide } from './try-keys.tsx';
 import type { ReactNode } from 'react';
 import { LIBRARY, libraryPins, nodeSheet } from '@artlux/ix-contracts';
 import type { ContentSide, Hand, HelpPatch, Lesson, PinSheet, Problem, Project } from '@artlux/ix-contracts';
@@ -41,6 +43,7 @@ export interface HelpSide {
   /** The files of the help, to choose from. Without `bring`. */ files?: FilesSide;
   /** The steps with a tick, `<lesson> <n>`: kept by the host on this PC, for all projects. */
   done?: readonly string[]; onDone?(done: string[]): void;
+  /** *Try keys*, for a patch that hears the keyboard. */ keys?: KeysSide;
 }
 /** `from`: the lesson one came from, and goes back to. */
 export type HelpAt = ({ is: 'list' } | { is: 'node'; use: string } | { is: 'lesson'; id: string }) & { from?: string };
@@ -120,7 +123,7 @@ export function HelpPage({ side, coder, kept, at, done, onDone, go: goTo }: { si
   const step = (by: number, sign: string, word: string) => { const x = near(by); return <button className="bt" disabled={!x} title={x ? `${word}: ${x.name}` : undefined} aria-label={word} onClick={() => x && go(x.to)}>{sign}</button>; };
   const count = (l: Lesson) => l.steps.filter((_, i) => done.includes(`${l.id} ${i}`)).length;
   return <div ref={root} className="ixc helpbox" tabIndex={-1} role="dialog" aria-modal aria-label={patch ? `Help: ${patch.title}` : 'Learn'} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const inner = root.current?.querySelector('.ixc.inside'); if (inner && !inner.contains(e.target as Node)) inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); else close(); } if (e.key === 'F1') { e.preventDefault(); go({ is: 'list' }); } }}>
-    <div className="help-frame"><header className="help-head">{patch ? <><b>{lesson ? `Lesson ${n + 1}: ${plain(lesson.title)}` : `Help: ${at.is === 'node' ? named(at.use) : ''}`}</b>{step(-1, '‹', 'Before')}{step(1, '›', 'Next')}{about !== undefined && <button className={`bt ${reads ? 'on' : ''}`} aria-expanded={reads} aria-controls="help-read" title="What it does, its inputs and its outputs" onClick={() => setReads(!reads)}>Read</button>}<Bt onClick={() => go({ is: 'list' })}>All help</Bt></> : <><b>Learn</b><input value={seek} aria-label="Search in Learn" placeholder="Search: snow, smooth, puck…" spellCheck={false} onChange={e => setSeek(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Escape' && seek) { e.preventDefault(); e.stopPropagation(); setSeek(''); } }} /></>}{back && <Bt on title={plain(back.title)} onClick={() => go({ is: 'lesson', id: back.id })}>Back to lesson {side.lessons.indexOf(back) + 1}</Bt>}<span className="sp" /><button className="x" title="Close (Esc)" aria-label="Close" onClick={close}>✕</button></header>
+    <div className="help-frame"><header className="help-head">{patch ? <><b>{lesson ? `Lesson ${n + 1}: ${plain(lesson.title)}` : `Help: ${at.is === 'node' ? named(at.use) : ''}`}</b>{step(-1, '‹', 'Before')}{step(1, '›', 'Next')}{about !== undefined && <button className={`bt ${reads ? 'on' : ''}`} aria-expanded={reads} aria-controls="help-read" title="What it does, its inputs and its outputs" onClick={() => setReads(!reads)}>Read</button>}{side.keys && <TryKeys key={as} side={side.keys} project={patch.project} />}<Bt onClick={() => go({ is: 'list' })}>All help</Bt></> : <><b>Learn</b><input value={seek} aria-label="Search in Learn" placeholder="Search: snow, smooth, puck…" spellCheck={false} onChange={e => setSeek(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Escape' && seek) { e.preventDefault(); e.stopPropagation(); setSeek(''); } }} /></>}{back && <Bt on title={plain(back.title)} onClick={() => go({ is: 'lesson', id: back.id })}>Back to lesson {side.lessons.indexOf(back) + 1}</Bt>}<span className="sp" /><button className="x" title="Close (Esc)" aria-label="Close" onClick={close}>✕</button></header>
       {row && <nav className="help-own" aria-label={row.says}><span>{row.says}:</span>{row.keys.map(k => <button key={k} className="bt" aria-current={at.is === 'node' && at.use === k ? 'page' : undefined} title={own(side.patches, k)?.title} onClick={() => go({ is: 'node', use: k })}>{named(k)}</button>)}</nav>}
       {patch ? <div className="help-body">{reads && about !== undefined && <Read key={about} of={about} />}<Guard key={`${as} ${turn}`}><Piece patch={patch} side={side} coder={coder} kept={kept} as={as} close={close} again={() => { kept.delete(as); setTurn(turn + 1); }}
           steps={lesson && <Steps lesson={lesson} next={side.lessons[n + 1]} done={done} onTick={(k, on) => onDone(on ? [...done, k] : done.filter(x => x !== k))} onNext={() => { const x = near(1); if (x) go(x.to); }} />} /></Guard></div>

@@ -4,6 +4,7 @@ import type { ContentItem, Done, Id, LightProfile, Line, LibraryBlock, LibraryVi
 import type { From, Senders } from './feeds.ts';
 import type { ShowAct, ShowDone, ShowSays, Side, StageNow, StageSaid } from './stage.ts';
 import type { Sheet } from '@artlux/ix-engine';
+import type { KeyPress } from '@artlux/ix-play';
 import type { ChatAct, ChatNow } from './chat.ts';
 import type { ChatTold } from './chat-told.ts';
 import type { TalkAct, TalkBatch, TalkNow, TalkTell } from './talk.ts';
@@ -25,6 +26,8 @@ export type No = { ok: false; reason: string };
 export type OpenedOrNot = { ok: true; opened: Opened } | No;
 export interface SaveRequest { session: number; project: Project; as: boolean; /** Also over what another program changed on the disk. */ force: boolean; /** The folder with the films and pictures is gone: a new one without them. */ without: boolean }
 export type Saved = { ok: true; path: string; name: string; /** The calibration files that this save has brought into an older project, by screen. */ lines?: Record<Id, Line> } | (No & { changed?: string[]; gone?: true });
+/** A key of one of the windows in the room (main/keys.ts), or: no window of the app has the keyboard now. */
+export type KeyMsg = { away: boolean } | KeyPress;
 /** For recovery. `project`: null when there is nothing unsaved any more. */
 export interface Kept { session: number; project?: Project | null; visit?: string }
 
@@ -179,6 +182,7 @@ export interface Bridge {
   mappingIn(session: number): Promise<Done<{ mapping: SavedMapping }>>;
   /** The fingers on the screens of a project: all that lie there now, and those lifted since. */
   onFingers(f: (n: { session: number; points: ScreenFinger[]; ups: number[] }) => void): void;
+  onKey(f: (m: KeyMsg) => void): void;
   onOutputs(f: (now: OutputsNow) => void): void;
   /** A file, or the names below a folder, in `assets/` of the open project. `reason`: in words for the author. */
   asset(what: 'read', session: number, file: string): Promise<{ ok: true; is: Uint8Array } | No>;

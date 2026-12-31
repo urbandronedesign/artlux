@@ -22,6 +22,7 @@ import { AV_CODE } from './av.ts';
 import { PD_CODE } from './pd.ts';
 import { MADE_CODE } from './sound-fx.ts';
 import { TALK_CODE } from './talk.ts';
+import { KEY_CODE } from './keys.ts';
 import { OBJECTS_CODE, shortWay } from './objects.ts';
 import { PEOPLE_CODE } from './people.ts';
 import { TRACKING_CODE } from './tracking.ts';
@@ -214,6 +215,7 @@ const CODE: Record<string, Code<any>> = {
   ...MADE_CODE,
   ...PD_CODE,
   ...TALK_CODE,
+  ...KEY_CODE,
   ...OBJECTS_CODE,
   ...PEOPLE_CODE,
   ...TRACKING_CODE,

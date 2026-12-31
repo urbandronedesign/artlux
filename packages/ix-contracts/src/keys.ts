@@ -1,6 +1,5 @@
 // KeyIn: buttons, barcode readers, gamepads and MIDI (plans/artlux-interactive/key-in.md). Pins and texts, and what the app tells the graph of each image.
 // The graph never touches the hardware: it is told what was pressed (`KeyFacts`), so a visit can be played again, and keys can be pressed without a keyboard.
-// Not in LIBRARY yet: a node is shown when it has its help and its page (step K5). Who plays it before that adds it to the registry (ix-graph, `KEY_NODE`).
 import type { Project } from './document.ts';
 import type { LibraryPins } from './library.ts';
 import type { Pins, PinSpec } from './nodes.ts';
@@ -9,6 +8,8 @@ import type { Value } from './values.ts';
 export const KEY_IN = 'artlux/key-in@1';
 export const KEY_SOURCES = ['Keyboard', 'Reader', 'Gamepad', 'MIDI'] as const;
 export type KeySource = (typeof KEY_SOURCES)[number];
+/** What the setting *Source* offers: the app hears nothing else yet. */
+const OFFERED: readonly KeySource[] = ['Keyboard', 'Reader'];
 /** A code of a reader: so many letters at most, and less than so many ms from one to the next, Enter too. A stick must move by more than this to be somebody. */
 export const MAX_BARCODE = 200, CODE_GAP_MS = 50, STICK_MOVED = 0.15;
 
@@ -42,6 +43,8 @@ export function keyMatches(key: string, is: { code: string; char?: string }): bo
 }
 
 export interface KeysAsked { keys: Record<Exclude<KeySource, 'Reader'>, string[]>; /** Somebody wants codes. */ reader: boolean }
+/** Is there a node that hears, on the page, in a block or in a puck UI? Then *Try keys* is offered. */
+export const hasKeyIn = (p: Project): boolean => [p.root, ...Object.values(p.blocks).map(b => b.graph), ...Object.values(p.pucks).map(q => q.graph)].some(g => Object.values(g.nodes).some(n => n.use === KEY_IN));
 /** What the nodes of a project name, on the page, in blocks and in puck UIs: the app passes on nothing else. */
 export function keysAsked(p: Project): KeysAsked {
   const of = { Keyboard: new Set<string>(), Gamepad: new Set<string>(), MIDI: new Set<string>() };
@@ -55,6 +58,12 @@ export function keysAsked(p: Project): KeysAsked {
 }
 /** Is this key one of them? Ask when it goes down; whose going down was passed on must be passed on when it comes up too, whatever character it gives then. */
 export const isAsked = (a: KeysAsked, source: Exclude<KeySource, 'Reader'>, is: { code: string; char?: string }): boolean => a.keys[source].some(k => keyMatches(k, is));
+
+const flag = (v: unknown) => v === undefined || v === true, text = (v: unknown) => v === undefined || typeof v === 'string';
+const states = (v: unknown) => v === undefined || Array.isArray(v) && v.every(s => typeof s === 'object' && s !== null && typeof s.code === 'string' && text(s.char) && typeof s.down === 'boolean' && Number.isFinite(s.value));
+/** What a kept visit says of the keys: a file may be damaged, or made by hand. */
+export const isKeys = (v: unknown): v is KeyFacts => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([source, f]) => (KEY_SOURCES as readonly string[]).includes(source) && typeof f === 'object' && f !== null &&
+  typeof f.there === 'boolean' && text(f.wrong) && flag(f.quiet) && states(f.now) && states(f.changes) && (f.codes === undefined || Array.isArray(f.codes) && f.codes.every((c: unknown) => typeof c === 'string')));
 
 /** Where each control stood when it counted last, by `source/code`. */
 export type KeyMarks = Readonly<Record<string, { value: number; down: boolean }>>;
@@ -79,19 +88,19 @@ export function keysUsed(keys: KeyFacts | undefined, was: KeyMarks = {}): { used
 
 const seldom = { optional: true } as const;
 const enabled: PinSpec = { name: 'Enabled', kind: 'switch', value: true, about: 'Off: it hears nothing, and nothing is down.', ...seldom };
-const source: PinSpec = { name: 'Source', kind: 'choice', value: 'Keyboard', choices: [...KEY_SOURCES], about: 'Where it comes from. Many button boxes and barcode readers are a keyboard to the PC: Reader takes the codes of such a reader.' };
+const source: PinSpec = { name: 'Source', kind: 'choice', value: 'Keyboard', choices: [...OFFERED], about: 'Where it comes from. Many button boxes and barcode readers are a keyboard to the PC: Reader takes the codes of such a reader.' };
 export const KEY_IN_PINS: Record<string, LibraryPins> = {
   [KEY_IN]: {
-    name: 'KeyIn', category: 'IO', tags: 'key, keyboard, button, press, box, big button, arcade, barcode, scanner, reader, code, card, gamepad, joystick, controller, stick, trigger, midi, knob, note, piano, pad, input, device'.split(', '),
-    about: 'Hears one key, button, stick or MIDI control, or the codes of a barcode reader.',
+    name: 'KeyIn', category: 'IO', tags: 'key, keyboard, button, press, box, big button, arcade, barcode, scanner, reader, code, card, input, device'.split(', '),
+    about: 'Hears one key of a keyboard or of a button box, or the codes of a barcode reader.',
     in: [enabled],
     out: [
       { name: 'Down', kind: 'switch', value: false, about: 'On while it is held.' },
       { name: 'Pressed', kind: 'event', about: 'Fires when it goes down. Once, however long it is held.' },
       { name: 'Released', kind: 'event', about: 'Fires when it comes up.' },
-      { name: 'Value', kind: 'number', value: 0, about: 'How far it is pushed or turned, or how hard a note was struck: 0 to 1, a stick from -1 to 1. A key gives 0 or 1.' },
+      { name: 'Value', kind: 'number', value: 0, about: '1 while it is held, else 0.' },
     ],
-    set: [source, { name: 'Key', kind: 'text', value: '', about: 'Which one, such as Space, KeyA, Button 1 or Note 60. One single character, such as a, means that character.' }],
+    set: [source, { name: 'Key', kind: 'text', value: '', about: 'Press it to choose it, or write its name, such as KeyA. A single character means itself.' }],
   },
 };
 const reader = (d: LibraryPins): Pins => ({ ...d, out: [

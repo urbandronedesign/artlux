@@ -1680,7 +1680,7 @@ What people and devices do.
 
 - **On the table:** Puck, TableObject
 - **Touch:** Touches, TouchGesture, TouchOrbit, HitZone, Drag
-- **Devices:** WebSocketReceiver, OSCReceiver
+- **Devices:** KeyIn, WebSocketReceiver, OSCReceiver
 - **Anyone:** Idle
 
 ### Puck
@@ -1929,6 +1929,32 @@ Things that fingers take, move and put down, several people at once. It says whe
 **Try this (F1):** Pull a disc with one finger into a ring: it clicks in. With two fingers you move two discs at once.
 
 Also found by: drag and drop, move things, take, pick up, put down, drop, snap, magnet, slot, puzzle, sort things by hand, jigsaw, card, sticker, pull things, movable, draggable, draggable objects, drag drop, put in order by hand, matching game, move cards, tangram, throw.
+
+### KeyIn
+
+Hears one key of a keyboard or of a button box, or the codes of a barcode reader.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Enabled** (More) | switch | on | Off: it hears nothing, and nothing is down. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Source** | choice | Keyboard | Keyboard, Reader | Keyboard or Reader. Many button boxes and barcode readers are a keyboard to the PC: Reader takes the codes of such a reader. |
+| **Key** | text | empty |  | Press it to choose it, or write its name, such as KeyA. A single character means itself. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Down** | switch | On while it is held. |
+| **Pressed** | event | Fires when it goes down. Once, however long it is held. |
+| **Released** | event | Fires when it comes up. |
+| **Value** | number | 1 while it is held, else 0. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Switch on Try keys, above, and press Space: the strip flashes. Then click KeyIn, then Choose, and press another key.
+
+Also found by: key, keyboard, button, press, box, big button, arcade, barcode, scanner, reader, code, card, input, device, barcode reader, barcode scanner, button box, buzzer, arcade button, keypress, key pressed, rfid card.
 
 ### WebSocketReceiver
 

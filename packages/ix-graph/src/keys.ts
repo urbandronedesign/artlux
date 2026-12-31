@@ -1,5 +1,5 @@
 // KeyIn. No keyboard here: the node reads what the app was told (`KeyFacts`). Events come from what changed in this image; what is down, from what is down now.
-import { KEY_IN, KEY_IN_BY_SETTINGS, KEY_IN_PINS, keyMatches, MAX_BARCODE } from '@artlux/ix-contracts';
+import { KEY_IN, keyMatches, MAX_BARCODE } from '@artlux/ix-contracts';
 import type { KeyState, KeySource, NodeDef, NodeOut } from '@artlux/ix-contracts';
 import { own } from './convert.ts';
 import { MAX_HEARD } from './talk.ts';
@@ -35,11 +35,9 @@ export const KEY_CODE: Record<string, Pick<NodeDef<Memory | undefined>, 'update'
         out: { Down: held.size > 0, Value: Number.isFinite(value) ? value : 0 }, memory: { held: [...held], text: '' },
         // A moment apart, a thousandth of a ms: at one moment the logic would take every Pressed before every Released.
         fire: events.slice(-MAX_HEARD).map((pin, k, all) => ({ pin, t: ctx.t - (all.length - 1 - k) / 1000 })),
-        ...(key ? trouble : { problem: 'Which one? Write its name in Key', quiet: true }),
+        // Without a name in Key it is at rest, as a receiver without its device.
+        ...(key && trouble),
       };
     },
   },
 };
-
-/** The node as the registry would have it. Not in `registry` yet: it is shown once it has its help and its page (step K5). */
-export const KEY_NODE: NodeDef<any> = { use: KEY_IN, ...KEY_IN_PINS[KEY_IN]!, pins: KEY_IN_BY_SETTINGS[KEY_IN]!, ...KEY_CODE[KEY_IN]! };

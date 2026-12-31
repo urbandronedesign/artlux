@@ -6,6 +6,7 @@ import { answer, simple } from './words.ts';
 const FRENCH: Record<string, string> = {
   // The room and its things
   puck: 'palet, pion, jeton', table: 'table tactile', screen: 'écran', wall: 'mur', projector: 'projecteur, vidéoprojecteur, vidéoproj, rétroprojecteur', 'led strip': 'ruban, bandeau, ruban led, bandeau led, ruban de led, bandeau de led, ruban lumineux', room: 'salle, pièce', output: 'sortie', input: 'entrée', camera: 'caméra', webcam: 'webcaméra', microphone: 'micro', sensor: 'capteur', computer: 'ordinateur, ordi', phone: 'téléphone, portable', network: 'réseau', finger: 'doigt', hand: 'main', visitor: 'visiteur, spectateur, passant', people: 'gens, personne, public', everybody: 'tout le monde, chacun', together: 'ensemble', several: 'plusieurs', nobody: "personne là, plus personne, personne n'est là, il n'y a personne, n'y a personne, y a personne",
+  keyboard: 'clavier', barcode: 'code barre, code barres, code à barres', reader: 'douchette, lecteur, lecteur de code', 'button box': 'boîtier à boutons, boîte à boutons',
   // People and hands that a sensor hears (the category Tracking). What one says for them and stands elsewhere is not twice here: traînée, déclencheur, personne.
   tracking: 'traçage, pistage, suivi', lidar: 'télémètre laser', floor: 'plancher, sol', crowd: 'foule', zone: 'zone, zone de déclenchement', occupied: 'occupé', empty: 'vide, libre', stays: 'reste, rester', comet: 'comète', tail: 'traîne', nearest: 'le plus proche',
   // What one does

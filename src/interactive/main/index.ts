@@ -71,6 +71,7 @@ import { createStudio } from './studio.ts';
 import { createLook, createTry } from '@artlux/ix-scene/try';
 import type { Studio } from './studio.ts';
 import { createTable } from './table.ts';
+import { watchKeys } from './keys.ts';
 import { unseen } from './unseen.ts';
 import type { TableDoor } from './table.ts';
 import { createWake } from './wake.ts';
@@ -100,6 +101,9 @@ async function start(): Promise<void> {
   // Nobody hears a test, whatever else goes wrong.
   if (HIDDEN) app.commandLine.appendSwitch('mute-audio');
   await app.whenReady();
+  // Before the first window: each one is heard from its beginning.
+  const toWindow = () => (win && !win.isDestroyed() ? win.webContents : null);
+  watchKeys({ app: toWindow, give: m => toWindow()?.send('ix:key', m) });
   const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); }, (n, file) => given.real(n, file)), given = createGiven({ root: n => assets.root(n) });
   serve(join(__dirname, '..'), assets.at, key => libraries.picture(key), project => show?.picture(project) ?? Promise.resolve(null));
   nativeTheme.themeSource = 'dark';

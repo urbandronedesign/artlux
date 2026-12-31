@@ -13,6 +13,7 @@ import { Glass } from './glass.tsx';
 import { MapQuiet } from './map.tsx';
 import { createPictures, Preview, Reads } from './preview.tsx';
 import { createLooks } from './looks.ts';
+import { helpKeys } from './keys.ts';
 import { run } from './visit.ts';
 import type { Sink } from './visit.ts';
 
@@ -34,4 +35,4 @@ export function playAlone(project: Project, session: number): HelpRun & Required
 /** The ticks are of this PC, and `main` keeps them: what this window keeps itself goes when another project opens (forgetScenes). */
 let ticks: string[] = [];
 export const ticked = (done: string[]): void => { ticks = done; };
-export const help: HelpSide = { patches: HELP, lessons: LESSONS, play: p => playAlone(p, HELP_FILES), files: side, content: contentSide(HELP_FILES, side.thumbs), feeds, devices, get done() { return ticks; }, onDone: l => { ticks = l; window.ix.lessons(l); } };
+export const help: HelpSide = { patches: HELP, lessons: LESSONS, play: p => playAlone(p, HELP_FILES), files: side, content: contentSide(HELP_FILES, side.thumbs), feeds, devices, keys: helpKeys, get done() { return ticks; }, onDone: l => { ticks = l; window.ix.lessons(l); } };

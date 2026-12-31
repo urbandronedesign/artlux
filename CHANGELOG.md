@@ -2,6 +2,9 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Big buttons and barcode readers.** The new node *KeyIn* hears a key of a keyboard or of a button box, or the codes of a
+  reader. Keys count on the table, on the outputs and in a show, and in the editor only with *Try keys*. **Not tried yet with a
+  real box or reader.** See [buttons and barcode readers](docs/INTERACTIVE-DEVICES.md#buttons-and-barcode-readers).
 - **A room with a floor, a wall and no table.** A new project asks whether there is a table. Two screens are a floor and a wall,
   and nothing speaks of pucks. **Not tried yet with a real sensor or in a real room.** See
   [people on a floor](docs/INTERACTIVE-SENSORS.md).

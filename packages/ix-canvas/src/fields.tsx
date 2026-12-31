@@ -71,6 +71,24 @@ export function Txt({ value, label, onDone, className, list, empty }: { value: s
     onBlur={e => { const v = e.currentTarget.value.trim(); if (!gone.current && v !== was.current.trim()) onDone(v); e.currentTarget.value = value; }}
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); gone.current = true; } if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }} />;
 }
+/** A key of the keyboard, chosen by pressing it: stored as its place, such as KeyA, so a button box works on every PC. The name can also be written. */
+export function KeyField({ value, label, onDone }: { value: string; label: string; onDone: (v: string) => void }) {
+  const look = useContext(Look), [listens, setListens] = useState(false), done = useRef(onDone); done.current = onDone;
+  useEffect(() => {
+    if (!listens) return;
+    // Before anything else of the window hears it: the key is neither a command of the canvas nor a press of this button.
+    const press = (e: KeyboardEvent) => {
+      // Ctrl, Alt and the Windows key, and what is pressed with them, never reach a piece.
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(Control|Alt|Meta)$|^AltGraph$|^OS$/.test(e.key)) return;
+      e.preventDefault(); e.stopPropagation(); setListens(false);
+      if (e.key !== 'Escape') done.current(e.code || e.key);
+    };
+    const let_go = () => setListens(false);
+    addEventListener('keydown', press, true); addEventListener('blur', let_go); addEventListener('pointerdown', let_go);
+    return () => { removeEventListener('keydown', press, true); removeEventListener('blur', let_go); removeEventListener('pointerdown', let_go); };
+  }, [listens]);
+  return <><Txt label={label} value={value} onDone={onDone} empty="which one?" />{!look && <Bt on={listens} title="Then press the key. Escape leaves it as it was." onClick={() => setListens(!listens)}>{listens ? 'Press it' : 'Choose'}</Bt>}</>;
+}
 /** Not more often than this while one types, in ms. */
 const PACE = 200;
 /** A text that is used while it is written: all of it is one step to undo, and Escape takes that step back. */

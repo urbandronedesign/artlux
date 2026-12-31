@@ -1,3 +1,4 @@
+// The patch of the node that hears the keyboard, and then:
 // The patches of the four nodes that speak with devices. No device is needed: in the help, what is sent to a device comes back from it (`echo` in ix-play), so the sender plays the board.
 import type { HelpPatch, RoomDevice } from '@artlux/ix-contracts';
 import { coldToWarm, colours, DARK, node, of, patch, strip, WARM } from './make.ts';
@@ -7,6 +8,10 @@ const board: RoomDevice = { kind: 'websocket', name: 'Board', way: 'in', port: 8
 const lit = () => colours([DARK, WARM]);
 
 export const TALK_HELP: HelpPatch[] = [
+  patch({ use: of('key-in'), title: 'KeyIn: a button of a button box', show: 'outputs', tryThis: 'Switch on Try keys, above, and press Space: the strip flashes. Then click KeyIn, then Choose, and press another key.',
+    notes: ['A button box that works as a keyboard is heard like one. For a barcode reader, set Source to Reader.', 'A reader types its letters, so a KeyIn with Source on Keyboard hears them too.', 'In a piece, keys count on the table, the outputs and in a show. In the editor only with Try keys.'],
+    columns: [{ key: node('key-in', { Key: 'Space' }) }, { flash: node('animator', { Seconds: 0.8, Mode: 'Go and come back' }) }, { mix: lit() }, { lamps: strip() }],
+    wires: 'key.Pressed > flash.Play; flash.Value > mix.Value; mix.Colour > lamps.Colour' }),
   patch({ use: of('websocket-receiver'), title: 'WebSocketReceiver: a sensor and a light', show: 'outputs', devices: { board }, tryThis: 'The strip follows the sensor. Then click WebSocketReceiver and write another Name, such as light: it hears nothing now, and the strip stands still.',
     notes: ['Here a wave plays the board: it sends {"distance": 50}, and what is sent comes back. So you need no board to try it.', 'The receiver listens to one name. A second sensor on the same board is a second receiver, with another Name.', 'With a real board, take the wave and the sender away. Its small program is in the guide, on the page Devices.'],
     columns: [{ sensor: wave(0.15, 'Made-up sensor') }, { range: node('map-range', undefined, { in: { 'Out Max': { value: 100 } } }) }, { board: node('websocket-sender', { Device: 'board', Name: 'distance' }, { name: 'Made-up board' }) }, { near: node('websocket-receiver', { Device: 'board', Name: 'distance' }) }, { back: node('map-range', undefined, { in: { 'In Max': { value: 100 } } }) }, { mix: coldToWarm() }, { lamps: strip() }],

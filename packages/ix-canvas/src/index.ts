@@ -1,4 +1,6 @@
 export { Canvas } from './canvas.tsx';
+export { TryKeys } from './try-keys.tsx';
+export type { KeysSide } from './try-keys.tsx';
 export type { CanvasProps } from './canvas.tsx';
 export { createLive } from './live.ts';
 export type { Live } from './live.ts';

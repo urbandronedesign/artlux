@@ -37,7 +37,8 @@ and the assistant can press keys without a keyboard. No new dependency.
 5. **A short tap between two pictures is not lost:** *Pressed* and *Released* both fire.
 6. **No event at the start.** A key that is down already when a block begins gives *Down*, not *Pressed*.
 7. **Only what is asked for.** The app passes on the keys that a node of the project names, and codes only when there is a *Reader*. Nothing is
-   written into a log or kept. We do not listen to keys while another program is in front: that would be spying. The node says so instead:
+   written into a log. The last code is the value of its node, so it is in the copy of the visit that is kept for a crash, and in a visit that somebody records.
+   A normal end removes the copy. We do not listen to keys while another program is in front: that would be spying. The node says so instead:
    "Another program has the keyboard".
 8. **A press is somebody.** It counts for *Idle* and for the presence of a show. A stick must move by more than 0.15.
    Holding does not count: a button that is stuck in its box must not hold up a show for ever.
@@ -50,7 +51,7 @@ Each one with its tests, committed alone.
 | | What | Proof |
 |---|---|---|
 | K1, **built** | the contract, the node, the facts of a picture, *Idle* and presence; Keyboard and Reader | pure tests of rules 3 to 6 and 8 |
-| K2 | the app hears the keyboard: table, outputs, show, *Try keys*; choosing a key by pressing it. The node appears, with its help, its page and its skills, and offers *Keyboard* and *Reader* only | a walk through the hidden app; typing in a field presses nothing; help walk, `verify:docs` |
+| K2, **built** | the app hears the keyboard: table, outputs, show, *Try keys*; choosing a key by pressing it. The node appears, with its help, its page and its skills, and offers *Keyboard* and *Reader* only | a walk through the hidden app; typing in a field presses nothing; help walk, `verify:docs` |
 | K3 | Gamepad, and *Source* offers it | made-up pads in the tests |
 | K4 | MIDI, with its permission, and *Source* offers it | made-up devices in the tests |
 | K5 | the assistant's `simulate` can press keys and read codes | its own tests |
@@ -63,6 +64,11 @@ come with K2, and not at the end.
 - One node with a *Source*, not four nodes.
 - Input only: no lights on a MIDI device.
 - Two readers on one PC are not told apart: Windows sees one keyboard.
+
+## Open
+
+- **Outputs that the engine draws (Windows):** after a click or a touch on one, Windows gives it the keyboard, and it hears no keys. For a touch wall
+  with a button box the app has to take the keyboard back. To be tried on a real screen.
 
 ## 5. Only a real thing can prove
 

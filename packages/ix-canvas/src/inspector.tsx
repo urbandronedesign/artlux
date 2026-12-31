@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, HEARS_SENSOR, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, SHADER, SHADER_MATERIAL, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, HEARS_SENSOR, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, KEY_IN, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, SHADER, SHADER_MATERIAL, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -11,7 +11,7 @@ import type { CanvasApi } from './api.ts';
 import { ContentContext } from './library-page.tsx';
 import { byName } from './channels.tsx';
 import { toClipboard } from './clipboard.ts';
-import { Act, Bt, Cross, Look, Num, Pick, Tick, Txt, ValueField } from './fields.tsx';
+import { Act, Bt, Cross, KeyField, Look, Num, Pick, Tick, Txt, ValueField } from './fields.tsx';
 import { BlockOrigin, ofKind, PinFields } from './blocks-details.tsx';
 import { ASK } from './clipboard.ts';
 import { wiresIn } from './cable.ts';
@@ -245,7 +245,7 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
     const o = outputs && pin.name === 'Output' ? own(project.room.outputs, to) : undefined, follows = !node.name || node.name === own(project.room.outputs, text)?.name;
     api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: to }, ...(o && follows ? [{ do: 'renameNode', graph: path, id, name: o.name } as Edit] : [])]);
   };
-  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : from && feeds ? <SenderField from={from} value={text} label={pinName(pin.name)} put={put} /> : device && devices ? <DeviceField kind={device} value={text} label={pinName(pin.name)} put={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
+  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : from && feeds ? <SenderField from={from} value={text} label={pinName(pin.name)} put={put} /> : device && devices ? <DeviceField kind={device} value={text} label={pinName(pin.name)} put={put} /> : node.use === KEY_IN && pin.name === 'Key' ? <KeyField label={pin.name} value={text} onDone={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
 }
 /** The edge of a part: what it receives, what it gives. */
 function Pins({ project, path, side }: { project: Project; path: string; side: 'in' | 'out' }) {

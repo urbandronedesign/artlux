@@ -10,8 +10,8 @@ import type { Numbers } from './people.ts';
 
 export { BEST_THREE, glassWords, PRINTED_PUCKS, printedPuck, tableSettings, thirdPuck } from '@artlux/ix-table';
 export { echo } from './talk.ts';
-export { readKey, startReader } from './keys.ts';
-export type { ReaderState } from './keys.ts';
+export { createKeyHearing, ELSEWHERE, readKey, startReader } from './keys.ts';
+export type { KeyHearing, KeyPress, ReaderState } from './keys.ts';
 export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, testTable, touchable } from './touch.ts';
 export type { BlockButton, Touchable } from './touch.ts';
 

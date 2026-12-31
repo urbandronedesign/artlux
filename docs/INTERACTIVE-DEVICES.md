@@ -10,6 +10,8 @@ sound, light or video can do the same. There are two ways to speak with them:
 
 You can try all of it without a board: open the help of one of these nodes. There a wave plays the sensor.
 
+A box with big buttons or a barcode reader needs no network: see [buttons and barcode readers](#buttons-and-barcode-readers).
+
 ## A sensor in ten minutes
 
 You need an ESP32 or an ESP8266, and a Wi-Fi that this PC is in too. That Wi-Fi must let its devices speak with each other:
@@ -112,6 +114,41 @@ wire on **Send** it sends only when that event comes, such as for a cue.
 
 To try a line without the piece, open the device and use **Try**: a name, a value, **Send**.
 
+## Buttons and barcode readers
+
+Many boxes with big buttons, and most barcode and card readers, are a **keyboard** to the PC. Plug one in, and the node
+**KeyIn** hears it. A normal keyboard works too.
+
+**A button**
+
+1. Put a **KeyIn** on the canvas, from **Input > Devices**.
+2. In its details press **Choose**, then press the button. Escape leaves the key as it was. You can also write the name,
+   such as `Space`, `Enter` or `KeyA`. A single character, such as `a`, means that character.
+3. Use **Pressed** to start something, or **Down** for as long as it is held.
+
+A key chosen by pressing it is a place on the keyboard: `KeyQ` is the same button on a French and on an English PC.
+
+**A barcode or card reader**
+
+Set **Source** to **Reader**. **Read** fires for each code and carries it, and **Text** keeps the last one. A code is what comes
+very fast and ends with Enter: what a person types is none. A reader types its letters, so a KeyIn with **Source** on
+**Keyboard** hears them too.
+
+**When keys count**
+
+- On the table, on a screen in a window of its own, and in a show: always.
+- While you build the piece: only after you press **Try keys**. Typing in a field never counts, and Escape ends it. The help
+  of the node has a **Try keys** of its own.
+- Escape, and what is pressed with Ctrl, Alt or the Windows key, never reaches the piece. AltGr characters do.
+- While another program is in front, nothing is heard, and the node says **Another program has the keyboard**. All buttons
+  count as let go.
+
+**On Windows, a screen that the engine draws takes no keys.** After a click or a touch on such a screen, click the window of
+the app or of the table once.
+
+Only the keys and codes that a KeyIn asks for reach the piece, and none goes into a log. The last code of a reader is the value
+of its node, so it is kept with the visit like every other value, for after a crash.
+
 ## Who may speak with this PC
 
 - The addresses are in the project, in the list **Devices**. Whether the network may reach a port, and whether this PC may
@@ -152,5 +189,8 @@ speak as one device. Two devices that connect to us need two ports.
 The sketches were not compiled and not tried on a real board. The app was tried with a made-up board, a program on the same
 PC that sends and hears what the sketch does. The two parts of the OSC sketch that write and read a message were checked on a
 PC. Nobody has tried it over a real Wi-Fi, with a second PC, or on a Mac or a Linux PC.
+
+**KeyIn was tried with keys that a test sends to the app.** No real box of buttons and no real reader was tried yet. A reader
+that ends its code with Tab, and not Enter, gives no code.
 
 See also: [every node](INTERACTIVE-NODES.md), [start here](INTERACTIVE-START.md).

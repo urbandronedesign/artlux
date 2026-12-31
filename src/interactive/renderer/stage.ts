@@ -5,6 +5,7 @@ import type { ShowNow } from '@artlux/ix-show';
 import type { Who } from '../preload/bridge.ts';
 import type { StageNow, StageRun, StageSaid } from '../preload/stage.ts';
 import { createKnown } from './known.ts';
+import { keysStaged } from './keys.ts';
 import { doorOf } from './door.ts';
 import { filesOf } from './files.ts';
 import { createPresence, fingersOn } from './presence.ts';
@@ -37,8 +38,8 @@ export function createStageRuns(o: { /** An engine plays the room. */ wanted: ()
     let use = false, visit = false;
     const r = run(is.project, createLive(), is.visit, { table: is.table, printed: null }, { door: doorOf(is.side), who: WHO[is.side], session: n, room: () => { /* Main has it from the project itself. */ }, frame: f => { if (air === n && o.wanted()) window.ix.frame(n, f); } }, filesOf(n), {
       held: is.held, known, air: () => air === n, facts: there => factsOf(o.now(), x.is.row, there), wish: wish => { if (air === n) say(n, { is: 'wish', wish }); },
-      played(play, out, screens) {
-        const p = presence.see(performance.now(), fingersOn(play.table.touches, screens), out.pucks, out.visit.visit, out.people);
+      played(play, out, screens, keys) {
+        const p = presence.see(performance.now(), fingersOn(play.table.touches, screens), out.pucks, out.visit.visit, out.people, keys);
         if (p.use !== use) say(n, { is: 'use', on: use = p.use });
         if (p.ended && visit) { say(n, { is: 'visit', on: false }); visit = false; }
         if (p.visit !== visit) say(n, { is: 'visit', on: visit = p.visit });
@@ -59,6 +60,7 @@ export function createStageRuns(o: { /** An engine plays the room. */ wanted: ()
   return {
     set(s: StageNow | null) {
       air = s?.air ?? null;
+      keysStaged(s !== null);
       for (const n of [...all.keys()]) if (!s?.runs.some(r => r.n === n)) end(n);
       for (const r of s?.runs ?? []) { const x = all.get(r.n); if (!x) { void begin(r); continue; } const was = x.is.held; x.is = r; if (was && !r.held) x.running?.release(); }
     },

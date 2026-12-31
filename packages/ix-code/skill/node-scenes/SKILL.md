@@ -166,7 +166,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
 
 **The other nodes**, only by name. Their pins stand in these files beside this one; read the file before you use one of them, and never guess a pin. You cannot read files? Then do it with the nodes above.
-- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, formula, format-number, format-text, separate, get-slice, sum, sort, relations, look-up, nearest, table-file, puck, table-object, touches, person, tracking-picture
+- `nodes-numbers.md`: timeline, animator, glide, actor, keys, wanderer, local-time, lerp, round, subtract, divide, modulo, power, absolute, formula, format-number, format-text, separate, get-slice, sum, sort, relations, look-up, nearest, table-file, puck, table-object, touches, key-in, person, tracking-picture
 - `nodes-3d.md`: torus, capsule, path-3d, curve-3d, model-file, scatter, copy-to-points, move-points, flock, particle-system, colour-material, glass-material, point-light, ambient-light, fog, sea-3d, foam-ring, wake, foam-patch, world-to-screen, decompose
 - `nodes-sdf.md`: sdf-sphere, sdf-box, sdf-cylinder, sdf-capsule, sdf-cone, sdf-torus, sdf-plane, sdf-shape, sdf-melt, sdf-cut, sdf-intersect, sdf-transform, sdf-repeat, sdf-ring, sdf-mirror, sdf-twist, sdf-bend, sdf-stretch, sdf-round, sdf-shell, sdf-displace, sdf-ripples, sdf-thing, sdf-slice, land, erode, biomes, world, world-point
 - `nodes-2d.md`: arc, polygon, star, path, svg-file, qr-code, group-2d, mask-2d, soft, point-join, point-split, heading, push-away, make-room, sample-path

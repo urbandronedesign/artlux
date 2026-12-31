@@ -54,6 +54,7 @@ export function exact(text: string, s: Sought): number { const t = tight(text); 
  * What a node says of itself stands in its own row; here is what somebody typed and did not find.
  */
 const WORDS: Record<string, string> = {
+  'key-in': 'keyboard!, barcode reader!, barcode scanner!, button box, buzzer, arcade button, keypress, key pressed, rfid card',
   'map-range': 'maprange, mapclamp, clamp, normalize, limit, map!, percent, min, max',
   transition: 'interpolate, tween, crossfade text',
   power: 'sqrt, square root, ^', formula: 'expr, vexpr, math expression, mathexpression, price, average, mean',
@@ -143,7 +144,7 @@ export const untaught = (library: Record<string, LibraryPins>): string[] => { co
 const ANSWERS: [words: string, say: string][] = [
   ['physics, collision, gravity, ragdoll', 'There is no physics yet. A soft movement, or a spring: Damper, or Wanderer.'],
   ['serial, usb serial, tcp, http, mqtt, bluetooth', 'No node speaks over a USB cable, MQTT, HTTP or Bluetooth yet. A board with Wi-Fi can use WebSocketReceiver and WebSocketSender, a program OSCReceiver and OSCSender.'],
-  ['midi, keyboard, gamepad, joystick, keypress', 'No node hears a keyboard, a gamepad or MIDI yet. Use Button, Dial or a puck.'],
+  ['midi, gamepad, joystick', 'No node hears a gamepad or MIDI. KeyIn hears a keyboard and a button box.'],
   ['skeleton, body tracking, face, face tracking, pose', 'No node finds a face or a body in a picture yet. VideoIn shows the camera, and FrameDifference shows what moves.'],
   ['reverb, echo sound, equalizer, mixer sound', 'No node changes the sound of another one yet. AudioPlayer plays a file, and nodes such as WindSound and ToneSound make a sound.'],
   ['syphon', 'Syphon is not there yet. NDIReceiver works on Windows and on a Mac.'],

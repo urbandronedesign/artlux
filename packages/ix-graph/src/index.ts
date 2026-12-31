@@ -11,7 +11,6 @@ export { filmSoundsOf } from './film-sound.ts';
 export { feedsOf } from './feeds.ts';
 export type { FilmVoice } from './film-sound.ts';
 export { registry } from './library.ts';
-export { KEY_NODE } from './keys.ts';
 export { areaFor } from './where.ts';
 // The editor draws the curves of a Timeline with the numbers that play.
 export { colourAt, ease, valueAt } from './ease.ts';

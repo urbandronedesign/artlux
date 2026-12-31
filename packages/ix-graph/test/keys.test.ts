@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KEY_IN, keyMatches, isAsked, keysAsked, keysUsed } from '@artlux/ix-contracts';
 import type { FrameResult, GraphNode, KeyFact, KeyFacts, KeyState, Value } from '@artlux/ix-contracts';
-import { evaluateFrame, KEY_NODE, registry, startFrame } from '../src/index.ts';
+import { evaluateFrame, registry, startFrame } from '../src/index.ts';
 import { freeze, json, n, project, visit } from './help.ts';
 
-const reg = { ...registry, [KEY_IN]: KEY_NODE };
+const reg = registry, KEY_NODE = registry[KEY_IN]!;
 const node = (set: Record<string, Value> = {}, i: Record<string, Value> = {}): GraphNode => n('key-in', { set: { Key: 'Space', ...set }, in: Object.fromEntries(Object.entries(i).map(([k, value]) => [k, { value }])) });
 const down = (code = 'Space', char = ' ', value = 1): KeyState => ({ code, char, down: true, value }), up = (code = 'Space', char = ' '): KeyState => ({ code, char, down: false, value: 0 });
 const kb = (now: KeyState[] = [], changes: KeyState[] = [], more: Partial<KeyFact> = {}): KeyFacts => ({ Keyboard: { there: true, now, changes, ...more } });
@@ -57,9 +57,9 @@ test('a name is a place; one character is that character, also when the Shift co
   assert.deepEqual(go(node({ Key: '?' }), [kb(), kb([down('Comma', '?')], [down('Comma', '?')]), kb([down('Comma', ',')]), kb([], [up('Comma', ',')])]).of('Down'), [false, true, true, false]);
   assert.deepEqual(go(node({ Key: '1' }), [kb(), kb([down('Digit1', '1'), down('Numpad1', '1')], [down('Digit1', '1'), down('Numpad1', '1')]), kb([down('Numpad1', '1')], [up('Digit1', '1')]), kb([], [up('Numpad1', '1')])]).fired, ['', 'P', '', 'R'], 'two keys with one character: up when both are');
 });
-test('a key that was not asked for does nothing; no key at all is said', () => {
+test('a key that was not asked for does nothing; no key at all is at rest', () => {
   assert.deepEqual(go(node(), [kb(), kb([down('Enter', 'Enter')], [down('Enter', 'Enter')])]).fired, ['', '']);
-  const r = go(node({ Key: '' }), [kb(), kb([down()], [down()])]); assert.deepEqual(r.of('Down'), [false, false]); assert.match(r.problems[0]!, /Which one/);
+  const r = go(node({ Key: '' }), [kb(), kb([down()], [down()])]); assert.deepEqual(r.of('Down'), [false, false]); assert.deepEqual(r.problems, []);
 });
 test('Value: a stick, also while it is not down; a tap still says how hard', () => {
   const pad = (value: number, isDown = false): KeyFacts => ({ Gamepad: { there: true, now: value ? [{ code: 'Stick 1 X', down: isDown, value }] : [] } });

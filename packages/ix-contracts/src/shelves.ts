@@ -30,7 +30,7 @@ export const SHELVES: Shelf[] = [
     { name: 'Use a list', words: 'lists', uses: a('randomizer', 'get-slice', 'sum', 'sort', 'random-item', 'relations', 'look-up', 'nearest') },
     { name: 'Many times', words: 'lists', uses: ['new foreach', 'new repeat'] },
     { name: 'Data', words: 'lists', uses: a('table-file') }] },
-  { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone', 'drag') }, { name: 'Devices', words: 'controls', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
+  { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone', 'drag') }, { name: 'Devices', words: 'controls', uses: a('key-in', 'websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
   { name: 'Tracking', about: 'Who walks there, and whose hand is on the wall', groups: [
     { name: 'Who is there', words: TRACKED, uses: a('people',
       'hands',
