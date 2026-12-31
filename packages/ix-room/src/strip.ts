@@ -34,10 +34,13 @@ export function paint(strip: Strip, value: unknown): { bytes: number[]; wrong: b
   const { count, wrong: badCount } = lights(strip.count);
   // With a count that cannot be trusted, nothing is lit.
   const items = badCount ? [] : (Array.isArray(value) ? value : [value]).map(one), n = items.length;
-  const order = Object.hasOwn(ORDERS, strip.order) ? ORDERS[strip.order] : ORDERS.rgb, bytes = new Array<number>(count * 3).fill(0);
+  // The three names once, and no function for each light: with many LEDs that took most of the time of an image.
+  const [first, second, third] = Object.hasOwn(ORDERS, strip.order) ? ORDERS[strip.order] : ORDERS.rgb, bytes = new Array<number>(count * 3).fill(0);
   for (let i = 0; n && i < count; i++) {
     const at = count > 1 ? i * (n - 1) / (count - 1) : 0, k = Math.floor(at), f = at - k, a = items[k]!, b = items[Math.min(k + 1, n - 1)]!;
-    order.forEach((c, j) => { bytes[i * 3 + j] = byte(a[c] + (b[c] - a[c]) * f); });
+    bytes[i * 3] = byte(a[first] + (b[first] - a[first]) * f);
+    bytes[i * 3 + 1] = byte(a[second] + (b[second] - a[second]) * f);
+    bytes[i * 3 + 2] = byte(a[third] + (b[third] - a[third]) * f);
   }
   return { bytes, wrong };
 }
