@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 export interface Asked { messages: any[]; system?: string; tools: any[]; model: string; [k: string]: any }
 export interface Answer {
   text?: string; calls?: { name: string; args?: object; /** Instead of arguments. */ raw?: string }[];
-  /** Instead of an answer. */ status?: number; body?: string;
+  /** Instead of an answer. */ status?: number; body?: string; /** The header Retry-After of it. */ after?: string;
   /** Ends in the middle. */ cut?: boolean; /** Never ends. */ hang?: boolean; /** Waits so long before each word. */ slow?: number;
   /** The reason at the end. */ why?: string; /** Claude: its thinking ends before its signature. */ unsigned?: boolean; redirect?: string;
 }
@@ -23,7 +23,7 @@ export async function falseModel(answer: (asked: Asked, n: number) => Answer, o:
       if (!claude && q.url !== '/v1/chat/completions') { r.writeHead(404).end(); return; }
       const body = JSON.parse(s) as Asked, a = answer(body, asked.push(body) - 1);
       if (a.redirect) { r.writeHead(307, { location: a.redirect }).end(); return; }
-      if (a.status) { r.writeHead(a.status, { 'content-type': 'application/json' }).end(a.body ?? '{}'); return; }
+      if (a.status) { r.writeHead(a.status, { 'content-type': 'application/json', ...(a.after && { 'retry-after': a.after }) }).end(a.body ?? '{}'); return; }
       r.writeHead(200, { 'content-type': 'text/event-stream' });
       open++; r.on('close', () => { open--; });
       const send = (e: object) => { r.write(claude ? `event: ${(e as { type: string }).type}\ndata: ${JSON.stringify(e)}\n\n` : `data: ${JSON.stringify(e)}\n\n`); };

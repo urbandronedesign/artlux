@@ -1,8 +1,10 @@
 // The loop: what the person says goes to the model, the model calls tools, their answers go back, until it has only words left. Every way in which this could go on for ever has an end.
+import { toolName } from '@artlux/ix-mcp';
 import type { Tools } from '@artlux/ix-mcp';
 import { Trouble } from './trouble.ts';
 import { ask } from './wire.ts';
 import type { AskOptions, Model, Question, Reply, Result, Shown, Turn } from './wire.ts';
+import type { Code } from './trouble.ts';
 
 export interface Limits {
   /** Questions to the model for one message of the person (owner, 2026-12-27: 60). */ steps: number; /** Calls in one answer. */ calls: number;
@@ -18,10 +20,18 @@ export interface Hooks extends Pick<AskOptions, 'firstMs' | 'idleMs' | 'maxOut'>
   /** Its last words do not count: it looks at its work once more, and says them again. */ onDrop?: () => void;
   /** Few answers are left for this message: what is done stays, and it says its last words soon. */ onSoon?: () => void;
   /** It has said something, or nothing, and uses this tool now. */ onTool?: (name: string) => void;
+  /** The question did not get through, and is asked again: why. Null: an answer comes. */ onWait?: (code: Code | null) => void;
 }
 export type Outcome = { end: 'done' | 'stopped' } | { end: 'limit'; what: 'steps' | 'time' | 'length' | 'same' } | { end: 'failed'; why: string };
 export interface Talk { say(text: string, h?: Hooks, /** That the person shows with these words. */ pictures?: Shown[]): Promise<Outcome>; readonly turns: readonly Turn[] }
 
+/** What can be better a moment later, and is asked again by itself. */
+const AGAIN = new Set<Code>(['busy', 'server', 'cut', 'offline', 'no-answer']), /** Before the second, third and fourth try of one question. */ WAITS = [2000, 6000, 15_000], /** All the waiting for one message. */ WAITED = 60_000, /** What a server can ask for at once. */ ASKED = 30_000;
+const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(ok => { const end = () => { clearTimeout(t); signal.removeEventListener('abort', end); ok(); }, t = setTimeout(end, ms); signal.addEventListener('abort', end); if (signal.aborted) end(); });
+/** Who only reads: after so many answers of this kind in a row it is told, and after so many it is the end. */
+const READS = new Set(['look', 'find', 'check']), ENOUGH = 15, TOO_LONG = 25, /** The same change, taken so often: it goes back and forth. */ TAKEN = 4;
+/** Without what says why and on which state: the same change is the same. */
+const change = (name: string, args: unknown) => { const { rev: _, why: __, ...rest } = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>; return JSON.stringify([name, rest]); };
 /** Tools whose refusal means: this proposal does not fit. */
 const WRITES = new Set(['edit', 'write_code', 'propose_show']);
 /** What a person would see: from here on it is worth a look before the last word. One small edit is not, and stays quick. */
@@ -50,8 +60,8 @@ export function fitted(turns: readonly Turn[], letters: number): Turn[] {
   return l;
 }
 
-export function createTalk(o: { model: Model; system: string; /** Asked before each message: another piece may be open by now. */ tools: () => Promise<Tools>; limits?: Partial<Limits>; now?: () => number; ask?: (m: Model, q: Question, o: AskOptions) => Promise<Reply> }): Talk {
-  const lim = { ...LIMITS, ...o.limits }, now = o.now ?? (() => performance.now()), put = o.ask ?? ask, turns: Turn[] = [];
+export function createTalk(o: { model: Model; system: string; /** Asked before each message: another piece may be open by now. */ tools: () => Promise<Tools>; limits?: Partial<Limits>; now?: () => number; ask?: (m: Model, q: Question, o: AskOptions) => Promise<Reply>; /** The wait before a question is asked again. */ pause?: (ms: number, signal: AbortSignal) => Promise<void> }): Talk {
+  const lim = { ...LIMITS, ...o.limits }, now = o.now ?? (() => performance.now()), put = o.ask ?? ask, pause = o.pause ?? sleep, turns: Turn[] = [];
   let busy = false;
   const sent = (tools: Tools, maxOut: number): Turn[] => {
     const fixed = o.system.length + JSON.stringify(tools.list).length;
@@ -74,9 +84,34 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
     let /** Pictures without a graphics card take long, and that is not the time of the model either: as long again as it has, at most. */ looked = 0, letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false, named = false, wrote = false, plays = 0, fresh = false, /** Its last look showed black and nothing else. */ black = false, blackSaid = false, /** The last words that the person has seen and that were taken back. */ words = '', /** They are off the screen, and nothing stands there instead. */ away = false, asked = false;
     /** `still`: they were not shown to be wrong. */
     const drop = (t: string, still = true) => { if (!still) words = ''; else if (t.trim()) words = t; away = true; h.onDrop?.(); };
+    let waited = 0, waiting = false;
+    const through = () => { if (waiting) { waiting = false; h.onWait?.(null); } };
+    /** One question, and the same again while it is only the way or a busy server. Nothing of a broken answer is kept. */
+    const question = async (q: Question, first: boolean): Promise<Reply> => {
+      for (let tries = 0, silent = false; ; tries++) {
+        partial = '';
+        try {
+          const r = await put(o.model, q, { signal, maxOut, ...(h.firstMs && { firstMs: h.firstMs }), ...(h.idleMs && { idleMs: h.idleMs }), onText: s => { if (over()) return; through(); partial += s; if (s.trim()) away = false; h.onText?.(s); } });
+          through(); return r;
+        } catch (e) {
+          if (over() || !(e instanceof Trouble) || !AGAIN.has(e.code)) throw e;
+          if (partial.trim()) drop('');
+          partial = '';
+          const mute = e.code === 'no-answer', ms = mute ? 0 : e.after !== undefined ? Math.min(e.after * 1000, ASKED) : WAITS[tries] ?? 0;
+          // Who was never reached has most likely no program running: waiting does not start it.
+          if (tries >= WAITS.length || (mute && silent) || (e.code === 'offline' && first && !tries) || waited + ms > WAITED) throw e;
+          silent ||= mute; waited += ms; waiting = true; h.onWait?.(e.code);
+          if (ms) await stopped(() => pause(ms, signal));
+          if (over()) throw e;
+        }
+      }
+    };
     turns.push({ who: 'person', text, ...(pictures.length && { pictures }) });
     try {
       const tools = await o.tools(), names = tools.list.map(t => t.name);
+      // What every question carries, at four letters to a token, the room for a short chat and for the answer: a model that holds less would forget the beginning and go on as if nothing was.
+      if (o.model.room && (o.system.length + JSON.stringify(tools.list).length) / 4 + 1500 + maxOut > o.model.room) throw new Trouble('small');
+      let /** Answers in a row that only read. */ reading = 0, hurried = false; const taken = new Map<string, number>();
       /** What a new piece lacks of a beginning and an end goes in first, so that it is played too. */ let added: string | null = null;
       const visits = () => stopped(async () => { added = await tools.finish?.(wishes(), signal).catch(() => null) ?? null; return tools.call('check', { visits: true, wish: wishes() }, signal); }), told = () => (added ? `The app has added this to your proposal, for nobody had said it: ${added} If the wish wants it otherwise, or other words fit better, change it.\n` : '');
       for (let step = 0; ; step++) {
@@ -84,14 +119,16 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
         if (step >= lim.steps) return { end: 'limit', what: 'steps' };
         if (letters > lim.letters) return { end: 'limit', what: 'length' };
         if (now() - start - spare > lim.ms) return { end: 'limit', what: 'time' };
-        partial = '';
-        const r = await put(o.model, { system: o.system, tools: tools.list, turns: sent(tools, maxOut) }, { signal, maxOut, ...(h.firstMs && { firstMs: h.firstMs }), ...(h.idleMs && { idleMs: h.idleMs }), onText: s => { if (over()) return; partial += s; if (s.trim()) away = false; h.onText?.(s); } });
+        const r = await question({ system: o.system, tools: tools.list, turns: sent(tools, maxOut) }, !step);
         letters += r.size;
+        // "functions.edit" runs as edit, so it counts as edit here too.
+        for (const c of r.calls) c.name = toolName(c.name, names) ?? c.name;
         turns.push({ who: 'model', text: r.text, calls: r.calls, ...(r.raw?.length && { raw: r.raw as never }) });
         partial = '';
         // Half a sentence is no last word, and a model that only thought until its end has said nothing at all.
         if (r.end === 'cut') { if (r.calls.length) turns.push(answers(r, 'Your answer was too long and was cut off, so nothing was done. Make a smaller call.')); else { drop(''); turns.push({ who: 'person', text: '[ArtLux: your answer was too long and was cut off, so the person has not got it. Think less, and go on: the next call, or your last words in at most three sentences.]' }); } if (++failed > lim.returns) return { end: 'failed', why: 'its answers are too long' }; continue; }
         if (!r.calls.length) {
+          reading = 0;
           const call = written(r.text, names);
           if (call === undefined || !names.includes(call)) {
             // Models stop when the edit is taken, and half of a long wish is missing. Asked once, they find it.
@@ -120,13 +157,15 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
             }
             if (work < LARGE || checked || !time) {
               // Asked to look once more, some have nothing to add, and the person would stand before an empty chat.
-              if (!r.text.trim() && (wrote || away) && !asked && step + 2 <= lim.steps) { asked = true; turns.push({ who: 'person', text: '[ArtLux: your answer was empty. Say your last words to the person now, in their language: what they see, and what is still missing.]' }); continue; }
+              if (!r.text.trim() && !asked && step + 2 <= lim.steps) { asked = true; turns.push({ who: 'person', text: '[ArtLux: your answer was empty. Say your last words to the person now, in their language: what they see, and what is still missing.]' }); continue; }
               return { end: 'done' };
             }
             checked = true; drop(r.text);
             turns.push({ who: 'person', text: `[ArtLux: before the person reads this, check it. Take the message above piece by piece: is each thing it says in the proposal, and joined to what must move it?${names.includes('see') && !seenIt ? ' Call see, and look at the pictures.' : ''} Correct what is missing or wrong. Then say your last words again, in the language of the person, without a word about this check.]` });
             continue;
           }
+          // Code is nothing for a beginner to read.
+          drop('');
           if (nudged) throw new Trouble('no-tools');
           nudged = true;
           turns.push({ who: 'person', text: '[ArtLux: you wrote a tool call as text, so nothing happened. Call the tool itself.]' });
@@ -139,10 +178,10 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           if (over()) { results.push({ id: c.id, text: 'The person stopped this. Nothing was done.', isError: true }); continue; }
           if (i >= lim.calls) { results.push({ id: c.id, text: `Not done: at most ${lim.calls} calls at once.`, isError: true }); continue; }
           h.onTool?.(c.name);
-          const a = c.broken !== undefined ? { text: `The arguments are not JSON, so nothing was done. You sent: ${JSON.stringify(c.broken)}`, isError: true } : c.name === 'see' && looked < lim.ms ? await (async () => { const at = now(); try { return await stopped(() => tools.call(c.name, c.args, signal)); } finally { looked += now() - at; } })() : await tools.call(c.name, c.args, signal);
+          const a = c.broken !== undefined ? { text: `The arguments are not JSON, so nothing was done. ${c.fault ?? `You sent: ${JSON.stringify(c.broken)}`}`, isError: true } : c.name === 'see' && looked < lim.ms ? await (async () => { const at = now(); try { return await stopped(() => tools.call(c.name, c.args, signal)); } finally { looked += now() - at; } })() : await tools.call(c.name, c.args, signal);
           const s = a.text.length > LONG ? { ...a, text: `${a.text.slice(0, LONG)}… cut` } : a;
           results.push({ ...s, id: c.id });
-          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = fresh = true; words = ''; work += large(c.name, c.args); seenIt = false; } }
+          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = fresh = true; words = ''; work += large(c.name, c.args); seenIt = false; const k = change(c.name, c.args), n = (taken.get(k) ?? 0) + 1; taken.set(k, n); same ||= n >= TAKEN; } }
           if (c.name === 'see' && !a.isError) { seenIt = true; black = /NOTHING TO SEE: all of it is black/.test(a.text) && !/the most frequent colour is|the ground #|NOTHING TO SEE: all of it is #/.test(a.text); }
           const key = JSON.stringify([c.name, c.broken ?? c.args, a.text]), n = (seen.get(key) ?? 0) + 1;
           seen.set(key, n); same ||= n >= lim.same;
@@ -153,12 +192,15 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           plays++; fresh = false; h.onTool?.('rehearse'); const x = await visits();
           if (!x.isError && !over()) behind(`the app has played visits of your proposal as it is now:\n${told()}${x.text.slice(x.text.indexOf('REHEARSED:'), LONG)}\nOnly ${EARLY - 1} more answers of yours are possible. Repair the faults, and begin nothing new.`);
         }
+        reading = r.calls.every(c => READS.has(c.name)) ? reading + 1 : 0;
+        if (reading === ENOUGH && !hurried) { hurried = true; behind('you have searched long enough. Build now with what you have found, or say to the person what is missing.'); }
         if (step === lim.steps - 2) behind('your next answer is the last one that is possible: only words to the person, no tool. Say what they see, what is still missing, and what nobody has tried.');
         if (step === lim.steps - SOON) h.onSoon?.();
         if (step === lim.steps - SOON) behind(`only ${SOON - 1} more answers of yours are possible for this message. Repair what is broken with one edit, begin nothing new, and then say your last words to the person: what they see, and what is still missing.`);
         if (over()) return ended();
         if (failed > lim.returns) return { end: 'failed', why: last.split('\n')[0]!.slice(0, 300) };
         if (same) return { end: 'limit', what: 'same' };
+        if (reading >= TOO_LONG) return { end: 'limit', what: 'steps' };
       }
     } catch (e) {
       if (over()) return ended();

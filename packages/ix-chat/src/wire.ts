@@ -11,7 +11,7 @@ export interface Model { kind: 'openai' | 'claude'; /** Up to and with `/v1`. */
 /** A picture that the person shows. JPEG, already made small; the one that tries a model is a PNG. */
 export interface Shown { name: string; jpeg: Uint8Array }
 const kindOf = (b: Uint8Array) => (b[0] === 0x89 ? 'image/png' : 'image/jpeg');
-export interface Call { id: string; name: string; args: unknown; /** What came instead of arguments that can be read. */ broken?: string }
+export interface Call { id: string; name: string; args: unknown; /** What came instead of arguments that can be read. */ broken?: string; /** And what is wrong with it, said to the model. */ fault?: string }
 export interface Reply { text: string; calls: Call[]; /** `cut`: its answer was too long. Nothing of it may be run. */ end: 'done' | 'calls' | 'cut'; /** Claude: the blocks as they came. They go back unchanged. */ raw?: Block[]; /** Letters it wrote, seen or not. */ size: number }
 export interface Result extends Said { id: string }
 export type Turn = { who: 'person'; text: string; pictures?: Shown[] } | { who: 'model'; text: string; calls: Call[]; raw?: Block[] } | { who: 'tools'; results: Result[] };
@@ -49,13 +49,13 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const clean = (s: string, m: Model): string => (m.key ? s.replaceAll(m.key, '•••') : s).replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 300);
 
 /** What a status means. The words of the other side only decide where the status leaves it open. */
-function troubleOf(status: number, body: string, m: Model): Trouble {
+function troubleOf(status: number, body: string, m: Model, /** The header Retry-After. Only its form in seconds is read. */ after?: string | null): Trouble {
   let said = body = body.slice(0, MAX_COMPLAINT);
   try { const j = JSON.parse(body) as { error?: { message?: unknown } | string; message?: unknown }; said = str(isObj(j.error) ? j.error.message : j.error) || str(j.message) || str((j as { detail?: unknown }).detail) || (Object.keys(j).length ? body : ''); } catch { /* Not every fault is JSON. */ }
   // The patterns below look at a short piece: on a long line some would take minutes.
   said = said.slice(0, 2000);
   // The page of a proxy says nothing to a person.
-  const d = /^\s*</.test(said) ? '' : clean(said, m), at = (c: ConstructorParameters<typeof Trouble>[0]) => new Trouble(c, d);
+  const d = /^\s*</.test(said) ? '' : clean(said, m), at = (c: ConstructorParameters<typeof Trouble>[0]) => new Trouble(c, d, /^\d{1,6}$/.test(after ?? '') ? Number(after) : undefined);
   if (status === 401 || status === 403) return at('key');
   if (status === 402) return at('money');
   if (status === 413) return at('too-long');
@@ -92,7 +92,7 @@ export async function listModels(m: Omit<Model, 'model'>, signal?: AbortSignal, 
   const w = watch(signal, ms), x = { ...m, model: '' };
   try {
     const r = await fetch(`${await reach(m.url, w.signal)}/models`, { headers: headers(x), signal: w.signal, redirect: 'error' }), { text: body, whole } = await bodyOf(r, r.ok ? MAX_LIST : MAX_COMPLAINT);
-    if (!r.ok) throw troubleOf(r.status, body, x);
+    if (!r.ok) throw troubleOf(r.status, body, x, r.headers.get('retry-after'));
     if (!whole) throw new Trouble('odd', 'the list of models has no end');
     let j: unknown; try { j = JSON.parse(body); } catch { throw new Trouble('odd', 'no list of models'); }
     const l = isObj(j) && Array.isArray(j.data) ? j.data : null;
@@ -123,8 +123,53 @@ async function* events(body: ReadableStream<Uint8Array>, beat: () => void): Asyn
 const parsed = (s: string): Record<string, unknown> => { try { const j: unknown = JSON.parse(s); if (isObj(j)) return j; } catch { /* Said below. */ } throw new Trouble('cut', 'a piece of the answer cannot be read'); };
 /** Nothing of ours is nested so deep, and a call that is goes over every function that walks through it, in this answer and in each later question. */
 const shallow = (v: unknown, left = 60): boolean => typeof v !== 'object' || v === null || left > 0 && Object.values(v).every(x => shallow(x, left - 1));
+/** What small models get wrong in JSON and can mean only one thing: a fence around it, a comma before an end, a line break or a tab in a text, the words of Python. Read letter by letter, so nothing in a text changes, and never a bracket or a quote is added. */
+function mended(s: string): string {
+  const l = /^\s*```[\w-]*[ \t]*\r?\n?([^]*?)\s*```\s*$/.exec(s)?.[1] ?? s, out: string[] = [];
+  let text = false, last = '';
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i]!;
+    if (text) {
+      if (c === '\\') out.push(c, l[++i] ?? ''); else { out.push(c === '\n' ? '\\n' : c === '\r' ? '\\r' : c === '\t' ? '\\t' : c); if (c === '"') { text = false; last = c; } }
+      continue;
+    }
+    // Behind a value only: `[,]` has nothing that the comma could be behind.
+    if (c === ',' && !/^[[{,]?$/.test(last)) { let k = i + 1; while (/\s/.test(l[k] ?? '')) k++; if (l[k] === '}' || l[k] === ']') continue; }
+    const word = /[A-Za-z_]/.test(c) ? /^\w+/.exec(l.slice(i, i + 40))![0] : '';
+    if (word) { out.push(word === 'True' ? 'true' : word === 'False' ? 'false' : word === 'None' ? 'null' : word); i += word.length - 1; last = word; continue; }
+    out.push(c); if (c === '"') text = true; if (!/\s/.test(c)) last = c;
+  }
+  return out.join('');
+}
+/** Where `s` stops being JSON. Its length: all of it is right, and it is only not at its end. */
+function faultAt(s: string): number {
+  const piece = /\s*(?:([{}[\]:,])|("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null))/y, open: string[] = [];
+  let want: 'value' | 'item' | 'key' | 'first' | 'colon' | 'next' = 'value', at = 0;
+  for (;;) {
+    const m = piece.exec(s);
+    // A text without its end, or half a word: the rest is missing.
+    if (!m) return /^\s*(?:"(?:[^"\\]|\\[^])*\\?|t(?:r(?:ue?)?)?|f(?:a(?:l(?:se?)?)?)?|n(?:u(?:ll?)?)?|-)?$/.test(s.slice(at)) ? s.length : at + /^\s*/.exec(s.slice(at))![0].length;
+    const [, p, text, other] = m, value = want === 'value' || want === 'item';
+    if (value && (text ?? other) !== undefined) want = 'next';
+    else if (value && (p === '{' || p === '[')) { open.push(p); want = p === '{' ? 'first' : 'item'; }
+    else if ((want === 'key' || want === 'first') && text !== undefined) want = 'colon';
+    else if (want === 'colon' && p === ':') want = 'value';
+    else if (want === 'next' && p === ',' && open.length) want = open.at(-1) === '{' ? 'key' : 'value';
+    else if (open.length && ((p === '}' && open.at(-1) === '{' && (want === 'next' || want === 'first')) || (p === ']' && open.at(-1) === '[' && (want === 'next' || want === 'item')))) { open.pop(); want = 'next'; }
+    else return piece.lastIndex - m[0].trimStart().length;
+    at = piece.lastIndex;
+  }
+}
 /** Strict: a call that was cut off in the middle must never run as a shorter one. */
-const argsOf = (s: string): Pick<Call, 'args' | 'broken'> => { if (!s.trim()) return { args: {} }; try { const j: unknown = JSON.parse(s); if (isObj(j) && shallow(j)) return { args: j }; } catch { /* Said to the model. */ } return { args: {}, broken: s.slice(0, 400) }; };
+function argsOf(s: string): Pick<Call, 'args' | 'broken' | 'fault'> {
+  if (!s.trim()) return { args: {} };
+  const read = (t: string): { j: unknown } | null => { try { return { j: JSON.parse(t) }; } catch { return null; } };
+  let t = s, got = read(s);
+  if (!got) got = read(t = mended(s));
+  if (got && isObj(got.j) && shallow(got.j)) return { args: got.j };
+  const at = got ? 0 : faultAt(t);
+  return { args: {}, broken: s.slice(0, 400), fault: got ? 'They must be one object in { }, and not nested so deep.' : at >= t.length ? 'It stops in the middle.' : `The fault is after: ${JSON.stringify(t.slice(Math.max(0, at - 40), at))}` };
+}
 
 /** Models that have refused a picture, until the app closes: nothing says before if one can see. */
 const blind = new Set<string>();
@@ -146,12 +191,12 @@ export async function ask(m: Model, q: Question, o: AskOptions = {}): Promise<Re
       else if (pictures && few >= 1 && few < (most.get(nameOf(m)) ?? Infinity)) { most.set(nameOf(m), few); now = { ...now, messages: (openBody(m, q, 0) as { messages: object[] }).messages } as typeof now; }
       // A fault of the server that says nothing of pictures is no word about its eyes.
       else if (pictures && (r.status !== 500 || /image|picture|vision|modal/i.test(said)) && !/context (length|window)|maximum context|too long|too many tokens|tools?\b|function/i.test(said)) { blind.add(nameOf(m)); now = { ...now, messages: (openBody(m, q, 0) as { messages: object[] }).messages } as typeof now; }
-      else throw troubleOf(r.status, said, m);
+      else throw troubleOf(r.status, said, m, r.headers.get('retry-after'));
       r = await send(now);
       // It was something else: the next question may try pictures again.
       if (pictures && !r.ok && !(few >= 1)) blind.delete(nameOf(m));
     }
-    if (!r.ok) throw troubleOf(r.status, (await bodyOf(r, MAX_COMPLAINT)).text, m);
+    if (!r.ok) throw troubleOf(r.status, (await bodyOf(r, MAX_COMPLAINT)).text, m, r.headers.get('retry-after'));
     if (!r.body || !/event-stream/.test(r.headers.get('content-type') ?? '')) throw new Trouble('odd', 'the answer is no stream');
     const beat = () => { begun = true; w.again(idle); }, l = events(r.body, beat);
     let letters = 0; const heard = (s: string) => { if ((letters += s.length) > MAX_WORDS) throw new Trouble('odd', 'the answer has no end'); o.onText?.(s); };

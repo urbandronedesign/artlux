@@ -23,7 +23,7 @@ const RENAME = { edits: [{ do: 'renameNode', graph: 'root', id: 'eve', name: 'Ev
 async function set(kind: (typeof KINDS)[number], answer: (a: Asked, n: number) => Answer, o: { limits?: Partial<Limits>; key?: string; tools?: Tools; room?: number } = {}) {
   const m = await falseModel(answer, { ...(o.key && { key: o.key }) }), d = desk(), model: Model = { kind, url: m.url, model: kind === 'claude' ? 'claude-opus-5-6' : 'false', key: o.key ?? 'k', ...(o.room && { room: o.room }) };
   const tools = o.tools ?? d.tools;
-  return { m, ...d, model, talk: createTalk({ model, system: SYSTEM, tools: async () => tools, ...(o.limits && { limits: o.limits }) }) };
+  return { m, ...d, model, talk: createTalk({ model, system: SYSTEM, tools: async () => tools, ...(o.limits && { limits: o.limits }), pause: async () => {} }) };
 }
 const trouble = (code: string) => (e: unknown) => { assert.ok(e instanceof Trouble, String(e)); assert.equal(e.code, code, e.detail); return true; };
 
@@ -62,7 +62,7 @@ for (const kind of KINDS) {
     let s = await set(kind, () => ({ calls: [{ name: 'edit', args: RENAME }], cut: true })); await assert.rejects(s.talk.say('x'), trouble('cut')); assert.equal(s.proposals.length, 0, 'half an answer does nothing'); s.m.stop();
     s = await set(kind, () => ({ text: 'and then', hang: true })); await assert.rejects(s.talk.say('x', { idleMs: 150 }), trouble('no-answer')); s.m.stop();
     // The next message works again, and the one that failed stands there once at most.
-    s = await set(kind, (a, n) => (n ? { text: 'yes' } : { status: 500, body: '{}' })); await assert.rejects(s.talk.say('one'), trouble('server')); await s.talk.say('one'); assert.equal(JSON.stringify(s.m.asked[1]!.messages).split('one').length - 1, JSON.stringify(s.m.asked[0]!.messages).split('one').length - 1); s.m.stop();
+    s = await set(kind, (a, n) => (n > 3 ? { text: 'yes' } : { status: 500, body: '{}' })); await assert.rejects(s.talk.say('one'), trouble('server')); await s.talk.say('one'); assert.equal(JSON.stringify(s.m.asked[4]!.messages).split('one').length - 1, JSON.stringify(s.m.asked[0]!.messages).split('one').length - 1); s.m.stop();
   });
   test(`${kind}: an answer that was cut off for its length runs no tool`, async () => {
     const s = await set(kind, (a, n) => (n ? { text: 'ok' } : { calls: [{ name: 'edit', args: RENAME }], why: kind === 'claude' ? 'max_tokens' : 'length' })); assert.equal((await s.talk.say('x')).end, 'done'); assert.equal(s.proposals.length, 0); assert.match(told(s.m.asked[1]!), /too long/); s.m.stop();
@@ -164,7 +164,7 @@ test('what the tools add to a new piece is played with it, and the model hears o
   order.length = 0; const cut = await set('openai', (_, n) => ({ calls: [n ? { name: 'find', args: { words: `t${n}` } } : { name: 'edit', args: LARGER }] }), { tools, limits: { steps: 3 } }); assert.equal((await cut.talk.say('a lake')).end, 'limit'); assert.equal(order.at(-1), 'finish a lake'); cut.m.stop();
 });
 test('a fault that stays is played three times at most, and the last words must name it', async () => {
-  const x = playing(() => FAULTY), s = await set('openai', (_, n) => (n % 2 === 0 ? { calls: [{ name: 'edit', args: { ...LARGER, why: `y${n}` } }] } : { text: `words ${n}` }), { tools: x.tools });
+  const x = playing(() => FAULTY), s = await set('openai', (_, n) => (n % 2 === 0 ? { calls: [{ name: 'edit', args: { why: 'y', edits: [...LARGER.edits, { do: 'renameNode', graph: 'root', id: 'eve', name: `E${n}` }] } }] } : { text: `words ${n}` }), { tools: x.tools });
   assert.equal((await s.talk.say('a film')).end, 'done'); assert.equal(x.asked.length, 3); assert.ok(s.m.asked.some(a => /no time to repair more[^]*what is still wrong/.test(told(a)))); s.m.stop();
 });
 test('the time of the rehearsal is not that of the model, and Stop works in the middle of it', async () => {
@@ -202,8 +202,8 @@ test('is it blind: asked once with a known picture', async () => {
   for (const [answer, sees] of [[{ text: 'Yellow, blue, red.' }, true], [{ text: 'none' }, false], [{ text: 'Red, green, blue' }, false], [{ status: 500 }, null], [{ text: '' }, null]] as [Answer, boolean | null][]) { const m = await falseModel(() => answer); assert.equal(await canSee({ kind: 'openai', url: m.url, model: 'false' }), sees, JSON.stringify(answer)); assert.equal(m.asked[0]!.tools, undefined); m.stop(); }
 });
 test('a fault of the server is no word about its eyes', async () => {
-  let n = 0; const m = await falseModel(a => (/three stripes/.test(told(a)) ? { text: pictures(a).length ? 'yellow blue red' : 'none' } : ++n === 1 ? { status: 500, body: 'out of memory' } : { text: 'ok' })), model: Model = { kind: 'openai', url: m.url, model: 'false' }, tools = createTools({ project: () => autumn() });
-  await assert.rejects(createTalk({ model, system: SYSTEM, tools: async () => tools }).say('x', {}, show('a')), trouble('server')); assert.equal(await canSee(model), true); m.stop();
+  let n = 0; const m = await falseModel(a => (/three stripes/.test(told(a)) ? { text: pictures(a).length ? 'yellow blue red' : 'none' } : ++n <= 4 ? { status: 500, body: 'out of memory' } : { text: 'ok' })), model: Model = { kind: 'openai', url: m.url, model: 'false' }, tools = createTools({ project: () => autumn() });
+  await assert.rejects(createTalk({ model, system: SYSTEM, tools: async () => tools, pause: async () => {} }).say('x', {}, show('a')), trouble('server')); assert.equal(await canSee(model), true); m.stop();
 });
 test('a memory that is too short for the picture says so, and names in a message with a picture are looked for', async () => {
   assert.throws(() => fitted([{ who: 'person', text: 'x', pictures: show('a') }], 6000), trouble('pictures'));
@@ -215,8 +215,8 @@ test('asked to look once more it has nothing to add: it is asked once, and then 
     const s = await set('openai', (_, n) => [{ calls: [{ name: 'edit', args: many }] }, { text: 'The film plays.' }, {}, then][n]!); let words = '';
     assert.deepEqual(await s.talk.say('a film', { onText: t => { words += t; }, onDrop: () => { words = ''; } }), { end: 'done' }); assert.equal(words, end); assert.equal(s.m.asked.length, asked); assert.match(told(s.m.asked[3]!), /your answer was empty/); s.m.stop();
   }
-  // Who has only looked and has nothing to say ends as before: the chat says it.
-  const none = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : {})); await none.talk.say('x'); assert.equal(none.m.asked.length, 2); none.m.stop();
+  // Who has only looked and says nothing is asked once too, and then the chat says it.
+  const none = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : {})); await none.talk.say('x'); assert.equal(none.m.asked.length, 3); none.m.stop();
 });
 test('a last picture that is black is not called ready: it is told once, and not when a later picture shows something', async () => {
   const seeing = (...says: string[]) => { const d = desk(); let n = 0; return { list: [...d.tools.list, { name: 'see', description: 'x', inputSchema: { type: 'object', properties: {} } }], call: async (name: string, args: any, signal?: AbortSignal) => (name === 'see' ? { text: says[n++]!, isError: false } : d.tools.call(name, args, signal)) } as unknown as Tools; };

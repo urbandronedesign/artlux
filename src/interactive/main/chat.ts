@@ -25,6 +25,7 @@ export interface ChatOptions {
   /** In the profile of this Windows user, never in a project. */
   file: string; seal: Seal | null;
   inside: (who: Inside) => Promise<Tools>; check: Check;
+  /** The wait before a question is asked again. */ pause?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** The person has clicked under a schedule. */ decideShow?: (name: string, take: boolean) => Promise<void>;
   /** This talk has ended: what it proposed, and nobody has answered, goes too. */ drop?: (talk: string) => void;
   /** Files that the person gives, before they are in the project. */ given?: GivenDesk;
@@ -189,30 +190,37 @@ export function createChat(o: ChatOptions) {
     if (!r.talk || r.of !== of) {
       const had = r.lines.filter(l => l !== said);
       if (r.talk && had.length) { if (r.carry === lock(c)) before = lately({ ...r, lines: had }); const t = told = add(r, { who: 'note', text: says.from(name, !!before) }); /* Above the words that it is the first to read. */ r.lines = r.lines.flatMap(l => (l === t ? [] : l === said ? [t, l] : [l])); }
-      r.model = model; r.talk = createTalk({ model, system: SYSTEM, tools: () => o.inside(who(r)), ...(o.limits && { limits: o.limits }) }); r.of = of;
+      r.model = model; r.talk = createTalk({ model, system: SYSTEM, tools: () => o.inside(who(r)), ...(o.limits && { limits: o.limits }), ...(o.pause && { pause: o.pause }) }); r.of = of;
     }
     r.carry = null;
     const blind = eyes(c) === false, pictures: Shown[] = blind ? [] : see.map(f => ({ name: f.name, jpeg: has.get(f.id)! })), with_ = r.talk, turns = with_.turns.length;
     let ended = () => {};
     const mine = answering = { stop: new AbortController(), room: r, over: new Promise<void>(ok => { ended = ok; }) }, news = r.news.splice(0);
+    /** That a question is asked again: one line, gone when the answer comes. */ let wait: ChatLine | null = null;
+    const waited = () => { if (!wait) return; r.lines = r.lines.filter(l => l !== wait); wait = null; changed(); };
     /** `last`: the words since the last tool. The rehearsal comes after them, and they are said again behind it. */ let line: ChatLine | null = null, last: ChatLine | null = null, end: Outcome | null = null;
     try {
       end = await with_.say(`${before}${about(files.filter(f => f.goes))}${built(sketches, blind)}${seen(see, blind)}${news.length ? `[ArtLux: ${news.join('; ')}.]\n` : ''}${words}${r.lines.filter(l => l.who === 'me').length > 1 ? '\n[ArtLux: answer in the language of these words, whatever was spoken before.]' : ''}`, { signal: mine.stop.signal,
         onText: t => { if (line?.who !== 'model') { if (!t.trim()) return; line = last = add(r, { who: 'model', text: '' }); } if (line.who === 'model' && line.text.length < MAX_SHOWN) { line.text += t; if (line.text.length >= MAX_SHOWN) line.text = `${line.text.slice(0, MAX_SHOWN)}…`; } changed(); },
         onDrop: () => { if (last) { r.lines = r.lines.filter(l => l !== last); if (line === last) line = null; last = null; changed(); } },
+        onWait: code => { waited(); if (code) wait = add(r, { who: 'note', text: says.retry(name, code === 'busy') }); },
         onSoon: () => { add(r, { who: 'note', text: says.soon }); line = null; changed(); },
         onTool: t => { if (t !== 'rehearse') last = null; const what = says.steps[t] ?? says.works; if (line?.who !== 'did') line = add(r, { who: 'did', steps: [] }); if (line.who === 'did' && line.steps.at(-1) !== what) line.steps.push(what); changed(); } }, pictures);
     } catch (e) {
       const t = e instanceof Trouble ? e : new Trouble('odd', why(e));
       // What was not heard is said again with the next message.
       const heard = with_.turns.length > turns && t.code !== 'too-long';
+      waited();
       if (!heard) { r.news.unshift(...news); putBack(r, files); }
       // So are the messages of before, which a new model did not get.
       if (before && !heard) { r.of = ''; r.carry = lock(c); r.lines = r.lines.filter(l => l !== told); }
-      add(r, { who: 'trouble', text: wordsOf(t, name, r.tongue), ...(t.detail && { detail: plain(t.detail, 300) }) });
-      if (t.code === 'too-long') r.talk = null;
+      // What the model had built before the way broke off is not lost.
+      const stands = ['busy', 'server', 'cut', 'offline', 'no-answer'].includes(t.code) && r.lines.some(l => l.who === 'proposal' && l.is === 'waiting');
+      add(r, { who: 'trouble', text: wordsOf(t, name, r.tongue) + (stands ? says.part : ''), ...(t.detail && { detail: plain(t.detail, 300) }) });
+      // A memory that was made longer is read with the model of the next message.
+      if (t.code === 'too-long' || t.code === 'small' && !with_.turns.length) r.talk = null;
       if (t.code === 'offline' && c.kind === 'farm') link.lost();
-    } finally { answering = null; ended(); }
+    } finally { waited(); answering = null; ended(); }
     // One that was only looked at, or is a sketch now, is no file of this talk any more.
     for (const f of files) if (!f.goes && !r.chips.some(c => c.id === f.id)) o.given?.drop(n, f.id);
     const part = r.lines.some(l => l.who === 'proposal' && l.is === 'waiting') ? says.part : null;

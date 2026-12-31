@@ -282,6 +282,9 @@ If a show is open, you can also write a list: *"The sea in the morning from 10, 
 card shows the days, line by line. A line with **Look** says what is special, or what of your wish is not in it. **Accept**
 changes the list of the show, and **Undo** in the tab **Show** takes it back. It never starts or stops a show.
 
+**A ready block.** Some things the app has ready as one block. When one fits your wish, the chat does the rest first, says
+what the block does, and asks if you want it. Say yes, and it is added.
+
 **New chat** begins again with nothing said, and a proposal that still waits goes away. Your piece stays as it is. The chat stays with your project until you close
 the app. It is not saved.
 
@@ -321,6 +324,8 @@ A model makes mistakes. Read the lines of the card, and try it before you accept
 | **This message was not sent… Save it first** | A sketch needs the folder of the project. Save, then press **Send** again. |
 | **This model cannot see pictures** | Click the name beside **Send** and choose one that can. Or say in words what is in the picture. |
 | **… cannot be shown to the model** | The app cannot read this picture. Take it away with **×**, save it as PNG or JPEG, and give it again. |
+| **… is busy. I try again.** or **The connection broke. I try again.** | Wait. The chat asks again by itself. **Stop** ends it. |
+| **The memory of this model is too short to build with** | Choose another model, or set its memory to 16,000 tokens or more. |
 | **The memory of this model is too short for these pictures** | Show fewer, or choose a model with a long memory. |
 | **Another model was chosen meanwhile** | Look at the name beside **Send**. If it is right, press **Send** again. |
 | **This file is on another machine** | Copy it to this PC first. |

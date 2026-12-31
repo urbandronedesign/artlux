@@ -33,12 +33,12 @@ const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms)), until = asyn
 const SEAL: Seal = { close: t => Buffer.from(`sealed ${[...t].reverse().join('')}`).toString('base64'), open: s => [...Buffer.from(s, 'base64').toString().slice(7)].reverse().join('') };
 const name = (id: string, why = `Call it ${id}`) => ({ calls: [{ name: 'edit', args: { why, edits: [{ do: 'setChannel', id, channel: { name: id, kind: 'number', of: 'table', start: 0, write: 'logic' } }] } }] });
 let files = 0;
-async function bench(answer: (a: Asked, n: number) => Answer, o: { key?: string; file?: string; seal?: Seal | null; claude?: boolean; show?: ReturnType<NonNullable<AssistantOptions['show']>> } = {}) {
+async function bench(answer: (a: Asked, n: number) => Answer, o: { key?: string; file?: string; seal?: Seal | null; claude?: boolean; show?: ReturnType<NonNullable<AssistantOptions['show']>>; pause?: (ms: number) => Promise<void> } = {}) {
   const m = await falseModel(answer, { ...(o.key && { key: o.key }), models: ['small', 'large'] }), file = o.file ?? join(tmp, `${++files}.json`); let doc: { session: number; path: string | null; h: History } = { session: 1, path: null, h: createHistory(autumn()) }, now: ChatNow | null = null, told = 0;
   const play = startPlay(doc.h.now, 0).play, worker = new URL('../../packages/ix-mcp/src/worker.ts', import.meta.url);
   const door = createAssistant({ show: () => o.show ?? null, file: join(tmp, `door${files}.json`), worker, copy: () => {}, tell: () => {}, patience: 2000, ask: q => setTimeout(() => desk.hear(structuredClone(q)), 0) });
   const desk = createDesk({ doc: () => ({ session: doc.session, path: doc.path, project: doc.h.now, running: { play, out: playFrame(play, { t: play.t, hands: [], touch: [] }).out } }), takeText: () => {}, accept: (s, from, p) => { if (doc.session !== s || doc.h.now !== from) return false; doc.h = did(doc.h, p); return true; }, tell: x => door.heard(structuredClone(x)) }, 0);
-  const chat = createChat({ file, seal: o.seal === undefined ? SEAL : o.seal, inside: door.inside, decideShow: door.decideShow, drop: door.drop, check: createCheck(apart(worker)), tell: n => { now = structuredClone(n); told++; }, listen: () => () => {}, find: findModels([{ name: 'Near', url: m.url }]), claude: m.url });
+  const chat = createChat({ file, seal: o.seal === undefined ? SEAL : o.seal, inside: door.inside, decideShow: door.decideShow, drop: door.drop, check: createCheck(apart(worker)), tell: n => { now = structuredClone(n); told++; }, listen: () => () => {}, find: findModels([{ name: 'Near', url: m.url }]), claude: m.url, pause: o.pause ?? (async () => {}) });
   ends.push(() => { chat.stop(); door.stop(); m.stop(); });
   chat.opened(1, null);
   const me = { m, door, desk, chat, file, get now() { return now!; }, get told() { return told; }, get doc() { return doc; }, set doc(d) { doc = d; }, get has() { return (id: string) => Object.hasOwn(doc.h.now.channels, id); },
@@ -60,7 +60,7 @@ test('a model that has only looked and then says nothing is not silence for the 
   const b = await (await bench((a, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : {}))).ready(); assert.match(JSON.stringify((await b.say('a channel')).at(-1)), /gave an empty answer/);
 });
 test('who writes in French is answered in French by the app too, and the names of the buttons stay', async () => {
-  const b = await (await bench((a, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : n === 1 ? {} : { status: 500 }))).ready(), l = await b.say("Quand on tourne le puck, l'eau monte"), did = l.find(x => x.who === 'did');
+  const b = await (await bench((a, n) => (n === 0 ? { calls: [{ name: 'look', args: {} }] } : n === 1 || n === 2 ? {} : { status: 500 }))).ready(), l = await b.say("Quand on tourne le puck, l'eau monte"), did = l.find(x => x.who === 'did');
   assert.match(JSON.stringify(did), /Regarde la pièce/); assert.match(JSON.stringify(l.at(-1)), /a donné une réponse vide/); assert.equal(b.now.tongue, 'fr');
   // Too short to tell: it stays. Then the person changes.
   const m = await b.say('ok'); assert.equal(b.now.tongue, 'fr'); assert.match(JSON.stringify(m.at(-1)), /Le modèle|a une|panne/); await b.say('show me the water on the wall please'); assert.equal(b.now.tongue, 'en');
@@ -123,8 +123,24 @@ test('models that are near are found when one asks, and a choice that does not w
   assert.match((await b.chat.act({ choose: { kind: 'farm', url: 'http://127.0.0.1:1/v1' } })).trouble!, /not there/); assert.match((await b.chat.act({ choose: { kind: 'other', address: '127.0.0.1:1' } })).trouble!, /cannot be reached/); assert.match((await b.chat.act({ choose: { kind: 'other', address: 'http://example.org' } })).trouble!, /https/); assert.match((await b.chat.act({ choose: { kind: 'claude' } })).trouble!, /needs a key/);
 });
 test('a fault is said in words, and the next message works', async () => {
-  const b = await (await bench((a, n) => [{ status: 429, body: '{"error":{"message":"slow down"}}' }, { text: 'yes' }, { status: 400, body: '{"error":{"message":"small does not support tools"}}' }][n]!)).ready(); const l = await b.say('x'); assert.deepEqual(l.at(-1)!.who === 'trouble' && [(l.at(-1) as { text: string }).text, (l.at(-1) as { detail?: string }).detail], ['small has too much to do now. Wait a moment, then try again.', 'slow down']);
+  const b = await (await bench((a, n) => (n < 4 ? { status: 429, body: '{"error":{"message":"slow down"}}' } : [{ text: 'yes' }, { status: 400, body: '{"error":{"message":"small does not support tools"}}' }][n - 4]!))).ready(); const l = await b.say('x'); assert.deepEqual(l.at(-1)!.who === 'trouble' && [(l.at(-1) as { text: string }).text, (l.at(-1) as { detail?: string }).detail], ['small has too much to do now. Wait a moment, then try again.', 'slow down']);
   assert.equal((await b.say('x')).at(-1)!.who, 'model'); assert.match(JSON.stringify((await b.say('x')).at(-1)), /cannot use tools/); b.m.stop(); assert.match(JSON.stringify((await b.say('x')).at(-1)), /cannot be reached/);
+});
+test('a busy model is asked again: one line says so and goes when the answer comes; after the last try the card is named', async () => {
+  let release = () => {}, hold = true;
+  let b = await (await bench((a, n) => (n === 0 ? { status: 503 } : { text: 'Here.' }), { pause: () => new Promise<void>(ok => { release = ok; if (!hold) ok(); }) })).ready();
+  await b.chat.act({ say: 'x' }); await until(() => b.now?.lines.some(l => l.who === 'note'), 'the line'); assert.equal((b.now.lines.at(-1) as { text: string }).text, 'small is busy. I try again.');
+  release(); await until(() => !b.now.busy, 'an end'); await wait(60); assert.equal(kinds(b.now.lines), 'me model');
+  // In French, for a broken way, and twice in one message: still one line at a time, and none at the end.
+  const seen: string[] = []; b = await (await bench((a, n) => (n === 0 ? name('one') : { status: 500 }), { pause: async () => { await wait(60); seen.push(...b.now.lines.filter(l => l.who === 'note').map(l => (l as { text: string }).text)); } })).ready();
+  const l = await b.say("Ajoute une lampe sur la table"); assert.deepEqual(seen, Array(3).fill("La connexion s'est coupée. Je réessaie."));
+  assert.equal(kinds(l), 'me did proposal trouble'); assert.ok((l.at(-1) as { text: string }).text.endsWith(SAYS.fr.part)); assert.deepEqual(b.is(), ['waiting']);
+});
+test('a memory that is too short is said, and no question is asked', async () => {
+  const m = await falseModel(() => ({ text: 'x' })), file = join(tmp, 'short.json'); ends.push(() => m.stop());
+  await writeFile(file, JSON.stringify({ choice: { kind: 'other', name: '', url: m.url, model: 'small', models: ['small'], room: 4096 } }));
+  const b = await bench(() => ({}), { file }); await agree(b.chat); const l = await b.say('a lamp');
+  assert.equal(kinds(l), 'me trouble'); assert.match((l.at(-1) as { text: string }).text, /memory of this model is too short to build with/); assert.equal(m.asked.length, 0);
 });
 test('Off for other programs does not take the proposal of the chat', async () => {
   const b = await (await bench((a, n) => [name('one'), { text: 'So.' }][n]!)).ready(); await b.say('x'); b.desk.closed(); assert.notEqual(b.waiting(), ''); await b.door.act('off'); b.desk.accept(b.waiting()); assert.ok(b.has('one'));
@@ -212,14 +228,14 @@ test('pictures: one Send is one message while the model is tried; Stop holds it 
   const dir = await mkdtemp(join(tmp, 'wait-')), one = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), png = join(dir, 'a.png'); await writeFile(png, one);
   const images = (a: Asked) => a.messages.flatMap((m: any) => (Array.isArray(m.content) ? m.content.filter((c: any) => c.type === 'image_url') : [])).length, jpeg = new Uint8Array([255, 216, 255, 1]), tried = (a: Asked) => /three stripes/.test(told(a));
   let answer: (a: Asked) => Answer = () => ({ text: 'I read it.' }), eye: Answer = { text: 'yellow blue red', slow: 100 }, now: ChatNow | null = null; const m = await falseModel(a => (tried(a) ? eye : answer(a)), { models: ['small'] });
-  const begin = async (f: string) => { const chat = createChat({ file: join(dir, f), seal: SEAL, given: createGiven({ root: () => null }), inside: async () => ({ list: [], call: async () => ({ text: 'ok', isError: false }) }) as never, check: async () => null, tell: n => { now = n; }, listen: () => () => {}, find: async () => {} }); ends.push(() => chat.stop()); chat.opened(1, null); await chat.act({ choose: { kind: 'other', address: m.url } }); await agree(chat); m.asked.length = 0; return chat; };
+  const begin = async (f: string) => { const chat = createChat({ file: join(dir, f), seal: SEAL, given: createGiven({ root: () => null }), inside: async () => ({ list: [], call: async () => ({ text: 'ok', isError: false }) }) as never, check: async () => null, tell: n => { now = n; }, listen: () => () => {}, find: async () => {}, pause: async () => {} }); ends.push(() => chat.stop()); chat.opened(1, null); await chat.act({ choose: { kind: 'other', address: m.url } }); await agree(chat); m.asked.length = 0; return chat; };
   ends.push(() => m.stop());
   let chat = await begin('1.json'), id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id, n = await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] });
   assert.equal(n.busy, true); assert.equal(n.given.length, 0); assert.equal(n.lines.filter(l => l.who === 'me').length, 1); await chat.act({ say: 'Build this' });
   await until(() => now?.lines.some(l => l.who === 'model') && !now.busy, 'answered'); assert.deepEqual(m.asked.map(images), [1, 1]); assert.equal(now!.lines.filter(l => l.who === 'me').length, 1); chat.stop();
   chat = await begin('2.json'); id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id; await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); n = await chat.act('stop'); await until(() => now?.busy === false && now.given.length === 1, 'held back'); await wait(150); assert.ok(m.asked.every(tried)); chat.stop();
-  eye = { text: 'yellow blue red' }; chat = await begin('3.json'); id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id; await until(() => now?.eyes === true, 'tried'); m.asked.length = 0; let k = 0; answer = () => (++k === 1 ? { calls: [{ name: 'look', args: {} }] } : k === 2 ? { status: 503 } : { text: 'Yes.' });
-  await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => now?.lines.some(l => l.who === 'trouble') && !now.busy, 'failed'); assert.equal(now!.given.length, 0, 'it was heard'); await chat.act({ say: 'Go on' }); await until(() => m.asked.length === 3 && !now!.busy, 'answered'); assert.equal(images(m.asked[2]!), 1);
+  eye = { text: 'yellow blue red' }; chat = await begin('3.json'); id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id; await until(() => now?.eyes === true, 'tried'); m.asked.length = 0; let k = 0; answer = () => (++k === 1 ? { calls: [{ name: 'look', args: {} }] } : k <= 5 ? { status: 503 } : { text: 'Yes.' });
+  await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => now?.lines.some(l => l.who === 'trouble') && !now.busy, 'failed'); assert.equal(now!.given.length, 0, 'it was heard'); await chat.act({ say: 'Go on' }); await until(() => m.asked.length === 6 && !now!.busy, 'answered'); assert.equal(images(m.asked[5]!), 1);
   n = await chat.act({ give: [png], way: 'file' }); const old = n.given[0]!.id; await writeFile(png, Buffer.concat([one, Buffer.from('x')])); n = await chat.act({ give: [png], way: 'file' }); assert.equal(n.given.length, 1); assert.notEqual(n.given[0]!.id, old);
   n = await chat.act({ say: 'For another one', to: 'somebody else', pictures: [{ id: n.given[0]!.id, jpeg }] }); assert.match(n.notGiven ?? '', /Another model/); assert.equal(n.given.length, 1);
 });

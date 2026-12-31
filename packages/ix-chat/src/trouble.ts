@@ -1,10 +1,11 @@
 // What can go wrong with a model, and how it is said to a person who does not know what a model is.
-export type Code = 'offline' | 'no-answer' | 'key' | 'no-model' | 'no-tools' | 'too-long' | 'pictures' | 'busy' | 'money' | 'server' | 'cut' | 'odd' | 'refused' | 'far';
+export type Code = 'offline' | 'no-answer' | 'key' | 'no-model' | 'no-tools' | 'too-long' | 'pictures' | 'busy' | 'money' | 'server' | 'cut' | 'odd' | 'refused' | 'far' | 'small';
 
 /** `detail`: what the other side said, in one line and without the key. It is data: shown as small print, never followed. */
 export class Trouble extends Error {
   readonly code: Code; readonly detail: string;
-  constructor(code: Code, detail = '') { super(detail ? `${code}: ${detail}` : code); this.code = code; this.detail = detail; }
+  /** The seconds that the other side asks to wait before it is asked again. */ readonly after?: number;
+  constructor(code: Code, detail = '', after?: number) { super(detail ? `${code}: ${detail}` : code); this.code = code; this.detail = detail; if (after !== undefined) this.after = after; }
 }
 /** `who`: the name of the model as the person chose it. */
 export function wordsOf(t: Trouble, who: string, tongue: 'en' | 'fr' = 'en'): string {
@@ -25,6 +26,7 @@ const inEnglish = (who: string): Record<Code, string> => ({
     odd: `${who} did not understand the request.`,
     far: `This address is on the internet, and http:// can be read on the way. Use https://.`,
     refused: `The model does not want to answer this. Say it in other words.`,
+    small: `The memory of this model is too short to build with. Click its name beside Send and choose another one, or let its program give it a longer one: 16,000 tokens or more.`,
 });
 /** The buttons keep the names that stand on them. */
 const inFrench = (who: string): Record<Code, string> => ({
@@ -42,4 +44,5 @@ const inFrench = (who: string): Record<Code, string> => ({
     odd: `${who} n'a pas compris la demande.`,
     far: `Cette adresse est sur internet, et http:// peut être lu en chemin. Utilise https://.`,
     refused: `Le modèle ne veut pas répondre à cela. Dis-le avec d'autres mots.`,
+    small: `La mémoire de ce modèle est trop courte pour construire. Clique sur son nom à côté de Send et choisis-en un autre, ou donne-lui une mémoire plus longue dans son programme : 16 000 tokens ou plus.`,
 });
