@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "id": "drawn-places",
+  "name": "The places",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1016, 496]
+      },
+      "edge": {
+        "use": "artlux/stroke@1",
+        "at": [248, 408],
+        "in": {
+          "Opacity": {
+            "value": 0.7
+          },
+          "Width": {
+            "value": 3
+          }
+        }
+      },
+      "glow": {
+        "use": "artlux/fill-paint@1",
+        "at": [248, 288],
+        "in": {
+          "Opacity": {
+            "value": 0.1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 720],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [488, 792]
+      },
+      "out": {
+        "use": "out",
+        "at": [1248, 568]
+      },
+      "place": {
+        "name": "Below it",
+        "use": "artlux/transform-2d@1",
+        "at": [488, 568]
+      },
+      "plate": {
+        "use": "artlux/rectangle@1",
+        "at": [776, 88],
+        "in": {
+          "Round": {
+            "value": 28
+          }
+        }
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/formula@1",
+        "at": [248, 144],
+        "set": {
+          "Formula": "min(34, A * 0.09)"
+        }
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [776, 304]
+      },
+      "up": {
+        "name": "Below the upper edge",
+        "use": "artlux/formula@1",
+        "at": [248, 0],
+        "set": {
+          "Formula": "55 - A / 2"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["edge", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["glow", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["in", "At"], "to": ["plate", "At"] },
+      { "from": ["in", "At"], "to": ["text", "At"] },
+      { "from": ["in", "Colour"], "to": ["edge", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["glow", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Height"], "to": ["plate", "Height"] },
+      { "from": ["in", "Height"], "to": ["up", "A"] },
+      { "from": ["in", "Titles"], "to": ["text", "Text"] },
+      { "from": ["in", "Width"], "to": ["plate", "Width"] },
+      { "from": ["in", "Width"], "to": ["size", "A"] },
+      { "from": ["ink", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["place", "Transform"], "to": ["text", "Transform"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["size", "Result"], "to": ["text", "Size"] },
+      { "from": ["text", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["up", "Result"], "to": ["place", "Translate Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each." },
+    { "name": "Titles", "kind": "list", "about": "The name of each." },
+    { "name": "Width", "kind": "number", "value": 500, "about": "How wide one is.", "max": 10000, "min": 0 },
+    { "name": "Height", "kind": "number", "value": 540, "about": "How high one is.", "max": 1000, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

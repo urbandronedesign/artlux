@@ -1,0 +1,109 @@
+{
+  "format": 1,
+  "id": "in-its-place",
+  "name": "Is it in its place?",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All of them?",
+        "use": "artlux/formula@1",
+        "at": [1224, 256],
+        "set": {
+          "Formula": "if(B > 0 and A > B - 0.5, 1, 0)"
+        }
+      },
+      "held": {
+        "name": "Is it held?",
+        "use": "artlux/formula@1",
+        "at": [504, 480],
+        "set": {
+          "Formula": "if(A > 0, 1, 0)"
+        }
+      },
+      "in": {
+        "at": [0, 176],
+        "use": "in"
+      },
+      "inside": {
+        "name": "Not below them",
+        "use": "artlux/formula@1",
+        "at": [504, 312],
+        "set": {
+          "Formula": "if(abs(A - B) < C / 2, 1, 0)"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A thing counts when its middle is inside, and nobody holds it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1472, 168]
+      },
+      "right": {
+        "name": "Is it right?",
+        "use": "artlux/formula@1",
+        "at": [752, 0],
+        "set": {
+          "Formula": "if(abs(A - B) < 0.5 and C > 0 and D < 1, 1, 0)"
+        }
+      },
+      "spot": {
+        "name": "Where it is",
+        "use": "artlux/point-split@1",
+        "at": [232, 96]
+      },
+      "sum": {
+        "name": "How many are right",
+        "use": "artlux/sum@1",
+        "at": [984, 184]
+      },
+      "which": {
+        "name": "Which place",
+        "use": "artlux/formula@1",
+        "at": [504, 144],
+        "set": {
+          "Formula": "floor(A / max(B, 1) + C / 2)"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Result"], "to": ["out", "All"] },
+      { "from": ["held", "Result"], "to": ["right", "D"] },
+      { "from": ["in", "At"], "to": ["spot", "Point"] },
+      { "from": ["in", "Belongs"], "to": ["right", "B"] },
+      { "from": ["in", "Count"], "to": ["which", "C"] },
+      { "from": ["in", "Height"], "to": ["inside", "C"] },
+      { "from": ["in", "Held"], "to": ["held", "A"] },
+      { "from": ["in", "Middle"], "to": ["inside", "B"] },
+      { "from": ["in", "Step"], "to": ["which", "B"] },
+      { "from": ["inside", "Result"], "to": ["right", "C"] },
+      { "from": ["right", "Result"], "to": ["out", "Right"] },
+      { "from": ["right", "Result"], "to": ["sum", "Input"] },
+      { "from": ["spot", "X"], "to": ["which", "A"] },
+      { "from": ["spot", "Y"], "to": ["inside", "A"] },
+      { "from": ["sum", "Count"], "to": ["all", "B"] },
+      { "from": ["sum", "Sum"], "to": ["all", "A"] },
+      { "from": ["sum", "Sum"], "to": ["out", "Sum"] },
+      { "from": ["which", "Result"], "to": ["right", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "Where each thing is." },
+    { "name": "Held", "kind": "switch", "about": "For each thing: on while a finger has it." },
+    { "name": "Belongs", "kind": "list", "about": "For each thing the place it belongs to, from 0." },
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many places.", "max": 4, "min": 0 },
+    { "name": "Step", "kind": "number", "value": 500, "about": "From one place to the next.", "max": 10000, "min": 0 },
+    { "name": "Middle", "kind": "number", "value": -190, "about": "How high their middle lies.", "max": 1000, "min": -1000 },
+    { "name": "Height", "kind": "number", "value": 540, "about": "How high a place is.", "max": 1000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Right", "kind": "number", "about": "For each thing 1 when it is right, else 0: a list." },
+    { "name": "Sum", "kind": "number", "about": "So many are right." },
+    { "name": "All", "kind": "number", "about": "1 when all are right." }
+  ]
+}

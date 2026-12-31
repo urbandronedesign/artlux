@@ -87,7 +87,11 @@ test('a game with cards: the assistant finds Pairs, gives it a folder, and nothi
   for (const w of ['a ready block: a memory game', 'ready block with cards, find the pairs']) assert.match(await d.ok('find', { words: w, max: 1 }), /Pairs/, w);
   await d.edit([{ do: 'addBlock', id: 'game', name: 'Pairs', in: { Folder: 'assets/birds', Wait: 20 } }]);
   assert.match(await d.ok('simulate', { script: [{ wait: 30 }, { look: true, values: ['root/game'] }] }), /Found/);
-  const f = await rehearse(d.now, { wish: 'a memory game', maxMs: 60_000, now: () => performance.now(), folders: foldersOf(files.map(f => f.file)) }); assert.deepEqual(f.faults, []); console.log(f);
+  const f = await rehearse(d.now, { wish: 'a memory game', maxMs: 60_000, now: () => performance.now(), folders: foldersOf(files.map(f => f.file)) }); assert.deepEqual(f.faults, []);
+});
+test('things to pull into their place: the assistant finds the ready block, and its rehearsal finds no fault', async () => {
+  const d = new Desk(empty()); await d.edit([{ do: 'addNode', id: 'wall', use: 'artlux/screen@1' }]); for (const w of ['a ready block: sort things into the right place', 'ready block for children, pull animals where they belong']) assert.match(await d.ok('find', { words: w, max: 1 }), /Into the right place/, w);
+  await d.edit([{ do: 'addBlock', id: 'game', name: 'Into the right place', in: { Wait: 20 } }]); assert.deepEqual((await rehearse(d.now, { wish: 'pull animals to where they live', maxMs: 60_000, now: () => performance.now() })).faults, []);
 });
 test('a visit that is tried knows the date, here and in a thread of its own', async () => {
   const p = piece(); p.root.nodes.now = { use: 'artlux/local-time@1', at: [0, 800] }; p.channels.on = { name: 'on', kind: 'text', start: '', of: 'table', write: 'all' };

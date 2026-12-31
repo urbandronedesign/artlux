@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "id": "into-place-game",
+  "name": "The game",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [1056, 336],
+        "in": {
+          "Shade": {
+            "value": 0.45
+          }
+        }
+      },
+      "boxes": {
+        "use": "block:drawn-places",
+        "at": [1360, 1088]
+      },
+      "drag": {
+        "use": "artlux/drag@1",
+        "at": [1056, 0]
+      },
+      "fingers": {
+        "name": "Fingers",
+        "use": "artlux/touches@1",
+        "at": [272, 416],
+        "set": {
+          "Units": "Picture",
+          "Where": "All"
+        }
+      },
+      "in": {
+        "at": [0, 1344],
+        "use": "in"
+      },
+      "judge": {
+        "use": "block:in-its-place",
+        "at": [1360, 8]
+      },
+      "lists": {
+        "use": "block:things-and-their-places",
+        "at": [272, 152]
+      },
+      "many": {
+        "name": "How many things",
+        "use": "artlux/cons@1",
+        "at": [520, 1160]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Touches hears the table and each touch screen: Where is All. Is there another picture on your table? Then choose the screen there.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "All must be right for a moment. So a thing that somebody only pulls over its place does not end it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2184, 1072]
+      },
+      "places": {
+        "use": "block:places-to-drop",
+        "at": [776, 1880]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1912, 496],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "some": {
+        "name": "How many places",
+        "use": "artlux/cons@1",
+        "at": [520, 1536]
+      },
+      "start": {
+        "use": "block:start-of-things",
+        "at": [776, 2120]
+      },
+      "things": {
+        "use": "block:each-thing",
+        "at": [1656, 1104]
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [1656, 1392],
+        "in": {
+          "Seconds": {
+            "value": 1.5
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["boxes", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["drag", "Dropped"], "to": ["out", "Turn"] },
+      { "from": ["drag", "Held"], "to": ["judge", "Held"] },
+      { "from": ["drag", "Held"], "to": ["things", "Held"] },
+      { "from": ["drag", "Points"], "to": ["judge", "At"] },
+      { "from": ["drag", "Points"], "to": ["things", "At"] },
+      { "from": ["drag", "Taken"], "to": ["out", "Touched"] },
+      { "from": ["fingers", "Id"], "to": ["drag", "Id"] },
+      { "from": ["fingers", "Points"], "to": ["drag", "Points"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["boxes", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["things", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["things", "Ground"] },
+      { "from": ["in", "Places"], "to": ["lists", "Places"] },
+      { "from": ["in", "Things 1"], "to": ["lists", "Things 1"] },
+      { "from": ["in", "Things 2"], "to": ["lists", "Things 2"] },
+      { "from": ["in", "Things 3"], "to": ["lists", "Things 3"] },
+      { "from": ["in", "Things 4"], "to": ["lists", "Things 4"] },
+      { "from": ["judge", "All"], "to": ["wait", "Runs"] },
+      { "from": ["judge", "Right"], "to": ["things", "Right"] },
+      { "from": ["judge", "Sum"], "to": ["out", "Right"] },
+      { "from": ["lists", "Belongs"], "to": ["judge", "Belongs"] },
+      { "from": ["lists", "Names"], "to": ["many", "Input"] },
+      { "from": ["lists", "Names"], "to": ["things", "Name"] },
+      { "from": ["lists", "Titles"], "to": ["boxes", "Titles"] },
+      { "from": ["lists", "Titles"], "to": ["some", "Input"] },
+      { "from": ["many", "Count"], "to": ["start", "Count"] },
+      { "from": ["places", "At"], "to": ["boxes", "At"] },
+      { "from": ["places", "Height"], "to": ["boxes", "Height"] },
+      { "from": ["places", "Height"], "to": ["judge", "Height"] },
+      { "from": ["places", "Middle"], "to": ["judge", "Middle"] },
+      { "from": ["places", "Step"], "to": ["judge", "Step"] },
+      { "from": ["places", "Width"], "to": ["boxes", "Width"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["places", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["start", "Wide"] },
+      { "from": ["some", "Count"], "to": ["judge", "Count"] },
+      { "from": ["some", "Count"], "to": ["places", "Count"] },
+      { "from": ["start", "At"], "to": ["drag", "Start"] },
+      { "from": ["start", "Height"], "to": ["things", "Height"] },
+      { "from": ["start", "Radius"], "to": ["drag", "Radius"] },
+      { "from": ["start", "Width"], "to": ["things", "Width"] },
+      { "from": ["things", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Places",
+      "kind": "text",
+      "value": "Water, Land, Air",
+      "about": "The names of the places, with a comma between them. At most four."
+    },
+    {
+      "name": "Things 1",
+      "kind": "text",
+      "value": "Whale, Crab, Shark",
+      "about": "The things that belong into place 1, with a comma between them."
+    },
+    {
+      "name": "Things 2",
+      "kind": "text",
+      "value": "Fox, Snail, Deer",
+      "about": "The things that belong into place 2, with a comma between them."
+    },
+    { "name": "Things 3", "kind": "text", "value": "Owl, Bee, Bat", "about": "The things that belong into place 3, with a comma between them." },
+    { "name": "Things 4", "kind": "text", "value": "", "about": "The things that belong into place 4, with a comma between them." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Right", "kind": "number", "about": "So many things are in their place." },
+    { "name": "Touched", "kind": "event", "about": "A finger has taken something." },
+    { "name": "Turn", "kind": "event", "about": "Something was put down." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

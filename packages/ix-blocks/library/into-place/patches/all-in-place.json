@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "id": "all-in-place",
+  "name": "All in place",
+  "graph": {
+    "nodes": {
+      "begins": {
+        "use": "artlux/threshold@1",
+        "at": [704, 24]
+      },
+      "in": {
+        "at": [0, 624],
+        "use": "in"
+      },
+      "late": {
+        "name": "From the second image",
+        "use": "artlux/framedelay@1",
+        "at": [472, 0],
+        "in": {
+          "Input": {
+            "value": 1
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [952, 696]
+      },
+      "page": {
+        "use": "block:pairs-result",
+        "at": [248, 624]
+      }
+    },
+    "wires": [
+      { "from": ["begins", "Goes Above"], "to": ["out", "Begins"] },
+      { "from": ["in", "Colour"], "to": ["page", "Colour"] },
+      { "from": ["in", "Goodbye"], "to": ["page", "Turns"] },
+      { "from": ["in", "Ground"], "to": ["page", "Ground"] },
+      { "from": ["in", "Words"], "to": ["page", "Words"] },
+      { "from": ["late", "Output"], "to": ["begins", "Value"] },
+      { "from": ["page", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["page", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Words", "kind": "text", "value": "All in place", "about": "The large words." },
+    { "name": "Goodbye", "kind": "text", "value": "Thank you for playing", "about": "Below them." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Begins", "kind": "event", "about": "All are right." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

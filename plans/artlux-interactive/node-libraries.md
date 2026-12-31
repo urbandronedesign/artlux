@@ -401,6 +401,8 @@ They prove the nodes above. All text can be changed on the outside of the block.
 
 **1.12, as built.** *Pairs* keeps what is open and what is found as two lists, with one number for each card. *Automata* only goes from the game to the result and back. Each card runs in a *ForEach*, so *PictureFolder* may now stand in one. No *HitZone*: a *Touchable* on places without a colour does it, and an open card has no width there. Without a folder each card has a colour and also a letter, for people who do not see all colours.
 
+**1.13, Into the right place, as built.** The things for each place are typed at that place (Things 1 to 4), so nobody writes a list of answers. A thing lies where it is dropped and does not click in: a place never gets full. An unfit place is not marked, the thing only does not light up. Pictures in place of words were left out.
+
 **Tests of a block:** the assistant's rehearsal plays it to the end; two languages; nobody plays, and it goes back by itself.
 
 ### 1.14 At the end of the wave: what is proven

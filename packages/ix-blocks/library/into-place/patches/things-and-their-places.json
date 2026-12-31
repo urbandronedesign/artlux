@@ -1,0 +1,152 @@
+{
+  "format": 1,
+  "id": "things-and-their-places",
+  "name": "Things and their places",
+  "graph": {
+    "nodes": {
+      "belongs": {
+        "name": "Where it belongs",
+        "use": "artlux/formula@1",
+        "at": [1016, 40],
+        "set": {
+          "Formula": "if(A <= B, 0, if(A <= C, 1, if(A <= D, 2, 3)))"
+        }
+      },
+      "in": {
+        "at": [0, 384],
+        "use": "in"
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [768, 360]
+      },
+      "names": {
+        "name": "All things",
+        "use": "artlux/cons@1",
+        "at": [520, 120]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Things 1 come first in the list, then Things 2. So the number of a thing says where it belongs.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1264, 184]
+      },
+      "t1": {
+        "name": "Things 1",
+        "use": "artlux/separate@1",
+        "at": [256, 288],
+        "in": {
+          "Separator": {
+            "value": ","
+          }
+        }
+      },
+      "t2": {
+        "name": "Things 2",
+        "use": "artlux/separate@1",
+        "at": [256, 432],
+        "in": {
+          "Separator": {
+            "value": ","
+          }
+        }
+      },
+      "t3": {
+        "name": "Things 3",
+        "use": "artlux/separate@1",
+        "at": [256, 576],
+        "in": {
+          "Separator": {
+            "value": ","
+          }
+        }
+      },
+      "t4": {
+        "name": "Things 4",
+        "use": "artlux/separate@1",
+        "at": [256, 720],
+        "in": {
+          "Separator": {
+            "value": ","
+          }
+        }
+      },
+      "three": {
+        "name": "In the first three",
+        "use": "artlux/add@1",
+        "at": [768, 240]
+      },
+      "titles": {
+        "name": "Places",
+        "use": "artlux/separate@1",
+        "at": [256, 144],
+        "in": {
+          "Separator": {
+            "value": ","
+          }
+        }
+      },
+      "two": {
+        "name": "In the first two",
+        "use": "artlux/add@1",
+        "at": [520, 0]
+      }
+    },
+    "wires": [
+      { "from": ["belongs", "Result"], "to": ["out", "Belongs"] },
+      { "from": ["in", "Places"], "to": ["titles", "Text"] },
+      { "from": ["in", "Things 1"], "to": ["t1", "Text"] },
+      { "from": ["in", "Things 2"], "to": ["t2", "Text"] },
+      { "from": ["in", "Things 3"], "to": ["t3", "Text"] },
+      { "from": ["in", "Things 4"], "to": ["t4", "Text"] },
+      { "from": ["list", "List"], "to": ["belongs", "A"] },
+      { "from": ["names", "Count"], "to": ["list", "Count"] },
+      { "from": ["names", "List"], "to": ["out", "Names"] },
+      { "from": ["t1", "Count"], "to": ["belongs", "B"] },
+      { "from": ["t1", "Count"], "to": ["two", "A"] },
+      { "from": ["t1", "Parts"], "to": ["names", "Input"] },
+      { "from": ["t2", "Count"], "to": ["two", "B"] },
+      { "from": ["t2", "Parts"], "to": ["names", "Input"] },
+      { "from": ["t3", "Count"], "to": ["three", "B"] },
+      { "from": ["t3", "Parts"], "to": ["names", "Input"] },
+      { "from": ["t4", "Parts"], "to": ["names", "Input"] },
+      { "from": ["three", "Result"], "to": ["belongs", "D"] },
+      { "from": ["titles", "Parts"], "to": ["out", "Titles"] },
+      { "from": ["two", "Result"], "to": ["belongs", "C"] },
+      { "from": ["two", "Result"], "to": ["three", "A"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Places",
+      "kind": "text",
+      "value": "Water, Land, Air",
+      "about": "The names of the places, with a comma between them. At most four."
+    },
+    {
+      "name": "Things 1",
+      "kind": "text",
+      "value": "Whale, Crab, Shark",
+      "about": "The things that belong into place 1, with a comma between them."
+    },
+    {
+      "name": "Things 2",
+      "kind": "text",
+      "value": "Fox, Snail, Deer",
+      "about": "The things that belong into place 2, with a comma between them."
+    },
+    { "name": "Things 3", "kind": "text", "value": "Owl, Bee, Bat", "about": "The things that belong into place 3, with a comma between them." },
+    { "name": "Things 4", "kind": "text", "value": "", "about": "The things that belong into place 4, with a comma between them." }
+  ],
+  "outputs": [
+    { "name": "Titles", "kind": "list", "about": "The name of each place." },
+    { "name": "Names", "kind": "list", "about": "The name of each thing." },
+    { "name": "Belongs", "kind": "number", "about": "For each thing the place it belongs to, from 0: a list." }
+  ]
+}

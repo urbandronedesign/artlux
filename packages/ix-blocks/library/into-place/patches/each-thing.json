@@ -1,0 +1,176 @@
+{
+  "format": 2,
+  "id": "each-thing",
+  "name": "Each thing",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1336, 648]
+      },
+      "card": {
+        "use": "block:card",
+        "at": [1088, 744],
+        "in": {
+          "Round": {
+            "value": 22
+          }
+        }
+      },
+      "dark": {
+        "use": "artlux/fill-paint@1",
+        "at": [792, 1144]
+      },
+      "fill": {
+        "name": "Fill",
+        "use": "artlux/damper@1",
+        "at": [520, 288],
+        "in": {
+          "Time": {
+            "value": 0.25
+          }
+        }
+      },
+      "full": {
+        "name": "How full",
+        "use": "artlux/formula@1",
+        "at": [272, 384],
+        "set": {
+          "Formula": "if(A > 0, 1, 0.12)"
+        }
+      },
+      "held": {
+        "name": "Held",
+        "use": "artlux/formula@1",
+        "at": [272, 240],
+        "set": {
+          "Formula": "if(A > 0, 1.08, 1)"
+        }
+      },
+      "high": {
+        "name": "Height",
+        "use": "artlux/multiply@1",
+        "at": [792, 880]
+      },
+      "in": {
+        "at": [-216, 0],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [24, 24],
+        "set": {
+          "Text": "It runs once for each thing, so each lies whole on the one before. One that is held gets a little larger.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [348, 24],
+        "set": {
+          "Text": "A dark plate lies under the card, so nothing is seen through it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1576, 0]
+      },
+      "plate": {
+        "name": "Plate",
+        "use": "artlux/rectangle@1",
+        "at": [1088, 528],
+        "in": {
+          "Round": {
+            "value": 22
+          }
+        }
+      },
+      "size": {
+        "name": "Size of the words",
+        "use": "artlux/formula@1",
+        "at": [792, 1000],
+        "set": {
+          "Formula": "min(A * 0.095, B * 0.3)"
+        }
+      },
+      "soft": {
+        "name": "Softly",
+        "use": "artlux/damper@1",
+        "at": [520, 144],
+        "in": {
+          "Time": {
+            "value": 0.1
+          }
+        }
+      },
+      "width": {
+        "name": "Width",
+        "use": "artlux/multiply@1",
+        "at": [792, 352]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["card", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["dark", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["fill", "Output"], "to": ["card", "Fill"] },
+      { "from": ["full", "Result"], "to": ["fill", "Input"] },
+      { "from": ["held", "Result"], "to": ["soft", "Input"] },
+      { "from": ["high", "Result"], "to": ["card", "Height"] },
+      { "from": ["high", "Result"], "to": ["plate", "Height"] },
+      { "from": ["in", "At"], "to": ["card", "At"] },
+      { "from": ["in", "At"], "to": ["plate", "At"] },
+      { "from": ["in", "Colour"], "to": ["card", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["dark", "Colour"] },
+      { "from": ["in", "Height"], "to": ["high", "B"] },
+      { "from": ["in", "Height"], "to": ["size", "B"] },
+      { "from": ["in", "Held"], "to": ["held", "A"] },
+      { "from": ["in", "Name"], "to": ["card", "Text"] },
+      { "from": ["in", "Right"], "to": ["full", "A"] },
+      { "from": ["in", "Width"], "to": ["size", "A"] },
+      { "from": ["in", "Width"], "to": ["width", "B"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["size", "Result"], "to": ["card", "Size"] },
+      { "from": ["soft", "Output"], "to": ["high", "A"] },
+      { "from": ["soft", "Output"], "to": ["width", "A"] },
+      { "from": ["width", "Result"], "to": ["card", "Width"] },
+      { "from": ["width", "Result"], "to": ["plate", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "Where it is.", "edge": "split" },
+    { "name": "Name", "kind": "text", "value": "", "about": "What stands on it.", "edge": "split" },
+    { "name": "Held", "kind": "switch", "about": "On while a finger has it.", "edge": "split" },
+    { "name": "Right", "kind": "number", "value": 0, "about": "1 when it is right.", "edge": "split", "max": 1, "min": 0 },
+    { "name": "Width", "kind": "number", "value": 250, "about": "How wide one is.", "max": 1000, "min": 0 },
+    { "name": "Height", "kind": "number", "value": 110, "about": "How high one is.", "max": 1000, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ],
+  "region": {
+    "kind": "each",
+    "size": [1528, 1264]
+  }
+}

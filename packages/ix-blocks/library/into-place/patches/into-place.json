@@ -1,0 +1,189 @@
+{
+  "format": 1,
+  "id": "into-place",
+  "name": "Into the right place",
+  "graph": {
+    "nodes": {
+      "game": {
+        "use": "block:into-place-game",
+        "at": [584, 0]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "kept": {
+        "name": "Kept",
+        "use": "artlux/sample-hold@1",
+        "at": [288, 1512]
+      },
+      "later": {
+        "name": "A second later",
+        "use": "artlux/threshold@1",
+        "at": [288, 1344],
+        "in": {
+          "Limit": {
+            "value": 1
+          }
+        }
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [824, 640],
+        "machine": {
+          "first": "play",
+          "arrows": [
+            { "id": "a1", "from": "play", "to": "won", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a2", "from": "play", "to": "end", "when": { "word": "Left" } },
+            { "id": "a3", "from": "won", "to": "end", "when": { "block": "finished" } },
+            { "id": "a4", "from": "end", "to": "play", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [520, 0],
+              "end": true
+            },
+            "play": {
+              "name": "Play",
+              "at": [0, 0],
+              "play": "game"
+            },
+            "won": {
+              "name": "All right",
+              "at": [260, 0],
+              "play": "won"
+            }
+          }
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [288, 432]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "S+H takes Right each time that something is taken or put down. So it stays while the end is shown. A second after a new round has begun it takes the 0.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Nobody there counts from the last time that something was taken or put down.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1664, 768]
+      },
+      "won": {
+        "use": "block:all-in-place",
+        "at": [584, 360]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Colour"], "to": ["game", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["won", "Colour"] },
+      { "from": ["in", "Goodbye"], "to": ["won", "Goodbye"] },
+      { "from": ["in", "Ground"], "to": ["game", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["won", "Ground"] },
+      { "from": ["in", "Places"], "to": ["game", "Places"] },
+      { "from": ["in", "Things 1"], "to": ["game", "Things 1"] },
+      { "from": ["in", "Things 2"], "to": ["game", "Things 2"] },
+      { "from": ["in", "Things 3"], "to": ["game", "Things 3"] },
+      { "from": ["in", "Things 4"], "to": ["game", "Things 4"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Seconds"] },
+      { "from": ["in", "Words"], "to": ["won", "Words"] },
+      { "from": ["kept", "Output"], "to": ["out", "Right"] },
+      { "from": ["later", "Goes Above"], "to": ["kept", "Sample"] },
+      { "from": ["logic", "Begins"], "to": ["out", "All Right"] },
+      { "from": ["logic", "Right"], "to": ["kept", "Input"] },
+      { "from": ["logic", "Touched"], "to": ["kept", "Sample"] },
+      { "from": ["logic", "Touched"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Turn"], "to": ["kept", "Sample"] },
+      { "from": ["logic", "Turn"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["nobody", "Since"], "to": ["later", "Value"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Places",
+      "kind": "text",
+      "value": "Water, Land, Air",
+      "about": "The names of the places, with a comma between them. At most four."
+    },
+    {
+      "name": "Things 1",
+      "kind": "text",
+      "value": "Whale, Crab, Shark",
+      "about": "The things that belong into place 1, with a comma between them."
+    },
+    {
+      "name": "Things 2",
+      "kind": "text",
+      "value": "Fox, Snail, Deer",
+      "about": "The things that belong into place 2, with a comma between them."
+    },
+    { "name": "Things 3", "kind": "text", "value": "Owl, Bee, Bat", "about": "The things that belong into place 3, with a comma between them." },
+    {
+      "name": "Things 4",
+      "kind": "text",
+      "value": "",
+      "about": "The things that belong into place 4, with a comma between them.",
+      "more": true
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    { "name": "Words", "kind": "text", "value": "All in place", "about": "What it says at the end.", "more": true },
+    { "name": "Goodbye", "kind": "text", "value": "Thank you for playing", "about": "Below it.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Right", "kind": "number", "about": "So many things are in their place now." },
+    { "name": "All Right", "kind": "event", "about": "All of them are." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

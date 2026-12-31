@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "into-place",
+  "name": "Into the right place",
+  "by": "ArtLux",
+  "main": {
+    "id": "into-place",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Things to pull into the place where they belong, such as animals into water, land and air. Several people at once.",
+    "needs": ["touch"],
+    "shelf": "Play",
+    "tags": ["sort", "drag", "drag and drop", "children", "game", "group", "match", "puzzle", "learn"]
+  },
+  "version": 1
+}

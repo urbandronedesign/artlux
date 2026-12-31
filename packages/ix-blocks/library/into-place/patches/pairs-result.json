@@ -1,0 +1,140 @@
+{
+  "format": 1,
+  "id": "pairs-result",
+  "name": "All found",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [752, 0],
+        "in": {
+          "Shade": {
+            "value": 0.45
+          }
+        }
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [232, 536]
+      },
+      "in": {
+        "at": [0, 384],
+        "use": "in"
+      },
+      "large": {
+        "use": "block:text-that-fades",
+        "at": [752, 432],
+        "in": {
+          "Place": {
+            "value": -30
+          },
+          "Size": {
+            "value": 74
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1240, 816]
+      },
+      "radius": {
+        "name": "Radius",
+        "use": "artlux/multiply@1",
+        "at": [464, 824],
+        "in": {
+          "B": {
+            "value": 400
+          }
+        }
+      },
+      "ring": {
+        "use": "block:ring-of-things",
+        "at": [752, 216]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1000, 576],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "small": {
+        "use": "block:text-that-fades",
+        "at": [752, 696],
+        "in": {
+          "After": {
+            "value": 0.8
+          },
+          "Place": {
+            "value": 90
+          },
+          "Size": {
+            "value": 34
+          }
+        }
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [232, 1440],
+        "in": {
+          "Seconds": {
+            "value": 7
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["fit", "Scale"], "to": ["radius", "A"] },
+      { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["large", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["small", "Wide"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["large", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["ring", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Turns"], "to": ["small", "Text"] },
+      { "from": ["in", "Words"], "to": ["large", "Text"] },
+      { "from": ["large", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["radius", "Result"], "to": ["ring", "Radius"] },
+      { "from": ["ring", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
+      { "from": ["small", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Words", "kind": "text", "value": "All found", "about": "The large words." },
+    { "name": "Turns", "kind": "text", "value": "0 turns", "about": "Below them." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

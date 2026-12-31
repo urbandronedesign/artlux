@@ -1,0 +1,124 @@
+{
+  "format": 1,
+  "id": "lines-of-things",
+  "name": "Lines of things",
+  "graph": {
+    "nodes": {
+      "across": {
+        "name": "In a line",
+        "use": "artlux/formula@1",
+        "at": [488, 0],
+        "set": {
+          "Formula": "max(1, ceil(A / B))"
+        }
+      },
+      "grid": {
+        "use": "artlux/grid-spread@1",
+        "at": [1224, 632]
+      },
+      "high": {
+        "name": "From line to line",
+        "use": "artlux/formula@1",
+        "at": [488, 168],
+        "set": {
+          "Formula": "min(140, if(B < 1000, 440, 320) / A)"
+        }
+      },
+      "in": {
+        "at": [0, 240],
+        "use": "in"
+      },
+      "lines": {
+        "name": "Lines",
+        "use": "artlux/formula@1",
+        "at": [240, 400],
+        "set": {
+          "Formula": "max(1, ceil(A / if(B < 1000, 3, 6)))"
+        }
+      },
+      "long": {
+        "name": "All of a line",
+        "use": "artlux/multiply@1",
+        "at": [976, 200]
+      },
+      "low": {
+        "name": "Below the places",
+        "use": "artlux/formula@1",
+        "at": [1464, 256],
+        "set": {
+          "Formula": "A + if(B < 1000, 220, 275)"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Six in a line on a wide screen, three on an upright one.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1952, 480]
+      },
+      "spot": {
+        "use": "artlux/point-join@1",
+        "at": [1704, 416]
+      },
+      "step": {
+        "name": "From thing to thing",
+        "use": "artlux/formula@1",
+        "at": [736, 320],
+        "set": {
+          "Formula": "min(300, A * 0.94 / B)"
+        }
+      },
+      "tall": {
+        "name": "All lines",
+        "use": "artlux/multiply@1",
+        "at": [736, 464]
+      }
+    },
+    "wires": [
+      { "from": ["across", "Result"], "to": ["grid", "Columns"] },
+      { "from": ["across", "Result"], "to": ["long", "B"] },
+      { "from": ["across", "Result"], "to": ["step", "B"] },
+      { "from": ["grid", "X"], "to": ["spot", "X"] },
+      { "from": ["grid", "Y"], "to": ["low", "A"] },
+      { "from": ["high", "Result"], "to": ["out", "Down"] },
+      { "from": ["high", "Result"], "to": ["tall", "A"] },
+      { "from": ["in", "Count"], "to": ["across", "A"] },
+      { "from": ["in", "Count"], "to": ["lines", "A"] },
+      { "from": ["in", "Wide"], "to": ["high", "B"] },
+      { "from": ["in", "Wide"], "to": ["lines", "B"] },
+      { "from": ["in", "Wide"], "to": ["low", "B"] },
+      { "from": ["in", "Wide"], "to": ["step", "A"] },
+      { "from": ["lines", "Result"], "to": ["across", "B"] },
+      { "from": ["lines", "Result"], "to": ["grid", "Rows"] },
+      { "from": ["lines", "Result"], "to": ["high", "A"] },
+      { "from": ["lines", "Result"], "to": ["tall", "B"] },
+      { "from": ["long", "Result"], "to": ["grid", "Width"] },
+      { "from": ["low", "Result"], "to": ["spot", "Y"] },
+      { "from": ["spot", "Point"], "to": ["out", "Points"] },
+      { "from": ["step", "Result"], "to": ["long", "A"] },
+      { "from": ["step", "Result"], "to": ["out", "Across"] },
+      { "from": ["tall", "Result"], "to": ["grid", "Height"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 9, "about": "How many things.", "max": 100, "min": 0 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Points", "kind": "point", "about": "One place after the other." },
+    { "name": "Across", "kind": "number", "about": "From one to the next." },
+    { "name": "Down", "kind": "number", "about": "From line to line." }
+  ]
+}

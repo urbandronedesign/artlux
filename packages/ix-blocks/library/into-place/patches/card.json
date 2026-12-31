@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "card",
+  "name": "Card",
+  "graph": {
+    "nodes": {
+      "both": {
+        "use": "artlux/group-2d@1",
+        "at": [1272, 712]
+      },
+      "dark": {
+        "name": "Lightness",
+        "use": "artlux/map-range@1",
+        "at": [240, 656],
+        "in": {
+          "In Max": {
+            "value": 0.75
+          },
+          "In Min": {
+            "value": 0.55
+          },
+          "Out Max": {
+            "value": 0.09
+          },
+          "Out Min": {
+            "value": 0.94
+          }
+        }
+      },
+      "edge": {
+        "use": "artlux/stroke@1",
+        "at": [488, 424],
+        "in": {
+          "Opacity": {
+            "value": 0.8
+          },
+          "Width": {
+            "value": 2.5
+          }
+        }
+      },
+      "full": {
+        "name": "Full",
+        "use": "artlux/map-range@1",
+        "at": [240, 440],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0.1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [728, 624]
+      },
+      "inside": {
+        "use": "artlux/fill-paint@1",
+        "at": [488, 16]
+      },
+      "line": {
+        "name": "Break",
+        "use": "artlux/multiply@1",
+        "at": [728, 744],
+        "in": {
+          "B": {
+            "value": 0.88
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The words turn dark when the card is full, so they can always be read.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1504, 784]
+      },
+      "plate": {
+        "use": "artlux/rectangle@1",
+        "at": [1024, 224]
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [1024, 456]
+      },
+      "tint": {
+        "use": "artlux/from-hsl@1",
+        "at": [488, 776],
+        "in": {
+          "Hue": {
+            "value": 0.11
+          },
+          "Saturation": {
+            "value": 0.35
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["both", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["dark", "Output"], "to": ["tint", "Lightness"] },
+      { "from": ["edge", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["full", "Output"], "to": ["inside", "Opacity"] },
+      { "from": ["in", "At"], "to": ["plate", "At"] },
+      { "from": ["in", "At"], "to": ["text", "At"] },
+      { "from": ["in", "Colour"], "to": ["edge", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["inside", "Colour"] },
+      { "from": ["in", "Fill"], "to": ["dark", "Input"] },
+      { "from": ["in", "Fill"], "to": ["full", "Input"] },
+      { "from": ["in", "Height"], "to": ["plate", "Height"] },
+      { "from": ["in", "Opacity"], "to": ["both", "Opacity"] },
+      { "from": ["in", "Round"], "to": ["plate", "Round"] },
+      { "from": ["in", "Size"], "to": ["text", "Size"] },
+      { "from": ["in", "Text"], "to": ["text", "Text"] },
+      { "from": ["in", "Width"], "to": ["line", "A"] },
+      { "from": ["in", "Width"], "to": ["plate", "Width"] },
+      { "from": ["ink", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["inside", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["line", "Result"], "to": ["text", "Break"] },
+      { "from": ["plate", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["text", "Layer"], "to": ["both", "Layers"] },
+      { "from": ["tint", "Colour"], "to": ["ink", "Colour"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Text", "kind": "text", "value": "A card", "about": "What stands on it. A list makes many cards." },
+    { "name": "At", "kind": "point", "about": "Where its middle is. A list makes many cards." },
+    { "name": "Fill", "kind": "number", "value": 0, "about": "0: only its edge. 1: full of colour.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Opacity", "kind": "number", "value": 1, "about": "0: not there.", "max": 1, "min": 0 },
+    { "name": "Width", "kind": "number", "value": 600, "about": "How wide it is.", "max": 4000, "min": 20, "more": true },
+    { "name": "Height", "kind": "number", "value": 120, "about": "How high it is.", "max": 1000, "min": 20, "more": true },
+    { "name": "Size", "kind": "number", "value": 30, "about": "How high a capital is.", "max": 200, "min": 4, "more": true },
+    { "name": "Round", "kind": "number", "value": 28, "about": "How round its corners are.", "max": 500, "min": 0, "more": true }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The card, to be drawn." }
+  ]
+}

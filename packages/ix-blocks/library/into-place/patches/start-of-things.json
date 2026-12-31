@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "id": "start-of-things",
+  "name": "Where the things begin",
+  "graph": {
+    "nodes": {
+      "at": {
+        "name": "Its place",
+        "use": "artlux/get-slice@1",
+        "at": [744, 72],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "height": {
+        "name": "Height",
+        "use": "artlux/multiply@1",
+        "at": [496, 944],
+        "in": {
+          "B": {
+            "value": 0.84
+          }
+        }
+      },
+      "in": {
+        "at": [0, 808],
+        "use": "in"
+      },
+      "lines": {
+        "use": "block:lines-of-things",
+        "at": [248, 808]
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [248, 0]
+      },
+      "mix": {
+        "name": "Mix",
+        "use": "artlux/randomizer@1",
+        "at": [496, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [992, 224]
+      },
+      "radius": {
+        "name": "Radius",
+        "use": "artlux/multiply@1",
+        "at": [744, 240],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "width": {
+        "name": "Width",
+        "use": "artlux/multiply@1",
+        "at": [496, 824],
+        "in": {
+          "B": {
+            "value": 0.92
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "Value"], "to": ["out", "At"] },
+      { "from": ["height", "Result"], "to": ["out", "Height"] },
+      { "from": ["in", "Count"], "to": ["lines", "Count"] },
+      { "from": ["in", "Count"], "to": ["list", "Count"] },
+      { "from": ["in", "Wide"], "to": ["lines", "Wide"] },
+      { "from": ["lines", "Across"], "to": ["width", "A"] },
+      { "from": ["lines", "Down"], "to": ["height", "A"] },
+      { "from": ["lines", "Points"], "to": ["at", "List"] },
+      { "from": ["list", "List"], "to": ["mix", "List"] },
+      { "from": ["mix", "Index"], "to": ["at", "Index"] },
+      { "from": ["radius", "Result"], "to": ["out", "Radius"] },
+      { "from": ["width", "Result"], "to": ["out", "Width"] },
+      { "from": ["width", "Result"], "to": ["radius", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 9, "about": "How many things.", "max": 100, "min": 0 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "Where each thing lies at first, mixed." },
+    { "name": "Width", "kind": "number", "about": "How wide a thing is." },
+    { "name": "Height", "kind": "number", "about": "How high a thing is." },
+    { "name": "Radius", "kind": "number", "about": "So near to its middle a finger takes it." }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "id": "places-to-drop",
+  "name": "Where the places are",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All together",
+        "use": "artlux/multiply@1",
+        "at": [248, 0],
+        "in": {
+          "B": {
+            "value": 0.94
+          }
+        }
+      },
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [752, 208]
+      },
+      "height": {
+        "name": "Height",
+        "use": "artlux/formula@1",
+        "at": [248, 120],
+        "set": {
+          "Formula": "if(A < 1000, 430, 540)"
+        }
+      },
+      "in": {
+        "at": [0, 344],
+        "use": "in"
+      },
+      "middle": {
+        "name": "Middle",
+        "use": "artlux/formula@1",
+        "at": [248, 264],
+        "set": {
+          "Formula": "if(A < 1000, -245, -190)"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "On an upright screen the places are lower, because the things below need more lines.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1008, 440]
+      },
+      "step": {
+        "name": "From one to the next",
+        "use": "artlux/formula@1",
+        "at": [504, 624],
+        "set": {
+          "Formula": "A / max(B, 1)"
+        }
+      },
+      "width": {
+        "name": "Width",
+        "use": "artlux/multiply@1",
+        "at": [752, 328],
+        "in": {
+          "B": {
+            "value": 0.96
+          }
+        }
+      },
+      "x": {
+        "use": "artlux/linear-spread@1",
+        "at": [504, 456]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Result"], "to": ["step", "A"] },
+      { "from": ["all", "Result"], "to": ["x", "Width"] },
+      { "from": ["at", "Point"], "to": ["out", "At"] },
+      { "from": ["height", "Result"], "to": ["out", "Height"] },
+      { "from": ["in", "Count"], "to": ["step", "B"] },
+      { "from": ["in", "Count"], "to": ["x", "Count"] },
+      { "from": ["in", "Wide"], "to": ["all", "A"] },
+      { "from": ["in", "Wide"], "to": ["height", "A"] },
+      { "from": ["in", "Wide"], "to": ["middle", "A"] },
+      { "from": ["middle", "Result"], "to": ["at", "Y"] },
+      { "from": ["middle", "Result"], "to": ["out", "Middle"] },
+      { "from": ["step", "Result"], "to": ["out", "Step"] },
+      { "from": ["step", "Result"], "to": ["width", "A"] },
+      { "from": ["width", "Result"], "to": ["out", "Width"] },
+      { "from": ["x", "Values"], "to": ["at", "X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many places.", "max": 4, "min": 0 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each place." },
+    { "name": "Step", "kind": "number", "about": "From one to the next." },
+    { "name": "Width", "kind": "number", "about": "How wide one is." },
+    { "name": "Height", "kind": "number", "about": "How high one is." },
+    { "name": "Middle", "kind": "number", "about": "How high their middle lies." }
+  ]
+}
