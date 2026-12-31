@@ -4,6 +4,7 @@ import type { PinKind } from './values.ts';
 import type { AvFacts } from './av.ts';
 import type { Said, TalkFacts } from './talk.ts';
 import type { ObjectPose, TableThing } from './objects.ts';
+import type { NumberedPeople } from './people.ts';
 import type { Folders } from './picture-folder.ts';
 import type { Tables } from './table-file.ts';
 import type { Project } from './document.ts';
@@ -120,6 +121,8 @@ export interface NodeCtx {
   /** Things on the table that are no pucks, and how large each one of the room is. Absent: none. */
   objects?: readonly ObjectPose[];
   things?: Readonly<Record<Id, TableThing>>;
+  /** People on the floors of the room, by area. Empty: this room has no sensor. Absent: nobody can tell. */
+  people?: NumberedPeople;
   /** The live senders that give pictures now, as `ndi/<name>` or `spout/<name>`. Absent: nobody can tell, and each chosen one counts. */
   feeds?: readonly string[];
   /** From a seed: same visit, same numbers. */
@@ -169,6 +172,8 @@ export interface FrameIn {
   talk?: TalkFacts;
   /** Given by the caller as well: the things on the table that are no pucks. */
   objects?: readonly ObjectPose[];
+  /** Given by the caller as well, already with their numbers: see `NodeCtx.people`. */
+  people?: NumberedPeople;
   /** Given by the caller as well: see `NodeCtx.feeds`. */
   feeds?: readonly string[];
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
@@ -195,7 +200,7 @@ export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit,
 export interface Probe { enter(): void; leave(key: string, again?: boolean): void }
 
 /** Everything to save so a visit goes on the same after a crash. Plain JSON. */
-export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[] }
+export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[]; /** The next number for a person, once somebody was there: none may come twice in a visit. */ people?: number }
 
 /** Said to the author, on the thing that has the problem. */
 export interface Problem { level: 'error' | 'warning'; text: string; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id; /** Of the room. */ device?: Id; /** In a ForEach or Repeat: in how many of its runs, the `Index` of the first one, and its number. */ runs?: { many: number; first: number; run: RunId } }

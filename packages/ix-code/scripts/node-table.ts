@@ -18,7 +18,7 @@ const MAIN = new Set(`lfo damper stopwatch map-range multiply add sine cosine im
   noise-fx blur-fx glow-fx blend-fx linear-spread random-spread grid-spread circular-spread cons preview screen`.split(/\s+/));
 export const FROM = '<!-- nodes: made by scripts/node-table.ts -->', TO = '<!-- end of nodes -->';
 /** Categories that make no scene, and single nodes for which there is a simpler way or which need more than this form says. */
-const NO_SHELF = ['Patch', 'Logic', 'Interface', 'Outputs'], NO = ['transition', 'hour-to-value', 'layer', 'scene-file', 'spout-receiver', 'idle', 'touch-3d', 'touch-2d', 'axis-and-grid', /* they wait for an event or a finger, and a scene has none */ 'random', 'random-item', 'randomizer', 'hit-zone', 'drag', 'touch-gesture', 'touch-orbit', 'touch-places', 'audio-player', 'model-parts', /* a machine, a camera or a microphone that has to be there */ 'ndi-receiver', 'video-in', 'audio-in', 'osc-receiver', 'websocket-receiver', /* seldom needed */ 'distance', 'three', 'shader', 'shader-material',
+const NO_SHELF = ['Patch', 'Logic', 'Interface', 'Outputs'], NO = ['transition', 'hour-to-value', 'layer', 'scene-file', 'spout-receiver', 'idle', 'touch-3d', 'touch-2d', 'axis-and-grid', /* they wait for an event or a finger, and a scene has none */ 'random', 'random-item', 'randomizer', 'hit-zone', 'drag', 'touch-gesture', 'touch-orbit', 'touch-places', 'audio-player', 'model-parts', /* a machine, a camera or a microphone that has to be there */ 'ndi-receiver', 'video-in', 'audio-in', 'osc-receiver', 'websocket-receiver', 'people', /* seldom needed */ 'distance', 'three', 'shader', 'shader-material',
   /* effects for a camera, or for one look only: the search of the app knows them */ 'frame-difference-fx', 'ascii-fx', 'dither-fx', 'crt-fx', 'emboss-fx', 'hexagonize-fx', 'lens-fx', 'bulge-fx', 'polar-fx', 'oil-paint-fx', 'reaction-diffusion-fx', 'tunnel-fx', 'halftone-fx', 'dilate-fx', 'shift-rgb-fx'];
 /** What stands in the text of the skill, or is hardly ever changed. Of a node that draws, what is hidden on the canvas is left out too, but for these. */
 const NO_PIN = new Set(['Enabled', 'Transform In', 'Tracks', 'Ends', 'Fixed', 'Reset']), YES_PIN = new Set(['Target X', 'Target Y', 'Target Z', 'Round', 'Repeat', 'Break']);
@@ -104,6 +104,7 @@ ${others()}
 - \`recipes-scenes.md\`: a house, a room, a drawer: several scenes, chapters or projects in one
 - \`recipes-camera.md\`: one camera from a map to a close view, without a cut; a view between two others
 - \`recipes-room.md\`: a sensor board, a real lamp, a stone or thing on the table, NDI
+- \`recipes-people.md\`: people on a floor
 - \`recipes-sound.md\`: wind, sea, engine, turbine
 - \`ready-blocks.md\`: blocks of the library for names, a finger and a puck in a 3D scene
 - \`from-picture.md\`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models

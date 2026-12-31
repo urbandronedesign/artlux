@@ -6,6 +6,10 @@
   for about a tenth of a second. It now goes to the graphics card in pieces.
 - **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
   shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
+- **People: light that follows whoever walks on the floor.** The new node says how many people are there, where each one is, and
+  when somebody comes or goes. On the page *Controls*, *People*, simulated people walk, also as unsteady as a real sensor sees
+  them. A visit that you record keeps them. **No sensor can be connected yet.** See
+  [people on the floor](docs/INTERACTIVE-START.md#people-on-the-floor).
 - **TableFile: words and numbers from a table.** Save a sheet of Excel as CSV and pull it onto the patch: each column is an
   output, as a list or one row at a time. It can sort, and find a row by a name. Save the file again and the piece shows it at
   once. A column that not every table has goes into *May Be Missing*. See

@@ -1,5 +1,5 @@
 // Which pages are on the table in this image. Asked 60 times a second, so an answer that has not changed is the same object: nothing is then drawn again.
-import type { FrameResult, Id, Project, PuckId, PuckPose, RunId, Value, Visit } from '@artlux/ix-contracts';
+import type { FrameResult, Id, NumberedPeople, Project, PuckId, PuckPose, RunId, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage } from '@artlux/ix-play';
 import { facesOn, nearestSide, pageAngle, pageColour, pageGlass, pageNode, pageStyle, SIDES, sidesFor, thingsOf } from './layout.ts';
 import type { Faces, Side, Table, Thing } from './layout.ts';
@@ -8,7 +8,7 @@ import { together } from './pair.ts';
 import type { Placed } from './pair.ts';
 
 /** One image of the running piece: `PlayOut` as it is. */
-export interface Frame { visit: Visit; values: FrameResult['values']; pucks: readonly PuckPose[]; /** More than two lie on the table: these get no page yet. */ waiting?: readonly PuckPose[] }
+export interface Frame { visit: Visit; values: FrameResult['values']; pucks: readonly PuckPose[]; /** More than two lie on the table: these get no page yet. */ waiting?: readonly PuckPose[]; people?: NumberedPeople }
 export interface Feed { readonly now: Frame | null; push: (f: Frame | null) => void; subscribe: (fn: (f: Frame | null) => void) => () => void }
 /** Made once by whoever runs the piece; a push renders nothing by itself. */
 export function createFeed(): Feed {

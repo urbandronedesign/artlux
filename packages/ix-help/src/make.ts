@@ -155,7 +155,7 @@ export interface Idea extends Drawing { use: string; title: string; tryThis: str
 export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, devices, objects, ...d }: Idea): HelpPatch {
   const by = (l: Part[]) => Object.fromEntries(l.map(p => [p.id, p])), root = graph(d, by([...blocks, ...pucks])), outputs: Record<Id, Output> = {};
   let strips = 0;
-  if (show !== 'outputs' && show !== 'mapping') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
+  if (show !== 'outputs' && show !== 'mapping' && show !== 'people') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
   // Not from `root.nodes`: that would search for the places.
   for (const { use, name, set } of d.columns.flatMap(c => Object.values(c))) {
     const id = set?.Output as string;

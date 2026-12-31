@@ -430,7 +430,7 @@ The ready blocks that exist are **not** rewritten with *Formula*, now or later (
 
 | | What | Pins in short | First to prove |
 |---|---|---|---|
-| 2.1 | ***People*** · *Input ▸ People* | exactly [lidar.md](lidar.md) §5.1. Simulated people first, then OSC, then TUIO 1.1. Depth cameras come through these two doors, so no maker's kit goes into the app | 30 people for an hour, simulated |
+| 2.1 | ***People*** · *Input ▸ People* | exactly [lidar.md](lidar.md) §5.1. Simulated people first, then OSC, then TUIO 1.1. **Built 2026-12-31 with simulated people**; the sensor is step 3 of that plan. Depth cameras come through these two doors, so no maker's kit goes into the app | 30 people for an hour, simulated |
 | 2.2 | ***Hands*** · *Input ▸ People* | set Camera (as *VideoIn*), Most (1 to 4) · Count, Points (finger tip), Ids, Entered, Left, Pinched, Open, Running; all 21 points under More | a dark room, and the cost for the graphics card beside a full scene |
 | 2.3 | ***Body*** · *Input ▸ People* | the same shape; Points is the middle of the body; Joints under More. Most 1 to 4 | the same |
 | 2.4 | ***Phone*** · *Input ▸ Devices* | set Page (Buttons, Slider, Choices, Text), Words · Count, Ids, Value, Pressed, Answers | iPhone and Android on a venue's Wi-Fi |

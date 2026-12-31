@@ -80,6 +80,7 @@ const FOUND = `
   write channel, store value, shared value: Channel, New channel
   folder: SceneFile
   arduino, esp32, esp8266, sensor, microcontroller, websocket: WebSocketReceiver, WebSocketSender
+  people, visitors, lidar, floor sensor, crowd, person tracking, interactive floor: People
   osc, udp, touchdesigner, qlab, touchosc: OSCReceiver, OSCSender
   metronome: LFO
   typewriter, letter by letter: Text

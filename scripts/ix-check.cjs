@@ -32,6 +32,7 @@ const files = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true })
 // The only doors to ArtLux Show, and what stands behind each: files without a link to its app. JavaScript, so that no type check of ours reaches into Show.
 const DOORS = { /* Made from Show by packages/ix-contracts/scripts/show-lights.cjs: it imports nothing. */ 'ix-contracts': { 'show-lights.js': [] }, 'ix-map': { 'show.js': ['src/renderer/projector/homography', 'src/renderer/projector/warp', 'shared/protocol'], 'show-view.js': ['src/renderer/projector/ProjectorGL', 'src/renderer/projector/AlignAids', 'src/renderer/projector/aidRaster'], 'show-file.js': ['src/main/mpcdi'] },
   'ix-browser': { 'show.js': ['shared/frameCodec', 'src/renderer/projector/homography', 'src/renderer/projector/warp', 'src/renderer/projector/blendGlsl'] },
+  'ix-puck': { 'track.js': ['@artlux/tracking'] },
   'ix-show': { 'show.js': ['@artlux/plugin-show-control/recurrence'] },
   'ix-remote': { 'show.js': ['@artlux/plugin-show-control/qr', '@artlux/plugin-show-control/recurrence'] } };
 const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');

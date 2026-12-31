@@ -190,6 +190,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `recipes-scenes.md`: a house, a room, a drawer: several scenes, chapters or projects in one
 - `recipes-camera.md`: one camera from a map to a close view, without a cut; a view between two others
 - `recipes-room.md`: a sensor board, a real lamp, a stone or thing on the table, NDI
+- `recipes-people.md`: people on a floor
 - `recipes-sound.md`: wind, sea, engine, turbine
 - `ready-blocks.md`: blocks of the library for names, a finger and a puck in a 3D scene
 - `from-picture.md`: from a sketch to a piece in steps, a good look, honest facts, usual mistakes, cost, own models

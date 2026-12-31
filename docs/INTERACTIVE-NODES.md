@@ -1663,6 +1663,7 @@ What people and devices do.
 
 - **On the table:** Puck, TableObject
 - **Touch:** Touches, TouchGesture, TouchOrbit, HitZone, Drag
+- **People:** People
 - **Devices:** WebSocketReceiver, OSCReceiver
 - **Anyone:** Idle
 
@@ -1904,6 +1905,33 @@ Things that fingers take, move and put down, several people at once. It says whe
 **Try this (F1):** Pull a disc with one finger into a ring: it clicks in. With two fingers you move two discs at once.
 
 Also found by: drag and drop, move things, take, pick up, put down, drop, snap, magnet, slot, puzzle, sort things by hand, jigsaw, card, sticker, pull things, movable, draggable, draggable objects, drag drop, put in order by hand, matching game, move cards, tangram, throw.
+
+### People
+
+Tells where people are on a floor. Until a sensor can be connected, simulated people walk on the page Controls, People. Who came first is first in every list.
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor, from its middle. |
+| **Most** (More) | number | 30 | 1 to 100 | More people than this are left out. Those who came first stay. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Count** | number | How many people are there. |
+| **Points** | point, or a list, in mm | Where each one is, as Units says. |
+| **Ids** | number, or a list | A number for each one, for Key of a ForEach. It stays with them, and nobody else gets it in this visit. |
+| **Entered** | event | Fires when somebody comes, and carries the place. Not for those who are there at the start. |
+| **Left** | event | Fires when somebody goes, and carries the last place. |
+| **Speed** (More) | number, or a list, in m/s | How fast each one walks, in metres a second. |
+| **Direction** (More) | number, or a list, in degrees | Where each one walks to: 0 is up, 90 is to the right. Who stands still keeps the last one. |
+| **Duration** (More) | number, or a list, in seconds | How long each one has been there. |
+| **Running** (More) | switch | On while something tells where people are. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Click on the floor: somebody stands there, and gets a circle. Pull them: they walk.
+
+Also found by: person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
 
 ### WebSocketReceiver
 

@@ -104,7 +104,7 @@ const HEADING_GAIN = 0.5;        // how far each new sample turns the held headi
 // Clear all tracks (e.g. when merging is turned off) so a later re-enable starts fresh.
 export function resetPeopleTracking(state: PeopleState): void { state.surfaces.clear(); state.nextPersonId = 1; }
 
-function trackSurface(state: PeopleState, s: TrackingSnapshot['surfaces'][number], radiusM: number, now: number): Blob[] {
+function trackSurface(state: PeopleState, s: TrackingSnapshot['surfaces'][number], radiusM: number, now: number, sure?: Sure): Blob[] {
   const st = state.surfaces.get(s.surface) ?? { tracks: [], lastNow: now };
   let dt = (now - st.lastNow) / 1000;
   if (!(dt > 0)) dt = 0.02;
@@ -136,7 +136,7 @@ function trackSurface(state: PeopleState, s: TrackingSnapshot['surfaces'][number
     t.tx = t.px + POS_GAIN * (o.tx - t.px);
     t.ty = t.py + POS_GAIN * (o.ty - t.py);
     t.hits++; t.misses = 0; t.lastSeen = now;
-    if (t.hits >= CONFIRM_HITS) t.confirmed = true;
+    if (sure ? t.hits >= sure.hits && now - t.bornAt >= sure.ms : t.hits >= CONFIRM_HITS) t.confirmed = true;
     updateHeading(t, dt, now);
   }
   // Unmatched tracks coast on their predicted position.
@@ -189,7 +189,10 @@ function updateHeading(t: Track, dt: number, now: number): void {
   if (bl < 1e-3) { t.hx = nx; t.hy = ny; } else { t.hx = bx / bl; t.hy = by / bl; }
 }
 
+/** When a track counts as a person, for whoever does not want CONFIRM_HITS: so many images, over so long. */
+export interface Sure { hits: number; ms: number }
+
 // Cluster + track into stable people. Returns a snapshot whose blobs ARE the tracked people.
-export function clusterAndTrack(state: PeopleState, snap: TrackingSnapshot, radiusM: number, now: number): TrackingSnapshot {
-  return { surfaces: snap.surfaces.map((s) => ({ ...s, blobs: trackSurface(state, s, radiusM, now) })) };
+export function clusterAndTrack(state: PeopleState, snap: TrackingSnapshot, radiusM: number, now: number, sure?: Sure): TrackingSnapshot {
+  return { surfaces: snap.surfaces.map((s) => ({ ...s, blobs: trackSurface(state, s, radiusM, now, sure) })) };
 }

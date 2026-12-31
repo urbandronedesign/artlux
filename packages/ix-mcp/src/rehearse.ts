@@ -1,6 +1,6 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
-import { PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
+import { PEOPLE, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
 import type { Hand, Id, PlayOut, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
@@ -30,7 +30,7 @@ const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet
   SPEAKS = /(words?|says?|tells?|names?|texts?|cards?|mots?|dit|carte|worte?|sagt|karte)\b/i, SEVERAL = /\b(visitors|everybody|everyone|together|people|persons|family|group|players|besucher|alle|gemeinsam|zusammen|leute|visiteurs|ensemble|tous|personnes|famille)\b/i,
   /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
   ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
-  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|people|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
 
 /** What one sees and what holds at one moment, by names that are the same in every visit. */
 interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
@@ -65,7 +65,7 @@ function shotOf(p: Project, out: PlayOut, t: number): Shot {
     const at = `${name(r.id)}/${i}`, x = own(out.values, `${r.id}/${i}`);
     if (x && !SENSES.test(n.use)) for (const [q, y] of Object.entries(x)) s.values.set(`${at}.${q}`, y);
     // What draws gives no number that could be compared, so a puck wired straight to it is heard on its inputs.
-    if (Object.values(x ?? {}).every(isRef) && graphAt(p, r.part)!.wires.some(w => w.from[0] === i)) for (const w of graphAt(p, r.part)!.wires) if (w.to[0] === i && /^artlux\/puck@/.test(graphAt(p, r.part)!.nodes[w.from[0]]?.use ?? '')) { const y = arrives(p, out, r, i, w.to[1]).is; if (y !== undefined) s.values.set(`${at}<${w.to[1]}`, y); }
+    if (Object.values(x ?? {}).every(isRef) && graphAt(p, r.part)!.wires.some(w => w.from[0] === i)) for (const w of graphAt(p, r.part)!.wires) if (w.to[0] === i && /^artlux\/(puck|people)@/.test(graphAt(p, r.part)!.nodes[w.from[0]]?.use ?? '')) { const y = arrives(p, out, r, i, w.to[1]).is; if (y !== undefined) s.values.set(`${at}<${w.to[1]}`, y); }
     if (TEXTS[n.use] && x?.Show !== false && (!n.set?.['On Page'] || n.set['On Page'] === s.pages.get(r.puck!) || !r.puck)) for (const q of TEXTS[n.use]!) { const y = arrives(p, out, r, i, q); if (y.live && typeof y.is === 'string') s.words.set(`${at}${q === 'Text' ? '' : `.${q}`}`, y.is); }
   }
   return s;
@@ -156,6 +156,15 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     if (over()) { not(`the object ${quote(p.room.objects![o]!.name, 60)}`); continue; }
     const there = await play([{ wait: 1 }, { put: o }, { wait: 0.8 }, L, { wait: 1.5 }, L]), none = await play([{ wait: 1 }, { wait: 0.2 }, { wait: 0.8 }, L, { wait: 1.5 }, L]);
     if (there.shots.length > 1 && none.shots.length > 1 && !there.shots.some((s, i) => none.shots[i] && differs(s, none.shots[i]!).length)) hint(`${quote(p.room.objects![o]!.name, 60)} is put on the table at the start, and nothing changes. Wire Placed or Here of its TableObject to a word that the first state waits for, or its At to a thing.`);
+  }
+
+  // Somebody on the floor, against an empty one.
+  if (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE))) {
+    if (over()) not('people on the floor');
+    else {
+      const there = await play([{ wait: 1 }, { person: 'ana', at: [-300, 100] }, { person: 'ben', at: [300, -100] }, { wait: 0.8 }, L, { wait: 1.5 }, L]), none = await play([{ wait: 1.4 }, { wait: 0.8 }, L, { wait: 1.5 }, L]);
+      if (there.shots.length > 1 && none.shots.length > 1 && !there.shots.some((s, i) => none.shots[i] && differs(s, none.shots[i]!).length)) hint('Two people come on the floor, and no state, word or thing changes. If only a picture follows Points, look at it with the tool see and {"person": "ana", "at": [-300, 100]}.');
+    }
   }
 
   const bare = (key: string) => key.replace(/#\d|~\d+/g, '').split('/'), nameOf = (key: string, s: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return quote(m?.states[s]?.name ?? s, 40); }, roots = (key: string) => !key.startsWith('puck:') && key.split('/').length === 2, firstOf = (key: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return m?.first; };
@@ -254,7 +263,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   if (all.length > 2) not('three pucks on one table'); const has = (r: RegExp) => graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => r.test(n.use)));
   if (has(/^artlux\/(audio|\w+-sound|video-in|ndi-receiver|spout-receiver|local-time)/)) not('sound, cameras, live pictures and other times of the day');
   if (has(/^artlux\/(osc|websocket)-receiver@/)) not('what boards and other programs say: simulate it with {"message": "device/name", "to": 12.3}');
-  not('more than two people, real hands and a real table');
+  not(Object.values(p.room.outputs).some(o => o.kind === 'table') || !has(/^artlux\/people@/) ? 'more than two people, real hands and a real table' : 'more than two people and a real sensor');
   if (things) found.tried.push(`${plural(things, 'button or dial', 'buttons and dials')} one by one`); if (turns.size) found.tried.push('each puck put down and turned');
   return found;
 }

@@ -22,6 +22,7 @@ import { PD_CODE } from './pd.ts';
 import { MADE_CODE } from './sound-fx.ts';
 import { TALK_CODE } from './talk.ts';
 import { OBJECTS_CODE, shortWay } from './objects.ts';
+import { PEOPLE_CODE } from './people.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
 import type { Colour, Ms, NodeDef, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
 
@@ -247,6 +248,7 @@ const CODE: Record<string, Code<any>> = {
   ...PD_CODE,
   ...TALK_CODE,
   ...OBJECTS_CODE,
+  ...PEOPLE_CODE,
   ...LIST_CODE,
   'artlux/preview@1': code({ update: (_, i) => ({ out: { Picture: i.Picture ?? null } }) }),
 

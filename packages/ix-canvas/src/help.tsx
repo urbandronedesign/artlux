@@ -58,16 +58,18 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
 export interface Kept { h: History; view: Partial<View> }
 function Piece({ patch, side, coder, kept, as, steps, close, again }: { patch: HelpPatch; side: HelpSide; coder: CoderSide | undefined; kept: Map<string, Kept>; /** Its key in `kept`. */ as: string; steps: ReactNode; close: () => void; again: () => void }) {
   const [first] = useState(() => {
-    const was = kept.get(as), { graph, beside, part, box, least, channels } = helpView(patch);
+    const was = kept.get(as), { graph, beside, part, box, least, channels, control } = helpView(patch);
     return { h: was?.h ?? createHistory(patch.project), depth: graph.at === 'graph' ? graph.trail.length : 0, share: (w: number, h: number) => arrange(box, w, h, least),
-      view: was?.view ?? { panes: [graph, beside], active: 0, inspector: true, tree: false, dock: channels ? 'bottom' : null, docked: 'channels', dockSize: { bottom: 132, side: 240 }, design: { ...startDesign(), try: true, ...(part !== undefined && { part }) } } satisfies Partial<View> };
+      view: was?.view ?? { panes: [graph, beside], active: 0, inspector: true, tree: false, dock: channels ? 'bottom' : null, docked: 'channels', dockSize: { bottom: 132, side: 240 }, ...(control && { control }), design: { ...startDesign(), try: true, ...(part !== undefined && { part }) } } satisfies Partial<View> };
   });
   const [h, setH] = useState(first.h), now = useRef({ h, view: first.view as Partial<View> }), [run, setRun] = useState<HelpRun | null>(null), [running, setRunning] = useState<readonly Problem[]>([]), [there, setThere] = useState<Set<string> | null>(null);
   const keep = () => { kept.set(as, { ...now.current }); }, put = (next: History) => { now.current.h = next; keep(); setH(next); };
   useEffect(() => {
     const r = side.play(now.current.h.now), sim = r.puck.sim;
     // One puck lies there from the start: nobody has to find out first that it must be put down.
-    if (sim && !['outputs', 'mapping'].includes(patch.show)) sim.move(1, sim.table.w / 2, sim.table.h / 2);
+    if (sim && !['outputs', 'mapping', 'people'].includes(patch.show)) sim.move(1, sim.table.w / 2, sim.table.h / 2);
+    // Three people walk about, and nobody is lost: that is another lesson.
+    if (sim && patch.show === 'people') { sim.floor.setReal(false); sim.floor.setAbout(3); }
     // And its first object, beside the puck.
     const o = sim?.objects[0]; if (sim && o) sim.placeObject(o.id, { on: true, x: sim.table.w / 4, y: sim.table.h / 2 });
     setRun(r);

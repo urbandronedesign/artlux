@@ -27,7 +27,7 @@ export const SHELVES: Shelf[] = [
     { name: 'Use a list', words: 'lists', uses: a('randomizer', 'get-slice', 'sum', 'sort', 'random-item', 'relations', 'look-up', 'nearest') },
     { name: 'Many times', words: 'lists', uses: ['new foreach', 'new repeat'] },
     { name: 'Data', words: 'lists', uses: a('table-file') }] },
-  { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone', 'drag') }, { name: 'Devices', words: 'controls', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
+  { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone', 'drag') }, { name: 'People', words: 'controls', uses: a('people') }, { name: 'Devices', words: 'controls', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },
     { name: 'Set a value', uses: a('dial', 'arc-slider', 'step-ring', 'time-ring', 'xy-pad') },
@@ -56,7 +56,7 @@ export interface HelpPatch {
   title: string;
   /** Of a patch that is no node: by these words it is found in the node browser and in Learn, with a comma between them. */ words?: string;
   /** What to do and what is then seen, in one or two short sentences. */ tryThis: string;
-  /** What stands beside the canvas. */ show: 'table' | 'outputs' | 'mapping' | 'puck';
+  /** What stands beside the canvas. */ show: 'table' | 'outputs' | 'mapping' | 'puck' | 'people';
   /** Its files are in `packages/ix-help/assets` and are named `assets/<name>`, as in any project. */ project: Project;
 }
 /** Lessons are read in this order; each adds one idea to the one before. */

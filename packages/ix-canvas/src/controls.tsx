@@ -1,15 +1,18 @@
 // The context *Controls*: how people act on the piece, one kind beside the other. A puck is one of them (plans/artlux-interactive/controls.md). A kind stands here only when it works.
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { PEOPLE } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
+import { graphs } from '@artlux/ix-project';
 import type { Feed } from '@artlux/ix-puck';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi, View } from './api.ts';
+import { PeoplePage } from './people.tsx';
 import { DesignerPage, PuckContext } from './puck.tsx';
 import { agoText, createTouching, IDLE, listeners } from './touch.ts';
 import type { TouchImage, Touching } from './touch.ts';
 
 export type Kind = NonNullable<View['control']>;
-const KINDS: [Kind, string, string][] = [['pucks', 'Pucks', 'What is drawn around each puck'], ['touch', 'Touch', 'Fingers on the table']];
+const KINDS: [Kind, string, string][] = [['pucks', 'Pucks', 'What is drawn around each puck'], ['touch', 'Touch', 'Fingers on the table'], ['people', 'People', 'Who is on the floor']];
 function Kinds({ now }: { now: Kind }) {
   const api = useApi();
   return <span className="seg kinds" role="group" aria-label="Kind of control">{KINDS.map(([k, name, title]) => <button key={k} className={k === now ? 'on' : ''} aria-pressed={k === now} title={title} onClick={() => api.view.set({ control: k })}>{name}</button>)}</span>;
@@ -24,9 +27,11 @@ function touching(feed: Feed) {
 }
 export function useTouchWatch(feed: Feed | undefined): void { useEffect(() => { if (feed) touching(feed); }, [feed]); }
 
+/** A room without a table, where people walk: nobody there has a puck. Until somebody chooses a kind. */
+const firstOf = (p: Project): Kind => (!sizeOf(p) && graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE)) ? 'people' : 'pucks');
 export const ControlsPage = memo(function ControlsPage({ project }: { project: Project }) {
-  const now = useStore(useApi().view, v => v.control ?? 'pucks');
-  return now === 'touch' ? <TouchPage project={project} /> : <DesignerPage project={project} lead={<Kinds now={now} />} />;
+  const now = useStore(useApi().view, v => v.control) ?? firstOf(project);
+  return now === 'people' ? <div className="touch-page"><div className="kinds-bar"><Kinds now="people" /></div><PeoplePage project={project} /></div> : now === 'touch' ? <TouchPage project={project} /> : <DesignerPage project={project} lead={<Kinds now={now} />} />;
 });
 
 const mm = (v: number) => Math.round(v);

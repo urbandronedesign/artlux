@@ -39,7 +39,7 @@ function play(project: Project): HelpRun {
     if (!on) return;
     const now = performance.now() - from, frames = [...sim.frames()], mine = hands; hands = [];
     for (const f of frames) mine.push(...(f.hands ?? []).map(h => ({ ...h, t: now })));
-    const r = playFrame(run, { t: now, hands: mine, touch: [...(frames.at(-1)?.touch ?? [])], clock: wall(), tables, folders });
+    const r = playFrame(run, { t: now, hands: mine, touch: [...(frames.at(-1)?.touch ?? [])], clock: wall(), tables, folders, ...(frames.at(-1)?.people && { people: frames.at(-1)!.people! }) });
     run = r.play; out = r.out; feed.push(r.out); live.push({ room: r.out.room, visit: run.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
     requestAnimationFrame(image);
   };

@@ -1,9 +1,9 @@
 // A visit played with nobody and no window: ix-play on a copy, pucks with real feet, and a page that says what happened.
 // Its result never goes to a room: nothing here knows a lamp or the piece that runs.
-import { clockLater, dateParts, daysLater, hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MAX_VALUES, NOON, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, weekdayOf, WRITES } from '@artlux/ix-contracts';
-import type { Graph, Hand, LogLine, ObjectPose, PlayOut, Project, PuckId, Folders, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
+import { clockLater, dateParts, daysLater, hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MOST_PEOPLE, PEOPLE, MAX_VALUES, NOON, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, weekdayOf, WRITES } from '@artlux/ix-contracts';
+import type { Graph, Hand, LogLine, ObjectPose, PeopleFacts, PersonPose, PlayOut, Project, PuckId, Folders, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
 import { handsOf, playFrame, shownPage, startPlay, testFeet, testTable, touchable } from '@artlux/ix-play';
-import { graphAt, pinsOfNode } from '@artlux/ix-project';
+import { graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { feedsOf } from '@artlux/ix-graph';
 import { INTO_PUCK } from './loose.ts';
 import { hasCode } from './outline.ts';
@@ -16,8 +16,8 @@ import { channels, onTable, outputs, pucks, puckOf, room, runsOf, states } from 
 
 export const MAX_SECONDS = 600, MAX_MOVES = 100;
 const FRAME = 1000 / 30, WORK_MS = 40;
-export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string; off?: string; on?: string }
-const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take', 'off', 'on'] as const;
+export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string; off?: string; on?: string; person?: string }
+const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take', 'off', 'on', 'person'] as const;
 /** "puck:menu/Films": the item of the only menu that has it. */
 function itemName(p: Project, s: string): string {
   const [, id, name] = /^puck:([^/]+)\/([^/]+)$/.exec(s) ?? [], g = id !== undefined && Object.hasOwn(p.pucks, id) ? p.pucks[id]!.graph : null;
@@ -26,16 +26,17 @@ function itemName(p: Project, s: string): string {
   return l.length === 1 ? l[0]! : s;
 }
 /** What goes with each verb, so that a field in the wrong place is not silently left out. */
-export const WITH: Record<string, string[]> = { until: ['within'], place: ['at', 'angle'], tap: ['hold', 'who'], down: ['at'], move: ['at', 'within'], press: ['puck'], turn: ['to', 'puck'], set: ['to', 'puck'], go: ['puck'], look: ['values'], clock: ['day'], message: ['to'], put: ['at', 'angle'] };
+export const WITH: Record<string, string[]> = { until: ['within'], place: ['at', 'angle'], tap: ['hold', 'who'], down: ['at'], move: ['at', 'within'], press: ['puck'], turn: ['to', 'puck'], set: ['to', 'puck'], go: ['puck'], look: ['values'], clock: ['day'], message: ['to'], put: ['at', 'angle'], person: ['at', 'within'] };
 const puck: Schema = { type: 'integer', enum: [...PUCKS] };
 export const MOVE: Schema = { type: 'object', additionalProperties: false, properties: {
   wait: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'seconds' }, until: { type: 'string', description: 'a state, as "root/logic/quiz": waits until it is entered' }, within: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'with until: seconds at most (30). With move: how long the way takes' },
-  place: { ...puck, description: 'puts this puck on the table, or moves it. At most two play' }, at: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'with place, down and move: mm from the top left corner' }, angle: { type: 'number', minimum: -3600, maximum: 3600, description: 'with place: degrees' }, lift: puck,
-  tap: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'a finger touches the table there, in mm. Things in a 3D scene hear it only with the tool see' }, hold: { type: 'number', minimum: 0, maximum: 60, description: 'with tap: the finger stays so many seconds, the next moves go on. To see what flees from it: [{"tap": [830, 465], "hold": 3}, {"wait": 1.5}, {"look": true}]' }, who: { type: 'string', maxLength: 20, description: 'whose finger' },
+  place: { ...puck, description: 'puts this puck on the table, or moves it. At most two play' }, at: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'with place, down and move: mm from the top left corner' }, angle: { type: 'number', description: 'with place: degrees' }, lift: puck,
+  tap: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'a finger touches the table there, in mm. Things in a 3D scene hear it only with the tool see' }, hold: { type: 'number', minimum: 0, maximum: 60, description: 'with tap: the finger stays so many seconds, while the next moves go on' }, who: { type: 'string', maxLength: 20, description: 'whose finger' },
   down: { type: 'string', maxLength: 20, description: 'a finger with a name of yours stays: {"down": "ana", "at": [400, 300]}' }, move: { type: 'string', maxLength: 20, description: 'this finger goes on to "at"' }, up: { type: 'string', maxLength: 20 },
   press: { type: 'string', description: 'a button, as "puck:menu/start", one item of a menu, as "puck:menu/choices/Films", or an event that your own code gives, as "root/stones/Found"' }, turn: { type: 'string', description: 'a dial, slider, toggle, pad or carousel, as "puck:menu/hour". Or "puck": the puck itself, "to" degrees since it was put down, to the right' }, to: { description: 'with turn or set: the new value; for a toggle true or false, for an XYPad {"x": 0.5, "y": 0.5}, for a Carousel the name of an item' }, puck: { ...puck, description: 'whose, when there are several' },
   set: { type: 'string', description: 'a channel id: tries a value' }, go: { type: 'string', description: 'a state, as "root/logic/quiz": the author jumps there' }, newVisit: { type: 'boolean', enum: [true] },
   message: { type: 'string', maxLength: 300, description: 'device/name' }, put: { type: 'string', description: 'an object comes on the table' }, take: { type: 'string' },
+  person: { type: 'string', description: 'comes on the floor (People), or walks to "at": in units of the picture. "take": leaves' },
   off: { type: 'string', description: 'a live Source stops sending; "on": again' }, on: { type: 'string' },
   clock: { type: 'string', description: '17:59 or 2026-12-31 17:59 (at first Monday, noon)' }, day: { type: 'integer', minimum: 1, maximum: 7 },
   look: { type: 'boolean', enum: [true], description: 'tells what is on at this moment' }, values: { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 20, description: 'with look: also what these nodes give, as "block:water/lfo"' },
@@ -70,7 +71,7 @@ function messageOf(p: Project, s: string): { device: string; name: string } | nu
 const sayable = (v: unknown): v is TalkValue => { const one = (x: unknown) => typeof x === 'string' && x.length <= MAX_TEXT || typeof x === 'boolean' || typeof x === 'number' && Number.isFinite(x); return Array.isArray(v) ? v.length <= MAX_VALUES && v.every(one) : one(v); };
 const senderOf = (feed: string) => feed.slice(feed.indexOf('/') + 1);
 /** Everything a script names is looked at before it starts: a wrong name in the tenth move should not cost nine. */
-function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
+function verb(p: Project, m: Move, i: number, /** Those who came on the floor. */ who: Set<string>): (typeof VERBS)[number] {
   if (m.look !== undefined) delete m.puck; /* A look shows every puck. */
   const has = VERBS.filter(v => m[v] !== undefined), at = `Move ${i + 1}`;
   if (has.length !== 1) refuse(`${at}: ${has.length ? `${has.join(' and ')} are two moves: write them one after the other` : `it needs one of ${VERBS.join(', ')}`}. Example: [{"place": 1}, {"press": "puck:menu/start"}, {"until": "root/logic/quiz", "within": 20}, {"look": true}]`);
@@ -87,8 +88,12 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
     if (!messageOf(p, m.message!)) refuse(`${at}: ${deviceNames(p).length ? among('device', m.message!.split('/')[0]!, deviceNames(p)) : 'the room has no device. Only the author adds one: the button Devices on the page Outputs.'} Example: {"message": "sensor/distance", "to": 12.3}.`);
     if (m.to !== undefined && !sayable(m.to)) refuse(`${at}: "to" is a number, a text, true, false, or a list of those.`);
   }
-  if (v === 'put' || v === 'take') { const o = only(m[v]!, objectNames(p)); if (o === undefined) refuse(`${at}: ${objectNames(p).length ? among('object', m[v]!, objectNames(p)) : 'the room has no object. Make one with the edit setObject, and a node TableObject that looks for it.'}`); m[v] = o; }
+  // The same word takes away a thing and somebody from the floor.
+  if (v === 'put' || v === 'take' && !(who.has(m.take!) && only(m.take!, objectNames(p)) === undefined)) { const o = only(m[v]!, objectNames(p)); if (o === undefined) refuse(`${at}: ${objectNames(p).length ? among('object', m[v]!, objectNames(p)) : 'the room has no object. Make one with the edit setObject, and a node TableObject that looks for it.'}`); m[v] = o; }
   if ((v === 'off' || v === 'on') && !feedsOf(p).some(k => senderOf(k) === m[v])) refuse(`${at}: ${feedsOf(p).length ? among('sender', m[v]!, feedsOf(p).map(k => ({ id: senderOf(k) }))) : 'no NDIReceiver or SpoutReceiver has a Source yet.'}`);
+  if (v === 'person') who.add(m.person!);
+  if (v === 'person' && !hasPeople(p)) refuse(`${at}: no node People looks at the floor. Add one first.`);
+  if (v === 'person' && m.at && (Math.abs(m.at[0]) > half(p) + 1 || Math.abs(m.at[1]) > 500)) refuse(`${at}: that is beside the floor. "at" is from [-${half(p)}, -500] to [${half(p)}, 500], with 0, 0 in the middle.`);
   for (const s of m.values ?? []) if (!framePlace(p, s) && !find(p, s).id) refuse(`${at}: ${quote(s)} is a graph. Name a node, as "block:water/lfo".`);
   const place = v === 'go' || v === 'until' ? find(p, m[v]!) : null;
   if (place && (v === 'go' || v === 'until') && !place.state) refuse(`${at}: ${quote(m[v])} is not a state. Write graph/automata/state, as "root/logic/rest".`);
@@ -104,6 +109,12 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
   }
   return v;
 }
+
+const hasPeople = (p: Project): boolean => graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE));
+/** The floor of a script: as high as the picture, so 1000 units are its height. */
+const FLOOR = { width: 6.4, height: 3.6 }, WALK = 1.2;
+/** With two screens or more the floor may be the picture of two beside each other. */
+const half = (p: Project): number => (Object.values(p.room.outputs).filter(o => o.kind === 'screen').length > 1 ? 1778 : 889);
 
 /** Whoever can draw looks on. `image`: each one, in its order; what a scene has said is taken with `hands`. `look`: at each {"look": true}, and at the end when there was none. */
 export interface Eyes { image(p: Project, out: PlayOut, t: number): Promise<void>; hands(): Hand[]; look(p: Project, out: PlayOut, t: number): Promise<void> }
@@ -152,7 +163,7 @@ function people(acts: Act[]): string[] {
 }
 
 export async function simulate(p: Project, given: Move[], o: SimulateOptions): Promise<string> {
-  const script = [...given], verbs = script.map((m, i) => verb(p, m, i)), total = script.reduce((n, m, i) => n + (m.wait ?? (verbs[i] === 'until' ? m.within ?? 30 : 0)), 0);
+  const script = [...given], who = new Set<string>(), verbs = script.map((m, i) => verb(p, m, i, who)), total = script.reduce((n, m, i) => n + (m.wait ?? (verbs[i] === 'until' ? m.within ?? 30 : 0)), 0);
   if (total > MAX_SECONDS) refuse(`The script lasts ${total} s: ${MAX_SECONDS} s at most. Jump over what is long with {"go": "<state>"}.`);
   // A finger that was never put down cannot go on: said before anything is played.
   const down = new Set<string>(); for (const [i, m] of script.entries()) { if (m.down !== undefined) { if (down.size >= MAX_FINGERS) refuse(`Move ${i + 1}: ${MAX_FINGERS} fingers at once are the most.`); down.add(m.down); } const f = m.move ?? m.up; if (f !== undefined && !down.has(f)) refuse(`Move ${i + 1}: no finger ${quote(f, 20)} is down here. First {"down": ${quote(f, 20)}, "at": [400, 300]}.`); if (m.up !== undefined) down.delete(m.up); }
@@ -162,12 +173,15 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   let noon = { ...NOON, at: 0 }; const clock = (at: number) => clockLater({ ms: noon.ms, day: noon.day, date: noon.date! }, at - noon.at);
   // Every device is there and says nothing, until a move says otherwise.
   const facts0: TalkFacts | undefined = p.room.devices && Object.fromEntries(Object.entries(p.room.devices).map(([k, d]) => [k, { kind: d.kind, there: true, open: true, links: 1, now: {} }]));
-  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
+  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }), ...(hasPeople(p) && { people: { Floor: { ...FLOOR, heard: true, people: [] } } }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
   const spot: Partial<Record<PuckId, [number, number]>> = {}, angles: Partial<Record<PuckId, number>> = {};
   // What the piece sends goes nowhere: only the last value of each name is told.
   const sent = new Map<string, string>();
   const tells = () => (sent.size ? [`sent to devices: ${some([...sent].map(([k, x]) => `${k} = ${x}`), 12)}`] : []);
   let objects: readonly ObjectPose[] = [];
+  // A floor that sees everybody at once, and exactly: how a real one loses people is seen on the page Controls.
+  const floor = hasPeople(p), crowd = new Map<string, PersonPose>(); let born = 1;
+  const size = { ...FLOOR, width: FLOOR.width * half(p) / 889 }, onFloor = (): { people?: PeopleFacts } => (floor ? { people: { Floor: { ...size, heard: true, people: [...crowd.values()] } } } : {});
   const silent = new Set<string>();
   let facts = facts0, loud = false; const quietly = (): TalkFacts => Object.fromEntries(Object.entries(facts!).map(([k, { heard: _, ...f }]) => [k, f]));
   const hear = (x: PlayOut) => {
@@ -189,7 +203,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
     if (stopped) return;
     t += dt;
     for (const [k, f] of fingers) if (t >= f.until) { fingers.delete(k); left = t; }
-    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...fingers.values(), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
+    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...onFloor(), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...fingers.values(), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
     hear(out); if (loud) { facts = quietly(); loud = false; }
     // A finger on the page of a puck is for that page: nothing that lies under it is touched.
     await o.eyes?.image(p, out.touches.some(e => e.kind === 'finger' && e.id >= PAGE) ? { ...out, touches: out.touches.filter(e => e.kind !== 'finger' || e.id < PAGE) } : out, t);
@@ -220,7 +234,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   await frame(FRAME);
   await settle();
   for (let i = 0; !stopped; i++) {
-    if (i >= script.length) { const next = script.length < 1000 && t < MAX_SECONDS * 1000 ? o.more?.(out, t) : null; if (!next) break; script.push(next); verbs.push(verb(p, next, i)); }
+    if (i >= script.length) { const next = script.length < 1000 && t < MAX_SECONDS * 1000 ? o.more?.(out, t) : null; if (!next) break; script.push(next); verbs.push(verb(p, next, i, who)); }
     const m = script[i]!;
     const v = verbs[i]!;
     news = said = 0; entered = [];
@@ -288,6 +302,19 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
       const { device, name } = messageOf(p, m.message!)!, said = (m.to ?? true) as TalkValue; say(`the device ${id(device)} says ${quote(name, 60)}: ${value(said as never, 60)}`);
       facts = { ...facts, [device]: { ...facts![device]!, now: { ...facts![device]!.now, [name]: said }, heard: [{ name, value: said }] } }; loud = true;
       await hand(null); if (!news && !stopped) lines.push('  no logic answered it: does a receiver listen to this device and this name? Look, with the receiver in "values"');
+    }
+    else if (v === 'person' || v === 'take' && crowd.has(m.take!)) {
+      const who = m[v]!, was = crowd.get(who), k = FLOOR.height / 1000, to = m.at ? { x: m.at[0] * k, y: m.at[1] * k } : { x: was?.x ?? 0, y: was?.y ?? 0 }, way = was ? Math.hypot(to.x - was.x, to.y - was.y) : 0;
+      say(`${line(who, 20)} ${v === 'take' ? 'leaves the floor' : was ? 'walks' : 'comes on the floor'}${m.at ? ` to ${m.at[0]}, ${m.at[1]}` : ''}`);
+      if (v === 'take') { crowd.delete(who); await run(200); }
+      else if (!was) { if (crowd.size >= MOST_PEOPLE) lines.push(`  NOT POSSIBLE: ${MOST_PEOPLE} people are the most`); else crowd.set(who, { ...to, id: born++, speed: 0, direction: 0 }); await run(200); }
+      else {
+        const s = Math.max(FRAME / 1000, m.within ?? way / WALK), n = Math.ceil(s * 1000 / FRAME), direction = way ? (Math.atan2(to.x - was.x, was.y - to.y) * 180 / Math.PI + 360) % 360 : was.direction;
+        for (let j = 1; j <= n && !stopped; j++) { crowd.set(who, { id: was.id, x: was.x + (to.x - was.x) * j / n, y: was.y + (to.y - was.y) * j / n, speed: way / s, direction }); await frame(FRAME); }
+        crowd.set(who, { id: was.id, ...to, speed: 0, direction }); await frame(FRAME);
+      }
+      act(line(who, 20), `${v}${m.at ? ` ${m.at[0]}, ${m.at[1]}` : ''}`, said > 0 || null);
+      if (!news && !stopped) lines.push('  no logic answered it: only what is wired to Points changes. Look, with the People node in "values"');
     }
     else if (v === 'put' || v === 'take') {
       const o = m[v]!, was = objects.find(x => x.object === o), size = table?.kind === 'table' ? table : { widthMm: 1660, heightMm: 930 };

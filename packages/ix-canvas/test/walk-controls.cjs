@@ -8,12 +8,18 @@ exports.controls = async (b, w, h, looks, shots) => {
   const fact = id => a.text(`[data-fact="${id}"] p`), kind = name => a.page.evaluate(n => [...document.querySelectorAll('.kinds button')].find(x => x.textContent === n).click(), name).then(() => a.wait(120)), where = () => a.page.evaluate(() => { const r = document.querySelector('.kinds').getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round); });
   let stood;
   await step('pucks first, with the kinds at the left', async () => {
-    await a.rail('Controls'); assert.ok(await a.has('.ixp-design .kinds')); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.kinds button')].map(e => [e.textContent, e.getAttribute('aria-pressed')])), [['Pucks', 'true'], ['Touch', 'false']]); stood = await where();
+    await a.rail('Controls'); assert.ok(await a.has('.ixp-design .kinds')); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.kinds button')].map(e => [e.textContent, e.getAttribute('aria-pressed')])), [['Pucks', 'true'], ['Touch', 'false'], ['People', 'false']]); stood = await where();
   });
   await step('touch: the kinds stay in their place', async () => { await kind('Touch'); assert.deepEqual(await where(), stood); assert.equal(await fact('fingers'), '0'); assert.equal(await fact('tap'), '–'); assert.equal(await a.has('.ixp-design'), false); });
   await step('a finger, then its tap', async () => {
     const p = await a.at('.glass'); await a.page.mouse.move(...p); await a.page.mouse.down(); await until('a finger', async () => await a.count('.glass .finger') === 1); assert.match(await fact('fingers'), /^1\d+, \d+ mm/); await shot('finger'); await a.page.mouse.up();
     await until('no finger', async () => await a.count('.glass .finger') === 0); await a.page.mouse.click(...p); await until('a tap', () => a.has('.glass .tap')); assert.match(await fact('tap'), /^\d s ago\d+, \d+ mm/); assert.match(await fact('idle'), /^[01] s/); await until('the time counts', async () => /^2 s/.test(await fact('idle')));
+  });
+  await step('people: one is put there, walks, and is taken away', async () => {
+    await kind('People'); assert.deepEqual(await where(), stood); assert.equal(await fact('people'), '0'); assert.match(await a.text('.listens'), /No People node yet/);
+    const [x, y] = await a.at('.floor'); await a.page.mouse.click(x, y); await until('somebody', async () => await a.count('.floor .person') === 1 && await fact('people') === '1');
+    await a.page.mouse.move(x, y); await a.page.mouse.down(); await a.page.mouse.move(x + 90, y, { steps: 4 }); await until('they walk', () => a.has('.person path')); await shot('walks'); await a.page.mouse.up(); assert.equal(await a.count('.floor .body'), 1, 'the same one, no second');
+    await a.page.evaluate(() => [...document.querySelectorAll('.floor-tools button')].at(-1).click()); await until('nobody', async () => await a.count('.floor .person') === 0); await kind('Touch');
   });
   await step('where the piece listens, and the way there', async () => {
     assert.equal(await a.count('.listen'), 2); assert.match(await a.text('[data-listens="root nobody"]'), /after 20 s/); await a.click('[data-listens="block:stones fingers"]'); await a.wait(300); assert.ok(await a.has('[data-n="fingers"].sel')); assert.equal(await past(), 0);
@@ -26,5 +32,11 @@ exports.controls = async (b, w, h, looks, shots) => {
     await a.twice(`[data-n="${id}"] > .h .nm`); await a.wait(100); assert.ok(await a.has('.dock .ixk'), 'its code opens'); await shot('three'); await a.click(`[data-n="${id}"] > .h`).catch(() => {}); await a.page.evaluate(() => document.querySelector('.ixc').focus()); await a.key('z', 'Control'); assert.equal(await past(), n);
   });
   await a.page.close();
+  const r = await open(b, w, h, '?room'), wait = async (what, f) => { for (let t = 0; t < 4000; t += 50) { if (await f()) return; await r.wait(50); } throw new Error(`${w}x${h}, a room without a table: it never happens: ${what}`); }; count++;
+  assert.deepEqual(await r.project(p => Object.values(p.room.outputs).map(o => o.kind)), ['screen', 'screen']); await r.rail('Controls'); assert.ok(await r.has('.glass.floor'), 'People is first where no table is'); assert.match(await r.text('.listens'), /People/);
+  await r.page.evaluate(() => document.querySelector('[aria-label="Width of the floor"]').focus()); await r.page.keyboard.type('12.8'); await r.key('Enter'); await r.wait(150);
+  await r.page.mouse.click(...await r.at('.floor')); await wait('somebody', async () => await r.count('.floor .person') === 1); if (shots) await r.shot(path.join(shots, `${w}-controls-room.png`));
+  const box = await r.page.evaluate(() => { const b = document.querySelector('.glass.floor').getBoundingClientRect(); return b.width / b.height; }); assert.ok(Math.abs(box - 12.8 / 3.6) < 0.1, `as wide as two pictures: ${box}`); assert.deepEqual(await r.page.evaluate(looks), []); assert.deepEqual(r.errors, []);
+  await r.page.close();
   return count;
 };

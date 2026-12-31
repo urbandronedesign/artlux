@@ -34,7 +34,7 @@ export interface View {
   /** Which page of which puck UI the designer shows, and how large. */
   design: DesignView;
   /** Which kind the page *Controls* shows; at first the pucks. */
-  control?: 'pucks' | 'touch';
+  control?: 'pucks' | 'touch' | 'people';
   /** Where the windows of the outputs stand, on their page and in the dock. */
   desk?: { page?: Desk | undefined; dock?: Desk | undefined };
   /** Which screen the page *Mapping* showed last. */

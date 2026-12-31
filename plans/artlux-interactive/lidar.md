@@ -365,6 +365,22 @@ After each step the tree is whole, and docs and tests are in the same change.
 | `validateQuad` (`plugins/mediapipe/src/poseAreaMath.ts`) | 4 |
 | The door file and its line in `DOORS` of `scripts/ix-check.cjs`; until then no TypeScript of an `ix-*` package may import `@artlux/tracking`. `src/interactive` is not looked at by that check | 2 |
 
+### Step 2 as it was built (2026-12-31)
+
+*People* (`ix-contracts/src/people.ts`, `ix-graph/src/people.ts`) with simulated people (`ix-puck/src/floor.ts`) on the page *Controls*, third kind *People*.
+A floor of 6.4 by 3.6 m at first, to be set on the page: 12.8 by 3.6 for two projectors. The six rules of §5.1 hold. No table and no puck is needed.
+
+- **The door** is `ix-puck/src/track.js`: merge, tracker and smoothing of `packages/tracking`. `clusterAndTrack` takes one more argument that Show does not pass: a person after 2 images and 100 ms.
+- **The visit gives the numbers** (`ix-play/src/people.ts`), not the tracker: 1, 2, 3 in each visit, the same for all nodes, and a restart goes on after the last one. So a sensor only has to say who is the same.
+- **The entry** is `ix-puck/src/seen.ts`: a `PeopleSource` is asked once for each image and gives `{ snap: TrackingSnapshot | null }`, the snapshot of `packages/tracking`: raw dots, areas by name. `createSim({ sensor })` takes one; the simulated floor (`sim.floor.look`) is another. `snap: null` is a silent sensor, an area without dots is an empty room, `undefined` is no sensor. The merging distance, the smoothing and the look ahead may come with it.
+- **`PlayIn.people`** holds areas by name. Empty: this room has no sensor, and the node says so. Absent: nobody can tell. Step 3 only gives `sensor` to `createSim`.
+- **Rule 4, one word more:** nobody *Entered* either when a sensor is heard for the first time after the start.
+- A script of the assistant says `{"person": "ana", "at": […]}` and `{"take": "ana"}`, and a rehearsal lets two people come.
+
+**Left out, for the step that needs it:** the setting `Where` (there is one area until step 4) and the output `Size` (nobody tells it before step 3). *HitZone* and *Idle* are step 5.
+**Seen while it was built:** when a person who stands still is lost, the tracker lets them walk on for up to 0.7 s, once by 0.9 m. Show does the same.
+**Large recordings:** 30 people make a kept visit larger by 3.6 MB each minute. Before long takes are made with a real sensor, that must get smaller.
+
 **What waits for others**
 
 | | |

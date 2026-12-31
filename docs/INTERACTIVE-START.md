@@ -389,6 +389,44 @@ high. So a drawing lies under the puck when you wire *At* of the *Puck* to *At* 
 **Background** of the *Table*, with its *Size* on *As the screen*. On a screen, *Touches* always says the units of a
 picture.
 
+### People on the floor
+
+A projector shines on the floor, and light follows whoever walks there. The node **People** says how many people are there
+and where each one is.
+
+> **No sensor can be connected yet.** Today only simulated people walk. You can already build and try the whole piece.
+
+1. Add a **People**. It is in *Input*. Click it and press F1: its help draws a circle for each person.
+2. Wire *Points* to *At* of a *Circle*, the *Circle* to a *Renderer*, and the *Renderer* to a *Screen*.
+3. Open the page **Controls** and press **People**. Click on the floor: somebody stands there. Pull them: they walk. Pull
+   them over the edge, or click with the right button: they are gone.
+4. **Walk about** lets up to 30 people come and go by themselves.
+
+| You want | Take |
+| --- | --- |
+| a drawing for each person | *Points*, to *At*. Nobody there: no drawing |
+| something as long as somebody is there | *Count* |
+| something at the moment when somebody comes or goes | *Entered*, *Left* |
+| to know how long somebody stays | *Duration*, in seconds. *Speed* and *Direction* are there too |
+| to know whether somebody stands in one place | *Points*, to a *HitZone* |
+| a copy with a memory for each person | *Ids*, to *Key* of a *ForEach* |
+
+All lists have the same order: who came first is first. When somebody leaves, the others move up. The numbers in *Ids*
+begin at 1 in each visit, stay with the person, and nobody else gets them.
+
+**Leave "Like a real sensor" on.** A sensor sees dots, not people. Places tremble a little, and sometimes somebody is lost
+for a second and comes back with another number. A piece that looks right with it will also look right in the room. So
+never build a story on one person: ask *Count*, or whether a place is taken.
+
+**Sensor off** shows what happens when the sensor is silent: after a second nobody is there any more. No picture may hang
+on people who have left long ago.
+
+The floor of the simulation is 6.4 by 3.6 m and fills the picture of one screen. *Width* and *Height* on the page change it.
+For two projectors beside each other, 12.8 by 3.6 m fills a picture of 3840 x 1080. **No table and no puck is needed**: a
+project with only screens is enough, and there *Controls* opens with *People*. **Units** can be *Millimetres* from its middle instead.
+*Most* says how many people count at once, 30 at first and 100 at most. *Entered* does not fire for people who are there
+when the piece begins.
+
 ### Things on the table that are no pucks
 
 A stone, a cup, a model of a house: the node **TableObject** says when such a thing is put down, where it stands and how
@@ -833,5 +871,5 @@ back. When you report a problem, write the version with it.
 ## What is not tested yet
 
 Nobody has used it yet with a real touch table, real pucks, a projector or lamps, or on a Mac or a Linux PC. Sound,
-camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. The tables were tried only with files that we wrote ourselves in the ways Excel is known to write them, not with real ones.
+camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. People on the floor were tried only with simulated people, and no sensor can be connected yet. The tables were tried only with files that we wrote ourselves in the ways Excel is known to write them, not with real ones.
 Try it in your room well before the day you need it.

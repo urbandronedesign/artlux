@@ -49,9 +49,11 @@ const STARTS: { name: string; edits: Edit[] }[] = [
   { name: 'A film on the wall', edits: [add('film', 'artlux/video-file@1', 0), add('timeline', 'artlux/timeline@1', 216), add('wall', 'artlux/screen@1', 432, { name: 'Wall', set: { Output: 'wall' } }), { do: 'connect', graph: 'root', from: ['film', 'Film'], to: ['timeline', 'Film 1'] }, { do: 'connect', graph: 'root', from: ['timeline', 'Picture'], to: ['wall', 'Picture'] }] },
   { name: 'An empty block', edits: [{ do: 'addPart', as: 'block', part: { format: 1, id: 'one', name: 'One', inputs: [], outputs: [], graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [432, 0] } }, wires: [] } } }, add('one', 'block:one', 0)] },
 ];
+/** A room with two projectors, people and no table: `?room`. */
+const room = (): Project => { const r = applyEdits({ format: 1, name: 'Room', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { left: { kind: 'screen', name: 'Left', width: 1920, height: 1080 }, right: { kind: 'screen', name: 'Right', width: 1920, height: 1080 } } } }, [add('who', 'artlux/people@1', 0), add('spots', 'artlux/circle@1', 300), add('sheet', 'artlux/renderer-2d@1', 600), ...['left', 'right'].map((o, i) => add(o, 'artlux/screen@1', 900, { at: [900, i * 300], set: { Output: o } })), { do: 'connect', graph: 'root', from: ['who', 'Points'], to: ['spots', 'At'] }, { do: 'connect', graph: 'root', from: ['spots', 'Layer'], to: ['sheet', 'Layers'] }, ...['left', 'right'].map((o): Edit => ({ do: 'connect', graph: 'root', from: ['sheet', 'Picture'], to: [o, 'Picture'] }))], libraryPins); if (!r.ok) throw new Error(r.reason); return r.project; };
 /** With a Touches in a block and an Idle, for the page Controls: `?controls`. */
 const listening = (p: Project): Project => ({ ...p, root: { ...p.root, nodes: { ...p.root.nodes, nobody: { use: 'artlux/idle@1', at: [0, 760], set: { Seconds: 20 } } } }, blocks: { ...p.blocks, stones: { ...p.blocks.stones!, graph: { ...p.blocks.stones!.graph, nodes: { ...p.blocks.stones!.graph.nodes, fingers: { use: 'artlux/touches@1', at: [0, 560] } } } } } });
-const first = params.has('cables') ? cabled(autumn(), params.get('cables')!, params.has('plain-pins')) : params.has('frames') ? framed(autumn(), params.get('frames')!) : many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
+const first = params.has('cables') ? cabled(autumn(), params.get('cables')!, params.has('plain-pins')) : params.has('frames') ? framed(autumn(), params.get('frames')!) : many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('room') ? room() : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
 const sim: Sim = { ...begun, hands: [], from: performance.now(), pucks: { 1: { on: !many, x: 830, y: 420 }, 2: { on: false, x: 1330, y: 380 }, 3: { on: false, x: 830, y: 700 } } };
 /** The simulated table of the app. Its hands and those of the small table at the right are one visitor. */
 const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 }, pucks: pucksOf(first), objects: first.room.objects });
@@ -62,7 +64,7 @@ function image() {
   sim.hands = [];
   for (const f of frames) hands.push(...(f.hands ?? []).map(h => ({ ...h, t })));
   for (const p of PUCKS) if (table.pucks[p].on) sim.pucks[p].on = false;
-  const r = playFrame(sim.play, { t, hands, touch: PUCKS.flatMap(p => (sim.pucks[p].on ? testFeet(p, sim.pucks[p].x, sim.pucks[p].y) : [])).concat(there), clock: wall() });
+  const r = playFrame(sim.play, { t, hands, touch: PUCKS.flatMap(p => (sim.pucks[p].on ? testFeet(p, sim.pucks[p].x, sim.pucks[p].y) : [])).concat(there), clock: wall(), ...(frames.at(-1)?.people && { people: frames.at(-1)!.people! }) });
   sim.play = r.play; sim.out = r.out;
   feed.push(r.out);
   live.push({ room: r.out.room, visit: r.play.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
