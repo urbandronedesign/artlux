@@ -405,6 +405,8 @@ They prove the nodes above. All text can be changed on the outside of the block.
 
 **1.13, Scores, as built.** Four *Counters*, *Sort*, and a line for each that goes softly to its new place. Without a name nobody plays there. Leader is empty while two have the same. Points cannot be taken away. Nothing is kept when the app is closed: Wait would clear it anyway.
 
+**Seen in the real app:** `tests/interactive/play-blocks.cjs` takes *Quiz from a table*, *Pairs*, *Into the right place* and *Scores* out of the Library and plays them to the end with presses on the table. It found what no test of a block could: a finger on the letters of an answer was a finger on another thing than the card, and counted as wrong. Now only a plate that nobody sees can be touched. *Pairs* had photos of 4800 by 3200: 16.7 ms an image on the card, and once 133 ms when photos were first opened.
+
 **Tests of a block:** the assistant's rehearsal plays it to the end; two languages; nobody plays, and it goes back by itself.
 
 ### 1.14 At the end of the wave: what is proven
