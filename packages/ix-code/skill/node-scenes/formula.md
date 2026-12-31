@@ -16,9 +16,9 @@
 | Wish | Formula | Example |
 |---|---|---|
 | average of three | (A + B + C) / 3 | 2, 4, 6 -> 4 |
-| price, a tenth less above 50 | if(A * B > 50, A * B * 0.9, A * B) | 20, 3 -> 54 |
+| twice as much above 20 | if(A > 20, A * 2, A) | 30 -> 60 |
 | breathe around a size | A + B * sin(C) | 100, 20, 0.25 -> 120 |
-| seconds left after whole minutes | floor(A) % 60 | 125.4 -> 5 |
+| boxes for A things, B in each | ceil(A / B) | 25, 6 -> 5 |
 | copies in a row, middle at 0 | (A - (B - 1) / 2) * C | 0, 1, 2; 3, 120 -> -120, 0, 120 |
 | on only between two numbers | A > B and A < C | 5, 2, 8 -> 1 |
 

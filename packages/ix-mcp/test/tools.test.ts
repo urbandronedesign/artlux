@@ -286,8 +286,8 @@ test('Formula: one that cannot be read is refused with its sentence, and the pie
   await d.edit([add('A / B')]); assert.match(await d.noEdit([{ do: 'setSetting', graph: 'root', id: 'sum', name: 'Formula', value: 'A / ' }]), /Something is missing at the end/);
   const own = applyEdits(d.now, [{ do: 'setSetting', graph: 'root', id: 'sum', name: 'Formula', value: 'A x B' }], libraryPins); assert.ok(own.ok, 'a person may'); d.now = own.project;
   await d.edit([{ do: 'renameNode', graph: 'root', id: 'sum', name: 'Price' }]); await d.edit([{ do: 'setSetting', graph: 'root', id: 'sum', name: 'Formula', value: 'A * B' }]);
-  for (const q of ['formula', 'maths', 'how to write a formula']) { const t = await d.ok('find', { words: q }); assert.match(t, /One step: the single node/, q); assert.ok(t.length < 3500, String(t.length)); }
-  assert.match(await d.ok('find', { words: 'formula' }), /Formula/); assert.doesNotMatch(await d.ok('find', { words: 'multiply' }), /One step: the single node/);
+  for (const q of ['formula', 'maths', 'how to write a formula', 'formula maths', 'maths formula', 'formula syntax', 'formula functions if floor', 'artlux/formula@1']) { const t = await d.ok('find', { words: q }); assert.match(t, /One step: the single node/, q); assert.ok(t.length < 3500, String(t.length)); }
+  assert.match(await d.ok('find', { words: 'formula' }), /Formula/); for (const q of ['average', 'mean of three numbers', 'moyenne']) assert.match(await d.ok('find', { words: q }), /Sum[^]*Formula: \(A \+ B \+ C\) \/ 3/, q); for (const q of ['price formula for adults', 'expression of a face']) assert.doesNotMatch(await d.ok('find', { words: q }), /One step: the single node/, q); assert.doesNotMatch(await d.ok('find', { words: 'multiply' }), /One step: the single node/);
 });
 
 test('arguments that do not fit are refused with an example', async () => {

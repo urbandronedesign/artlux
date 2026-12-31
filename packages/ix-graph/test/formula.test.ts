@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORMULA_WORDS, MAX_FORMULA, readFormula, SHELVES } from '@artlux/ix-contracts';
+import { FORMULA_WORDS, LIBRARY, MAX_FORMULA, readFormula, SHELVES } from '@artlux/ix-contracts';
 import type { Value } from '@artlux/ix-contracts';
 import { chan, n, near, play, project, random, visit } from './help.ts';
 
@@ -82,6 +82,10 @@ function examples(text: string): number {
   }
   return n;
 }
+test('the formulas in the texts of the nodes are right', () => {
+  const said = (use: string) => LIBRARY[use]!.about, a = /such as (.+?)\. For one/.exec(said('artlux/formula@1'))![1]!, b = /Formula: (.+)\.$/.exec(said('artlux/sum@1'))![1]!;
+  near(f(a, { A: 5, B: 2 }) as Value, 10); near(f(a, { A: 1, B: 2, C: 7.9 }) as Value, 7); near(f(b, { A: 2, B: 4, C: 6 }) as Value, 4);
+});
 test('the page of the skill and the page for people: each example is right, and the skill is short', () => {
   const skill = read('../../ix-code/skill/node-scenes/formula.md'); assert.ok(skill.length < 2000, String(skill.length)); assert.ok(examples(skill) >= 6); assert.ok(examples(read('../../../docs/INTERACTIVE-START.md')) >= 4);
 });

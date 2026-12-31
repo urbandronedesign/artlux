@@ -82,7 +82,8 @@ const FOUND = `
   metronome: LFO
   spring, bounce, elastic: Damper
   sort, reverse, ranking, alphabetical: Sort
-  average, mean, minmax, highest, lowest: Sum
+  minmax, highest, lowest: Sum
+  average, mean: Sum, Formula
   expression, formula, equation, calculate, math expression: Formula
   snow, rain, fire, smoke, dust, sparks, plankton, bubbles, confetti, emitter, particle, particlesystem, particle system: ParticleSystem
   world to screen, worldtoscreen, project, label, 3d to 2d, callout: WorldToScreen

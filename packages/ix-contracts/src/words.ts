@@ -56,7 +56,7 @@ export function exact(text: string, s: Sought): number { const t = tight(text); 
 const WORDS: Record<string, string> = {
   'map-range': 'maprange, mapclamp, clamp, normalize, limit, map!, percent, min, max',
   transition: 'interpolate, tween, crossfade text',
-  power: 'sqrt, square root, ^', formula: 'expr, vexpr, math expression, mathexpression, price',
+  power: 'sqrt, square root, ^', formula: 'expr, vexpr, math expression, mathexpression, price, average, mean',
   'sample-hold': 'sample!',
   subtract: 'negate, minus one',
   multiply: 'times, product, x, negate, amount',
@@ -116,7 +116,7 @@ const WORDS: Record<string, string> = {
   'glow-fx': 'shine', screen: 'beamer, monitor, display',
   preview: 'texture window, see picture',
   'get-slice': 'getspread, element, nth, take one',
-  sum: 'total!, add up, add all, sum of list, how many are on',
+  sum: 'total!, average!, mean!, add up, add all, sum of list, how many are on',
   cons: 'list!, make list, append, add to list',
   'transform-video': 'zoom picture, scale picture',
   framedelay: 'frame before, last value',

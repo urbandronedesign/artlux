@@ -1207,7 +1207,7 @@ Also found by: cos, wave, circle, curve, swing.
 
 ### Formula
 
-One line of maths with A, B, C and D, such as (A + B) / 2. For one step take the single node, such as \*; for a range Map (Range).
+One line of maths with A, B, C and D, such as if(A > B, A \* 2, floor(C)). For one step take the single node, such as \*; for a range Map (Range).
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -1226,7 +1226,7 @@ One line of maths with A, B, C and D, such as (A + B) / 2. For one step take the
 
 **Try this (F1):** Watch the dot grow. Then click Formula and write A + B: nothing moves now, for C is gone.
 
-Also found by: expression, calculate, calculation, equation, maths, several steps, calculator, min, max, clamp, if, condition, condition in numbers, expr, vexpr, math expression, mathexpression, price.
+Also found by: expression, calculate, calculation, equation, maths, several steps, calculator, min, max, clamp, if, condition, condition in numbers, expr, vexpr, math expression, mathexpression, price, average, mean.
 
 ### FormatNumber
 
@@ -1445,7 +1445,7 @@ Also found by: pick, index, one, item, array, getspread, element, nth, take one.
 
 ### Sum
 
-Adds up all numbers of a list, or of several wires. Under More: the average, the smallest, the largest, and where they stand.
+Adds up all numbers of a list, or of several wires. Under More: the average, the smallest, the largest, and where they stand. For two to four single numbers also Formula: (A + B + C) / 3.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
