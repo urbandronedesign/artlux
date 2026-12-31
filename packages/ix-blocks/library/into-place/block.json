@@ -11,7 +11,7 @@
     "about": "Things to pull into the place where they belong, such as animals into water, land and air. Several people at once.",
     "needs": ["touch"],
     "shelf": "Play",
-    "tags": ["sort", "drag", "drag and drop", "children", "game", "group", "match", "puzzle", "learn"]
+    "tags": ["sort", "drag", "drag and drop", "children", "game", "group", "match", "puzzle", "learn", "pull words", "drag onto a target", "drop into place"]
   },
   "version": 1
 }
