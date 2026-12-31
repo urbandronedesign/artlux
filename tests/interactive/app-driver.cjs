@@ -66,7 +66,7 @@ async function launch(userData, args = [], raw = false) {
     text: sel => page.evaluate(s => document.querySelector(s)?.textContent ?? null, sel),
     /** Of the app, also while the table has its window in the room. */
     title: () => main.run('electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes("index.html")).getTitle()'),
-    titled: re => until(`the title ${re}`, async () => re.test(await me.title())),
+    titled: (re, ms) => until(`the title ${re}`, async () => re.test(await me.title()), ms),
     menu: id => main.run(`electron.Menu.getApplicationMenu().getMenuItemById('${id}').click()`),
     enabled: id => main.run(`electron.Menu.getApplicationMenu().getMenuItemById('${id}').enabled`),
     /** What the author will choose in the next folder dialogs. null: they give up. */

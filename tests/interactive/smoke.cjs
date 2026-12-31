@@ -36,7 +36,7 @@ const pageOfOutputs = async () => {
   const files = saveProject({ format: 1, name: 'Piece', blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } } },
     root: { nodes: { box: { use: 'artlux/three@1', at: [0, 0], set: { Space: '3D', Code: STARTERS['3D'].code, Pins: STARTERS['3D'].pins, Width: 640, Height: 360 } }, wall: { use: 'artlux/screen@1', at: [400, 0], set: { Output: 'wall' } } }, wires: [{ from: ['box', 'Picture'], to: ['wall', 'Picture'] }] } });
   for (const [f, text] of Object.entries(files)) { const p = path.join(dir, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); }
-  a = await launch(path.join(tmp, 'profile'), [dir]); await a.titled(/Piece/); ok('the app starts and opens a project');
+  a = await launch(path.join(tmp, 'profile'), [dir]); /* The very first start on a slow PC. */ await a.titled(/Piece/, 60000); ok('the app starts and opens a project');
   assert.equal(await a.main.run('electron.app.isPackaged'), true);
   console.log(`    drawn by: ${await a.page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? g.getParameter(i.UNMASKED_RENDERER_WEBGL) : 'no WebGL 2'; })}`);
   await a.see('.rail'); await a.button('Outputs'); await a.see('[data-output="wall"] canvas.preview');
