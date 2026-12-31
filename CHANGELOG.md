@@ -1,7 +1,14 @@
 # Changelog
 
-## ArtLux Interactive — unreleased
+## ArtLux Interactive 0.40.0-rc.4 — pre-release, for testing
 
+- **The sounds are not finished.** The computed sounds (*WindSound*, *WaterSound*, *EngineSound*, *TurbineSound*, *PdSound*) do
+  not sound real enough yet, and will be worked on again. *PdSound* makes no sound in an installed app: the program that plays
+  it is not in the installers yet. For a show, use recordings of your own.
+- **The chat takes the IP address of a machine.** When the network does not carry the calls of LlmOnLan, press *Enter its
+  address* and write where its models run, such as `192.168.1.20`. The app connects there by itself at the next start. **Not
+  tried yet with a real machine.** See
+  [write the IP address](docs/INTERACTIVE-CHAT.md#write-the-ip-address-of-the-machine).
 - **MIDI.** *KeyIn* hears a note or a knob of a MIDI device: set *Source* to *MIDI*. It listens only, and also while another
   program is in front. **No real device was tried yet.**
 - **Gamepads.** *KeyIn* hears a button, a trigger or a stick of a gamepad: set *Source* to *Gamepad*. **No real pad was tried
