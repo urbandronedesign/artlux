@@ -43,6 +43,9 @@ they throw shadows and get them.
 **What people often do wrong:** Box, Sphere and some others are there twice. The one marked **[SDF]** can melt. The other one
 is a mesh, and goes straight into the Scene. A wire from one kind to the other does not hold.
 
+The simple ones are **Sphere**, **Box**, **Capsule**, **Cylinder**, **Cone** and **Torus** (a ring like a tyre). Rarer ones, such as a
+crystal or a spring, share the node **Shape**: choose one in *Kind*.
+
 ## Melt
 
 ```text

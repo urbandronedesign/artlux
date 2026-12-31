@@ -60,12 +60,13 @@ test('it opens like any project, and the check has nothing to say, not even a wa
 
 /** All that one may be told to do, one text after the other. */
 const orders = (h: HelpPatch) => [h.tryThis, ...((h as Lesson).steps ?? [])];
-interface Field { name: string; unit?: string | undefined; min?: number | undefined; max?: number | undefined; choices?: readonly string[] | undefined; now: Value | undefined }
+interface Field { name: string; unit?: string | undefined; min?: number | undefined; max?: number | undefined; choices?: readonly string[] | undefined; now: Value | undefined; /** A wire gives it: the Inspector shows what comes, and no field. */ wired?: boolean }
 /** Every field of a patch that has a name and takes a value, as the Inspector shows it. */
 function fieldsOf(p: Project): Field[] {
   return graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([id, n]) => {
     const pins = pinsOfNode(p, path, id, libraryPins)!, of = (l: typeof pins.in, now: (name: string) => Value | undefined): Field[] => l.map(s => ({ ...s, now: now(s.name) ?? (s as { value?: Value }).value }));
-    return [...of(pins.in, k => { const i = n.in?.[k]; return i && 'value' in i ? i.value : undefined; }), ...of(pins.set ?? [], k => n.set?.[k]),
+    const fed = new Set(graph.wires.filter(w => w.to[0] === id).map(w => w.to[1]));
+    return [...of(pins.in, k => { const i = n.in?.[k]; return i && 'value' in i ? i.value : undefined; }).map(f => ({ ...f, wired: fed.has(f.name) })), ...of(pins.set ?? [], k => n.set?.[k]),
       ...(n.machine?.arrows ?? []).flatMap(a => [...('after' in a.when ? [{ name: 'Seconds', unit: 'ms', min: 1, now: a.when.after }] : []), { name: 'Fade', unit: 'ms', min: 0, max: 60000, now: a.fade ?? 0 }])];
   }));
 }
@@ -84,6 +85,7 @@ test('a number in the text is the number that one types: the field is there, in 
       told++;
       const l = fields.filter(f => f.name === name), n = Number(to), number = Number.isFinite(n);
       if (!l.length) bad.push(`${h.title}: there is no ${name}`);
+      else if (l.every(f => f.wired) && !orders(h).some(o => /\bwire\b/.test(o))) bad.push(`${h.title}: a wire gives ${name}, so there is no field: say that one pulls it off first`);
       else if (!number) { if (!l.some(f => f.choices?.includes(to!) && f.now !== to)) bad.push(`${h.title}: ${name} cannot become ${to}`); }
       // Longer than a minute: nobody waits for that in a help. It is what "4000" for a Length was.
       else if (!l.some(f => stored(f, n) >= (f.min ?? -Infinity) && stored(f, n) <= (f.max ?? Infinity) && (f.unit !== 'ms' || n <= 60) && ((h as Lesson).steps || stored(f, n) !== f.now))) bad.push(`${h.title}: ${name} to ${to}`);

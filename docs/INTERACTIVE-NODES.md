@@ -6703,7 +6703,7 @@ Makes a shape thicker all around, and its edges round.
 | --- | --- | --- |
 | **SDF** | sdf | The shape, for a Melt, a Cut, a Twist… and at the end an SDFThing. |
 
-**Try this (F1):** Watch the frame get thick and round. Then set Radius to -5 by hand.
+**Try this (F1):** Watch the frame get thick and round. Then pull the wire off Radius, and set Radius to -5.
 
 Also found by: offset, inflate, thicker, fat, soft edges, erode, grow, sdf.
 

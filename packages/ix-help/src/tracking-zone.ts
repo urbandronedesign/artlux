@@ -10,7 +10,7 @@ const zone = (name: string, x: number) => node('trigger-zone', undefined, { name
 
 export const TRIGGER_ZONE_HELP: Record<string, HelpPatch> = {
   [of('trigger-zone')]: patch({ use: of('trigger-zone'), show: 'people', title: 'TriggerZone: a place that lights up', tryThis: 'Click in the middle of the floor: somebody stands there, and the plate lights up. Then set Width to 900.',
-    notes: ['TriggerZone needs no wire to a sensor. Where says which floor or wall.', 'Inside is on while somebody is there. The Damper makes the light come softly.', 'Under Outputs, on the page of the sensor, the mouse can pull the zone.'],
+    notes: ['TriggerZone needs no wire to a sensor. Where says which floor or wall. With Shape on Circle, Width is all it needs: Height is gone.', 'Inside is on while somebody is there. The Damper makes the light come softly.', 'Under Outputs, on the page of the sensor, the mouse can pull the zone.'],
     columns: [{ here: node('trigger-zone') }, { soft: node('damper', undefined, is({ Time: 0.5 })) }, { paint: with_('fill-paint', { Colour: WARM }), line: with_('stroke', { Colour: WARM, Width: 8 }) }, { plate: with_('rectangle', { Width: 400, Height: 400 }) }, { sheet: r2() }, { wall: screen() }],
     wires: 'here.Inside > soft.Input; soft.Output > paint.Opacity; paint.Paint > plate.Paint; line.Paint > plate.Paint; plate.Layer > sheet.Layers; sheet.Picture > wall.Picture' }),
   'how:all-zones': how('all zones, any zone, zone logic, combination, every pad, several zones, stand together', { title: 'All zones, any zone', tryThis: 'Put somebody left of the middle: the small dot comes. Put one in each of the three places: the big one comes.',

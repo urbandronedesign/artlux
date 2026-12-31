@@ -393,6 +393,7 @@ the picture nobody does.
 | --- | --- |
 | to know when something you drew is tapped or held | **Touchable**, for 2D or for 3D. It is the *hit test*: *Which* says the number of the copy. With words on cards, put only the plates into it |
 | to pull a drawing | **Touchable**: wire *At* to the *At* of the shape |
+| to pull many things and drop them into places, as in a puzzle | **Drag**: *Start* is where they lie, *Places* is where they click in. Wire its *Points* to the *At* of the shape |
 | all fingers, with number, state, place, speed | **Touches** |
 | a double tap, a long press, a swipe | **Touches**: *Double Tapped*, *Held*, *Swiped* |
 | to pull, zoom and turn a picture | **TouchGesture**: wire *Transform* |
@@ -764,6 +765,7 @@ In *Columns* one line is one column. A text is only its name: `Town`. For the ot
 | Only the towns of one country | *Only Where* `Country`, and `France` in *Is*. *Count* says how many |
 | A column that not every table has | Its name also in *May Be Missing*, under *More*. Then it is empty. Without that the node says that it is not there |
 | The largest first | *Sort By* `-People`. Without the `-` the smallest is first |
+| A list in order that comes from somewhere else, such as points of players | the node **Sort**. The points on *By*: it puts the names in the order of their points |
 
 - **A number comes as the cell shows it.** A cell that shows 3.5 for 3.4567 gives 3.5.
 - **A date stays a text**, for nobody can know if 03/04 is in March or in April. To sort by dates write `2026-12-31`.

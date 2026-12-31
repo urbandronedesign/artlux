@@ -321,6 +321,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 | snow, dust, smoke, sparks, plankton, a stream from one to another | `particle-system` |
 | a name, a ring or a line at a thing in 3D | `world-to-screen`; ready: "Point at it" |
 | a finger touches a thing in 3D | "Tap a thing" |
+| pull things into places, a puzzle | `drag`, with `Points` and `Id` of `touches` (`Units` "Picture"); ready: "Into the right place" |
 | labels that do not lie on each other or under the puck | `make-room`; ready: "Words that make room", "Room for the puck" |
 | it goes there, stands, comes back | `actor` |
 | who eats, needs, pays whom | `relations`; ready: "Things and actions" (puck), "Streams between names", "Light on the partners" |

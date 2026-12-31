@@ -77,7 +77,7 @@ export const SDF_HELP: HelpPatch[] = [
     notes: ['Only the middle grows. The round ends stay as they are.', 'A Transform would make everything larger, also the thickness.'],
     columns: [{ wave: wave() }, { high: to('High', 0, 260) }, { ring: s('torus', { Colour: BLUE }) }, { long: s('stretch') }], wires: 'wave.Wave > high.Input; high.Output > long.Y; ring.SDF > long.SDF' }),
   // ── Skin ──
-  h('round', 'fat', { title: 'Round [SDF]: thicker all around', tryThis: 'Watch the frame get thick and round. Then set Radius to -5 by hand.',
+  h('round', 'fat', { title: 'Round [SDF]: thicker all around', tryThis: 'Watch the frame get thick and round. Then pull the wire off Radius, and set Radius to -5.',
     notes: ['It adds the same everywhere, also inside holes.', 'Below 0 it takes away: thin parts vanish.'],
     columns: [{ wave: wave() }, { more: to('More', 0, 45) }, { frame: s('shape', { Kind: 'Frame', Size: 140, Height: 280, Colour: GREEN }, 'Frame') }, { fat: s('round') }], wires: 'wave.Wave > more.Input; more.Output > fat.Radius; frame.SDF > fat.SDF' }),
   h('shell', 'open', { title: 'Shell [SDF]: hollow, and cut open', tryThis: 'Watch the wall get thick. Then set Radius of Drill to 40.',
