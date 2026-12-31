@@ -7,7 +7,7 @@
       "all": {
         "name": "All it may be",
         "use": "artlux/cons@1",
-        "at": [472, 704]
+        "at": [472, 736]
       },
       "found": {
         "name": "The one found",
@@ -15,13 +15,13 @@
         "at": [1184, 0]
       },
       "in": {
-        "at": [0, 656],
+        "at": [0, 688],
         "use": "in"
       },
       "letters": {
         "name": "Letters",
         "use": "artlux/separate@1",
-        "at": [224, 0],
+        "at": [224, 32],
         "in": {
           "Separator": {
             "value": ","
@@ -34,7 +34,7 @@
       "list": {
         "name": "Places",
         "use": "block:numbers",
-        "at": [224, 144],
+        "at": [224, 176],
         "in": {
           "Count": {
             "value": 12
@@ -49,13 +49,29 @@
           "Width": 300
         }
       },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The words count 10 more, and at the end the 10 goes away: so they win over a number when the answers are numbers.",
+          "Width": 300
+        }
+      },
+      "number": {
+        "name": "Without the 10",
+        "use": "artlux/formula@1",
+        "at": [1416, 0],
+        "set": {
+          "Formula": "A % 10"
+        }
+      },
       "out": {
         "use": "out",
-        "at": [1416, 72]
+        "at": [1648, 72]
       },
       "same": {
         "use": "artlux/equal@1",
-        "at": [712, 632],
+        "at": [712, 664],
         "set": {
           "Kind": "Text"
         }
@@ -63,21 +79,22 @@
       "which": {
         "name": "Of three",
         "use": "artlux/formula@1",
-        "at": [952, 144],
+        "at": [952, 176],
         "set": {
-          "Formula": "if(A, (B - 1) % 3 + 1, 0)"
+          "Formula": "if(A, (B - 1) % 3 + 1 + if(B > 9, 10, 0), 0)"
         }
       }
     },
     "wires": [
       { "from": ["all", "List"], "to": ["same", "A"] },
-      { "from": ["found", "Largest"], "to": ["out", "Number"] },
+      { "from": ["found", "Largest"], "to": ["number", "A"] },
       { "from": ["in", "A"], "to": ["all", "Input"] },
       { "from": ["in", "B"], "to": ["all", "Input"] },
       { "from": ["in", "C"], "to": ["all", "Input"] },
       { "from": ["in", "Right"], "to": ["same", "B"] },
       { "from": ["letters", "Parts"], "to": ["all", "Input"] },
       { "from": ["list", "List"], "to": ["which", "B"] },
+      { "from": ["number", "Result"], "to": ["out", "Number"] },
       { "from": ["same", "Result"], "to": ["which", "A"] },
       { "from": ["which", "Result"], "to": ["found", "Input"] }
     ]

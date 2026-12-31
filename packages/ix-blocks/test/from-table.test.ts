@@ -35,6 +35,10 @@ test('the time runs out: the right answer is shown and it goes on, and with nobo
   assert.ok(was > 0.3 && was < 0.7, String(was)); r.go(2500); assert.equal(left(), 0); const known = () => r.of('first', r.run('block:question-from-table', 'q0')); assert.deepEqual([known().Known, known().Chosen], [1, 0]);
   answer(r, 2); assert.equal(score(r), 0, 'too late'); r.go(6000); assert.equal(state(r), 'Next question'); r.go(40_000); assert.equal(state(r), 'Question', 'a new round, and nobody has touched'); assert.equal(asked(r).Question, 'How many legs has a spider?'); quiet(r, 'time');
 });
+test('Right: the words win over the number, and what fits nothing is no answer', () => {
+  const right = (row: string) => { const r = new Player(quiz({ 'By chance': false }), { tables: sheet(`${HEAD}Q,${row},\n`) }).go(1500); quiet(r, row); return asked(r).right; };
+  for (const [row, k] of [['2,3,4,2', 1], ['2,3,4,4', 3], ['2,3,4,B', 2], ['5,6,7,2', 2], ['Six,Eight,Ten,Ten', 3], ['Six,Eight,Ten,Twelve', 0], ['Six,Eight,Ten,', 0]] as const) assert.equal(right(row), k, row);
+});
 test('Right may be a letter, a number or the words; English and French; as many as one wants', () => {
   for (const [cell, is] of [['A', 1], ['b', 2], ['3', 3], ['Un été', 2], ['nothing', 0]] as const) { const r = new Player(quiz(), { tables: sheet(`${HEAD}Quelle est la bonne réponse ?,Hiver,Un été,Pâques,${cell},Voilà pourquoi.`) }).go(1500); assert.equal(asked(r).right, is, cell); quiet(r, cell); }
   // As Excel saves it in France.
