@@ -2,7 +2,7 @@
 // The judges look at what one sees and at nothing else: a ready block, nodes or own code, all are right.
 import { isHue } from '../kit/pixels.ts';
 import type { Pixels } from '../kit/pixels.ts';
-import { readable, says } from '../kit/room.ts';
+import { readable, says, shown } from '../kit/room.ts';
 import type { Look, Room, Seen } from '../kit/room.ts';
 import type { Task } from '../kit/types.ts';
 import { room } from './a.ts';
@@ -34,6 +34,9 @@ const red = async (r: Room): Promise<number | null> => { const b = (await r.see(
 export const SENTENCE = 'The sea is never still.';
 /** What is written now. Somebody may have made it of single letters. */
 const typed = (l: Look): string => { const w = readable(l.outputs.Wall).map(w => w.text), long = w.reduce((a, b) => (b.length > a.length ? b : a), ''); return (long.length > 1 ? long : w.join('')).replace(/\s+/g, ' ').trim(); };
+const DAY = ['1 night', '2 morning', '3 noon', '4 evening', '5 rain'].map(n => `assets/day/${n}.jpg`);
+/** The number of the one picture that is seen, from 0; -1: none, or several. */
+const which = (l: Look): number => { const on = DAY.flatMap((f, i) => (shown(l.outputs.Wall, new RegExp(f.replace(/\./g, '\\.'), 'i')) ? [i] : [])); return on.length === 1 ? on[0]! : -1; };
 
 export const WAVE1B: Task[] = [
   { id: 'n7-chart', group: 'N', level: 'medium', language: 'en', title: 'A chart from a file', eye: true, start: room('Planets', 'Wall'), files: { 'assets/planets.csv': 0 }, talk: ['The file planets.csv has the names and the diameters of the planets. Show them on Wall as a bar chart: one red bar for each planet, lying, one below the other in the order of the file, with the white name on its left. The longer the diameter, the longer the bar. When I change the file, the chart has to change too.'],
@@ -78,6 +81,13 @@ export const WAVE1B: Task[] = [
       const r = await j.room(); await r.wait(1000); const write = async () => { await r.place(1); const all = (await r.watch(9000, 200)).map(typed), long = [...new Set(all.map(t => t.length))], full = all.findIndex(t => t === SENTENCE); return { all, full: full < 0 ? null : 0.4 + full * 0.2, stays: full >= 0 && all.slice(full).every(t => t === SENTENCE), grows: long.length >= 8 && all.every((t, i) => SENTENCE.startsWith(t) && (!i || t.length >= all[i - 1]!.length)) }; };
       const a = await write(); await r.lift(1); await r.wait(3000); const b = await write(), seen = [a, b].map(x => ({ full: x.full, some: x.all.filter((_, i) => i % 5 === 0) })), right = (x: typeof a) => x.full !== null && x.full > 2.5 && x.full < 6 && x.stays; j.is('grows', a.grows, seen); j.is('whole', right(a), seen); j.is('again', b.grows && right(b), seen);
     } },
+  { id: 'n12-pictures', group: 'N', level: 'medium', language: 'en', title: 'Pictures by puck', start: room('Pictures', 'Table', 'Wall'), files: Object.fromEntries(DAY.map(f => [f, 0])), talk: ['The folder day has five pictures. Wall shows one of them, the first one at the start. A quarter turn of puck 1 to the right shows the next one, a quarter turn to the left the one before. After the last comes the first again.'],
+    points: { first: { say: 'Wall should show the first picture of the folder at the start.' }, next: { say: 'A quarter turn to the right does not show the next picture.', needs: ['first'] }, round: { say: 'After the last picture the first one does not come again.', needs: ['next'] }, back: { say: 'A quarter turn to the left does not show the picture before.', needs: ['next'] } },
+    async judge(j) {
+      // A little more than a quarter first: then it does not matter whether one counts from the middle or from the end of a quarter.
+      const r = await j.room(), at = async () => { await r.wait(2500); return which(await r.look()); }; await r.place(1); const seen = [await at()]; for (const d of [100, 90, 90, 90, 90, -90, -90]) { await r.turn(1, d); seen.push(await at()); }
+      j.is('first', seen[0] === 0, seen); j.is('next', [1, 2, 3].every(i => seen[i] === i), seen); j.is('round', seen[4] === 4 && seen[5] === 0, seen); j.is('back', seen[6] === (seen[5]! + 4) % 5 && seen[7] === (seen[5]! + 3) % 5, seen);
+    } },
 ];
 const FRENCH: Record<string, string> = {
   'n7-chart': 'Le fichier planets.csv contient les noms et les diamètres des planètes. Montre-les sur Wall dans un graphique : une barre rouge par planète, couchée, l\'une sous l\'autre dans l\'ordre du fichier, avec le nom en blanc à sa gauche. Plus le diamètre est grand, plus la barre est longue. Quand je change le fichier, le graphique doit changer aussi.',
@@ -85,5 +95,6 @@ const FRENCH: Record<string, string> = {
   'n9-sort': 'Un jeu sur la table : les trois grands mots Water, Land et Air, et six petits mots : Whale, Crab, Fox, Snail, Owl, Bee. On tire chaque petit mot avec le doigt sur le grand mot où il va : Whale et Crab vers Water, Fox et Snail vers Land, Owl et Bee vers Air. Quand les six sont bien placés, "Well done" apparaît, pas avant.',
   'n10-spring': 'Wall montre un cercle rouge au milieu. Ajoute autour du puck 1 deux boutons "Left" et "Right". Le cercle va de ce côté de Wall comme au bout d\'un ressort : il va un peu trop loin, revient, puis s\'arrête.',
   'n11-typing': `Chaque fois qu'on pose le puck 1 sur la table, Wall écrit cette phrase lettre par lettre, comme une machine à écrire : "${SENTENCE}" Cela dure environ 4 secondes. Ensuite la phrase entière reste.`,
+  'n12-pictures': 'Le dossier day contient cinq images. Wall en montre une, la première au début. Un quart de tour du puck 1 vers la droite montre la suivante, un quart de tour vers la gauche la précédente. Après la dernière vient de nouveau la première.',
 };
 export const TASKS: Task[] = WAVE1B.flatMap(t => [t, inFrench(t, FRENCH[t.id]!)]);

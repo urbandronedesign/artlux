@@ -414,6 +414,13 @@ They prove the nodes above. All text can be changed on the outside of the block.
 - **Without a model:** six more wishes, each with a judge and proofs: a chart from a file, a quiz of 20 questions, things to sort, a springy circle, a typewriter, a slideshow by puck. Also the tests of each step, and the four blocks played to their end by false fingers.
 - **Not proven:** that a model builds these well, and that it does not do worse on the old wishes because there are more nodes to choose from. That needs a run with models, **only when the owner asks for it**. If it shows a loss, the new nodes are described too loudly, and the skill texts change.
 
+**1.14, the six wishes, as built.** `tests/interactive/chat-goal/tasks/wave1b.ts`, each in English and in French: `node tests/interactive/chat-goal/prove.ts --set wave1b`. No model has been asked. To judge them, the false room (`kit/`) learned four things: the rows of a CSV file and the pictures of a folder, with another content when the judge wants one; a finger that taps or pulls a word on the flat table, also through a *Touchable*; how much of a text *Part* shows; and files that only one task has.
+
+- **Proven:** 16 right solutions (8 in each language) have every point, and 60 wrong ones miss exactly the points that are named for them. The quiz is played through all 20 questions with 3 wrong answers, and must show 17. The chart must follow another file.
+- **Not proven:** that a model builds these. In Node the width of a text is a guess, so whether a finger meets the letters is only near the truth; what a finger really meets is tested in `app-touchable-plates.test.ts`. The judge of the typewriter reads the text of nodes: one that somebody writes as own code counts as wrong there.
+- **Large photos in *Pairs*, the one long image (83 to 150 ms):** it is reading the JPEG, not sending it. `ix-scene/src/pictures.ts` hands an `Image` to the card, and `ix-draw/src/core/send.ts` can cut only an `ImageBitmap` into pieces. So the browser unpacks the whole photo inside that one call. Measured alone, 4800 by 3200 on the card: 85 to 111 ms for an `Image`, also the second time, and about 20 to 30 ms for an `ImageBitmap`, which would then go in pieces. Not changed.
+- **Seen on the way:** *Quiz from a table* shows an error when the file has no column *Why*, though it may be empty. The page says which columns it wants.
+
 The ready blocks that exist are **not** rewritten with *Formula*, now or later (decision in 1.1).
 
 ## 6. Waves two and three
