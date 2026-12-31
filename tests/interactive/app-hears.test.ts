@@ -173,9 +173,9 @@ function room(place: (n: number) => HearsPlace, window_: { slow?: boolean } = {}
   const win = { onHears: (f: (m: HearsTold) => void) => { on = f; }, hears: (m: HearsAsk) => { if (!(window_.slow && m.do === 'got')) d.hear(m); } };
   return { d, got, win };
 }
-/** A tracking program that sends one person, twenty times a second. */
+/** A tracking program as in ArtLux Show: a hand on the wall MUR first, then one person on the floor SOL, twenty times a second. */
 const program = async (port: number, x: () => number) => {
-  const send = await sender(), t = setInterval(() => void send(bundle([...specs('SOL', 6.4, 3.6), ...dot('SOL', 0, 3, x(), 0.9), ...dot('SOL', 1, 4, x() + 0.2, 0.9)]), port), 50);
+  const send = await sender(), t = setInterval(() => void send(bundle([...specs('MUR', 5.825, 3.125), ...dot('MUR', 0, 9, -2, -1), ...specs('SOL', 5.825, 3.125), ...dot('SOL', 0, 3, x(), 0.9), ...dot('SOL', 1, 4, x() + 0.2, 0.9)]), port), 50);
   ends.push(() => clearInterval(t)); return () => clearInterval(t);
 };
 test('a program on 127.0.0.1 sends, and its person stands in the facts of a visit at the right place; silence takes them away', async () => {
@@ -190,12 +190,15 @@ test('a program on 127.0.0.1 sends, and its person stands in the facts of a visi
   let x = 1.5;
   const end = await program(port, () => x);
   await until('somebody', () => facts.Floor?.people.length === 1);
-  await until('at their place', () => Math.abs(facts.Floor!.people[0]!.at!.x - 1.6 / 6.4 * 1920 / 1.08) < 15 && Math.abs(facts.Floor!.people[0]!.at!.y + 250) < 15);
+  await until('at their place', () => Math.abs(facts.Floor!.people[0]!.at!.x - 1.6 / 5.825 * 1920 / 1.08) < 15 && Math.abs(facts.Floor!.people[0]!.at!.y + 288) < 15);
   assert.match(facts.Floor!.says!, /not adjusted/); assert.equal(ears.there(), true);
   const id = facts.Floor!.people[0]!.id; end();
   await until('nobody', () => facts.Floor?.heard === false); assert.equal(facts.Floor!.people.length, 0);
   x = -1.5; const again = await program(port, () => x);
   await until('somebody again', () => facts.Floor?.people.length === 1); assert.notEqual(facts.Floor!.people[0]!.id, id); again();
+  // Only the wall sends: its hands are nobody on the floor.
+  const send = await sender(), wall = setInterval(() => void send(bundle([...specs('MUR', 5.825, 3.125), ...dot('MUR', 0, 9, -2, -1)]), port), 50); ends.push(() => clearInterval(wall));
+  await until('the wall alone', () => /no surface "SOL"/.test(facts.Floor?.says ?? '')); assert.equal(facts.Floor!.people.length, 0); clearInterval(wall);
   // Nobody wants it: the door closes.
   clearInterval(images); ears.want(false, 'studio'); await until('closed', () => r.d.pid() === undefined);
 });

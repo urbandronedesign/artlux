@@ -146,7 +146,7 @@ Not a fault: the fallback 1660 x 930 in `renderer/visit.ts:77` and `look/main.ts
 | | (a) Floor and wall | (b) Side by side, one floor | (c) Two places |
 |---|---|---|---|
 | Screens | 2 x 1920 x 1080 | 2 x 1920 x 1080, *Spread* | 2 x 1920 x 1080 |
-| Areas | one, on the floor. Wall touch: a second one (R12) | **one, with both screens** | two |
+| Areas | two: `Floor` (people) and `Wall` (hands, R12) | **one, with both screens** | two |
 | Picture | two | one: with 10 % overlap 3648 x 1080 | two |
 | *People* nodes | one | one | two, each with its own `Where` |
 | At the seam | – | nothing happens: same number, same place, light stays even | – |
@@ -154,7 +154,7 @@ Not a fault: the fallback 1660 x 930 in `renderer/visit.ts:77` and `look/main.ts
 
 - **In (b) both screens must get the same picture**: one picture wired to both *Screen* nodes. That is how *Spread* works today. `check` warns if an area names two screens that show different pictures (R2).
 - **One picture in (b) may also be higher than wide**, if the projectors hang one behind the other. *Spread* only does side by side today. Then: two slices by hand, no change of code.
-- **The question for the owner is only for the set-up**: *how do the two projectors hang?* Until there is an answer the example is built as (a), and tests cover all three.
+- **The first room is (a)**, and its sizes are known from ArtLux Show: floor `SOL` and wall `MUR`, both 5.825 x 3.125 m, two outputs of 1920 x 1080. On the floor a person is about two dots, joined below 0.80 m. On the wall a dot is one hand and nothing is joined. The surfaces are a little wider than 16:9 (1.864 to 1.778): laid over the whole picture, a round thing is about 5 % wider than high on the floor. The four marks measure it as it is. Tests cover all three ways.
 
 ---
 
@@ -217,7 +217,7 @@ Order of use for the first room. S: under 300 lines, M: up to 900, L: more, test
 | **R11** | **The example** (§6) | *People*, R3, R4, R7 | S | `examples/interactive-floor/` |
 | **R12** | **A wall one can touch** | R5, R6 | M | `main/touch.ts`, `hears.worker.ts` |
 | **R13** | **Augmenta** as a second reader | R5 | S | `packages/tracking/src/augmenta.ts` |
-| **R14** | **A day with the sensor** (§7) | R1–R8, R11 | – | – |
+| **R14** | **A day with the sensor** (§7) | R1–R8, R11, R12 | – | – |
 
 TUIO 1.1 (lidar.md step 8) stays there as a later step. Show does not have it.
 
@@ -228,7 +228,7 @@ TUIO 1.1 (lidar.md step 8) stays there as a later step. Show does not have it.
 | **1, now** | **R1, R2, R3, R4a** | they share no source file except the generated pages, see below. R3 and the *People* patch both write in `says.ts` and `small.ts` (other lines): merge *People* first, or R3 last |
 | **2, when *People* is in** | **R5, R7, R4b, R9** | R4b changes `controls.tsx`, which *People* changes too: strictly after it. R7 changes `renderer/stage.ts`, R5 `renderer/visit.ts` |
 | **3** | **R6, R11, R10** | R10 after R9 |
-| **4** | R8, then R12 and R13 | R8 and R6 share `sensor.tsx`. R12 and R13 share `hears.worker.ts`: one after the other |
+| **4** | **R12 first** (the wall is part of the first room), then R8 and R13 | R8 and R6 share `sensor.tsx`. R12 and R13 share `hears.worker.ts`: one after the other |
 
 **Generated files** (`docs/INTERACTIVE-NODES.md`, the node table, the skills) will clash in every wave. Do not merge them by hand: take either side, then run the generators again.
 
@@ -260,10 +260,11 @@ TUIO 1.1 (lidar.md step 8) stays there as a later step. Show does not have it.
 | | |
 |---|---|
 | **Outputs** | `Floor` 1920 x 1080 and `Wall` 1920 x 1080. No table, no puck |
-| **Area** | `Floor`, kind people, on the screen *Floor* |
+| **Areas** | `Floor`, kind people, from `SOL`, on the screen *Floor*. `Wall`, kind touch, from `MUR`, on the screen *Wall*. Both 5.825 x 3.125 m |
 | **On the floor** | water. A ring opens where somebody walks; the tail fades in 2 s. Fish swim aside (`MovePoints`, `PushAway`) |
 | **Three stones** | each a `HitZone` with `In After` 0.5 s. Whoever stands on a stone lights it, and the wall shows the picture of that stone |
 | **All three at once** | needs three people: the wall shows a fourth picture |
+| **A hand on the wall** | the picture there answers where it is touched (with R12; until then with a touch screen) |
 | **Nobody there for 20 s** | `Idle` with `Somebody`: the wall goes back to its quiet picture |
 | **Media** | made by us, under 2 MB; pictures drawn by nodes where possible |
 | **README** | what to click in *Controls* to walk; how to change it to (b) and (c); what to do with a real sensor, in 6 lines |
@@ -342,6 +343,6 @@ Building does not wait for the answers.
 
 | | Question | Recommended, and taken until then |
 |---|---|---|
-| 1 | **How do the two projectors hang**: floor and wall, side by side on one floor, or two places? | **Floor and wall.** Decides only the set-up and the look of the example |
-| 2 | **Shall the wall react to hands in the first room?** | **No, floor first.** R12 comes after the day with the sensor. It needs a sensor of its own, flat along the wall |
+| 1 | **How do the two projectors hang**: floor and wall, side by side on one floor, or two places? | **Answered 2026-12-31: floor and wall**, sizes as in ArtLux Show (§3) |
+| 2 | **Shall the wall react to hands in the first room?** | **Yes: ArtLux Show has tracking for the floor and the wall already** (2026-12-31). R12 comes before the day with the sensor |
 | 3 | **Does the tracker program run on the same PC as Interactive, and is Show open there too?** | **Same PC, without Show, port 10000.** Another PC works as well: choose the network card on the page *Sensor* |

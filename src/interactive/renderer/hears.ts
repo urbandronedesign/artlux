@@ -38,12 +38,13 @@ export function createListening(n: number, first: Project): Listening {
     let m = maps.get(a.name); if (m?.key !== key) maps.set(a.name, m = { key, map: areaMap(a, size) });
     return { name: a.name, from: a.from, join: a.join, smooth: a.smooth, ahead: a.ahead, edgeIn: a.edgeIn, edgeOut: a.edgeOut, map: m.map, ...(says && { says }) };
   };
-  /** Those of the room. Without one: the first surface that sends, laid over the whole first screen. */
+  /** Those of the room. Without one: the floor that sends, laid over the whole first screen. */
   function areas(now: TrackingSnapshot | null): SeenArea[] {
     const own = project.room.areas ?? {}, l = Object.keys(own).sort().map(id => own[id]!).filter(a => a.kind === 'people');
     if (l.length) return l.map(a => ready(a));
-    const s = now?.surfaces.find(x => x.scaleX > 0 && x.scaleY > 0), screen = outputOrder(project.room.outputs).find(id => project.room.outputs[id]!.kind === 'screen');
-    return [ready(areaDefault(screen ? [screen] : [], s && { width: s.scaleX, height: s.scaleY }), NOT_ADJUSTED)];
+    // The floor of ArtLux Show is SOL and its wall is MUR. Both send, in any order, and hands on a wall are nobody who walks.
+    const sent = now?.surfaces.filter(x => x.scaleX > 0 && x.scaleY > 0 && x.surface !== 'MUR'), s = sent?.find(x => x.surface === 'SOL') ?? sent?.[0], screen = outputOrder(project.room.outputs).find(id => project.room.outputs[id]!.kind === 'screen');
+    return [ready(areaDefault(screen ? [screen] : [], s ? { surface: s.surface, width: s.scaleX, height: s.scaleY } : { surface: 'SOL', width: 5.825, height: 3.125 }), NOT_ADJUSTED)];
   }
   const there = () => heard || !!status && (!!status.chosen[n] || status.now.is === 'there' || status.now.is === 'taken' || status.now.is === 'wrong');
   const me: Listening = {
