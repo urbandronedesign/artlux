@@ -63,6 +63,15 @@ test('look: a node shows what it has itself, and the start value only beside it'
   assert.match(t, / {2}Formula text = "A \* B" \(a new node: "A \+ B"\)/); assert.match(t, / {2}B number = 6 \(a new node: 0\)/); assert.match(t, / {2}A number = 1 < area\.Result|A number[^=\n]*< area\.Result/);
 });
 
+test('recipes: what they say of their times and of a lifted puck can be done as it is written', async () => {
+  const lamp = new Desk(empty());
+  await lamp.edit([{ do: 'addRecipe', name: 'A light that follows a puck' }]);
+  await lamp.edit([{ do: 'addNode', id: 'on', use: 'artlux/multiply@1' }, { do: 'connect', from: 'range.Output', to: 'on.A' }, { do: 'connect', from: 'puck.Here', to: 'on.B' }, { do: 'connect', from: 'on.Result', to: 'lamps.Colour' }]);
+  const pages = new Desk(empty());
+  await pages.edit([{ do: 'addRecipe', name: 'Screens one after the other' }]);
+  await pages.edit([{ do: 'changeArrow', machine: { graph: 'root', node: 'steps' }, id: 'a1', change: { when: { after: 5000 } } }, { do: 'setSetting', id: 'idle', name: 'Seconds', value: 30 }]);
+});
+
 test('every edit of the contract is in the language, and its example is right', () => {
   for (const k of DOS) assert.match(GRAMMAR, new RegExp(`\\b${k}\\b`), k);
   for (const k of DOS) assert.equal((EXAMPLES[k] as Edit).do, k);
