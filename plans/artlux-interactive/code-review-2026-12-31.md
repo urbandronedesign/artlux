@@ -102,8 +102,9 @@ Found with `tsc --noUnusedLocals --noUnusedParameters`. Tiny, no risk.
 `packages/ix-browser/package.json:9`, `@artlux/ix-help` in `packages/ix-chat/package.json:12`.
 `package-lock.json` changes too. `ix-check.cjs` may still allow the import, which is fine. Tiny, low risk.
 
-**11.** CSS classes `.s4` and `.s5` (`packages/ix-puck/src/widgets/palette.css:8`): the signs use `s0` to
-`s3` only, and no code builds the class name. Tiny, no risk.
+**11.** Wrong, nothing to remove: `.s4` and `.s5` (`packages/ix-puck/src/widgets/palette.css:8`) are used.
+`spots()` and `slices()` in `widgets/signs.tsx` build the class name (`s0`, `s1` …): the button ring has six
+spots and the radial menu five slices.
 
 Nothing else of weight. Many exports are used only in their own file; that is not dead code.
 `main/feeds.worker.ts` looks unused but is a build entry.
@@ -172,7 +173,7 @@ timing or performance work, so it can go last.
 | 4 | Run the real lamp output test in CI (Mac, Linux) | 12 | The push run shows it as run, not skipped | `.github/workflows/interactive.yml` | no |
 | 5 | `m4v` in *Try* | 4 | New case in the `try-block` test of `ix-canvas`, or a new one | `packages/ix-canvas/src/try-block.ts`, its test | package only |
 | 6 | Run the three guards in the Interactive CI | 5 | The three commands pass here, then the run on a push | `.github/workflows/interactive.yml` | no |
-| 7 | Remove the unused import, parameters, CSS | 9, 11 | `npx tsc -p tsconfig.interactive.json`, the tests of `ix-mcp`, `ix-project`, `ix-puck` by path | `mend.ts`, `outline.ts`, `people.ts`, `apply.ts`, `palette.css` | no |
+| 7 | Remove the unused import and parameters | 9 | `npx tsc -p tsconfig.interactive.json`, the tests of `ix-mcp`, `ix-project`, `ix-puck` by path | `mend.ts`, `outline.ts`, `people.ts`, `apply.ts` | no |
 | 8 | Remove the two unused dependencies | 10 | `npm run ix` (borders and types) | two `package.json`, `package-lock.json` | no |
 | 9 | Use `SDF_SLICE` | 8 | the `ix-draw` SDF tests by path | `packages/ix-draw/src/sdf/nodes.ts` | yes |
 | 10 | Run the twelve walks, add those that pass (all twelve are farm-safe, after step 0) | 6 | `node tests/interactive/all.cjs` | `tests/interactive/all.cjs`, walks that need a repair | run last |
