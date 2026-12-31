@@ -118,7 +118,8 @@ const SAYS: Record<string, string> = {
     Shift: Begins later in the wave: 0.5 is half a wave. A list gives a wave for each copy.
     Shape: The form of Wave. Sine is soft, Triangle even, Square jumps between 0 and 1, Sawtooth goes up and falls back.
     > Wave: Goes softly up and down between 0 and 1.
-    > Phase: Goes evenly from 0 to 1, then begins again. For things that turn.`,
+    > Phase: Goes evenly from 0 to 1, then begins again. For things that turn.
+    > New Wave: Fires each time a new wave begins. With Speed 1 that is once each second.`,
   damper: `
     Input: What it follows. With a list, each copy goes its own way.
     Time: How long it takes to get nearly there. 0 follows at once.
@@ -222,9 +223,12 @@ const SAYS: Record<string, string> = {
     > Level: How loud its films are at this moment, 0 to 1. Wire it to a light or to the size of a thing.`,
   animator: `
     Play: Begins again from 0. Without a wire it begins with its block.
+    Delay: How long it waits at 0 after Play. Another Play begins the wait again.
+    Reset: Puts it back to 0, where it waits for the next Play.
     Seconds: How long the whole way takes.
     Mode: Go stays at 1. Go and come back ends at 0. Repeat never ends.
-    > Value: Goes from 0 to 1.
+    Easing: How it moves. Soft starts and stops gently. Overshoot goes a little too far, Bounce falls and jumps.
+    > Value: Goes from 0 to 1. With Overshoot it goes a little above 1 on the way.
     > Finished: Fires at the end. With Repeat it never fires.`,
   transition: `
     Input: The value that changes suddenly.

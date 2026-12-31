@@ -31,6 +31,8 @@ export interface NodeIx {
   hears: Set<string>; fires: Set<string>;
   /** The inputs where a wire arrives, events too. */
   wired: Set<string>;
+  /** Its outputs from which a wire leaves. */
+  leads: Set<string>;
   /** What it gives is known before its inputs are: a FrameDelay, a Channel. */
   delay: boolean;
   /** For a node of the room, `values` holds its inputs. */
@@ -69,7 +71,7 @@ function build(project: Project, registry: Registry, path: string, graphs: Proje
   const byId = new Map<Id, NodeIx>(), plays = new Map<NodeIx, NodeIx[]>();
   const nodes = Object.keys(graph.nodes).sort(cmp).map((id, i): NodeIx => {
     const node = graph.nodes[id]!, use = node.use;
-    const n: NodeIx = { i, id, use, name: node.name ?? id, path, node, kind: 'none', sig: '', set: {}, ins: [], outs: [], hears: new Set(), fires: new Set(), wired: new Set(), delay: use === DELAY || use === CHANNEL_NODE, room: own(LIBRARY, use)?.place === 'root', sized: false, drawn: SHOWN.has(use), feeds: use === THREE_CODE || Object.hasOwn(DRAW, use), loop: false, problems: [] };
+    const n: NodeIx = { i, id, use, name: node.name ?? id, path, node, kind: 'none', sig: '', set: {}, ins: [], outs: [], hears: new Set(), fires: new Set(), wired: new Set(), leads: new Set(), delay: use === DELAY || use === CHANNEL_NODE, room: own(LIBRARY, use)?.place === 'root', sized: false, drawn: SHOWN.has(use), feeds: use === THREE_CODE || Object.hasOwn(DRAW, use), loop: false, problems: [] };
     byId.set(id, n);
     return n;
   });
@@ -123,6 +125,7 @@ function build(project: Project, registry: Registry, path: string, graphs: Proje
   for (const w of [...graph.wires].sort((a, b) => cmp(a.from[0], b.from[0]) || cmp(a.from[1], b.from[1]))) {
     const node = byId.get(w.from[0]), to = `${w.to[0]}/${w.to[1]}`;
     if (node) byId.get(w.to[0])?.wired.add(w.to[1]);
+    byId.get(w.from[0])?.leads.add(w.from[1]);
     if (node && !wires.has(to)) wires.set(to, source(node, w.from[1]));
   }
   for (const n of nodes) n.ins = (pinsIn.get(n) ?? []).map(pin => {

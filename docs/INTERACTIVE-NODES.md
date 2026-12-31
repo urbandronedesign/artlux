@@ -693,25 +693,28 @@ Also found by: sequence, film, duration, loop, repeat, tracks, clips, keyframes,
 
 ### Animator
 
-Goes once from 0 to 1 when Play arrives. Use it to move or to fade something. It can also come back, or repeat.
+Goes once from 0 to 1 when Play arrives. Use it to move or to fade something. It can also come back, or repeat. Easing makes it soft, or lets it bounce.
 
-| Input | Takes | Meaning |
-| --- | --- | --- |
-| **Play** | event | Begins again from 0. Without a wire it begins with its block. |
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Play** | event |  |  | Begins again from 0. Without a wire it begins with its block. |
+| **Delay** (More) | number | 0 s | 0 s or more | How long it waits at 0 after Play. Another Play begins the wait again. |
+| **Reset** (More) | event |  |  | Puts it back to 0, where it waits for the next Play. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Seconds** | number | 1 s | 0.01 s or more | How long the whole way takes. |
 | **Mode** | choice | Go | Go, Go and come back, Repeat | Go stays at 1. Go and come back ends at 0. Repeat never ends. |
+| **Easing** | choice | Straight | Straight, Soft, Soft start, Soft end, Overshoot, Bounce | How it moves. Soft starts and stops gently. Overshoot goes a little too far, Bounce falls and jumps. |
 
 | Output | Gives | Limits | Meaning |
 | --- | --- | --- | --- |
-| **Value** | number | 0 to 1 | Goes from 0 to 1. |
+| **Value** | number | 0 to 1 | Goes from 0 to 1. With Overshoot it goes a little above 1 on the way. |
 | **Finished** | event |  | Fires at the end. With Repeat it never fires. |
 
 **Try this (F1):** Tap the table with one finger. The strip gets warm and cold again. Tap in the middle of it: it begins again.
 
-Also found by: animate, movement, ramp, fade in, repeat, ease, easing, tween, delay, restart.
+Also found by: animate, movement, ramp, fade in, repeat, ease, easing, delay, tween, restart, bounce in, stagger.
 
 ### Glide
 
@@ -814,10 +817,11 @@ A soft wave between 0 and 1, for all that swings or breathes. Its second output,
 | --- | --- | --- |
 | **Wave** | number, or a list | Goes softly up and down between 0 and 1. |
 | **Phase** | number, or a list | Goes evenly from 0 to 1, then begins again. For things that turn. |
+| **New Wave** (More) | event | Fires each time a new wave begins. With Speed 1 that is once each second. |
 
 **Try this (F1):** Compare the two strips. Then change Speed: 1 is once each second, 0.1 is once in ten seconds.
 
-Also found by: sine, wave, slow movement, phase, speed, travel, go round, slow wave, oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave.
+Also found by: sine, wave, metronome, every second, slow movement, phase, speed, travel, go round, slow wave, oscillator, sinewave, sawtooth, breathe, pulse, blink, swing, wave generator, square wave, metro, timer every, tick.
 
 ### Damper
 

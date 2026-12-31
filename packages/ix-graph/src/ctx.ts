@@ -42,6 +42,7 @@ export class Ctx<L extends { run: { id: number; since: number }; puck?: PuckId }
   get show() { return this.#h.frame.show!; }
   get page() { return this.#h.page(this.#l); }
   wired(pin: string) { return this.#n.wired.has(pin); }
+  leads(pin: string) { return this.#n.leads.has(pin); }
   given(pin: string) { if (this.#n.wired.has(pin)) return 'wire' as const; const v = own(this.#n.node.in, pin); return v === undefined ? undefined : 'channel' in v ? 'channel' as const : 'value' as const; }
   channel(id: string, puck?: PuckId) { return this.#h.channel(id, puck ?? this.#l.puck, this.#l, this.#n); }
   limits(id: string) { return this.#h.limits(id); }

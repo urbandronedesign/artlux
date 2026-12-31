@@ -10,6 +10,7 @@ import type { Held } from './given.ts';
 import { each, LIST_CODE } from './lists.ts';
 import { cosSin, turn } from './circle.ts';
 import { DAMPER_CODE } from './damper.ts';
+import { ease } from './ease.ts';
 import { SMALL_CODE, SMALL_STEADY } from './small.ts';
 import { TOUCHES_CODE } from './touches.ts';
 import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
@@ -34,6 +35,8 @@ const between = (a: number, b: number, u: number): number => u < 0.5 ? a + (b - 
 /** The one node whose output is known before its input: the evaluation treats it apart. */
 export const DELAY = 'artlux/framedelay@1';
 const NOTHING = { Text: '', Switch: false, Colour: { r: 0, g: 0, b: 0 }, Point: { x: 0, y: 0 }, List: [] } satisfies Record<string, Value>;
+/** The setting Easing of *Animator*; Straight is none of them. The curves are those of the Timeline. */
+const CURVES: Record<string, string> = { Soft: 'easeInOutCubic', 'Soft start': 'easeInCubic', 'Soft end': 'easeOutCubic', Overshoot: 'easeOutBack', Bounce: 'easeOutBounce' };
 /** One wave, from 0 to 1. Each begins where Sine does, in the middle and on its way up, but for the Sawtooth, which is Phase. */
 const SHAPES: Record<string, (u: number) => number> = { Triangle: u => (u < 0.25 ? 0.5 + 2 * u : u < 0.75 ? 1.5 - 2 * u : 2 * u - 1.5), Square: u => (u < 0.5 ? 1 : 0), Sawtooth: u => u }, sine = (u: number): number => 0.5 + 0.5 * Math.sin(2 * Math.PI * u);
 
@@ -92,9 +95,12 @@ const CODE: Record<string, Code<any>> = {
   'artlux/lfo@1': code<{ phase: number; speed: number } | null>({
     create: () => null,
     update: (ctx, i, m) => {
-      const speed = num(i.Speed), phase = ((m?.phase ?? 0) + ((m?.speed ?? speed) + speed) / 2 * ctx.dt / 1000) % 1;
+      const speed = num(i.Speed), sum = (m?.phase ?? 0) + ((m?.speed ?? speed) + speed) / 2 * ctx.dt / 1000, phase = sum % 1;
+      // One event for each round, at its moment. Several rounds in one image are one event. The same `sum` as the phase: with another one, a rounding would lose a round.
+      const seconds = ctx.dt / 1000, was = m?.speed ?? speed, left = 1 - (m?.phase ?? 0), fire: Fire = [];
+      if (m && sum >= 1 && ctx.leads('New Wave')) fire.push({ pin: 'New Wave', t: ctx.t - ctx.dt + Math.min(ctx.dt, 2000 * left / (was + Math.sqrt(Math.max(0, was * was + 2 * (speed - was) / seconds * left)))) });
       const by = { Shift: i.Shift ?? 0 }, shape = SHAPES[String(ctx.set.Shape)];
-      return { out: { Wave: each(by, r => (shape ? shape(turn(phase + num(r.Shift), 1)) : sine(phase + num(r.Shift)))), Phase: each(by, r => turn(phase + num(r.Shift), 1)) }, memory: { phase, speed } };
+      return { out: { Wave: each(by, r => (shape ? shape(turn(phase + num(r.Shift), 1)) : sine(phase + num(r.Shift)))), Phase: each(by, r => turn(phase + num(r.Shift), 1)) }, memory: { phase, speed }, fire };
     },
   }),
 
@@ -180,13 +186,14 @@ const CODE: Record<string, Code<any>> = {
     },
   }),
 
-  'artlux/animator@1': code<Clock>({
+  'artlux/animator@1': code<Clock | null>({
     live: true,
-    create: ctx => clockFrom(ctx, 'Play', ctx.set.Mode === 'Repeat' ? 0 : num(ctx.set.Seconds) * 1000),
-    update: (ctx, _, m) => {
-      const mode = ctx.set.Mode, length = num(ctx.set.Seconds) * 1000, { fire, ...memory } = clock(ctx, m, 'Play', mode === 'Repeat' ? 0 : length);
+    create: () => null,
+    update: (ctx, i, m) => {
+      const mode = ctx.set.Mode, length = num(ctx.set.Seconds) * 1000, plays = mode === 'Repeat' ? 0 : length, delay = num(i.Delay) * 1000, { fire, ...memory } = clock(ctx, m ?? clockFrom(ctx, 'Play', plays, delay), 'Play', plays, delay), curve = CURVES[String(ctx.set.Easing)];
       const x = memory.start === null ? 0 : Math.max(0, ctx.t - memory.start) / length, way = memory.done && memory.start !== null ? 1 : Math.min(1, x);
-      return { out: { Value: mode === 'Repeat' ? x % 1 : mode === 'Go and come back' ? 1 - Math.abs(2 * way - 1) : way }, memory, fire };
+      const v = mode === 'Repeat' ? x % 1 : mode === 'Go and come back' ? 1 - Math.abs(2 * way - 1) : way;
+      return { out: { Value: v <= 0 || v >= 1 ? v : ease(curve, v) }, memory, fire };
     },
   }),
 

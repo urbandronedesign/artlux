@@ -75,6 +75,8 @@ export interface NodeCtx {
   gave?: Record<string, Value>;
   /** Does a wire arrive on this input? A node that waits for an event nobody can send would never do anything. */
   wired: (pin: string) => boolean;
+  /** Does a wire leave from this output? An event of each round is not sent to nobody. */
+  leads: (pin: string) => boolean;
   /** What feeds this input: a wire, a channel that it follows, or a value that somebody wrote. Undefined: its start value. */
   given: (pin: string) => 'wire' | 'channel' | 'value' | undefined;
   /** The puck this run is around, if any. */

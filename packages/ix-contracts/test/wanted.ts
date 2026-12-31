@@ -79,6 +79,7 @@ const FOUND = `
   folder: SceneFile
   arduino, esp32, esp8266, sensor, microcontroller, websocket: WebSocketReceiver, WebSocketSender
   osc, udp, touchdesigner, qlab, touchosc: OSCReceiver, OSCSender
+  metronome: LFO
   spring, bounce, elastic: Damper
   sort, reverse, ranking, alphabetical: Sort
   average, mean, minmax, highest, lowest: Sum

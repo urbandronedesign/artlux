@@ -5,7 +5,7 @@
 
 **Time**
 - `timeline` Start<event>, Film 1<file>, Film 2<file>, Ends After=0 s, Volume=1, Length=10000 ms, Loop=false, Sound=false → Picture, Position, Level
-- `animator` Play<event>, Seconds=1 s, Mode=Go/Go and come back/Repeat → Value. Goes once from 0 to 1 when Play arrives
+- `animator` Play<event>, Delay=0 s, Seconds=1 s, Mode=Go/Go and come back/Repeat, Easing=Straight/Soft/Soft start/Soft end/Overshoot/Bounce → Value. Goes once from 0 to 1 when Play arrives
 - `glide` Target=0, Seconds=2 s, Seconds Back=0 s → Value, Moving. Goes to a number in a given time, with a soft start and a soft end
 - `actor` From*<transform>, To*<transform>, Go*=false, Start<event>, Speed*=400, Stop Short*=0, Rhythm=0.3, Stay=2 s, Speed Back*=0, Soft=0.6 s, Turn Time=0.8 s, Arc*=0, Ground<transform>, Heights<list>, Seed=1, Looks=Front/Back/Left/Right, Upright=true → Transform, Way, At Home, On The Way, There
 - `keys` Position*=0, Places="0, 0.5, 1", Values="0, 1, 0", Between=Soft/Straight/Steps, Zoom=false → Value

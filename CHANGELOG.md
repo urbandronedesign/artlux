@@ -2,6 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Animator with Easing, Delay and Reset, and an LFO that fires.** *Easing* makes the movement soft, lets it go too far or
+  bounce. *New Wave* of the *LFO* fires once in each wave: with Speed 1 every second.
 - **Damper for places, colours and angles, and a spring.** The new setting *Kind* says what it follows. An angle goes the short
   way over 0. A list works too, and with *Bounce* it swings like a spring. Old projects move exactly as before.
 - **Sort: a list in order.** Numbers by size, words from A to Z, or names by their points. *Index* puts a second list in the
