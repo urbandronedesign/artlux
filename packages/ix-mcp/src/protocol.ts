@@ -26,11 +26,11 @@ export function serve(tools: Tools, transport: Transport, shaken = false): { sto
       if (!isObj(meta[`${PREFIX}clientCapabilities`])) throw new Wrong(-32602, `Invalid params: _meta needs ${PREFIX}clientCapabilities`);
     } else if (method === 'initialize') {
       shaken = true;
-      return { protocolVersion: LEGACY.includes(params.protocolVersion) ? params.protocolVersion : LEGACY[0], capabilities: caps, serverInfo: INFO, instructions: INSTRUCTIONS };
+      return { protocolVersion: LEGACY.includes(params.protocolVersion) ? params.protocolVersion : LEGACY[0], capabilities: caps, serverInfo: INFO, instructions: tools.instructions ?? INSTRUCTIONS };
     } else if (method === 'ping') return {};
     else if (!shaken) throw new Wrong(-32602, `Invalid params: _meta needs ${PREFIX}protocolVersion ("${MODERN}"), or send initialize first (${LEGACY.join(', ')})`);
     const done = (r: object, keep = false) => (modern ? { resultType: 'complete', ...r, ...(keep && { ttlMs: 3_600_000, cacheScope: 'private' }), _meta: { [`${PREFIX}serverInfo`]: INFO } } : r);
-    if (method === 'server/discover' && modern) return done({ supportedVersions: [MODERN], capabilities: caps, instructions: INSTRUCTIONS }, true);
+    if (method === 'server/discover' && modern) return done({ supportedVersions: [MODERN], capabilities: caps, instructions: tools.instructions ?? INSTRUCTIONS }, true);
     if (method === 'tools/list') return done({ tools: tools.list }, true);
     if (method === 'tools/call') {
       if (typeof params.name !== 'string') throw new Wrong(-32602, 'Invalid params: name is missing');

@@ -35,6 +35,16 @@ test('what is offered depends on the host, and each description says enough and 
   }
 });
 
+test('a program outside is told of no tool that the host has not', async () => {
+  const ok = () => ({ ok: true as const, id: '1' });
+  const words = (h: object) => { const t = createTools({ project: autumn, ...h }); return `${t.instructions}\n${JSON.stringify(t.list)}`; };
+  // As the command-line server of a folder: it changes the piece itself, and has neither a test page nor pictures.
+  assert.doesNotMatch(words({ apply: ok, undo: ok }), /try_code|with see|tool see|PROPOSED|propose_show/);
+  // With everything, as the app's own chat reads it.
+  const all = createTools({ project: autumn, propose: ok, tryCode: ok as never, see: ok as never, show: { read: ok, propose: ok } as never });
+  assert.equal(all.instructions, INSTRUCTIONS); assert.match(JSON.stringify(all.list), /hear it only with the tool see/);
+});
+
 test('every edit of the contract is in the language, and its example is right', () => {
   for (const k of DOS) assert.match(GRAMMAR, new RegExp(`\\b${k}\\b`), k);
   for (const k of DOS) assert.equal((EXAMPLES[k] as Edit).do, k);
