@@ -1,5 +1,6 @@
 // A saved mapping as one file, for another project or another PC. The calibration files are inside it. What comes in is a file of a stranger: everything in it is looked at before anything is used.
-import type { Id, Line, SavedMapping, SavedScreen } from '@artlux/ix-contracts';
+import { badArea } from '@artlux/ix-contracts';
+import type { Id, Line, RoomArea, SavedMapping, SavedScreen } from '@artlux/ix-contracts';
 import { UPGRADES, read, Refusal, text } from './files.ts';
 import { isObj, sorted } from './core.ts';
 
@@ -38,7 +39,16 @@ export function savedFrom(name: string, content: string): { ok: true; mapping: S
     // Of a screen only what belongs to it: a monitor or an address that somebody wrote in never gets into a project.
     const screens = Object.fromEntries(sorted(m.screens).map((id): [Id, SavedScreen] => { const { name, width, height, mapping, pieces, picture, calibrated } = m.screens[id]!; return [id, { name, width, height, ...mapping && { mapping }, ...pieces && { pieces }, ...picture && { picture }, ...typeof calibrated === 'object' && { calibrated: { file: calibrated.file, region: calibrated.region } } }]; }));
     for (const s of Object.values(screens)) { const no = tooMuch(s); if (no) throw new Refusal(`"${name}" cannot be used: ${no}`); }
-    const mapping: SavedMapping = { format: m.format, id: m.id, name: m.name.replace(/\s+/g, ' ').trim(), at: m.at, screens }, asked = names(mapping), out: Record<string, string> = {};
+    // An area too: only what belongs to it, only on screens of this file, and only what an edit would take.
+    if (Object.keys(m.areas ?? {}).length > MOST_SCREENS) throw new Refusal(`"${name}" has more than ${MOST_SCREENS} areas`);
+    const areas = sorted(m.areas ?? {}).flatMap((id): [Id, RoomArea][] => {
+      const { name: called, from, kind, screens: on, place: p, join, smooth, ahead, edgeIn, edgeOut } = m.areas![id]!;
+      const place: RoomArea['place'] = p.by === 'marks' ? { by: p.by, floor: p.floor, picture: p.picture } : { by: p.by, width: p.width, height: p.height, x: p.x, y: p.y, turn: p.turn, mirror: p.mirror };
+      const a: RoomArea = { name: called, from, kind, screens: on, place, ...join !== undefined && { join }, ...smooth !== undefined && { smooth }, ...ahead !== undefined && { ahead }, ...edgeIn !== undefined && { edgeIn }, ...edgeOut !== undefined && { edgeOut } };
+      const no = badArea(a); if (no) throw new Refusal(`"${name}" cannot be used: ${no.replace(/\.$/, '')}`);
+      return on.every(s => Object.hasOwn(screens, s)) ? [[id, a]] : [];
+    });
+    const mapping: SavedMapping = { format: m.format, id: m.id, name: m.name.replace(/\s+/g, ' ').trim(), at: m.at, screens, ...areas.length && { areas: Object.fromEntries(areas) } }, asked = names(mapping), out: Record<string, string> = {};
     if (!isObj(files) || asked.size > MOST_FILES) throw new Refusal(`"${name}" is damaged: its calibration files cannot be read`);
     for (const f of asked) { const v = Object.hasOwn(files, f) ? files[f] : undefined; if (typeof v !== 'string' || !v || v.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) throw new Refusal(`"${name}" is damaged: the calibration file ${f.split('/').at(-1)} is missing in it`); out[f] = v; }
     return { ok: true, mapping, files: out };

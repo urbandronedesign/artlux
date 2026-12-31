@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, StateRef, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badDevice, badPieceName, badThing, MOST_OBJECTS, CHANNEL_NODE, DEVICE_KINDS, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, TABLE_OBJECT, TALKS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badArea, badDevice, badPieceName, badThing, MOST_OBJECTS, CHANNEL_NODE, DEVICE_KINDS, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, PUCKS, readTracks, REGION_NAMES, regionBad, renamedItems, restPins, SCREEN, TABLE_OBJECT, TALKS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import { stateAt, stateKey, statesFor } from './state-refs.ts';
 import { frameAround, frameNodes, hasRegions, notInRegion, regionOf } from './region-of.ts';
@@ -30,7 +30,7 @@ const FIELDS: Record<Edit['do'], string[]> = {
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
   addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'], setRegion: ['id', 'change'],
-  renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], setDevice: ['id', 'device'], removeDevice: ['id'], setObject: ['id', 'object'], removeObject: ['id'], renamePiece: ['output', 'from', 'to'],
+  renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], setDevice: ['id', 'device'], removeDevice: ['id'], setObject: ['id', 'object'], removeObject: ['id'], setArea: ['id', 'area'], removeArea: ['id'], renamePiece: ['output', 'from', 'to'],
   setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'], renameProject: ['name'],
 };
 const onlyFields = (v: unknown, known: string[]) => {
@@ -702,7 +702,10 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const out = get(p.room.outputs, e.id) ?? no(`There is no output "${e.id}"`);
       const uses = nodeUses(p, n => n.set?.Output === e.id);
       if (uses.length) no(`The output "${out.name}" is used by ${list(uses)}`);
-      return { ...p, room: { ...p.room, outputs: without(p.room.outputs, e.id) } };
+      const room = { ...p.room, outputs: without(p.room.outputs, e.id) };
+      // An area keeps its marks, which were walked: it only lies on one screen less, and the check says when none is left.
+      if (Object.values(room.areas ?? {}).some(a => a.screens.includes(e.id))) room.areas = Object.fromEntries(Object.entries(room.areas!).map(([k, a]) => [k, a.screens.includes(e.id) ? { ...a, screens: a.screens.filter(s => s !== e.id) } : a]));
+      return { ...p, room };
     }
     case 'setDevice': {
       if (!isId(e.id)) no(`${show(e.id)} cannot be an id`);
@@ -732,6 +735,21 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       if (uses.length) no(`The object "${o.name}" is used by ${list(uses)}`);
       const { objects, ...room } = p.room, left = without(objects!, e.id);
       return { ...p, room: { ...room, ...(Object.keys(left).length && { objects: left }) } };
+    }
+    case 'setArea': {
+      if (!isId(e.id)) no(`${show(e.id)} cannot be an id`);
+      const all = p.room.areas ?? {}, was = get(all, e.id), a = take(e.area, shape.area, 'area', was), bad = badArea(a);
+      if (bad) no(bad);
+      // One that is gone already may stay, so that the rest of a broken one can still be changed.
+      for (const s of a.screens) if (!was?.screens.includes(s) && get(p.room.outputs, s)?.kind !== 'screen') no(`There is no screen "${s}"`);
+      if (sorted(all).some(id => id !== e.id && all[id]!.name === a.name)) no(`Another area is already named "${a.name}"`);
+      return { ...p, room: { ...p.room, areas: { ...all, [e.id]: a } } };
+    }
+    case 'removeArea': {
+      if (!get(p.room.areas, e.id)) no(`There is no area "${e.id}"`);
+      const { areas, ...room } = p.room, left = without(areas!, e.id);
+      // The last one takes the field along: the file is as before the first.
+      return { ...p, room: { ...room, ...(Object.keys(left).length && { areas: left }) } };
     }
     case 'renamePiece': return renamePiece(p, e);
     case 'setMapping': {

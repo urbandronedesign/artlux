@@ -109,7 +109,7 @@ const FIRST = ['format', 'id', 'name', 'use', 'kind', 'first', 'from', 'to', 'wh
 const rank = (k: string) => { const i = FIRST.indexOf(k); return i < 0 ? FIRST.length : i; };
 const order = (o: object) => sorted(o).sort((a, b) => rank(a) - rank(b) || cmp(a, b));
 /** The keys of these objects are ids, so none goes first: a node called `name` must not jump. */
-const RECORDS = new Set(['nodes', 'states', 'blocks', 'pucks', 'channels', 'outputs', 'devices', 'objects', 'in', 'set', 'example', 'screens', 'on']);
+const RECORDS = new Set(['nodes', 'states', 'blocks', 'pucks', 'channels', 'outputs', 'devices', 'objects', 'areas', 'in', 'set', 'example', 'screens', 'on']);
 const keysOf = (o: Data, key: string) => (RECORDS.has(key) ? sorted(o) : order(o));
 
 function compact(v: unknown, key = ''): string {

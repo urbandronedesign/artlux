@@ -3,6 +3,7 @@ import type { Origin, Sheet } from './blocks.ts';
 import type { PinSpec } from './nodes.ts';
 import type { Region } from './regions.ts';
 import type { RoomDevice } from './talk.ts';
+import type { RoomArea } from './area.ts';
 import type { LightProfile } from './light.ts';
 import type { TableThing } from './objects.ts';
 import type { Id, Ms, PinKind, PuckId, Value, ValueKind } from './values.ts';
@@ -202,12 +203,12 @@ export type Output =
   /** A lamp that DMX drives (light.ts), or a row of equal ones, one after the other. `step`: channels from one to the next, when it is not the size of the mode. `enttec`: a box on USB;
    *  then `host` is only its name here: which port that is belongs to this PC, as a monitor does. */
   | { kind: 'light'; name: string; profile: LightProfile; mode: string; count?: number; step?: number; host: string; universe: number; channel: number; protocol: 'artnet' | 'sacn' | 'enttec' };
-export interface Room { format: number; outputs: Record<Id, Output>; /** Boards and programs it speaks with (talk.ts). Absent: none, and the file is that of an older version. */ devices?: Record<Id, RoomDevice>; /** Things that may stand on its table and are no pucks (objects.ts). Absent: none, as before. */ objects?: Record<Id, TableThing>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
+export interface Room { format: number; outputs: Record<Id, Output>; /** Boards and programs it speaks with (talk.ts). Absent: none, and the file is that of an older version. */ devices?: Record<Id, RoomDevice>; /** Things that may stand on its table and are no pucks (objects.ts). Absent: none, as before. */ objects?: Record<Id, TableThing>; /** Where the floors that sensors see lie in the pictures (area.ts). Absent: none, as before. */ areas?: Record<Id, RoomArea>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
 type ScreenOut = Extract<Output, { kind: 'screen' }>;
 /** How one screen lies on the real thing. Not its monitor, not what it shows. */
 export type SavedScreen = Pick<ScreenOut, 'name' | 'width' | 'height' | 'mapping' | 'pieces' | 'picture' | 'calibrated'>;
 /** A mapping that was kept by name, such as one for each place the piece goes to. By the id that a screen had when it was saved; on another room its name counts. */
-export interface SavedMapping { format: number; id: Id; name: string; /** When it was saved, as `2026-12-25T10:00:00.000Z`. */ at: string; screens: Record<Id, SavedScreen> }
+export interface SavedMapping { format: number; id: Id; name: string; /** When it was saved, as `2026-12-25T10:00:00.000Z`. */ at: string; screens: Record<Id, SavedScreen>; /** The areas that lie on these screens. Absent: none, and the file is as before. */ areas?: Record<Id, RoomArea> }
 /** Letters without their accents and all small, and each number by itself. No sorter of the PC: the order must be the same everywhere. */
 const counted = (s: string): string[] => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\d+|\D+/g) ?? [];
 /** As one counts: Screen 2 before Screen 10. */

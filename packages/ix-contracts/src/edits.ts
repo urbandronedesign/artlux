@@ -6,6 +6,7 @@ import type { PinsOf } from './nodes.ts';
 import type { Region } from './regions.ts';
 import type { RoomDevice } from './talk.ts';
 import type { TableThing } from './objects.ts';
+import type { RoomArea } from './area.ts';
 
 /** Which graph: 'root', 'block:<part>' or 'puck:<part>'. */
 export type GraphPath = string;
@@ -56,6 +57,9 @@ export type Edit =
   /** A thing that may stand on the table. */
   | { do: 'setObject'; id: Id; object: TableThing }
   | { do: 'removeObject'; id: Id }
+  /** Where a sensor's floor lies in the pictures. It is measured in the room. */
+  | { do: 'setArea'; id: Id; area: RoomArea }
+  | { do: 'removeArea'; id: Id }
   /** One object of a projector, and with it the input of the Screen node: its wire stays. */
   | { do: 'renamePiece'; output: Id; from: string; to: string }
   /** A mapping that is kept by name, whole: a new one, or in the place of the one with this id. */

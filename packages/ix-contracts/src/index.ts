@@ -30,6 +30,7 @@ export * from './av.ts';
 export * from './sound-fx.ts';
 export * from './pd.ts';
 export * from './talk.ts';
+export * from './area.ts';
 export * from './objects.ts';
 export * from './people.ts';
 export * from './light.ts';

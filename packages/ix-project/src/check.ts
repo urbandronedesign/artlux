@@ -1,6 +1,6 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badArea, badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
@@ -49,6 +49,25 @@ function checkDevices(devices: Record<string, RoomDevice>, say: Report) {
     if (d.kind !== 'websocket' || d.way !== 'in') continue;
     const other = ports.get(d.port);
     if (other !== undefined) say('error', `"${other}" and "${d.name}" wait on the same port ${d.port}: give one of them another`, where); else ports.set(d.port, d.name);
+  }
+}
+function checkAreas(p: Project, say: Report) {
+  const names = new Set<string>(), areas = p.room.areas ?? {};
+  for (const id of sorted(areas)) {
+    const a = areas[id]!, q = `The area "${a.name}"`, bad = badArea(a);
+    if (!isId(id)) say('error', `${q} has a bad id "${id}"`);
+    if (bad) say('error', `${q}: ${bad}`);
+    if (names.has(a.name)) say('error', `Two areas are named "${a.name}"`);
+    names.add(a.name);
+    if (!a.screens.length) say('warning', `${q} lies on no screen`);
+    for (const s of a.screens) if (get(p.room.outputs, s)?.kind !== 'screen') say('error', `${q} lies on a screen that is not in the room ("${s}")`);
+    // One picture over several projectors: each of its screens must be fed alike. One that has no wire yet says nothing.
+    const shown = a.screens.flatMap(s => {
+      const nodes = Object.entries(p.root.nodes).filter(([, n]) => n.use === 'artlux/screen@1' && n.set?.Output === s).map(([k]) => k);
+      const from = [...new Set(p.root.wires.filter(w => nodes.includes(w.to[0])).map(w => JSON.stringify(w.from)))].sort().join();
+      return from ? [from] : [];
+    });
+    if (new Set(shown).size > 1) say('warning', `${q} lies on two screens that show different pictures`);
   }
 }
 function checkObjects(objects: NonNullable<Project['room']['objects']>, say: Report) {
@@ -395,6 +414,7 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
   checkMappings(project.room.outputs, say);
   checkDevices(project.room.devices ?? {}, say);
   checkObjects(project.room.objects ?? {}, say);
+  checkAreas(project, say);
   for (const id of sorted(project.mappingsUnread ?? {})) say('warning', `A saved mapping cannot be read, and stays as it is. ${project.mappingsUnread![id]!.why}`);
 
   const onOutput = new Map<string, string>();

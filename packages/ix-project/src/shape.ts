@@ -206,10 +206,15 @@ export const device: Shape = (v, at, strict) => {
 /** Its size is for checkProject, as a wrong address is. */
 export const thing: Shape = obj({ name: words(100), width: num, depth: num });
 
+const four = (item: Shape): Shape => (v, at, strict) => (Array.isArray(v) && v.length === 4 ? list(item)(v, at, strict) : `${at} must be four places`);
+const marked = obj({ by: oneOf('marks'), floor: four(at2), picture: four(at2) }), measured = obj({ by: oneOf('numbers'), width: num, height: num, x: num, y: num, turn: oneOf(0, 90, 180, 270), mirror: must(v => typeof v === 'boolean', 'true or false') });
+/** How large and how near is for checkProject, as a wrong address is. */
+export const area: Shape = obj({ name: words(100), from: words(200), kind: oneOf('people', 'touch'), screens: few(id, 64), place: (v, at, strict) => (isObj(v) && v.by === 'marks' ? marked : measured)(v, at, strict), 'join?': num, 'smooth?': num, 'ahead?': num, 'edgeIn?': num, 'edgeOut?': num });
+
 export const projectFile: Shape = obj({ format: whole(1), name: str, root: graph });
 export const channelsFile: Shape = obj({ format: whole(1), channels: record(channel) });
 /** `mapped` is only a sign, so nothing about it can stop a project. */
-export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'devices?': (v, at, strict) => record(device)(v, at, strict), 'objects?': (v, at, strict) => record(thing)(v, at, strict), 'mapped?': any });
+export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'devices?': (v, at, strict) => record(device)(v, at, strict), 'objects?': (v, at, strict) => record(thing)(v, at, strict), 'areas?': (v, at, strict) => record(area)(v, at, strict), 'mapped?': any });
 export const onScreens: Shape = record(id);
 export const savedMapping: Shape = obj({ format: whole(1), id: partId, name: must(v => typeof v === 'string' && v.trim() !== '' && v.length <= 80, 'a name of 80 letters at most'), at: must(v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(v), 'a date'),
-  screens: (v, at, strict) => record(obj({ name: str, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated }))(v, at, strict) ?? (Object.keys(v as object).length ? null : `${at}: it holds no screen`) });
+  screens: (v, at, strict) => record(obj({ name: str, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated }))(v, at, strict) ?? (Object.keys(v as object).length ? null : `${at}: it holds no screen`), 'areas?': (v, at, strict) => record(area)(v, at, strict) });
