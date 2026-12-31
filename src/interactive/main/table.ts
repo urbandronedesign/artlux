@@ -85,7 +85,7 @@ export function createTable(o: Options): TableDoor {
     c.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) { fault(`[table] ${url}: ${text} (${code})`); setTimeout(() => { if (mine() && !p.empty) load(p); }, 1000); } });
     c.on('render-process-gone', (_e, d) => {
       if (!mine()) return;
-      fault(`[table] died: ${d.reason}`);
+      fault(p.ended ? '[table] ended by the app: it was silent for too long' : `[table] died: ${d.reason}`);
       if (!p.empty) o.died?.(side);
       // The one that was ended for its silence is known already.
       if (p.hello && !p.ended) o.tell('lost', side);
