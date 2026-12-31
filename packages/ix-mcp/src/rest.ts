@@ -13,6 +13,13 @@ type Loose = Record<string, any>;
 export const MAKE_REST = '{"do":"makeRest","text":"Put a puck on the table","seconds":60}';
 export const REST_TEXT = `${MAKE_REST} gives the piece a beginning and an end. "text" is seen while nobody is there: on the table, or on the wall when nothing is on the table; it goes at the first touch or step. When nobody has used the table for "seconds", each Automata that waits for people goes back to its first state, and what was turned or switched goes back to its start. Your own code goes back too if it has an input {"name": "Rest", "kind": "switch"}: true while nobody is there. Leave "text" out for the way back alone. What the piece has already is not made twice.`;
 
+/** The same for the room there is: where there is no table, the example and the words name what there is, or a model makes up a table and a puck. */
+export function restText(p: Project): string {
+  if (Object.values(p.room.outputs).some(o => o.kind === 'table') || !Object.keys(p.room.outputs).length) return REST_TEXT;
+  const way = firstAct(p) === 'floor' || firstAct(p) === null && Object.values(p.room.areas ?? {}).some(a => a.kind === 'people') ? 'floor' : 'wall';
+  return `${JSON.stringify({ do: 'makeRest', text: TEXTS.en![way], seconds: 60 })} gives the piece a beginning and an end. "text" is seen while nobody is there, ${way === 'floor' ? 'on the floor; it goes at the first step. When the floor has been empty for "seconds"' : 'on the wall; it goes at the first touch or step. When nobody has been there for "seconds"'}, each Automata that waits for people goes back to its first state, and what was changed goes back to its start. Your own code goes back too if it has an input {"name": "Rest", "kind": "switch"}: true while nobody is there. Leave "text" out for the way back alone. What the piece has already is not made twice.`;
+}
+
 /** An invitation says what to do: a verb in front of something, in the languages of our authors. */
 const INVITES = /(^|[\n.!?:,–-]\s*|\b(please|bitte|to begin|to start|zum start(en)?|pour commencer),?\s+)(step|stand|walk|avance[rz]?|avancez|marche[rz]?|komm(t|en)?|geh(t|en)?|put|place|lay|set|touch|tap|press|slide|swipe|drag|pick|choose|turn|move|leg(e|t|en)?|stell(e|t|en)?|setz(e|t|en)?|berühr(e|t|en)?|tipp(e|t|en)?|drück(e|t|en)?|wähl(e|t|en)?|schieb(e|t|en)?|zieh(e|t|en)?|dreh(e|t|en)?|pose[rz]?|place[rz]|touche[rz]?|appuie[rz]?|appuyez|choisi(s|r|ssez)|glisse[rz]?|tourne[rz]?|met(s|tez)|pon|toca|elige|gira|metti|tocca|scegli)\s+\p{L}/iu;
 const NO_WORDS = /\b(no|without( any)?) (words?|texts?|writing|instructions?|invitation)\b|\bohne (worte|text|schrift)|\bkeine? (worte|text|schrift)|\bsans (textes?|mots|paroles)\b|\baucun (texte|mot)\b/i,

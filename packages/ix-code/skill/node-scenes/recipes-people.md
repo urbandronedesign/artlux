@@ -6,7 +6,7 @@ Whole and right. With the app (MCP): `{"do": "addRecipe", "name": …}` adds all
 
 Words: people person visitors walk floor lidar sensor audience footprints light under feet step interactive floor entered left duration
 
-Each person gets a circle, blue at first and orange after a while. A sentence is there while nobody is. Without a sensor, simulated people walk on the page *Controls*, *People*; a sensor feeds the same nodes. Say so.
+Each person gets a circle, blue at first and orange after a while. A sentence is there while nobody is. Without a sensor, simulated people walk on the page Controls, People. The author connects one on the page Outputs, Sensor.
 
 - `Points` goes straight into `At` of a drawing, one copy for each person. `Duration` is a list in the same order. Nobody there: empty lists, so nothing is drawn.
 - **A sensor loses people for a moment, and they come back with another number.** Never build a story on one person. Ask `Count`, or `Entered` and `Left`.
@@ -64,5 +64,34 @@ One place in the middle of the floor. A sentence asks to stand there, a ring of 
   "wires": [
     "here.Inside -> soft.Input", "soft.Output -> ink.Opacity", "ink.Paint -> plate.Paint", "line.Paint -> plate.Paint", "here.Empty -> words.Enabled",
     "plate.Layer -> sheet.Layers", "words.Layer -> sheet.Layers", "sheet.Picture -> wall.Picture"
+  ] }
+```
+
+## Hands on a wall wipe a picture clear
+
+Words: hands hand wall wipe clear erase reveal uncover scratch clean fog steam window picture touch sensor lidar paint away
+
+A wall is covered with fog. Wherever a hand moves, the picture behind it shows, and the fog comes back slowly. Without a sensor, simulated people walk on the page Controls, People. The author connects one on the page Outputs, Sensor.
+
+- `hands` gives `Points`, one for each hand, straight into `Hands` of the `shader`: `uniform vec2 Hands[32];` with `uniform int HandsCount;`.
+- `Stay` of `feedback-fx` says how fast the fog comes back: 0.998 keeps a wiped place for some seconds.
+- For a film or an image of the author: put `video-file` or `image-file` in the place of `picture`.
+- Try it: `{"person": "ana", "at": [-300, 0]}`, `{"person": "ana", "at": [300, 0], "within": 2}`, `{"look": true}`.
+
+```json
+{ "scene": "Hands on a wall wipe a picture clear",
+  "nodes": {
+    "where": { "use": "hands" },
+    "spots": { "use": "shader", "name": "Under each hand", "in": { "Code": "uniform vec2 Hands[32];\nuniform int HandsCount;\nuniform float Size; // 170, 40 to 500\nvoid main() {\n  vec2 at = place(uv);\n  float a = 0.0;\n  for (int i = 0; i < HandsCount; i++) a = max(a, falloff(distance(at, Hands[i]), Size));\n  fragColour = vec4(vec3(a), 1.0);\n}" } },
+    "kept": { "use": "feedback-fx", "name": "Stays wiped", "in": { "Stay": 0.998, "Zoom": 1 } },
+    "picture": { "use": "gradient-fx", "name": "The picture", "in": { "From": "#ff5a36", "To": "#2a6bff", "Kind": "Radial" } },
+    "clear": { "use": "mask-fx" },
+    "fog": { "use": "noise-fx", "name": "Fog", "in": { "Scale": 3, "Colour A": "#8d99a8", "Colour B": "#c5ced9" } },
+    "both": { "use": "blend-fx", "in": { "Fader": 1 } },
+    "wall": { "use": "screen", "name": "Wall" }
+  },
+  "wires": [
+    "where.Points -> spots.Hands", "spots.Picture -> kept.Picture", "kept.Picture -> clear.Mask", "picture.Picture -> clear.Picture",
+    "fog.Picture -> both.Picture", "clear.Picture -> both.Picture 2", "both.Picture -> wall.Picture"
   ] }
 ```

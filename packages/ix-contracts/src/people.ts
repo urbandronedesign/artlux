@@ -33,7 +33,7 @@ const more = { optional: true } as const, list = (name: string, kind: PinSpec['k
 export const PEOPLE_PINS: Record<string, LibraryPins> = {
   [PEOPLE]: {
     name: 'People', category: 'Controls', tags: ['hand', 'wall', 'touch wall', 'person', 'visitor', 'walk', 'crowd', 'audience', 'body', 'position', 'lidar', 'tracking', 'sensor', 'presence', 'detect', 'motion', 'how many', 'blob', 'interactive floor'],
-    about: 'Tells where people are on a floor, or hands on a wall, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.',
+    about: 'Where people are on a floor, or hands on a wall: from a sensor, or simulated on the page Controls, People. First come, first in each list. Places are units of the picture (0, 0 is the middle, 1000 high, y down) unless Units says Millimetres.',
     in: [], out: [
       { name: 'Count', kind: 'number', value: 0, about: 'How many people, or hands, are there.' },
       list('Points', 'point', 'Where each one is, as Units says.', { unit: 'mm' }),

@@ -63,7 +63,7 @@ No other type can be an input: no `vec4`. A shader has no outputs and no events.
 
 Points are NOT in `uv`: they count from the middle, 1000 high, y down, as on a *Circle*. Write `vec2 at = place(uv);` and use `distance(at, People[i])`: round on every picture. Sizes are then some hundreds.
 
-Ready: `vec2 place(vec2 uv)` · `int nearest(vec2 list[], int count, vec2 at)`: -1 when nobody, so test `i >= 0` · `float field(vec2 list[], int count, vec2 at, float radius)`: soft discs added up · `vec2 local(vec2 at, vec2 who, float direction)`: x ahead, y to their left · `vec2 toward(float direction)`: 0 is up, clockwise · `float falloff(float far, float radius)`: 1 to 0.
+Ready: `vec2 place(vec2 uv)` · `int nearest(vec2 list[], int count, vec2 at)`: -1 when nobody, so test `i >= 0` · `float field(vec2 list[], int count, vec2 at, float radius)`: soft discs added up · `vec2 local(vec2 at, vec2 who, float direction)`: x ahead, y to their left · `vec2 toward(float direction)`: 0 is up, clockwise · `float falloff(float far, float radius)`: `far` is the distance of this pixel, `radius` where it is 0; 1 at no distance.
 
 ## The rules
 

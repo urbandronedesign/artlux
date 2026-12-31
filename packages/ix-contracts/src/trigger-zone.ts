@@ -15,7 +15,7 @@ export const TRIGGER_ZONE_PINS: Record<string, LibraryPins> = {
   [TRIGGER_ZONE]: {
     name: 'TriggerZone', category: 'Controls',
     tags: ['zone', 'zones', 'trigger', 'area', 'occupied', 'empty', 'dwell', 'enter', 'exit', 'leave', 'door', 'stand here', 'how long', 'how many', 'at least', 'presence', 'step on'],
-    about: 'A place on the floor or wall: is somebody there, how many, and for how long? Needs no wire. For many places take HitZone.',
+    about: 'A place on the floor or wall: is somebody there, how many, how long? Needs no wire. At, Width and Height are units of the picture (1000 high), not mm. "Nobody for 10 s": Empty For 10, output Long Empty. Many places: HitZone.',
     in: [
       { name: 'At', kind: 'point', value: { x: 0, y: 0 }, also: ['list'] },
       num('Width', ZONE_SIZE, ''), num('Height', ZONE_SIZE, ''),

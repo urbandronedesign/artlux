@@ -1861,7 +1861,7 @@ Also found by: orbit, camera, orbit controls, turntable, look around, touch, pin
 
 ### HitZone
 
-Is something inside a place? A puck, a finger, a person on a floor. Many places at once: a list on Zone At, and Zone says which one it is.
+Is something inside a place? A puck, a finger, a person. Many places: a list on Zone At, and Zone says which. Zone At, Width and Margin count as Points does: from People, units of the picture (1000 high), not mm.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2015,7 +2015,7 @@ Who walks there, and whose hand is on the wall.
 
 ### People
 
-Tells where people are on a floor, or hands on a wall, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.
+Where people are on a floor, or hands on a wall: from a sensor, or simulated on the page Controls, People. First come, first in each list. Places are units of the picture (0, 0 is the middle, 1000 high, y down) unless Units says Millimetres.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2111,7 +2111,7 @@ Also found by: one person, player, player 1, slot, index, follow, nearest person
 
 ### TriggerZone
 
-A place on the floor or wall: is somebody there, how many, and for how long? Needs no wire. For many places take HitZone.
+A place on the floor or wall: is somebody there, how many, how long? Needs no wire. At, Width and Height are units of the picture (1000 high), not mm. "Nobody for 10 s": Empty For 10, output Long Empty. Many places: HitZone.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2151,7 +2151,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 | **All zones, any zone** | Put somebody left of the middle: the small dot comes. Put one in each of the three places: the big one comes. |
 | **Nobody for a while: back to the start** | Click in the middle of the floor: it gets warm. Take everybody away: soon it is cold again. Then set Empty For to 8. |
 
-Also found by: zone, zones, trigger, area, occupied, empty, dwell, enter, exit, leave, door, stand here, how long, how many, at least, presence, step on, place on the floor, place floor, somebody at the door.
+Also found by: zone, zones, trigger, area, occupied, empty, dwell, enter, exit, leave, door, stand here, how long, how many, at least, presence, step on, stay, stays, spot, place on the floor, place floor, somebody at the door, same place, standing still, nobody for a while.
 
 ### TrackingPicture
 
@@ -5120,7 +5120,7 @@ Gives a place on a line and the direction of the line there, for things that tra
 
 **Try this (F1):** Watch the arrow go along the line, and look where it goes. Then set Speed of the LFO to 0.05: it goes slowly.
 
-Also found by: point on path, along a path, along a line, follow path, follow line, motion path, path animation, walk, travel, rail, track, spline, curve, bezier, svg, places on a line, sampler, pathfollower, pathfollow, getpoint, get point at, point on spline, path point, point path, position on line, along line, arrow on a line, run along, circuit, route on a map.
+Also found by: point on path, along a path, along a line, follow path, follow line, motion path, path animation, walk, travel, rail, track, spline, curve, bezier, svg, places on a line, sampler, figure eight, figure of eight, lemniscate, pathfollower, pathfollow, getpoint, get point at, point on spline, path point, point path, position on line, along line, arrow on a line, run along, circuit, route on a map.
 
 ## 3D
 

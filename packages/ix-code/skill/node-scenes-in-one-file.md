@@ -335,11 +335,11 @@ Before you ask for a model or a picture, and when a piece is slow: `assets.md`. 
 
 ## A person must be able to read it
 
-Plan the parts first, then the nodes: 5 to 12 things as a visitor would name them ("Night sky", "The boat"), and what goes from one to the next. In a scene that is pasted, at most about 25 nodes; one that stands for a thing gets a `"name"`. More nodes: after the JSON, say for each part its ids and its name, "choose them, Ctrl+G". With the app or a script: `readable.md`.
+In a scene that is pasted, at most about 25 nodes; one that stands for a thing gets a `"name"`. More: after the JSON, say for each part its ids and name, "choose them, Ctrl+G". How to plan the parts: `readable.md`.
 
 ## Nodes, or your own code?
 
-The person changes nodes by hand; of own code they change only its inputs. **A recipe that fits comes first**: take it and change it. None comes near: **one** node of your own code for the drawing (`three` or a shader), with an input for each thing one may want to change, and nodes around it for the puck, the words and the logic.
+Of own code the person changes only the inputs. **A recipe that fits comes first**. None comes near: **one** node of own code (`three` or a shader) for the drawing, nodes around it.
 
 ## At a puck or a finger
 
@@ -587,5 +587,5 @@ States and what happens after what (*Automata*), another project of a show (*Sho
 - The layers stand in the right order: background first.
 - One thing is large or bright, all else is quieter; two or three colours of one family.
 - No number, name or date that you made up: say which ones the person must check.
-- For visitors: it lives with nobody there; a second person can do something; it is read from south, west or east, never north.
+- For visitors: it lives with nobody there; a second person can do something.
 - Something moves.

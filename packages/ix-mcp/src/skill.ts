@@ -1,4 +1,5 @@
 // The rules for the code of a node, given when somebody is about to write one. They are the skills of ix-code, in parts: a small model loses the thread in all of it at once.
+import type { Project } from '@artlux/ix-contracts';
 import { SKILLS } from './skills.ts';
 
 const FIRST = 7000;
@@ -25,9 +26,22 @@ function scene(w: string, text: string | undefined): string | null {
 }
 /** A piece for people who come and go. All of it at once: whoever reads only how it is built has no plan. */
 const PEOPLE = /^(?:how (?:to|do i) )?(?:(?:plan|build|make|design|try|tell) )?(?:an? |the |our |interactive )*(?:experiences?|visitors?|visitor journey|visits?|several (?:people|visitors|persons|users)|(?:many|more|multiple) (?:people|visitors|users)|multi ?users?|stor(?:y|ies)|storytelling|narrati(?:on|ve)|invitations?|invite|exhibits?|scenario|together|everybody|everyone|crowd)(?: for (?:several|many|two|more) (?:people|visitors|persons))?$/;
-function experience(w: string, text: string | undefined): string | null {
+function experience(w: string, text: string | undefined, room?: Room): string | null {
   if (!text || !PEOPLE.test(w)) return null;
-  return `${text.slice(text.indexOf('\n') + 1).trim()}\n\nRecipes, with find: "Several people do one thing together", "Everybody answers a question", "A story with answers and points", "Back to rest when nobody is there".`;
+  const all = text.slice(text.indexOf('\n') + 1).trim();
+  return room ? forRoom(all, room) : all;
+}
+/** What people do with the piece, as far as the room of the project has it. */
+export interface Room { Table: boolean; Floor: boolean; Wall: boolean }
+export const roomOf = (p: Project): Room | undefined => {
+  const areas = Object.values(p.room.areas ?? {}), outs = Object.values(p.room.outputs);
+  // An empty room is not yet any of them: all of it, so that somebody who plans can choose.
+  return outs.length || areas.length ? { Table: outs.some(o => o.kind === 'table'), Floor: areas.some(a => a.kind === 'people'), Wall: areas.some(a => a.kind === 'touch') } : undefined;
+};
+/** A part under "With a table", "On a floor" or "At a wall", and in the nine lines each "*Floor:* …" between dots, goes when the room has no such thing: a model builds what it reads. */
+function forRoom(text: string, room: Room): string {
+  const parts = text.split(/^(?=### )/m).filter(s => { const h = /^### (?:With a|On a|At a) (table|floor|wall)/.exec(s)?.[1]; return !h || room[`${h[0]!.toUpperCase()}${h.slice(1)}` as keyof Room]; });
+  return parts.join('').replace(/\*(?:Table|Floor|Wall):\*.*?(?=\.? \||\. [A-Z]|$)/gm, list => list.split(' · ').filter(x => room[/^\*(\w+)/.exec(x)![1] as keyof Room]).join(' · ')).trim();
 }
 /** How a piece is cut into parts. "subpatch" and "makeParts" alone are the edit. */
 const READ = /^(?:how (?:to|do i) )?(?:(?:make|plan|build|write|keep|clean up|tidy) )?(?:an? |the |my |this )*(?:(?:readable|clear|clean|tidy|legible) (?:(?:sub)?patch(?:es)?|pages?|canvas|graphs?|pieces?|projects?|nodes)|(?:(?:sub)?patch(?:es)?|canvas|piece|project|page|nodes) (?:readable|clear|tidy|clean)|readable|readability|hard to read|too many nodes|plan (?:the )?parts|dead wires?)$/;
@@ -36,10 +50,10 @@ function readable(w: string, text: string | undefined): string | null { return t
 const MATHS = /\b(?:formulas?|formules?|maths?|expressions?|calculations?)\b/, BESIDE = /^(?:(?:formulas?|formules?|maths?|expressions?|calculations?|artlux|1|how|to|do|i|write|use|make|an?|the|une?|nodes?|syntax|language|functions?|words?|signs?|operators?|examples?|rules?|help|skill|guide|reference|in|one|line|or|and|with|of|for|numbers?|values?|several|steps?|if|floor|min|max|round|calculate|expr)(?: |$))+$/;
 function formula(w: string, text: string | undefined): string | null { return text && MATHS.test(w) && BESIDE.test(w) ? text.slice(text.indexOf('\n') + 1).trim() : null; }
 /** `words`: the name of the node, and what of it is asked. Null: no skill is meant. `next`: the tool that takes the code. */
-export function skill(words: string, next: string, skills: Record<string, string> = SKILLS): string | null {
+export function skill(words: string, next: string, skills: Record<string, string> = SKILLS, room?: Room): string | null {
   // "three objects" is a number, "three" alone is the node.
   const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three(?=(?: node| code| 1)*$)|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
-  if (!m) return experience(w, skills.experience) ?? readable(w, skills.readable) ?? formula(w, skills.formula) ?? scene(w, skills['node-scenes']);
+  if (!m) return experience(w, skills.experience, room) ?? readable(w, skills.readable) ?? formula(w, skills.formula) ?? scene(w, skills['node-scenes']);
   const three = m[2]!.startsWith('three'), name = three ? 'ThreeJS' : /material/.test(m[2]!) ? 'ShaderMaterial' : 'Shader', text = skills[three ? 'threejs-node' : 'shader-node'];
   if (!text) return null;
   const all = parts(text), asked = w.slice(m[0].length).trim(), rest = asked.split(' ').filter(x => x.length > 1 && !/^(in|an|the|or|and|for|from|with|of|how|to|when)$/.test(x)), own = all.filter(p => plain(p.title) === asked), hit = own.length ? own : rest.length ? all.filter(p => rest.some(x => plain(p.title).split(' ').includes(x))) : [];

@@ -8,7 +8,7 @@ import type { Eye } from './eyes.ts';
 import { find } from './say.ts';
 import type { Listed } from './drawn.ts';
 import type { Move } from './simulate.ts';
-import { id, line, middle, only, plural, quote, refuse, value } from './text.ts';
+import { id, line, middle, only, plural, quote, refuse, some, value } from './text.ts';
 
 /** What the page is given: the scene, and its pins as they were read. Each input has its first value. */
 export interface TryScene extends CodeScene { /** The node it is for: `artlux/three@1`, `artlux/shader@1` or `artlux/shader-material@1`. `space` says nothing about the two shaders. */ use: string; inputs: PinSpec[]; outputs: PinSpec[]; events: string[] }
@@ -85,15 +85,34 @@ export function sceneOf(a: CodeArgs): TryScene {
   return { use, space: use === THREE_CODE ? space(all.space, '3D') : '3D', code, width: all.width ?? 1920, height: all.height ?? 1080, inputs: read.in, outputs: read.out, events: read.events };
 }
 
+/** "to" as a screen of the room: the Screen node that shows it, or one to make. Undefined: "to" is a node, or names no screen. */
+function screenOfRoom(p: Project, a: WriteArgs): { to: string; output: string; make?: { id: string; output: string } } | undefined {
+  if (a.to === undefined || (a.graph ?? 'root') !== 'root') return undefined;
+  const dot = a.to.indexOf('.'), word = (dot < 0 ? a.to : a.to.slice(0, dot)).replace(/^root\//, ''), pinned = dot < 0 ? '' : a.to.slice(dot);
+  const nodes = Object.entries(p.root.nodes).map(([id, n]) => ({ id, name: n.name ?? LIBRARY[n.use]?.name }));
+  if (only(word, nodes) !== undefined) return undefined;
+  const id = only(word, Object.entries(p.room.outputs).flatMap(([k, o]) => (o.kind === 'screen' ? [{ id: k, name: o.name }] : [])));
+  if (id === undefined) return undefined;
+  const output = p.room.outputs[id]!.name, on = Object.keys(p.root.nodes).filter(k => p.root.nodes[k]!.use === SCREEN && p.root.nodes[k]!.set?.Output === id);
+  // A screen that shows something already: to replace it and to lay the code over it could both be meant.
+  const fed = on.filter(k => p.root.wires.some(w => w.to[0] === k && w.to[1] === 'Picture'));
+  if (on.length > 1 || fed.length) refuse(`The screen ${quote(output)} shows something already, through ${some((fed.length ? fed : on).map(k => `root/${k}`), 4)}: write "to": "${(fed[0] ?? on[0])!}" to replace what it shows, or leave "to" out and wire the node yourself. Nothing was changed.`);
+  if (on.length) return { to: on[0]! + pinned, output };
+  let node = id, n = 2; while (Object.hasOwn(p.root.nodes, node)) node = `${id}${n++}`;
+  return { to: node, output, make: { id: node, output: id } };
+}
 /** The edits for it: a new node, or other settings of one that is there. */
-export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string; fresh: boolean; scene: TryScene; /** Other nodes with the same code, changed with it. */ also: string[] } {
+export function writing(p: Project, a: WriteArgs): { /** The screen of the room that "to" named. */ on?: string; edits: object[]; at: string; fresh: boolean; scene: TryScene; /** Other nodes with the same code, changed with it. */ also: string[] } {
   // Small models fill in every field: an empty one says nothing, and "node": "table" beside a new name is where the picture goes.
   a = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== '' || k === 'code')) as unknown as WriteArgs;
   const last = (s: string | undefined) => s?.split('.')[0]!.split('/').at(-1)!.toLowerCase(), goal = (s: string | undefined) => (/^(the )?(touch ?)?table$/.test(last(s) ?? '') ? 'table' : /^(the )?(screen|wall)$/.test(last(s) ?? '') ? 'screen' : undefined);
   if (a.node !== undefined && a.name !== undefined && goal(a.node) && !hasCode(p.root.nodes[last(a.node)!]?.use ?? '')) { const { node, ...rest } = a; a = { ...rest, to: a.to ?? node }; }
   // A thing for the table is seen nowhere else.
   if (a.node === undefined && a.to === undefined && (a.graph ?? 'root') === 'root' && !Object.values(p.root.nodes).some(n => n.name === a.name) && useOf(a) === THREE_CODE && space(taken(a, THREE_CODE).space, '3D') === 'Table') a = { ...a, to: 'table' };
-  const aim = (a.graph ?? 'root') === 'root' && !Object.hasOwn(p.root.nodes, last(a.to) ?? '') ? goal(a.to) : undefined;
+  // "to": "floor", an output of the room: nothing else can be meant than a Screen on it. A node of that id or name wins.
+  const spot = screenOfRoom(p, a);
+  if (spot) a = { ...a, to: spot.to };
+  const aim = !spot && (a.graph ?? 'root') === 'root' && !Object.hasOwn(p.root.nodes, last(a.to) ?? '') ? goal(a.to) : undefined;
   if (aim) {
     const use = `artlux/${aim}@1`, there = Object.keys(p.root.nodes).filter(k => p.root.nodes[k]!.use === use), pinned = a.to!.includes('.') ? a.to!.slice(a.to!.indexOf('.')) : '';
     if (there.length === 1) a = { ...a, to: there[0]! + pinned };
@@ -128,16 +147,22 @@ export function writing(p: Project, a: WriteArgs): { edits: object[]; at: string
     me = n > 1 ? `${word}${n}` : word;
     edits.push({ do: 'addNode', graph: path, id: me, node: { use, name: a.name, set } });
   }
-  if (a.to !== undefined) {
+  if (spot?.make) {
+    const gives = libraryPins(use, set)!.out[0]!;
+    if (gives.kind !== 'picture') refuse(`"to": ${quote(spot.output)} is a screen, which takes a picture, and this code gives a ${gives.kind}. Use "space": "3D", or give "to" a node. Nothing was changed.`);
+    edits.push({ do: 'addNode', graph: 'root', id: spot.make.id, node: { use: SCREEN, name: spot.output, set: { Output: spot.make.output } } }, { do: 'connect', graph: 'root', from: [me, gives.name], to: [spot.make.id, 'Picture'] });
+  } else if (a.to !== undefined) {
     const [first, name] = a.to.includes('.') ? [a.to.slice(0, a.to.indexOf('.')), a.to.slice(a.to.indexOf('.') + 1)] : [a.to, undefined], t = find(p, first.includes('/') ? first : `${path}/${first}`);
     if (t.path !== path || !t.node) refuse(`"to" must be a node in ${path}, where the node with the code stands, such as "wall" or "wall.Picture". Nothing was changed.`);
     // What comes out depends on the space: a picture, or a thing for the scene of the table.
     const gives = libraryPins(use, set)!.out[0]!, have = (pinsOfNode(p, path, t.id!, libraryPins)?.in ?? []).filter(x => x.kind === gives.kind || x.also?.includes(gives.kind)), pin = name !== undefined ? only(name, have.map(x => ({ id: x.name })))
       : have.length === 1 ? have[0]!.name : t.node!.use === 'artlux/table@1' ? 'Background' : undefined;
+    // A 2D sheet takes layers: a code's picture gets there through DrawPicture, and nobody guesses that.
+    if (pin === undefined && !have.length && gives.kind === 'picture' && (pinsOfNode(p, path, t.id!, libraryPins)?.in ?? []).some(x => x.kind === 'layer')) refuse(`"to": ${id(t.id!)} takes layers, not a picture. Send write_code without "to", then edit: {"do":"addNode","id":"drawn","use":"draw-picture","in":{"Height":1000}}, and connect "${me}.Picture" to "drawn.Picture" and "drawn.Layer" to "${t.id}.Layers". Nothing was changed.`);
     if (pin === undefined) refuse(`"to": ${id(t.id!)} has ${have.length ? `these inputs for it: ${have.map(x => quote(x.name, 60)).join(', ')}. Write "${id(t.id!)}.<input>"` : `no input for ${gives.kind === 'picture' ? `a picture. Use a node such as a ${LIBRARY[SCREEN]!.name} or the Table` : gives.kind === 'material' ? 'a material. Use a shape, such as a Box' : 'things of a 3D scene. Use a Renderer [3D] or the Table, or space 3D for a picture'}`}. Nothing was changed.`);
     edits.push({ do: 'connect', graph: path, from: [me, gives.name], to: [t.id!, pin] });
   }
-  return { edits, at: `${path}/${me}`, fresh: !f, scene: { use, ...codeScene({ ...was, ...set }), inputs: read.in, outputs: read.out, events: read.events }, also };
+  return { ...(spot && { on: spot.output }), edits, at: `${path}/${me}`, fresh: !f, scene: { use, ...codeScene({ ...was, ...set }), inputs: read.in, outputs: read.out, events: read.events }, also };
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

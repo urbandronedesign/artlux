@@ -1,6 +1,6 @@
 // "Something that makes a value soft" finds Damper. What can be put in a graph, by plain words, with its pins and one line that adds it.
 import { BUILT as BLOCKS, LIBRARY_FILE } from '@artlux/ix-blocks';
-import { answer, DEVICE_KINDS, exact, inEnglish, knows, LIBRARY, LIGHT, moreWords, PUCKS, REGION_RUNS, scoreWord, SENDERS, SHELVES, simple, TABLE_OBJECT, libraryPins, TALKS, WHOLE } from '@artlux/ix-contracts';
+import { answer, DEVICE_KINDS, exact, HEARS_SENSOR, inEnglish, knows, LIBRARY, LIGHT, moreWords, PUCKS, REGION_RUNS, scoreWord, SENDERS, SHELVES, simple, TABLE_OBJECT, libraryPins, TALKS, WHOLE } from '@artlux/ix-contracts';
 import { HELP, helpOf } from '@artlux/ix-help';
 import type { PinSpec, Project, SendBy } from '@artlux/ix-contracts';
 import { freshId, graphAt, takeBlock } from '@artlux/ix-project';
@@ -262,7 +262,11 @@ function searched(p: Project, asked: string, max: number, shorter: boolean): str
   // "puck on the table": every word that counts is the name of a node, so the nodes are asked for, and stand before the recipes.
   const nodes = list.map(w => things.find(t => t.use.startsWith('artlux/') && !t.foreign && simple(t.name).trim() === w && w !== 'show')); // "show a text" is a verb, not the node Show
   if (list.length > 1 && nodes.every(Boolean)) exactly.push(...nodes.map(t => t!).filter(t => !exactly.includes(t)));
-  const found = things.map((t, i) => ({ t, i, s: scores.reduce((n, l) => n + l[i]!, 0) + (list.length > 1 ? 2 * exact(list.join(' '), { key: t.use, name: t.name, where: '', tags: t.tags, about: '' }) : 0) })).filter(x => x.s > 0 || exactly.includes(x.t)).sort((a, b) => Number(exactly.includes(b.t)) - Number(exactly.includes(a.t)) || exactly.indexOf(a.t) - exactly.indexOf(b.t) || (READY.includes(a.t) !== READY.includes(b.t) ? behind(a.t) - behind(b.t) : b.s - a.s || a.i - b.i));
+  // What the room has not goes behind, and in a room that a sensor watches what hears it goes before others with the same points.
+  const floor = watched(p), noPuck = floor && !Object.values(p.room.outputs).some(o => o.kind === 'table'), /* One that has only a Table goes to a screen, and stays. */ lost = (t: Thing) => Number(noPuck && t.use === 'recipe' && [t.add].flat().some(y => needsTable(y) && (y as { node?: { use?: string } }).node?.use !== 'artlux/table@1')), here = (t: Thing) => Number(floor && (t.use === 'recipe' ? /^People on the floor/.test(t.name) : HEARS_SENSOR.has(t.use)));
+  // A finished block whose name says all that was asked for is what was meant: "button for a wall", Large Buttons for a Wall.
+  if (list.length > 1) for (const t of READY) { const n = words(t.name).map(w => w.replace(/s$/, '')); if (list.every(w => n.includes(w.replace(/s$/, '')))) exactly.push(t); }
+  const found = things.map((t, i) => ({ t, i, s: scores.reduce((n, l) => n + l[i]!, 0) + (list.length > 1 ? 2 * exact(list.join(' '), { key: t.use, name: t.name, where: '', tags: t.tags, about: '' }) : 0) })).filter(x => x.s > 0 || exactly.includes(x.t)).sort((a, b) => Number(exactly.includes(b.t)) - Number(exactly.includes(a.t)) || exactly.indexOf(a.t) - exactly.indexOf(b.t) || lost(a.t) - lost(b.t) || (READY.includes(a.t) !== READY.includes(b.t) ? behind(a.t) - behind(b.t) : b.s - a.s || here(b.t) - here(a.t) || a.i - b.i));
   if (!found.length) return `Nothing fits these words. ${all}`;
   if (exactly.length > max && !shorter) max = Math.min(10, exactly.length);
   const first = honest && !exactly.length ? `${honest}\nWhat comes nearest:\n` : missing.length ? `There is no ${missing.slice(0, 4).map(w => quote(w, 60)).join(', ')}. What comes nearest:\n` : '';

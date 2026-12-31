@@ -8,6 +8,7 @@ import { brief, full } from './brief.ts';
 import { MAKE_ONE, makeOne } from './one.ts';
 import { FRAME_TEXT, FRAME_SHORT, FRAMES, MAKE_FRAME, makeFrame, splitName } from './frames.ts';
 import { block, blockExample, blockNames, pinsOfBlock, recipe, recipeNames } from './library.ts';
+import { SCENES } from './skills.ts';
 import { colours, ends, FIELDS, idFrom, mend, putRight } from './mend.ts';
 import { fromFile, named, settle, takenBy } from './settle.ts';
 import { makeRest, REST_TEXT } from './rest.ts';
@@ -146,6 +147,9 @@ export function manual(words: string): string | null {
 
 /** Code in an edit would be a text in a text: `write_code` takes it as it is, and knows if it was tried. */
 export const NO_CODE = 'the code of a node is not written with edit. Call write_code with {"node": "root/<id>", "code": …}, or with "name" for a new one. Nothing was changed.';
+/** Code that the app itself wrote, in a recipe: nobody has to try it for the author. */
+let ownCode: string[] | undefined;
+export const recipeCode = (): string[] => (ownCode ??= SCENES.flatMap(r => r.add.flatMap(e => { const c = (e as { node?: { set?: { Code?: unknown } } }).node?.set?.Code; return typeof c === 'string' ? [c] : []; })));
 /** `from`: which edit of the call each one is; below 0, it was taken before. */
 function noCode(given: unknown[], from: number[] = given.map((_, i) => i), had: ReadonlySet<unknown> = new Set()): void {
   const code = (n: unknown) => { const x = n as Loose | null | undefined; return typeof x?.use === 'string' && hasCode(x.use) && !!x.set?.Code && !had.has(x.set.Code); };
@@ -179,7 +183,7 @@ export function prepare(p: Project, given: unknown[], places: Given = new Map(),
   const no = made.project === p ? null : sending(p, made.project);
   if (!code) {
     // Once more, with the names put right: "code" is Code, "three" is ThreeJS. Then in the result, whatever way it came: only code that is there already.
-    const old = applyEdits(p, made.edits.slice(0, from.filter(i => i < 0).length), libraryPins), had = codesOf(old.ok ? old.project : p), all = new Set([...had.values(), ...given.flatMap(e => { const o = (e as Loose | null)?.project; return o instanceof Other ? [...codesOf(o.project).values()] : []; })].map(c => c.code));
+    const old = applyEdits(p, made.edits.slice(0, from.filter(i => i < 0).length), libraryPins), had = codesOf(old.ok ? old.project : p), all = new Set([...had.values(), ...given.flatMap(e => { const o = (e as Loose | null)?.project; return o instanceof Other ? [...codesOf(o.project).values()] : []; })].map(c => c.code).concat(recipeCode()));
     noCode(right, from, all);
     for (const [at, c] of codesOf(made.project)) if (had.get(at)?.code !== c.code && !all.has(c.code)) refuse(`${word(c.id)}: ${NO_CODE}`);
   }

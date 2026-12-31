@@ -149,7 +149,7 @@ export const card: Shape = obj({ format: whole(1), id: partId, name: must(v => t
 
 export const channel: Shape = obj({
   name, kind: oneOf(...KINDS), start: any, 'min?': num, 'max?': num, 'unit?': str, 'choices?': list(str),
-  of: oneOf('table', 'puck'), write: oneOf('all', 'logic'), 'keep?': yes,
+  of: oneOf('table', 'puck'), write: must(v => v === 'all' || v === 'logic', 'one of all (nodes, puck widgets and states write it) or logic (only states of an Automata write it, no node)'), 'keep?': yes,
 });
 const some = (least: number, most: number) => must(v => Number.isFinite(v) && (v as number) >= least && (v as number) <= most, `a number from ${least} to ${most}`);
 const three = (least: number, most: number) => must(v => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(x) && x >= least && x <= most), `three numbers from ${least} to ${most}`);
