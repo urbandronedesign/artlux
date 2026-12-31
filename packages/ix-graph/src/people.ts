@@ -14,7 +14,7 @@ export const standing = (at: Point, direction: number): Transform => placed(unde
 
 /** What both nodes give: the lists of those in the area, and who came and went. `events`: what the node calls the two. */
 function crowd(ctx: NodeCtx, m: Memory | null, kind: 'people' | 'touch', events: [comes: string, goes: string]) {
-  const { area, problem: why } = areaFor(ctx, kind), heard = area?.heard === true, most = Math.min(MOST_PEOPLE, Math.max(1, Math.floor(ctx.set.Most as number || 1))), all: NumberedArea['people'] = heard ? area.people : [], who = all.slice(0, most), height = area?.height ?? m?.height ?? 1;
+  const { area, problem: why, quiet } = areaFor(ctx, kind), heard = area?.heard === true, most = Math.min(MOST_PEOPLE, Math.max(1, Math.floor(ctx.set.Most as number || 1))), all: NumberedArea['people'] = heard ? area.people : [], who = all.slice(0, most), height = area?.height ?? m?.height ?? 1;
   const mm = ctx.set.Units === 'Millimetres', place = (p: Point & { at?: Point }, high = height): Point => (mm ? { x: p.x * 1000, y: p.y * 1000 } : p.at ? { ...p.at } : floorToPicture(p, high)), list = (of: 'number' | 'point' | 'transform', f: (p: NumberedPerson) => Value) => made(who.map(f), of);
   const fire: Fire = [];
   // The first word of the sensor, and the first after a restart: who is there did not come now, and who is not there yet did not go.
@@ -28,7 +28,7 @@ function crowd(ctx: NodeCtx, m: Memory | null, kind: 'people' | 'touch', events:
     height, mm, place, list,
     out: { Count: who.length, Points: list('point', p => place(p) as unknown as Value), Ids: list('number', p => p.id), Duration: list('number', p => Math.max(0, ctx.t - p.since) / 1000), Running: heard },
     memory: { people: who.map(({ id, x, y, at }) => ({ id, x, y, ...(at && { at }) })), height, told: heard || m?.told === true },
-    rest: { fire, ...(problem !== undefined && { problem }) },
+    rest: { fire, ...(problem !== undefined && { problem }), ...(quiet && { quiet }) },
   };
 }
 

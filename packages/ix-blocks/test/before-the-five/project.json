@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "name": "before",
+  "root": {
+    "nodes": {
+      "door": {
+        "use": "block:somebody-at-door",
+        "at": [400, 320]
+      },
+      "dot": {
+        "use": "artlux/circle@1",
+        "at": [800, 320],
+        "in": {
+          "Radius": {
+            "value": 300
+          }
+        }
+      },
+      "left": {
+        "use": "artlux/screen@1",
+        "at": [1400, 0],
+        "set": {
+          "Output": "left"
+        }
+      },
+      "people": {
+        "use": "artlux/people@1",
+        "at": [0, 0]
+      },
+      "right": {
+        "use": "artlux/screen@1",
+        "at": [1400, 320],
+        "set": {
+          "Output": "right"
+        }
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1100, 320],
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "steps": {
+        "use": "block:steps-on-floor",
+        "at": [400, 0]
+      }
+    },
+    "wires": [
+      { "from": ["door", "Inside"], "to": ["dot", "Enabled"] },
+      { "from": ["dot", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["people", "Ids"], "to": ["door", "Ids"] },
+      { "from": ["people", "Points"], "to": ["door", "Points"] },
+      { "from": ["people", "Points"], "to": ["steps", "Points"] },
+      { "from": ["sheet", "Picture"], "to": ["right", "Picture"] },
+      { "from": ["steps", "Picture"], "to": ["left", "Picture"] }
+    ]
+  }
+}

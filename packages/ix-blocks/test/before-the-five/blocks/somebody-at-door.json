@@ -2,6 +2,12 @@
   "format": 1,
   "id": "somebody-at-door",
   "name": "Somebody at the Door",
+  "from": {
+    "block": "somebody-at-door",
+    "library": "artlux",
+    "print": "07k8u48xdts19p3055vld9",
+    "version": 1
+  },
   "graph": {
     "nodes": {
       "in": {
@@ -107,5 +113,11 @@
     { "name": "Comes", "kind": "event", "about": "Somebody comes to the empty place." },
     { "name": "Goes", "kind": "event", "about": "The last one has gone." },
     { "name": "Empty For", "kind": "number", "about": "Seconds since the place became empty. 0 while somebody is there." }
-  ]
+  ],
+  "sheet": {
+    "about": "One place on a floor. It says when somebody comes and goes, and how long it has been empty. Both waits keep it calm.",
+    "needs": ["people"],
+    "shelf": "Welcome",
+    "tags": ["people", "zone", "door", "enter", "leave", "presence", "sensor", "lidar"]
+  }
 }

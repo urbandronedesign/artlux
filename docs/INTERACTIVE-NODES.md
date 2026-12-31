@@ -2151,7 +2151,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 | **All zones, any zone** | Put somebody left of the middle: the small dot comes. Put one in each of the three places: the big one comes. |
 | **Nobody for a while: back to the start** | Click in the middle of the floor: it gets warm. Take everybody away: soon it is cold again. Then set Empty For to 8. |
 
-Also found by: zone, zones, trigger, area, occupied, empty, dwell, enter, exit, leave, door, stand here, how long, how many, at least, presence, step on.
+Also found by: zone, zones, trigger, area, occupied, empty, dwell, enter, exit, leave, door, stand here, how long, how many, at least, presence, step on, place on the floor, place floor, somebody at the door.
 
 ### TrackingPicture
 
@@ -2182,7 +2182,7 @@ A finished picture of everybody a sensor sees. Each has a dot in a colour of the
 
 **Try this (F1):** Click on the floor to add people, and pull one of them. Then switch Numbers on, and set Seconds to 3.
 
-Also found by: blobs, dots, markers, trail, comet, tail, tracking, view, show, people, visualise, debug, ids, floor, wall, hands.
+Also found by: blobs, dots, markers, trail, comet, tail, tracking, view, show, people, visualise, debug, ids, floor, wall, hands, footsteps, walk, steps on the floor, interactive floor.
 
 ## Interface
 
@@ -5436,7 +5436,7 @@ Lines that show where things are: X red, Y green, Z blue. A square is 100 units.
 
 **Try this (F1):** Count the squares: the box goes three to the left and three to the right. Each square is 100.
 
-Also found by: helper, measure, floor, guide.
+Also found by: helper, measure, guide.
 
 ### Group [3D]
 

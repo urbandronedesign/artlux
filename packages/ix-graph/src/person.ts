@@ -18,7 +18,7 @@ const NEARER = 0.9;
 export const PERSON_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update' | 'live'>> = {
   [PERSON]: { live: true, create: () => null, update: (ctx, i, kept: Memory | null) => {
     const m = Array.isArray(kept?.slots) && Array.isArray(kept.there) ? kept : null;
-    const { area, problem } = areaFor(ctx, 'people'), heard = area?.heard === true, all = heard ? area.people : [];
+    const { area, problem, quiet } = areaFor(ctx, 'people'), heard = area?.heard === true, all = heard ? area.people : [];
     const choose = ctx.set.Choose === 'Number' || ctx.set.Choose === 'Nearest' ? ctx.set.Choose : 'Place', asked = choose === 'Place' ? i.Place : choose === 'Number' ? i.Number : i.At;
     const list = Array.isArray(asked), keys = (list ? asked as unknown[] : [asked]).slice(0, MOST_PEOPLE), reach = Number(i.Reach) || 0;
     const place = (p: NumberedPerson): Point => (p.at ? p.at : floorToPicture(p, area!.height));
@@ -58,7 +58,7 @@ export const PERSON_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update' 
         Here: give('switch', s => s.here), At: give('point', s => ({ x: s.x, y: s.y })), Transform: give('transform', s => standing(s, s.direction) as unknown as Value),
         Direction: give('number', s => s.direction), Speed: give('number', s => s.speed), Duration: give('number', s => s.duration), Number: give('number', s => s.id), Distance: give('number', s => s.distance),
       },
-      memory: { slots, there: [...now], told: heard || m?.told === true }, fire, ...(problem !== undefined && { problem }),
+      memory: { slots, there: [...now], told: heard || m?.told === true }, fire, ...(problem !== undefined && { problem }), ...(quiet && { quiet }),
     };
   } },
 };

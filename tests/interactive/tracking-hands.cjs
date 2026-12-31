@@ -34,6 +34,11 @@ const tick = () => { for (const b of [...surface('MUR', W, H, hands), ...surface
   for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); }
   a = await launch(path.join(tmp, 'profile'), [dir]); await a.titled(/Hands - /); await a.lean(); await a.button('Outputs'); await a.page.click('.to-dock'); await a.see('[data-output="wall"] canvas.preview');
   const doorPid = () => a.main.run(`electron.app.getAppMetrics().find(p => p.name === 'ArtLux Interactive sensors')?.pid ?? null`);
+  await step('no hand yet is no fault: it is said on the node, and not under To look at', async () => {
+    const sign = () => a.page.evaluate(() => { const s = document.querySelector('.n[data-n="who"] .sign'); return s && `${s.className} ${s.title}`; });
+    await until('the word on the node', async () => /warning.*no hand is on the wall yet/.test(await sign() ?? ''), 15000); await a.see('.side .insp'); await shot('hands-quiet');
+    assert.doesNotMatch(await a.page.evaluate(() => document.querySelector('.side .insp').innerText), /To look at|no hand/i);
+  });
   await step('a project with Hands alone opens the door to the sensor', async () => { await until('the door', doorPid, 15000); ticking = setInterval(tick, 40); await lit('nobody: dark, also with somebody on the floor'); });
   await step('a hand: a light where it is', async () => { hands = [[-W / 4, H / 4]]; await lit('one hand', [0.25, 0.25]); });
   await step('two hands, two lights', async () => { hands = [[-W / 4, H / 4], [W / 4, -H / 4]]; await lit('two hands', [0.25, 0.25], [0.75, 0.75]); await shot('hands-two'); });

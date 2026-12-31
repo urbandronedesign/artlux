@@ -23,7 +23,7 @@ export const needsTable = (e: unknown): boolean => {
   const x = e as Loose | null; if (!x) return false;
   return x.do === 'makePuck' || x.do === 'setPuck' || x.do === 'addPart' && x.as === 'puck' || x.do === 'addNode' && /^(puck:|artlux\/(puck|table-object|table)@)/.test(String(x.node?.use));
 };
-export const NO_TABLE = `This room has no table, so nobody can put a puck down. For a choice take buttons on the wall (find "button for a wall"), for a place take a zone on the floor (find "a place on the floor"). Does the person want a table? Then begin with ${JSON.stringify({ do: 'setOutput', id: 'table', output: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } })}.`;
+export const NO_TABLE = `This room has no table, so nobody can put a puck down. For a choice take buttons on the wall (find "button for a wall"), for a place take a TriggerZone (find "zone on the floor"). Does the person want a table? Then begin with ${JSON.stringify({ do: 'setOutput', id: 'table', output: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } })}.`;
 
 /** The piece with those of the edits that go. One that is wrong is refused later, with its own words. */
 function laid(p: Project, edits: unknown[]): Project {

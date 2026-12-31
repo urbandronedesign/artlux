@@ -107,15 +107,15 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   let troubled = false;
   /** One line for a node in a thousand runs. A number in the text would make each of them another one. */
   const inLanes = new Map<string, NonNullable<Problem['runs']> & { last: number }>();
-  const wrong = (l: Live, n: NodeIx, text: string, level: Problem['level'] = 'error') => { troubled = true;
+  const wrong = (l: Live, n: NodeIx, text: string, level: Problem['level'] = 'error', quiet?: true) => { troubled = true;
     if (l.lane) {
       const k = `${l.ix.path}|${n.id}|${text.replace(/\d+([.,]\d+)*/g, '#')}`, was = inLanes.get(k);
       if (was) { if (was.last !== l.run.id) { was.many++; was.last = l.run.id; } return; }
       const runs = { many: 1, first: l.lane.view.index, run: l.run.id, last: l.run.id }; inLanes.set(k, runs);
-      problems.push({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id, runs });
+      problems.push({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id, runs, ...(quiet && { quiet }) });
       return;
     }
-    say({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id }); };
+    say({ level, text: `${n.name}: ${text}`, part: l.ix.path, node: n.id, ...(quiet && { quiet }) }); };
 
   const glass = Object.values(project.room?.outputs ?? {}).find(o => o.kind === 'table'), table = glass?.kind === 'table' && glass.widthMm > 0 && glass.heightMm > 0 ? { width: glass.widthMm, height: glass.heightMm } : undefined;
   const ups = frame.ups ?? [], placed = frame.placed ?? [], resumed = frame.resumed === true;
@@ -465,7 +465,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
       const r = n.use === TO_SCREEN ? toScreen(ctx, input, lookedThrough(input.Camera), m as Value[][] | undefined) : n.use === SOUND_PLACE ? soundPlace(input, lookedThrough(input.Camera)) : def.update(ctx, input, m);
       asks = r.show; tells = r.said;
-      if (r.problem) wrong(l, n, r.problem);   // it goes on: only said
+      if (r.problem) wrong(l, n, r.problem, r.quiet ? 'warning' : 'error', r.quiet);   // it goes on: only said
       if (r.memory !== undefined) { if (plain(r.memory)) m = r.memory; else bad('remembers something that cannot be saved'); }
       for (const p of n.outs) {
         const v = own(r.out, p.name), ok = v === null || (gives(v, p) || (p.many === true || p.also?.includes('list') === true) && Array.isArray(v) && (allOf(v, p.kind) || v.every(x => gives(x, p)))) && plain(v);

@@ -2,6 +2,12 @@
   "format": 1,
   "id": "steps-on-floor",
   "name": "Steps on the Floor",
+  "from": {
+    "block": "steps-on-floor",
+    "library": "artlux",
+    "print": "1b5bpbb41790eh3o8ej9n4",
+    "version": 1
+  },
   "graph": {
     "nodes": {
       "all": {
@@ -181,5 +187,11 @@
   ],
   "outputs": [
     { "name": "Picture", "kind": "picture", "about": "For the screen of a floor." }
-  ]
+  ],
+  "sheet": {
+    "about": "A ring for each person on a floor, with a tail where they have walked.",
+    "needs": ["people"],
+    "shelf": "Explore",
+    "tags": ["people", "floor", "footsteps", "trail", "lidar", "walk", "ripple", "interactive floor"]
+  }
 }

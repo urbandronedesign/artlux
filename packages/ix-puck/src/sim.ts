@@ -91,7 +91,7 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
     // A wall with no hand is told too, silent: or a node *People* that names it would take the simulated floor, which stands for every name, and somebody who walks there would be on the wall.
     // Why it is silent: a sensor that says nothing is named as such (areaFor). Where people are only simulated, nothing is broken: no hand is there yet.
     const says = sensed || silent ? undefined : NO_HAND;
-    if (quiet?.of !== l || quiet.says !== says) quiet = { of: l, says, is: Object.fromEntries(l.map(w => [w.area.name, { width: w.width, height: w.height, heard: false, people: [], touch: true as const, ...(says && { says }) }])) };
+    if (quiet?.of !== l || quiet.says !== says) quiet = { of: l, says, is: Object.fromEntries(l.map(w => [w.area.name, { width: w.width, height: w.height, heard: false, people: [], touch: true as const, ...(says && { says, waits: true as const }) }])) };
     const told = Object.keys(hands).length ? hands : quiet.is;
     if (merged?.of !== floors || merged.and !== told) {
       const under = Object.keys(floors).length ? floors : Object.fromEntries((rooms?.areas ?? []).map(a => [a.name, { width: rooms!.width, height: rooms!.height, heard: false, people: [] }]));

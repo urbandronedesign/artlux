@@ -164,7 +164,7 @@ function TryView({ block, library }: { block: Block; library: string }) {
     if ('see' in made && made.see === 'puck') r.puck.sim?.move(1, r.puck.sim.table.w / 2, r.puck.sim.table.h / 2);
     // A block for a floor shows nothing on an empty one.
     if (block.card.sheet.needs?.includes('people')) r.puck.sim?.floor.setAbout(3);
-    setRun(r); const ask = setInterval(() => setWrong(r.problems?.[0]?.text ?? ''), 400);
+    setRun(r); const ask = setInterval(() => setWrong(r.problems?.find(x => !x.quiet)?.text ?? ''), 400);
     return () => { clearInterval(ask); r.stop(); };
   }, [project]);
   if ('reason' in made) return <p className="says">{made.reason}</p>;

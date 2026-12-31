@@ -13,7 +13,7 @@ import { Desk, empty } from './help.ts';
 const ROOM = JSON.parse(readFileSync(new URL('../../../examples/interactive-floor/room.json', import.meta.url), 'utf8')) as Room;
 const room = (more: Partial<Room> = {}): Project => ({ ...empty(), room: { ...structuredClone(ROOM), ...more } });
 const TABLE = { do: 'setOutput', id: 'table', output: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } };
-const SENTENCE = 'This room has no table, so nobody can put a puck down. For a choice take buttons on the wall (find "button for a wall"), for a place take a zone on the floor (find "a place on the floor"). Does the person want a table?';
+const SENTENCE = 'This room has no table, so nobody can put a puck down. For a choice take buttons on the wall (find "button for a wall"), for a place take a TriggerZone (find "zone on the floor"). Does the person want a table?';
 const tables = (p: Project) => Object.values(p.room.outputs).filter(o => o.kind === 'table').length;
 const output = (p: Project, id: string) => p.root.nodes[id]?.set?.Output;
 const screens = (p: Project) => Object.values(p.root.nodes).filter(n => n.use === 'artlux/screen@1').map(n => n.set?.Output);

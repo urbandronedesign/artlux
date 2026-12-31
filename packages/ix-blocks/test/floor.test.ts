@@ -1,13 +1,17 @@
 // The blocks for a floor, with nobody, one person, thirty and no sensor at all. People come through the node People, as in the app.
 import { test } from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project, Value } from '@artlux/ix-contracts';
-import { checkProject, lacking } from '@artlux/ix-project';
+import { checkProject, lacking, openProject, statusOf } from '@artlux/ix-project';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import { Player } from './player.ts';
 import { floor, room } from './floor-look.ts';
-import { alone, change, connect } from './stage.ts';
+import { alone, blockOf, change, connect } from './stage.ts';
+import { BUILT, LIBRARY_FILE } from '../src/index.ts';
 import { n } from '../src/make.ts';
 
 const crowd = floor(Array.from({ length: 30 }, (_, i): [number, number] => [(i % 10) * 0.55 - 2.5, Math.floor(i / 10) - 1]));
@@ -18,27 +22,6 @@ const GONE = floor([[0, 0]], false), NOBODY = floor([]);
 const checked = (id: string, pins: string[], values: Record<string, Value> = {}, tall = false): Project => { const p = room(id, pins, values, tall); assert.deepEqual(checkProject(p, libraryPins).filter(x => x.level === 'error' || x.level === 'warning').map(x => x.text), [], id); return p; };
 const quiet = (r: Player, what: string) => assert.deepEqual([...r.said].filter(x => !x.includes('the sensor is silent')), [], what);
 
-test('Steps on the Floor: rings and a tail only where somebody is, and nothing is left when the floor is empty or the sensor gone', () => {
-  const r = new Player(checked('steps-on-floor', ['Points'])); r.people = NOBODY; r.go(500);
-  const rings = () => { const d = drawn(r.now.out.values, { values: [r.of('it').Picture!], keys: [] }, nothingDrawn(), r.now.out.visit.now); return d.changed.filter(x => x.use === 'artlux/circle@1').map(x => (x.in.Enabled === false ? 0 : (Array.isArray(x.in.At) ? x.in.At.length : 1))); };
-  assert.deepEqual(rings(), [0, 0]); r.people = floor([[1, 0]]); r.go(200); assert.deepEqual(rings(), [1, 1]); r.people = crowd; r.go(200); assert.deepEqual(rings(), [30, 30]); r.people = GONE; r.go(200); assert.deepEqual(rings(), [0, 0]); r.people = NOBODY; r.go(10_000); assert.ok(r.of('it').Picture); quiet(r, 'steps');
-});
-test('Steps on the Floor: the tail is gone after Seconds, and 0 keeps none', () => {
-  const stay = (Seconds: number) => { const r = new Player(checked('steps-on-floor', ['Points'], { Seconds })).go(100); return r.of('stay', r.run('block:steps-on-floor')).Result as number; };
-  assert.ok(Math.abs(stay(2) ** 120 - 0.05) < 0.001); assert.ok(Math.abs(stay(10) ** 600 - 0.05) < 0.001); assert.equal(stay(0), 0);
-});
-test('Somebody at the Door: both waits, who comes and goes, and how long it has been empty', () => {
-  const r = new Player(checked('somebody-at-door', ['Points', 'Ids'], { 'In After': 0.5, 'Out After': 1 })), of = () => r.of('it');
-  r.people = NOBODY; r.go(2000); assert.equal(of().Inside, false); assert.ok(Math.abs((of()['Empty For'] as number) - 2) < 0.1);
-  r.people = floor([[2.5, 1]]); r.go(1000); assert.equal(of().Inside, false, 'beside the place');
-  r.people = floor([[0.1, 0]]); r.go(300); assert.equal(of().Inside, false, 'not long enough'); r.go(500); assert.equal(of().Inside, true); assert.equal(of()['Empty For'], 0);
-  r.people = NOBODY; r.go(700); assert.equal(of().Inside, true, 'still on'); r.go(700); assert.equal(of().Inside, false); r.go(3000); const empty = of()['Empty For'] as number; assert.ok(empty > 3 && empty < 4, `${empty}`); quiet(r, 'door');
-});
-test('Somebody at the Door: thirty people, a sensor that goes silent, and no sensor at all', () => {
-  const r = new Player(checked('somebody-at-door', ['Points', 'Ids'])); r.people = crowd; r.go(1000); assert.equal(r.of('it').Inside, true);
-  r.people = GONE; r.go(2000); assert.equal(r.of('it').Inside, false, 'a silent sensor tells of nobody'); assert.ok((r.of('it')['Empty For'] as number) > 0); quiet(r, 'thirty');
-  assert.equal(new Player(alone('somebody-at-door')).go(2000).of('it').Inside, false, 'nothing wired is nobody');
-});
 test('How Many Are Here: the words for nobody, few, some and many', () => {
   const r = new Player(checked('how-many', ['Count'])), say = () => [r.of('it').Count, r.of('it').Word];
   r.people = NOBODY; r.go(300); assert.deepEqual(say(), [0, 'Nobody here']); r.people = floor([[0, 0]]); r.go(300); assert.deepEqual(say(), [1, 'A few people']);
@@ -71,6 +54,20 @@ test('Large Buttons: thirty people who only walk by press nothing', () => {
 
 test('the first page says that a block for a floor wants People, and stops saying it once one is there', () => {
   const said = (p: Parameters<typeof lacking>[0]) => lacking(p).map(l => l.text).filter(t => t.includes('people on a floor'));
-  assert.equal(said(alone('steps-on-floor')).length, 1);
-  assert.deepEqual(said(room('steps-on-floor', ['Points'])), []);
+  assert.equal(said(alone('how-many')).length, 1);
+  assert.deepEqual(said(room('how-many', ['Count'])), []);
+});
+
+/** `before-the-five/` was saved by the app when the Library still had *Steps on the Floor* and *Somebody at the Door*. */
+const before = (): Project => { const dir = fileURLToPath(new URL('before-the-five/', import.meta.url)), files: Record<string, string> = {}; for (const f of readdirSync(dir, { recursive: true }).map(f => String(f).replaceAll('\\', '/'))) if (f.endsWith('.json')) files[f] = readFileSync(join(dir, f), 'utf8'); const o = openProject(files); assert.ok('project' in o, JSON.stringify(o)); return o.project; };
+test('a project that took a block which is gone from the Library opens, plays and can be changed, and nothing offers it another version', () => {
+  const p = before(), ids = ['steps-on-floor', 'somebody-at-door'], library = { id: LIBRARY_FILE.id, blocks: BUILT.map(b => blockOf(b.card.id)) };
+  for (const id of ids) assert.equal(BUILT.find(b => b.card.id === id), undefined, `${id} is not offered any more`);
+  assert.deepEqual(Object.values(p.blocks).map(b => b.from?.block).sort(), [...ids].sort()); assert.deepEqual(checkProject(p, libraryPins), []); assert.deepEqual(lacking(p), []);
+  for (const id of Object.keys(p.blocks)) assert.equal(statusOf(p, `block:${id}`, library), 'unknown library', 'neither an update nor a change');
+  const r = new Player(p); r.people = floor([[0.1, 0]]); r.go(1500); assert.equal(r.of('door').Inside, true); assert.ok(r.of('steps').Picture);
+  r.people = floor([]); r.go(3000); assert.equal(r.of('door').Inside, false); assert.ok((r.of('door')['Empty For'] as number) > 0); quiet(r, 'before');
+  // Changed as before: a value of the block, a node inside it.
+  const inner = Object.keys(p.blocks).find(id => p.blocks[id]!.from!.block === 'steps-on-floor')!, q = change(p, [{ do: 'setInput', graph: 'root', id: 'steps', name: 'Size', input: { value: 200 } }, { do: 'setInput', graph: `block:${inner}`, id: 'kept', name: 'Zoom', input: { value: 1.01 } }]);
+  assert.equal(statusOf(q, `block:${inner}`, library), 'unknown library'); assert.ok(new Player(q).go(500).of('steps').Picture);
 });

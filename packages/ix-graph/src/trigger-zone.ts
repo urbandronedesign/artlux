@@ -18,7 +18,7 @@ export const TRIGGER_ZONE_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'up
   [TRIGGER_ZONE]: { live: true, create: () => null, update: (ctx, i, m: Memory | null) => {
     // Off is not empty: all switches are off, so nothing fires for a zone that nobody asks. On again it is like a new one.
     if (i.Enabled === false) return { out: { ...OFF }, memory: null };
-    const { area, problem: why } = areaFor(ctx, 'people'), t = ctx.t, rect = ctx.set.Shape !== 'Circle';
+    const { area, problem: why, quiet } = areaFor(ctx, 'people'), t = ctx.t, rect = ctx.set.Shape !== 'Circle';
     const many = Array.isArray(i.At), at = (many ? (i.At as Value[])[0] : i.At) as unknown as Point | undefined, w = (i.Width as number) / 2, h = rect ? (i.Height as number) / 2 : w;
     const count = !at || !area?.heard ? 0 : area.people.filter(p => hits(p.at ?? floorToPicture(p, area.height), at, w, h, rect, 0)).length;
     const enough = count >= Math.max(1, Math.floor((i['People Needed'] as number) || 1)), heard = area?.heard === true, inMs = (i['In After'] as number) * 1000, outMs = (i['Out After'] as number) * 1000;
@@ -36,6 +36,6 @@ export const TRIGGER_ZONE_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'up
     const inside = n.inside !== null, time = n.inside === null ? 0 : (t - n.inside) / 1000, gone = n.empty === null ? 0 : (t - n.empty) / 1000;
     const problem = why ?? (many ? 'At is a list, and this is one place: it takes the first. For many places take HitZone' : undefined);
     return { out: { Inside: inside, Count: count, Stays: inside && time >= (i['Stay For'] as number) - 1e-9, 'Long Empty': !inside && gone >= (i['Empty For'] as number) - 1e-9, Empty: !inside, Time: time, 'Empty Time': gone },
-      memory: n, fire, ...(problem !== undefined && { problem }) };
+      memory: n, fire, ...(problem !== undefined && { problem }), ...(quiet && { quiet }) };
   } },
 };

@@ -16,3 +16,6 @@ test('the same in French, and it is said how it was read; English is searched as
   assert.match(search(autumn(), 'banc de poissons', 3), /^Read in English as "shoal of fish"\./); assert.doesNotMatch(search(autumn(), 'shoal of fish', 3), /Read in English/);
   const p = autumn(), id = Object.keys(p.blocks)[0]!; p.blocks[id]!.name = 'La mer'; assert.match(search(p, 'la mer', 4), new RegExp(`block:${id}`));
 });
+/** What a room with a sensor means by these words, in French and in English, and by the names of the two blocks that left the Library. */
+const FIRST_FOR = { sol: 'TrackingPicture', mur: 'Hands', mains: 'Hands', zone: 'TriggerZone', visiteur: 'People', 'traînée': 'TrackingPicture', suivi: 'TrackingPicture', floor: 'TrackingPicture', wall: 'Hands', hands: 'Hands', visitor: 'People', trail: 'TrackingPicture', tracking: 'TrackingPicture', 'steps on the floor': 'TrackingPicture', 'somebody at the door': 'TriggerZone' };
+test('the words of a room bring the right node first', () => assert.deepEqual(Object.entries(FIRST_FOR).filter(([w, name]) => names(search(autumn(), w, 3))[0] !== name).map(([w, name]) => `${w}: wants ${name}, gets ${names(search(autumn(), w, 3))[0]}`), []));

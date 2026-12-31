@@ -31,3 +31,6 @@ test('the same in French, also while one still types; a block with a French name
   // Half an English word keeps what it is on the way to.
   assert.ok(find('form').slice(0, 3).some(n => /^Format/.test(n)), find('form').slice(0, 6).join(', ')); assert.ok(find('house').slice(0, 3).includes('WorldPoint'), find('house').slice(0, 3).join(', '));
 });
+/** What a room with a sensor means by these words, in French and in English, and by the names of the two blocks that left the Library. */
+const FIRST_FOR = { sol: 'TrackingPicture', mur: 'Hands', mains: 'Hands', zone: 'TriggerZone', visiteur: 'People', 'traînée': 'TrackingPicture', suivi: 'TrackingPicture', floor: 'TrackingPicture', wall: 'Hands', hands: 'Hands', visitor: 'People', trail: 'TrackingPicture', tracking: 'TrackingPicture', 'steps on the floor': 'TrackingPicture', 'somebody at the door': 'TriggerZone' };
+test('the words of a room bring the right node first', () => assert.deepEqual(Object.entries(FIRST_FOR).filter(([w, name]) => find(w)[0] !== name).map(([w, name]) => `${w}: wants ${name}, gets ${find(w)[0]}`), []));

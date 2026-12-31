@@ -12,7 +12,7 @@ export const HANDS = 'artlux/hands@1';
 export interface PersonPose extends Point { id: number; speed: number; direction: number; /** Where this is in the picture of the area, in its units: told when somebody has laid the floor into one. */ at?: Point; /** How wide, in metres. Absent: nobody tells. */ size?: number }
 /** One area of the room. In metres. `heard`: something tells about it now. When not, nobody is known to be there.
  *  `says`: a sentence for the author about what tells. `all`: the simulated floor, which stands for every area that is asked for. */
-export interface PeopleArea { width: number; height: number; heard: boolean; people: readonly PersonPose[]; says?: string; all?: true; /** A wall for hands: each of its people is a hand. Absent: a floor. */ touch?: true }
+export interface PeopleArea { width: number; height: number; heard: boolean; people: readonly PersonPose[]; says?: string; /** `says` is no fault: nobody came yet. */ waits?: true; all?: true; /** A wall for hands: each of its people is a hand. Absent: a floor. */ touch?: true }
 /** By the name of the area. */
 export type PeopleFacts = Readonly<Record<string, PeopleArea>>;
 /** With the number that they have in this visit, and since when they are there. The lowest number came first. */

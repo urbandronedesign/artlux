@@ -8,7 +8,8 @@ lesson *A floor that answers*, in **Learn**, builds a small one with your own ha
 
 ## The sensor
 
-**People** hears a tracking program on this PC that sends by OSC to port 10000, the way ArtLux Show is fed. Simulated
+**People** and the other [nodes for a floor and a wall](#ready-to-use) hear a tracking program on this PC that sends by OSC
+to port 10000, the way ArtLux Show is fed. Simulated
 people come first: while one is on the page **Controls**, the sensor is not heard. **All away** gives the floor back to it.
 
 Such a program names its surfaces: `SOL` is the floor, `MUR` is the wall
@@ -40,13 +41,56 @@ Try with nobody, with one person, and with thirty.
 
 ## Ready to use
 
-In **Library**, these blocks are made for a floor. Each says *people on a floor*, or *touch*, under its name. **Try**
-puts a **People** beside it.
+In the node search and in **Library**, five nodes are made for a floor and a wall:
+
+| Node | What it gives |
+| --- | --- |
+| **People** | everybody at once: where they stand, how many, how long, their numbers |
+| **Hands** | where hands are on a wall |
+| **Person** | one visitor, who stays yours while others come and go |
+| **TriggerZone** | one place: is somebody there, how many, how long? |
+| **TrackingPicture** | a finished picture of who the sensor sees |
+
+### Which one do I take?
+
+| I want to … | Take |
+| --- | --- |
+| see who is there, with no drawing of my own | **TrackingPicture** |
+| put a light at each hand | **Hands** |
+| press with a hand | **Touches**, **Touchable** or a button block |
+| give one visitor one light | **Person** |
+| start a film when somebody is at a place | **TriggerZone** |
+| have many places in a row | **HitZone** |
+| make my own look | **People** (or **Hands**), into a drawing such as **Circle** |
+| use the places in a shader | **People** (or **Hands**), into a list of a **Shader** |
+
+**TrackingPicture** draws a dot in a colour of their own for each one, a tail, and an arrow while they walk. Wire
+*Picture* to a screen or a **LEDStrip**. It needs no **People**. *Where* takes another floor or wall; on a wall for
+hands each hand is a dot without an arrow. *Radius* is the size of a dot, *Seconds* the length of the tail (0: none).
+Switch *Numbers* on to see who is who. *Behind* puts a picture under the dots; with nothing wired one sees through.
+
+**TriggerZone** needs no wire. With *Where* empty it listens to the first floor; name a wall to use hands. Sizes are
+picture units (1000 high). *Inside* comes after *In After* and goes after *Out After*. *Stays* and *Long Empty* are for
+arrows. With *Enabled* off all is off. An arrow that "becomes true" does not count who is there already: after a film,
+put the condition on the arrow that ends the film, or tick "also if already true".
+
+**Person.** *Choose* **Place**: 0 is the first free place, 1 the next; who comes keeps theirs until they go.
+**Number**: the number from *Ids* of **People**. **Nearest**: whoever is closest to *At*, within *Reach* (0: however
+far); it changes only when another one is clearly nearer. When they have gone, *Here* is off and *At* stays, so a light
+can fade out there. A visitor the sensor loses and finds again is a new one.
+
+**Hands** gives *Points*, *Ids*, *Count*, *Comes* and *Goes*; under *More*, *Duration* and *Running*. It takes 10 hands
+at most (*Most*). Nothing is joined: each dot is one hand. Without a sensor, press on the picture of the wall in
+**Controls** ▸ **Touch**.
+
+**People** also has *Transforms*, under *More*: the place of each one, turned the way they walk. Wire it into *Transform*
+of a shape, a model or a **Group**, with the tip upwards. One who stands still keeps the last way.
+
+Two blocks are ready too. Each says *people on a floor*, or *touch*, under its name. **Try** puts a **People** beside
+it.
 
 | Block | What it does |
 | --- | --- |
-| *Steps on the Floor* | a ring where somebody walks, with a tail |
-| *Somebody at the Door* | one place that waits a moment, then says: comes, goes, empty for so long |
 | *How Many Are Here* | the number, and a word for few, some and many |
 | *Large Buttons for a Wall* | up to four large buttons, pressed by a finger or by standing |
 
@@ -85,13 +129,24 @@ The page says whether the sensor is heard and how many messages arrive a second.
 
 ### Areas
 
-An area says which surface lies on which screen, and whether it is a floor for people or a wall for hands. A room without one is not adjusted: press **Floor and wall**. The floor (SOL) goes to the first screen and the wall (MUR) to the second, in the size that the sensor tells. One undo takes both away. With one screen you get only the floor.
+An area says which surface lies on which screen, and whether it is a floor for people or a wall for hands. A room without one is not adjusted: press **Two pictures**, behind *Floor and wall*. The floor (SOL) goes to the first screen and the wall (MUR) to the second, in the size that the sensor tells. One undo takes both away. With one screen you get only the floor.
 
 For each area, set the **Surface**, the **Screens** (one, or all screens of one picture), **Smooth** (against trembling) and **Ahead** (against the delay of the room). Write **Width**, **Height**, **Middle x**, **Middle y**, **Turn** and **Mirror** to say where the picture lies. For a floor, **More** says how far outside the picture somebody still counts.
 
+### Floor and wall as one picture
+
+Some tracking programs also send `SOL_MUR`: floor and wall as one surface. Then one picture can begin on the floor and go on up the wall, and somebody who walks to the wall does not jump. Press **One picture, folded**. The wall gets the upper half, on the second screen, and the floor the lower half, on the first. One area, *Floor and wall*, lies on both. One undo takes it all back. If your program does not send it, the page says so: take **Two pictures**.
+
+- Wire the same picture into both screens. Set *Size* of a drawing to *As the screen*, or it is stretched.
+- The top edge of the floor's half lies at the wall. If a projector throws it another way, turn the picture in the window of that screen. *Turn* of the area turns both halves.
+- The whole area sees people, or it sees hands: choose at **It sees**. One picture cannot be both.
+- Areas *Floor* and *Wall* from before were laid for one screen each. Remove them, or choose *Floor and wall* at *Where*.
+- What was cut into slices on these two screens is replaced. The corners of a screen with one slice stay.
+- Nobody can stand on a mark on the wall, so this area is laid by its numbers.
+
 ### Look at it
 
-The view from above shows the surface, the picture on it, the dots, and the people with their numbers and directions. On a wall it shows the hands too: a filled ring with **pressed** presses the picture, an empty one is beside it. It also shows the zones of the **HitZone** nodes that this area feeds. Pull a zone to move it, or pull its edge to size it. One undo takes one pull back. A zone that a wire gives is shown dashed and is not pulled; point at it to see which node gives it.
+The view from above shows the surface, the picture on it, the dots, and the people with their numbers and directions. On a wall it shows the hands too: a filled ring with **pressed** presses the picture, an empty one is beside it. It also shows the zones of the **TriggerZone** and **HitZone** nodes that this area feeds. A **TriggerZone** is filled while somebody is inside, and **+ Zone** adds one. Pull a zone to move it, or pull its edge to size it. One undo takes one pull back. A zone that a wire gives is shown dashed and is not pulled; point at it to see which node gives it.
 
 **Grid** throws lines on every metre of the floor over the piece. It goes away when you leave the page or click elsewhere.
 
@@ -129,11 +184,11 @@ A hand on a wall is tried with the mouse. In a room without a table, open **Cont
 
 ## A wall one can touch
 
-A LiDAR that looks flat along a wall sees hands as dots. With an area of the kind for hands (**Floor and wall** makes *Wall*), each dot is one hand, and the same hands do two things.
+A LiDAR that looks flat along a wall sees hands as dots. With an area of the kind for hands (**Two pictures** makes *Wall*), each dot is one hand, and the same hands do two things.
 
 **They press, as fingers on a touch screen.** Buttons and touch blocks such as *Large Buttons for a Wall*, **Touches**, **Touchable**, **TouchGesture** work without a change. A tap is a hand that comes and goes within half a second and stays within 6 cm. A hand is lifted when its dot goes; when the sensor falls silent, it is taken back and presses nothing. At most 10 hands at once.
 
-**They are points for the piece.** **People** with **Where** = *Wall* gives them: *Points* in the picture of the wall, *Ids*, *Count*, *Speed*, *Direction*, *Duration*, *Entered* and *Left*. So **HitZone**, **Circle**, **ThreeJS** and *Steps on the Floor* work with hands. A hand lost for a moment keeps its number; a point stays 0.7 s after its hand has gone. With **Where** empty, *People* takes the floor, never the wall.
+**They are points for the piece.** **People** with **Where** = *Wall* gives them: *Points* in the picture of the wall, *Ids*, *Count*, *Speed*, *Direction*, *Duration*, *Entered* and *Left*. **Hands** gives the same points and needs no *Where*. So **HitZone**, **Circle** and **ThreeJS** work with hands. A hand lost for a moment keeps its number; a point stays 0.7 s after its hand has gone. With **Where** empty, *People* takes the floor, never the wall.
 
 Build it for what a sensor can do:
 
@@ -144,8 +199,10 @@ Build it for what a sensor can do:
 
 ## Zones that do not flicker
 
-A **HitZone** is a place on the floor. Somebody at its edge comes and goes many times in a second, and a real sensor
+For one place take a **TriggerZone**: it has the waits built in. Somebody at the edge of a place comes and goes many times in a second, and a real sensor
 makes that worse.
+
+With many places, in a **HitZone**:
 
 | Set | So that |
 | --- | --- |
@@ -157,7 +214,7 @@ makes that worse.
 
 Make a zone large: 1 m or more on the floor. On the floor of 6.4 m that is a *Width* of about 300. Do not ask for one exact person: numbers change when somebody is lost.
 
-To go back when nobody is there, wire *Count* of **People** into a **Threshold** (*Limit* 0.5), and its *Above* into
+To go back when nobody is there, take *Long Empty* of a **TriggerZone** as large as the floor. Or wire *Count* of **People** into a **Threshold** (*Limit* 0.5), and its *Above* into
 **Somebody** of **Idle**. Without it, *Idle* says nobody while the floor is full.
 
 ## When nothing happens
@@ -165,7 +222,7 @@ To go back when nobody is there, wire *Count* of **People** into a **Threshold**
 | What you see | Why | What to do |
 | --- | --- | --- |
 | *Count* stays 0 | nobody is on the simulated floor, and no sensor is heard | **Controls** › **People**: click on the floor, or raise **Walk about** |
-| **Controls** has no *People* | the room has a table or touch screens, and no **People** in the project | add a **People** |
+| **Controls** has no *People* | the room has a table or touch screens, and no node that hears the sensor | add a **People** or a **TriggerZone** |
 | The picture stays black | no wire to a **Screen**, or the *Screen* has no output | wire it, and choose **Output** |
 | A light stays where nobody is | **Feedback** keeps what was there | set **Stay** lower |
 | A zone flickers | no *Ids*, or **Out After** is 0 | see the table above |

@@ -14,7 +14,7 @@ function piece(nodes: Record<string, Node>) {
   let t = 0, { play, out } = startPlay(p, 0);
   const fired: string[] = [];
   const go = (people: PeopleFacts) => { t += 100; ({ play, out } = playFrame(play, { t, touch: [], hands: [], people })); fired.push(...out.fired.filter(f => f.node === 'hands').map(f => f.pin)); return out.values['0/hands']!; };
-  return { go, of: (id: string) => out.values[`0/${id}`]!, problem: () => out.problems.find(x => x.node === 'hands')?.text.replace(/^hands: /, ''), take: () => fired.splice(0) };
+  return { go, of: (id: string) => out.values[`0/${id}`]!, problem: () => out.problems.find(x => x.node === 'hands')?.text.replace(/^hands: /, ''), how: () => { const x = out.problems.find(x => x.node === 'hands'); return [x?.level, x?.quiet]; }, take: () => fired.splice(0) };
 }
 const hands = (set: Record<string, Value> = {}) => piece({ hands: { use: 'artlux/hands@1', at, set } });
 
@@ -39,7 +39,8 @@ test('Hands: a floor alone in the room gives nobody, with a word; so does a sile
   const p = hands(), v = p.go({ Floor: area([[1, 0, 0]]) });
   assert.deepEqual([v.Count, v.Points, v.Running], [0, [], false]); assert.equal(p.problem(), 'there is no wall for hands in the room yet: Outputs ▸ Sensor');
   p.go({ Wall: area([[1, 0, 0]], { heard: false, touch: true }) }); assert.equal(p.problem(), 'the sensor is silent, so nobody is there');
-  p.go({ Wall: { ...area([], { heard: false, touch: true }), says: 'no hand is on the wall yet' } }); assert.equal(p.problem(), 'no hand is on the wall yet');
+  p.go({ Wall: { ...area([], { heard: false, touch: true }), says: 'no hand is on the wall yet', waits: true } }); assert.equal(p.problem(), 'no hand is on the wall yet'); assert.deepEqual(p.how(), ['warning', true], 'nobody being there is no fault: it is said on the node only');
+  p.go({ Wall: { ...area([], { heard: false, touch: true }), says: 'the sensor sends no surface "MUR"' } }); assert.equal(p.problem(), 'the sensor sends no surface "MUR"'); assert.deepEqual(p.how(), ['error', undefined], 'what is to be repaired is never quiet');
 });
 test('Transforms of People is what Transform (SRT) makes of At and Rotation', () => {
   const ways = [0, 45, 90, 180, 270], places = ways.map((_, k) => ({ x: k * 100 - 200, y: 250 - k * 50 }));

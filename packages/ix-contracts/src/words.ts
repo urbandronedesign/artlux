@@ -125,6 +125,9 @@ const WORDS: Record<string, string> = {
   'new foreach': 'foreach!, for each!, for loop!, loop!, region!, iterate, map, each, every item, many, for all, spreads, copies with memory, particles',
   'new repeat': 'repeat!, for loop, loop, region, iterate, times, rounds, while, recursion, recursive, accumulate, again and again',
   idle: 'nobody there', note: 'documentation',
+  // What a room with a sensor means by these: the finished picture of who is there, and the one place. A floor to round a number, and the zone of a puck, stay right behind.
+  'tracking-picture': 'floor!, trail!, tracking!, footsteps!, walk, steps on the floor, interactive floor',
+  'trigger-zone': 'zone!, place on the floor, place floor, somebody at the door',
 };
 const keyOf = (word: string): string => (/^(automata|new .+)$/.test(word) ? word : `artlux/${word}@1`);
 const MORE = new Map<string, string[]>();

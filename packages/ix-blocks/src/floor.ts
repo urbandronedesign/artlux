@@ -1,6 +1,6 @@
-// People on a floor: rings that follow them, one zone that tells who comes and goes, a count in words, and buttons for a wall.
+// People on a floor: a count in words, and buttons for a wall.
 // All take what the node *People* gives as inputs, so the floor of the room, a simulated one or a finger can feed them. None of them keeps anything when the floor is empty.
-import { block, colour, comes, gives, MORE, n, number, part, rgb, uses, words } from './make.ts';
+import { block, comes, gives, MORE, n, number, part, rgb, uses, words } from './make.ts';
 import { accent, card, ground, numbers, same, wide } from './patches.ts';
 import { there } from './scores.ts';
 import { wall } from './tell.ts';
@@ -13,23 +13,6 @@ const math = (name: string, Formula: string) => n('formula', {}, { name, set: { 
 /** A point input without a wire is one point in the middle. Cons counts what arrives: 0 when nothing does, or nobody is there. */
 const count = () => n('cons', {}, { name: 'How many are there?' });
 const sheet = (set: Record<string, boolean> = {}) => n('renderer-2d', set, { set: { Size: 'As the screen' } });
-
-// ── Steps on the Floor ──────────────────────────────────────────────
-const steps = part('steps-on-floor', 'Steps on the Floor',
-  [points('Where people are: Points of People.'), accent(), colour('Colour 2', '2f6bd8', 'The colour of the tail.'), number('Size', 90, 10, 600, 'From the middle of a ring to its edge. The picture is 1000 high.'), number('Seconds', 2, 0, 30, 'So long the tail is seen. 0: no tail.', { unit: 's' }), ground],
-  [gives('Picture', 'picture', 'For the screen of a floor.')], {
-    notes: ['Feedback keeps the dots of the images before. Stay is worked out so that they are gone after your Seconds.'],
-    columns: [{ there: count(), stay: math('How much stays', 'if(A <= 0, 0, 0.05 ^ (1 / (60 * A)))') }, { half: n('multiply', { B: 0.55 }, { name: 'Dot' }), ink: n('fill-paint', { Opacity: 0.75 }), line: n('stroke', { Width: 12 }) }, { dot: n('circle') }, { trail: sheet({ Transparent: false }) }, { kept: n('feedback-fx', { Zoom: 1 }) }, { back: n('draw-picture', { Height: 1000 }), ring: n('circle') }, { all: sheet({ Transparent: false }) }],
-    wires: 'in.Points > there.Input; in.Seconds > stay.A; in.Size > half.A; in.Colour 2 > ink.Colour; in.Colour > line.Colour; in.Points > dot.At; half.Result > dot.Radius; ink.Paint > dot.Paint; there.Count > dot.Enabled; in.Ground > trail.Background; dot.Layer > trail.Layers; trail.Picture > kept.Picture; stay.Result > kept.Stay; kept.Picture > back.Picture; in.Points > ring.At; in.Size > ring.Radius; line.Paint > ring.Paint; there.Count > ring.Enabled; back.Layer > all.Layers; ring.Layer > all.Layers; all.Picture > out.Picture' });
-
-// ── Somebody at the Door ────────────────────────────────────────────
-const door = part('somebody-at-door', 'Somebody at the Door',
-  [points('Where people are: Points of People.'), comes('Ids', 'list', 'Who each point is: Ids of People. It lets the waits follow the person, not the place in the list.'), comes('At', 'point', 'The middle of the place in the picture. 0, 0 is its middle.'),
-    number('In After', 0.4, 0, 60, 'So long somebody must stand there before it counts.', { unit: 's' }), number('Out After', 1, 0, 60, 'So long it stays on after the last one has left.', { unit: 's' }), number('Size', 500, 20, 4000, 'How large the place is across. The picture is 1000 high.', MORE)],
-  [gives('Inside', 'switch', 'On while somebody is at the place.'), gives('Comes', 'event', 'Somebody comes to the empty place.'), gives('Goes', 'event', 'The last one has gone.'), gives('Empty For', 'number', 'Seconds since the place became empty. 0 while somebody is there.')], {
-    notes: ['One zone that waits both ways, so it does not flicker at its edge.', 'The clock stands still while somebody is there, and begins at 0 when they go.'],
-    columns: [{ there: count() }, { zone: n('hit-zone') }, { nobody: n('not', {}, { name: 'Nobody' }) }, { watch: n('stopwatch', {}, { name: 'Empty for' }) }],
-    wires: 'in.Points > there.Input; in.Points > zone.Points; in.Ids > zone.Ids; there.Count > zone.Here; in.At > zone.Zone At; in.Size > zone.Width; in.In After > zone.In After; in.Out After > zone.Out After; zone.Inside > nobody.Input; nobody.Output > watch.Speed; zone.Goes In > watch.Reset; zone.Inside > out.Inside; zone.Goes In > out.Comes; zone.Goes Out > out.Goes; watch.Time > out.Empty For' });
 
 // ── How Many Are Here ───────────────────────────────────────────────
 const many = part('how-many', 'How Many Are Here',
@@ -67,8 +50,6 @@ const buttons = part('large-buttons', 'Large Buttons for a Wall',
       places.At > zone.At; places.Width > zone.Width; places.Height > zone.Height; none.Paint > zone.Paint; zone.Layer > touch.Layers; shown.Names > card.Text; places.At > card.At; press.Fill > card.Fill; places.Width > card.Width; places.Height > card.Height; places.Width > small.A; small.Result > card.Size; in.Colour > card.Colour; in.Ground > all.Background; touch.Layer > all.Layers; card.Layer > all.Layers; press.Down > pressed.Down; shown.Points > pressed.Numbers; ${four.map(k => `pressed.Button ${k} > out.Button ${k}`).join('; ')}; all.Picture > out.Wall` });
 
 export const FLOOR = [
-  block(steps, { about: 'A ring for each person on a floor, with a tail where they have walked.', tags: ['people', 'floor', 'footsteps', 'trail', 'lidar', 'walk', 'ripple', 'interactive floor'], shelf: 'Explore', needs: ['people'] }),
-  block(door, { about: 'One place on a floor. It says when somebody comes and goes, and how long it has been empty. Both waits keep it calm.', tags: ['people', 'zone', 'door', 'enter', 'leave', 'presence', 'sensor', 'lidar'], shelf: 'Welcome', needs: ['people'] }),
   block(many, { about: 'A number and a word for few, some or many. Two people close together may count as one.', tags: ['count', 'people', 'audience', 'how many', 'sensor', 'lidar'], shelf: 'Mood', needs: ['people'] }),
   block(buttons, { about: 'Up to four buttons of at least 250 units. A finger presses at once. With a sensor on the wall, somebody must stay a moment.', tags: ['buttons', 'choose', 'wall', 'touch', 'answer', 'big', 'sensor', 'vote'], shelf: 'Controls', needs: ['touch'] }),
 ];
