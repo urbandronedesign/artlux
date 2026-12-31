@@ -34,7 +34,7 @@ export type OutputAct = { do: 'place'; output: Id; place: ScreenPlace } | { do: 
   /** Which serial port a DMX box on USB is on this PC. */
   | { do: 'port'; box: string; port: string | null } | { do: 'live' | 'dark'; on: boolean }
   /** A test picture for a projector, over what it plays. */
-  | { do: 'test'; output: Id; test: { png: Uint8Array; over?: number; piece?: string } | null };
+  | { do: 'test'; output: Id; test: { png: Uint8Array; over?: number; piece?: string; whole?: true } | null };
 
 export const TABLE_PORT = 'ix table port', STUDIO_PORT = 'ix studio port';
 /** Whose pictures the hidden page draws: a patch of the help plays beside the piece. */

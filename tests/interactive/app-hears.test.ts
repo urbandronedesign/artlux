@@ -247,3 +247,30 @@ test('a program that comes later gets the port: the door looks at a slow pace an
   await until('given up', () => a.now()?.is === 'taken');
   await reaches(show, port);
 });
+
+// ── the page *Sensor* ──
+test('what arrives is listed while somebody looks, also what is no good for a floor, with how often in a second', () => {
+  const g = createGate(), take = (l: Buffer[], t: number) => { for (const b of l) g.take(b, '127.0.0.1', t); };
+  take(specs('A'), 0); assert.deepEqual(g.messages(0), [], 'nobody looks');
+  g.listing(true); g.messages(0); take([...specs('A'), ...specs('A'), f('/other/thing', 2.5), encodeTyped('/a/word', [{ t: 's', v: 'hello' }])], 10);
+  assert.deepEqual(g.messages(1000).map(m => [m.address, m.value, m.perSecond]), [['/A/specs/Scalex', '6', 2], ['/A/specs/Scaley', '3', 2], ['/a/word', 'hello', 1], ['/other/thing', '2.5', 1]]);
+  take(Array.from({ length: 300 }, (_, k) => f(`/x/${k}`, 1)), 1100); assert.equal(g.messages(1100).length, MOST.lines);
+  g.listing(false); g.listing(true); assert.deepEqual(g.messages(1200), [], 'it begins anew');
+});
+test('the page opens the door by itself, gets the list and the cards, chooses the place; a visit comes first', async () => {
+  const port = await freePort(), other = await freePort(), places: Record<number, HearsPlace> = { 1: { port: other, card: null }, 2: { port: other, card: null } }, got: HearsTold[] = [];
+  const d = createSensorDoor({ start, devices: () => [], placeOf: n => ({ place: places[n]!, chosen: false }), setPlace: (n, p) => { places[n] = p; }, cardList: () => [{ name: 'Card', address: '192.0.2.1' }], ms: { again: 80, tell: 20, send: 16, list: 20 }, wait: { look: 30, again: [50] }, give: m => { got.push(m); if (m.is === 'dots') d.hear({ do: 'got' }); } });
+  ends.push(() => d.stop());
+  const last = () => got.findLast(m => m.is === 'status') as Extract<HearsTold, { is: 'status' }> | undefined;
+  d.hear({ do: 'hello' }); assert.equal(d.pid(), undefined);
+  d.hear({ do: 'watch', n: 1, messages: true }); d.hear({ do: 'place', n: 1, place: { port, card: null } });
+  await until('open at the chosen port', () => last()?.page?.place.port === port && last()!.now.is === 'waits');
+  assert.deepEqual(last()!.page!.cards, [{ name: 'Card', address: '192.0.2.1' }]);
+  const end = await program(port, () => 1);
+  await until('heard and listed', () => last()?.now.is === 'there' && last()!.page!.messages!.some(m => m.address === '/SOL/blobs/blob0/tx' && m.value === '1'));
+  // A show that hears elsewhere keeps the door; the page is told why its visit is not heard.
+  d.hear({ do: 'need', needs: [{ n: 2, on: true, by: 'air' }] });
+  await until('the show has it', () => /the show hears the sensor at another port/.test(last()?.other[1] ?? ''));
+  d.hear({ do: 'need', needs: [] }); d.hear({ do: 'watch', n: null, messages: false });
+  await until('closed', () => last()?.now.is === 'off' && !d.pid()); assert.equal(last()!.page, null); end();
+});

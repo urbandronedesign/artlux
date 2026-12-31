@@ -53,3 +53,32 @@ export async function drawTest(t: Test, name: string, { width: w, height: h }: S
   } finally { root.unmount(); }
 }
 export const toPng = (c: HTMLCanvasElement) => new Promise<Uint8Array | null>(done => c.toBlob(b => { if (b) void b.arrayBuffer().then(a => done(new Uint8Array(a))); else done(null); }, 'image/png'));
+
+/** What the page *Sensor* lays on a floor: places are those of the picture, 0 to 1. The grid is clear between its lines, so the piece is seen. */
+export type Floored = { kind: 'grid'; lines: [[number, number], [number, number]][]; labels: { at: [number, number]; text: string }[] } | { kind: 'marks'; mark: { at: [number, number]; number: number } | null; done: [number, number][]; say: string };
+export function drawFloor(p: Floored, { width: w, height: h }: Size): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  canvas.width = w; canvas.height = h;
+  if (!c) return null;
+  if (p.kind === 'marks') { drawMarks(c, p, w, h); return canvas; }
+  c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = Math.max(2, h / 360); c.beginPath();
+  for (const [a, b] of p.lines) { c.moveTo(a[0] * w, a[1] * h); c.lineTo(b[0] * w, b[1] * h); }
+  c.stroke();
+  c.font = `600 ${Math.max(12, h / 40)}px "IBM Plex Sans", system-ui, sans-serif`; c.textBaseline = 'bottom';
+  for (const l of p.labels) c.fillText(l.text, l.at[0] * w + h / 200, l.at[1] * h - h / 200);
+  return canvas;
+}
+/** Dark, so that the one bright mark is what somebody alone in the room sees, and reads. */
+function drawMarks(c: CanvasRenderingContext2D, p: Extract<Floored, { kind: 'marks' }>, w: number, h: number): void {
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#888'; c.lineWidth = h / 120; c.lineCap = c.lineJoin = 'round';
+  for (const [u, v] of p.done) { const x = u * w, y = v * h, r = h * 0.025; c.beginPath(); c.moveTo(x - r, y); c.lineTo(x - r / 4, y + r * 0.7); c.lineTo(x + r, y - r * 0.7); c.stroke(); }
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (p.mark) {
+    const x = p.mark.at[0] * w, y = p.mark.at[1] * h, r = h * 0.055;
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    if (p.mark.number) { c.fillStyle = '#000'; c.font = `700 ${r * 1.3}px "IBM Plex Sans", system-ui, sans-serif`; c.fillText(String(p.mark.number), x, y); }
+  }
+  // Below the middle, where no mark is.
+  c.fillStyle = '#fff'; c.font = `600 ${h / 24}px "IBM Plex Sans", system-ui, sans-serif`; c.fillText(p.say, w / 2, h * 0.68, w * 0.9);
+}

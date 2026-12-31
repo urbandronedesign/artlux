@@ -136,3 +136,17 @@ test('a slice of any shape is its box, and a mask that keeps the inside: nothing
   const shape = { polys: [[[0, 0.4], [0.5, 0], [1, 0.3], [0.7, 1]]] as [number, number][][], keep: true as const }, { p, problems } = cuts([slice(1, { projMask: shape }), slice(2)]); assert.deepEqual(problems, []);
   assert.deepEqual(p.pieces[0], { ...cuts([slice(1), slice(2)]).p.pieces[0], mask: shape }); assert.deepEqual(p.pieces[1], cuts([slice(1), slice(2)]).p.pieces[1], 'the others are sent as before');
 });
+
+// The marks of a floor are laid on a picture as the piece is (over 1), so that they lie where the piece lies. Three slices of one projector, two of them of the picture.
+test('a test picture of the whole lies on every slice that reads it, and on a calibrated screen', () => {
+  const slice = (name: string, input: string, part: Piece['part'], x: number): Piece => ({ name, input, part, cornerPin: { tl: [x, 0], tr: [x + 0.3, 0], br: [x + 0.3, 1], bl: [x, 1] }, softEdge: { left: 0.1, right: 0.1, top: 0, bottom: 0, gamma: 2 } });
+  const p = autumn(), wall = p.room.outputs.wall as { pieces?: Piece[] };
+  wall.pieces = [slice('Left', 'Picture', [0, 0, 0.5, 1], 0), slice('Right', 'Picture', [0.5, 0, 0.5, 1], 0.35), slice('Sign', 'Sign', undefined, 0.7)];
+  const o: EngineOptions = { media, displays, aids: { wall: { path: 'C:/t/marks.png', over: 1, whole: true } } }, base = toEngine(p, o), r = frameToEngine(base, startMemory(), { t: 0, screens: {}, pieces: { wall: { Picture: [image], Sign: [image] } }, strips: {}, problems: [] }, 0, o);
+  const sent = (base.fixed as any).projectors[0].pieces, sources = (r.doc!.doc as any).sources;
+  assert.deepEqual(sent.map((x: any) => [x.id, x.surfaceId, x.crop, !!x.softEdge]), [['Left', 'screen:wall/Picture', [0, 0, 0.5, 1], true], ['Right', 'screen:wall/Picture', [0.5, 0, 0.5, 1], true], ['Sign', 'screen:wall/Sign', undefined, true]]);
+  assert.equal(sources['screen:wall/Picture'].layers.at(-1).key, 'layer:aid:wall/Picture'); assert.ok(!sources['screen:wall/Sign'].layers.some((l: any) => l.key.startsWith('layer:aid')));
+  // Without slices, the calibration file stays: the test picture goes through it.
+  const file = { key: 'k', w: 2, h: 2, uv: 'C:/t/uv' }, q = sent_(file); assert.deepEqual(q.p.baked, file); assert.equal(q.sources['screen:wall'].layers.at(-1).key, 'layer:aid:wall');
+  function sent_(c: typeof file) { const o: EngineOptions = { media, displays, calibrations: { wall: c }, aids: { wall: { path: 'C:/t/marks.png', over: 1, whole: true } } }, base = toEngine(autumn(), o), r = frameToEngine(base, startMemory(), { t: 0, screens: { wall: [image] }, strips: {}, problems: [] }, 0, o); return { p: (base.fixed as any).projectors[0], sources: (r.doc!.doc as any).sources }; }
+});

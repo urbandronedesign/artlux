@@ -99,7 +99,7 @@ export function createOutputs(o: OutputsOptions) {
   let engine: { up: boolean; /** There is none, and none will come. */ none?: boolean; trouble: string | null; owns: string | null; refused: Record<Id, string> } = { up: false, trouble: null, owns: null, refused: {} }, problems: Record<Id, string> = {};
   /** The places of the screens that were removed. */
   const left = new Map<Id, { is: string; place: ScreenPlace | null }>();
-  let old: Record<Id, Line> = {}, lines: Record<Id, Line & { root: string | null }> = {}, linesAre = '{}', ready: Record<Id, Calibration> = {}, tests: Record<Id, { path: string; over?: number; piece?: string }> = {}, /** Why a test picture or a calibration file is not used. */ unfit: Record<Id, string> = {};
+  let old: Record<Id, Line> = {}, lines: Record<Id, Line & { root: string | null }> = {}, linesAre = '{}', ready: Record<Id, Calibration> = {}, tests: Record<Id, { path: string; over?: number; piece?: string; whole?: true }> = {}, /** Why a test picture or a calibration file is not used. */ unfit: Record<Id, string> = {};
   // While a show plays (stage.ts), projects come and go and the windows stay. The engine knows a window by a name, and two projects may give one name to two places, or two names to one place: so here a window has a name of its own.
   let holding = false, made = 0, as = new Map<Id, Id>(), /** What the engine has open, by those names. */ stands: Record<Id, Place> = {}, /** Of these, the ones that the project of now has no output for: black. */ held: Record<Id, Place> = {}, /** Of those, the ones that go in a moment. */ leaving = new Set<Id>(), /** The table of the show, while a project has none. */ heldSeat: TableShow | null = null, /** Where the last project of the show had it. */ lastSeat: TableShow | null = null;
   /** 1: the room as it is; 0: black. */
@@ -453,7 +453,7 @@ export function createOutputs(o: OutputsOptions) {
         const t = a.test, png = t?.png;
         if (x!.kind !== 'screen' || (t && !(png instanceof Uint8Array && png.length < 3e7))) return;
         untested(a.output);
-        if (png && o.test) tests[a.output] = { path: o.test(png), ...(typeof t!.over === 'number' && Number.isFinite(t!.over) && { over: Math.min(1, Math.max(0, t!.over)) }), ...(typeof t!.piece === 'string' && { piece: t!.piece }) };
+        if (png && o.test) tests[a.output] = { path: o.test(png), ...(typeof t!.over === 'number' && Number.isFinite(t!.over) && { over: Math.min(1, Math.max(0, t!.over)) }), ...(typeof t!.piece === 'string' && { piece: t!.piece }), ...(t!.whole === true && { whole: true as const }) };
         give(); show(); tell();
       }
       else if (a.do === 'identify' && x!.kind === 'table') window?.identify();

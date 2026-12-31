@@ -37,8 +37,9 @@ export function PeoplePage({ project }: { project: Project }) {
       {says && <p className="mute" data-fact="hears">{says}</p>}
       {floor && who !== 'sensor' && <div className="floor-tools">
         <div className="row"><span className="k" title="So many come and go by themselves">Walk about</span><Num whole label="Walk about" value={floor.about} min={0} max={MOST_ABOUT} onChange={v => floor.setAbout(v)} /></div>
+        {floor.laid ? <p className="mute">As large as the floor of the room: {floor.width} × {floor.height} m</p> : <>
         <div className="row"><span className="k" title="The floor in metres. For two projectors beside each other: twice as wide">Width</span><Num label="Width of the floor" value={floor.width} min={SIZES.min} max={SIZES.max} onChange={v => floor.setSize(v, floor.height)} /></div>
-        <div className="row"><span className="k" title="The floor in metres">Height</span><Num label="Height of the floor" value={floor.height} min={SIZES.min} max={SIZES.max} onChange={v => floor.setSize(floor.width, v)} /></div>
+        <div className="row"><span className="k" title="The floor in metres">Height</span><Num label="Height of the floor" value={floor.height} min={SIZES.min} max={SIZES.max} onChange={v => floor.setSize(floor.width, v)} /></div></>}
         <Tick on={floor.real} onPut={on => floor.setReal(on)}>Like a real sensor</Tick>
         <Tick on={floor.off} onPut={on => floor.setOff(on)}>Sensor off</Tick>
         <p className="mute">{floor.real ? 'Places tremble a little. Somebody may be lost for a moment and come back with another number.' : 'Each place is exact, and nobody is lost. In the room it will not be so.'}</p>

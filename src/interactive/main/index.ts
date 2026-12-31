@@ -6,6 +6,7 @@ import { cardShare } from './card.ts';
 import { mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents } from 'electron';
 import { isReference } from '@artlux/ix-contracts';
 import { weighFiles } from '@artlux/ix-files';
@@ -28,7 +29,7 @@ import { bringReferences, listReferences, readReference, removeReferences } from
 import type { ChatAct } from '../preload/chat.ts';
 import type { Way } from '../preload/given.ts';
 import type { TalkAct, TalkTell } from '../preload/talk.ts';
-import type { HearsAsk } from '../preload/hears.ts';
+import type { HearsAsk, HearsPlace } from '../preload/hears.ts';
 import { createTold } from '../preload/chat-told.ts';
 import { findModels, listenFarms } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
@@ -44,7 +45,7 @@ import { createSensorDoor } from './hears.ts';
 import { openProject } from '@artlux/ix-project';
 import { usesOf } from '@artlux/ix-content/uses';
 import { hasProject, readFolder, why } from './files.ts';
-import { find, openDrafts, openDropped, openRecovery, openState, openWidgets } from './keep.ts';
+import { find, openDrafts, openDropped, openRecovery, openState, openWidgets, SENSOR_PORT, sensorPlace } from './keep.ts';
 import { createLamps, serialPorts } from './lights.ts';
 import { createOwnLamps, showFolders } from './own-lamps.ts';
 import { createLibraries } from './libraries.ts';
@@ -144,15 +145,23 @@ async function start(): Promise<void> {
   const feeds = createFeeds(fake);
   /** The devices of the room that has the room now: whose ports the sensor must not take. */
   let devicesNow: Project['room']['devices'];
-  /** The door for sensors. Closed until a visit with people asks for it. */
+  /** Of a project that was never saved. */
+  const unsaved = new Map<number, HearsPlace>();
+  /** The door for sensors. Closed until a visit with people asks for it, or the page *Sensor* is seen. */
   const hears = createSensorDoor({ start: arg => utilityProcess.fork(join(__dirname, 'hears.js'), [arg], { serviceName: 'ArtLux Interactive sensors', stdio: 'inherit' }),
     placeOf: n => {
-      const path = n === open_.n ? open_.path : assets.root(n), chosen = keeper.sensorChosen(path), p = keeper.sensorAt(path);
+      const path = n === open_.n ? open_.path : assets.root(n);
+      // A project without a folder yet: what was chosen for it stays while the app runs, and is kept when it has one.
+      const loose = unsaved.get(n);
+      if (loose && path !== null) { if (!keeper.sensorChosen(path)) keeper.sensor(path, loose); unsaved.delete(n); }
+      const chosen = keeper.sensorChosen(path) || (path === null && !!loose), p = path === null && loose ? loose : keeper.sensorAt(path);
       // In a test nothing is ever opened to the network, and no port that another program may use: a free one, or the one that the walk gives.
       if (!HIDDEN) return { place: p, chosen };
       const given = Number(process.env.ARTLUX_IX_SENSOR);
-      return { place: { ...p, card: null, port: Number.isInteger(given) && given > 0 && given < 65536 ? given : chosen ? p.port : 0 }, chosen };
+      return { place: { ...p, card: null, port: chosen && p.port !== SENSOR_PORT ? p.port : Number.isInteger(given) && given > 0 && given < 65536 ? given : 0 }, chosen };
     },
+    setPlace: (n, place) => { const path = n === open_.n ? open_.path : assets.root(n); if (path === null) unsaved.set(n, sensorPlace(place)); else keeper.sensor(path, place); },
+    cardList: () => Object.entries(networkInterfaces()).flatMap(([name, l]) => { const a = l?.find(x => x.family === 'IPv4' && !x.internal); return a ? [{ name, address: a.address }] : []; }),
     devices: () => Object.values(devicesNow ?? {}).flatMap(d => (d.kind === 'osc' && d.listen !== undefined ? [{ port: d.listen, name: d.name }] : [])),
     give: m => win?.webContents.send('ix:hears', m), log: t => console.error(`[sensors] ${t}`) });
   // The clipboard belongs to whoever works on this PC, not to a test.

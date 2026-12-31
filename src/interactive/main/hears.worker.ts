@@ -7,10 +7,10 @@ import { networkInterfaces } from 'node:os';
 import { decodePacket, ingest, isTrackingAddress, newBlobStore } from './osc.js';
 import type { OscMessage } from './osc.js';
 import type { TrackingSnapshot } from '@artlux/ix-puck';
-import type { HearsArea, HearsNow, HearsPlace } from '../preload/hears.ts';
+import type { HearsArea, HearsMessage, HearsNow, HearsPlace } from '../preload/hears.ts';
 
 /** Bytes of a packet; bundles in bundles; messages in a second; surfaces; places on each; letters of the name of a surface. */
-export const MOST = { size: 8192, depth: 4, second: 60_000, surfaces: 16, slots: 256, name: 64 };
+export const MOST = { size: 8192, depth: 4, second: 60_000, surfaces: 16, slots: 256, name: 64, /** Of the list of what arrives, and of an address in it. */ lines: 200, letters: 100 };
 /** So many dots of a surface go to the window at most: a hundred people. More would cost it time that the picture needs. */
 const MOST_DOTS = 200;
 /** The window hears the newest dots at most so often, and at least this often while somebody sends. */
@@ -25,6 +25,14 @@ export function createGate(from?: string) {
   const store = newBlobStore(), last = new Map<string, number>();
   let since = -Infinity, many = 0, rate = 0, dropped = 0, heard = -Infinity, news = 0;
   const second = (now: number) => { if (now - since >= 1000) { rate = now - since < 2000 ? many : 0; since = now; many = 0; } };
+  /** What arrives, by address, while somebody looks at it: also what is no good for a floor, which is what one looks for when nothing is heard. Null: nobody looks. */
+  let list: Map<string, { value: string; n: number; rate: number }> | null = null, listed = -Infinity;
+  const note = (address: string, v: unknown) => {
+    const key = address.slice(0, MOST.letters);
+    let e = list!.get(key);
+    if (!e) { if (list!.size >= MOST.lines) return; list!.set(key, e = { value: '', n: 0, rate: 0 }); }
+    e.value = typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v ?? '').slice(0, 40); e.n++;
+  };
   return {
     take(b: Buffer, sender: string, now: number): void {
       // Before anything is read: what another address says costs nothing.
@@ -38,12 +46,21 @@ export function createGate(from?: string) {
         if (many >= MOST.second) { dropped++; continue; }
         many++;
         const v = args[0];
+        if (list) note(address, v);
         if (typeof v !== 'number' || !Number.isFinite(v) || address.length > MOST.name + 40 || !isTrackingAddress(address)) continue;
         const [, name = '', what] = address.split('/');
         if (name.length > MOST.name || (what!.toLowerCase() === 'specs' && !(v >= 0.1 && v <= 100))) continue;
         ingest(store, address, v, now, MOST);
         if (store.has(name)) { last.set(name, now); heard = now; news++; }
       }
+    },
+    /** Somebody looks at what arrives, or no longer: then it begins anew. */
+    listing(on: boolean): void { if (on !== !!list) { list = on ? new Map() : null; listed = -Infinity; } },
+    /** By address, with what each had last and how often in the last whole second. */
+    messages(now: number): HearsMessage[] {
+      if (!list) return [];
+      if (listed === -Infinity) listed = now; else if (now - listed >= 1000) { for (const e of list.values()) { e.rate = Math.round(e.n * 1000 / (now - listed)); e.n = 0; } listed = now; }
+      return [...list].map(([address, e]) => ({ address, value: e.value, perSecond: e.rate })).sort((a, b) => a.address < b.address ? -1 : 1);
     },
     /** Counts up with each message that is kept. */
     get news() { return news; },
@@ -76,7 +93,7 @@ export interface EarOptions {
   probeThisPc?: boolean;
   /** All cards, for that try. For a test, which opens nothing to the network. */ wide?: string;
   /** For a test: the network cards in the place of those of this PC. */ cards?: Record<string, string>;
-  /** For a test. */ ms?: { again?: number; tell?: number; send?: number; watch?: number };
+  /** For a test. */ ms?: { again?: number; tell?: number; send?: number; watch?: number; list?: number };
 }
 const ownCards = (): Record<string, string> => Object.fromEntries(Object.entries(networkInterfaces()).flatMap(([name, l]) => { const a = l?.find(x => x.family === 'IPv4'); return a ? [[name, a.address]] : []; }));
 type Fault = Pick<HearsNow, 'is' | 'why'>;
@@ -164,11 +181,14 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
     if (!snap && !there) return;
     there = !!snap; sent = news; sentAt = t; waits = true; give(snap);
   }, o.ms?.send ?? SEND_MS);
+  /** The list for the page, five times a second while it is looked at. */
+  let listing: ReturnType<typeof setInterval> | undefined;
   void open();
   return {
+    messages(give: ((l: HearsMessage[]) => void) | null) { clearInterval(listing); listing = undefined; gate.listing(!!give); if (give) listing = setInterval(() => give(gate.messages(clock())), o.ms?.list ?? 200); },
     /** The window has the last dots. */
     got() { waits = false; },
-    stop(): Promise<void> { over = true; clearTimeout(later); clearInterval(watch); clearInterval(giveWay); clearInterval(telling); clearInterval(sending); return close(); },
+    stop(): Promise<void> { over = true; clearTimeout(later); clearInterval(watch); clearInterval(giveWay); clearInterval(listing); clearInterval(telling); clearInterval(sending); return close(); },
   };
 }
 
@@ -177,5 +197,5 @@ const parent = process.parentPort as typeof process.parentPort | undefined;
 if (parent) {
   const ear = createEar(JSON.parse(process.argv[2]!) as EarOptions, now => parent.postMessage({ now }), undefined, undefined, snap => parent.postMessage({ snap }));
   setInterval(() => parent.postMessage({ alive: true }), 1000);
-  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean }; if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
+  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean; list?: boolean }; if (d.list !== undefined) ear.messages(d.list ? messages => parent.postMessage({ messages }) : null); if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
 }

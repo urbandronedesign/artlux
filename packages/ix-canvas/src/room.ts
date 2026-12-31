@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { LIGHT, lightRow, PLAIN_LIGHTS, senderUse } from '@artlux/ix-contracts';
 import type { Done, Edit, GraphNode, Id, Layer, LightOut, LightProfile, Output, PinsOf, Point, Project, Sampled, SavedMapping, SendBy, TalkValue } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
+import type { TrackingSnapshot } from '@artlux/ix-puck';
 import { layout } from './geometry.ts';
 import { freshId, freshName, nodeName, outputKind, removal } from './model.ts';
 import type { Library } from './model.ts';
@@ -178,6 +179,30 @@ export function findLamps(rows: readonly LampRow[], text: string, most = 30): La
     return [{ row, name, rank: words.reduce((n, w) => n + (name.split(' ').some(x => x.startsWith(w)) ? 0 : name.includes(w) ? 1 : 2), 0) }];
   }).sort((a, b) => a.rank - b.rank || (a.name < b.name ? -1 : 1)).slice(0, most).map(x => x.row);
 }
+/** Where the sensor of this project is heard on this PC. Never in the project. */
+export interface SensorPlace { port: number; /** Name of the network card. Null: this PC only. */ card: string | null; /** Only from this address. */ from?: string }
+/** A surface as the sender calls it: its size and its dots, in metres from its middle, y away from the sensor. */
+export interface SensorSurface { surface: string; width: number; height: number; dots: { x: number; y: number }[] }
+export interface SensorNow {
+  place: SensorPlace; /** The network cards of this PC. */ cards: { name: string; address: string }[];
+  /** `waits`: open, and nothing is heard. */ is: 'off' | 'waits' | 'there' | 'taken' | 'wrong'; /** In words. */ why: string | null;
+  perSecond: number; dropped: number; surfaces: SensorSurface[];
+  /** What arrives, by address. Null: not asked for. */ messages: { address: string; value: string; perSecond: number }[] | null;
+  /** The dots as the tracker takes them. Null: silence. */ snap: TrackingSnapshot | null;
+}
+/** What the page lays on the floor, over the screens of an area. Places are those of the whole picture, 0 to 1 from the top left. */
+export type FloorPicture = { kind: 'grid'; lines: [[number, number], [number, number]][]; labels: { at: [number, number]; text: string }[] }
+  /** Dark, with the mark that is asked for, ticks on those that are taken, and words. `number` 0: the middle one, without a number. */
+  | { kind: 'marks'; mark: { at: [number, number]; number: number } | null; done: [number, number][]; say: string };
+/** The page *Sensor* (main/hears.ts in the app). `now` gives the same object until `on` calls; null: not heard from yet. */
+export interface SensorSide {
+  now(): SensorNow | null; on(f: () => void): () => void;
+  /** The page is seen, or no longer: only then are dots and messages sent to it. */ watch(on: boolean, messages: boolean): void;
+  set(place: SensorPlace): void;
+  /** On these screens, over what they play, darkened by `over`. Null: taken away. `size`: of the picture. */
+  floor(screens: readonly Id[], picture: FloorPicture | null, over: number, size: { width: number; height: number }): void;
+  /** A show plays: nothing is laid on the floor. */ showing: boolean;
+}
 /** How one device of the room is now. The app says it (main/talk.ts). */
 export interface DeviceState {
   /** `off`: no address yet. `waits`: nobody is there. `asks`: it needs the network, and nobody has allowed it. */ is: 'off' | 'waits' | 'there' | 'asks' | 'wrong'; /** In words. */ why: string | null;
@@ -188,6 +213,7 @@ export interface TalkSide { now(): Readonly<Record<Id, DeviceState>>; on(f: () =
 export interface OutputsSide {
   /** Absent: a preview. Then the devices are only names and addresses. */ talk?: TalkSide;
   /** Absent: no such button. */ sound?: SoundSide;
+  /** The sensor of the floor. Absent: no such button. */ sensor?: SensorSide;
   /** In the help: only its pictures. Nothing can be opened, sent or made dark. */ still?: true;
   /** The monitors of this PC. `table`: it is the table's, and is not offered. `app`: the window of the app is on it. */
   displays: { id: string; name: string; width: number; height: number; table?: boolean; app?: boolean }[];

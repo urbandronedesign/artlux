@@ -12,7 +12,8 @@ lesson *A floor that answers*, in **Learn**, builds a small one with your own ha
 people come first: while one is on the page **Controls**, the sensor is not heard. **All away** gives the floor back to it.
 
 Such a program names its surfaces: `SOL` is the floor, `MUR` is the wall. A piece without areas takes the floor, and lays
-it over the whole first screen.
+it over the whole first screen. To choose another port or a network card, and to lay the floor exactly, see
+[Set the sensor up](#set-the-sensor-up).
 
 On Windows, when ArtLux Show is open on the same PC, it keeps the port. **People** then says why it hears nothing.
 
@@ -60,6 +61,51 @@ picture: words, a film, or a drawing that reads *Points* or *Count* of the same 
 **Side by side on one floor.** Use *Spread* to cut one picture over two screens: [slices](INTERACTIVE-SLICES.md). On the
 page **People** set *Width* to 12.8 and *Height* to 3.6: that fills a picture of 3840 x 1080. Wire the picture to both
 screens.
+
+## Set the sensor up
+
+Open **Outputs** and press **Sensor**. Here you connect the tracking program, watch what it sends, and lay the floor into the picture.
+
+### Connect it
+
+Set the **Port** that the tracking program sends to. **From** says where it sends from: **This PC**, or a network card by its name. The page shows the address and port to type into the tracking program. When you choose a card, Windows may ask if ArtLux Interactive may receive from the network. Allow it for private networks. Under **More**, **Only from** takes messages from one address only.
+
+Port and card belong to this PC, not to the project.
+
+The page says whether the sensor is heard and how many messages arrive a second. If ArtLux Show on the same PC holds the port, the page says so.
+
+**Surfaces** has one line for each surface that sends: its size, how many dots make how many people or hands, and the nearest two dots. On the floor, two legs are two dots and one person. If one person counts as two, set **Joined below** higher than the nearest pair. On the wall, each dot is a hand and nothing is joined.
+
+**Messages** lists every address that arrives, with its last value and how often it comes. Filter, pause or clear it.
+
+### Areas
+
+An area says which surface lies on which screen. A room without one is not adjusted: press **Floor and wall**. The floor (SOL) goes to the first screen and the wall (MUR) to the second, in the size that the sensor tells. One undo takes both away. With one screen you get only the floor.
+
+For each area, set the **Surface**, the **Screens** (one, or all screens of one picture), **Smooth** (against trembling) and **Ahead** (against the delay of the room). Write **Width**, **Height**, **Middle x**, **Middle y**, **Turn** and **Mirror** to say where the picture lies. **More** says how far outside the picture somebody still counts.
+
+### Look at it
+
+The view from above shows the surface, the picture on it, the dots, and the people with their numbers and directions. It also shows the zones of the **HitZone** nodes that this area feeds. Pull a zone to move it, or pull its edge to size it. One undo takes one pull back. A zone that a wire gives is shown dashed and is not pulled; point at it to see which node gives it.
+
+**Grid** throws lines on every metre of the floor over the piece. It goes away when you leave the page or click elsewhere.
+
+### Walk the marks
+
+For a floor, this is faster and more exact than writing numbers.
+
+1. Press **Walk the marks**. The floor goes dark and shows mark 1.
+2. Stand on it, alone, and keep still for two seconds. A tick appears and the next mark comes. The floor says what to do, so one person can do this without a mouse.
+3. After four marks, stand in the middle. The floor says how many centimetres off the result is.
+4. Press **Keep**, or **Again**. Until **Keep**, the old values stay. **Back** repeats the last mark, **Stop** ends.
+
+If somebody moves the corners, slices or calibration of a screen later, the page says: *"The picture was moved after the marks. Walk them again."*
+
+Nothing is thrown on the floor while a show plays. A wall is laid by numbers for now.
+
+### Simulated people
+
+When the room has a floor area, the simulated floor on **Controls ▸ People** is as large as it, and a simulated person stands at the same place in the picture as a real one would.
 
 ## Zones that do not flicker
 

@@ -21,7 +21,9 @@ export interface FloorSave { /** *Like a real sensor*. */ real: boolean; /** In 
 export type Floor = ReturnType<typeof createFloor>;
 export function createFloor(changed: () => void, saved?: FloorSave) {
   const bodies = new Map<number, Body>(), size = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(SIZES.max, Math.max(SIZES.min, Math.round(v * 10) / 10)) : or);
-  let W = size(saved?.width, FLOOR.width), H = size(saved?.height, FLOOR.height);
+  let W = size(saved?.width, FLOOR.width), H = size(saved?.height, FLOOR.height), laid = false;
+  /** The size that somebody has written. It waits while the room says how large the floor is. */
+  let own = { W, H };
   let real = saved?.real ?? true, off = false, used = false, about = 0, next = 1, seed = 11, last = -1;
   const chance = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }, within = (p: Point): Point => ({ x: Math.min(W / 2, Math.max(-W / 2, p.x)), y: Math.min(H / 2, Math.max(-H / 2, p.y)) });
   const inside = (): Point => ({ x: (chance() - 0.5) * (W - 0.6), y: (chance() - 0.5) * (H - 0.6) });
@@ -60,7 +62,16 @@ export function createFloor(changed: () => void, saved?: FloorSave) {
     }
     return l;
   }
+  /** Whoever stands outside after that comes to the edge. */
+  function resized() { for (const b of bodies.values()) { Object.assign(b, within(b)); if (!b.leaves) b.to = within(b.to); else b.to = out(b); } changed(); }
   return {
+    /** As large as the room says, to the millimetre; null: as written again. */
+    lay(room: { width: number; height: number } | null) {
+      const w = room ? room.width : own.W, h = room ? room.height : own.H;
+      if (w === W && h === H && laid === !!room) return;
+      W = w; H = h; laid = !!room; resized();
+    },
+    get laid() { return laid; },
     /** Goes on to `t`, ms, and says what the sensor sees. Undefined until somebody is put there: this room has no sensor. */
     look(t: number): Seen | undefined {
       if (!used) return undefined;
@@ -71,8 +82,7 @@ export function createFloor(changed: () => void, saved?: FloorSave) {
     /** Somebody plays here what a sensor would see: then no sensor is asked. */
     get holds() { return bodies.size > 0 || about > 0 || off; },
     get people(): readonly Walker[] { return [...bodies.values()]; }, get about() { return about; }, get real() { return real; }, get off() { return off; }, get width() { return W; }, get height() { return H; },
-    /** Whoever stands outside after that comes to the edge. */
-    setSize(width: number, height: number) { W = size(width, W); H = size(height, H); for (const b of bodies.values()) { Object.assign(b, within(b)); if (!b.leaves) b.to = within(b.to); else b.to = out(b); } changed(); },
+    setSize(width: number, height: number) { own = { W: size(width, own.W), H: size(height, own.H) }; if (!laid) ({ W, H } = own); resized(); },
     /** Null: so many are there already. */
     add(at: Point): number | null { if (bodies.size >= MOST_PEOPLE) return null; const id = put(within(at), false); changed(); return id; },
     /** Somebody takes them along: they follow as fast as people can run. */
@@ -81,6 +91,6 @@ export function createFloor(changed: () => void, saved?: FloorSave) {
     clear() { bodies.clear(); about = 0; changed(); },
     setAbout(n: number) { about = Math.min(MOST_ABOUT, Math.max(0, Math.round(n) || 0)); if (about) used = true; match(); changed(); },
     setReal(on: boolean) { real = on; changed(); }, setOff(on: boolean) { off = on; used = true; changed(); },
-    save: (): FloorSave => ({ real, ...((W !== FLOOR.width || H !== FLOOR.height) && { width: W, height: H }) }),
+    save: (): FloorSave => ({ real, ...((own.W !== FLOOR.width || own.H !== FLOOR.height) && { width: own.W, height: own.H }) }),
   };
 }

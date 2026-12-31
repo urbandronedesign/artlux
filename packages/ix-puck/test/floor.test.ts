@@ -1,14 +1,14 @@
 // The simulated floor: people keep their number through a sensor that trembles and loses them, and a visit that is kept plays again the same.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isPeople } from '@artlux/ix-contracts';
+import { areaMap, isPeople } from '@artlux/ix-contracts';
 import type { PeopleFacts, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { playFrame, startPlay } from '@artlux/ix-play';
 import { createFloor, FLOOR } from '../src/floor.ts';
 import { createFeed } from '../src/shown.ts';
 import { createSeeing } from '../src/seen.ts';
-import type { TrackingSnapshot } from '../src/seen.ts';
+import type { SeenArea, TrackingSnapshot } from '../src/seen.ts';
 import { createSim } from '../src/sim.ts';
 
 const STEP = 1000 / 60;
@@ -72,4 +72,19 @@ test('the floor of two projectors beside each other: twice as wide, kept on this
   const { f, run } = floor(false); f.setSize(12.8, 3.6); f.add({ x: 6, y: 0 }); assert.equal(run(500)!.width, 12.8); assert.ok(Math.abs(run(100)!.people[0]!.x - 6) < 0.01); assert.deepEqual(f.save(), { real: false, width: 12.8, height: 3.6 });
   const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 } }); sim.floor.setSize(12.8, 3.6); const again = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, saved: JSON.parse(JSON.stringify(sim.save())) }).floor; assert.deepEqual([again.width, again.height], [12.8, 3.6]);
   f.setSize(6.4, 3.6); assert.equal(f.people[0]!.x, 3.2); f.setSize(0, 900); assert.deepEqual([f.width, f.height], [1, 40]); f.setSize(NaN, 3); assert.equal(f.width, 1);
+});
+
+test('with a floor in the room the simulated one is as large, and its people go the way of real ones; the written size waits', () => {
+  let t = 0, floors: { width: number; height: number; areas: SeenArea[] } | undefined;
+  const map = areaMap({ place: { by: 'numbers', width: 5, height: 2.5, x: 0.3, y: -0.2, turn: 0, mirror: false } }, { width: 1920, height: 1080 });
+  const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => t, room: () => floors });
+  sim.floor.setReal(false); sim.floor.setSize(8, 4); floors = { width: 5.6, height: 2.9, areas: [{ name: 'Floor', from: 'SOL', join: 0.8, map }] };
+  sim.floor.add({ x: -0.95, y: 0.825 });
+  let people: PeopleFacts = {};
+  for (let i = 0; i < 60; i++) { t += STEP; for (const f of sim.frames()) people = f.people ?? people; }
+  const at = people.Floor!.people[0]!.at!;
+  assert.ok(Math.abs(at.x + 444) < 3 && Math.abs(at.y - 250) < 3, JSON.stringify(at));
+  assert.deepEqual([sim.floor.width, sim.floor.height, sim.floor.laid], [5.6, 2.9, true]); assert.deepEqual(sim.floor.save(), { real: false, width: 8, height: 4 });
+  floors = undefined; t += STEP; for (const f of sim.frames()) void f;
+  assert.deepEqual([sim.floor.width, sim.floor.laid], [8, false]);
 });

@@ -7,7 +7,7 @@
 // A strip that reads a picture has a small `comp` of its own, read by its lights (strip.ts).
 import { atRest, dimmed, isLamps, toUniverses } from '@artlux/ix-room';
 import type { Lamps } from '@artlux/ix-room';
-import { inputOf, inputsOf, isReference, ndiNames, ndiSize, pictureSize } from '@artlux/ix-contracts';
+import { inputOf, inputsOf, isReference, ndiNames, ndiSize, PICTURE, pictureSize } from '@artlux/ix-contracts';
 import type { Id, Layer, Mapping, Ms, Piece, Problem, Project, RoomFrame, Sampled, SendBy } from '@artlux/ix-contracts';
 import { enlarged, placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
@@ -36,7 +36,9 @@ export interface Aid { path: string;
   /** Absent: it stands alone on black and is not bent, so that it shows where the light of the machine really falls. A number from 0 to 1: it follows the mapping, over the piece darkened by that much. */
   over?: number;
   /** Of a screen with several objects: the one it follows. */
-  piece?: string }
+  piece?: string;
+  /** With `over`: it lies on the whole picture, before that is cut, so every slice of it shows its own part. `piece` is then not asked. */
+  whole?: true }
 /** A calibration file, already taken apart: for each pixel of the projector the place on the picture, three 32-bit numbers (x, y, share), NaN where there is nothing; as ArtLux Show's files have them, the lowest row first and y upwards. It replaces the mapping's corners and curve. `key` changes with the file. */
 export interface Calibration { key: string; w: number; h: number; uv: string; alpha?: { w: number; h: number; file: string } }
 export interface EngineOptions {
@@ -149,9 +151,10 @@ export function toEngine(project: Project, options: EngineOptions): Base {
       // A mask or several objects, and an engine that does not know them: said, and shown as well as it can.
       if (!can('mask') && (o.pieces ? seen.some(p => p.projMask?.polys.length) : o.mapping?.projMask?.polys.length)) say(id, `This engine cannot draw masks: "${o.name}" is lit without them.`);
       // The object that a test picture lies on, else the one that an engine without objects lights.
-      const held = seen.find(p => p.name === aid?.piece) ?? seen[0], reads = held && inputOf(held);
+      // A test picture of the whole lies on the picture that is named so, else on the one in front.
+      const entire = !!aid?.whole && !alone, held = (entire ? seen.find(p => inputOf(p) === PICTURE) : seen.find(p => p.name === aid?.piece)) ?? seen[0], reads = held && inputOf(held);
       // The test picture lies whole on it, and other slices may show the same places of the same picture: then it gets a picture of its own.
-      const apart = !!aid && !alone && !!held && (!!held.part || seen.some(p => p !== held && inputOf(p) === reads)), surface = (p: Piece) => `screen:${id}/${inputOf(p)}${apart && p === held ? '/test' : ''}`;
+      const apart = !!aid && !alone && !entire && !!held && (!!held.part || seen.some(p => p !== held && inputOf(p) === reads)), surface = (p: Piece) => `screen:${id}/${inputOf(p)}${apart && p === held ? '/test' : ''}`;
       if (o.pieces) {
         // The hidden ones too: their films stay ready.
         for (const k of inputsOf(o.pieces)) canvas({ id: `${id}/${k}`, of: id, input: k, ...size, ...!alone && !apart && k === reads && laid });
@@ -166,7 +169,7 @@ export function toEngine(project: Project, options: EngineOptions): Base {
         if (held?.part && !many) say(id, `This engine cannot cut a picture: "${held.name}" on "${o.name}" shows all of it.`);
         // While a test picture is on, the light is as the machine gives it.
         const shows: Json = alone || !o.pieces ? { output: { ...lays(o.mapping, aid), ...!aid && can('mask') && o.mapping?.projMask?.polys.length && { projMask: o.mapping.projMask } }, ...file && !alone && { baked: file } }
-          : !held ? { output: {} } : many ? { output: aid ? {} : machineOf(o.mapping ?? {}), pieces: seen.map(({ softEdge, ...p }) => pieceOf(surface(p.name === held.name ? held : p), apart && p.name === held.name ? undefined : p.part, { ...p, ...softEdge && !(aid && p.name === held.name) && { softEdge } }, can('mask'))) }
+          : !held ? { output: {} } : many ? { output: aid ? {} : machineOf(o.mapping ?? {}), pieces: seen.map(({ softEdge, ...p }) => pieceOf(surface(p.name === held.name ? held : p), apart && p.name === held.name ? undefined : p.part, { ...p, ...softEdge && !(aid && !entire && p.name === held.name) && { softEdge } }, can('mask'))) }
             : { surfaceId: surface(held), output: lays({ ...machineOf(o.mapping ?? {}), ...held } as Mapping, aid) };
         // The engine makes a window that sends exactly this large inside, whatever its size at the desk is.
         const net = o.ndi && ndiSize(o);

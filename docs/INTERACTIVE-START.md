@@ -421,9 +421,8 @@ You can build and try the whole piece with simulated people. A real sensor is he
 that sends by OSC to port 10000. On Windows, when another program on this PC holds that port, such as ArtLux Show, it
 is left to that program: the sensor is not heard here, and *People* says why.
 
-> **The page to set a sensor up is not there yet.** Another port or a network card cannot be chosen in the app, and the
-> floor cannot be laid into the picture by hand. Until then the floor that the program sends covers the first
-> screen, and the node says that it is not adjusted.
+To choose another port or a network card, and to lay the floor into the picture, open **Outputs** and press **Sensor**:
+[Set the sensor up](INTERACTIVE-SENSORS.md#set-the-sensor-up).
 
 1. Add a **People**. It is in *Input*. Click it and press F1: its help draws a circle for each person.
 2. Wire *Points* to *At* of a *Circle*, the *Circle* to a *Renderer*, and the *Renderer* to a *Screen*.
