@@ -126,6 +126,7 @@ with an example. Then write your own words, and wire your own pictures.
 | | **Quiz from a table** | As many questions as your table has rows, with a time for each and a score. |
 | | **Pairs** | Cards that lie face down, two of each. One turns two at a time and looks for the pairs. |
 | | **Into the right place** | Words to pull where they belong, such as animals into water, land and air. Several people at once. |
+| | **Scores** | The points of up to four people or teams. The one with the most goes to the top. |
 | | **Find them all** | Up to six things in a picture. One touches them, and it counts them. |
 | Mood | **Living pattern** | Clouds, cells, water, colours or stripes that move. *Mirror* makes a flower of them. |
 | | **Light mood** | A light strip that breathes from one colour to another. |
@@ -155,6 +156,9 @@ The Library has more: the blocks for [a 3D scene that tells something](INTERACTI
   the things for the first place, *Things 2* for the second. *Things 4* is under *More*. An empty *Things* is a place where
   nothing belongs. It hears the fingers on the table and on every touch screen. When your table shows something else,
   open the block *The game* in it, and choose the screen at *Where* of the node *Fingers*.
+- **Scores: who wins the points?** Wire the *Pressed* of a **Button** to *Point 1*, or *Right* of a quiz for one group. *Reset*
+  begins again at 0. *Name 3* and *Name 4* are under *More*: without a name nobody plays there. *Step* is how many points one
+  event gives. After *Wait*, 300 seconds without a point, all begin at 0 again.
 - **Find them all: where are the things?** *Place 1* to *Place 6* are under *More*. 0, 0 is the middle of the picture,
   and its height is 1000. A *Hint* of 0 hides the small lights, and it gets hard.
 - **Pull with a finger** in the picture of the block, or where the wall is shown in the app. To move the picture itself

@@ -1,0 +1,174 @@
+{
+  "format": 1,
+  "id": "lines-of-scores",
+  "name": "Where the lines are",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [1048, 312]
+      },
+      "bar": {
+        "name": "Bar",
+        "use": "artlux/formula@1",
+        "at": [512, 144],
+        "set": {
+          "Formula": "min(1, A / max(B, 5)) * C"
+        }
+      },
+      "bars": {
+        "name": "Bar at",
+        "use": "artlux/point-join@1",
+        "at": [1048, 672]
+      },
+      "grows": {
+        "name": "Softly longer",
+        "use": "artlux/damper@1",
+        "at": [256, 472],
+        "in": {
+          "Time": {
+            "value": 0.3
+          }
+        }
+      },
+      "high": {
+        "name": "High",
+        "use": "artlux/multiply@1",
+        "at": [784, 616],
+        "in": {
+          "B": {
+            "value": 0.76
+          }
+        }
+      },
+      "in": {
+        "at": [0, 472],
+        "use": "in"
+      },
+      "long": {
+        "name": "Long",
+        "use": "artlux/multiply@1",
+        "at": [256, 616],
+        "in": {
+          "B": {
+            "value": 0.86
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Damper lets a line go softly to its new place when somebody comes past another one.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The best has the whole length. But 5 points are the least that fill it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1312, 368]
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/formula@1",
+        "at": [1048, 136],
+        "set": {
+          "Formula": "min(B * 0.3, A * 0.07)"
+        }
+      },
+      "soft": {
+        "name": "Softly up and down",
+        "use": "artlux/damper@1",
+        "at": [256, 184],
+        "in": {
+          "Time": {
+            "value": 0.35
+          }
+        }
+      },
+      "step": {
+        "name": "From line to line",
+        "use": "artlux/formula@1",
+        "at": [512, 0],
+        "set": {
+          "Formula": "min(210, 800 / max(A, 1))"
+        }
+      },
+      "sum": {
+        "name": "Most, and how many",
+        "use": "artlux/sum@1",
+        "at": [256, 328]
+      },
+      "x": {
+        "name": "Its middle",
+        "use": "artlux/formula@1",
+        "at": [784, 736],
+        "set": {
+          "Formula": "(A - B) / 2"
+        }
+      },
+      "y": {
+        "name": "How low",
+        "use": "artlux/formula@1",
+        "at": [784, 368],
+        "set": {
+          "Formula": "(A - (B - 1) / 2) * C"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "Point"], "to": ["out", "At"] },
+      { "from": ["bar", "Result"], "to": ["out", "Bar"] },
+      { "from": ["bar", "Result"], "to": ["x", "A"] },
+      { "from": ["bars", "Point"], "to": ["out", "Bar At"] },
+      { "from": ["grows", "Output"], "to": ["bar", "A"] },
+      { "from": ["high", "Result"], "to": ["out", "High"] },
+      { "from": ["high", "Result"], "to": ["size", "B"] },
+      { "from": ["in", "Place"], "to": ["soft", "Input"] },
+      { "from": ["in", "Points"], "to": ["grows", "Input"] },
+      { "from": ["in", "Points"], "to": ["sum", "Input"] },
+      { "from": ["in", "Wide"], "to": ["long", "A"] },
+      { "from": ["long", "Result"], "to": ["bar", "C"] },
+      { "from": ["long", "Result"], "to": ["out", "Long"] },
+      { "from": ["long", "Result"], "to": ["size", "A"] },
+      { "from": ["long", "Result"], "to": ["x", "B"] },
+      { "from": ["size", "Result"], "to": ["out", "Size"] },
+      { "from": ["soft", "Output"], "to": ["y", "A"] },
+      { "from": ["step", "Result"], "to": ["high", "A"] },
+      { "from": ["step", "Result"], "to": ["y", "C"] },
+      { "from": ["sum", "Count"], "to": ["step", "A"] },
+      { "from": ["sum", "Count"], "to": ["y", "B"] },
+      { "from": ["sum", "Largest"], "to": ["bar", "B"] },
+      { "from": ["x", "Result"], "to": ["bars", "X"] },
+      { "from": ["y", "Result"], "to": ["at", "Y"] },
+      { "from": ["y", "Result"], "to": ["bars", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Points", "kind": "list", "about": "The points of each." },
+    { "name": "Place", "kind": "list", "about": "The place of each, from 0." },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each line." },
+    { "name": "Long", "kind": "number", "about": "How long a line is." },
+    { "name": "High", "kind": "number", "about": "How high a line is." },
+    { "name": "Bar At", "kind": "point", "about": "The middle of each bar." },
+    { "name": "Bar", "kind": "number", "about": "How long each bar is: a list." },
+    { "name": "Size", "kind": "number", "about": "How high the letters are." }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "format": 1,
+  "id": "scores",
+  "name": "Scores",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [1312, 288],
+        "in": {
+          "Shade": {
+            "value": 0.45
+          }
+        }
+      },
+      "counted": {
+        "use": "block:points-of-four",
+        "at": [544, 184]
+      },
+      "first": {
+        "use": "block:who-is-first",
+        "at": [1040, 632]
+      },
+      "in": {
+        "at": [0, 144],
+        "use": "in"
+      },
+      "lines": {
+        "use": "block:drawn-scores",
+        "at": [1312, 504]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Wall is for a screen of its own. For your own drawing take Names and Scores.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1808, 880]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1552, 536],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "there": {
+        "use": "block:who-plays",
+        "at": [800, 0]
+      },
+      "wait": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [272, 552]
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["counted", "All"], "to": ["there", "Points"] },
+      { "from": ["first", "Leader"], "to": ["out", "Leader"] },
+      { "from": ["first", "Names"], "to": ["out", "Names"] },
+      { "from": ["first", "Place"], "to": ["lines", "Place"] },
+      { "from": ["first", "Scores"], "to": ["out", "Scores"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["lines", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Name 1"], "to": ["there", "Name 1"] },
+      { "from": ["in", "Name 2"], "to": ["there", "Name 2"] },
+      { "from": ["in", "Name 3"], "to": ["there", "Name 3"] },
+      { "from": ["in", "Name 4"], "to": ["there", "Name 4"] },
+      { "from": ["in", "Point 1"], "to": ["counted", "Point 1"] },
+      { "from": ["in", "Point 1"], "to": ["wait", "Again"] },
+      { "from": ["in", "Point 2"], "to": ["counted", "Point 2"] },
+      { "from": ["in", "Point 2"], "to": ["wait", "Again"] },
+      { "from": ["in", "Point 3"], "to": ["counted", "Point 3"] },
+      { "from": ["in", "Point 3"], "to": ["wait", "Again"] },
+      { "from": ["in", "Point 4"], "to": ["counted", "Point 4"] },
+      { "from": ["in", "Point 4"], "to": ["wait", "Again"] },
+      { "from": ["in", "Reset"], "to": ["counted", "Reset"] },
+      { "from": ["in", "Reset"], "to": ["wait", "Again"] },
+      { "from": ["in", "Step"], "to": ["counted", "Step"] },
+      { "from": ["in", "Wait"], "to": ["wait", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["wait", "Seconds"] },
+      { "from": ["lines", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["lines", "Wide"] },
+      { "from": ["there", "Names"], "to": ["first", "Names"] },
+      { "from": ["there", "Names"], "to": ["lines", "Names"] },
+      { "from": ["there", "Points"], "to": ["first", "Points"] },
+      { "from": ["there", "Points"], "to": ["lines", "Points"] },
+      { "from": ["wait", "finished"], "to": ["counted", "Reset"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Name 1", "kind": "text", "value": "Team A", "about": "The name of number 1." },
+    { "name": "Name 2", "kind": "text", "value": "Team B", "about": "The name of number 2." },
+    { "name": "Point 1", "kind": "event", "about": "Number 1 has won points: from a Button, or Right of a Quiz." },
+    { "name": "Point 2", "kind": "event", "about": "Number 2 has won points: from a Button, or Right of a Quiz." },
+    { "name": "Reset", "kind": "event", "about": "All begin at 0 again." },
+    { "name": "Name 3", "kind": "text", "value": "", "about": "The name of number 3. Empty: only 2 play.", "more": true },
+    { "name": "Name 4", "kind": "text", "value": "", "about": "The name of number 4. Empty: only 3 play.", "more": true },
+    { "name": "Point 3", "kind": "event", "about": "Number 3 has won points: from a Button, or Right of a Quiz.", "more": true },
+    { "name": "Point 4", "kind": "event", "about": "Number 4 has won points: from a Button, or Right of a Quiz.", "more": true },
+    { "name": "Step", "kind": "number", "value": 1, "about": "So many points each time.", "max": 1000, "min": 0, "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 300,
+      "about": "When nobody wins a point for so long, all begin at 0 again. 0: never.",
+      "max": 36000,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Names", "kind": "list", "about": "The names, the best first." },
+    { "name": "Scores", "kind": "list", "about": "Their points in the same order." },
+    { "name": "Leader", "kind": "text", "about": "Who leads. Empty: nobody, or two have the same." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

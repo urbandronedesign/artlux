@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "id": "who-is-first",
+  "name": "Who is first",
+  "graph": {
+    "nodes": {
+      "alone": {
+        "name": "Does one lead?",
+        "use": "artlux/formula@1",
+        "at": [824, 584],
+        "set": {
+          "Formula": "if(A > 0 and (A > B or C < 2), 1, 0)"
+        }
+      },
+      "best": {
+        "name": "The best",
+        "use": "artlux/get-slice@1",
+        "at": [824, 416],
+        "in": {
+          "Index": {
+            "value": 0
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "in": {
+        "at": [0, 464],
+        "use": "in"
+      },
+      "names": {
+        "name": "Names",
+        "use": "artlux/get-slice@1",
+        "at": [544, 0],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "next": {
+        "name": "The next",
+        "use": "artlux/get-slice@1",
+        "at": [544, 576],
+        "in": {
+          "Index": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Index says who is first, second and so on. Sorted once more it says the place of each.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1376, 504]
+      },
+      "place": {
+        "name": "Place of each",
+        "use": "artlux/sort@1",
+        "at": [544, 168]
+      },
+      "says": {
+        "name": "The best, or nobody",
+        "use": "artlux/choose@1",
+        "at": [1096, 656],
+        "in": {
+          "Input 1": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "sort": {
+        "use": "artlux/sort@1",
+        "at": [272, 952],
+        "set": {
+          "Order": "Largest first"
+        }
+      },
+      "top": {
+        "name": "The most",
+        "use": "artlux/get-slice@1",
+        "at": [544, 408],
+        "in": {
+          "Index": {
+            "value": 0
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["alone", "Result"], "to": ["says", "Which"] },
+      { "from": ["best", "Value"], "to": ["says", "Input 2"] },
+      { "from": ["in", "Names"], "to": ["names", "List"] },
+      { "from": ["in", "Points"], "to": ["sort", "List"] },
+      { "from": ["names", "Value"], "to": ["best", "List"] },
+      { "from": ["names", "Value"], "to": ["out", "Names"] },
+      { "from": ["next", "Value"], "to": ["alone", "B"] },
+      { "from": ["place", "Index"], "to": ["out", "Place"] },
+      { "from": ["says", "Output"], "to": ["out", "Leader"] },
+      { "from": ["sort", "Count"], "to": ["alone", "C"] },
+      { "from": ["sort", "Index"], "to": ["names", "Index"] },
+      { "from": ["sort", "Index"], "to": ["place", "List"] },
+      { "from": ["sort", "List"], "to": ["next", "List"] },
+      { "from": ["sort", "List"], "to": ["out", "Scores"] },
+      { "from": ["sort", "List"], "to": ["top", "List"] },
+      { "from": ["top", "Value"], "to": ["alone", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "list", "about": "Who plays." },
+    { "name": "Points", "kind": "list", "about": "Their points." }
+  ],
+  "outputs": [
+    { "name": "Names", "kind": "list", "about": "The names, the best first." },
+    { "name": "Scores", "kind": "list", "about": "Their points in the same order." },
+    { "name": "Place", "kind": "list", "about": "For each one, in the order they were given: 0 is the first." },
+    { "name": "Leader", "kind": "text", "about": "Who leads. Empty: nobody, or two have the same." }
+  ]
+}

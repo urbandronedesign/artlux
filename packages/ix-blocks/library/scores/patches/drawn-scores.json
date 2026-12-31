@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "id": "drawn-scores",
+  "name": "The lines",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1544, 664]
+      },
+      "bar": {
+        "name": "Bar",
+        "use": "artlux/rectangle@1",
+        "at": [1296, 544],
+        "in": {
+          "Round": {
+            "value": 24
+          }
+        }
+      },
+      "dim": {
+        "name": "Dim",
+        "use": "artlux/fill-paint@1",
+        "at": [496, 544],
+        "in": {
+          "Opacity": {
+            "value": 0.1
+          }
+        }
+      },
+      "full": {
+        "name": "Shining",
+        "use": "artlux/fill-paint@1",
+        "at": [496, 664],
+        "in": {
+          "Opacity": {
+            "value": 0.45
+          }
+        }
+      },
+      "in": {
+        "at": [0, 808],
+        "use": "in"
+      },
+      "left": {
+        "name": "Left",
+        "use": "artlux/transform-2d@1",
+        "at": [976, 0]
+      },
+      "lines": {
+        "use": "block:lines-of-scores",
+        "at": [248, 904]
+      },
+      "minus": {
+        "name": "To the left",
+        "use": "artlux/multiply@1",
+        "at": [736, 24],
+        "in": {
+          "B": {
+            "value": -1
+          }
+        }
+      },
+      "name": {
+        "name": "Name",
+        "use": "artlux/text-2d@1",
+        "at": [1296, 760],
+        "in": {
+          "Align": {
+            "value": "Left"
+          }
+        }
+      },
+      "number": {
+        "use": "artlux/format-number@1",
+        "at": [736, 312]
+      },
+      "out": {
+        "use": "out",
+        "at": [1776, 736]
+      },
+      "plate": {
+        "name": "Line",
+        "use": "artlux/rectangle@1",
+        "at": [1296, 328],
+        "in": {
+          "Round": {
+            "value": 24
+          }
+        }
+      },
+      "points": {
+        "name": "Points",
+        "use": "artlux/text-2d@1",
+        "at": [1296, 1048],
+        "in": {
+          "Align": {
+            "value": "Right"
+          }
+        }
+      },
+      "right": {
+        "name": "Right",
+        "use": "artlux/transform-2d@1",
+        "at": [976, 192]
+      },
+      "side": {
+        "name": "To the side",
+        "use": "artlux/formula@1",
+        "at": [496, 192],
+        "set": {
+          "Formula": "A * 0.47"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["bar", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["dim", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["full", "Paint"], "to": ["bar", "Paint"] },
+      { "from": ["in", "Colour"], "to": ["dim", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["full", "Colour"] },
+      { "from": ["in", "Names"], "to": ["name", "Text"] },
+      { "from": ["in", "Place"], "to": ["lines", "Place"] },
+      { "from": ["in", "Points"], "to": ["lines", "Points"] },
+      { "from": ["in", "Points"], "to": ["number", "Value"] },
+      { "from": ["in", "Wide"], "to": ["lines", "Wide"] },
+      { "from": ["left", "Transform"], "to": ["name", "Transform"] },
+      { "from": ["lines", "At"], "to": ["name", "At"] },
+      { "from": ["lines", "At"], "to": ["plate", "At"] },
+      { "from": ["lines", "At"], "to": ["points", "At"] },
+      { "from": ["lines", "Bar"], "to": ["bar", "Width"] },
+      { "from": ["lines", "Bar At"], "to": ["bar", "At"] },
+      { "from": ["lines", "High"], "to": ["bar", "Height"] },
+      { "from": ["lines", "High"], "to": ["plate", "Height"] },
+      { "from": ["lines", "Long"], "to": ["plate", "Width"] },
+      { "from": ["lines", "Long"], "to": ["side", "A"] },
+      { "from": ["lines", "Size"], "to": ["name", "Size"] },
+      { "from": ["lines", "Size"], "to": ["points", "Size"] },
+      { "from": ["minus", "Result"], "to": ["left", "Translate X"] },
+      { "from": ["name", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["number", "Text"], "to": ["points", "Text"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["points", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["right", "Transform"], "to": ["points", "Transform"] },
+      { "from": ["side", "Result"], "to": ["minus", "A"] },
+      { "from": ["side", "Result"], "to": ["right", "Translate X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Names", "kind": "list", "about": "Who plays." },
+    { "name": "Points", "kind": "list", "about": "Their points." },
+    { "name": "Place", "kind": "list", "about": "The place of each, from 0." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

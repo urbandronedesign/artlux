@@ -150,6 +150,7 @@ const ANSWERS: [words: string, say: string][] = [
   ['quiz, question, questions, riddle', 'There is a ready block for this: Quiz, in the Library. Many questions: Quiz from a table.'],
   ['memory game, matching cards, find the pairs', 'There is a ready block for this: Pairs, in the Library.'],
   ['sorting game, put into groups, what belongs where', 'There is a ready block for this: Into the right place, in the Library.'],
+  ['scoreboard, score board, points of teams', 'There is a ready block for this: Scores, in the Library.'],
   ['before after, before and after, compare pictures', 'There is a ready block for this: Before and after, in the Library.'],
   ['languages, translate text, translation', 'There is a ready block for this: Language, in the Library.'],
   ['while, while loop, do while', 'Nothing runs until something is true: that could stop the image. Repeat runs a number of times.'],

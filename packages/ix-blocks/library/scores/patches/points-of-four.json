@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "id": "points-of-four",
+  "name": "Points of four",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All four",
+        "use": "artlux/cons@1",
+        "at": [544, 504]
+      },
+      "c1": {
+        "name": "Points of 1",
+        "use": "artlux/counter@1",
+        "at": [296, 0],
+        "in": {
+          "Max": {
+            "value": 1000000
+          }
+        }
+      },
+      "c2": {
+        "name": "Points of 2",
+        "use": "artlux/counter@1",
+        "at": [296, 288],
+        "in": {
+          "Max": {
+            "value": 1000000
+          }
+        }
+      },
+      "c3": {
+        "name": "Points of 3",
+        "use": "artlux/counter@1",
+        "at": [296, 576],
+        "in": {
+          "Max": {
+            "value": 1000000
+          }
+        }
+      },
+      "c4": {
+        "name": "Points of 4",
+        "use": "artlux/counter@1",
+        "at": [296, 864],
+        "in": {
+          "Max": {
+            "value": 1000000
+          }
+        }
+      },
+      "in": {
+        "at": [0, 464],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Four Counters, and one list of them. What comes after works with the list.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [776, 528]
+      }
+    },
+    "wires": [
+      { "from": ["all", "List"], "to": ["out", "All"] },
+      { "from": ["c1", "Value"], "to": ["all", "Input"] },
+      { "from": ["c2", "Value"], "to": ["all", "Input"] },
+      { "from": ["c3", "Value"], "to": ["all", "Input"] },
+      { "from": ["c4", "Value"], "to": ["all", "Input"] },
+      { "from": ["in", "Point 1"], "to": ["c1", "Up"] },
+      { "from": ["in", "Point 2"], "to": ["c2", "Up"] },
+      { "from": ["in", "Point 3"], "to": ["c3", "Up"] },
+      { "from": ["in", "Point 4"], "to": ["c4", "Up"] },
+      { "from": ["in", "Reset"], "to": ["c1", "Reset"] },
+      { "from": ["in", "Reset"], "to": ["c2", "Reset"] },
+      { "from": ["in", "Reset"], "to": ["c3", "Reset"] },
+      { "from": ["in", "Reset"], "to": ["c4", "Reset"] },
+      { "from": ["in", "Step"], "to": ["c1", "Step"] },
+      { "from": ["in", "Step"], "to": ["c2", "Step"] },
+      { "from": ["in", "Step"], "to": ["c3", "Step"] },
+      { "from": ["in", "Step"], "to": ["c4", "Step"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Point 1", "kind": "event", "about": "Number 1 has won points: from a Button, or Right of a Quiz." },
+    { "name": "Point 2", "kind": "event", "about": "Number 2 has won points: from a Button, or Right of a Quiz." },
+    { "name": "Point 3", "kind": "event", "about": "Number 3 has won points: from a Button, or Right of a Quiz." },
+    { "name": "Point 4", "kind": "event", "about": "Number 4 has won points: from a Button, or Right of a Quiz." },
+    { "name": "Reset", "kind": "event", "about": "All begin at 0 again." },
+    { "name": "Step", "kind": "number", "value": 1, "about": "So many points each time.", "max": 1000, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "All", "kind": "list", "about": "The points of the four." }
+  ]
+}

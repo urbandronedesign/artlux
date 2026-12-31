@@ -18,6 +18,8 @@
   colours and letters. See [blocks that are ready](docs/INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).
 - **Into the right place.** The new block on the shelf *Play* has words that people pull where they belong. Several people
   can play at once. See [blocks that are ready](docs/INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).
+- **Scores.** The new block on the shelf *Play* counts the points of up to four people or teams and says who leads. See
+  [blocks that are ready](docs/INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).
 - **PictureFolder may stand in a ForEach**, so each run has its own picture out of the folder.
 - **A block can take a table or a folder of pictures from outside.** *TableFile* has the input *Other File* and
   *PictureFolder* the input *Other Folder*, both under More.

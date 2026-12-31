@@ -93,6 +93,11 @@ test('things to pull into their place: the assistant finds the ready block, and 
   const d = new Desk(empty()); await d.edit([{ do: 'addNode', id: 'wall', use: 'artlux/screen@1' }]); for (const w of ['a ready block: sort things into the right place', 'ready block for children, pull animals where they belong']) assert.match(await d.ok('find', { words: w, max: 1 }), /Into the right place/, w);
   await d.edit([{ do: 'addBlock', id: 'game', name: 'Into the right place', in: { Wait: 20 } }]); assert.deepEqual((await rehearse(d.now, { wish: 'pull animals to where they live', maxMs: 60_000, now: () => performance.now() })).faults, []);
 });
+test('points of teams: the assistant finds Scores, wires two Buttons to it, and nothing is wrong', async () => {
+  const d = new Desk(empty()); await d.edit([{ do: 'addNode', id: 'wall', use: 'artlux/screen@1' }]); for (const w of ['a ready block: a scoreboard for two teams', 'ready block that shows who leads']) assert.match(await d.ok('find', { words: w, max: 1 }), /Scores/, w);
+  await d.edit([{ do: 'addBlock', id: 'score', name: 'Scores', in: { Wait: 20 } }, { do: 'addNode', id: 'a', use: 'artlux/button@1' }, { do: 'addNode', id: 'b', use: 'artlux/button@1' }, { do: 'connect', from: 'a.Pressed', to: 'score.Point 1' }, { do: 'connect', from: 'b.Pressed', to: 'score.Point 2' }]);
+  assert.deepEqual((await rehearse(d.now, { wish: 'the points of two teams', maxMs: 60_000, now: () => performance.now() })).faults, []);
+});
 test('a visit that is tried knows the date, here and in a thread of its own', async () => {
   const p = piece(); p.root.nodes.now = { use: 'artlux/local-time@1', at: [0, 800] }; p.channels.on = { name: 'on', kind: 'text', start: '', of: 'table', write: 'all' };
   p.root.nodes.keep = { use: 'artlux/channel@1', at: [300, 800], set: { Channel: 'on' } }; p.root.wires.push({ from: ['now', 'Date'], to: ['keep', 'Value'] });

@@ -1,0 +1,142 @@
+{
+  "format": 1,
+  "id": "who-plays",
+  "name": "Who plays",
+  "graph": {
+    "nodes": {
+      "count": {
+        "name": "How many play",
+        "use": "artlux/sum@1",
+        "at": [992, 392]
+      },
+      "from0": {
+        "name": "From 0",
+        "use": "artlux/subtract@1",
+        "at": [1472, 344],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "here": {
+        "name": "Is somebody there?",
+        "use": "artlux/formula@1",
+        "at": [744, 264],
+        "set": {
+          "Formula": "if(A > 0, 0, 1)"
+        }
+      },
+      "in": {
+        "at": [0, 304],
+        "use": "in"
+      },
+      "k": {
+        "use": "block:numbers",
+        "at": [256, 120],
+        "in": {
+          "Count": {
+            "value": 4
+          }
+        }
+      },
+      "key": {
+        "name": "Key",
+        "use": "artlux/formula@1",
+        "at": [744, 120],
+        "set": {
+          "Formula": "if(A > 0, 10 + B, B)"
+        }
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [1232, 384]
+      },
+      "name": {
+        "name": "Their names",
+        "use": "artlux/get-slice@1",
+        "at": [1968, 96],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "names": {
+        "name": "The four names",
+        "use": "artlux/cons@1",
+        "at": [256, 0]
+      },
+      "none": {
+        "name": "Without a name?",
+        "use": "artlux/equal@1",
+        "at": [496, 192],
+        "in": {
+          "B": {
+            "value": ""
+          }
+        },
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "One without a name does not play. The key puts them behind the others, and there the list ends.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2216, 200]
+      },
+      "points": {
+        "name": "Their points",
+        "use": "artlux/get-slice@1",
+        "at": [1968, 264]
+      },
+      "sort": {
+        "use": "artlux/sort@1",
+        "at": [992, 112]
+      },
+      "who": {
+        "name": "Who",
+        "use": "artlux/get-slice@1",
+        "at": [1712, 144]
+      }
+    },
+    "wires": [
+      { "from": ["count", "Sum"], "to": ["list", "Count"] },
+      { "from": ["from0", "Result"], "to": ["who", "Index"] },
+      { "from": ["here", "Result"], "to": ["count", "Input"] },
+      { "from": ["in", "Name 1"], "to": ["names", "Input"] },
+      { "from": ["in", "Name 2"], "to": ["names", "Input"] },
+      { "from": ["in", "Name 3"], "to": ["names", "Input"] },
+      { "from": ["in", "Name 4"], "to": ["names", "Input"] },
+      { "from": ["in", "Points"], "to": ["points", "List"] },
+      { "from": ["k", "List"], "to": ["key", "B"] },
+      { "from": ["key", "Result"], "to": ["sort", "List"] },
+      { "from": ["list", "List"], "to": ["from0", "A"] },
+      { "from": ["name", "Value"], "to": ["out", "Names"] },
+      { "from": ["names", "List"], "to": ["name", "List"] },
+      { "from": ["names", "List"], "to": ["none", "A"] },
+      { "from": ["none", "Result"], "to": ["here", "A"] },
+      { "from": ["none", "Result"], "to": ["key", "A"] },
+      { "from": ["points", "Value"], "to": ["out", "Points"] },
+      { "from": ["sort", "Index"], "to": ["who", "List"] },
+      { "from": ["who", "Value"], "to": ["name", "Index"] },
+      { "from": ["who", "Value"], "to": ["points", "Index"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Name 1", "kind": "text", "value": "Team A", "about": "The name of number 1." },
+    { "name": "Name 2", "kind": "text", "value": "Team B", "about": "The name of number 2." },
+    { "name": "Name 3", "kind": "text", "value": "", "about": "The name of number 3. Empty: only 2 play." },
+    { "name": "Name 4", "kind": "text", "value": "", "about": "The name of number 4. Empty: only 3 play." },
+    { "name": "Points", "kind": "list", "about": "The points of the four." }
+  ],
+  "outputs": [
+    { "name": "Names", "kind": "list", "about": "The names of those who play." },
+    { "name": "Points", "kind": "list", "about": "Their points." }
+  ]
+}

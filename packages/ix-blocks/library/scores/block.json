@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "scores",
+  "name": "Scores",
+  "by": "ArtLux",
+  "main": {
+    "id": "scores",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "The points of up to four people or teams. The one with the most goes to the top.",
+    "shelf": "Play",
+    "tags": ["score", "scoreboard", "points", "teams", "ranking", "leader", "game", "competition", "who wins"]
+  },
+  "version": 1
+}

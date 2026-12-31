@@ -403,6 +403,8 @@ They prove the nodes above. All text can be changed on the outside of the block.
 
 **1.13, Into the right place, as built.** The things for each place are typed at that place (Things 1 to 4), so nobody writes a list of answers. A thing lies where it is dropped and does not click in: a place never gets full. An unfit place is not marked, the thing only does not light up. Pictures in place of words were left out.
 
+**1.13, Scores, as built.** Four *Counters*, *Sort*, and a line for each that goes softly to its new place. Without a name nobody plays there. Leader is empty while two have the same. Points cannot be taken away. Nothing is kept when the app is closed: Wait would clear it anyway.
+
 **Tests of a block:** the assistant's rehearsal plays it to the end; two languages; nobody plays, and it goes back by itself.
 
 ### 1.14 At the end of the wave: what is proven
