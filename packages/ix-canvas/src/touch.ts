@@ -1,6 +1,7 @@
 // What fingers do on the table, for the page *Touch*: who is down now, the last tap, and since when nobody did anything.
 // The same rules as the nodes *Touches* and *Idle* (ix-graph/src/library.ts): the page must never say something else than they do.
-import type { Id, Ms, Point, Project, PuckPose, TableEvent } from '@artlux/ix-contracts';
+import { ON_ALL, PEOPLE } from '@artlux/ix-contracts';
+import type { Id, Ms, Output, Point, Project, PuckPose, TableEvent } from '@artlux/ix-contracts';
 import { graphs, nodeName } from '@artlux/ix-project';
 import { partOf, trailTo } from './model.ts';
 
@@ -42,5 +43,17 @@ export const listeners = (p: Project): Listens[] => graphs(p).flatMap(({ path, g
   const n = graph.nodes[node]!, s = n.set?.Seconds;
   return { path, node, use: n.use, name: nodeName(p, n, node), place: path === 'root' ? '' : partOf(p, path)?.name ?? '?', ...(n.use === IDLE && { seconds: typeof s === 'number' ? s : 60 }), ...(!trailTo(p, path) && { apart: true as const }) };
 }));
+export type Control = 'pucks' | 'touch' | 'people';
+export const hasTable = (p: Project): boolean => Object.values(p.room.outputs).some(o => o.kind === 'table');
+type Glass = Extract<Output, { kind: 'screen' }>;
+/** The screens that the piece hears fingers on: a node says so in *Where*. Every window takes fingers, but a projector that nothing listens to is no glass to play on. */
+export function touchScreens(p: Project): [Id, Glass][] {
+  const heard = new Set(graphs(p).flatMap(({ graph }) => Object.values(graph.nodes).map(n => (/* Its Where is a floor. */ n.use === PEOPLE ? undefined : n.set?.Where))));
+  return Object.entries(p.room.outputs).filter((e): e is [Id, Glass] => e[1].kind === 'screen' && (heard.has(e[0]) || heard.has(ON_ALL)));
+}
+/** The kinds of *Controls* that this room has something for. People can walk on every floor. */
+export const controlKinds = (p: Project): Control[] => [...(hasTable(p) ? ['pucks' as const] : []), ...(hasTable(p) || touchScreens(p).length ? ['touch' as const] : []), 'people'];
+/** The one it opens on until somebody chooses. Null: nothing here to play with yet. */
+export const firstControl = (p: Project): Control | null => (hasTable(p) ? 'pucks' : graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE)) ? 'people' : touchScreens(p).length ? 'touch' : null);
 /** Since when, in the words of a clock. */
 export const agoText = (ms: Ms): string => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };

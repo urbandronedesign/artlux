@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Project, TableEvent } from '@artlux/ix-contracts';
-import { agoText, createTouching, listeners } from '../src/touch.ts';
+import { agoText, controlKinds, createTouching, firstControl, listeners, touchScreens } from '../src/touch.ts';
 
 const at = (x: number, y = 0) => ({ x, y });
 const e = (id: number, phase: 'down' | 'move' | 'up' | 'cancel', x = 0): TableEvent => ({ kind: 'finger', id, phase, at: at(x) });
@@ -30,3 +30,13 @@ test('where the piece listens, also in a block that is not used', () => {
   assert.deepEqual(listeners(p).map(l => [l.path, l.place, l.seconds, l.apart]).sort(), [['block:a', 'Stones', undefined, undefined], ['block:b', 'Stones', undefined, true], ['root', '', 20, undefined]]);
 });
 test('the words for a time', () => { assert.equal(agoText(59900), '59 s'); assert.equal(agoText(61000), '1 min 1 s'); });
+test('the kinds of Controls follow the room: pucks and fingers only with a table, or a screen that is heard', () => {
+  const node = (use: string, set?: Record<string, string>) => ({ use, at: [0, 0] as [number, number], ...(set && { set }) }), screen = { kind: 'screen' as const, name: 'S', width: 1920, height: 1080 };
+  const p = (outputs: object, nodes: object) => ({ format: 1, name: 'P', channels: {}, pucks: {}, blocks: {}, room: { format: 1, outputs }, root: { nodes, wires: [] } }) as unknown as Project, who = { w: node('artlux/people@1') };
+  const is = (x: Project) => [controlKinds(x).join(), firstControl(x)];
+  assert.deepEqual(is(p({ t: { kind: 'table', name: 'T', widthMm: 1660, heightMm: 930 } }, who)), ['pucks,touch,people', 'pucks']);
+  assert.deepEqual(is(p({ a: screen, b: screen }, who)), ['people', 'people']); assert.deepEqual(is(p({ a: screen }, {})), ['people', null], 'nothing to play with');
+  const heard = p({ a: screen, b: screen }, { f: node('artlux/touches@1', { Where: 'b' }) }); assert.deepEqual(is(heard), ['touch,people', 'touch']); assert.deepEqual(touchScreens(heard).map(([id]) => id), ['b']);
+  assert.deepEqual(touchScreens(p({ a: screen, b: screen }, { f: node('artlux/touch-gesture@1', { Where: 'All' }) })).map(([id]) => id), ['a', 'b']);
+  assert.deepEqual(is(p({ a: screen }, { f: node('artlux/touches@1', { Where: 'b' }), ...who })), ['people', 'people'], 'a screen that is gone is no glass');
+});

@@ -33,10 +33,17 @@ exports.controls = async (b, w, h, looks, shots) => {
   });
   await a.page.close();
   const r = await open(b, w, h, '?room'), wait = async (what, f) => { for (let t = 0; t < 4000; t += 50) { if (await f()) return; await r.wait(50); } throw new Error(`${w}x${h}, a room without a table: it never happens: ${what}`); }; count++;
-  assert.deepEqual(await r.project(p => Object.values(p.room.outputs).map(o => o.kind)), ['screen', 'screen']); await r.rail('Controls'); assert.ok(await r.has('.glass.floor'), 'People is first where no table is'); assert.match(await r.text('.listens'), /People/);
+  assert.deepEqual(await r.project(p => Object.values(p.room.outputs).map(o => o.kind)), ['screen', 'screen']); await r.rail('Controls'); assert.ok(await r.has('.glass.floor'), 'People is first where no table is'); const kinds = page => page.page.evaluate(() => [...document.querySelectorAll('.kinds button')].map(e => e.textContent)); assert.deepEqual(await kinds(r), ['People'], 'no pucks and no fingers without a table and a screen that listens'); assert.match(await r.text('.listens'), /People/);
   await r.page.evaluate(() => document.querySelector('[aria-label="Width of the floor"]').focus()); await r.page.keyboard.type('12.8'); await r.key('Enter'); await r.wait(150);
   await r.page.mouse.click(...await r.at('.floor')); await wait('somebody', async () => await r.count('.floor .person') === 1); if (shots) await r.shot(path.join(shots, `${w}-controls-room.png`));
   const box = await r.page.evaluate(() => { const b = document.querySelector('.glass.floor').getBoundingClientRect(); return b.width / b.height; }); assert.ok(Math.abs(box - 12.8 / 3.6) < 0.1, `as wide as two pictures: ${box}`); assert.deepEqual(await r.page.evaluate(looks), []); assert.deepEqual(r.errors, []);
   await r.page.close();
+  const t = await open(b, w, h, '?room=touch'), until2 = async (what, f) => { for (let k = 0; k < 4000; k += 50) { if (await f()) return; await t.wait(50); } throw new Error(`${w}x${h}, fingers on a screen: it never happens: ${what}`); }; count++;
+  await t.rail('Controls'); assert.ok(await t.has('.glass.floor'), 'a People node goes before a screen'); assert.deepEqual(await t.page.evaluate(() => [...document.querySelectorAll('.kinds button')].map(e => e.textContent)), ['Touch', 'People']);
+  await t.page.evaluate(() => document.querySelector('.kinds button').click()); await t.wait(150);
+  assert.deepEqual(await t.page.evaluate(() => [...document.querySelectorAll('[data-screen]')].map(e => e.dataset.screen)), ['left'], 'only the screen that is heard'); assert.doesNotMatch(await t.text('.touch-page'), /table|puck/i);
+  await t.page.mouse.move(...await t.at('[data-screen]')); await t.page.mouse.down(); await until2('a finger, and the piece hears it', async () => await t.count('[data-screen] .finger') === 1 && await t.project((p, d) => d.sim.out.values['0/hands']?.Count) === 1); if (shots) await t.shot(path.join(shots, `${w}-controls-screens.png`)); await t.page.mouse.up();
+  await until2('gone', async () => await t.count('[data-screen] .finger') === 0 && await t.project((p, d) => d.sim.out.values['0/hands']?.Count) === 0); assert.deepEqual(await t.page.evaluate(looks), []); assert.deepEqual(t.errors, []);
+  await t.page.close();
   return count;
 };
