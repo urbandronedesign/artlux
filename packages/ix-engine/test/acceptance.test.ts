@@ -65,19 +65,20 @@ async function until(what: string, f: () => unknown, ms = 30_000): Promise<void>
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 let seq = 0;
 function rig(modes: string[] = [], more: Partial<RoomEngineOptions> = {}) {
-  const id = ++seq, events: EngineEvent[] = [], children: ChildProcess[] = [], logs: string[] = [], written: { at: number; line: string }[] = [];
+  const id = ++seq, events: EngineEvent[] = [], children: ChildProcess[] = [], logs: string[] = [], written: { at: number; line: string }[] = [], starts: number[] = [], ends: number[] = [];
   const room = startRoomEngine({ path: 'fake', folder, artnetPort: 45999, on: e => { events.push(e); },
     spawn: () => {
       const n = children.length, log = join(root, `heard-${id}-${n}.jsonl`);
+      starts.push(performance.now());
       const c = spawn(process.execPath, [fakePath, log, modes[n] ?? 'ok'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       // When a line was WRITTEN: when a busy child reads it says nothing about the pause between two writes.
       const write = c.stdin.write.bind(c.stdin) as (l: string) => boolean;
       c.stdin.write = ((l: string) => { written.push({ at: performance.now(), line: l }); return write(l); }) as typeof c.stdin.write;
-      children.push(c); everyChild.push(c); logs.push(log); return c;
+      children.push(c); everyChild.push(c); logs.push(log); c.on('exit', () => ends.push(performance.now())); return c;
     }, ...more });
   everyRoom.push(room);
   const heard = (n = children.length - 1): Msg[] => existsSync(logs[n]!) ? readFileSync(logs[n]!, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as Msg) : [];
-  return { room, events, children, heard, written, of: (type: string, n?: number) => heard(n).filter(m => m.type === type),
+  return { room, events, children, heard, written, starts, ends, of: (type: string, n?: number) => heard(n).filter(m => m.type === type),
     text: () => events.map(e => e.text).join(' | ') };
 }
 
@@ -257,10 +258,16 @@ describe('the room engine as a child process', { concurrency: true }, () => {
 
   it('an engine that dies again and again is started less and less often', async () => {
     const r = rig(Array<string>(40).fill('dies'));
-    await sleep(2200);
-    const n = r.children.length;
+    // No count of starts in a stretch of real time, and no longest time: a busy PC only makes a wait LONGER.
+    const said = () => r.events.flatMap(e => /It starts again in ([\d.]+) s/.exec(e.text)?.[1] ?? []);
+    await until('the fourth death', () => said().length >= 4);
+    assert.deepEqual(said(), ['0.2', '0.4', '0.8', '60']);
+    // What it says is also what it waits. 15 ms: a timer and this clock are not the same one.
+    const waited = r.starts.slice(1).map((at, i) => at - r.ends[i]!);
+    assert.ok(waited.length === 3 && [200, 400, 800].every((ms, i) => waited[i]! >= ms - 15), `waited ${waited.map(Math.round).join(', ')} ms`);
+    await sleep(500);
+    assert.equal(r.children.length, 4, 'after the third death it rests');
     await r.room.stop();
-    assert.ok(n >= 2 && n <= 5, `${n} starts in 2.2 s`);
   });
 
   it('a file the engine cannot open is named and left out', async () => {

@@ -49,7 +49,9 @@ test('TableFile: names of outputs. Count, Row and Is belong to the node, and a n
 });
 test('TableFile: ten thousand rows are worked out once, and the lists stay the same objects', () => {
   const t = sheet('A;B\n' + Array.from({ length: 10_000 }, (_, i) => `x${i};${(i * 7919) % 10_007}`).join('\n')), set = { Columns: 'A\nB: number', 'Sort By': 'B' }, tables = { 'assets/towns.csv': t };
-  const a = run(set, {}, tables), t0 = performance.now(); for (let k = 0; k < 100; k++) assert.equal(run(set, {}, tables).A, a.A); assert.ok(performance.now() - t0 < 500); assert.equal(a.Count, 10_000); assert.equal(a.B[0], 0);
+  const a = run(set, {}, tables), took: number[] = []; for (let k = 0; k < 100; k++) { const t0 = performance.now(); assert.equal(run(set, {}, tables).A, a.A); took.push(performance.now() - t0); }
+  // The tenth fastest of 100: a busy PC only makes a time longer, and rows worked out again make all of them long.
+  took.sort((x, y) => x - y); assert.ok(took[9]! < 5, `${took[9]} ms`); assert.equal(a.Count, 10_000); assert.equal(a.B[0], 0);
 });
 test('TableFile: Other File wins over File, and an empty one does not', () => {
   const tables: Tables = { 'assets/towns.csv': TOWNS, 'assets/other.csv': sheet('Town\nLima\n') };
