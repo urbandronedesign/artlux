@@ -7,7 +7,7 @@ import { gesture, stepOf, useApi } from './api.ts';
 import { newGesture } from './gesture.ts';
 import { FileField, KINDS } from './files.tsx';
 import type { FileKind } from './files.tsx';
-import { useLive, write, zoomedOut } from './live.ts';
+import { useLive, valuesSeen, write } from './live.ts';
 import { channelValue } from './model.ts';
 import { colourText, dragged, numberText, parseNumber, scaleOf, textOf } from './values.ts';
 
@@ -24,7 +24,8 @@ export const Num = memo(function Num({ value, min, max, unit, label, channel, wh
   const now = () => known.current.read?.() ?? known.current.value, limit = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
   useLive(() => {
     const e = box.current;
-    if (!e || zoomedOut(e.closest('.n'))) return;
+    // In a node that nobody sees, or zoomed out: not written. In the inspector there is no node.
+    if (!e || !valuesSeen(e.closest('.n'))) return;
     const v = now();
     write(e, `${numberText(+(v / by).toFixed(4))}${shown && !bare ? `${shown === '°' ? '' : ' '}${shown}` : ''}`);
     const f = fillOf(v, min, max);

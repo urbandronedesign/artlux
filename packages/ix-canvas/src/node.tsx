@@ -9,7 +9,7 @@ import { clamp, nameSize, NOTE_LEAST, NOTE_MOST, noteText } from './geometry.ts'
 import type { NodeBox, Row } from './geometry.ts';
 import type { At, On } from './gesture.ts';
 import { stateName } from '@artlux/ix-project';
-import { useLive, write, zoomedOut } from './live.ts';
+import { inView, useLive, useSight, write, zoomedOut } from './live.ts';
 import { lineAt } from './line.ts';
 import { MachineView, useRun } from './machine.tsx';
 import { MiniLine, openLine } from './timeline.tsx';
@@ -86,7 +86,9 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
   const linked = useStore(api.now, n => (n.channel !== null && (Object.values(node.in ?? {}).some(v => 'channel' in v && v.channel === n.channel) || node.set?.Channel === n.channel))
     || (box.played.length > 0 && n.sel?.is === 'state' && n.sel.at.graph === path && box.played.some(p => n.sel?.is === 'state' && p.state === n.sel.id && p.node === n.sel.at.node && p.inside.join('/') === (n.sel.at.inside ?? []).join('/'))));
 
+  useSight(root);
   useLive(f => {
+    if (!inView(root.current)) return;
     const r = run();
     // Zoomed out, the values are hidden: they are written when the zoom is back (camera.ts).
     if (!zoomedOut(root.current)) root.current?.querySelectorAll<HTMLElement>('[data-v]').forEach(e => {

@@ -1,5 +1,6 @@
 // Live values reach the page without React: whoever runs the piece pushes an image, small painters write texts and classes.
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
 import type { LiveFrame } from './values.ts';
 import { Api } from './api.ts';
 import { lanesIn } from '@artlux/ix-graph';
@@ -70,8 +71,33 @@ export function useLive(paint: Paint, speed: 'fast' | 'slow' = 'slow'): void {
     return () => { set.delete(p); };
   }, [painter, speed]);
 }
+// Is a node painted now? A text that nobody can see still makes the browser lay out and paint again, and most nodes of a large graph are outside their view.
+/** So far outside its view a node is painted already, so that panning shows no old value. */
+const MARGIN = 200;
+const away = new WeakSet<Element>(), eyes = new WeakMap<Element, IntersectionObserver>();
+/** In its view, or near it. True while nothing is known, and for what is no node. */
+export const inView = (node: Element | null): boolean => !node || !away.has(node);
 /** The zoom hides the values (canvas.css, `.less`). Marks that stay visible are not asked. */
 export const zoomedOut = (node: Element | null): boolean => !!node?.closest('.cv.less');
+/** For a painter of values: may somebody read them here? */
+export const valuesSeen = (node: Element | null): boolean => inView(node) && !zoomedOut(node);
+/** Watches a node against its view. One that comes back is painted at once, also when no image arrives. */
+export function useSight(node: RefObject<HTMLElement | null>): void {
+  const { painter } = useContext(Api)!;
+  useIsoEffect(() => {
+    const e = node.current, root = e?.closest('.cv');
+    if (!e || !root || typeof IntersectionObserver === 'undefined') return;
+    let eye = eyes.get(root);
+    if (!eye) eyes.set(root, eye = new IntersectionObserver(list => {
+      let back = false;
+      for (const x of list) if (x.isIntersecting) back = away.delete(x.target) || back; else away.add(x.target);
+      // All painters, not only the node's own: its fields and pictures have theirs. Those that are away return at once.
+      if (back) painter.all();
+    }, { root, rootMargin: `${MARGIN}px` }));
+    eye.observe(e);
+    return () => { eye.unobserve(e); away.delete(e); };
+  }, [painter]);
+}
 
 /** Writes only what changed: the page then has nothing to lay out again. */
 export const write = (e: HTMLElement | null, text: string) => { if (e && e.textContent !== text) e.textContent = text; };
