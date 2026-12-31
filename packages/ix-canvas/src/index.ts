@@ -19,3 +19,5 @@ export type { DeviceState, LampLibrary, LampRow, FloorPicture, OutputsSide, Scre
 export type { DevicesSide } from './sound.tsx';
 export { ShowAlone, ShowComes } from './show-alone.tsx';
 export type { RemoteSide, ShowSide } from './show.ts';
+export { TakeChip, takeTime } from './takes.tsx';
+export type { TakeDo, TakeDone, TakeRow, TakeSide, TakesNow } from './takes.tsx';

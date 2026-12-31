@@ -108,6 +108,19 @@ If somebody moves the corners, slices or calibration of a screen later, the page
 
 Nothing is thrown on the floor while a show plays. The marks are walked on a floor only: a wall is laid by its numbers.
 
+### Takes
+
+A *take* is a recording of what the sensor said. Record one in the room, and play it at the desk instead of the sensor. **Takes** is on the page **Sensor**, below the areas. Save the project first: a take is kept in it.
+
+- **Record**, then **Stop** to keep it, or **Throw away**. While it records, the page and the top bar show a red dot and the time. You can leave the page. It stops by itself after 30 minutes or at 50 MB, and keeps what it has. Nothing is recorded unless you press.
+- **Play** stands in for the sensor, over and over: the same dots, so the same people, hands and taps, with the areas and settings you have now. The sensor is not heard meanwhile, and the page says so. Pull the line to jump. **Stop** is on the page and in the top bar.
+- Somebody on the simulated floor keeps a take away, as they do the sensor: **All away**.
+- **A take is never played on stage**: when a show starts, it ends.
+- Change a name by writing over it. **×** puts a take into the bin of the PC. The curve shows how much was there, over its time.
+- **Bring in…**, or drop a file on **Takes**: a take of ArtLux Show or of another project (`.lblob`, up to 50 MB). A take made here opens in ArtLux Show too.
+
+A take holds dots: places on the floor and the wall, and their numbers. No names, no pictures, no sound. It is a file in `assets/tracking` of the project, so it goes along when the project folder is copied.
+
 ### Simulated people
 
 When the room has a floor area, the simulated floor on **Controls ▸ People** is as large as it, and a simulated person stands at the same place in the picture as a real one would.

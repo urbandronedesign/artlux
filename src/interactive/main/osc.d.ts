@@ -8,3 +8,10 @@ export type BlobStore = Map<string, { surface: string; scaleX: number; scaleY: n
 export function newBlobStore(): BlobStore;
 export function isTrackingAddress(address: string): boolean;
 export function ingest(surfaces: BlobStore, address: string, value: number, now: number, limits?: { surfaces: number; slots: number }): boolean;
+/** One image of a take (packages/tracking/src/take.ts). `heard`: when the surface last spoke, ms from the start; only our own takes have it. */
+export interface TakeFrame { t: number; snap: { surfaces: { surface: string; scaleX: number; scaleY: number; heard?: number; blobs: { slot: number; id: number; tx: number; ty: number; u: number; v: number; updatedAt: number }[] }[] } }
+/** How many dots at most in each part of the time. */
+export function buildDensity(frames: TakeFrame[], bins?: number): number[];
+export function frameAt(take: { frames: TakeFrame[] }, seconds: number): TakeFrame['snap'];
+/** Null: it is no take. What is in it is not checked. */
+export function parseTake(bytes: Uint8Array): unknown;

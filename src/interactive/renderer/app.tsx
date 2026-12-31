@@ -6,7 +6,7 @@ import type { ContentSide, Done, Problem, Project, Id } from '@artlux/ix-contrac
 import { renameContent } from '@artlux/ix-content/uses';
 import { applyEdits, checkProject, createHistory, did, redo, undo } from '@artlux/ix-project';
 import type { History } from '@artlux/ix-project';
-import { Canvas, createLive, flushCode, ShowAlone, ShowComes } from '@artlux/ix-canvas';
+import { Canvas, createLive, flushCode, ShowAlone, ShowComes, TakeChip } from '@artlux/ix-canvas';
 import type { LampLibrary, Live, OutputsSide, PuckSide, ShowSide, View } from '@artlux/ix-canvas';
 import type { ShowAsk } from '@artlux/ix-show';
 import type { ShowDone, ShowSays, StageNow } from '../preload/stage.ts';
@@ -405,7 +405,7 @@ function Piece({ d, show, assistant, chat, outputs, real, put, note, trouble, on
     starts={begins}
     onTry={p => running.change(p ?? real().h.now)}
     onEdit={(edits, merge) => { const r = applyEdits(real().h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(real().h, r.project, merge)); }}
-    bar={<><ChatButton c={chat} /><AssistantButton a={assistant} /><span className="note" role="status">{note}</span>{running.studio.rests && <span className="trouble" role="alert" title="Your work is safe. The page that draws stopped three times in a minute: perhaps the last thing you changed is too heavy for the graphics card.">Nothing is drawn now <button className="bt" onClick={() => running.studio.again()}>Start again</button></span>}{trouble !== null && <span className="trouble" role="alert" title={`The copy that is kept for a crash cannot be written: ${trouble}. Save often.`}>No protection against a crash: {trouble}</span>}<span className={`saved ${unsaved ? 'not' : ''}`} role="status">{unsaved ? 'Not saved' : 'Saved'}</span><button className="bt" title={MAC ? '⌘S' : 'Ctrl+S'} onClick={onSave}>Save</button></>}
+    bar={<>{sensor.takes && <TakeChip side={sensor.takes} />}<ChatButton c={chat} /><AssistantButton a={assistant} /><span className="note" role="status">{note}</span>{running.studio.rests && <span className="trouble" role="alert" title="Your work is safe. The page that draws stopped three times in a minute: perhaps the last thing you changed is too heavy for the graphics card.">Nothing is drawn now <button className="bt" onClick={() => running.studio.again()}>Start again</button></span>}{trouble !== null && <span className="trouble" role="alert" title={`The copy that is kept for a crash cannot be written: ${trouble}. Save often.`}>No protection against a crash: {trouble}</span>}<span className={`saved ${unsaved ? 'not' : ''}`} role="status">{unsaved ? 'Not saved' : 'Saved'}</span><button className="bt" title={MAC ? '⌘S' : 'Ctrl+S'} onClick={onSave}>Save</button></>}
     show={show} puck={tried ? { ...puck, ...tried.run.puck } : puck} files={d.files} content={d.content} feeds={feeds} devices={devices} looks={tried?.run.looks ?? d.looks} coder={CODER} blocks={blocks} help={help} /></Guard>
     {chat.open && <ChatPanel c={chat} a={assistant} session={d.session} project={now} trying={tried?.name ?? null} onTry={onTrial} />}
     {tried ? <div className="trying-line" role="status">You try the proposal. The piece and the room stay as they are.<button className="bt" onClick={() => setTrial(null)}>Stop trying</button></div> : !(waits && chat.has(waits.name)) && <AssistantLine a={assistant} session={d.session} project={now} />}

@@ -89,7 +89,7 @@ test('who walks on the simulated floor is never on the wall, also in a room that
   const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, walls: () => wallsNow });
   const wallsNow = [{ area: { name: 'Wall', from: 'MUR', join: 0, map }, screens: ['w'], width: 6, height: 3, back: map.back }];
   sim.floor.add({ x: 0, y: 0 });
-  let people = undefined as PlayIn['people']; for (let i = 0; i < 40; i++) { real += 20; people = sim.frames().at(-1)!.people ?? people; }
+  let people = undefined as PlayIn['people']; for (let i = 0; i < 40; i++) { real += 20; people = [...sim.frames()].at(-1)!.people ?? people; }
   assert.deepEqual([people!.Wall!.people.length, Object.values(people!).some(a => a.people.length === 1)], [0, true], JSON.stringify(people));
   assert.notEqual(Object.keys(people!)[0], 'Wall', 'and without a name it is the floor');
 });

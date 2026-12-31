@@ -1,4 +1,5 @@
 // The outputs of the room, as facts: where a strip lands, what a new one gets, which order its colours have, what a screen shows. Pure.
+import type { TakeSide } from './takes.tsx';
 import type { ReactNode } from 'react';
 import { LIGHT, lightRow, PLAIN_LIGHTS, senderUse } from '@artlux/ix-contracts';
 import type { Done, Edit, GraphNode, Id, Layer, LightOut, LightProfile, Output, PinsOf, Point, Project, Sampled, SavedMapping, SendBy, TalkValue } from '@artlux/ix-contracts';
@@ -190,6 +191,7 @@ export interface SensorNow {
   /** What arrives, by address. Null: not asked for. */ messages: { address: string; value: string; perSecond: number }[] | null;
   /** The dots as the tracker takes them. Null: silence. */ snap: TrackingSnapshot | null;
   /** The hands of all surfaces as they are now: those that have been seen long enough to press. Metres. */ hands: { surface: string; x: number; y: number }[];
+  /** A take of this name stands in for the sensor. */ playing?: string;
 }
 /** What the page lays on the floor, over the screens of an area. Places are those of the whole picture, 0 to 1 from the top left. */
 export type FloorPicture = { kind: 'grid'; lines: [[number, number], [number, number]][]; labels: { at: [number, number]; text: string }[] }
@@ -203,6 +205,7 @@ export interface SensorSide {
   /** On these screens, over what they play, darkened by `over`. Null: taken away. `size`: of the picture. */
   floor(screens: readonly Id[], picture: FloorPicture | null, over: number, size: { width: number; height: number }): void;
   /** A show plays: nothing is laid on the floor. */ showing: boolean;
+  /** Recording the sensor and playing it back (takes.tsx). Absent: no such part. */ takes?: TakeSide;
 }
 /** How one device of the room is now. The app says it (main/talk.ts). */
 export interface DeviceState {

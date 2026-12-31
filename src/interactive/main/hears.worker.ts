@@ -5,8 +5,9 @@ import { createSocket } from 'node:dgram';
 import type { Socket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 import { createHands } from './hands.ts';
+import { createPlayer, takeFrame } from './take-play.ts';
 import { decodePacket, ingest, isTrackingAddress, newBlobStore } from './osc.js';
-import type { OscMessage } from './osc.js';
+import type { OscMessage, TakeFrame } from './osc.js';
 import type { TrackingSnapshot } from '@artlux/ix-puck';
 import type { HandsAt, HearsArea, HearsMessage, HearsNow, HearsPlace } from '../preload/hears.ts';
 
@@ -146,14 +147,16 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
     if (is === null && !blind) { blind = true; console.error(`[sensors] it cannot be told whether another program holds port ${port}`); }
     return is === true;
   };
+  /** A take stands in for the sensor: the port is closed meanwhile. */
+  let player: ReturnType<typeof createPlayer> | null = null;
   const open = async (): Promise<void> => {
-    if (over) return;
+    if (over || player) return;
     host = addressNow();
     if (host === undefined) return fail({ is: 'wrong', why: `The network card "${card}" is not there.` });
     // Another program on all cards would go silent without a word if one card were opened beside it: on Windows that is looked up, and nothing is bound for it.
-    const busy = await another(host); if (over) return; if (busy) return fail({ is: 'taken', why: takenWords(port) });
+    const busy = await another(host); if (over || player) return; if (busy) return fail({ is: 'taken', why: takenWords(port) });
     // With a card, and where it is asked for, the port is tried on all cards too.
-    if (card !== null || o.probeThisPc) { const no = await tryPort(o.wide ?? '0.0.0.0', port); if (over) return; if (no) return fail(faultOf(no, port)); }
+    if (card !== null || o.probeThisPc) { const no = await tryPort(o.wide ?? '0.0.0.0', port); if (over || player) return; if (no) return fail(faultOf(no, port)); }
     // Room for a moment in which this process is busy: thirty people are 600 packets in a frame.
     const s = socket = createSocket({ type: 'udp4', recvBufferSize: 1 << 21 });
     s.on('message', (b, r) => gate.take(b, r.address, clock()));
@@ -168,19 +171,30 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
     looking = true;
     void another(host).then(busy => { looking = false; if (busy && socket === s && !over) { void close(); fail({ is: 'taken', why: takenWords(port) }); } });
   }, o.ms?.watch ?? WATCH_MS);
+  /** Of the take that plays, in the words of the gate. */
+  const played = (p: NonNullable<typeof player>): HearsNow => ({ is: 'there', why: null, perSecond: 0, dropped: 0, play: Math.round(p.at(clock()) * 10) / 10,
+    surfaces: (p.snap?.surfaces ?? []).map(s => ({ surface: s.surface, width: s.scaleX, height: s.scaleY, dots: s.blobs.length })) });
   const telling = setInterval(() => {
     // Not open and not refused yet: the port is still looked up.
-    if (!socket && !fault) return;
-    const g = gate.now(clock()), now: HearsNow = { is: fault?.is ?? (g.there ? 'there' : 'waits'), why: fault?.why ?? null, perSecond: g.perSecond, dropped: g.dropped, surfaces: g.surfaces };
+    if (!player && !socket && !fault) return;
+    const g = gate.now(clock()), now: HearsNow = player ? played(player) : { is: fault?.is ?? (g.there ? 'there' : 'waits'), why: fault?.why ?? null, perSecond: g.perSecond, dropped: g.dropped, surfaces: g.surfaces };
     const text = JSON.stringify(now); if (text !== said) { said = text; tell(now); }
   }, o.ms?.tell ?? 250);
   // Only the newest, and the next one when the last has arrived: a slow window never has a line of them.
   let waits = false, sent = 0, sentAt = -Infinity, there = false;
   // The hands are looked for at every turn, also while the window has not taken the last word.
   const hands = createHands();
-  const sending = give && setInterval(() => {
-    const t = clock(), news = gate.news, snap = gate.dots(t);
-    hands.step(t, snap, gate.heard);
+  /** While a take is recorded: where its images go, and the news of the last one. */
+  let recording: { since: number; news: number | null; out: (f: TakeFrame) => void } | null = null;
+  const sending = setInterval(() => {
+    const t = clock();
+    player?.step(t);
+    // A take stands in the place of the gate: hands, tracker, areas and edges are those of the live sensor. Its news count below zero, so that no two are alike.
+    const news = player ? -1 - player.news : gate.news, snap = player ? player.snap : gate.dots(t);
+    // An image for each news, and one when all have gone: before any tracking.
+    if (recording && !player && recording.news !== (snap ? news : null)) { recording.news = snap ? news : null; recording.out(takeFrame(snap, gate.heard, Date.now() - recording.since, t)); }
+    if (!give) return;
+    hands.step(t, snap, player ? player.heard : gate.heard);
     if (waits || !hands.waits && news === sent && t - sentAt < ALIVE_MS) return;
     if (!snap && !there && !hands.waits) return;
     there = !!snap; sent = news; sentAt = t; waits = true; give(snap, hands.waits ? hands.take() : undefined);
@@ -192,6 +206,14 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
     messages(give: ((l: HearsMessage[]) => void) | null) { clearInterval(listing); listing = undefined; gate.listing(!!give); if (give) listing = setInterval(() => give(gate.messages(clock())), o.ms?.list ?? 200); },
     /** The window has the last dots. */
     got() { waits = false; },
+    /** These images instead of the sensor, over and over; null: the sensor again. */
+    play(frames: TakeFrame[] | null) {
+      if (frames) { player = createPlayer(frames, clock()); clearTimeout(later); fault = null; void close(); }
+      else if (player) { player = null; void open(); }
+    },
+    seek(seconds: number) { player?.seek(seconds, clock()); },
+    /** `since` (the clock of the wall): the images of the sensor are given to `out` from now on. Null: no longer. */
+    record(since: number | null, out: (f: TakeFrame) => void) { recording = since === null ? null : { since, news: -Infinity, out }; },
     /** A new window asks: it knows of no hand. */
     again() { hands.again(); },
     stop(): Promise<void> { over = true; clearTimeout(later); clearInterval(watch); clearInterval(giveWay); clearInterval(listing); clearInterval(telling); clearInterval(sending); return close(); },
@@ -203,5 +225,7 @@ const parent = process.parentPort as typeof process.parentPort | undefined;
 if (parent) {
   const ear = createEar(JSON.parse(process.argv[2]!) as EarOptions, now => parent.postMessage({ now }), undefined, undefined, (snap, hands) => parent.postMessage({ snap, ...(hands && { hands }) }));
   setInterval(() => parent.postMessage({ alive: true }), 1000);
-  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean; list?: boolean; again?: boolean }; if (d.list !== undefined) ear.messages(d.list ? messages => parent.postMessage({ messages }) : null); if (d.again) ear.again(); if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
+  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean; list?: boolean; again?: boolean; play?: TakeFrame[] | null; seek?: number; rec?: number | null };
+    if (d.play !== undefined) ear.play(d.play); if (d.seek !== undefined) ear.seek(d.seek); if (d.rec !== undefined) ear.record(d.rec, frame => parent.postMessage({ frame }));
+    if (d.list !== undefined) ear.messages(d.list ? messages => parent.postMessage({ messages }) : null); if (d.again) ear.again(); if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
 }

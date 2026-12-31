@@ -7,7 +7,7 @@ import type { Sheet } from '@artlux/ix-engine';
 import type { ChatAct, ChatNow } from './chat.ts';
 import type { ChatTold } from './chat-told.ts';
 import type { TalkAct, TalkBatch, TalkNow, TalkTell } from './talk.ts';
-import type { HearsAsk, HearsTold } from './hears.ts';
+import type { HearsAsk, HearsTold, TakeAct, TakeAnswer } from './hears.ts';
 import type { AssistantAct, AssistantAsk, AssistantNow, AssistantSaid } from './assistant.ts';
 
 export type Command = 'new' | 'example' | 'open' | 'save' | 'saveAs' | /** What was not saved. */ 'back' | 'undo' | 'redo' | 'close' | /** Windows ends the session: what the recovery should have, now. */ 'last' | { open: string } | /** Help ▸ About, with the version of the app. */ { about: string } | /** The key was pressed in the window of the table: it is for the piece, whatever text field waits here. */ { step: 'undo' | 'redo' };
@@ -170,6 +170,8 @@ export interface Bridge {
   onDevicesNow(f: (n: { session: number; now: TalkNow }) => void): void; device(session: number, act: TalkAct): void;
   /** The door for sensors: what the window wants of it, and what it hears (hears.ts). */
   onHears(f: (m: HearsTold) => void): void; hears(m: HearsAsk): void;
+  /** Takes of the sensor (main/takes.ts). `takeBring`: a file that was dropped; where it lies, this page never hears. */
+  take(session: number, a: TakeAct): Promise<TakeAnswer>; takeBring(session: number, from: File): Promise<TakeAnswer>;
   /** Asks for a file that bends a screen onto the real thing, and copies it into the project. `reason`: in words; '' when the author gave up. */
   calibrate(session: number): Promise<Done<Line>>;
   /** A saved mapping as one file outside of the project, and back. Main asks where, and copies its calibration files. `reason`: '' when the author gave up. */

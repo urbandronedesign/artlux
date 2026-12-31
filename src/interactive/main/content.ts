@@ -109,8 +109,8 @@ export async function listContent(root: string, later?: () => void): Promise<{ i
   const walk = async (dir: string, deep: number): Promise<void> => {
     // A folder that goes away while one looks is no fault of the list.
     const all = await readdir(dir, { withFileTypes: true }).catch(() => []);
-    // One that holds only calibration files would stand here empty, and look as if nobody needs it.
-    if (dir !== base) { if (all.some(e => e.isFile() && e.name.toLowerCase() === 'scene.json')) { jobs.push(() => scene(dir)); return; } if (!all.length || !all.every(e => e.isFile() && /\.mpcdi$/i.test(e.name))) folders.push(below(base, dir)); }
+    // One that holds only calibration files, or takes of the sensor, would stand here empty, and look as if nobody needs it.
+    if (dir !== base) { if (all.some(e => e.isFile() && e.name.toLowerCase() === 'scene.json')) { jobs.push(() => scene(dir)); return; } if (!all.length || !all.every(e => e.isFile() && /\.(mpcdi|lblob|part)$/i.test(e.name))) folders.push(below(base, dir)); }
     for (const e of all) {
       if (e.name.startsWith('.')) continue;
       if (e.isDirectory()) { if (deep < DEEPEST) await walk(join(dir, e.name), deep + 1); continue; }

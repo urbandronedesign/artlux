@@ -29,7 +29,7 @@ import { bringReferences, listReferences, readReference, removeReferences } from
 import type { ChatAct } from '../preload/chat.ts';
 import type { Way } from '../preload/given.ts';
 import type { TalkAct, TalkTell } from '../preload/talk.ts';
-import type { HearsAsk, HearsPlace } from '../preload/hears.ts';
+import type { HearsAsk, HearsPlace, TakeAct } from '../preload/hears.ts';
 import { createTold } from '../preload/chat-told.ts';
 import { findModels, listenFarms } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
@@ -42,6 +42,7 @@ import { factsOf, tableOf } from './facts.ts';
 import { askBrowser, bringPcFont } from './fonts.ts';
 import { createFeeds } from './feeds.ts';
 import { createSensorDoor } from './hears.ts';
+import { createTakes } from './takes.ts';
 import { openProject } from '@artlux/ix-project';
 import { usesOf } from '@artlux/ix-content/uses';
 import { hasProject, readFolder, why } from './files.ts';
@@ -148,7 +149,11 @@ async function start(): Promise<void> {
   /** Of a project that was never saved. */
   const unsaved = new Map<number, HearsPlace>();
   /** The door for sensors. Closed until a visit with people asks for it, or the page *Sensor* is seen. */
-  const hears = createSensorDoor({ start: arg => utilityProcess.fork(join(__dirname, 'hears.js'), [arg], { serviceName: 'ArtLux Interactive sensors', stdio: 'inherit' }),
+  const takes = createTakes({ root: n => assets.root(n), current: () => open_.n, shows: () => stage.plays, ear: () => hears,
+    // The recycle bin belongs to whoever works on this PC, not to a test.
+    trash: p => trash(p),
+    async choose() { const r = await dialog.showOpenDialog(win!, { title: 'A take of the sensor, from this app or from ArtLux Show', buttonLabel: 'Copy into the project', filters: [{ name: 'Takes', extensions: ['lblob'] }], properties: ['openFile'] }); return r.canceled ? null : r.filePaths[0] ?? null; } });
+  const hears = createSensorDoor({ takes, start: arg => utilityProcess.fork(join(__dirname, 'hears.js'), [arg], { serviceName: 'ArtLux Interactive sensors', stdio: 'inherit' }),
     placeOf: n => {
       const path = n === open_.n ? open_.path : assets.root(n);
       // A project without a folder yet: what was chosen for it stays while the app runs, and is kept when it has one.
@@ -236,7 +241,7 @@ async function start(): Promise<void> {
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('sensors', hears.stop()), done('room', outputs.stop().then(() => { browser?.stop(); sender.stop(); forSend.stop(); })), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('sensors', takes.stop().then(() => hears.stop())), done('room', outputs.stop().then(() => { browser?.stop(); sender.stop(); forSend.stop(); })), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };
@@ -534,6 +539,7 @@ async function start(): Promise<void> {
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
   hear('room', (n: number, r: Project['room']) => { outputs.room(n, r); talk.room(n, r); devicesNow = r?.devices; });
   hear('hears', (m: HearsAsk) => hears.hear(m));
+  answer('take', (n: number, a: TakeAct) => takes.act(n, a));
   hear('talk', (t: TalkTell) => talk.hear(t)); hear('device', (n: number, a: TalkAct) => talk.act(n, a));
   hear('frame', (n: number, f: RoomFrame) => outputs.frame(n, f));
   hear('output', (n: number, a: OutputAct) => outputs.act(n, a));

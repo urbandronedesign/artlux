@@ -9,8 +9,16 @@ export type HearsAsk = { do: 'hello' } | { do: 'got' } | { do: 'need'; needs: He
   | { do: 'watch'; n: number | null; messages: boolean }
   /** Where this PC hears the sensor of the project of visit `n`. */
   | { do: 'place'; n: number; place: HearsPlace };
+/** TAKES (main/takes.ts), asked by `window.ix.take`. `keep` and `drop` end a recording. `from` of `bring`: a file that was dropped; null: the author chooses one. */
+export type TakeAct = { do: 'list' | 'record' | 'keep' | 'drop' | 'stop' } | { do: 'play' | 'remove'; name: string } | { do: 'rename'; name: string; to: string } | { do: 'seek'; at: number } | { do: 'bring'; from: string | null };
+/** `reason` empty: the author gave up. `name`: of what was brought in. */
+export type TakeAnswer = { ok: true; takes?: TakeRow[]; name?: string } | { ok: false; reason: string };
+/** `curve`: how many dots were there, over its time. `wrong`: it cannot be played, in words. */
+export interface TakeRow { name: string; seconds: number; curve: number[]; wrong?: string }
+/** `said`: how the last recording ended. */
+export interface TakeState { rec: { seconds: number } | null; play: { name: string; length: number } | null; said: string | null }
 /** What the window is told. `chosen` and `other` by the number of the visit: a place was chosen on this PC; why this visit does not hear the door that is open. */
-export type HearsTold = { is: 'dots'; snap: TrackingSnapshot | null; /** What the hands on a wall have done since the last word, in order. */ hands?: HandsAt[] } | { is: 'status'; now: HearsNow; chosen: Record<number, boolean>; other: Record<number, string>; /** While the page is seen. */ page: HearsPage | null };
+export type HearsTold = { is: 'dots'; snap: TrackingSnapshot | null; /** What the hands on a wall have done since the last word, in order. */ hands?: HandsAt[] } | { is: 'status'; now: HearsNow; chosen: Record<number, boolean>; other: Record<number, string>; /** While the page is seen. */ page: HearsPage | null; take?: TakeState };
 /** A dot that has been seen long enough to be a hand (main/hands.ts). `n`: never used twice while the app runs. Metres from the middle of its surface, as the sender. */
 export interface Hand { n: number; surface: string; x: number; y: number }
 /** All hands at one moment, and those of the moment before that were lifted. Who is gone without that was lost. */
@@ -26,4 +34,5 @@ export interface HearsNow {
   is: 'off' | 'waits' | 'there' | 'taken' | 'wrong';   // waits: open, nothing heard for 1.2 s
   why: string | null;                                  // in words
   perSecond: number; dropped: number; surfaces: HearsArea[];
+  /** A take stands in for the sensor, and this is how far it is, in seconds. */ play?: number;
 }

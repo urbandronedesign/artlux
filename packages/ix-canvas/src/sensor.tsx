@@ -11,6 +11,7 @@ import { newGesture } from './gesture.ts';
 import { useLive } from './live.ts';
 import { freshId, freshName } from './model.ts';
 import type { SensorNow, SensorSide } from './room.ts';
+import { Takes } from './takes.tsx';
 import { FLOOR_SENDS, floorAndWall, grabs, gridLines, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from './sensor.ts';
 import type { Grab, Zone, ZoneNode } from './sensor.ts';
 import { goBack, MARKS, newWalking, shapeOf, walked, walkOn } from './marks.ts';
@@ -35,7 +36,7 @@ function useSensor(side: SensorSide, messages: boolean): SensorNow | null {
 const STATE: Record<SensorNow['is'], [string, string]> = { off: ['', 'Not open yet'], waits: ['', 'Open. Nothing is heard yet'], there: ['on', 'The sensor is heard'], taken: ['error', 'The port is taken'], wrong: ['error', 'It cannot listen'] };
 
 function Connect({ now, side }: { now: SensorNow; side: SensorSide }) {
-  const api = useApi(), [asks, ask] = useState<string | null>(null), { place, cards } = now, [level, word] = STATE[now.is];
+  const api = useApi(), [asks, ask] = useState<string | null>(null), { place, cards } = now, [level, word] = now.playing === undefined ? STATE[now.is] : ['warning', `Playing the take ${now.playing}, not the sensor.`];
   const put = (part: Partial<typeof place>) => { const next = { ...place, ...part }; if (!next.from) delete next.from; side.set(next); };
   const chosen = cards.find(c => c.name === place.card);
   return <section><h4>Sensor</h4>
@@ -290,7 +291,7 @@ export function SensorPage({ project, side, onBack }: { project: Project; side: 
   useEffect(() => { if (!thrown) return; const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) { setGrid(false); marks.stop(); } }; document.addEventListener('pointerdown', away, true); return () => document.removeEventListener('pointerdown', away, true); }, [thrown]);
   return <div ref={box} className="sensor-page" tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
     <header><Bt title="Back to the outputs (Esc)" onClick={onBack}>‹ Outputs</Bt><b>Sensor</b></header>
-    {!now || !area ? <p className="mute">One moment…</p> : <div className="sx-cols"><div className="sx-col"><Connect now={now} side={side} /><Surfaces now={now} project={project} /><Areas project={project} now={now} list={list} at={at} onPick={setPick} /></div>
+    {!now || !area ? <p className="mute">One moment…</p> : <div className="sx-cols"><div className="sx-col"><Connect now={now} side={side} /><Surfaces now={now} project={project} /><Areas project={project} now={now} list={list} at={at} onPick={setPick} />{side.takes && <Takes side={side.takes} />}</div>
       <div className="sx-col sx-wide"><LiveView key={area.name} project={project} side={side} area={area} first={at === 0} />
         <div className="buttons"><Bt on={on} off={!!marks.walk} title="Lines on every metre of the floor, on the screens of the area" onClick={() => { if (side.showing) api.say('A show plays: stop it first'); else if (!area.screens.length) api.say('The area has no screen'); else setGrid(!grid); }}>Grid</Bt>
           {area.kind === 'people' && list[at]!.id !== null && (marks.walk ? <>

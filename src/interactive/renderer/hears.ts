@@ -8,6 +8,7 @@ import { createHandFingers, HAND_IN_M, HAND_OUT_M } from '@artlux/ix-puck/hands'
 import type { HandArea, OnScreens, RoomFloors, Seen, SeenArea, SimWall, TrackingSnapshot } from '@artlux/ix-puck';
 import { graphs } from '@artlux/ix-project';
 import type { HandsAt, HearsNeed, HearsTold } from '../preload/hears.ts';
+import { takeSide } from './takes.ts';
 import type { SensorNow, SensorSide } from '@artlux/ix-canvas';
 
 /** After so long without new dots there are none: the door says when the sensor is silent, and this is for a door that says nothing. */
@@ -34,6 +35,7 @@ function start() {
 }
 const tell = () => { const needs = [...visits.values()], t = JSON.stringify(needs); if (t !== said) { said = t; window.ix.hears({ do: 'need', needs }); } };
 
+const lookAt = (f: () => void) => { start(); lookers.add(f); return () => { lookers.delete(f); }; };
 /** For the page *Sensor*: what is heard for this visit, and where. */
 export function sensorSide(n: number): SensorSide {
   return {
@@ -42,10 +44,11 @@ export function sensorSide(n: number): SensorSide {
       if (!status || page?.n !== n) return null;
       if (shown) return shown;
       const { now, other } = status, fresh = !other[n] && snap && performance.now() - at < STALE_MS ? snap : null;
-      return shown = { place: page.place, cards: page.cards, messages: page.messages, snap: fresh, hands: fresh ? handsNow.hands : [], ...(other[n] ? { is: 'wrong' as const, why: other[n]!, perSecond: 0, dropped: 0, surfaces: [] }
+      return shown = { place: page.place, cards: page.cards, messages: page.messages, ...(status.take?.play && { playing: status.take.play.name }), snap: fresh, hands: fresh ? handsNow.hands : [], ...(other[n] ? { is: 'wrong' as const, why: other[n]!, perSecond: 0, dropped: 0, surfaces: [] }
         : { is: now.is, why: now.why, perSecond: now.perSecond, dropped: now.dropped, surfaces: now.surfaces.map(s => ({ surface: s.surface, width: s.width, height: s.height, dots: fresh?.surfaces.find(x => x.surface === s.surface)?.blobs.map(b => ({ x: b.tx, y: b.ty })) ?? [] })) }) };
     },
-    on(f) { start(); lookers.add(f); return () => { lookers.delete(f); }; },
+    on: lookAt,
+    takes: takeSide(n, () => status, lookAt),
     watch(on, messages) { start(); shown = null; window.ix.hears({ do: 'watch', n: on ? n : null, messages }); },
     set(place) { window.ix.hears({ do: 'place', n, place }); },
     floor(screens, picture, over, size) {
