@@ -126,6 +126,10 @@ const wh = [num('Width', 300, more0), num('Height', 200, more0)];
 add('2D', 'Renderer', [
   ['renderer-2d', 'Renderer', 'render canvas window preview draw sheet view', 'Makes a picture of 2D drawings. The node shows it, and a double-click opens it larger. Wire its outputs Width and Height back to your drawings, and they also fit an upright screen.', [ref('Layers', 'layer', { many: true }), col('Background', 0, 0, 0, { also: [] }), yes('Transparent', true), yes('Clear', true, late), on], [...out('picture'), ...sides], size],
 ]);
+// *TrackingPicture* (tracking-picture.ts). It stands in the category Tracking and not in 2D: it hears the sensor (shelves.ts).
+add('2D', 'To see', [
+  ['tracking-picture', 'TrackingPicture', 'blobs dots markers trail comet tail tracking view show people visualise debug ids floor wall hands', 'A finished picture of everybody a sensor sees. Each has a dot in a colour of their own, a tail, and an arrow for the way they walk.', [ref('Behind', 'picture'), one('Radius', 40, more0), one('Seconds', 1.2, { min: 0, max: 60, unit: 's' }), col('Colour', 1), one('Opacity', 1, { ...share, ...late }), on], out('picture'), [{ name: 'Where', kind: 'text', value: '' }, pick('Colours', ['One for each', 'One for all']), yes('Numbers', false), yes('Arrow'), ...size]],
+]);
 add('2D', 'Shapes', [
   ['rectangle', 'Rectangle', 'square box shape', 'A rectangle, with sharp or round corners.', flat(at('At'), ...wh, num('Round', 0, more0)), out('layer')],
   ['circle', 'Circle', 'ellipse dot disc shape', 'A circle.', flat(at('At'), num('Radius', 100, more0)), out('layer')],

@@ -2011,6 +2011,7 @@ Who walks there, and whose hand is on the wall.
 
 - **Who is there:** People, Hands, Person
 - **What they do:** TriggerZone
+- **To see:** TrackingPicture
 
 ### People
 
@@ -2151,6 +2152,37 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 | **Nobody for a while: back to the start** | Click in the middle of the floor: it gets warm. Take everybody away: soon it is cold again. Then set Empty For to 8. |
 
 Also found by: zone, zones, trigger, area, occupied, empty, dwell, enter, exit, leave, door, stand here, how long, how many, at least, presence, step on.
+
+### TrackingPicture
+
+A finished picture of everybody a sensor sees. Each has a dot in a colour of their own, a tail, and an arrow for the way they walk.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Behind** | picture | nothing |  | A picture or a film behind the dots. It fills the height, in the middle. Nothing wired: one sees through. |
+| **Radius** | number | 40 | 0 or more | How large a dot is, from its middle to its edge: its size. The picture is 1000 high. |
+| **Seconds** | number | 1.2 s | 0 to 60 s | How long the tail is, as the time it shows. 0: no tail. |
+| **Colour** | colour, or a list | white |  | The colour of all of them, when Colours is One for all. |
+| **Opacity** (More) | number | 1 | 0 to 1 | 1 covers, 0 is not seen. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | empty |  | The name of a floor or wall of the room. Empty: the first floor. A wall for hands: a dot for each hand, no arrows. |
+| **Colours** | choice | One for each | One for each, One for all | One for each: everybody has a colour of their own, which stays with them. One for all: the input Colour. |
+| **Numbers** | switch | off |  | On: the number of each one stands above their dot. |
+| **Arrow** | switch | on |  | On: a white arrow in each dot shows the way, only while somebody walks. |
+| **Size** | choice | As the screen | As the screen, Own | As the screen: as large as the screen it goes to. Own: Width and Height count. |
+| **Width** | number | 1920 px | 16 to 4096 px | How wide the picture is. |
+| **Height** | number | 1080 px | 16 to 4096 px | How high the picture is. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | Everybody, their tails and what is Behind. |
+
+**Try this (F1):** Click on the floor to add people, and pull one of them. Then switch Numbers on, and set Seconds to 3.
+
+Also found by: blobs, dots, markers, trail, comet, tail, tracking, view, show, people, visualise, debug, ids, floor, wall, hands.
 
 ## Interface
 

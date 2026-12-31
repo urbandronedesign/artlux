@@ -27,7 +27,7 @@ import { TRIGGER_ZONE_HELP } from './tracking-zone.ts';
 //
 //
 //
-// T4
+import { TRACKING_PICTURE_HELP } from './tracking-picture.ts';
 
 export { LESSONS } from './lessons.ts';
 export { TEMPLATES } from './templates.ts';
@@ -46,7 +46,7 @@ const TRACKING_HELP: Record<string, HelpPatch> = {
   //
   //
   //
-  // T4
+  [TRACKING_PICTURE_HELP.use!]: TRACKING_PICTURE_HELP,
 };
 /** Things that are not in the library are called `automata`, `block`, `puck`, `channel`, `foreach` and `repeat`. The keys `own:…` are more patches about ThreeJS, the node one writes oneself: their `use` is not their key. So with `screen:slices`, about Screen, and with `how:…`: how to make what no node does alone. */
 export const HELP: Readonly<Record<string, HelpPatch>> = Object.fromEntries([...[...NODE_HELP, ...DRAW_HELP, ...SDF_HELP, ...EFFECTS_HELP, ...SMALL_HELP, ...AV_HELP, ...TALK_HELP, ...PUCK_HELP, ...WORLD_HELP].map(h => [h.use!, h]), ...Object.entries(OWN_HELP).map(([k, h]) => [`own:${k}`, h]), ...Object.entries(MORE_HELP), ...Object.entries({ ...HOW_HELP, ...WORLD_HOW, ...FLOOR_HOW }).map(([k, h]) => [`how:${k}`, h]), ...Object.entries(FRAME_HELP), ...Object.entries(TRACKING_HELP)]);

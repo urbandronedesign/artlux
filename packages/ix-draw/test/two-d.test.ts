@@ -46,7 +46,7 @@ test('QRCode: a white field with a free border, one finger touches all of it, an
   const ink = (g: number) => ({ kind: 'fill', colour: { r: g, g, b: g }, opacity: 1, stamp: 1, width: 1 }); q.set({ Text: 'a', Paint: [ink(1)] }); assert.match(q.said[0]!, /too light for the white field/); q.set({ Text: 'a', Paint: [ink(1)], Ground: false }); assert.match(q.said[0]!, /Not every phone/); q.set({ Text: 'a', Paint: [ink(0.2)] }); assert.deepEqual(q.said, []);
 });
 test('every node of the shelf 2D is drawn by somebody', () => {
-  const here = new Set([...shapes, qrCode, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/svg-file@1', 'artlux/text-2d@1'], 'these need the page: two-d-real.cjs, svg-real.cjs');
+  const here = new Set([...shapes, qrCode, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/tracking-picture@1', 'artlux/svg-file@1', 'artlux/text-2d@1'], 'these need the page: two-d-real.cjs, svg-real.cjs, tests/interactive/tracking-picture.cjs');
 });
 test('a Transform of the graph is read as the canvas counts, turned clockwise', () => {
   const m = flat(srt(10, 20, 90, 2) as Value), [x, y] = apply(m, 1, 0); close(x, 10); close(y, 22);

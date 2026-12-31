@@ -46,7 +46,7 @@ export const SHELVES: Shelf[] = [
     //
     //
     //
-    // T4: the group To see
+    { name: 'To see', words: TRACKED, uses: a('tracking-picture') },
   ] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },

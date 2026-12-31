@@ -1,6 +1,6 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
 import type { EvaluateFrame, FrameState, Input, NodeCtx, PinSpec, Problem, PuckId, Run, Said, ShowWish, Value, Write } from '@artlux/ix-contracts';
-import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES, SOUND_PLACE, stateOn } from '@artlux/ix-contracts';
+import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES, SOUND_PLACE, stateOn, TRACKING_PICTURE } from '@artlux/ix-contracts';
 import { alike } from './alike.ts';
 import { aside } from './aside.ts';
 import { allOf, BAD, convert, cut as first, fits, made, own, plain, takesList } from './convert.ts';
@@ -396,14 +396,17 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     if (v === before) { l.had[n.i] = old; return v; }
     const quiet = !troubled, set = setOf(l, n);
     if (before) for (const p of n.outs) if (v[p.name] !== before[p.name] && alike(v[p.name], own(before, p.name))) v[p.name] = before[p.name]!;
-    if (old && old.use === n.use && old.in === i && alike(old.set, set) && old.quiet === quiet && n.outs.every(p => v[p.name] === before![p.name])) { l.had[n.i] = old; return before!; }
+    // *TrackingPicture* gives the same while people walk: what its page was told says whether they did.
+    if (old && old.use === n.use && old.in === i && alike(old.set, set) && old.quiet === quiet && n.outs.every(p => v[p.name] === before![p.name]) && (n.use !== TRACKING_PICTURE || fedOf(before)?.in['#people'] === keptBy(l, n))) { l.had[n.i] = old; return before!; }
     // The inputs of the same object twice: what a node of the room gives is what it gets.
     const now = n.room ? i === before ? { ...i } : i : n.drawn ? { ...i, ...v } : v;
     const raw = old?.in === i ? old.raw : latest === i ? latestRaw : undefined, has: Had = { use: n.use, in: i, set, quiet, n, ...(raw && { raw }) };
     l.had[n.i] = has; if (!l.lane) had.set(now, has);
-    if (n.feeds) feed(now, { run: l.run.id, node: n.id, use: n.use, in: n.use === MODEL_PARTS ? { ...i, ...chosenOf(v) } : n.use === TOUCH_PLACES && table ? { ...i, '#table': [table.width, table.height] } : n.use === FLOCK ? { ...i, '#begun': v.Restarts ?? 0 } : n.use === PARTICLES ? { ...i, '#burst': burstOf(l.lane ? l.lane.row.m[n.i] : (memory[`${l.run.id}/${n.id}`] as Kept | undefined)?.m) } : i, set, since: l.run.since });
+    if (n.feeds) feed(now, { run: l.run.id, node: n.id, use: n.use, in: n.use === MODEL_PARTS ? { ...i, ...chosenOf(v) } : n.use === TOUCH_PLACES && table ? { ...i, '#table': [table.width, table.height] } : n.use === FLOCK ? { ...i, '#begun': v.Restarts ?? 0 } : n.use === PARTICLES ? { ...i, '#burst': burstOf(keptBy(l, n)) } : n.use === TRACKING_PICTURE ? { ...i, '#people': (keptBy(l, n) ?? NO_ONE) as Value } : i, set, since: l.run.since });
     return now;
   }
+  /** What a node of this run remembers after this image. */
+  const keptBy = (l: Live, n: NodeIx): unknown => l.lane ? l.lane.row.m[n.i] : (memory[`${l.run.id}/${n.id}`] as Kept | undefined)?.m;
   /** How many bursts there were, and the moment of the last one. */
   const burstOf = (m: unknown): Value => { const b = m as { bursts: number; at: number } | null | undefined; return [b?.bursts ?? 0, b?.at ?? 0]; };
   const nothing = (n: NodeIx): Values => Object.fromEntries(n.outs.map(p => [p.name, null]));

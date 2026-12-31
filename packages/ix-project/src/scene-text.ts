@@ -340,7 +340,8 @@ function read(text: string, here: SceneHere): SceneRead | { reason: string } {
     for (let before = -1; left.length && left.length !== before;) {
       before = left.length;
       left = left.filter(e => {
-        const p = pinsAt(r.id) ?? { in: [], out: [] }, i = pinNamed(p.in, e.key), s = pinNamed(p.set ?? [], e.key), asIn = e.in ? i : s ? undefined : i;
+        // "Colour" and "Colours" may both be there: the whole name goes before one that is only nearly the same.
+        const p = pinsAt(r.id) ?? { in: [], out: [] }, i = pinNamed(p.in, e.key), s = pinNamed(p.set ?? [], e.key), whole = (x?: PinSpec) => !!x && plain(x.name) === plain(e.key), asIn = whole(i) !== whole(s) ? (whole(i) ? i : undefined) : e.in || !s ? i : undefined;
         if (asIn) { input(asIn, e.value); return false; }
         if (!s) return true;
         setting(s, e.value);

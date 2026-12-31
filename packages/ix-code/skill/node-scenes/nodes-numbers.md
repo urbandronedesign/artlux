@@ -62,3 +62,6 @@
 
 **Tracking, Who is there**
 - `person` Place*=0, Where="", Choose=Place/Number/Nearest → Here, At, Transform, Direction, Speed, Duration, Number, Distance
+
+**Tracking, To see**
+- `tracking-picture` Behind<picture>, Radius=40, Seconds=1.2 s (0 to 60), Colour*=#ffffff, Where="", Colours=One for each/One for all, Numbers=false, Arrow=true, Size=As the screen/Own → Picture. A finished picture of everybody a sensor sees

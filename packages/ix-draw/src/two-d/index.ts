@@ -6,5 +6,6 @@ import { holders, shapes } from './shapes.ts';
 import { forget, look, renderer } from './sheet.ts';
 import { svgFile } from './svg.ts';
 import { text } from './text.ts';
+import { tracking } from './tracking-picture.ts';
 
-export const twoD: Part = { makers: [renderer, ...shapes, svgFile, text, qrCode, ...holders, ...paints], look: { layer: look, paint: look }, dispose: forget };
+export const twoD: Part = { makers: [renderer, ...shapes, svgFile, text, qrCode, ...holders, ...paints, tracking], look: { layer: look, paint: look }, dispose: forget };

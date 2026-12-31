@@ -13,7 +13,7 @@ import { TRIGGER_ZONE_CODE } from './trigger-zone.ts';
 //
 //
 //
-// T4
+import { TRACKING_PICTURE_CODE } from './tracking-picture.ts';
 
 export { areaFor } from './where.ts';
 export const TRACKING_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update' | 'live'>> = {
@@ -29,5 +29,5 @@ export const TRACKING_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update
   //
   //
   //
-  // T4
+  ...TRACKING_PICTURE_CODE,
 };

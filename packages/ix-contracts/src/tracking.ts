@@ -43,7 +43,7 @@ export const HEARS_SENSOR: ReadonlySet<string> = new Set([
   PEOPLE,
   ...Object.keys(TRACKING_PINS),
   // A node of `DRAW` has its pins there, and stands here by its name:
-  // T4
+  'artlux/tracking-picture@1',
 ]);
 /** Whether something in the project, a block or a puck UI too, hears the sensor. */
 export const hearsSensor = (p: Project): boolean => [p.root, ...Object.values(p.blocks).map(b => b.graph), ...Object.values(p.pucks).map(u => u.graph)].some(g => Object.values(g.nodes).some(n => HEARS_SENSOR.has(n.use)));

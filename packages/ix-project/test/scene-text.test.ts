@@ -150,6 +150,10 @@ test('each node of the library can be written by its short word, with every valu
     const r = clean(writeSceneText(p, 'root')); assert.equal(r.clip.nodes.a!.use, use); assert.deepEqual(r.clip.nodes.a!.in ?? {}, p.root.nodes.a!.in, use); assert.deepEqual(r.clip.nodes.a!.set ?? {}, p.root.nodes.a!.set, use);
   }
 });
+test('a whole name goes before one that is only nearly the same: Colour and Colours of one node', () => {
+  const r = clean(JSON.stringify({ nodes: { a: { use: 'tracking-picture', in: { Colour: '#ff0000' }, set: { Colours: 'One for all' } }, b: { use: 'tracking-picture', Colours: 'One for all', Colour: '#ff0000' } } }));
+  for (const n of Object.values(r.clip.nodes)) { assert.equal(n.set?.Colours, 'One for all'); assert.ok(n.in?.Colour); }
+});
 const pins = (use: string) => libraryPins(use, {})!;
 test('a new Renderer takes the size of its screen; one that is there keeps its own, also as a text', () => {
   const set = (view: object) => { const r = readScene(JSON.stringify({ nodes: { view: { use: 'renderer-2d', ...view } } })); assert.ok(!('reason' in r)); return Object.values(r.clip.nodes)[0]!.set; };

@@ -1266,7 +1266,20 @@ const SAYS: Record<string, string> = {
   //
   //
   //
-  // T4
+  'tracking-picture': `
+    Behind: A picture or a film behind the dots. It fills the height, in the middle. Nothing wired: one sees through.
+    Radius: How large a dot is, from its middle to its edge: its size. The picture is 1000 high.
+    Seconds: How long the tail is, as the time it shows. 0: no tail.
+    Colour: The colour of all of them, when Colours is One for all.
+    Opacity: 1 covers, 0 is not seen.
+    Where: The name of a floor or wall of the room. Empty: the first floor. A wall for hands: a dot for each hand, no arrows.
+    Colours: One for each: everybody has a colour of their own, which stays with them. One for all: the input Colour.
+    Numbers: On: the number of each one stands above their dot.
+    Arrow: On: a white arrow in each dot shows the way, only while somebody walks.
+    Size: As the screen: as large as the screen it goes to. Own: Width and Height count.
+    Width: How wide the picture is.
+    Height: How high the picture is.
+    > Picture: Everybody, their tails and what is Behind.`,
 };
 
 type Told = { in: Map<string, string>; out: Map<string, string> };

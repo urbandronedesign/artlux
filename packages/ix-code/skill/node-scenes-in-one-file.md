@@ -137,6 +137,8 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 **Tracking, Who is there**
 - `person` Place*=0, Where="", Choose=Place/Number/Nearest → Here, At, Transform, Direction, Speed, Duration, Number, Distance
 
+**Tracking, To see**
+
 **Pictures**
 - `video-file` File<file> → Film. A film of the project
 - `film-info` Film<file> → Length. How long a film is

@@ -1,5 +1,5 @@
 // The code of the first nodes. Names, pins and texts come from the contracts, so the canvas and the check see the same ones.
-import { dateParts, DRAW, LIBRARY, NOON, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
+import { dateParts, DRAW, HEARS_SENSOR, LIBRARY, NOON, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
 import { WIDGET_CODE } from './widgets.ts';
 import { clock, clockFrom } from './clock.ts';
 import type { Clock, Fire } from './clock.ts';
@@ -305,5 +305,5 @@ export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map
 }));
 
 /** The code of these looks at nothing but inputs, settings and what it remembers, which stays as it is as long as the inputs do: with the same ones, the frame before is right again. */
-export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY, ...ACTOR_STEADY, ...WORLD_STEADY,
+export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use) && !HEARS_SENSOR.has(use)), ...Object.keys(LIST_CODE), ...SMALL_STEADY, ...TRAVEL_STEADY, ...ACTOR_STEADY, ...WORLD_STEADY,
   ...['video-file', 'image-file', 'fill', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number', 'point-join', 'point-split', 'from-hsl', 'map-range', 'value-to-colour', 'hour-to-value', 'transform-2d', 'transform-3d', 'transform-video', 'switch', 'preview', 'scene-file'].map(n => `artlux/${n}@1`)].map(use => registry[use]!));
