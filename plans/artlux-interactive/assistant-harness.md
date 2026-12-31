@@ -1,5 +1,7 @@
 # The assistant's harness: one assistant, any model, few steps
 
+> **2026-12-31:** weak spots found by probes, and six steps against them: [assistant-hardening.md](assistant-hardening.md). It takes up parts of H0, H2, H3, H5 and H6 that need no farm.
+>
 > **Status:** 2026-12-29, **a plan.** Built of it: the search in French and the app's own words in the chat in French (§7b), and the three faults of the farm test (H5). Nothing else. No question is open (§13). Decided the same day: **Qwen 4 is our base local model, the harness must also carry weaker models, and there is no Gemma**, neither in use nor in the tests.
 > **Asked for by the owner:** *as we are building a harness around our assistant, start a plan to make it super efficient and agnostic to all the different LLMs we will use. It is a very important feature.*
 > Part of [ArtLux Interactive](../artlux-interactive.md). Beside it: [mcp.md](mcp.md) (the tools, and what was measured), [llmonlan.md](llmonlan.md) (the farm), [chat-composer.md](chat-composer.md) (the chat bar).
