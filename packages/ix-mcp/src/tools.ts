@@ -1,5 +1,5 @@
 // The tools an assistant is given. Few, one job each, with an example in each: small models choose badly among many, and lose what is long.
-import { CSV_BYTES, foldersOf, LIBRARY, libraryPins, readCsv, MAX_CODE, MAX_SIDE, MIN_SIDE, PICTURE_FOLDER } from '@artlux/ix-contracts';
+import { CSV_BYTES, foldersOf, LIBRARY, libraryPins, readCsv, tableLook, MAX_CODE, MAX_SIDE, MIN_SIDE, PICTURE_FOLDER } from '@artlux/ix-contracts';
 import type { Problem, Project, Folders, Tables } from '@artlux/ix-contracts';
 import { checkProject, graphs } from '@artlux/ix-project';
 import { codesOf, plain, reordered, unplugged } from './border.ts';
@@ -195,7 +195,13 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const content = async (): Promise<Content | null> => {
     if (host.content) return { ...(await host.content()), facts: true, more: false };
     const l = await host.assets?.();
-    return l ? { items: l.files.map(file => ({ file })), facts: false, more: l.more } : null;
+    if (!l) return null;
+    // Only names are known here. A table is read all the same: without its columns nobody can fill Columns of a TableFile.
+    let read = 0; const items = await Promise.all(l.files.map(async (file): Promise<Content['items'][number]> => {
+      const b = /\.(csv|tsv)$/i.test(file) && read++ < 8 ? await (async () => host.bytes?.(file, CSV_BYTES))().catch(() => null) : null, t = b ? readCsv(b, file) : null;
+      return !t ? { file } : 'wrong' in t ? { file, wrong: t.wrong } : { file, kind: 'table', table: tableLook(t) };
+    }));
+    return { items, facts: false, more: l.more };
   };
   const sketches = async () => await host.references?.() ?? [], files = async () => (await content())?.items.map(i => i.file) ?? [], named = async (w: string) => fileNamed(w, await sketches(), await files());
   /** A hint: whatever goes wrong with it, the answer itself is never lost. */
