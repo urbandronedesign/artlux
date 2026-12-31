@@ -60,6 +60,8 @@ export type ToPage =
   | { kind: 'tell' }
   /** For the rehearsal of a copy: what lies there, and how much of it is seen. The page answers `things`. */
   | { kind: 'things' }
+  /** Somebody asks what each node takes: `measure.times` and `measure.scripts`, then twice a second. */
+  | { kind: 'probe'; on: boolean }
   /** The newest picture of a live source that was asked for with `live`; the page answers `got`, and only then comes the next. */
   | LiveSaid
   /** The answer to `read` and `list`. Null, with the reason in plain words: not there. */

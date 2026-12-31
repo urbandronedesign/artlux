@@ -110,10 +110,12 @@ export function createTableLink(o: LinkOptions) {
   };
   const say = () => o.problems?.([...(off ? [off] : []), ...rare.problems, ...(odd ? [odd] : []), ...problems]);
   /** Everything from the beginning, on the port that is there. */
+  let probing = false;
   const begin = () => {
     if (!port || !begun) return;
     letGo(); session++; n = drawn = 0; open = true; ready = heard = false; silent = 0; told = false; ahead = Infinity; busy = ran = null; well = steady = 0; mayAgain = false; waiting = []; feeder.clear();
     const memory = o.memory?.() ?? undefined; post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...(memory !== undefined && { memory }), ...(o.fit && { fit: true }), ...begun });
+    if (probing) post({ kind: 'probe', on: true });
     // Fingers of before are not there any more: nobody would lift them.
     if (project) project.sent = false;
     // Nor does it know any node.
@@ -247,6 +249,8 @@ export function createTableLink(o: LinkOptions) {
     keys: (): string[] => [...state.all.keys()],
     /** Saved on the disk: names from the folder of the project. A repaired scene also gives the 3D back. */
     changed(files: string[]) { tries = 0; trying = false; suspects.saved(files); if (!scenes) backOn(); else if (suspects.looking && files.some(f => [...codes.keys()].some(c => f.startsWith(`${c}/`)))) { suspects.keep(codes); if (open) reload(); } else if (open) { mayAgain = true; post({ kind: 'changed', files }); } },
+    /** Measure what each node takes (`measure.times` and `.scripts` of `drawn`), or no longer. */
+    probe(on: boolean) { if (on === probing) return; probing = on; if (open) post({ kind: 'probe', on }); },
     /** The hands of this page count only from now on: its scenes say all their outputs once more. */
     tell() { if (open) post({ kind: 'tell' }); },
     /** What lies on the table in the last image, and how much of it is seen. Null: the page did not answer. */
@@ -267,5 +271,5 @@ export function createTableLink(o: LinkOptions) {
     stop() { letGo(); over = true; open = false; clearInterval(timer); port?.close(); port = null; },
   };
 }
-export type { SceneProblem } from '../host.ts';
+export type { SceneMeasure, SceneProblem } from '../host.ts';
 export type { LayerIn } from '../life.ts';

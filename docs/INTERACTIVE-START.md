@@ -723,7 +723,9 @@ touch screen, tap a wire: the times stay while it is selected. Nothing is measur
 - **`GPU 2.1 ms`** is what the graphics card takes for one drawing of the node: a *Renderer*, a filter, a shader, particles.
   It is never added to the other number. **`GPU still`**: its picture was not drawn again. The first time comes after a moment.
   A card that cannot say shows **`GPU not measured`**.
-- **Not shown yet:** what the card takes for pictures that are drawn on the table itself.
+- A node that draws both for the screens and on the table shows the two times of the card added up.
+- **`script 1.2 ms · GPU in scene`**: a *ThreeJS* that stands in the 3D scene of the table. The number is its code. The whole scene
+  is drawn at once, so what the card takes cannot be told for each node.
 
 ### Views that are not seen yet
 

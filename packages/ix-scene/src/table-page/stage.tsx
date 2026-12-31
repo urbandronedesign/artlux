@@ -10,7 +10,7 @@ import { whole } from '../camera.ts';
 import type { TableSize } from '../camera.ts';
 import { free, only, own, stand } from '../shared-page.ts';
 import { SceneHost } from '../host.ts';
-import type { SceneOut } from '../host.ts';
+import type { SceneMeasure, SceneOut } from '../host.ts';
 import { Guests } from '../guests.ts';
 import { areaOf } from './glass.ts';
 import { createFingers, joinTouches } from './fingers.ts';
@@ -23,7 +23,7 @@ import { readImage, sameParts, scenesOf } from './read.ts';
 
 type Say = FromPage extends infer M ? (M extends unknown ? Omit<M, 'session'> : never) : never;
 /** Far from the numbers of the browser: a real pointer of this window must not move what a finger holds. */
-const MADE_UP = 1_000_000, MEASURE_MS = 1000, BACK_MS = 3000, STILL_MS = 100;
+const MADE_UP = 1_000_000, MEASURE_MS = 1000, PROBED_MS = 500, BACK_MS = 3000, STILL_MS = 100;
 /** As the host: a file that is not there by then is given up, said, and the rest is shown. */
 const PATIENCE_MS = 20_000;
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' };
@@ -43,11 +43,18 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
   canvas.addEventListener('webglcontextlost', () => { clearTimeout(gone); gone = setTimeout(() => { if (!over) say({ kind: 'card' }); }, BACK_MS); });
   canvas.addEventListener('webglcontextrestored', () => clearTimeout(gone));
   let wants = '[]';
+  /** Somebody asks what the nodes take; and the time of the code of each layer, all images since it was told last. */
+  let probing = false;
+  const scripts = new Map<string, [sum: number, images: number]>();
   let project: Project | null = null, table: TableSize = { width: 1660, height: 934 }, sides: Side[] = [], list = '', loading = 0, over = false, frozen = false, ready = false;
   let next: Image | null = null, saved = start.ending, told = '', measured = 0, frame = 0, drawnAt = performance.now(), scale = 1;
   let hands: Untimed[] = [], drawing = false, robbed = false;
   const parts = new Map<number, string>(), glass = document.getElementById('glass')!;
 
+  const probed = (m: SceneMeasure): SceneMeasure => {
+    const all = [...scripts].map(([k, [sum, images]]): [string, number] => [k, sum / images]); scripts.clear();
+    return { ...m, ...(guests && { times: guests.times() ?? undefined }), scripts: all };
+  };
   const flush = () => { if (hands.length) { say({ kind: 'hands', hands }); hands = []; } };
   // A dial that is held speaks in every image: all of one image go together.
   const hand = (h: Untimed) => { hands.push(h); if (!drawing) flush(); };
@@ -132,10 +139,11 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     if (missing()) robbed = true;
     if (robbed) wrong ??= 'a scene has removed it from the document. It was put back. A scene file may only change its own group.';
     drawing = false; flush();
-    const problems = [...(out?.problems ?? []).map(p => ({ ...p, ...(p.run !== undefined && parts.has(p.run) && { part: parts.get(p.run)! }) })), ...(wrong === null ? [] : [{ level: 'error' as const, text: `The page of the table: ${wrong}` }])], text = JSON.stringify(problems), news = text !== told, now = performance.now(), measure = out && now - measured > MEASURE_MS;
+    const problems = [...(out?.problems ?? []).map(p => ({ ...p, ...(p.run !== undefined && parts.has(p.run) && { part: parts.get(p.run)! }) })), ...(wrong === null ? [] : [{ level: 'error' as const, text: `The page of the table: ${wrong}` }])], text = JSON.stringify(problems), news = text !== told, now = performance.now(), measure = out && now - measured > (probing ? PROBED_MS : MEASURE_MS);
     told = text; if (measure) measured = now;
+    if (probing && out) for (const [k, ms] of Object.entries(out.measure.layers)) { const s = scripts.get(k); if (s) { s[0] += ms; s[1]++; } else scripts.set(k, [ms, 1]); }
     const good = ready;
-    say({ kind: 'drawn', n: i.n, ready, ending: out?.ending ?? [], view: out?.view ?? whole(table), waiting: out?.waiting ?? [], ...(news && { problems }), ...(measure && { measure: out!.measure }) });
+    say({ kind: 'drawn', n: i.n, ready, ending: out?.ending ?? [], view: out?.view ?? whole(table), waiting: out?.waiting ?? [], ...(news && { problems }), ...(measure && { measure: probing ? probed(out!.measure) : out!.measure }) });
     // Said with the next image: only then does this one stand on the screen, with its pages.
     if (!good && !loading && (!out?.waiting.length || drawnAt - opened > PATIENCE_MS)) { ready = true; whenReady(); }
   };
@@ -168,6 +176,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     },
     live(m: LiveSaid) { host?.pictures.hear(m); say({ kind: 'got', from: m.from, source: m.source }); },
     tell() { host?.tell(); },
+    probe(on: boolean) { probing = on; scripts.clear(); guests?.timing(on); },
     things() { say({ kind: 'things', list: host?.things() ?? null }); },
     let(aside: [string, string][]) { host?.let(new Map(aside)); },
     get table() { return table; },

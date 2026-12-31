@@ -51,7 +51,7 @@ function Labels({ lay, graph, path, trail, asked }: Props & { asked: Asked }) {
       const left = `${b.x + b.w}px`, top = `${b.y}px`;
       if (s.style.left !== left || s.style.top !== top) { s.style.left = left; s.style.top = top; }
       // A frame of an ended or not yet started block has no run.
-      const t = !f || r === undefined ? null : !f.times ? undefined : timeOf(api.project, { times: f.times, visit: f.visit, values: f.values, gpu: f.gpu }, trail, path, r, id!) ?? 'rests';
+      const t = !f || r === undefined ? null : !f.times ? undefined : timeOf(api.project, { times: f.times, visit: f.visit, values: f.values, gpu: f.gpu, scripts: f.scripts }, trail, path, r, id!) ?? 'rests';
       const l = label(b.node.use, t);
       write(s, l.text);
       const cls = `${l.slow ? 'slow' : ''} ${l.quiet ? 'low' : ''}`.trim();

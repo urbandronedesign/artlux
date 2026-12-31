@@ -1,6 +1,6 @@
 # Node timings, shown while a wire is hovered
 
-Plan, 2026-12-31. Nothing is built yet. Paths are from the repository root; `packages/` is left out where it is clear.
+Plan, 2026-12-31. **Built the same day, steps 1 to 4** (all nodes, a tapped wire on a touch screen, the mark over 2 ms). Paths are from the repository root; `packages/` is left out where it is clear.
 
 **The owner's words:** "i would like the timings for each node but only when we hoover on a link".
 

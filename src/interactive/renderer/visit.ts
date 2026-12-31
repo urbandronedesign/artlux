@@ -12,7 +12,7 @@ import { renameValue, sameFile } from '@artlux/ix-content/uses';
 import { createFeed, createSim } from '@artlux/ix-puck';
 import type { Feed, Sim, SimSave, Untimed } from '@artlux/ix-puck';
 import { createTableLink } from '@artlux/ix-scene/table-link';
-import type { LayerIn, LinkFiles, TableLink } from '@artlux/ix-scene/table-link';
+import type { LayerIn, LinkFiles, SceneMeasure, TableLink } from '@artlux/ix-scene/table-link';
 import type { Who } from '../preload/bridge.ts';
 import { createAv, liveLook } from './av.ts';
 import { createSends } from './feeds.ts';
@@ -120,6 +120,8 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   /** The page in the room, while there is one. */
   let real: TableLink | null = null;
   /** Both pages get every finger, and each one says what was pressed: only one is believed. That is the one in the room as soon as it stands; but not in the middle of a touch, or its end would find no beginning. When the one in the app draws nothing it hears nothing either: then the one in the room is better at once. */
+  /** What the two pages of the table measured last, while somebody asks. */
+  let roomSaid: SceneMeasure | null = null, previewSaid: SceneMeasure | null = null;
   let leads = false;
   const sees = () => { if (!real?.ready) leads = false; else if (!leads) leads = link.paused || !play.table.touches.some(p => p.role === 'finger'); link.pace(real?.ready ? BESIDE_MS : 0); };
   /** Behind the project that plays it is only drawn until it is ready: the graphics card belongs to the other one. */
@@ -130,14 +132,14 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; sizesInRoom = {}; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: time.now(), points: [] }); return; }
     if (!real) {
       // Not strict: wrong names in a scene are for the author, and never for visitors.
-      const it = real = createTableLink({ files, fit: true, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, drawn: d => { if (d.measure && real === it) sizesInRoom = d.measure.sizes ?? {}; }, dead: () => sink.door.dead() });
+      const it = real = createTableLink({ files, fit: true, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (leads && !time.held) studio.code.tap(...a); } }, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, drawn: d => { if (d.measure && real === it) { sizesInRoom = d.measure.sizes ?? {}; roomSaid = d.measure; } }, dead: () => sink.door.dead() });
       it.start({ points: 'glass', strict: false, ending: link.ending }); glass(out);
     }
     const c = new MessageChannel();
     real.connect(c.port1); sink.door.port(c.port2);
   });
   // What a page says is played in the next image, like a hand here.
-  const link = createTableLink({ files, fit: true, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; if (d.measure) { bytes = d.measure.bytes; sizes = d.measure.sizes ?? {}; } }, dead: () => { stopped = performance.now(); void reload(link); } });
+  const link = createTableLink({ files, fit: true, memory: () => memory, live: liveLook, code: { look: studio.code.look, tap: (...a) => { if (!real?.ready || !leads) studio.code.tap(...a); } }, hands: l => { if (!real?.ready || !leads) for (const h of l) sim.hand(h); }, problems: p => { scenes = p; said = ''; }, drawn: d => { waits = d.waiting; if (d.measure) { bytes = d.measure.bytes; sizes = d.measure.sizes ?? {}; previewSaid = d.measure; } }, dead: () => { stopped = performance.now(); void reload(link); } });
   const look = () => {
     const bad = scenes.filter(p => p.level === 'error'), next: Running['says'] = bad.length ? { bad: true, text: `${bad[0]!.text}${bad.length > 1 ? ` And ${bad.length - 1} more.` : ''}` } : link.ready ? null : stopped ? { bad: true, text: 'The page of the table stopped, perhaps in a loop that never ends. It is started again.' } : waits.length ? { bad: false, text: 'The 3D scene is being prepared…' } : null;
     if (link.ready) stopped = 0;
@@ -168,10 +170,18 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   /** The card's times, as the pages that draw told them last; put together once for each new report. */
   let timed: readonly unknown[] = [], cards: ReturnType<typeof cardsOf> = null;
   const gpu = () => {
-    const now = [studio.measure?.times];
+    // The table in the room draws what the picture of it in the window draws: of the two only one counts.
+    const table = real?.ready ? roomSaid : previewSaid, now = [studio.measure?.times, table?.times];
     if (now.length !== timed.length || now.some((t, i) => t !== timed[i])) { timed = now; cards = cardsOf(now as Parameters<typeof cardsOf>[0]); }
     return cards;
   };
+  /** The time of the code of each layer on the table. */
+  const scripts = () => {
+    const l = (real?.ready ? roomSaid : previewSaid)?.scripts;
+    if (l !== scripted) { scripted = l; byNode = l ? new Map(l) : null; }
+    return byNode;
+  };
+  let scripted: unknown, byNode: ReadonlyMap<string, number> | null = null;
   /** `drawn`: somebody may see it. Minimised, only the piece goes on: the room and the table still need every image. */
   const image = (drawn: boolean) => {
     try {
@@ -181,7 +191,8 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
       sends.look();
       const log: LogLine[] = [], fired: { run: number; node: string; pin: string }[] = [];
       probe = live.wanted ? probe ?? createProbe(() => performance.now()) : null;
-      studio.probe(live.wanted);
+      studio.probe(live.wanted); link.probe(live.wanted); real?.probe(live.wanted);
+      if (!live.wanted) roomSaid = previewSaid = null;
       // A replay may give several at once: all are played, and the last one is what everybody sees.
       for (const f of sim.frames()) {
         probe?.image();
@@ -196,7 +207,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
       }
       if (play.project.room !== room) { room = play.project.room; talk.room(room); sink.room(room); }
       sink.frame(out.room);
-      if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired, ...(probe && { times: probe.read(), gpu: gpu() }) });
+      if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired, ...(probe && { times: probe.read(), gpu: gpu(), scripts: scripts() }) });
       const text = JSON.stringify(out.problems);
       if (text !== said) { said = text; const more = [...scenes, ...pictures, ...inRoom.filter(p => !scenes.some(q => q.text === p.text))]; problems = more.length ? [...out.problems, ...more] : out.problems; }
       look();

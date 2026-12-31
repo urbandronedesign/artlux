@@ -55,11 +55,11 @@ function whole(times: Times, v: Visit, run: RunId, seen: Set<RunId>): number {
 }
 
 /** Of one image that was measured. */
-export interface Measured { times: Times; visit: Visit; values: Record<string, unknown>; gpu?: Cards | null }
+export interface Measured { times: Times; visit: Visit; values: Record<string, unknown>; gpu?: Cards | null; scripts?: ReadonlyMap<string, number> | null }
 export type Cards = { card: boolean; nodes: ReadonlyMap<string, number | null> };
 /** Of a node that draws: what one drawing takes the graphics card; or it was not drawn again, or the card cannot say. */
 export type Gpu = number | 'still' | 'none';
-export type Shown = Timed & { gpu?: Gpu };
+export type Shown = Timed & { gpu?: Gpu; /** Its code on the table. */ script?: number };
 
 /** What the pages say, one for each that draws: a node drawn in two of them takes the card both times. */
 export function cardsOf(pages: ({ card: boolean; nodes: readonly (readonly [string, number | null])[] } | undefined)[]): Cards | null {
@@ -68,24 +68,27 @@ export function cardsOf(pages: ({ card: boolean; nodes: readonly (readonly [stri
   for (const p of pages) if (p) { any = true; card ||= p.card; for (const [k, ms] of p.nodes) { const was = nodes.get(k); nodes.set(k, ms === null ? was ?? null : (was ?? 0) + ms); } }
   return any ? { card, nodes } : null;
 }
-const perRun = new WeakMap<Cards, Map<number, (number | null)[]>>();
-/** Of a node and of all in it. Undefined: nothing of it draws. */
-function gpuOf(f: Measured, run: RunId, node: Id): Gpu | undefined {
-  const g = f.gpu;
-  if (!g) return undefined;
-  let by = perRun.get(g);
-  if (!by) { perRun.set(g, by = new Map()); for (const [k, v] of g.nodes) { const r = parseInt(k, 10), l = by.get(r); if (l) l.push(v); else by.set(r, [v]); } }
-  let found = false, sum: number | null = null;
-  const take = (v: number | null) => { found = true; if (v !== null) sum = (sum ?? 0) + v; };
-  const own = g.nodes.get(`${run}/${node}`); if (own !== undefined) take(own);
+const perRun = new WeakMap<object, Map<number, unknown[]>>();
+/** What a page says of a node and of all in it, by `<run>/<node>`. */
+function under<T>(f: Measured, all: ReadonlyMap<string, T>, run: RunId, node: Id): T[] {
+  let by = perRun.get(all) as Map<number, T[]> | undefined;
+  if (!by) { perRun.set(all, by = new Map()); for (const [k, v] of all) { const r = parseInt(k, 10), l = by.get(r); if (l) l.push(v); else by.set(r, [v]); } }
+  const own = all.get(`${run}/${node}`), out: T[] = own === undefined ? [] : [own];
   const inside = below(f.visit), seen = new Set<RunId>(), todo = [...inside.on.get(`${run}/${node}`) ?? []];
-  while (todo.length) { const r = todo.pop()!; if (seen.has(r)) continue; seen.add(r); for (const v of by.get(r) ?? []) take(v); todo.push(...inside.of.get(r) ?? []); }
-  return !found ? undefined : !g.card ? 'none' : sum ?? 'still';
+  while (todo.length) { const r = todo.pop()!; if (seen.has(r)) continue; seen.add(r); out.push(...by.get(r) ?? []); todo.push(...inside.of.get(r) ?? []); }
+  return out;
+}
+const total = (l: readonly (number | null)[]): number | null => l.reduce<number | null>((sum, v) => (v === null ? sum : (sum ?? 0) + v), null);
+/** Undefined: nothing of it draws. */
+function gpuOf(f: Measured, run: RunId, node: Id): Gpu | undefined {
+  const g = f.gpu, all = g ? under(f, g.nodes, run, node) : [];
+  return !all.length ? undefined : !g!.card ? 'none' : total(all) ?? 'still';
 }
 /** What one node took. `run`: the one that the view shows, a lane in a frame. Null: it rests. */
 export function timeOf(project: Project, f: Measured, trail: Id[], path: string, run: RunId, node: Id): Shown | null {
   const t = logicOf(project, f, trail, path, run, node), gpu = gpuOf(f, run, node);
-  return gpu === undefined ? t : { ms: t?.ms ?? 0, runs: t?.runs ?? 0, gpu };
+  const code = f.scripts ? total(under(f, f.scripts, run, node)) : null;
+  return gpu === undefined && code === null ? t : { ms: t?.ms ?? 0, runs: t?.runs ?? 0, ...(gpu !== undefined && { gpu }), ...(code !== null && { script: code }) };
 }
 function logicOf(project: Project, f: Measured, trail: Id[], path: string, run: RunId, node: Id): Timed | null {
   const { times, visit } = f;
@@ -120,6 +123,8 @@ export function label(use: string, f: null | undefined | Shown | 'rests'): Label
   if (f === null) return { text: 'not playing', quiet: true };
   if (f === undefined) return { text: '…', quiet: true };
   if (f === 'rests') return { text: 'rests', quiet: true };
+  // A layer of the 3D scene: its own code can be told, what it draws is in the one drawing of the whole scene.
+  if (f.script !== undefined) return { text: `script ${number(f.script)} · GPU in scene`, ...(f.script > SLOW_MS && { slow: true as const }), ...(f.script < LEAST_MS && { quiet: true as const }) };
   if (f.gpu !== undefined) {
     // The card's time and the processor's are never added. A number without a word is the processor's.
     const card = f.gpu === 'still' ? 'GPU still' : f.gpu === 'none' ? 'GPU not measured' : `GPU ${number(f.gpu)}`, big = typeof f.gpu === 'number' ? f.gpu : 0;

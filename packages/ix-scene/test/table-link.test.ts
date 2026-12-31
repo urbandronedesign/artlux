@@ -169,3 +169,13 @@ test('the table too: a page that lives 40 s before each stop is told once, stays
     c.answers = false; c.link.pause(true); c.pass(10 * 60_000); assert.deepEqual(rare(), []);
   } finally { c.end(); }
 });
+
+test('the link asks what each node takes, and a new page is asked again', async () => {
+  const link = createTableLink({ files: { list: async () => [], read: async () => new Uint8Array() }, hands: () => {} }), ports: MessagePort[] = [];
+  const page = () => { const c = new MessageChannel(), got: ToPage[] = []; c.port2.onmessage = e => { got.push(e.data as ToPage); }; ports.push(c.port2); return { c, asked: () => got.flatMap(m => (m.kind === 'probe' ? [m.on] : [])) }; };
+  try {
+    const a = page(); link.connect(a.c.port1 as never); link.start({ points: 'app', strict: true }); link.probe(true); link.probe(true); await wait(); assert.deepEqual(a.asked(), [true]);
+    const b = page(); link.connect(b.c.port1 as never); await wait(); assert.deepEqual(b.asked(), [true]);
+    link.probe(false); await wait(); assert.deepEqual(b.asked(), [true, false]);
+  } finally { link.stop(); for (const p of ports) p.close(); }
+});

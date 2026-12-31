@@ -132,6 +132,9 @@ export class Guests {
       touched: this.down.flatMap(d => { const k = d.key ?? on; return k === undefined ? [] : [{ id: d.id, ...splitKey(k) }]; }), waiting: this.drawer.waiting(),
     };
   }
+  /** See `Drawer.times`. */
+  timing(on: boolean): void { this.drawer.timing(on); }
+  times() { return this.drawer.times(); }
   card(): { bytes: number; preparing: boolean; sizes: Record<string, number | string> } { const { bytes, preparing, sizes } = this.drawer.stats(); return { bytes, preparing, sizes }; }
   changed(files: readonly string[]): void { this.drawer.changed(files); }
   dispose(): void { this.drawer.dispose(); this.lender.dispose(); this.root.removeFromParent(); }

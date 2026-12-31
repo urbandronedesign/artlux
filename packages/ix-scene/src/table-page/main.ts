@@ -42,6 +42,7 @@ function hear(m: ToPage): void {
   else if (m.kind === 'aside') stage?.let(m.aside);
   else if (m.kind === 'live') { if (stage) stage.live(m); else m.image?.close(); }
   else if (m.kind === 'tell') stage?.tell();
+  else if (m.kind === 'probe') { stage?.probe(m.on); }
   else if (m.kind === 'things') stage?.things();
   else if (m.kind === 'file') answered(m.ask, m.bytes, m.why);
   else answered(m.ask, m.names, m.why);

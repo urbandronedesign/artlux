@@ -57,3 +57,9 @@ test('the card: two pages add up, a block has all in it, and its time is never a
   assert.deepEqual(label('artlux/add@1', { ms: 0.3, runs: 1, gpu: 'still' }), { text: 'GPU still · 0.3 ms' });
   assert.deepEqual(label('artlux/add@1', { ms: 0, runs: 0, gpu: 'still' }), { text: 'GPU still', quiet: true });
 });
+
+test('a layer on the table: the time of its code, and its block has it too', () => {
+  const f = { times, visit, values: {}, scripts: new Map([['0/a', 1.2], ['1/x', 0.5]]) };
+  assert.equal(timeOf(project, f, [], 'root', 0, 'a')!.script, 1.2); assert.equal(timeOf(project, f, [], 'root', 0, 'b')!.script, 0.5); assert.equal(timeOf(project, f, [], 'root', 0, 'm')!.script, undefined);
+  assert.deepEqual(label('artlux/three-code@1', { ms: 0, runs: 1, script: 1.2, gpu: 'still' }), { text: 'script 1.2 ms · GPU in scene' });
+});

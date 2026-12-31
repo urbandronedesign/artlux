@@ -16,6 +16,7 @@ import { stageOf, type Stage } from './paper.ts';
 import { Pictures, samples } from './pictures.ts';
 import { cannotDraw, doubts, drawn, nameOf, noticed, tame, whereNow, type Drawn } from './inspect.ts';
 import { isGlass, Kiln, NO_GOAL, type Goal } from './kiln.ts';
+import type { DrawTimes } from '@artlux/ix-draw/api';
 import type { Guests } from './guests.ts';
 import { chance, endings, FAULTS, Health, KEPT_BYTES, layerSeed, LeakWatch, plan, Said, type LayerIn } from './life.ts';
 import { byRun, layerKey, shares, weigh } from './mix.ts';
@@ -97,6 +98,8 @@ export interface SceneMeasure {
   bytes: number; preparing: boolean;
   /** 3D pictures that are not drawn as usual, by `<run>/<node>`: how large, of each side, or why this one stays whole while the card is too slow. */
   sizes?: Record<string, number | string>;
+  /** Only while somebody asks (`probe`): what the card takes for each node that draws on the table, and the code of each layer that stands there, in ms, both by `<run>/<node>`. */
+  times?: DrawTimes; scripts?: [string, number][];
 }
 export interface SceneOut {
   events: SceneEvent[]; gave: SceneGave[]; problems: SceneProblem[];
