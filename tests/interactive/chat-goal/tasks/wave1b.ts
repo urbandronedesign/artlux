@@ -50,9 +50,18 @@ export const WAVE1B: Task[] = [
       }
       j.is('first', first, [...had]); j.is('next', had.size > 1, had.size); j.is('all', had.size === 20, had.size); const s = await r.until(l => says(onTable(l), /(?:^|\D)17(?!\d)/), 20_000); j.is('score', s !== null, readable(await r.on('Table')).map(w => w.text));
     } },
+  { id: 'n9-sort', group: 'N', level: 'hard', language: 'en', title: 'Things to pull where they belong', start: room('Sort', 'Table'), talk: ['A game on the table: the three large words Water, Land and Air, and six small words: Whale, Crab, Fox, Snail, Owl, Bee. People pull each small word with a finger onto the large word where it belongs: Whale and Crab to Water, Fox and Snail to Land, Owl and Bee to Air. When all six are right, "Well done" comes, not before.'],
+    points: { words: { say: 'I do not see all nine words on the table.' }, done: { say: 'I have put all six where they belong, and "Well done" does not come.', needs: ['words'] }, careful: { say: 'One word lies in the wrong place, and "Well done" comes all the same.', needs: ['done'] } },
+    async judge(j) {
+      const THERE: Record<string, string> = { Whale: 'Water', Crab: 'Water', Snail: 'Land', Owl: 'Air', Bee: 'Air', Fox: 'Land' }, r = await j.room(), well = (l: Look) => says(onTable(l), /well done/i); await r.wait(2500); const l = await r.look();
+      j.is('words', [...Object.keys(THERE), 'Water', 'Land', 'Air'].every(w => says(onTable(l), new RegExp(`\\b${w}\\b`, 'i'))), readable(onTable(l)).map(w => w.text));
+      let ok = !well(l); for (const [w, to] of Object.entries(THERE)) { ok = await r.pull(exact(w), exact(w === 'Fox' ? 'Water' : to)) && ok; await r.wait(300); }
+      const early = (await r.watch(4000)).some(well); await r.pull(exact('Fox'), exact('Land')); const late = await r.until(well, 8000); j.is('done', ok && late !== null, late); j.is('careful', !early);
+    } },
 ];
 const FRENCH: Record<string, string> = {
   'n7-chart': 'Le fichier planets.csv contient les noms et les diamètres des planètes. Montre-les sur Wall dans un graphique : une barre rouge par planète, couchée, l\'une sous l\'autre dans l\'ordre du fichier, avec le nom en blanc à sa gauche. Plus le diamètre est grand, plus la barre est longue. Quand je change le fichier, le graphique doit changer aussi.',
   'n8-quiz': 'Le fichier questions.csv contient 20 questions, chacune avec trois réponses A, B et C. Right est la lettre de la bonne, et Why une phrase qui l\'explique. Fais-en un quiz sur la table : une question à la fois, et on touche une réponse avec le doigt. Une bonne réponse donne un point. Puis la question suivante arrive, jusqu\'à ce que les 20 soient passées, chacune une seule fois. À la fin, la table montre combien de réponses étaient bonnes.',
+  'n9-sort': 'Un jeu sur la table : les trois grands mots Water, Land et Air, et six petits mots : Whale, Crab, Fox, Snail, Owl, Bee. On tire chaque petit mot avec le doigt sur le grand mot où il va : Whale et Crab vers Water, Fox et Snail vers Land, Owl et Bee vers Air. Quand les six sont bien placés, "Well done" apparaît, pas avant.',
 };
 export const TASKS: Task[] = WAVE1B.flatMap(t => [t, inFrench(t, FRENCH[t.id]!)]);
