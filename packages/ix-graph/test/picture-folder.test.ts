@@ -31,3 +31,6 @@ test('a picture that comes during the visit is there in the next image; of very 
   assert.equal(run({ Index: 1 }, foldersOf([...FILES, 'assets/Birds/1b tit.png'])).file, '1b tit.png');
   const r = run({ Index: -1 }, foldersOf(Array.from({ length: 1500 }, (_, i) => `assets/m/${1500 - i}.jpg`)), 'assets/m'); assert.deepEqual([r.file, r.count], ['1000.jpg', 1000]); assert.match(r.says, /has 1500 pictures: only the first 1000/);
 });
+test('Other Folder wins over Folder, and an empty one does not', () => {
+  assert.deepEqual(run({ 'Other Folder': 'assets/Birds/old' }), { file: 'crow.jpg', name: 'crow', count: 1, says: '' }); assert.equal(run({ 'Other Folder': '' }).count, 3); assert.equal(run({ 'Other Folder': 'assets/birds' }, ALL, null).count, 3);
+});

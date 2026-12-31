@@ -11,6 +11,11 @@
 - **PictureFolder: one picture out of a folder**, by its number or its name. For a slide show, or for the picture that belongs
   to a row of a table. While a new picture is read, the one before stays. See
   [pictures out of a folder](docs/INTERACTIVE-START.md#pictures-out-of-a-folder).
+- **Quiz from a table.** The new block on the shelf *Play* asks as many questions as your CSV table has rows, by chance or in
+  order, with a time for each question and a score. See
+  [blocks that are ready](docs/INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).
+- **A block can take a table or a folder of pictures from outside.** *TableFile* has the input *Other File* and
+  *PictureFolder* the input *Other Folder*, both under More.
 - **LocalTime knows the date.** *Date* is a text such as `2026-12-31`. Under More: *Year*, *Month* and *Day Of Month* as
   numbers. A visit that was kept before has no date, and the node says so.
 - **QRCode: a page for the phone of the visitor.** The new 2D node draws a code from a text. It says when a text is too long or

@@ -131,3 +131,9 @@ test('a folder of pictures: each picture in it is used, the folder follows its n
   assert.deepEqual(who('assets/birds/jay.jpg'), ['birds']); for (const f of ['assets/birds/old/jay.jpg', 'assets/birds/notes.csv', 'assets/birdsong/jay.jpg', 'assets/jay.jpg']) assert.deepEqual(who(f), [], f);
   assert.ok(!missing(usesOf(p), []).includes('assets/Birds')); assert.equal(renameContent(p, 'assets/birds', 'assets/animals').root.nodes.birds!.set!.Folder, 'assets/animals'); assert.equal(renameContent(p, 'assets/birds/jay.jpg', 'assets/birds/crow.jpg'), p);
 });
+test('a folder and a table that come from outside: Other Folder and Other File count as uses, and follow the name', () => {
+  let p = run(autumn(), { do: 'addNode', graph: 'root', id: 'birds', node: { use: 'artlux/picture-folder@1', at, in: { 'Other Folder': { value: 'assets/Birds' } } } }); p = run(p, { do: 'addNode', graph: 'root', id: 'towns', node: { use: 'artlux/table-file@1', at, in: { 'Other File': { value: 'assets/towns.csv' } } } });
+  const by = usesByFile(usesOf(p)); assert.deepEqual(usesFor(by, 'assets/birds/jay.jpg').map(u => u.node), ['birds']); assert.deepEqual(usesFor(by, 'assets/towns.csv').map(u => u.node), ['towns']);
+  const lost = missing(usesOf(p), []); assert.ok(!lost.includes('assets/Birds')); assert.ok(lost.includes('assets/towns.csv'));
+  assert.deepEqual(renameContent(p, 'assets/birds', 'assets/animals').root.nodes.birds!.in!['Other Folder'], { value: 'assets/animals' }); assert.deepEqual(renameContent(p, 'assets/towns.csv', 'assets/places.csv').root.nodes.towns!.in!['Other File'], { value: 'assets/places.csv' });
+});

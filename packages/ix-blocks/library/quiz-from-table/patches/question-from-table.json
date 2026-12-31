@@ -1,0 +1,170 @@
+{
+  "format": 1,
+  "id": "question-from-table",
+  "name": "Question from the table",
+  "graph": {
+    "nodes": {
+      "chosen": {
+        "name": "Chosen",
+        "use": "artlux/framedelay@1",
+        "at": [256, 1224]
+      },
+      "first": {
+        "use": "block:first-of-three",
+        "at": [1304, 216]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "known": {
+        "name": "Known",
+        "use": "artlux/framedelay@1",
+        "at": [256, 1320]
+      },
+      "left": {
+        "name": "Left",
+        "use": "artlux/framedelay@1",
+        "at": [256, 1416]
+      },
+      "mine": {
+        "name": "Mine",
+        "use": "artlux/formula@1",
+        "at": [256, 696],
+        "set": {
+          "Formula": "2 * floor((A + B) / 2) - B"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Two of these take turns. The one that goes away keeps its question until nobody sees it: so Mine only changes with every second one.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "FrameDelay opens the ring: the page needs the answer, and the answer comes from the page.",
+          "Width": 300
+        }
+      },
+      "number": {
+        "name": "From 1",
+        "use": "artlux/formula@1",
+        "at": [504, 648],
+        "set": {
+          "Formula": "A + 1"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1800, 720]
+      },
+      "page": {
+        "use": "block:page-of-question",
+        "at": [784, 1296]
+      },
+      "right": {
+        "use": "block:is-it-right",
+        "at": [1544, 944]
+      },
+      "row": {
+        "name": "Its row",
+        "use": "artlux/get-slice@1",
+        "at": [504, 480]
+      },
+      "time": {
+        "use": "block:time-to-answer",
+        "at": [1032, 48]
+      }
+    },
+    "wires": [
+      { "from": ["chosen", "Output"], "to": ["page", "Chosen"] },
+      { "from": ["first", "Chosen"], "to": ["chosen", "Input"] },
+      { "from": ["first", "Chosen"], "to": ["right", "Chosen"] },
+      { "from": ["first", "Known"], "to": ["known", "Input"] },
+      { "from": ["first", "finished"], "to": ["out", "Done"] },
+      { "from": ["first", "finished"], "to": ["out", "finished"] },
+      { "from": ["in", "Answer 1"], "to": ["first", "Answer 1"] },
+      { "from": ["in", "Answer 2"], "to": ["first", "Answer 2"] },
+      { "from": ["in", "Answer 3"], "to": ["first", "Answer 3"] },
+      { "from": ["in", "Asked"], "to": ["mine", "A"] },
+      { "from": ["in", "Colour"], "to": ["page", "Colour"] },
+      { "from": ["in", "Count"], "to": ["page", "Count"] },
+      { "from": ["in", "Ground"], "to": ["page", "Ground"] },
+      { "from": ["in", "Look"], "to": ["first", "Look"] },
+      { "from": ["in", "Next"], "to": ["first", "Next"] },
+      { "from": ["in", "Rows"], "to": ["row", "List"] },
+      { "from": ["in", "Seconds"], "to": ["time", "Seconds"] },
+      { "from": ["in", "Table"], "to": ["page", "Table"] },
+      { "from": ["in", "Turn"], "to": ["mine", "B"] },
+      { "from": ["known", "Output"], "to": ["page", "Known"] },
+      { "from": ["known", "Output"], "to": ["time", "Known"] },
+      { "from": ["left", "Output"], "to": ["page", "Left"] },
+      { "from": ["mine", "Result"], "to": ["number", "A"] },
+      { "from": ["mine", "Result"], "to": ["row", "Index"] },
+      { "from": ["number", "Result"], "to": ["page", "Number"] },
+      { "from": ["page", "Right"], "to": ["right", "Right"] },
+      { "from": ["page", "Tapped"], "to": ["first", "Touched"] },
+      { "from": ["page", "Tapped"], "to": ["out", "Touched"] },
+      { "from": ["page", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["page", "Which"], "to": ["time", "Which"] },
+      { "from": ["right", "Right"], "to": ["out", "Right"] },
+      { "from": ["row", "Value"], "to": ["page", "Row"] },
+      { "from": ["time", "Left"], "to": ["left", "Input"] },
+      { "from": ["time", "Over"], "to": ["first", "Touched"] },
+      { "from": ["time", "Which"], "to": ["first", "Which"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    { "name": "Asked", "kind": "number", "value": 0, "about": "So many questions are over.", "max": 100000, "min": 0 },
+    { "name": "Turn", "kind": "number", "value": 0, "about": "0: it asks the first, the third and so on. 1: the others.", "max": 1, "min": 0 },
+    { "name": "Rows", "kind": "number", "value": 0, "about": "The rows one after the other: a list.", "max": 100000, "min": 0 },
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many questions there are.", "max": 100000, "min": 0 },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 15,
+      "about": "So long one may think. 0: as long as one likes.",
+      "max": 3600,
+      "min": 0,
+      "unit": "s"
+    },
+    { "name": "Look", "kind": "number", "value": 6, "about": "So long the right answer is shown.", "max": 60, "min": 1, "unit": "s" },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    },
+    { "name": "Answer 1", "kind": "event", "about": "Somebody says answer 1: from a puck." },
+    { "name": "Answer 2", "kind": "event", "about": "Somebody says answer 2: from a puck." },
+    { "name": "Answer 3", "kind": "event", "about": "Somebody says answer 3: from a puck." },
+    { "name": "Next", "kind": "event", "about": "Goes on, once it is answered." }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Right", "kind": "event", "about": "The right answer was given." },
+    { "name": "Touched", "kind": "event", "about": "A finger was on an answer." },
+    { "name": "Done", "kind": "event", "about": "This question is over." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

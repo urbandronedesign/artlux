@@ -1,0 +1,292 @@
+{
+  "format": 1,
+  "id": "quiz-from-table",
+  "name": "Quiz from a table",
+  "graph": {
+    "nodes": {
+      "asked": {
+        "name": "Asked",
+        "use": "artlux/counter@1",
+        "at": [568, 736],
+        "in": {
+          "Max": {
+            "value": 100000
+          }
+        }
+      },
+      "end": {
+        "name": "Nearly all",
+        "use": "artlux/formula@1",
+        "at": [816, 616],
+        "set": {
+          "Formula": "max(A, 1) - 0.5"
+        }
+      },
+      "in": {
+        "at": [0, 1576],
+        "use": "in"
+      },
+      "last": {
+        "name": "Was it the last?",
+        "use": "artlux/threshold@1",
+        "at": [816, 256]
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [1480, 1072],
+        "machine": {
+          "first": "none",
+          "arrows": [
+            { "id": "a1", "from": "none", "to": "s0", "when": { "block": "finished" } },
+            { "id": "a2", "from": "s0", "to": "result", "when": { "word": "Last" }, "fade": 900 },
+            { "id": "a3", "from": "s0", "to": "s1", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a4", "from": "s0", "to": "end", "when": { "word": "Left" } },
+            { "id": "a5", "from": "s1", "to": "result", "when": { "word": "Last" }, "fade": 900 },
+            { "id": "a6", "from": "s1", "to": "s0", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a7", "from": "s1", "to": "end", "when": { "word": "Left" } },
+            { "id": "a8", "from": "result", "to": "end", "when": { "block": "finished" } },
+            { "id": "a9", "from": "result", "to": "end", "when": { "word": "Next" } },
+            { "id": "a10", "from": "end", "to": "none", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [800, 0],
+              "end": true
+            },
+            "none": {
+              "name": "No questions",
+              "at": [0, 0],
+              "play": "none"
+            },
+            "result": {
+              "name": "Result",
+              "at": [600, 0],
+              "play": "result"
+            },
+            "s0": {
+              "name": "Question",
+              "at": [200, 0],
+              "play": "q0"
+            },
+            "s1": {
+              "name": "Next question",
+              "at": [400, 0],
+              "play": "q1"
+            }
+          }
+        }
+      },
+      "long": {
+        "name": "Longer than one question",
+        "use": "artlux/formula@1",
+        "at": [264, 1304],
+        "set": {
+          "Formula": "if(A > 0, max(A, B + 5), 0)"
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [568, 1336]
+      },
+      "none": {
+        "use": "block:no-questions",
+        "at": [1232, 1312]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Two questions take turns, so one can go while the next one comes. Asked counts them: after the last one the Logic goes to the result.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Nobody there counts from the last answer or touch. Then the quiz is over, wherever it is.",
+          "Width": 300
+        }
+      },
+      "order": {
+        "use": "block:order-of-rows",
+        "at": [264, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [2592, 784]
+      },
+      "points": {
+        "name": "Score in words",
+        "use": "artlux/format-number@1",
+        "at": [816, 424]
+      },
+      "q0": {
+        "name": "One question",
+        "use": "block:question-from-table",
+        "at": [1232, 1528],
+        "in": {
+          "Turn": {
+            "value": 0
+          }
+        }
+      },
+      "q1": {
+        "name": "The next question",
+        "use": "block:question-from-table",
+        "at": [1232, 2032],
+        "in": {
+          "Turn": {
+            "value": 1
+          }
+        }
+      },
+      "result": {
+        "use": "block:quiz-result",
+        "at": [1232, 2536]
+      },
+      "score": {
+        "name": "Score",
+        "use": "artlux/counter@1",
+        "at": [568, 1000],
+        "in": {
+          "Max": {
+            "value": 100000
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["asked", "Value"], "to": ["last", "Value"] },
+      { "from": ["asked", "Value"], "to": ["q0", "Asked"] },
+      { "from": ["asked", "Value"], "to": ["q1", "Asked"] },
+      { "from": ["end", "Result"], "to": ["last", "Limit"] },
+      { "from": ["in", "Answer 1"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 1"], "to": ["q0", "Answer 1"] },
+      { "from": ["in", "Answer 1"], "to": ["q1", "Answer 1"] },
+      { "from": ["in", "Answer 2"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 2"], "to": ["q0", "Answer 2"] },
+      { "from": ["in", "Answer 2"], "to": ["q1", "Answer 2"] },
+      { "from": ["in", "Answer 3"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 3"], "to": ["q0", "Answer 3"] },
+      { "from": ["in", "Answer 3"], "to": ["q1", "Answer 3"] },
+      { "from": ["in", "By chance"], "to": ["order", "By chance"] },
+      { "from": ["in", "Colour"], "to": ["none", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["q0", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["q1", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["result", "Colour"] },
+      { "from": ["in", "Goodbye"], "to": ["result", "Words"] },
+      { "from": ["in", "Ground"], "to": ["none", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["q0", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["q1", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["result", "Ground"] },
+      { "from": ["in", "Look"], "to": ["q0", "Look"] },
+      { "from": ["in", "Look"], "to": ["q1", "Look"] },
+      { "from": ["in", "Next"], "to": ["logic", "Next"] },
+      { "from": ["in", "Next"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Next"], "to": ["q0", "Next"] },
+      { "from": ["in", "Next"], "to": ["q1", "Next"] },
+      { "from": ["in", "Questions"], "to": ["order", "Questions"] },
+      { "from": ["in", "Seconds"], "to": ["long", "B"] },
+      { "from": ["in", "Seconds"], "to": ["q0", "Seconds"] },
+      { "from": ["in", "Seconds"], "to": ["q1", "Seconds"] },
+      { "from": ["in", "Table"], "to": ["order", "Table"] },
+      { "from": ["in", "Table"], "to": ["q0", "Table"] },
+      { "from": ["in", "Table"], "to": ["q1", "Table"] },
+      { "from": ["in", "Wait"], "to": ["long", "A"] },
+      { "from": ["last", "Goes Above"], "to": ["logic", "Last"] },
+      { "from": ["logic", "Begins"], "to": ["asked", "Reset"] },
+      { "from": ["logic", "Begins"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Begins"], "to": ["order", "Again"] },
+      { "from": ["logic", "Begins"], "to": ["score", "Reset"] },
+      { "from": ["logic", "Done"], "to": ["asked", "Up"] },
+      { "from": ["logic", "Right"], "to": ["score", "Up"] },
+      { "from": ["logic", "Touched"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["long", "Result"], "to": ["nobody", "By itself"] },
+      { "from": ["long", "Result"], "to": ["nobody", "Seconds"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] },
+      { "from": ["order", "Count"], "to": ["end", "A"] },
+      { "from": ["order", "Count"], "to": ["none", "Count"] },
+      { "from": ["order", "Count"], "to": ["q0", "Count"] },
+      { "from": ["order", "Count"], "to": ["q1", "Count"] },
+      { "from": ["order", "Count"], "to": ["result", "Count"] },
+      { "from": ["order", "Rows"], "to": ["q0", "Rows"] },
+      { "from": ["order", "Rows"], "to": ["q1", "Rows"] },
+      { "from": ["points", "Text"], "to": ["result", "Score"] },
+      { "from": ["score", "Value"], "to": ["out", "Score"] },
+      { "from": ["score", "Value"], "to": ["points", "Value"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 15,
+      "about": "So long one may think. 0: as long as one likes.",
+      "max": 3600,
+      "min": 0,
+      "unit": "s"
+    },
+    { "name": "By chance", "kind": "switch", "value": true, "about": "On: the questions come in another order each time." },
+    { "name": "Questions", "kind": "number", "value": 0, "about": "So many of the table are asked. 0: all.", "max": 100, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Look",
+      "kind": "number",
+      "value": 6,
+      "about": "So long the right answer is shown.",
+      "max": 60,
+      "min": 1,
+      "more": true,
+      "unit": "s"
+    },
+    { "name": "Goodbye", "kind": "text", "value": "Thank you for playing", "about": "Below the score.", "more": true },
+    { "name": "Answer 1", "kind": "event", "about": "Somebody says answer 1: from a puck.", "more": true },
+    { "name": "Answer 2", "kind": "event", "about": "Somebody says answer 2: from a puck.", "more": true },
+    { "name": "Answer 3", "kind": "event", "about": "Somebody says answer 3: from a puck.", "more": true },
+    { "name": "Next", "kind": "event", "about": "Goes on, once it is answered.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Score", "kind": "number", "about": "So many answers were right. It stays until the next round begins." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

@@ -1,9 +1,11 @@
 // What Claude knows of the files: their facts, who uses them, what is missing, and edits that can be sent as they are read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readCsv, tableLook } from '@artlux/ix-contracts';
 import type { ContentItem, CsvTable, Project } from '@artlux/ix-contracts';
 import { apart } from '../src/index.ts';
+import { rehearse } from '../src/rehearse.ts';
 import { Desk, empty } from './help.ts';
 
 const item = (file: string, kind: ContentItem['kind'], more: Partial<ContentItem> = {}): ContentItem => ({ file, kind, size: 2_500_000, modified: 0, ...more });
@@ -72,6 +74,13 @@ test('a folder of pictures: how many, the edit that uses it, and a visit that is
   const files = ['assets/birds/1 owl.jpg', 'assets/birds/2 jay.jpg', 'assets/birds/10 wren.jpg'], d = new Desk(piece(), { content: () => ({ items: files.map(f => item(f, 'image')) }), assets: () => ({ files, more: false }) }), t = await d.ok('look', { at: ['assets/birds'] });
   assert.match(t, /a folder that is there, with 3 pictures/); const add = JSON.parse(/to use it: (\{.*\})\. Index/.exec(t)![1]!); await d.edit([{ ...add, id: 'birds' }]); await d.edit([{ do: 'setInput', id: 'birds', name: 'Index', input: 1 }]);
   assert.match(await d.ok('simulate', { script: [{ wait: 1 }, { look: true, values: ['root/birds'] }] }), /2 jay/); assert.match(lineOf(await d.ok('look', { at: ['assets'] }), files[0]!), /used by root\/birds/);
+});
+test('a quiz of many questions: the assistant finds the ready block, gives it the table, and plays it to its end', async () => {
+  const sheet = readFileSync(new URL('../../ix-blocks/library/quiz-from-table/examples/questions.csv', import.meta.url)), file = 'assets/questions.csv', d = new Desk(empty(), { bytes: (f: string) => (f === file ? sheet : null) }); await d.edit([{ do: 'addNode', id: 'wall', use: 'artlux/screen@1' }]);
+  for (const w of ['a ready block: a quiz from a table', 'ready blocks for many questions from a csv file']) assert.match((await d.ok('find', { words: w, max: 1 })), /Quiz from a table/, w);
+  await d.edit([{ do: 'addBlock', id: 'quiz', name: 'Quiz from a table', in: { Table: file, 'By chance': false, Wait: 0 } }]);
+  for (const o of [{}, { simulate: apart(new URL('../src/worker.ts', import.meta.url)) }]) { const t = await new Desk(d.now, { bytes: () => sheet }, o).ok('simulate', { script: [{ wait: 120 }] }); assert.match(t, /Next question[^]*Result/, t); assert.doesNotMatch(t, /no table|has no file/); }
+  const f = await rehearse(d.now, { wish: 'a quiz', maxMs: 60_000, now: () => performance.now(), tables: { [file]: readCsv(sheet, file) } }); assert.deepEqual(f.faults, []);
 });
 test('a visit that is tried knows the date, here and in a thread of its own', async () => {
   const p = piece(); p.root.nodes.now = { use: 'artlux/local-time@1', at: [0, 800] }; p.channels.on = { name: 'on', kind: 'text', start: '', of: 'table', write: 'all' };

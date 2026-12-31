@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "appears",
+  "name": "Appears",
+  "graph": {
+    "nodes": {
+      "amount": {
+        "name": "Amount",
+        "use": "artlux/map-range@1",
+        "at": [480, 432],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "end": {
+        "name": "There at",
+        "use": "artlux/add@1",
+        "at": [232, 528],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [712, 552]
+      },
+      "watch": {
+        "use": "artlux/stopwatch@1",
+        "at": [232, 432]
+      }
+    },
+    "wires": [
+      { "from": ["amount", "Output"], "to": ["out", "Amount"] },
+      { "from": ["end", "Result"], "to": ["amount", "In Max"] },
+      { "from": ["in", "After"], "to": ["amount", "In Min"] },
+      { "from": ["in", "After"], "to": ["end", "A"] },
+      { "from": ["watch", "Time"], "to": ["amount", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "After", "kind": "number", "value": 0.6, "about": "It begins after so many seconds.", "max": 60, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Amount", "kind": "number", "about": "From 0 to 1 in half a second." }
+  ]
+}

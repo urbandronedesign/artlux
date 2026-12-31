@@ -1,0 +1,158 @@
+{
+  "format": 1,
+  "id": "answer-places",
+  "name": "Places of the answers",
+  "graph": {
+    "nodes": {
+      "across": {
+        "name": "All columns",
+        "use": "artlux/multiply@1",
+        "at": [752, 528]
+      },
+      "columns": {
+        "name": "Columns",
+        "use": "artlux/map-range@1",
+        "at": [488, 0],
+        "in": {
+          "Out Max": {
+            "value": 2
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "down": {
+        "name": "All rows",
+        "use": "artlux/multiply@1",
+        "at": [752, 648]
+      },
+      "grid": {
+        "use": "artlux/grid-spread@1",
+        "at": [1000, 472]
+      },
+      "h": {
+        "name": "Without the gap",
+        "use": "artlux/subtract@1",
+        "at": [752, 888],
+        "in": {
+          "B": {
+            "value": 24
+          }
+        }
+      },
+      "high": {
+        "name": "Height",
+        "use": "artlux/map-range@1",
+        "at": [488, 744],
+        "in": {
+          "Out Max": {
+            "value": 156
+          },
+          "Out Min": {
+            "value": 112
+          }
+        }
+      },
+      "in": {
+        "at": [0, 616],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Two beside each other on a wide screen, one below the other on a narrow one.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1248, 792]
+      },
+      "rows": {
+        "name": "Rows",
+        "use": "artlux/map-range@1",
+        "at": [488, 216],
+        "in": {
+          "Out Max": {
+            "value": 2
+          },
+          "Out Min": {
+            "value": 4
+          }
+        }
+      },
+      "two": {
+        "name": "Is it wide?",
+        "use": "artlux/threshold@1",
+        "at": [232, 632],
+        "in": {
+          "Limit": {
+            "value": 1000
+          }
+        }
+      },
+      "w": {
+        "name": "Without the gap",
+        "use": "artlux/subtract@1",
+        "at": [752, 768],
+        "in": {
+          "B": {
+            "value": 28
+          }
+        }
+      },
+      "wide": {
+        "name": "Width",
+        "use": "artlux/map-range@1",
+        "at": [488, 528],
+        "in": {
+          "Out Max": {
+            "value": 660
+          },
+          "Out Min": {
+            "value": 500
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["across", "Result"], "to": ["grid", "Width"] },
+      { "from": ["columns", "Output"], "to": ["across", "A"] },
+      { "from": ["columns", "Output"], "to": ["grid", "Columns"] },
+      { "from": ["down", "Result"], "to": ["grid", "Height"] },
+      { "from": ["grid", "Points"], "to": ["out", "Points"] },
+      { "from": ["h", "Result"], "to": ["out", "Height"] },
+      { "from": ["high", "Output"], "to": ["down", "B"] },
+      { "from": ["high", "Output"], "to": ["h", "A"] },
+      { "from": ["in", "Count"], "to": ["rows", "Out Min"] },
+      { "from": ["in", "Wide"], "to": ["two", "Value"] },
+      { "from": ["rows", "Output"], "to": ["down", "A"] },
+      { "from": ["rows", "Output"], "to": ["grid", "Rows"] },
+      { "from": ["two", "Above"], "to": ["columns", "Input"] },
+      { "from": ["two", "Above"], "to": ["high", "Input"] },
+      { "from": ["two", "Above"], "to": ["rows", "Input"] },
+      { "from": ["two", "Above"], "to": ["wide", "Input"] },
+      { "from": ["w", "Result"], "to": ["out", "Width"] },
+      { "from": ["wide", "Output"], "to": ["across", "B"] },
+      { "from": ["wide", "Output"], "to": ["w", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 4, "about": "How many answers.", "max": 4, "min": 1 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Points", "kind": "point", "about": "The middle of each card." },
+    { "name": "Width", "kind": "number", "about": "Of one card." },
+    { "name": "Height", "kind": "number", "about": "Of one card." }
+  ]
+}

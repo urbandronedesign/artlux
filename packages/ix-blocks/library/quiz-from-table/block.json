@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "quiz-from-table",
+  "name": "Quiz from a table",
+  "by": "ArtLux",
+  "example": {
+    "Table": "questions.csv"
+  },
+  "main": {
+    "id": "quiz-from-table",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "As many questions as a table has rows, with answers to touch, a time and a score.",
+    "needs": ["touch"],
+    "shelf": "Play",
+    "tags": ["questions", "game", "answers", "test", "score", "learn", "csv", "excel", "sheet", "many questions"]
+  },
+  "version": 1
+}

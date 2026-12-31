@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "kept-answer",
+  "name": "Kept answer",
+  "graph": {
+    "nodes": {
+      "held": {
+        "name": "Held",
+        "use": "artlux/map-range@1",
+        "at": [480, 24],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "in": {
+        "at": [0, 480],
+        "use": "in"
+      },
+      "last": {
+        "name": "Last",
+        "use": "artlux/framedelay@1",
+        "at": [232, 96]
+      },
+      "later": {
+        "name": "Not the first image",
+        "use": "artlux/framedelay@1",
+        "at": [232, 0],
+        "in": {
+          "Input": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Held takes Answer in its first image, and after that always its own last value. So a second touch changes nothing.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [960, 480]
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [712, 600]
+      },
+      "yes": {
+        "name": "One",
+        "use": "artlux/add@1",
+        "at": [712, 480],
+        "in": {
+          "A": {
+            "value": 1
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["held", "Output"], "to": ["last", "Input"] },
+      { "from": ["held", "Output"], "to": ["out", "Chosen"] },
+      { "from": ["in", "Answer"], "to": ["held", "Out Min"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["last", "Output"], "to": ["held", "Out Max"] },
+      { "from": ["later", "Output"], "to": ["held", "Input"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["yes", "Result"], "to": ["out", "Known"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Answer", "kind": "number", "value": 1, "about": "The number of the answer.", "max": 20, "min": 0 },
+    { "name": "Seconds", "kind": "number", "value": 10, "about": "So long the solution is shown.", "max": 3600, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Chosen", "kind": "number", "about": "The number of the answer. 0: none yet." },
+    { "name": "Known", "kind": "number", "about": "1 as soon as somebody has answered." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

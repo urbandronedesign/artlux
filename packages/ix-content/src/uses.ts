@@ -141,7 +141,7 @@ export function usesOf(p: Project): Use[] {
     const files = (l: { name: string; kind: string }[] | undefined, pin: string, v: unknown) => { const spec = l?.find(s => s.name === pin); return !spec ? named(v) : spec.kind === 'content' ? texts(v) : isFontPin(n.use, pin) ? named(v) : []; };
     const count = (c: number) => (c ? { clips: c } : {});
     for (const [set, v] of Object.entries(n.set ?? {})) for (const file of files(pins?.set, set, v)) uses.push({ file, graph: path, node: id, set, ...(n.use === PICTURE_FOLDER && { folder: true as const }), ...count((pins?.out ?? []).filter(o => o.kind === 'content' || o.kind === 'picture').reduce((k, o) => k + clips(path, id, o.name), 0)) });
-    for (const [inp, v] of Object.entries(n.in ?? {})) if ('value' in v && !graph.wires.some(w => w.to[0] === id && w.to[1] === inp)) for (const file of files(pins?.in, inp, v.value)) uses.push({ file, graph: path, node: id, in: inp, ...count(clips(path, id, `>${inp}`)) });
+    for (const [inp, v] of Object.entries(n.in ?? {})) if ('value' in v && !graph.wires.some(w => w.to[0] === id && w.to[1] === inp)) for (const file of files(pins?.in, inp, v.value)) uses.push({ file, graph: path, node: id, in: inp, ...((n.use === PICTURE_FOLDER || /^Folder/.test(inp)) && { folder: true as const }), ...count(clips(path, id, `>${inp}`)) });
     if (n.use === 'artlux/three@1' && typeof n.set?.Code === 'string') for (const file of codeFiles(n.set.Code)) uses.push({ file, graph: path, node: id, set: 'Code', code: true });
     const lines = (c: Cond | undefined) => (!c ? [] : 'all' in c ? c.all : c.any), content = (ch: Id) => own(p.channels, ch)?.kind === 'content';
     for (const { machine } of n.machine ? machines(n.machine) : []) {

@@ -1,0 +1,160 @@
+{
+  "format": 1,
+  "id": "page-of-question",
+  "name": "What one sees",
+  "graph": {
+    "nodes": {
+      "answers": {
+        "use": "block:four-answers",
+        "at": [616, 536]
+      },
+      "asks": {
+        "use": "block:text-that-fades",
+        "at": [616, 296],
+        "in": {
+          "After": {
+            "value": 0.6
+          },
+          "Place": {
+            "value": -320
+          },
+          "Size": {
+            "value": 44
+          }
+        }
+      },
+      "behind": {
+        "use": "block:backdrop",
+        "at": [616, 32],
+        "in": {
+          "Shade": {
+            "value": 0.3
+          }
+        }
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [248, 440]
+      },
+      "foot": {
+        "use": "block:foot-of-question",
+        "at": [616, 1184]
+      },
+      "in": {
+        "at": [0, 1040],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [1120, 288]
+      },
+      "row": {
+        "use": "block:question-of-a-row",
+        "at": [248, 16]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [872, 0],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "there": {
+        "use": "block:appears",
+        "at": [248, 320]
+      },
+      "why": {
+        "use": "block:text-that-fades",
+        "at": [616, 944],
+        "in": {
+          "After": {
+            "value": 0
+          },
+          "Place": {
+            "value": 285
+          },
+          "Size": {
+            "value": 30
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["answers", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["answers", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["answers", "Which"], "to": ["out", "Which"] },
+      { "from": ["asks", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["fit", "Wide"], "to": ["answers", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["asks", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["foot", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["why", "Wide"] },
+      { "from": ["foot", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["in", "Chosen"], "to": ["answers", "Chosen"] },
+      { "from": ["in", "Colour"], "to": ["answers", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["foot", "Colour"] },
+      { "from": ["in", "Count"], "to": ["foot", "Count"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Known"], "to": ["answers", "Known"] },
+      { "from": ["in", "Known"], "to": ["why", "Show"] },
+      { "from": ["in", "Left"], "to": ["foot", "Left"] },
+      { "from": ["in", "Number"], "to": ["foot", "Number"] },
+      { "from": ["in", "Row"], "to": ["row", "Row"] },
+      { "from": ["in", "Table"], "to": ["row", "Table"] },
+      { "from": ["row", "A"], "to": ["answers", "Answer 1"] },
+      { "from": ["row", "Answers"], "to": ["answers", "Count"] },
+      { "from": ["row", "B"], "to": ["answers", "Answer 2"] },
+      { "from": ["row", "C"], "to": ["answers", "Answer 3"] },
+      { "from": ["row", "Question"], "to": ["asks", "Text"] },
+      { "from": ["row", "Right"], "to": ["answers", "Right"] },
+      { "from": ["row", "Right"], "to": ["out", "Right"] },
+      { "from": ["row", "Why"], "to": ["why", "Text"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
+      { "from": ["there", "Amount"], "to": ["answers", "Show"] },
+      { "from": ["why", "Layer"], "to": ["sheet", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    { "name": "Row", "kind": "number", "value": 0, "about": "Which row. 0 is the first.", "max": 100000, "min": -1 },
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which question this is.", "max": 100000, "min": 0 },
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many questions there are.", "max": 100000, "min": 0 },
+    { "name": "Chosen", "kind": "number", "value": 0, "about": "The answer that was given.", "max": 20, "min": 0 },
+    { "name": "Known", "kind": "number", "value": 0, "about": "1: show the solution.", "max": 1, "min": 0 },
+    { "name": "Left", "kind": "number", "value": 0, "about": "How much of the time is left.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Right", "kind": "number", "about": "The number of the right answer." },
+    { "name": "Which", "kind": "number", "about": "The one that was touched, from 1." },
+    { "name": "Tapped", "kind": "event", "about": "One of them was touched." }
+  ]
+}

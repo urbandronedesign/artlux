@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "id": "fit",
+  "name": "Fit the screen",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 384],
+        "use": "in"
+      },
+      "line": {
+        "name": "Break",
+        "use": "artlux/map-range@1",
+        "at": [240, 216],
+        "in": {
+          "In Max": {
+            "value": 1480
+          },
+          "In Min": {
+            "value": 563
+          },
+          "Out Max": {
+            "value": 1240
+          },
+          "Out Min": {
+            "value": 480
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [488, 336]
+      },
+      "scale": {
+        "name": "Scale",
+        "use": "artlux/map-range@1",
+        "at": [240, 0],
+        "in": {
+          "In Max": {
+            "value": 1250
+          },
+          "In Min": {
+            "value": 563
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0.62
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Wide"], "to": ["line", "Input"] },
+      { "from": ["in", "Wide"], "to": ["out", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["scale", "Input"] },
+      { "from": ["line", "Output"], "to": ["out", "Break"] },
+      { "from": ["scale", "Output"], "to": ["out", "Scale"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Scale", "kind": "number", "about": "Letters are this much smaller on a narrow screen." },
+    { "name": "Break", "kind": "number", "about": "Where a line of words must end." },
+    { "name": "Wide", "kind": "number", "about": "The same number again, for all that must know it: so only one wire goes back." }
+  ]
+}

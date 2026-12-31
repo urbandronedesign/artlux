@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "id": "foot-of-question",
+  "name": "Foot",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [984, 368]
+      },
+      "bar": {
+        "name": "Time",
+        "use": "artlux/rectangle@1",
+        "at": [744, 176],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": -494
+            }
+          },
+          "Height": {
+            "value": 12
+          }
+        }
+      },
+      "in": {
+        "at": [0, 384],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [248, 312]
+      },
+      "long": {
+        "name": "As long as the time",
+        "use": "artlux/multiply@1",
+        "at": [248, 192]
+      },
+      "number": {
+        "use": "block:text-that-fades",
+        "at": [744, 472],
+        "in": {
+          "After": {
+            "value": 0
+          },
+          "Place": {
+            "value": 445
+          },
+          "Size": {
+            "value": 22
+          }
+        }
+      },
+      "of": {
+        "name": "Of how many",
+        "use": "artlux/format-number@1",
+        "at": [248, 0],
+        "in": {
+          "Before": {
+            "value": " / "
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1216, 440]
+      },
+      "words": {
+        "name": "Words",
+        "use": "artlux/format-number@1",
+        "at": [488, 400]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["bar", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["number", "Colour"] },
+      { "from": ["in", "Count"], "to": ["of", "Value"] },
+      { "from": ["in", "Left"], "to": ["long", "A"] },
+      { "from": ["in", "Number"], "to": ["words", "Value"] },
+      { "from": ["in", "Wide"], "to": ["long", "B"] },
+      { "from": ["in", "Wide"], "to": ["number", "Wide"] },
+      { "from": ["ink", "Paint"], "to": ["bar", "Paint"] },
+      { "from": ["long", "Result"], "to": ["bar", "Width"] },
+      { "from": ["number", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["of", "Text"], "to": ["words", "After"] },
+      { "from": ["words", "Text"], "to": ["number", "Text"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which question this is.", "max": 100000, "min": 0 },
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many questions there are.", "max": 100000, "min": 0 },
+    { "name": "Left", "kind": "number", "value": 0, "about": "How much of the time is left.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

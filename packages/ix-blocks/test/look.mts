@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
-import type { Drawn, Edit, Picture, Project, Value } from '@artlux/ix-contracts';
+import { readCsv } from '@artlux/ix-contracts';
+import type { Drawn, Edit, Picture, Project, Tables, Value } from '@artlux/ix-contracts';
 import { changeProject } from '@artlux/ix-play';
 import { Player } from './player.ts';
 import { small as living, village } from './living.ts';
@@ -23,7 +24,7 @@ const files: Record<string, string> = { 'assets/hills.jpg': b64(join(lib, 'slide
 const image = (p: Project, ...list: [file: string, to: string][]): Project => list.reduce((p, [f, to], i) => change(p, [{ do: 'addNode', graph: 'root', id: `file${i}`, node: { ...n(f.endsWith('mp4') ? 'video-file' : 'image-file', {}, { set: { File: `assets/${f}` } }), at: [-300, i * 150] } }, connect(`file${i}.${f.endsWith('mp4') ? 'Film' : 'Picture'}`, to)]), p);
 /** A finger on the picture: where, in units from its middle, and what must hear it: the part, and its Which. */
 type Touch = [x: number, y: number, hears: string];
-interface Shot { title: string; project: Project; play: (p: Player, shoot: (name: string, touches?: Touch[]) => Promise<void>) => Promise<void>; puck?: boolean }
+interface Shot { title: string; project: Project; play: (p: Player, shoot: (name: string, touches?: Touch[]) => Promise<void>) => Promise<void>; puck?: boolean; tables?: Tables }
 const at = (...times: number[]): Shot['play'] => async (p, shoot) => { for (const t of times) { p.go(t * 1000 - p.t); await shoot(`${t} s`); } };
 const answer: Shot['play'] = async (p, shoot) => { p.go(2500); await shoot('asks'); p.tap('block:four-answers', 0).go(1500); await shoot('wrong answer'); p.tap('block:first-answer'.replace('first-answer', 'four-answers'), 1).go(9000); await shoot('fade to question 2'); };
 /** A finger comes down beside the line, pulls it, and lets it go. */
@@ -42,6 +43,10 @@ const shots: Shot[] = [false, true].flatMap((tall): Shot[] => { const T = tall ?
   { title: `Object, a model${T}`, project: change(a('object', { Name: 'La tour', Tilt: 6 }), [{ do: 'addNode', graph: 'root', id: 'model', node: { ...n('box', { 'Size X': 180, 'Size Y': 400, 'Size Z': 180, Round: 24 }), at: [-300, 0] } }, connect('model.Entity', 'it.Model')]), play: at(3) },
   { title: `Quiz${T}`, project: a('quiz'), play: answer },
   { title: `Quiz end${T}`, project: a('quiz'), play: quizEnd },
+  { title: `Quiz from a table${T}`, tables: { 'assets/questions.csv': readCsv(readFileSync(join(lib, 'quiz-from-table/examples/questions.csv')), 'questions.csv') }, project: a('quiz-from-table', { Table: 'assets/questions.csv', 'By chance': false, Questions: 4 }), play: async (p, shoot) => {
+    const tap = (k: number) => { const run = Object.values(p.now.out.visit.runs).filter(r => r.part === 'block:four-answers').sort((x, y) => y.id - x.id)[0]!.id; p.hands.push({ t: p.t, kind: 'gave', run, node: 'touch', values: { Which: k } }, { t: p.t, kind: 'press', run, node: 'touch', pin: 'Tapped' }); };
+    p.go(8000); await shoot('asks'); tap(1); p.go(1500); await shoot('right answer'); p.go(4950); await shoot('fade to question 2'); p.go(1500); tap(2); p.go(1500); await shoot('wrong answer'); p.go(30_000); await shoot('question 4 has two'); p.go(20_000); await shoot('result'); } },
+  { title: `Quiz from a table, nothing${T}`, project: a('quiz-from-table'), play: at(3) },
   { title: `Title${T}`, project: a('title'), play: at(0.9, 3, 5.3) },
   { title: `Title, picture${T}`, project: image(a('title', { Title: 'Ce que la mer raconte à ceux qui écoutent', Words: 'Première partie' }), ['hills.jpg', 'it.Picture']), play: at(3) },
   { title: `Story${T}`, project: image(a('story'), ['hills.jpg', 'it.Picture 1'], ['sea.png', 'it.Picture 3'], ['moon.png', 'it.Picture 4']), play: async (p, shoot) => { p.go(2500); await shoot('page 1', [[-100, 0, 'nobody'], [100, 0, 'next']]); for (const k of [2, 3, 4]) { p.tap('block:arrow-button', 0, 'next').go(k === 3 ? 450 : 2500); await shoot(k === 3 ? 'it turns' : `page ${k}`, k === 3 ? [] : [[-100, 0, 'back'], [100, 300, 'next']]); p.go(1500); } } },
@@ -94,7 +99,7 @@ try {
     ix.more.leaf = (p: any) => (p.kind === 'film' ? all[`film/${Math.min(films - 1, Math.floor((p.time ?? 0) / 500))}`] : all[p.file]) ?? null;
   }, files);
   for (const s of shots.filter(s => !words.length || words.some(x => s.title.toLowerCase().includes(x.toLowerCase())))) {
-    const p = new Player(s.project, { puck: s.puck ?? false }); let told = nothingDrawn();
+    const p = new Player(s.project, { puck: s.puck ?? false, ...(s.tables && { tables: s.tables }) }); let told = nothingDrawn();
     await s.play(p, async (name, touches = []) => {
       const { out } = p.now, from = s.project.root.wires.find(x => x.to[0] === 'wall')!.from, wall = out.values[`0/${from[0]}`]?.[from[1]] as Picture | null, title = `${s.title} · ${name}`;
       if (!wall) { bad++; console.log(`${title}: no picture`); return; }

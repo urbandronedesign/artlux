@@ -1,0 +1,183 @@
+{
+  "format": 1,
+  "id": "quiz-result",
+  "name": "Result",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [768, 0],
+        "in": {
+          "Shade": {
+            "value": 0.3
+          }
+        }
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [240, 536]
+      },
+      "in": {
+        "at": [0, 1392],
+        "use": "in"
+      },
+      "of": {
+        "name": "Of how many",
+        "use": "artlux/format-number@1",
+        "at": [240, 704],
+        "in": {
+          "Before": {
+            "value": "/ "
+          }
+        }
+      },
+      "of2": {
+        "name": "Of",
+        "use": "block:text-that-fades",
+        "at": [768, 696],
+        "in": {
+          "After": {
+            "value": 0.8
+          },
+          "Place": {
+            "value": 130
+          },
+          "Size": {
+            "value": 34
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1264, 1312]
+      },
+      "radius": {
+        "name": "Radius",
+        "use": "artlux/multiply@1",
+        "at": [472, 1240],
+        "in": {
+          "B": {
+            "value": 270
+          }
+        }
+      },
+      "ring": {
+        "use": "block:ring-of-things",
+        "at": [768, 216],
+        "in": {
+          "Count": {
+            "value": 40
+          },
+          "Size": {
+            "value": 7
+          }
+        }
+      },
+      "score": {
+        "use": "block:text-that-fades",
+        "at": [768, 432],
+        "in": {
+          "After": {
+            "value": 0.6
+          },
+          "Place": {
+            "value": -30
+          },
+          "Size": {
+            "value": 190
+          }
+        }
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1024, 720],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [240, 896],
+        "in": {
+          "Seconds": {
+            "value": 9
+          }
+        }
+      },
+      "words": {
+        "use": "block:text-that-fades",
+        "at": [768, 936],
+        "in": {
+          "After": {
+            "value": 1
+          },
+          "Place": {
+            "value": 385
+          },
+          "Size": {
+            "value": 34
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["fit", "Scale"], "to": ["radius", "A"] },
+      { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["of2", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["score", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["words", "Wide"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["ring", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["score", "Colour"] },
+      { "from": ["in", "Count"], "to": ["of", "Value"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Score"], "to": ["score", "Text"] },
+      { "from": ["in", "Words"], "to": ["words", "Text"] },
+      { "from": ["of", "Text"], "to": ["of2", "Text"] },
+      { "from": ["of2", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["radius", "Result"], "to": ["ring", "Radius"] },
+      { "from": ["ring", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["score", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["words", "Layer"], "to": ["sheet", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Score", "kind": "text", "value": "0", "about": "How many were right." },
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many questions there were.", "max": 20, "min": 1 },
+    { "name": "Words", "kind": "text", "value": "Thank you for playing", "about": "Below the score." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

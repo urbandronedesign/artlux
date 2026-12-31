@@ -1636,6 +1636,7 @@ A table of the project, saved as CSV by Excel or another program. Each column is
 | --- | --- | --- | --- |
 | **Row** (More) | number | 0 | With One row: which one of the rows that are left. 0 is the first. After the last it begins again. |
 | **Is** | text | empty | Only rows where the column of Only Where has this text. Empty: all rows. |
+| **Other File** (More) | content | nothing | In place of File, from outside. For a block whose table is chosen where the block is used. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2661,6 +2662,7 @@ One picture out of a folder, by its number or its name.
 | --- | --- | --- | --- |
 | **Index** | number | 0 | Which picture. 0 is the first, in the order of the names. After the last it begins again. |
 | **By Name** | text | empty | The name of a file, with or without its ending. While something stands here, Index does nothing. |
+| **Other Folder** (More) | content | nothing | In place of Folder, from outside. For a block whose pictures are chosen where the block is used. |
 
 | Setting | Kind | Starts at | Meaning |
 | --- | --- | --- | --- |

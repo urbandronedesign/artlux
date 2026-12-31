@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "id": "right-letter",
+  "name": "Which one is right?",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All it may be",
+        "use": "artlux/cons@1",
+        "at": [472, 704]
+      },
+      "found": {
+        "name": "The one found",
+        "use": "artlux/sum@1",
+        "at": [1184, 0]
+      },
+      "in": {
+        "at": [0, 656],
+        "use": "in"
+      },
+      "letters": {
+        "name": "Letters",
+        "use": "artlux/separate@1",
+        "at": [224, 0],
+        "in": {
+          "Separator": {
+            "value": ","
+          },
+          "Text": {
+            "value": "A,B,C,a,b,c,1,2,3"
+          }
+        }
+      },
+      "list": {
+        "name": "Places",
+        "use": "block:numbers",
+        "at": [224, 144],
+        "in": {
+          "Count": {
+            "value": 12
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Right is a letter, a number, or the same words as the answer. All that it may be is one list, and each three of them mean A, B, C.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1416, 72]
+      },
+      "same": {
+        "use": "artlux/equal@1",
+        "at": [712, 632],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "which": {
+        "name": "Of three",
+        "use": "artlux/formula@1",
+        "at": [952, 144],
+        "set": {
+          "Formula": "if(A, (B - 1) % 3 + 1, 0)"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "List"], "to": ["same", "A"] },
+      { "from": ["found", "Largest"], "to": ["out", "Number"] },
+      { "from": ["in", "A"], "to": ["all", "Input"] },
+      { "from": ["in", "B"], "to": ["all", "Input"] },
+      { "from": ["in", "C"], "to": ["all", "Input"] },
+      { "from": ["in", "Right"], "to": ["same", "B"] },
+      { "from": ["letters", "Parts"], "to": ["all", "Input"] },
+      { "from": ["list", "List"], "to": ["which", "B"] },
+      { "from": ["same", "Result"], "to": ["which", "A"] },
+      { "from": ["which", "Result"], "to": ["found", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Right", "kind": "text", "value": "", "about": "What stands in the column Right." },
+    { "name": "A", "kind": "text", "value": "", "about": "Answer A." },
+    { "name": "B", "kind": "text", "value": "", "about": "Answer B." },
+    { "name": "C", "kind": "text", "value": "", "about": "Answer C." }
+  ],
+  "outputs": [
+    { "name": "Number", "kind": "number", "about": "The number of the right answer. 0: none of them." }
+  ]
+}

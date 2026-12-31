@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "is-it-right",
+  "name": "Is it right?",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "late": {
+        "use": "artlux/framedelay@1",
+        "at": [472, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [936, 72]
+      },
+      "over": {
+        "use": "artlux/threshold@1",
+        "at": [704, 0]
+      },
+      "same": {
+        "use": "block:same-number",
+        "at": [240, 0]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Chosen"], "to": ["same", "A"] },
+      { "from": ["in", "Right"], "to": ["same", "B"] },
+      { "from": ["late", "Output"], "to": ["over", "Value"] },
+      { "from": ["over", "Goes Above"], "to": ["out", "Right"] },
+      { "from": ["same", "Same"], "to": ["late", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Chosen", "kind": "number", "value": 0, "about": "The answer that was given.", "max": 20, "min": 0 },
+    { "name": "Right", "kind": "number", "value": 1, "about": "The number of the right one.", "max": 4, "min": 1 }
+  ],
+  "outputs": [
+    { "name": "Right", "kind": "event", "about": "The right answer was given." }
+  ]
+}

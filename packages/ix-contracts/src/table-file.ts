@@ -39,7 +39,7 @@ const pin = (name: string, kind: PinSpec['kind'], value: Value, about: string, m
 const NODE: LibraryPins = {
   name: 'TableFile', category: 'List', about: 'A table of the project, saved as CSV by Excel or another program. Each column is an output: a list of all rows, or the values of one row.',
   tags: 'table, csv, spreadsheet, excel, sheet, data, database, read file, filereader, rows, columns, quiz questions, translations, names and texts, open data, statistics'.split(', '),
-  in: [pin('Row', 'number', 0, 'With One row: which one of the rows that are left. 0 is the first. After the last it begins again.', { optional: true }), pin('Is', 'text', '', 'Only rows where the column of Only Where has this text. Empty: all rows.')],
+  in: [pin('Row', 'number', 0, 'With One row: which one of the rows that are left. 0 is the first. After the last it begins again.', { optional: true }), pin('Is', 'text', '', 'Only rows where the column of Only Where has this text. Empty: all rows.'), pin('Other File', 'content', null, 'In place of File, from outside. For a block whose table is chosen where the block is used.', { optional: true })],
   out: [pin('Count', 'number', 0, 'How many rows are left.')],
   set: [
     pin('File', 'content', null, 'The table: a CSV file of the project. In Excel: File, Save As, CSV UTF-8.'),
@@ -53,6 +53,6 @@ export const TABLE_NODE: Record<string, LibraryPins> = { [TABLE_FILE]: NODE };
 export const TABLE_PINS: Record<string, (set: Record<string, Value>) => Pins> = {
   [TABLE_FILE]: set => {
     const one = set.Give === 'One row', own = readColumns(set.Columns).columns.map(({ pin: name, kind, column }) => pin(name, kind, ZERO[kind], `The column ${column}${one ? ' of this row' : ', as a list'}.`, one ? {} : { also: ['list'] }));
-    return { ...NODE, in: one ? NODE.in.map(({ optional: _, ...p }) => p) : NODE.in, out: [...own, ...NODE.out] };
+    return { ...NODE, in: one ? NODE.in.map(p => (p.name === 'Row' ? (({ optional: _, ...q }) => q)(p) : p)) : NODE.in, out: [...own, ...NODE.out] };
   },
 };

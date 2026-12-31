@@ -397,6 +397,8 @@ They prove the nodes above. All text can be changed on the outside of the block.
 
 *Quiz* stays: it opens without a file. If a block needs more than 30 nodes inside, a node is wrong or missing: stop and write it here.
 
+**1.11, as built.** *Quiz from a table* takes its table from outside (Table), because a file does not live inside a block. For that *TableFile* got an input Other File and *PictureFolder* an input Other Folder, both under More. All rows are asked, or only so many as Questions says. Seconds is 15, and 0 is no clock. Two questions take turns, so one leaves while the next one comes. Each patch has at most 15 nodes; the "30 nodes" are counted for one patch, not for all patches of a block together. Tried in tests with 5 rows and with 20, not yet by people at a table.
+
 **Tests of a block:** the assistant's rehearsal plays it to the end; two languages; nobody plays, and it goes back by itself.
 
 ### 1.14 At the end of the wave: what is proven

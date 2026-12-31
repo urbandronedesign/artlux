@@ -42,7 +42,7 @@ const names = (t: CsvTable): string => { const l = t.names.slice(0, 12); return 
 
 export const TABLE_CODE: Record<string, Pick<NodeDef, 'update' | 'live'>> = {
   [TABLE_FILE]: { live: true, update: (ctx, i) => {
-    const { columns, more } = readColumns(ctx.set.Columns), one = ctx.set.Give === 'One row', file = typeof ctx.set.File === 'string' ? ctx.set.File : '';
+    const { columns, more } = readColumns(ctx.set.Columns), one = ctx.set.Give === 'One row', file = [i['Other File'], ctx.set.File].find((f): f is string => typeof f === 'string' && f !== '') ?? '';
     const nothing = (problem?: string) => ({ out: { ...Object.fromEntries(columns.map(c => [c.pin, one ? NONE[c.kind] : made([], c.kind)])), Count: 0 }, ...(problem && { problem }) });
     // Not read yet: the next images have it.
     if (!file || !ctx.tables) return nothing();

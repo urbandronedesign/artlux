@@ -51,3 +51,8 @@ test('TableFile: ten thousand rows are worked out once, and the lists stay the s
   const t = sheet('A;B\n' + Array.from({ length: 10_000 }, (_, i) => `x${i};${(i * 7919) % 10_007}`).join('\n')), set = { Columns: 'A\nB: number', 'Sort By': 'B' }, tables = { 'assets/towns.csv': t };
   const a = run(set, {}, tables), t0 = performance.now(); for (let k = 0; k < 100; k++) assert.equal(run(set, {}, tables).A, a.A); assert.ok(performance.now() - t0 < 500); assert.equal(a.Count, 10_000); assert.equal(a.B[0], 0);
 });
+test('TableFile: Other File wins over File, and an empty one does not', () => {
+  const tables: Tables = { 'assets/towns.csv': TOWNS, 'assets/other.csv': sheet('Town\nLima\n') };
+  assert.deepEqual(run({ Columns: 'Town' }, { 'Other File': 'assets/Other.csv' }, tables).Town, ['Lima']); assert.equal(run({ Columns: 'Town' }, { 'Other File': '' }, tables).Count, 5);
+  assert.match(run({ Columns: 'Town' }, { 'Other File': 'assets/gone.csv' }, tables).says[0], /"gone.csv" is not in the project/);
+});

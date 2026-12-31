@@ -1,0 +1,170 @@
+{
+  "format": 1,
+  "id": "text-that-fades",
+  "name": "Text that fades",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [1488, 296]
+      },
+      "end": {
+        "name": "There at",
+        "use": "artlux/add@1",
+        "at": [240, 280],
+        "in": {
+          "B": {
+            "value": 1.1
+          }
+        }
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [1240, 608]
+      },
+      "in": {
+        "at": [0, 952],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [1240, 776]
+      },
+      "light": {
+        "name": "Light",
+        "use": "artlux/map-range@1",
+        "at": [976, 120],
+        "in": {
+          "In Max": {
+            "value": 0
+          },
+          "In Min": {
+            "value": 1
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "low": {
+        "name": "Below",
+        "use": "artlux/multiply@1",
+        "at": [976, 0],
+        "in": {
+          "B": {
+            "value": 34
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Rest goes from 1 to 0 while the words come. Power 3 makes it stop softly. The same number lifts the words and lights them.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1984, 680]
+      },
+      "rest": {
+        "name": "Rest",
+        "use": "artlux/map-range@1",
+        "at": [488, 248],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/multiply@1",
+        "at": [1488, 416]
+      },
+      "soft": {
+        "use": "artlux/power@1",
+        "at": [728, 72],
+        "in": {
+          "B": {
+            "value": 3
+          }
+        }
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [1744, 440]
+      },
+      "watch": {
+        "use": "artlux/stopwatch@1",
+        "at": [240, 184]
+      },
+      "y": {
+        "name": "Height",
+        "use": "artlux/add@1",
+        "at": [1240, 272]
+      }
+    },
+    "wires": [
+      { "from": ["at", "Point"], "to": ["text", "At"] },
+      { "from": ["end", "Result"], "to": ["rest", "In Max"] },
+      { "from": ["fit", "Break"], "to": ["text", "Break"] },
+      { "from": ["fit", "Scale"], "to": ["size", "B"] },
+      { "from": ["in", "After"], "to": ["end", "A"] },
+      { "from": ["in", "After"], "to": ["rest", "In Min"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Place"], "to": ["y", "A"] },
+      { "from": ["in", "Show"], "to": ["light", "Out Max"] },
+      { "from": ["in", "Size"], "to": ["size", "A"] },
+      { "from": ["in", "Text"], "to": ["text", "Text"] },
+      { "from": ["in", "Wide"], "to": ["fit", "Wide"] },
+      { "from": ["ink", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["light", "Output"], "to": ["ink", "Opacity"] },
+      { "from": ["low", "Result"], "to": ["y", "B"] },
+      { "from": ["rest", "Output"], "to": ["soft", "A"] },
+      { "from": ["size", "Result"], "to": ["text", "Size"] },
+      { "from": ["soft", "Result"], "to": ["light", "Input"] },
+      { "from": ["soft", "Result"], "to": ["low", "A"] },
+      { "from": ["text", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["watch", "Time"], "to": ["rest", "Input"] },
+      { "from": ["y", "Result"], "to": ["at", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Text", "kind": "text", "value": "Some words", "about": "What it says." },
+    { "name": "Size", "kind": "number", "value": 60, "about": "How high a capital is. The picture is 1000 high.", "max": 400, "min": 4 },
+    { "name": "Place", "kind": "number", "value": 0, "about": "How far below the middle.", "max": 500, "min": -500 },
+    { "name": "After", "kind": "number", "value": 0.3, "about": "It comes after so many seconds.", "max": 60, "min": 0 },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there. 1: there.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.9058823529411765,
+        "g": 0.9450980392156862,
+        "r": 0.9647058823529412
+      },
+      "about": "The colour of the letters.",
+      "more": true
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The words, to be drawn." }
+  ]
+}

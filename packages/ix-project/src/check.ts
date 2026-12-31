@@ -270,7 +270,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     const v: Value | undefined = get(node.set, spec.name);
     if (v !== undefined && !fits(v, spec.kind)) ctx.say('error', `${q}: the setting "${spec.name}" needs a ${spec.kind}`, where);
     else if (spec.kind === 'content') {
-      if (v === undefined || v === null || v === '') { if (!spec.optional) ctx.say('warning', `${q} has no ${spec.name === 'Folder' ? 'folder' : 'file'} yet`, where); }
+      if (v === undefined || v === null || v === '') { if (!spec.optional && !isFull(g, id, `Other ${spec.name}`)) ctx.say('warning', `${q} has no ${spec.name === 'Folder' ? 'folder' : 'file'} yet`, where); }
       else badContent(ctx, v, q, where);
     }
   }

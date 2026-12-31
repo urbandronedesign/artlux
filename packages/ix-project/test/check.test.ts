@@ -204,3 +204,7 @@ test('the order of a file changes nothing, and the list is stable', () => {
   assert.ok(problems(a).length >= 4);
   assert.deepEqual(problems(turned(a)), problems(a));
 });
+test('a table that comes in by Other File needs no File of its own', () => {
+  const towns = (more = {}) => (p: any) => put(p, 'towns', 'artlux/table-file@1', { set: { Columns: 'Town' }, ...more });
+  says(towns(), 'warning', /has no file yet/, { node: 'towns' }); quiet(towns({ in: { 'Other File': { value: 'assets/towns.csv' } } }), /has no file yet/);
+});

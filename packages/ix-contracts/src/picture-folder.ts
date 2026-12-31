@@ -19,7 +19,7 @@ const pin = (name: string, kind: PinSpec['kind'], value: Value, about: string, m
 export const FOLDER_NODE: Record<string, LibraryPins> = { [PICTURE_FOLDER]: {
   name: 'PictureFolder', category: 'Picture', about: 'One picture out of a folder, by its number or its name.',
   tags: 'folder, images, photos, gallery, slideshow, slide show, album, picture list, image sequence, next picture, directory, foldertexture, switch pictures'.split(', '),
-  in: [pin('Index', 'number', 0, 'Which picture. 0 is the first, in the order of the names. After the last it begins again.'), pin('By Name', 'text', '', 'The name of a file, with or without its ending. While something stands here, Index does nothing.')],
+  in: [pin('Index', 'number', 0, 'Which picture. 0 is the first, in the order of the names. After the last it begins again.'), pin('By Name', 'text', '', 'The name of a file, with or without its ending. While something stands here, Index does nothing.'), pin('Other Folder', 'content', null, 'In place of Folder, from outside. For a block whose pictures are chosen where the block is used.', { optional: true })],
   out: [pin('Picture', 'picture', null, 'The picture.'), pin('Name', 'text', '', 'The name of its file, without the ending.', { optional: true }), pin('Count', 'number', 0, 'How many pictures lie in the folder.')],
   set: [pin('Folder', 'content', null, 'A folder inside "assets", with pictures. Those in a folder below it do not count.')],
 } };

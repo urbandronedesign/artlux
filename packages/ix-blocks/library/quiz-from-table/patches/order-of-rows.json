@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "id": "order-of-rows",
+  "name": "Order of the rows",
+  "graph": {
+    "nodes": {
+      "count": {
+        "name": "How many",
+        "use": "artlux/formula@1",
+        "at": [480, 296],
+        "set": {
+          "Formula": "if(B > 0, min(A, B), A)"
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [480, 440]
+      },
+      "mix": {
+        "use": "artlux/randomizer@1",
+        "at": [720, 152]
+      },
+      "out": {
+        "use": "out",
+        "at": [1208, 384]
+      },
+      "rows": {
+        "name": "Row",
+        "use": "artlux/formula@1",
+        "at": [968, 272],
+        "set": {
+          "Formula": "if(C, A, B - 1)"
+        }
+      },
+      "table": {
+        "use": "artlux/table-file@1",
+        "at": [232, 320],
+        "set": {
+          "Columns": "Question"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["count", "Result"], "to": ["out", "Count"] },
+      { "from": ["in", "Again"], "to": ["mix", "Shuffle"] },
+      { "from": ["in", "By chance"], "to": ["rows", "C"] },
+      { "from": ["in", "Questions"], "to": ["count", "B"] },
+      { "from": ["in", "Table"], "to": ["table", "Other File"] },
+      { "from": ["list", "List"], "to": ["mix", "List"] },
+      { "from": ["list", "List"], "to": ["rows", "B"] },
+      { "from": ["mix", "Index"], "to": ["rows", "A"] },
+      { "from": ["rows", "Result"], "to": ["out", "Rows"] },
+      { "from": ["table", "Count"], "to": ["count", "A"] },
+      { "from": ["table", "Count"], "to": ["list", "Count"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    { "name": "Questions", "kind": "number", "value": 0, "about": "So many are asked. 0: all.", "max": 100, "min": 0 },
+    { "name": "By chance", "kind": "switch", "value": true, "about": "On: in another order each time." },
+    { "name": "Again", "kind": "event", "about": "Makes a new order." }
+  ],
+  "outputs": [
+    { "name": "Rows", "kind": "number", "about": "The rows one after the other: a list." },
+    { "name": "Count", "kind": "number", "about": "So many questions are asked." }
+  ]
+}

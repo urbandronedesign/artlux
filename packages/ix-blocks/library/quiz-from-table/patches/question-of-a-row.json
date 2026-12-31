@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "question-of-a-row",
+  "name": "Question of a row",
+  "graph": {
+    "nodes": {
+      "answers": {
+        "name": "How many answers",
+        "use": "artlux/formula@1",
+        "at": [728, 504],
+        "set": {
+          "Formula": "if(A, 2, 3)"
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Another column, such as one more answer: write its name here in Columns, and it is an output.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1000, 168]
+      },
+      "right": {
+        "use": "block:right-letter",
+        "at": [496, 336]
+      },
+      "table": {
+        "use": "artlux/table-file@1",
+        "at": [240, 0],
+        "set": {
+          "Columns": "Question\nA\nB\nC\nRight\nWhy",
+          "Give": "One row"
+        }
+      },
+      "two": {
+        "name": "Is C empty?",
+        "use": "artlux/equal@1",
+        "at": [496, 528],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["answers", "Result"], "to": ["out", "Answers"] },
+      { "from": ["in", "Row"], "to": ["table", "Row"] },
+      { "from": ["in", "Table"], "to": ["table", "Other File"] },
+      { "from": ["right", "Number"], "to": ["out", "Right"] },
+      { "from": ["table", "A"], "to": ["out", "A"] },
+      { "from": ["table", "A"], "to": ["right", "A"] },
+      { "from": ["table", "B"], "to": ["out", "B"] },
+      { "from": ["table", "B"], "to": ["right", "B"] },
+      { "from": ["table", "C"], "to": ["out", "C"] },
+      { "from": ["table", "C"], "to": ["right", "C"] },
+      { "from": ["table", "C"], "to": ["two", "A"] },
+      { "from": ["table", "Question"], "to": ["out", "Question"] },
+      { "from": ["table", "Right"], "to": ["right", "Right"] },
+      { "from": ["table", "Why"], "to": ["out", "Why"] },
+      { "from": ["two", "Result"], "to": ["answers", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    { "name": "Row", "kind": "number", "value": 0, "about": "Which row. 0 is the first.", "max": 100000, "min": -1 }
+  ],
+  "outputs": [
+    { "name": "Question", "kind": "text", "about": "The question." },
+    { "name": "A", "kind": "text", "about": "Answer A." },
+    { "name": "B", "kind": "text", "about": "Answer B." },
+    { "name": "C", "kind": "text", "about": "Answer C." },
+    { "name": "Why", "kind": "text", "about": "Shown when somebody has answered." },
+    { "name": "Right", "kind": "number", "about": "The number of the right answer." },
+    { "name": "Answers", "kind": "number", "about": "2 when C is empty, else 3." }
+  ]
+}

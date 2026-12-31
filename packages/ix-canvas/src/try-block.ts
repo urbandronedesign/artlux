@@ -8,7 +8,7 @@ export interface Trying { project: Project; see: 'wall' | 'puck' | 'values'; pre
 /** Before it begins again. */
 const PAUSE = 900;
 // The endings that the app takes as a film are `ENDS.film` in its preload, which a package may not import: the test holds this to it.
-const FILM = /\.(mp4|m4v|mov|webm)$/i, EXAMPLES = 'assets/';
+const FILM = /\.(mp4|m4v|mov|webm)$/i, TABLE = /\.(csv|tsv)$/i, EXAMPLES = 'assets/';
 /** The root node of the block, whose events the buttons are. */
 export const SAYS = 'says';
 
@@ -34,7 +34,8 @@ export function tryBlock(block: LibraryBlock, library: string, pins: PinsOf): Tr
   for (const pin of main.inputs) {
     const v = card.example?.[pin.name];
     if (v === undefined || v === null) continue;
-    if ((pin.kind === 'content' || pin.kind === 'picture') && isExamplePath(v)) {
+    if (pin.kind === 'content' && TABLE.test(String(v)) && isExamplePath(v)) go({ do: 'setInput', graph: 'root', id: t.node, name: pin.name, input: { value: EXAMPLES + v } });
+    else if ((pin.kind === 'content' || pin.kind === 'picture') && isExamplePath(v)) {
       const film = FILM.test(v), id = `file${y}`;
       go({ do: 'addNode', graph: 'root', id, node: { use: film ? 'artlux/video-file@1' : 'artlux/image-file@1', at: [0, 100 * y++], set: { File: EXAMPLES + v } } });
       if (!go({ do: 'connect', graph: 'root', from: [id, film ? 'Film' : 'Picture'], to: [t.node, pin.name] })) go({ do: 'setInput', graph: 'root', id: t.node, name: pin.name, input: { value: EXAMPLES + v } });

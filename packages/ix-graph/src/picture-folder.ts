@@ -19,7 +19,7 @@ function knownOf(l: readonly string[]): Known {
 
 export const FOLDER_CODE: Record<string, Pick<NodeDef, 'update' | 'live'>> = {
   [PICTURE_FOLDER]: { live: true, update: (ctx, i) => {
-    const folder = typeof ctx.set.Folder === 'string' ? ctx.set.Folder : '', none = (problem?: string, Count = 0) => ({ out: { Picture: null, Name: '', Count }, ...(problem && { problem }) });
+    const folder = [i['Other Folder'], ctx.set.Folder].find((f): f is string => typeof f === 'string' && f !== '') ?? '', none = (problem?: string, Count = 0) => ({ out: { Picture: null, Name: '', Count }, ...(problem && { problem }) });
     // Not read yet: the next images have it.
     if (!folder || !ctx.folders) return none();
     const l = own(ctx.folders, folder.toLowerCase()); if (/^assets\/?$/i.test(folder)) return none('put the pictures into a folder of their own, inside "assets"'); if (!l?.length) return none(`there is no picture in the folder "${folder.replace(/^assets\//, '')}": it takes .jpg, .png and .webp`);

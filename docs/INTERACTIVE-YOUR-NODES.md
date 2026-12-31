@@ -123,6 +123,7 @@ with an example. Then write your own words, and wire your own pictures.
 | | **Through time** | A curve of five values. A finger or the puck moves a point on it, and the year and the number follow. |
 | | **Model Viewer** | A model on the table. Fingers go around it, zoom, and select its parts. |
 | Play | **Quiz** | Three questions, answers and a score. |
+| | **Quiz from a table** | As many questions as your table has rows, with a time for each and a score. |
 | | **Find them all** | Up to six things in a picture. One touches them, and it counts them. |
 | Mood | **Living pattern** | Clouds, cells, water, colours or stripes that move. *Mirror* makes a flower of them. |
 | | **Light mood** | A light strip that breathes from one colour to another. |
@@ -137,6 +138,12 @@ The Library has more: the blocks for [a 3D scene that tells something](INTERACTI
   `finished`. So the next visitor begins at the beginning. *Wait* 0 waits for ever.
 - **The puck turns it.** *Object*, *Before and after* and *Through time* have an input *Turn*. Wire the *Turns* of a
   *Puck* to it. For *Before and after* and *Through time*, one turn is the whole way.
+- **Quiz from a table: what stands in the table?** Choose a CSV file at *Table*. Its first row is
+  `Question, A, B, C, Right, Why`, and each row below it is one question. *Right* is a letter, `1` to `3`, or the words of
+  the right answer. When the answers are numbers, write the letter: a 2 could also mean the second answer.
+  Leave *C* empty for a question with two answers, and *Why* may be empty too. *Questions* 5 asks five of
+  them, *Seconds* 0 has no clock. In Excel: File, Save As, *CSV UTF-8*. More about
+  [tables](INTERACTIVE-START.md#words-and-numbers-from-a-table).
 - **Find them all: where are the things?** *Place 1* to *Place 6* are under *More*. 0, 0 is the middle of the picture,
   and its height is 1000. A *Hint* of 0 hides the small lights, and it gets hard.
 - **Pull with a finger** in the picture of the block, or where the wall is shown in the app. To move the picture itself
