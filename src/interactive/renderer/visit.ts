@@ -93,8 +93,8 @@ export function run(project: Project, live: Live, saved: string | null, known: K
   } catch (e) { lost = e instanceof Error ? e.message : String(e); }
   let is = project.room.devices; const talk = createTalking(sink.session, sink.who !== 'help', () => is);
   /** The sensor of the room. A help patch never hears it. */
-  const ears = sink.who === 'help' ? null : createListening(sink.session, project);
-  const sends = createSends(project), feed = createFeed(), sim = createSim({ ...(ears && { sensor: () => ears.see(), sensorThere: ears.there, room: ears.room }), feeds: () => sends.list, talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), objects: project.room.objects, wall, films: () => long.now });
+  const ears = sink.who === 'help' ? null : createListening(sink.session, project, w => sim.onHands(w));
+  const sends = createSends(project), feed = createFeed(), sim = createSim({ ...(ears && { sensor: () => ears.see(), sensorThere: ears.there, room: ears.room, walls: ears.walls }), feeds: () => sends.list, talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), objects: project.room.objects, wall, films: () => long.now });
   if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!); /* Only these two are known of the last table. */
   return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, { ...talk, room(r) { is = r.devices; } }, sends, ears, stage), lost };
 }

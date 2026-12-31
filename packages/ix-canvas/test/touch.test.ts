@@ -38,5 +38,8 @@ test('the kinds of Controls follow the room: pucks and fingers only with a table
   assert.deepEqual(is(p({ a: screen, b: screen }, who)), ['people', 'people']); assert.deepEqual(is(p({ a: screen }, {})), ['people', null], 'nothing to play with');
   const heard = p({ a: screen, b: screen }, { f: node('artlux/touches@1', { Where: 'b' }) }); assert.deepEqual(is(heard), ['touch,people', 'touch']); assert.deepEqual(touchScreens(heard).map(([id]) => id), ['b']);
   assert.deepEqual(touchScreens(p({ a: screen, b: screen }, { f: node('artlux/touch-gesture@1', { Where: 'All' }) })).map(([id]) => id), ['a', 'b']);
+  // A wall that a sensor watches is a glass to play on, also when only buttons of a drawing listen.
+  const walled = p({ a: screen, b: screen }, {}); walled.room.areas = { w: { name: 'Wall', from: 'MUR', kind: 'touch', screens: ['b'], place: { by: 'numbers', width: 4, height: 2, x: 0, y: 0, turn: 0, mirror: false } } };
+  assert.deepEqual(is(walled), ['touch,people', 'touch']); assert.deepEqual(touchScreens(walled).map(([id]) => id), ['b']);
   assert.deepEqual(is(p({ a: screen }, { f: node('artlux/touches@1', { Where: 'b' }), ...who })), ['people', 'people'], 'a screen that is gone is no glass');
 });

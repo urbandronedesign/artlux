@@ -20,6 +20,9 @@ test('a whole word comes before the beginning of a longer one, and small words c
   assert.equal(find('rain')[0], 'ParticleSystem', 'before the rainbow'); assert.equal(find('and')[0], 'AND'); assert.equal(find('or')[0], 'OR'); assert.deepEqual(find('the film').slice(0, 2), find('film').slice(0, 2));
   assert.equal(find('dam')[0], 'Damper', 'while one is still writing'); assert.deepEqual(find('COLOUR'), find('color'));
 });
+test('hands on a wall find People, also in French', () => {
+  for (const w of ['hand wall', 'main', 'mains', 'mur']) assert.ok(find(w).slice(0, 8).includes('People'), `${w}: ${find(w).slice(0, 8).join(', ')}`);
+});
 test('each word that is taught belongs to something that is there', () => assert.deepEqual(untaught(LIBRARY), []));
 test('the same in French, also while one still types; a block with a French name comes first', () => {
   assert.deepEqual(WANTED_IN_FRENCH.filter(([w, names]) => !find(w).slice(0, 3).some(n => names.includes(n))).map(([w, names]) => `${w}: wants ${names[0]}, gets ${find(w).slice(0, 3).join(', ') || 'nothing'}`), []);

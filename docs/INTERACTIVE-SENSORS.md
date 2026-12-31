@@ -11,7 +11,8 @@ lesson *A floor that answers*, in **Learn**, builds a small one with your own ha
 **People** hears a tracking program on this PC that sends by OSC to port 10000, the way ArtLux Show is fed. Simulated
 people come first: while one is on the page **Controls**, the sensor is not heard. **All away** gives the floor back to it.
 
-Such a program names its surfaces: `SOL` is the floor, `MUR` is the wall. A piece without areas takes the floor, and lays
+Such a program names its surfaces: `SOL` is the floor, `MUR` is the wall
+([hands on a wall](#a-wall-one-can-touch)). A piece without areas takes the floor, and lays
 it over the whole first screen. To choose another port or a network card, and to lay the floor exactly, see
 [Set the sensor up](#set-the-sensor-up).
 
@@ -84,13 +85,13 @@ The page says whether the sensor is heard and how many messages arrive a second.
 
 ### Areas
 
-An area says which surface lies on which screen. A room without one is not adjusted: press **Floor and wall**. The floor (SOL) goes to the first screen and the wall (MUR) to the second, in the size that the sensor tells. One undo takes both away. With one screen you get only the floor.
+An area says which surface lies on which screen, and whether it is a floor for people or a wall for hands. A room without one is not adjusted: press **Floor and wall**. The floor (SOL) goes to the first screen and the wall (MUR) to the second, in the size that the sensor tells. One undo takes both away. With one screen you get only the floor.
 
-For each area, set the **Surface**, the **Screens** (one, or all screens of one picture), **Smooth** (against trembling) and **Ahead** (against the delay of the room). Write **Width**, **Height**, **Middle x**, **Middle y**, **Turn** and **Mirror** to say where the picture lies. **More** says how far outside the picture somebody still counts.
+For each area, set the **Surface**, the **Screens** (one, or all screens of one picture), **Smooth** (against trembling) and **Ahead** (against the delay of the room). Write **Width**, **Height**, **Middle x**, **Middle y**, **Turn** and **Mirror** to say where the picture lies. For a floor, **More** says how far outside the picture somebody still counts.
 
 ### Look at it
 
-The view from above shows the surface, the picture on it, the dots, and the people with their numbers and directions. It also shows the zones of the **HitZone** nodes that this area feeds. Pull a zone to move it, or pull its edge to size it. One undo takes one pull back. A zone that a wire gives is shown dashed and is not pulled; point at it to see which node gives it.
+The view from above shows the surface, the picture on it, the dots, and the people with their numbers and directions. On a wall it shows the hands too: a filled ring with **pressed** presses the picture, an empty one is beside it. It also shows the zones of the **HitZone** nodes that this area feeds. Pull a zone to move it, or pull its edge to size it. One undo takes one pull back. A zone that a wire gives is shown dashed and is not pulled; point at it to see which node gives it.
 
 **Grid** throws lines on every metre of the floor over the piece. It goes away when you leave the page or click elsewhere.
 
@@ -105,11 +106,28 @@ For a floor, this is faster and more exact than writing numbers.
 
 If somebody moves the corners, slices or calibration of a screen later, the page says: *"The picture was moved after the marks. Walk them again."*
 
-Nothing is thrown on the floor while a show plays. A wall is laid by numbers for now.
+Nothing is thrown on the floor while a show plays. The marks are walked on a floor only: a wall is laid by its numbers.
 
 ### Simulated people
 
 When the room has a floor area, the simulated floor on **Controls ▸ People** is as large as it, and a simulated person stands at the same place in the picture as a real one would.
+
+A hand on a wall is tried with the mouse. In a room without a table, open **Controls**, press **Touch**, and press on the picture of the wall's screen (a touch screen's own glass works too). While no sensor is heard, it is a finger for the touch nodes and a hand for **People** with **Where** = *Wall*.
+
+## A wall one can touch
+
+A LiDAR that looks flat along a wall sees hands as dots. With an area of the kind for hands (**Floor and wall** makes *Wall*), each dot is one hand, and the same hands do two things.
+
+**They press, as fingers on a touch screen.** Buttons and touch blocks such as *Large Buttons for a Wall*, **Touches**, **Touchable**, **TouchGesture** work without a change. A tap is a hand that comes and goes within half a second and stays within 6 cm. A hand is lifted when its dot goes; when the sensor falls silent, it is taken back and presses nothing. At most 10 hands at once.
+
+**They are points for the piece.** **People** with **Where** = *Wall* gives them: *Points* in the picture of the wall, *Ids*, *Count*, *Speed*, *Direction*, *Duration*, *Entered* and *Left*. So **HitZone**, **Circle**, **ThreeJS** and *Steps on the Floor* work with hands. A hand lost for a moment keeps its number; a point stays 0.7 s after its hand has gone. With **Where** empty, *People* takes the floor, never the wall.
+
+Build it for what a sensor can do:
+
+- Mount it flat along the wall, a few centimetres from it, looking along the surface.
+- Make buttons large: 15 cm and more. Nobody sees *pressing*: a sleeve or a bag near the wall is a hand too.
+- Do not hang anything that cannot be undone on one touch.
+- Keep fixed things, such as a sign or a frame, out of the sensor's view: they are a hand that never lifts, and it can hold a show in its visit.
 
 ## Zones that do not flicker
 

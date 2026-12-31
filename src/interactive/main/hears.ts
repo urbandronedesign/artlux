@@ -1,6 +1,6 @@
 // The door for sensors: starts the process that hears them (hears.worker.ts) when somebody needs it, closes it and its port when nobody does, and starts it again when it ends or hangs. No Electron here: a test runs it as it is.
 import type { EarOptions } from './hears.worker.ts';
-import type { HearsAsk, HearsMessage, HearsNeed, HearsNow, HearsPage, HearsPlace, HearsTold } from '../preload/hears.ts';
+import type { HandsAt, HearsAsk, HearsMessage, HearsNeed, HearsNow, HearsPage, HearsPlace, HearsTold } from '../preload/hears.ts';
 import type { TrackingSnapshot } from '@artlux/ix-puck';
 
 /** A `utilityProcess`, as far as it is used here. */
@@ -10,7 +10,7 @@ export interface HearsOptions extends Omit<EarOptions, 'place'> {
   /** The ports on which devices of the room listen already (talk.ts). */ devices: () => { port: number; name: string }[];
   start: (arg: string) => HearsProcess;
   tell: (now: HearsNow) => void; log?: (text: string) => void;
-  /** The newest dots. The next ones come after `got`. */ snap?: (s: TrackingSnapshot | null) => void;
+  /** The newest dots, and what the hands did since the last word. The next come after `got`. */ snap?: (s: TrackingSnapshot | null, hands?: HandsAt[]) => void;
   /** The list of what arrives, while it is asked for. */ messages?: (l: HearsMessage[]) => void;
   /** For a test. */ wait?: { look?: number; hung?: number; again?: number[] };
 }
@@ -39,7 +39,7 @@ export function createHears(o: HearsOptions) {
     try { p = o.start(JSON.stringify(arg)); } catch (e) { const x = { born: Date.now() } as One; one = x; return lost(x, `it cannot be started: ${String(e)}`); }
     let ended!: () => void;
     const x: One = one = { p, place: JSON.stringify(place), born: Date.now(), heard: Date.now(), gone: new Promise<void>(r => { ended = r; }) };
-    p.on('message', m => { x.heard = Date.now(); const { now: n, snap, messages } = m as { now?: HearsNow; snap?: TrackingSnapshot | null; messages?: HearsMessage[] }; if (one !== x) return; if (n) say(n); if (snap !== undefined) o.snap?.(snap); if (messages && listed) o.messages?.(messages); });
+    p.on('message', m => { x.heard = Date.now(); const { now: n, snap, hands, messages } = m as { now?: HearsNow; snap?: TrackingSnapshot | null; hands?: HandsAt[]; messages?: HearsMessage[] }; if (one !== x) return; if (n) say(n); if (snap !== undefined) o.snap?.(snap, hands); if (messages && listed) o.messages?.(messages); });
     // One that begins anew knows nothing of who looks.
     if (listed) p.postMessage({ list: true });
     p.on('exit', code => { ended(); lost(x, `it ended (${code})`); });
@@ -75,6 +75,8 @@ export function createHears(o: HearsOptions) {
     list(on: boolean) { if (on === listed) return; listed = on; one?.p.postMessage({ list: on }); },
     /** The window has the last dots. */
     got() { one?.p.postMessage({ got: true }); },
+    /** The window is a new one. */
+    again() { one?.p.postMessage({ again: true }); },
     /** The place may be another one now: looked at once, and not only at the next tick. */
     look() { if (wanted) follow(); },
     /** For the tests. */ pid: () => one?.p.pid,
@@ -109,13 +111,13 @@ export function createSensorDoor(o: SensorDoorOptions) {
   const hears = createHears({ ...o, place: () => { const w = winner(); return w ? o.placeOf(w.n).place : NOWHERE; },
     // Once for each change, not for each packet.
     tell: now => { const l = `${now.is} ${now.why ?? ''}`; if (l !== logged) { logged = l; o.log?.(`sensor: ${now.why ?? now.is}`); } status(); },
-    snap: snap => o.give({ is: 'dots', snap }), messages: l => { if (page?.messages) { page.messages = l; status(); } } });
+    snap: (snap, hands) => o.give({ is: 'dots', snap, ...(hands && { hands }) }), messages: l => { if (page?.messages) { page.messages = l; status(); } } });
   const follow = () => { void hears.need(!!winner()); hears.list(!!page?.messages); hears.look(); status(); };
   return {
     hear(m: HearsAsk) {
       if (m.do === 'got') return hears.got();
       // A new page of the window knows nothing of the old one: nothing is wanted, and no dots are on the way to it.
-      if (m.do === 'hello') { needs = []; page = null; said = ''; hears.got(); }
+      if (m.do === 'hello') { needs = []; page = null; said = ''; hears.again(); hears.got(); }
       else if (m.do === 'need') needs = m.needs;
       else if (m.do === 'place') o.setPlace?.(m.n, m.place);
       else if (m.do === 'watch') {

@@ -30,12 +30,12 @@ export const floorToPicture = (p: Point, height: number): Point => ({ x: p.x * 1
 const more = { optional: true } as const, list = (name: string, kind: PinSpec['kind'], about: string, rest: Partial<PinSpec> = {}): PinSpec => ({ name, kind, value: [], many: true, about, ...rest });
 export const PEOPLE_PINS: Record<string, LibraryPins> = {
   [PEOPLE]: {
-    name: 'People', category: 'Controls', tags: ['person', 'visitor', 'walk', 'crowd', 'audience', 'body', 'position', 'lidar', 'tracking', 'sensor', 'presence', 'detect', 'motion', 'how many', 'blob', 'interactive floor'],
-    about: 'Tells where people are on a floor, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.',
+    name: 'People', category: 'Controls', tags: ['hand', 'wall', 'touch wall', 'person', 'visitor', 'walk', 'crowd', 'audience', 'body', 'position', 'lidar', 'tracking', 'sensor', 'presence', 'detect', 'motion', 'how many', 'blob', 'interactive floor'],
+    about: 'Tells where people are on a floor, or hands on a wall, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.',
     in: [], out: [
-      { name: 'Count', kind: 'number', value: 0, about: 'How many people are there.' },
+      { name: 'Count', kind: 'number', value: 0, about: 'How many people, or hands, are there.' },
       list('Points', 'point', 'Where each one is, as Units says.', { unit: 'mm' }),
-      list('Ids', 'number', 'A number for each one, for Key of a ForEach. It stays with them, and nobody else gets it in this visit.'),
+      list('Ids', 'number', 'A number for each one, for Key of a ForEach. It stays with them, and no other one gets it in this visit.'),
       { name: 'Entered', kind: 'event', about: 'Fires when somebody comes, and carries the place. Not for those who are there at the start.' },
       { name: 'Left', kind: 'event', about: 'Fires when somebody goes, and carries the last place.' },
       list('Speed', 'number', 'How fast each one walks, in metres a second.', { unit: 'm/s', ...more }),
@@ -44,8 +44,8 @@ export const PEOPLE_PINS: Record<string, LibraryPins> = {
       list('Size', 'number', 'How wide each one is, in the unit of Points. 0: the sensor does not tell.', more),
       { name: 'Running', kind: 'switch', value: false, about: 'On while something tells where people are.', ...more },
     ],
-    set: [{ name: 'Where', kind: 'text', value: '', about: 'Which floor: the name of an area of the room. Empty: the first one.' },
-      { ...units('Picture'), about: 'Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor, from its middle.', ...more },
+    set: [{ name: 'Where', kind: 'text', value: '', about: 'Which floor or wall: the name of an area of the room. A wall for hands gives one for each hand. Empty: the first floor.' },
+      { ...units('Picture'), about: 'Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor or wall, from its middle.', ...more },
       { name: 'Most', kind: 'number', value: 30, min: 1, max: MOST_PEOPLE, about: 'More people than this are left out. Those who came first stay.', ...more }],
   },
 };

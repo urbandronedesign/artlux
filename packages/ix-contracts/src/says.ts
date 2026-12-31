@@ -304,7 +304,7 @@ const SAYS: Record<string, string> = {
     > Waiting: On while this puck lies there as the third one. It plays as soon as another one is lifted.`,
   idle: `
     Busy: While it is on, the time does not begin, such as during a film. Afterwards all of it counts. It wakes nobody.
-    Somebody: While it is on, somebody is there, so it is used. For people on a floor: People.Count, through a Threshold.
+    Somebody: While it is on, the piece is used. For people on a floor or hands on a wall: People.Count, through a Threshold.
     Seconds: How long nobody must touch the table or move a puck.
     > Active: On while somebody uses the table.
     > Since: The time since somebody used it.

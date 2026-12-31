@@ -15,13 +15,15 @@ const OUT = 150;
 export function PeoplePage({ project }: { project: Project }) {
   const api = useApi(), side = useContext(PuckContext), sim = side?.sim, floor = sim?.floor, [, again] = useReducer((n: number) => n + 1, 0), map = useRef<SVGSVGElement>(null), held = useRef(new Map<number, number>());
   useEffect(() => { const off = [sim?.subscribe(again), side?.feed.subscribe(again)]; return () => { for (const f of off) f?.(); held.current.clear(); }; }, [sim, side?.feed]);
-  const area = Object.values(side?.feed.now?.people ?? {})[0], { width, height } = area ?? floor ?? FLOOR, W = width * MM, H = height * MM;
+  // A wall for hands is told among the areas. The floor that is drawn here is never one, and what is heard of it are hands.
+  const walls = new Set(Object.values(project.room.areas ?? {}).filter(a => a.kind === 'touch').map(a => a.name));
+  const area = Object.entries(side?.feed.now?.people ?? {}).find(([name]) => !walls.has(name))?.[1], { width, height } = area ?? floor ?? FLOOR, W = width * MM, H = height * MM;
   const at = (e: React.PointerEvent | React.MouseEvent) => { const r = map.current!.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width - 0.5) * width, y: ((e.clientY - r.top) / r.height - 0.5) * height }; };
   const near = (e: React.PointerEvent | React.MouseEvent) => { const p = at(e); return floor?.people.filter(b => Math.hypot(b.x - p.x, b.y - p.y) < BODY * 1.4 / MM).at(-1); };
   const up = (e: React.PointerEvent) => { const id = held.current.get(e.pointerId); if (id === undefined || !floor) return; held.current.delete(e.pointerId); const p = at(e), by = OUT / MM; if (Math.abs(p.x) > width / 2 + by || Math.abs(p.y) > height / 2 + by) floor.take(id); };
   // Who is heard: the sensor of the room, or those who are put on this floor.
-  const who = sim?.hears, crowd = Object.entries(side?.feed.now?.people ?? {}), count = (n: number) => (n === 1 ? '1 person' : `${n} people`);
-  const says = who === 'floor' ? 'Simulated people. Take them away to hear the sensor.' : who === 'sensor' ? !crowd.some(([, a]) => a.heard) ? 'The sensor is silent.' : `The sensor is heard: ${crowd.length > 1 ? crowd.map(([name, a]) => `${name} ${count(a.people.length)}`).join(', ') : count(area?.people.length ?? 0)}` : null;
+  const who = sim?.hears, crowd = Object.entries(side?.feed.now?.people ?? {}), count = (n: number, name?: string) => (walls.has(name ?? '') ? `${n} ${n === 1 ? 'hand' : 'hands'}` : n === 1 ? '1 person' : `${n} people`);
+  const says = who === 'floor' ? 'Simulated people. Take them away to hear the sensor.' : who === 'sensor' ? !crowd.some(([, a]) => a.heard) ? 'The sensor is silent.' : `The sensor is heard: ${crowd.length > 1 ? crowd.map(([name, a]) => `${name} ${count(a.people.length, name)}`).join(', ') : count((area ?? crowd[0]?.[1])?.people.length ?? 0, crowd[0]?.[0])}` : null;
   const can = floor && sim!.speed === null, asks = graphs(project).flatMap(({ path, graph }) => Object.keys(graph.nodes).sort().filter(id => graph.nodes[id]!.use === PEOPLE).map(id => ({ path, id, name: nodeName(project, graph.nodes[id]!, id), apart: !trailTo(project, path), place: path === 'root' ? project.name : partOf(project, path)?.name ?? '?' })));
   return <div className="touches on-floor">
     <svg ref={map} className={can ? 'glass floor can' : 'glass floor'} viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`} style={{ aspectRatio: `${W} / ${H}`, '--as': W / H } as React.CSSProperties} role="img" aria-label="The floor"

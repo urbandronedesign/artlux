@@ -5,7 +5,7 @@ import { useApi } from './api.ts';
 import { Ask, Bt, Num, Pick, Tick, Txt } from './fields.tsx';
 import { AREA_START, areaDefault, areaMap, outputOrder, pictureSize } from '@artlux/ix-contracts';
 import type { Id, Project, RoomArea, Value } from '@artlux/ix-contracts';
-import { createSeeing } from '@artlux/ix-puck';
+import { createSeeing, HAND_IN_M, HAND_OUT_M } from '@artlux/ix-puck';
 import { gesture } from './api.ts';
 import { newGesture } from './gesture.ts';
 import { useLive } from './live.ts';
@@ -108,9 +108,10 @@ function Areas({ project, now, list, at, onPick }: { project: Project; now: Sens
         <div className="row"><span className="k">Turn</span><Pick label="Turn" value={String(place.turn)} options={['0', '90', '180', '270'].map((v): [string, string] => [v, `${v}°`])} onPick={v => put({ place: { ...place, turn: Number(v) as 0 | 90 | 180 | 270 } })} /><Tick on={place.mirror} onPut={mirror => put({ place: { ...place, mirror } })}>Mirror</Tick></div>
       </> : <div className="row"><span className="k">Place</span><span>by four marks</span><Bt title="Write width, height and turn instead" onClick={() => { const s = now.surfaces.find(x => x.surface === a.from); put({ place: areaDefault([], s && toMillimetre(s)).place }); }}>Numbers</Bt></div>}
       <details><summary>More</summary>
-        {num('Comes in', a.edgeIn ?? AREA_START.edgeIn, 0, 10, 'm', edgeIn => put({ edgeIn }))}
-        {num('Is gone', a.edgeOut ?? AREA_START.edgeOut, 0, 10, 'm', edgeOut => put({ edgeOut }))}
-        <p className="mute">So far outside the picture.</p>
+        {a.kind === 'people' && <>
+          {num('Comes in', a.edgeIn ?? AREA_START.edgeIn, 0, 10, 'm', edgeIn => put({ edgeIn }))}
+          {num('Is gone', a.edgeOut ?? AREA_START.edgeOut, 0, 10, 'm', edgeOut => put({ edgeOut }))}
+          <p className="mute">So far outside the picture.</p></>}
         <p><Bt onClick={() => { onPick(0); api.send([{ do: 'removeArea', id }]); }}>Remove</Bt></p></details></>}
   </section>;
 }
@@ -150,7 +151,7 @@ function LiveView({ project, side, area, first }: { project: Project; side: Sens
       if (map && quad.length === 4) {
         c.strokeStyle = col('--text-2'); path(quad); c.stroke(); word('picture', px(...quad[0]!), 4, -9);
         c.setLineDash([4, 4]); for (const v of seams(project, area.screens)) { const u = (v - 0.5) * w; path([map.back([u, -h / 2]), map.back([u, h / 2])], false); c.stroke(); } c.setLineDash([]);
-        for (const node of area.kind === 'people' ? zoneNodes(project, area.name, first) : []) {
+        for (const node of zoneNodes(project, area.name, first && area.kind === 'people')) {
           const live = (pin: string, plain: Value | null) => plain ?? (node.path === 'root' ? inputNow(project, frame.current, 'root', undefined, node.node, { name: pin, kind: pin === 'Zone At' ? 'point' : 'number', many: true }) : undefined);
           zonesOf(node, live('Zone At', node.at), live('Width', node.width), live('Height', node.height)).forEach((z, i) => {
             zones.current.push({ node, i, z });
@@ -162,15 +163,25 @@ function LiveView({ project, side, area, first }: { project: Project; side: Sens
         }
       }
       c.fillStyle = col('--text-2'); for (const d of surface?.dots ?? []) { const [a, b] = px(d.x, d.y); c.beginPath(); c.arc(a, b, 2, 0, 7); c.fill(); }
-      const facts = seeing.step(performance.now(), { snap: now.snap, areas: [{ name: area.name, from: area.from, join: area.kind === 'touch' ? 0 : area.join, smooth: area.smooth, ahead: area.ahead, edgeIn: area.edgeIn, edgeOut: area.edgeOut, map }] });
+      const hands = area.kind === 'touch' ? now.hands.filter(h => h.surface === surface?.surface) : [];
+      // A hand on the picture presses: filled, with the word. One beside it is a ring only, and presses nothing. A dot without a ring is not yet a hand.
+      let pressed = 0;
+      for (const h of hands) {
+        const on = !!map && map.metres(h.x, h.y) <= HAND_IN_M, [a, b] = px(h.x, h.y); pressed += on ? 1 : 0;
+        c.strokeStyle = c.fillStyle = col('--text-1'); c.lineWidth = 1.5; c.beginPath(); c.arc(a, b, 7, 0, 7); if (on) c.fill(); c.stroke();
+        c.fillStyle = col('--text-2'); c.textAlign = 'center'; word(on ? 'pressed' : 'beside the picture', [a, b], 0, 22);
+      }
+      // On a wall the same numbers are what *People* tells of: nothing is joined there.
+      const walled = area.kind === 'touch';
+      const facts = seeing.step(performance.now(), { snap: now.snap, areas: [{ name: area.name, from: walled ? surface?.surface ?? '' : area.from, join: walled ? 0 : area.join, smooth: area.smooth, ahead: area.ahead, edgeIn: walled ? HAND_IN_M : area.edgeIn, edgeOut: walled ? HAND_OUT_M : area.edgeOut, map }] });
       const people = facts[area.name]?.people ?? [];
       for (const p of people) {
         const [a, b] = px(p.x, -p.y); c.strokeStyle = c.fillStyle = col('--text-1'); c.lineWidth = 1.5; c.beginPath(); c.arc(a, b, 11, 0, 7); c.stroke();
         c.textAlign = 'center'; c.fillText(String(p.id), a, b);
-        if (map && p.at && area.kind === 'people') { const d = p.direction * Math.PI / 180, [u, v] = px(...map.back([p.at.x + Math.sin(d) * 60, p.at.y - Math.cos(d) * 60])), l = Math.hypot(u - a, v - b) || 1; c.beginPath(); c.moveTo(a + (u - a) / l * 11, b + (v - b) / l * 11); c.lineTo(a + (u - a) / l * 20, b + (v - b) / l * 20); c.stroke(); }
+        if (map && p.at) { const d = p.direction * Math.PI / 180, [u, v] = px(...map.back([p.at.x + Math.sin(d) * 60, p.at.y - Math.cos(d) * 60])), l = Math.hypot(u - a, v - b) || 1; c.beginPath(); c.moveTo(a + (u - a) / l * 11, b + (v - b) / l * 11); c.lineTo(a + (u - a) / l * 20, b + (v - b) / l * 20); c.stroke(); }
       }
       // For whoever looks from outside, the tests: how many stand, and where a metre is.
-      e.dataset.people = String(people.length); e.dataset.view = `${s} ${ox} ${oy}`;
+      e.dataset.people = String(people.length); e.dataset.hands = `${hands.length} ${pressed}`; e.dataset.view = `${s} ${ox} ${oy}`;
     };
     const t = setInterval(draw, VIEW_MS); draw();
     return () => clearInterval(t);

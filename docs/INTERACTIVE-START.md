@@ -454,8 +454,8 @@ never build a story on one person: ask *Count*, or whether a place is taken.
 *Sensor off* is set, the people are simulated. Take them away, and the sensor is heard. The page says it in one sentence.
 The piece listens only while it plays and has a *People*.
 
-**Where**, in the Details of *People*, names an area of the room: the floor, or a wall. Empty: the first one. So two
-*People* can watch two places.
+**Where**, in the Details of *People*, names an area of the room: the floor, or a wall. Empty: the first floor. So two
+*People* can watch two places. On a [wall one can touch](INTERACTIVE-SENSORS.md#a-wall-one-can-touch) it gives the hands.
 
 **Sensor off** shows what happens when the sensor is silent: after a second nobody is there any more. No picture may hang
 on people who have left long ago.
@@ -464,7 +464,7 @@ The floor of the simulation is 6.4 by 3.6 m and fills the picture of one screen.
 For two projectors beside each other, 12.8 by 3.6 m fills a picture of 3840 x 1080. **No table and no puck is needed**:
 a project with only screens is enough, and there *Controls* opens with *People*. *Controls* offers only what the room
 has: *Pucks* with a table, *Touch* with a table or with a screen that a *Touches*, *TouchGesture* or *TouchOrbit*
-listens to (its **Where**). Without a table you press there on a picture of each such screen, with the mouse. **Units**
+listens to (its **Where**), or that a wall for hands lies on. Without a table you press there on a picture of each such screen, with the mouse. **Units**
 can be *Millimetres* from its middle instead. *Most* says how many people count at once, 30 at first and 100 at most.
 *Entered* does not fire for people who are there when the piece begins.
 

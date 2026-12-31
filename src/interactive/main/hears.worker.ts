@@ -4,10 +4,11 @@ import { execFile } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import type { Socket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
+import { createHands } from './hands.ts';
 import { decodePacket, ingest, isTrackingAddress, newBlobStore } from './osc.js';
 import type { OscMessage } from './osc.js';
 import type { TrackingSnapshot } from '@artlux/ix-puck';
-import type { HearsArea, HearsMessage, HearsNow, HearsPlace } from '../preload/hears.ts';
+import type { HandsAt, HearsArea, HearsMessage, HearsNow, HearsPlace } from '../preload/hears.ts';
 
 /** Bytes of a packet; bundles in bundles; messages in a second; surfaces; places on each; letters of the name of a surface. */
 export const MOST = { size: 8192, depth: 4, second: 60_000, surfaces: 16, slots: 256, name: 64, /** Of the list of what arrives, and of an address in it. */ lines: 200, letters: 100 };
@@ -62,6 +63,8 @@ export function createGate(from?: string) {
       if (listed === -Infinity) listed = now; else if (now - listed >= 1000) { for (const e of list.values()) { e.rate = Math.round(e.n * 1000 / (now - listed)); e.n = 0; } listed = now; }
       return [...list].map(([address, e]) => ({ address, value: e.value, perSecond: e.rate })).sort((a, b) => a.address < b.address ? -1 : 1);
     },
+    /** When a surface last said something. */
+    heard: (surface: string) => last.get(surface),
     /** Counts up with each message that is kept. */
     get news() { return news; },
     /** The dots as they are now, for the window. Null: nobody sends. */
@@ -129,7 +132,7 @@ const heldHere: Held | undefined = process.platform !== 'win32' ? undefined : as
 };
 
 /** The socket: opened on one address, never shared, tried again when it does not work. */
-export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: () => Record<string, string> = () => o.cards ?? ownCards(), clock: () => number = () => performance.now(), give?: (snap: TrackingSnapshot | null) => void, held: Held | undefined = heldHere) {
+export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: () => Record<string, string> = () => o.cards ?? ownCards(), clock: () => number = () => performance.now(), give?: (snap: TrackingSnapshot | null, hands?: HandsAt[]) => void, held: Held | undefined = heldHere) {
   const { port, card, from } = o.place, again = o.ms?.again ?? 5000, gate = createGate(from);
   let socket: Socket | null = null, fault: Fault | null = null, host: string | undefined, later: ReturnType<typeof setTimeout> | undefined, over = false, said = '';
   const addressNow = () => (card === null ? '127.0.0.1' : cards()[card]);
@@ -173,13 +176,14 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
   }, o.ms?.tell ?? 250);
   // Only the newest, and the next one when the last has arrived: a slow window never has a line of them.
   let waits = false, sent = 0, sentAt = -Infinity, there = false;
+  // The hands are looked for at every turn, also while the window has not taken the last word.
+  const hands = createHands();
   const sending = give && setInterval(() => {
-    if (waits) return;
-    const t = clock(), news = gate.news;
-    if (news === sent && t - sentAt < ALIVE_MS) return;
-    const snap = gate.dots(t);
-    if (!snap && !there) return;
-    there = !!snap; sent = news; sentAt = t; waits = true; give(snap);
+    const t = clock(), news = gate.news, snap = gate.dots(t);
+    hands.step(t, snap, gate.heard);
+    if (waits || !hands.waits && news === sent && t - sentAt < ALIVE_MS) return;
+    if (!snap && !there && !hands.waits) return;
+    there = !!snap; sent = news; sentAt = t; waits = true; give(snap, hands.waits ? hands.take() : undefined);
   }, o.ms?.send ?? SEND_MS);
   /** The list for the page, five times a second while it is looked at. */
   let listing: ReturnType<typeof setInterval> | undefined;
@@ -188,6 +192,8 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
     messages(give: ((l: HearsMessage[]) => void) | null) { clearInterval(listing); listing = undefined; gate.listing(!!give); if (give) listing = setInterval(() => give(gate.messages(clock())), o.ms?.list ?? 200); },
     /** The window has the last dots. */
     got() { waits = false; },
+    /** A new window asks: it knows of no hand. */
+    again() { hands.again(); },
     stop(): Promise<void> { over = true; clearTimeout(later); clearInterval(watch); clearInterval(giveWay); clearInterval(listing); clearInterval(telling); clearInterval(sending); return close(); },
   };
 }
@@ -195,7 +201,7 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
 // Only as the process of the app: a test takes the parts above.
 const parent = process.parentPort as typeof process.parentPort | undefined;
 if (parent) {
-  const ear = createEar(JSON.parse(process.argv[2]!) as EarOptions, now => parent.postMessage({ now }), undefined, undefined, snap => parent.postMessage({ snap }));
+  const ear = createEar(JSON.parse(process.argv[2]!) as EarOptions, now => parent.postMessage({ now }), undefined, undefined, (snap, hands) => parent.postMessage({ snap, ...(hands && { hands }) }));
   setInterval(() => parent.postMessage({ alive: true }), 1000);
-  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean; list?: boolean }; if (d.list !== undefined) ear.messages(d.list ? messages => parent.postMessage({ messages }) : null); if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
+  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean; list?: boolean; again?: boolean }; if (d.list !== undefined) ear.messages(d.list ? messages => parent.postMessage({ messages }) : null); if (d.again) ear.again(); if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
 }

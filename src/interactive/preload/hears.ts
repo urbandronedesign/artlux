@@ -10,7 +10,11 @@ export type HearsAsk = { do: 'hello' } | { do: 'got' } | { do: 'need'; needs: He
   /** Where this PC hears the sensor of the project of visit `n`. */
   | { do: 'place'; n: number; place: HearsPlace };
 /** What the window is told. `chosen` and `other` by the number of the visit: a place was chosen on this PC; why this visit does not hear the door that is open. */
-export type HearsTold = { is: 'dots'; snap: TrackingSnapshot | null } | { is: 'status'; now: HearsNow; chosen: Record<number, boolean>; other: Record<number, string>; /** While the page is seen. */ page: HearsPage | null };
+export type HearsTold = { is: 'dots'; snap: TrackingSnapshot | null; /** What the hands on a wall have done since the last word, in order. */ hands?: HandsAt[] } | { is: 'status'; now: HearsNow; chosen: Record<number, boolean>; other: Record<number, string>; /** While the page is seen. */ page: HearsPage | null };
+/** A dot that has been seen long enough to be a hand (main/hands.ts). `n`: never used twice while the app runs. Metres from the middle of its surface, as the sender. */
+export interface Hand { n: number; surface: string; x: number; y: number }
+/** All hands at one moment, and those of the moment before that were lifted. Who is gone without that was lost. */
+export interface HandsAt { hands: Hand[]; ups: number[] }
 /** What only the page *Sensor* needs. */
 export interface HearsPage { n: number; place: HearsPlace; /** The network cards of this PC. */ cards: { name: string; address: string }[]; messages: HearsMessage[] | null }
 export interface HearsMessage { address: string; value: string; perSecond: number }

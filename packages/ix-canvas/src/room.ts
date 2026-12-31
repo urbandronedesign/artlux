@@ -189,6 +189,7 @@ export interface SensorNow {
   perSecond: number; dropped: number; surfaces: SensorSurface[];
   /** What arrives, by address. Null: not asked for. */ messages: { address: string; value: string; perSecond: number }[] | null;
   /** The dots as the tracker takes them. Null: silence. */ snap: TrackingSnapshot | null;
+  /** The hands of all surfaces as they are now: those that have been seen long enough to press. Metres. */ hands: { surface: string; x: number; y: number }[];
 }
 /** What the page lays on the floor, over the screens of an area. Places are those of the whole picture, 0 to 1 from the top left. */
 export type FloorPicture = { kind: 'grid'; lines: [[number, number], [number, number]][]; labels: { at: [number, number]; text: string }[] }

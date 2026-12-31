@@ -87,4 +87,9 @@ test('a People node that names an area which is gone is said at the node', () =>
   const gone = go(named, { do: 'removeArea', id: 'floor' }); assert.deepEqual(said(gone), [], 'without any area the first one is heard under the name Floor');
   const wall = go(gone, set(floor({ name: 'Wall' }), 'wall')), found = checkProject(wall, libraryPins).find(x => /watches the area/.test(x.text))!;
   assert.match(found.text, /"Floor", and the room has no area of that name/); assert.equal(found.node, 'who');
+  // Hands on a wall can be tried before there is any area: the name that *Floor and wall* gives is heard then. With another area in the room it is a name that is missing.
+  const hands = go(p, { ...who, node: { use: 'artlux/people@1', set: { Where: 'Wall' }, at: [0, 600] } });
+  assert.deepEqual(said(go(hands, { do: 'removeArea', id: 'floor' })), []); assert.equal(said(hands).length, 1);
+  // A wall for hands is watched like a floor.
+  assert.deepEqual(checkProject(go(named, set(floor({ name: 'Floor', kind: 'touch' }))), libraryPins).filter(x => /watches the area/.test(x.text)), []);
 });

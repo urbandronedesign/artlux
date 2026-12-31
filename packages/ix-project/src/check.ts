@@ -311,9 +311,9 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
   if (Object.hasOwn(TALKS, node.use)) checkTalk(ctx, node, q, where);
   if (node.use === TABLE_OBJECT) checkObject(ctx, node, q, where);
   if (node.use === PEOPLE) {
-    const name = String(get(node.set, 'Where') ?? '').trim(), areas = Object.values(ctx.p.room.areas ?? {}).filter(a => a.kind === 'people');
-    // Without any area the first one that is made is named Floor, and the sensor is heard under that name.
-    if (name && !areas.some(a => a.name === name) && !(!areas.length && name === 'Floor')) ctx.say('warning', `${q} watches the area "${name}", and the room has no area of that name`, where);
+    const name = String(get(node.set, 'Where') ?? '').trim(), areas = Object.values(ctx.p.room.areas ?? {});
+    // A wall for hands is watched as a floor is. Without any floor the first one that is made is named Floor, and the sensor is heard under that name.
+    if (name && !areas.some(a => a.name === name) && !(!areas.some(a => a.kind === 'people') && name === 'Floor') && !(!areas.length && name === 'Wall')) ctx.say('warning', `${q} watches the area "${name}", and the room has no area of that name`, where);
   }
   if (hasItems(node.use)) { const { wrong } = itemsOf(get(node.set, 'Items')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
   if (Object.hasOwn(WRITES, node.use) || hasItems(node.use)) {

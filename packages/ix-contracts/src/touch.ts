@@ -5,6 +5,8 @@ import type { PinKind, Point, Value } from './values.ts';
 
 /** Where a node listens, beside the id of an output. */
 export const ON_TABLE = 'Table', ON_ALL = 'All';
+/** The nodes that fingers on a screen reach: a piece with one of them wants to hear the hands of a sensor on a wall. */
+export const HEARS_FINGERS: readonly string[] = ['artlux/touches@1', 'artlux/touch-gesture@1', 'artlux/touch-orbit@1', 'artlux/touch-2d@1', 'artlux/touch-3d@1'];
 /**
  * The measures of a hand, in mm on the table. On a screen nobody knows the mm: there one mm counts as `UNITS_PER_MM` units of the picture
  * (1000 units are its height), so a small screen asks for a smaller way and a large one for a larger way, as the arm does.

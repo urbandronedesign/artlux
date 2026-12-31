@@ -46,10 +46,11 @@ export const listeners = (p: Project): Listens[] => graphs(p).flatMap(({ path, g
 export type Control = 'pucks' | 'touch' | 'people';
 export const hasTable = (p: Project): boolean => Object.values(p.room.outputs).some(o => o.kind === 'table');
 type Glass = Extract<Output, { kind: 'screen' }>;
-/** The screens that the piece hears fingers on: a node says so in *Where*. Every window takes fingers, but a projector that nothing listens to is no glass to play on. */
+/** The screens that the piece hears fingers on: a node says so in *Where*, or a sensor watches the wall that it lies on. Every window takes fingers, but a projector that nothing listens to is no glass to play on. */
 export function touchScreens(p: Project): [Id, Glass][] {
   const heard = new Set(graphs(p).flatMap(({ graph }) => Object.values(graph.nodes).map(n => (/* Its Where is a floor. */ n.use === PEOPLE ? undefined : n.set?.Where))));
-  return Object.entries(p.room.outputs).filter((e): e is [Id, Glass] => e[1].kind === 'screen' && (heard.has(e[0]) || heard.has(ON_ALL)));
+  const walls = new Set(Object.values(p.room.areas ?? {}).flatMap(a => (a.kind === 'touch' ? a.screens : [])));
+  return Object.entries(p.room.outputs).filter((e): e is [Id, Glass] => e[1].kind === 'screen' && (heard.has(e[0]) || heard.has(ON_ALL) || walls.has(e[0])));
 }
 /** The kinds of *Controls* that this room has something for. People can walk on every floor. */
 export const controlKinds = (p: Project): Control[] => [...(hasTable(p) ? ['pucks' as const] : []), ...(hasTable(p) || touchScreens(p).length ? ['touch' as const] : []), 'people'];

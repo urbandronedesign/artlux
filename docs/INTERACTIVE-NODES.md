@@ -1892,6 +1892,10 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Put one finger on the kite and hold it: after a moment the kite shines. Go away with the finger: it is dark again, a moment later.
 
+| More help patches | Try this |
+| --- | --- |
+| **A hand on a wall lights a zone** | Click on the floor of the page Controls: here it stands for your wall, and each click is a hand. Then set Zone At of the HitZone somewhere else. |
+
 Also found by: zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop, people, dwell, how long, debounce, flicker.
 
 ### Drag
@@ -1929,19 +1933,19 @@ Also found by: drag and drop, move things, take, pick up, put down, drop, snap, 
 
 ### People
 
-Tells where people are on a floor, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.
+Tells where people are on a floor, or hands on a wall, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Where** | text | empty |  | Which floor: the name of an area of the room. Empty: the first one. |
-| **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor, from its middle. |
+| **Where** | text | empty |  | Which floor or wall: the name of an area of the room. A wall for hands gives one for each hand. Empty: the first floor. |
+| **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor or wall, from its middle. |
 | **Most** (More) | number | 30 | 1 to 100 | More people than this are left out. Those who came first stay. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
-| **Count** | number | How many people are there. |
+| **Count** | number | How many people, or hands, are there. |
 | **Points** | point, or a list, in mm | Where each one is, as Units says. |
-| **Ids** | number, or a list | A number for each one, for Key of a ForEach. It stays with them, and nobody else gets it in this visit. |
+| **Ids** | number, or a list | A number for each one, for Key of a ForEach. It stays with them, and no other one gets it in this visit. |
 | **Entered** | event | Fires when somebody comes, and carries the place. Not for those who are there at the start. |
 | **Left** | event | Fires when somebody goes, and carries the last place. |
 | **Speed** (More) | number, or a list, in m/s | How fast each one walks, in metres a second. |
@@ -1954,7 +1958,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Click on the floor: somebody stands there, and gets a circle. Pull them: they walk.
 
-Also found by: person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
+Also found by: hand, wall, touch wall, person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
 
 ### WebSocketReceiver
 
@@ -2014,7 +2018,7 @@ Tells when nobody has used the table for some time, to go back to the start. Wha
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
 | **Busy** | switch | off | While it is on, the time does not begin, such as during a film. Afterwards all of it counts. It wakes nobody. |
-| **Somebody** (More) | switch | off | While it is on, somebody is there, so it is used. For people on a floor: People.Count, through a Threshold. |
+| **Somebody** (More) | switch | off | While it is on, the piece is used. For people on a floor or hands on a wall: People.Count, through a Threshold. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
