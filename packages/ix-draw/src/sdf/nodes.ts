@@ -1,5 +1,6 @@
 // The nodes of the wire `sdf`. Each holds a piece of a tree of shapes, made anew when something in it changed (and only then); *SDFThing* and *Slice* write the whole tree into their list. So a value changes numbers on the card, and never a shader.
 import * as THREE from 'three';
+import { SDF_SLICE } from '@artlux/ix-contracts';
 import type { Colour, Value } from '@artlux/ix-contracts';
 import type { Ctx, Maker, Surface } from '../api.ts';
 import { count, cut, num, tint } from '../core/copies.ts';
@@ -183,7 +184,7 @@ export class SdfNodes {
     },
   };
   private readonly slice: Maker<{ cut: Cut }> = {
-    use: 'artlux/sdf-slice@1', copies: true, make: () => ({ cut: new Cut(this.of()) }), gives: s => s, free: s => s.cut.dispose(),
+    use: SDF_SLICE, copies: true, make: () => ({ cut: new Cut(this.of()) }), gives: s => s, free: s => s.cut.dispose(),
     update(ctx, s, i) { s.cut.set(whole(ctx.all<SdfPiece>(i.SDFs))); for (const x of s.cut.list.said) ctx.problem(x); },
     draw(ctx, s, i, into) { const at = num(i.At, 0, 0), f = i.Facing; if (!s.cut.draw(ctx, into, { at: new THREE.Vector3(f === 'Side' ? at : 0, f === 'Up' ? at : 0, f === 'Side' || f === 'Up' ? 0 : at), facing: f, tall: Math.max(1, num(i.Size, 0, 800)), ratio: into.width / into.height, lines: n0(i, 'Lines', 25) })) ctx.wait(); },
   };
