@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { isIPv4 } from 'node:net';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Rectangle } from 'electron';
@@ -13,9 +14,17 @@ import type { Files } from './files.ts';
 import { isPort } from './lights.ts';
 import type { Grant } from './talk.ts';
 import type { Team } from './libraries.ts';
+import type { HearsPlace } from '../preload/hears.ts';
 
-export interface State { /** Where this PC plays sound, and how loud. */ sound: SoundOut; /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files that were chosen before they went into the project (lines.ts). Read, never forgotten: what was not saved may still need them. */ lines: Record<string, unknown>; /** What the person at this PC allowed for the devices of each project, by folder (talk.ts): longer than the views, as the rooms. */ nets: Record<string, unknown>; /** The DMX boxes on USB: the port of each on this PC, by the name that the rooms give it. */ boxes: Record<string, string>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
+export interface State { /** Where this PC plays sound, and how loud. */ sound: SoundOut; /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files that were chosen before they went into the project (lines.ts). Read, never forgotten: what was not saved may still need them. */ lines: Record<string, unknown>; /** What the person at this PC allowed for the devices of each project, by folder (talk.ts): longer than the views, as the rooms. */ nets: Record<string, unknown>; /** Where the sensor of each project is heard on this PC, by folder (hears.ts): longer than the views, as the rooms. */ sensors: Record<string, HearsPlace>; /** The DMX boxes on USB: the port of each on this PC, by the name that the rooms give it. */ boxes: Record<string, string>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
 const RECENT = 10, ROOMS = 50;
+/** Where a sensor is heard when nothing has been chosen: the port that the trackers use, and only this PC. */
+export const SENSOR_PORT = 10000;
+/** What a file or a window says about a place: what is no good in it is as if it were not said. */
+export function sensorPlace(v: unknown): HearsPlace {
+  const x = typeof v === 'object' && v !== null ? v as Record<string, unknown> : {}, port = x.port as number;
+  return { port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : SENSOR_PORT, card: typeof x.card === 'string' && x.card && x.card.length <= 200 ? x.card : null, ...(typeof x.from === 'string' && isIPv4(x.from) && { from: x.from }) };
+}
 const json = async (path: string): Promise<unknown> => { try { return JSON.parse(await readFile(path, 'utf8')); } catch { return null; } };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -39,7 +48,7 @@ export async function openState(dir: string) {
   const state: State = {
     sound: soundOut(s.sound), window: rect(w) as State['window'],
     recent: Array.isArray(s.recent) ? s.recent.filter((r): r is Recent => isObj(r) && typeof r.path === 'string' && typeof r.name === 'string' && Number.isFinite(r.at)).slice(0, RECENT) : [],
-    views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, nets: isObj(s.nets) ? s.nets : {}, boxes: isObj(s.boxes) ? Object.fromEntries(Object.entries(s.boxes).filter((x): x is [string, string] => isPort(x[1]))) : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons), team: isObj(s.team) && [s.team.path, s.team.id, s.team.name].every(x => typeof x === 'string') ? s.team as unknown as Team : null,
+    views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, nets: isObj(s.nets) ? s.nets : {}, sensors: isObj(s.sensors) ? Object.fromEntries(Object.entries(s.sensors).map(([k, v]) => [k, sensorPlace(v)])) : {}, boxes: isObj(s.boxes) ? Object.fromEntries(Object.entries(s.boxes).filter((x): x is [string, string] => isPort(x[1]))) : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons), team: isObj(s.team) && [s.team.path, s.team.id, s.team.name].every(x => typeof x === 'string') ? s.team as unknown as Team : null,
   };
   let due: ReturnType<typeof setTimeout> | undefined;
   const flush = () => { clearTimeout(due); due = undefined; return line(() => writeSafe(file, JSON.stringify(state, null, 1))); };
@@ -51,6 +60,8 @@ export async function openState(dir: string) {
     view(path: string, view: unknown) { put(state.views, path, view); this.later(); },
     room(path: string, places: unknown) { put(state.rooms, path, places); this.later(); },
     nets(path: string, grant: Grant) { put(state.nets, path, grant); void flush(); },
+    sensorAt(path: string | null): HearsPlace { return sensorPlace(path === null ? null : find(state.sensors, path)); },
+    sensor(path: string, place: unknown) { put(state.sensors, path, sensorPlace(place)); void flush(); },
     box(name: string, port: string | null) { delete state.boxes[name]; if (port !== null) state.boxes = { ...state.boxes, [name]: port }; void flush(); },
     lines(path: string, lines: unknown) { put(state.lines, path, lines); this.later(); },
     table(path: string | null, table: unknown) { state.printed = pair(isObj(table) && table.printed) ?? state.printed; if (path !== null) put(state.tables, path, table); this.later(); },

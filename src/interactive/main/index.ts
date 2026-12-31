@@ -6,7 +6,7 @@ import { cardShare } from './card.ts';
 import { mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents } from 'electron';
 import { isReference } from '@artlux/ix-contracts';
 import { weighFiles } from '@artlux/ix-files';
 import type { Done, Line, Project, RoomFrame, SavedMapping, Weight } from '@artlux/ix-contracts';
@@ -39,6 +39,7 @@ import png from '../../../build/icon-interactive.png?asset';
 import { factsOf, tableOf } from './facts.ts';
 import { askBrowser, bringPcFont } from './fonts.ts';
 import { createFeeds } from './feeds.ts';
+import { createHears } from './hears.ts';
 import { openProject } from '@artlux/ix-project';
 import { usesOf } from '@artlux/ix-content/uses';
 import { hasProject, readFolder, why } from './files.ts';
@@ -140,6 +141,13 @@ async function start(): Promise<void> {
     ...(who !== 'help' && { died: () => stage.died(who === 'next' ? 1 : 0), gone: () => { if (who === air) outputs.unpainted(); }, ready: () => { if (who === air) toBrowser(); }, ...(!browser && { painted: (p: Parameters<typeof outputs.painted>[0]) => { if (who === air) outputs.painted(p); else p.release(); } }) }) })])) as Record<Who, Studio>;
   /** Live pictures for the previews. */
   const feeds = createFeeds(fake);
+  /** The devices of the room that has the room now: whose ports the sensor must not take. */
+  let devicesNow: Project['room']['devices'];
+  /** The door for sensors. Closed until something asks for it; nothing does yet. */
+  const hears = createHears({ start: arg => utilityProcess.fork(join(__dirname, 'hears.js'), [arg], { serviceName: 'ArtLux Interactive sensors', stdio: 'inherit' }),
+    // In a test nothing is ever opened to the network.
+    place: () => { const p = keeper.sensorAt(open_.path); return HIDDEN ? { ...p, card: null } : p; },
+    devices: () => Object.values(devicesNow ?? {}).flatMap(d => (d.kind === 'osc' && d.listen !== undefined ? [{ port: d.listen, name: d.name }] : [])), tell: () => {}, log: t => console.error(`[sensors] ${t}`) });
   // The clipboard belongs to whoever works on this PC, not to a test.
   /** Code that an assistant has written, before anybody accepts it: it runs in a page of its own and is thrown away. */
   const tries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), read: file => assets.read(assets.session, file) });
@@ -165,9 +173,9 @@ async function start(): Promise<void> {
   /** What the scenes of the project before have kept is gone before the window gets the next one: they would find it, or lose what they have just written. */
   let clean: Promise<unknown> = Promise.resolve();
   const cleaned = async <T>(r: T): Promise<T> => { await Promise.race([clean, new Promise(ok => setTimeout(ok, 3000))]); return r; };
-  const rooms = { opened(n: number, path: string | null, again: boolean, name: string) { open_ = { n, path, name }; bringing?.stop.abort(); if (!again) { /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); talk.opened(n, path, again, name); chat.opened(n, path); }, moved(path: string, name: string) { open_.path = path; open_.name = name; chat.moved(path); if (bringing && bringing.root !== path) bringing.stop.abort(); /* A save that was still running when a show began. */ if (stage.plays) { outputs.asideMoved(path); return; } assets.moved(path); outputs.moved(path); talk.moved(path, name); } };
+  const rooms = { opened(n: number, path: string | null, again: boolean, name: string) { open_ = { n, path, name }; bringing?.stop.abort(); if (!again) { devicesNow = undefined; /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); talk.opened(n, path, again, name); chat.opened(n, path); }, moved(path: string, name: string) { open_.path = path; open_.name = name; chat.moved(path); if (bringing && bringing.root !== path) bringing.stop.abort(); /* A save that was still running when a show began. */ if (stage.plays) { outputs.asideMoved(path); return; } assets.moved(path); outputs.moved(path); talk.moved(path, name); } };
   const projects = createProjects(keeper, recovery, openDropped(userData), rooms, () => (stage.plays ? 'A show has started. Stop it first: what you had open comes back then.' : null));
-  const stage = createStage({ outputs: { swap(n, p, r, first, name) { outputs.swap(n, p, r, first); talk.opened(n, p, false, name, r); }, fade: outputs.fade, waits: outputs.waits, dark: outputs.dark }, assets, table: () => table, known: path => find(keeper.state.tables, path) ?? null,
+  const stage = createStage({ outputs: { swap(n, p, r, first, name) { outputs.swap(n, p, r, first); talk.opened(n, p, false, name, r); devicesNow = r.devices; }, fade: outputs.fade, waits: outputs.waits, dark: outputs.dark }, assets, table: () => table, known: path => find(keeper.state.tables, path) ?? null,
     clean: side => { studios?.[WHOSE[side]].stop(); return forgetScenes(side); },
     air(who) { if (who === air) return; const was = air; air = who; studios?.[was].sheet(null); win?.webContents.send('ix:studio-sheet', { who: was, sheet: null }); outputs.unpainted(); studios?.[who].sheet(outputs.sheet); win?.webContents.send('ix:studio-sheet', { who, sheet: outputs.sheet }); toBrowser(); },
     tell(now) { if (now?.before) void chat.act('stop'); win?.webContents.send('ix:stage', now); }, said: what => show?.said(what), broken: (row, reason) => show?.broken(row, reason) });
@@ -181,7 +189,7 @@ async function start(): Promise<void> {
   show = await createShow({ file: join(userData, 'show.json'), page: join(__dirname, '../remote'), stage, tell: s => win?.webContents.send('ix:show', s), picture: pictureOf, copying: (done, total) => win?.webContents.send('ix:bringing', { done, total }), room: () => open_.n >= 0,
     browse: url => { if (HIDDEN) console.log(`[show] opens ${url}`); else void shell.openExternal(url).catch(e => console.error('[show]', e)); },
     log: t => console.log(`[show] ${t}`), ...(HIDDEN && { listen: { port: 0, host: '127.0.0.1' } }),
-    ended() { outputs.opened(-1, null, false); talk.opened(-1, null, false); assets.opened(-1, null); },
+    ended() { devicesNow = undefined; outputs.opened(-1, null, false); talk.opened(-1, null, false); assets.opened(-1, null); },
     async choose(what) {
       if (what === 'make') { const r = await dialog.showSaveDialog(win!, { title: 'A new show: a folder with this name', buttonLabel: 'Make the show', defaultPath: join(app.getPath('documents'), 'Show') }); return r.canceled || !r.filePath ? null : r.filePath; }
       const r = await dialog.showOpenDialog(win!, { title: what === 'open' ? 'Open a show: choose its folder' : 'A project for this show: choose its folder', buttonLabel: what === 'open' ? 'Open' : 'Add', properties: ['openDirectory'] });
@@ -212,7 +220,7 @@ async function start(): Promise<void> {
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('room', outputs.stop().then(() => { browser?.stop(); sender.stop(); forSend.stop(); })), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('show', show!.stop(!down)), done('devices', talk.stop()), done('sensors', hears.stop()), done('room', outputs.stop().then(() => { browser?.stop(); sender.stop(); forSend.stop(); })), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };
@@ -508,7 +516,7 @@ async function start(): Promise<void> {
     return chat.act(f.canceled ? 'state' : { give: f.filePaths, way: 'file', talk });
   });
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
-  hear('room', (n: number, r: Project['room']) => { outputs.room(n, r); talk.room(n, r); });
+  hear('room', (n: number, r: Project['room']) => { outputs.room(n, r); talk.room(n, r); devicesNow = r?.devices; });
   hear('talk', (t: TalkTell) => talk.hear(t)); hear('device', (n: number, a: TalkAct) => talk.act(n, a));
   hear('frame', (n: number, f: RoomFrame) => outputs.frame(n, f));
   hear('output', (n: number, a: OutputAct) => outputs.act(n, a));

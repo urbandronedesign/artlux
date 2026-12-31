@@ -26,7 +26,7 @@ const define = { __ARTLUX_DLSS__: JSON.stringify(process.env.ARTLUX_DLSS === '1'
 
 export default defineConfig({
   // `externalizeDeps: false`: the ix-* packages are TypeScript sources, so they must be bundled.
-  main: { define, build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), hap: here('main/hap.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
+  main: { define, build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), hears: here('main/hears.worker.ts'), hap: here('main/hap.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
   preload: { build: { outDir: out('preload'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('preload/index.ts'), table: here('preload/table.ts'), studio: here('preload/studio.ts'), output: here('preload/output.ts') } } } },
   renderer: {
     define,
