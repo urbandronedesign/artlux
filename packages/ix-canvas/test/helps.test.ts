@@ -7,7 +7,7 @@ import { autumn } from '@artlux/ix-contracts/fixtures';
 import { arrange, helpKey, helpName, helpShelves, helpView, markOf, moreRow } from '../src/helps.ts';
 import { bracket, family } from '../src/model.ts';
 import { noteBox, noteWidth } from '../src/geometry.ts';
-import { findNodes, jump, LAST, shelves } from '../src/search.ts';
+import { findNodes, headed, jump, LAST, shelves } from '../src/search.ts';
 
 const p = autumn(), at = (path = 'root', recent: string[] = [], accepts?: Parameters<typeof shelves>[4]) => shelves(p, path, LIBRARY, recent, accepts), keys = (l: ReturnType<typeof at>, name: string) => l.find(s => s.name === name)?.groups.flatMap(g => g.items.map(i => i.key)) ?? [];
 test('the shelves stand in the one order, and every node stands on one', () => {
@@ -99,4 +99,10 @@ test('the keys go from group to group, over those with nothing to choose, and st
   assert.deepEqual(jump(sizes, -1, 1), { group: 0, at: 0 }, 'from the categories into the first'); assert.deepEqual(jump(sizes, -1, -1), { group: 0, at: 0 });
   assert.deepEqual(jump(sizes, 1, 1), { group: 2, at: 2 }); assert.deepEqual(jump(sizes, 4, 1), { group: 3, at: 5 }); assert.deepEqual(jump(sizes, 5, 1), { group: 3, at: 5 });
   assert.deepEqual(jump(sizes, 4, -1), { group: 0, at: 0 }); assert.deepEqual(jump(sizes, 0, -1), { group: 0, at: 0 }); assert.equal(jump([0, 0], -1, 1), null);
+});
+test('as one list, each group is named on its first, and a group alone is not', () => {
+  const three = at().find(s => s.name === '3D')!.groups, l = headed(three, () => true);
+  assert.deepEqual(l.filter(x => x.head).map(x => x.head), three.map(g => g.name)); assert.equal(l.length, three.flatMap(g => g.items).length); assert.equal(l[0]!.head, 'Renderer');
+  const one = headed(three, f => f.key === 'artlux/box@1'); assert.deepEqual(one.map(x => [x.f.key, x.head]), [['artlux/box@1', undefined]]);
+  assert.ok(headed(at().find(s => s.name === 'Time')!.groups, () => true).every(x => !x.head));
 });

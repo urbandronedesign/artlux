@@ -62,6 +62,11 @@ export function shelves(p: Project, path: string, lib: Library, recent: readonly
     .map((s): ShelfView => { const groups = s.groups.filter(g => g.items.length), items = groups.flatMap(g => g.items), not = items[0]?.not; return { ...s, groups, ...(not !== undefined && items.every(f => f.not === not) && { not }) }; }).filter(s => s.groups.length);
 }
 export const LAST = 'Last used', BEST = 'Fits best';
+/** A category as one list: what `keep` lets through, and the name of a group on the first of it. No names where only one group has something. */
+export function headed(groups: ShelfView['groups'], keep: (f: Found) => boolean): { f: Found; head?: string }[] {
+  const kept = groups.map(g => ({ name: g.name, items: g.items.filter(keep) })).filter(g => g.items.length);
+  return kept.flatMap(g => g.items.map((f, i) => ({ f, ...(i === 0 && kept.length > 1 && g.name !== undefined && { head: g.name }) })));
+}
 /** From group to group by the keys. `groups`: how many in each can be chosen; `at`: the chosen one, counted through all of them, or -1. Gives the group and
  *  the first of it, and stays at the ends. Null: there is none. */
 export function jump(groups: readonly number[], at: number, by: 1 | -1): { group: number; at: number } | null {

@@ -62,6 +62,7 @@ Double-click an empty place of the canvas, or press `Tab`. The nodes are sorted 
 
 Under the chosen category stand its groups, such as *Shapes* and *Light* in **3D**. Click one to jump to it, or press
 `Ctrl` with the arrow up or down (or the page keys). The arrows alone go from node to node, `→` into the list and `←` back.
+The Library (key `B`) shows the same categories with their groups.
 
 Or just write what you look for, in English or French: **smooth**, **film**, **3d box**. The search looks in all categories.
 Pull a wire onto an empty place, and you see only what takes it. **Last used** and, for a wire, **Fits best** stand on top.

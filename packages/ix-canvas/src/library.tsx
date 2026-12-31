@@ -1,5 +1,5 @@
 // The Library, at the left of the canvas: building blocks from ArtLux, from this PC and from the team, and the nodes of the browser. One takes a thing with the hand, or with Enter.
-import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { BLOCK_SHELVES, PATCH_SHELF } from '@artlux/ix-contracts';
 import type { LibraryKind, LibraryView, Need, Project, Value } from '@artlux/ix-contracts';
@@ -17,7 +17,7 @@ import { family, machineAt } from './model.ts';
 import { place, placeAlone, spotAt } from './placing.ts';
 import type { Item } from './placing.ts';
 import { scoreWord, wordsOf } from '@artlux/ix-contracts';
-import { BEST, findNodes, LAST, nothing, shelves } from './search.ts';
+import { BEST, findNodes, headed, LAST, nothing, shelves } from './search.ts';
 import type { Found } from './search.ts';
 import { tryBlock } from './try-block.ts';
 import { textOf } from './values.ts';
@@ -34,7 +34,7 @@ const NAMES: Record<LibraryKind, string> = { artlux: 'ArtLux', mine: 'Mine', tea
 const HERE = 'In this project', MOST = 60;
 
 type Block = LibraryView['blocks'][number];
-type Line = { key: string; name: string; about: string; item: Item; from?: LibraryView; block?: Block; node?: Found };
+type Line = { key: string; name: string; about: string; item: Item; from?: LibraryView; block?: Block; node?: Found; /** The name of its group, on the first of the group. */ head?: string };
 interface Shelf { name: string; lines: Line[]; /** Folded at first. */ shut?: true }
 const lineOf = (v: LibraryView, b: Block): Line => ({ key: `${v.id}/${b.card.id}`, name: b.card.name, about: b.card.sheet.about ?? '', item: { library: v.id, block: b }, from: v, block: b });
 const nodeLine = (f: Found): Line => ({ key: f.key, name: f.name, about: short(f.about), item: { found: f }, node: f });
@@ -44,8 +44,8 @@ const ofShelf = (v: LibraryView | undefined, name: string) => (v?.blocks ?? []).
 function shelvesOf(project: Project, path: string, lib: Parameters<typeof shelves>[2], recent: readonly string[], views: readonly LibraryView[], from: LibraryKind): Shelf[] {
   const view = views.find(v => v.kind === from), root = path === 'root', blocks = BLOCK_SHELVES.map((name): Shelf => ({ name, lines: ofShelf(view, name) })), patches: Shelf = { name: PATCH_SHELF, lines: ofShelf(view, PATCH_SHELF) };
   if (from !== 'artlux') return [...(root ? [...blocks, patches] : [patches, ...blocks])].filter(s => s.lines.length);
-  const own = (k: string) => k.startsWith('block:') || k.startsWith('puck:'), all = shelves(project, path, lib, recent).filter(s => s.name !== BEST && s.name !== LAST).map(s => ({ name: s.name, items: s.groups.flatMap(g => g.items).filter(f => f.key !== 'new channel') }));
-  const here: Shelf = { name: HERE, lines: all.flatMap(s => s.items.filter(f => own(f.key) && !f.not)).map(nodeLine) }, nodes = all.map((s): Shelf => ({ name: s.name, lines: s.items.filter(f => !own(f.key) && !f.not).map(nodeLine), shut: true }));
+  const own = (k: string) => k.startsWith('block:') || k.startsWith('puck:'), all = shelves(project, path, lib, recent).filter(s => s.name !== BEST && s.name !== LAST).map(s => ({ name: s.name, groups: s.groups.map(g => ({ ...g, items: g.items.filter(f => f.key !== 'new channel') })) }));
+  const here: Shelf = { name: HERE, lines: all.flatMap(s => s.groups.flatMap(g => g.items).filter(f => own(f.key) && !f.not)).map(nodeLine) }, nodes = all.map((s): Shelf => ({ name: s.name, lines: headed(s.groups, f => !own(f.key) && !f.not).map(x => ({ ...nodeLine(x.f), ...(x.head !== undefined && { head: x.head }) })), shut: true }));
   // Two shelves of blocks and of nodes may have one name: the nodes say what they are.
   const named = nodes.map(s => (blocks.some(b => b.name === s.name) ? { ...s, name: `${s.name}: nodes` } : s));
   return (root ? [...blocks, here, { ...patches, shut: true as const }, ...named] : [patches, here, ...named, ...blocks.map(b => ({ ...b, shut: true as const }))]).filter(s => s.lines.length);
@@ -112,7 +112,7 @@ export const LibraryPanel = memo(function LibraryPanel({ project, path, close, b
       {view?.reading && !text.trim() && <p className="says" role="status">{view.reading.all ? `Reading: ${view.reading.done} of ${view.reading.all}` : 'Reading'}</p>}
       {shown.map(s => <div key={s.name} role="group" aria-label={s.name}>
         <h4>{text.trim() ? s.name : <button tabIndex={-1} aria-expanded={open(s)} onClick={() => { const f = fold(s), was = open(s); setFolds(x => ({ ...x, [f]: !was })); }}><i>{open(s) ? '▾' : '▸'}</i>{s.name}</button>}</h4>
-        {open(s) && s.lines.map(l => <Card key={l.key} line={l} on={l.key === at} id={id(l.key)} where={!!text.trim() && !!l.from && l.from.kind !== 'artlux' ? NAMES[l.from.kind] : undefined} onTake={e => { setAt(l.key); if (!e.button) take(l, e); }} onPut={() => put(l)} />)}</div>)}
+        {open(s) && s.lines.map(l => <Fragment key={l.key}>{l.head && <p className="group">{l.head}</p>}<Card line={l} on={l.key === at} id={id(l.key)} where={!!text.trim() && !!l.from && l.from.kind !== 'artlux' ? NAMES[l.from.kind] : undefined} onTake={e => { setAt(l.key); if (!e.button) take(l, e); }} onPut={() => put(l)} /></Fragment>)}</div>)}
       {!shown.length && (text.trim() ? <p className="says">{views.some(v => v.reading) ? 'Nothing by that name so far: a library is still being read.' : nothing(text)}</p>
         : team ? <><p className="says">A folder that all of you reach, for the blocks of the team.</p>{side.chooseTeam && <p className="buttons"><Bt onClick={() => void choose()}>Choose the folder…</Bt></p>}</>
         : !view?.away && !view?.reading && !view?.broken.length && <p className="says">Nothing is kept here yet. Choose a block on the canvas, then <b>Keep in the Library</b> at the right.</p>)}

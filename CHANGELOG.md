@@ -6,7 +6,7 @@
   *3D*, *SDF* and *Outputs*, the same in the node browser, the Library, the help, the page of all nodes and for the assistant.
   The former *Shaders* are in *Pictures*. The search still finds nodes by the old names. No node is renamed and no project
   changes. In the node browser the groups of a category stand under its name: click one, or press `Ctrl` with the arrow up or
-  down. See [find a node](docs/INTERACTIVE-START.md#find-a-node).
+  down. The Library shows the groups too. See [find a node](docs/INTERACTIVE-START.md#find-a-node).
 - **A wind, water and a wind turbine that sound more real, and sounds of your own.** The new node *PdSound* has these three ready, made by
   comparing them with recordings from outdoors. It also plays a Pure Data patch from a `.pd` file: each `[r name]` in it becomes a pin. A patch that hangs or stops is started again, and the other sounds play on. See
   [a sound of your own](docs/INTERACTIVE-START.md). **Not tested yet:** a real sound card, macOS and Linux. The program that plays it
