@@ -131,13 +131,36 @@ Nothing else of weight. Many exports are used only in their own file; that is no
   (finding 12). The other skips are for one system or no network.
 - No save that loses work. Lists of film endings exist in several places; only one has drifted (finding 4).
 
+## Second round: the parts that were not read (on 2ea1b0b6)
+
+Repaired, each shown first by a test that failed:
+
+13. **A dark table after *Stop*.** A show is started over an open room with a table, and stopped while the first
+    project (or the first black) still fades in. The room of the author was never replaced, so `stage.end` did
+    not fade the table back, and its black stayed, also over pages loaded later, until the next show.
+    CONFIRMED (`app-stage.test.ts`).
+14. **The list of Content failed until a restart.** A `.hdr` that was renamed, or held by another program,
+    between the walk of the folder and its reading made `skyOf` throw. That ended the one reading of all files,
+    and every later list was refused. CONFIRMED (`app-content.test.ts`).
+
+Not shown, not repaired:
+
+- A second change of a show that takes over after the first has swapped, and then cannot read its project,
+  would leave the room black (`stage.go`). The player sends it only after 60 s without an answer, and the waits
+  of the stage add up to about 50 s, so it needs a very slow disk.
+- `ix-scene` `host.ts` `open()`: if warming the card threw after a scene is installed, its assets would be
+  disposed while it plays. No throw from there was found.
+
+Looked at and found sound: `projects.ts`, `outputs.ts`, `browser-output.ts`, `wake.ts`, the content actions
+(move, replace, remove), `player.ts`, `hours.ts`, `end.ts`; `ix-mcp` `tools.ts` and `schedule.ts` (read for
+lost work and for what reaches the author unasked; their logic has its own tests); `chat.tsx`, `brief.ts`,
+`trouble.ts`; loading and unloading of scenes in `host.ts`.
+
 ## Still not read, or only in part
 
-`chat.tsx` (searched only), `ix-chat` `brief.ts` and `trouble.ts`, most of `ix-mcp` project logic (`tools.ts`,
-`edit`, `library`, `rehearse`, `schedule`, `mend`, `outline`, `parts`, `dead`), `ix-show` `player.ts`,
-`hours.ts`, `end.ts`, `main/outputs.ts` and parts of `stage.ts`, `projects.ts`, `content.ts`, `wake.ts`,
-`browser-output.ts`, the types of the preload, the shader code and most of `ix-draw` outside freeing,
-`ix-scene/src/host.ts`, the puck widgets and simulator, and the content of most tests.
+Most of `ix-mcp` `edit`, `library`, `rehearse`, `mend`, `outline`, `parts`, `dead`; the drawing and card
+warming of `ix-scene/src/host.ts`; the types of the preload, the shader code and most of `ix-draw` outside
+freeing, the puck widgets and simulator, and the content of most tests.
 
 Big files (`main/index.ts`, `drawer.ts`): no split proposed now. Outside the scope, still open from 12-28:
 the Cameo lamp default is Show's library data.
