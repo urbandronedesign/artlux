@@ -1,7 +1,7 @@
 // The edits of the contract, tried on a copy. A refusal says which one, why, what is there, and how a right one looks.
 import { FORMULA, ID, LIBRARY, libraryPins, ON_TABLE, PUCKS, readFormula, SENDERS } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Machine, Pins, Project, PuckId, SendBy } from '@artlux/ix-contracts';
-import { applyEdits, freshId, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
+import { applyEdits, freshId, graphAt, graphs, pinsOfNode, playedNodes } from '@artlux/ix-project';
 import { ADDS_SENDER, HERE, codesOf, reordered, sending } from './border.ts';
 import { fitPlan, noFit, SIZES } from '@artlux/ix-content/fit';
 import { brief, full } from './brief.ts';
@@ -10,9 +10,9 @@ import { FRAME_TEXT, FRAME_SHORT, FRAMES, MAKE_FRAME, makeFrame, splitName } fro
 import { block, blockExample, blockNames, pinsOfBlock, recipe, recipeNames } from './library.ts';
 import { SCENES } from './skills.ts';
 import { colours, ends, FIELDS, idFrom, mend, putRight } from './mend.ts';
-import { fromFile, named, settle, takenBy } from './settle.ts';
+import { byThreshold, fromFile, named, settle, takenBy } from './settle.ts';
 import { makeRest, REST_TEXT } from './rest.ts';
-import { MAKE_PUCK, makePuck, openHands, pucksOf } from './pucks.ts';
+import { MAKE_PUCK, makePuck, openHands, openNodes, pucksOf } from './pucks.ts';
 import { complete, machineAt, placeNodes, placeStates, reopen } from './place.ts';
 import type { Filled, Given } from './place.ts';
 import { channelNames, deviceNames, graphNames, nodeNames, objectNames, outputNames, sentBy, stateNames } from './say.ts';
@@ -20,7 +20,7 @@ import { pinText, hasCode } from './outline.ts';
 import { asSetting } from './tracks.ts';
 import { CAME, Other, sceneEdits, SCENES_TEXT } from './scenes.ts';
 import { byWire } from './wires.ts';
-import { freeScreen, needsTable, NO_TABLE, screenFor, watched, withoutTable, peopleScreen } from './floor.ts';
+import { freeScreen, needsTable, NO_TABLE, screenFor, watched, wheres, withoutTable, peopleScreen } from './floor.ts';
 import { nearestRight, undead } from './dead.ts';
 import { cable, cuts, hasGroup, intoPart, intoParts, pinNames } from './parts.ts';
 import type { Cut } from './parts.ts';
@@ -106,7 +106,7 @@ An input marked (optional) is wired and set as any other; the canvas only hides 
 PARTS addPart {as: "block"|"puck", part: {id, name, inputs?: [{name, kind}], outputs?: [{name, kind}], graph?: {nodes: {id: node}, wires: [{from: pin, to: pin}]}}} the nodes "in" (use "in") and "out" (use "out") are made if missing: inputs come out of in, outputs go into out. The node in also gives the event "start", each time the block begins: it is built in, so wire ["in", "start"] and never declare it. A puck UI needs a node "artlux/puck-page@1", or nobody sees its buttons and dials: it shows those whose setting "On Page" names its page, and those that name none (on every page) | setPins {as, id, inputs?, outputs?} the whole lists | addPin {as, id, side: "in"|"out", name, kind} one more | setSheet {as, id, sheet: {about?, tags?, shelf?} | null} what a block says about itself in the library | renamePin {as, id, side: "in"|"out", from, to} | renamePart {as, id, name} | removePart {as, id}
 ${FRAME_TEXT}
 kinds: number, switch, text, choice, colour {r,g,b 0..1}, point {x,y in mm from the top left corner of the table; 2D nodes: from the middle, 1000 high, and so say Puck and Touches with Units Picture}, list, transform (a place, from Transform (SRT)), content (a file such as "assets/sea.mp4"), picture, event (pins only).
-CHANNELS setChannel {id: "score", channel: {name: "game/score", kind, start, min?, max?, unit?, choices?, of: "table"|"puck", write: "all"|"logic", keep?: true}} | removeChannel {id}. Everywhere else a channel is called by its id ("score"), never by its name ("game/score")
+CHANNELS setChannel {id: "score", channel: {name: "game/score", kind, start, min?, max?, unit?, choices?, of: "table" (one for the piece)|"puck" (one per puck), write: "all"|"logic", keep?: true}} | removeChannel {id}. Elsewhere say its id ("score"), never its name
 PROJECT renameProject {name}: only when the author asks; the folder keeps its own.
 ROOM setOutput {id, output: {kind: "table", name, widthMm, heightMm} | {kind: "screen", name, width, height} | {kind: "strip", name, count, host, universe, channel, order: "rgb"|"rbg"|"grb"|"gbr"|"brg"|"bgr", protocol: "artnet"|"sacn"}} | setObject {id, object: {name, width, depth}} mm, for TableObject | removeOutput {id} (never a screen that was fitted, nor a sender, nor a lamp or strip with an address: the author does that) | renamePiece {output, from, to}. A screen may have "pieces", the objects one projector lights: its Screen node then has one input for each, called as the object, and no Picture. An object with "input" is a slice: it reads the input of that name, which several slices share (one wire, one input), and "part" [x, y, width, height] 0..1 is what it takes of that picture. "picture" {width, height} of a screen is the size of its pictures before they are cut; without it, that of the screen. Wire pictures into the inputs; the author adds, removes, fits them. Rename one with renamePiece only, or its wire is lost. A new strip has the host "127.0.0.1": the author sets the address. Where an output is sent (host, universe, channel, protocol, the mapping, the pieces and the "picture" of a screen) is never yours to change: send those fields as they are`;
 
@@ -172,14 +172,17 @@ export function prepare(p: Project, given: unknown[], places: Given = new Map(),
   // What can be meant one way only, and must be read before anything else is: other ways to write a connect, ids that cannot be, names of nodes.
   const where = (k: number, e: unknown) => `Edit ${k + 1 - old} (${line(String((e as Loose | null)?.do), 40)}): `;
   given = putRight(p, given.map((e, k) => ends(e, where(k, e))), where, (k, s) => { if (k >= old) early.push(s); });
-  const roomy = rooms(p, given.map(full), calls, skip); skip = roomy.skip; given = named(p, whose(roomy.list));
+  const roomy = rooms(p, given.map(full), calls, skip); skip = roomy.skip; given = wheres(p, named(p, whose(roomy.list)), (k, s) => { if (k >= skip) early.push(s); });
   // Only the app knows from which library a part was taken.
   const lie = given.slice(skip).findIndex(e => (CLOSED as readonly unknown[]).includes((e as Loose | null)?.do));
   if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : /Device$/.test(d) ? 'for the author only, with the button Devices of the page Outputs: tell them which one is missing' : d === 'removeObject' ? 'for the author only, below the table on the page Outputs' : /Area$/.test(d) ? 'for the author only: an area is measured in the room' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
   if (!code) noCode(given.slice(skip));
-  const spreadOut = spread(p, given, skip), { from, made: spreaded } = spreadOut, said = early, list = colours(p, spreadOut.list, (k, s) => { if (from[k]! >= 0) said.push(s); }), recipes = [...calls, ...spreaded], left = new Set<string>(), { given: right, ...placed } = place(p, list, places, from, left, said), n = right.length, made = { ...placed, asked: n, said: [...new Set(said)], made: [...recipes, ...new Set(said), ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, n)), ...unseen(placed.project, placed.edits.slice(0, n)), ...pucksOf(placed.project, placed.edits.slice(0, n))] };
+  const spreadOut = spread(p, given, skip), { from, made: spreaded, unsaid, blocks } = spreadOut, said = early, list = colours(p, spreadOut.list, (k, s) => { if (from[k]! >= 0) said.push(s); }), recipes = [...calls, ...spreaded], left = new Set<string>(), { given: right, ...placed } = place(p, list, places, from, left, said), n = right.length, made = { ...placed, asked: n, said: [...new Set(said)], made: [...recipes, ...new Set(said), ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, n)), ...unseen(placed.project, placed.edits.slice(0, n)), ...pucksOf(placed.project, placed.edits.slice(0, n))] };
   // Nothing dead that this call brought stays behind, whatever edit made it: a wire inside of a new part is not looked at by the contract.
   const dead = undead(p, made.project, made.edits); const r = dead.edits.length ? applyEdits(made.project, dead.edits, libraryPins) : null; if (r?.ok) { made.edits = [...made.edits, ...dead.edits]; made.project = r.project; } if (!r || r.ok) made.made = [...dead.said, ...made.made];
+  const open = openNodes(made.project, unsaid), o = open.edits.length ? applyEdits(made.project, open.edits as Edit[], libraryPins) : null;
+  if (o?.ok) { made.edits = [...made.edits, ...open.edits as Edit[]]; made.project = o.project; made.said = [...made.said, ...open.said]; made.made = [...made.made, ...open.said]; }
+  made.made = [...made.made, ...blocks.flatMap(b => gives(made.project, b) ?? [])];
   const no = made.project === p ? null : sending(p, made.project);
   if (!code) {
     // Once more, with the names put right: "code" is Code, "three" is ThreeJS. Then in the result, whatever way it came: only code that is there already.
@@ -214,7 +217,7 @@ export function twoPages(p: Project): string {
   return '';
 }
 /** A recipe by its name stands for its edits: a small model cannot write twenty of them in one JSON. `from`: which edit of the call each one came from. */
-function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; from: number[]; made: string[] } {
+function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; from: number[]; made: string[]; unsaid: Set<string>; blocks: Put[] } {
   // A block is made of nodes that are there: written before them, it waits until they are.
   // But not longer than until an edit speaks of the block itself.
   const until = (x: Loose, i: number) => { const id = String(x.id ?? idFrom(String(x.name ?? ''))), k = given.findIndex((y, k) => k > i && ((z: Loose | null) => z?.id === id || z?.graph === `block:${id}` || z?.node?.use === `block:${id}`)(y as Loose | null)); return k < 0 ? given.length : k; };
@@ -234,6 +237,8 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
   // What waits already was said when it came.
   const say = (i: number, s: string) => { if (i >= skip) made.push(s); };
   const pages = new Map<string, Loose>();
+  /** The building blocks of this call, to say at the end what of them reaches the logic. */
+  const blocks: Put[] = [];
   const one = (e: unknown, i: number, ofRecipe = false): void => {
     if (e === GONE) return;
     // Several wires in one connect: each is one, under its number.
@@ -272,6 +277,7 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     if (u) say(i, u.said);
     const h = x?.do === 'makeRest' ? makeRest(soFar(p, list), x) : null; if (h) say(i, h.said); else if (x?.do === 'makeRest') { say(i, 'It has a beginning and an end already, or nobody does anything here: nothing was made.'); return; }
     if (k) say(i, k.said);
+    if (b && i >= skip && b.edits.length) blocks.push({ node: b.node, ...(typeof x!.play === 'string' || x!.play === true ? { played: true } : {}) });
     if (b) say(i, `Building block "${b.name}": node ${word(b.node)}${b.state ? `, played by the new state ${word(b.state)}; it has these arrows already: ${b.edits.flatMap(y => { const o = y as Loose; return o.do === 'addArrow' ? [`${o.arrow.id} (${o.arrow.from} to ${o.arrow.to})`] : []; }).join(', ') || 'none'}. Change those with changeArrow, and add only what is missing` : ''}.${b.said}`);
     const q = x?.do === 'makeParts' ? partsOf(p, x, list, i + 1 - skip) : x?.do === 'connect' || x?.do === 'disconnect' ? cables(p, x, list, i + 1 - skip) : null; if (q) say(i, q.said);
     const pins = x?.do === 'addPin' ? onePin(p, x, list, i + 1 - skip) : null;
@@ -295,9 +301,29 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     say(i, `${word(String(e!.id))} had no wire to the Table, so nobody would see it: it is wired now.`);
   }
   apart(p, list as (Loose | null)[], (k, s) => say(from[k]! + skip, s));
-  openHands(p, list as (Loose | null)[]);
+  const unsaid = openHands(p, list as (Loose | null)[]);
   onScreens(p, list as (Loose | null)[], outs(), picked, turned, (i, s) => say(i, s), made);
-  return { list, from, made };
+  return { list, from, made, unsaid, blocks };
+}
+interface Put { node: string; played?: true }
+/** After addBlock nobody knows what of it reaches the logic: one wire that works as it is written. A wire that the same call brought is not said again. */
+function gives(q: Project, { node, played }: Put): string | null {
+  const g = q.root; if (!Object.hasOwn(g.nodes, node)) return null;
+  const out = pinsOfNode(q, 'root', node, libraryPins)?.out ?? [], events = out.filter(o => o.kind === 'event' && o.name !== 'finished'), ends = out.some(o => o.name === 'finished');
+  const wired = (from: string, name: string) => g.wires.some(w => w.from[0] === from && w.from[1] === name), autos = Object.keys(g.nodes).filter(k => g.nodes[k]!.machine), l = (x: typeof out) => some(x.map(o => pin(o.name)), 8);
+  if (played) {
+    const players = autos.filter(k => playedNodes({ nodes: { [k]: g.nodes[k]! }, wires: [] }).has(node)), a = players[0]; if (a === undefined || ends && !events.length) return null;
+    // What a state plays speaks through its Automata: its events are pins there, and a wire back into the same Automata brings one to an arrow.
+    const word1 = (pinsOfNode(q, 'root', a, libraryPins)?.in ?? []).find(w => w.name !== 'nobody' && !g.wires.some(x => x.to[0] === a && x.to[1] === w.name))?.name, e = events[0];
+    const heard = e ? ` Its events come out of ${word(a)}: ${some(events.map(o => `${a}.${pin(o.name)}`), 8)}. An arrow hears one through a wire: ${word1 === undefined ? 'add one with "when": {"word": "go"}, then ' : ''}${json({ do: 'connect', from: `${a}.${e.name}`, to: `${a}.${word1 ?? 'go'}` })}.` : '';
+    return ends ? `${word(node)} is played by a state.${heard}` : `${word(node)} is played by a state, so it is seen only in that state, and it never says finished: for one that stands always, leave out "play".${heard}`;
+  }
+  const next = events.find(o => !wired(node, o.name)); if (!next || !autos.length) return null;
+  const words = autos.flatMap(a => (pinsOfNode(q, 'root', a, libraryPins)?.in ?? []).map(w => ({ a, w: w.name, free: !g.wires.some(x => x.to[0] === a && x.to[1] === w.name) })));
+  const to = words.find(x => x.free && x.w !== 'nobody') ?? words.find(x => x.free) ?? words[0];
+  // Its picture too, where a screen waits for one.
+  const picture = out.find(o => o.kind === 'picture' && !wired(node, o.name)), screen = picture ? freeWall(q) : null, show = screen !== null ? ` To show it: ${json({ do: 'connect', from: `${node}.${picture!.name}`, to: `${screen}.Picture` })}.` : '';
+  return to ? `${word(node)} gives the events ${l(events)}. Such as ${json({ do: 'connect', from: `${node}.${next.name}`, to: `${to.a}.${to.w}` })}.${show}` : `${word(node)} gives the events ${l(events)}. No arrow of ${word(autos[0]!)} waits for a word yet: add one with "when": {"word": "go"}, then ${json({ do: 'connect', from: `${node}.${next.name}`, to: `${autos[0]}.go` })}.${show}`;
 }
 /** Which screen each new Screen node is for: the floor or wall that its picture hears of, else one that nobody walks on. */
 function onScreens(p: Project, list: (Loose | null)[], outs: Record<string, Loose>, picked: Map<object, number>, turned: Map<string, { i: number; ids: Set<string> }>, say: (i: number, s: string) => void, made: string[]): void {
@@ -578,7 +604,7 @@ function firstFit(p: Project, [e, ...rest]: Edit[]): number {
     // The same thing is made here: then this one was not only written too early.
     if (/^add/.test(x.do) && idOf(x) !== undefined && idOf(x) === idOf(e!)) return -1;
     const r = applyEdits(now, [x], libraryPins); if (!r.ok) continue;
-    now = r.project; if (applyEdits(now, [e!], libraryPins).ok) return i + 1;
+    now = r.project; if (applyEdits(now, [e!], libraryPins).ok || e!.do === 'connect' && settle(now, e, [])) return i + 1;
   }
   return -1;
 }
@@ -704,6 +730,7 @@ function lesson(p: Project, edits: Edit[], index: number, reason: string, given:
     const path = String(e.graph ?? 'root'), [node, name] = e.to as [string, string], made = splitName(was, path, node, name, 'Each', n => freshId([...Object.keys(was.blocks), ...Object.keys(was.pucks), ...graphs(was).flatMap(g => Object.keys(g.graph.nodes))], idFrom(n) ?? 'frame'));
     if (made) tips.unshift(`For each item its own copy of ${word(node)}, with its own memory: ${json({ do: 'makeForEach', ...(path !== 'root' && { graph: path }), name: 'Each', nodes: [node], split: [`${node}.${name}`] })}, then wire the list into ${word(made[0])}.${pin(made[1])}. In "nodes" name all that works on one item, also what draws it.`);
   }
+  const fires = e.do === 'connect' && /gives a switch[;:].* takes an event/.test(reason) ? byThreshold(was, e) : null; if (fires) tips.unshift(fires);
   if (/needs a colour|takes a colour/.test(reason)) tips.push('A colour is "#ff8800".');
   if (/cannot be an id/.test(reason)) tips.push('An id has letters, digits, - and _, and begins with a letter.');
   const ex = known && !wires && !tips.some(t => t.includes('{"do":')) ? example(was, e, said as Do) : null, one = Math.max(0, ...from) === 0;

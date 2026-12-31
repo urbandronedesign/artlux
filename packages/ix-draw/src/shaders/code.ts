@@ -18,6 +18,14 @@ const lineOf = (s: string, at: number) => s.slice(0, at).split('\n').length;
 const uses = (s: string, name: string) => new RegExp(`\\b${name}\\b`).test(s);
 const defines = (s: string, name: string) => new RegExp(`\\b(?:float|int|bool|vec[234]|ivec[234]|mat[234]|void)\\s+${name}\\s*\\(|\\bstruct\\s+${name}\\b|#\\s*define\\s+${name}\\b`).test(s);
 
+const TYPE = '(?:float|int|uint|bool|[iub]?vec[234]|mat[234](?:x[234])?|void)';
+/** Is the name made by the author: a variable (also further down a list of them), a parameter, a function or a #define. */
+function declares(s: string, name: string): boolean {
+  if (new RegExp(`(?:\\b${TYPE}|#[ \\t]*define)[ \\t\\n]+${name}\\b`).test(s)) return true;
+  // What stands in brackets says nothing about `int a = min(1, 2), name;`.
+  let flat = s; for (let was = ''; was !== flat;) { was = flat; flat = flat.replace(/\([^()]*\)/g, ' '); }
+  return new RegExp(`\\b${TYPE}\\s+(?:[A-Za-z_]\\w*\\s*(?:\\[[^\\]]*\\])?\\s*(?:=[^,;{}()]*)?,\\s*)+${name}\\b`).test(flat);
+}
 /** Rounds that one pixel would make in loops inside each other. More than this and the graphics card stands still for seconds. */
 export const MOST_ROUNDS = 200_000;
 
@@ -122,6 +130,10 @@ export function build(code: string, kind: For = 'shader'): Built {
     if (c.type !== 'int' || c.size) return bad(at.get(c.id)!, `${c.id} is how many there are in ${l.id}, and the node writes it: uniform int ${c.id};`);
     uniforms.splice(i, 1); l.count = true;
   }
+  // A count that the code reads and nobody made: only the count of that list can be meant, and the node writes it. Its line goes before the author's
+  // first one, so the text stays as written and its lines keep their numbers.
+  let counted = '';
+  for (const l of uniforms.filter(u => u.size && !u.count)) { const n = `${l.id}Count`; if (uses(s, n) && !declares(s, n)) { l.count = true; counted += `uniform int ${n};\n`; } }
   const places = uniforms.reduce((n, u) => n + (u.size ?? 0), 0);
   if (places > MOST_IN_LISTS) return bad(1, `The lists hold ${places} together: ${MOST_IN_LISTS} is the most that every graphics card takes`);
   if (uniforms.length > 64) return bad(1, 'More than 64 uniforms');
@@ -132,6 +144,7 @@ export function build(code: string, kind: For = 'shader'): Built {
   cut(/^[ \t]*#\s*(version|extension|ifdef\s+GL_ES\s*\n\s*precision[^\n]*\n\s*#\s*endif)[^\n]*/gm); cut(/\bprecision\s+\w+\s+\w+\s*;/g);
   // What other programs call the finished colour, and the place.
   let before = /\b(?!return\b|else\b)[A-Za-z_]\w*[ \t]+texture2D\b/.test(text) ? '' : '#define texture2D texture\n'; // unless they made it themselves
+  before += counted;
   if (kind === 'shader') {
     text = text.replace(/\bgl_FragColor\b/g, 'fragColour').replace(/^([ \t]*)(?:layout\s*\([^)]*\)\s*)?out\s+(?:\w+p\s+)?vec4\s+(\w+)\s*;/gm, (all, _, n: string) => { if (n !== 'fragColour') before += `#define ${n} fragColour\n`; return blank(all); });
     text = text.replace(/^([ \t]*)(?:varying|in)\s+(?:\w+p\s+)?vec2\s+(\w+)\s*;/gm, (all, _, n: string) => { if (n !== 'uv') before += `#define ${n} uv\n`; return blank(all); });

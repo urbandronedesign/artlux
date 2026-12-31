@@ -1,7 +1,7 @@
 // The interface around a puck: one edit that makes all of it, and what the page looks like in numbers, because a model that writes nodes does not see that two buttons lie on each other.
 import { hasItems, itemsOf, LIBRARY, libraryPins, PUCKS, pucksOf as knownPucks, TAPS, WRITES } from '@artlux/ix-contracts';
 import type { Edit, Project, Value } from '@artlux/ix-contracts';
-import { freshId, graphs } from '@artlux/ix-project';
+import { freshId, graphs, writesChannel } from '@artlux/ix-project';
 import { arrange, doubts, extent, FINGER_MM, isRing, KINDS, PAGE, thingsOf } from '@artlux/ix-puck/layout';
 import { channelNames } from './say.ts';
 import { asStates } from './states.ts';
@@ -70,12 +70,20 @@ export function makePuck(was: Project, x: Loose, no: (t: string) => never): { ed
   return { edits, said: [`Puck UI ${word(id)} for ${nr ? `puck ${nr}` : 'every puck'}.`, ...(kept.length ? [`What is chosen: ${kept.map(o => `${id}.${o.name}`).join(', ')}, a text, empty for none. Wire it to what takes a text. For a condition of an Automata, give the ring a "channel" too.`] : []), ...(events.length ? [`Its events: ${events.map(o => `${id}.${o.name}`).join(', ')}. Connect each one to a word of the Automata, or nothing happens when one presses.`] : []), ...(values.length ? [`It changes the channels ${values.map(word).join(', ')}. To use one, on any input of any node: ${json({ do: 'setInput', graph: 'block:<id>', id: '<node>', name: '<Pin>', input: { channel: values[0], ...(ofPuck(values[0]!) && { puck: 1 }) } })}${ofPuck(values[0]!) ? ', and "puck": 2 for the other person' : ''}`] : []), ...notes].join(' ') };
 }
 
-/** A channel that a hand changes must be open to hands. Of these edits only: one that the author has closed stays closed, and the check says it. */
-export function openHands(p: Project, edits: (Loose | null)[]): void {
+/** A channel that a hand changes must be open to hands. Of these edits only: one that the author has closed stays closed, and the check says it.
+ *  Gives the new channels that did not say who writes them: `openNodes` looks at those again, when the wires are there. */
+export function openHands(p: Project, edits: (Loose | null)[]): Set<string> {
+  const unsaid = new Set<string>();
   const by = new Set<string>(), take = (n: Loose | undefined) => { if (n && WRITES[String(n.use)] && n.set?.Channel) by.add(String(n.set.Channel)); };
   for (const g of graphs(p)) if (g.kind === 'puck') for (const n of Object.values(g.graph.nodes)) take(n);
   for (const e of edits) { if (e?.do === 'addNode') take(e.node); if (e?.do === 'addPart') for (const n of Object.values((e.part?.graph?.nodes ?? {}) as Loose)) take(n as Loose); if (e?.do === 'setSetting' && e.name === 'Channel') by.add(String(e.value)); }
-  for (const e of edits) if (e?.do === 'setChannel' && typeof e.channel === 'object' && e.channel) { const c = e.channel as Loose; c.of ??= 'table'; const hand = by.has(e.id) || by.has(c.name); if (hand && !Object.hasOwn(p.channels, e.id)) c.write = 'all'; else c.write ??= hand ? 'all' : 'logic'; }
+  for (const e of edits) if (e?.do === 'setChannel' && typeof e.channel === 'object' && e.channel) { const c = e.channel as Loose; c.of ??= 'table'; if (c.write === undefined && !Object.hasOwn(p.channels, e.id)) unsaid.add(String(e.id)); const hand = by.has(e.id) || by.has(c.name); if (hand && !Object.hasOwn(p.channels, e.id)) c.write = 'all'; else c.write ??= hand ? 'all' : 'logic'; }
+  return unsaid;
+}
+/** A new channel that was closed to nodes only because nothing was said, and that a node Channel of this piece writes: it was made to be written. */
+export function openNodes(is: Project, unsaid: ReadonlySet<string>): { edits: Loose[]; said: string[] } {
+  const ids = [...unsaid].filter(id => Object.hasOwn(is.channels, id) && is.channels[id]!.write === 'logic' && graphs(is).some(({ graph }) => Object.entries(graph.nodes).some(([k, n]) => n.set?.Channel === id && writesChannel(graph, k, n))));
+  return { edits: ids.map(id => ({ do: 'setChannel', id, channel: { ...is.channels[id]!, write: 'all' } })), said: ids.map(id => `Taken as "write": "all" for the channel ${word(id)}: a node writes into it. For the states of an Automata only, say "write": "logic".`) };
 }
 
 const mm = (v: number) => Math.round(v);

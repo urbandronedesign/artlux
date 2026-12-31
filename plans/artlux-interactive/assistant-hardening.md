@@ -146,3 +146,8 @@ the version, and played them. They agreed on 12 of 14 as a whole.
 than 10 refused edits in 100 is not reached. What the round is good for: it showed four places where a good plan was lost
 in our tools (a switch into a word of an Automata, a Channel that may not write, a wall block offered as a state, no word on how
 its events are wired) and one in the Shader. They are step A7. Its effect is not measured.
+
+**A7 is built.** A switch into a word of an Automata goes through a *Threshold*. A new channel that a *Channel* node writes is open
+to it. After a ready block is added, the answer says one wire that works. A list in a *Shader* gets its count by itself. The area's
+name is taken in other letters too. Found in the review: a block that a state plays **is** heard, through the outputs of its Automata
+(`logic.Start` > `logic.go`). The first version said the opposite. It is corrected, and a test plays it.

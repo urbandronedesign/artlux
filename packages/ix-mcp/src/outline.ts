@@ -192,4 +192,6 @@ export function detail(p: Project, at: string, content: Content | null): string[
 }
 
 const where = (x: Problem) => [x.part ?? '', x.node ?? '', x.state ?? ''].filter(Boolean).join('/') + (x.arrow ? ` arrow ${x.arrow}` : '') || (x.channel ? `channel:${x.channel}` : x.output ? `output:${x.output}` : 'project');
-export const problemLine = (p: Project) => (x: Problem): string => `${x.level} at ${line(where(x), 200)}: ${sentence(p, x.text)}`;
+/** A channel that is closed to nodes: the edit that opens it, whole, as setChannel takes a channel only so. */
+const opened = (p: Project, x: Problem): string => (x.channel && /only the logic may change/.test(x.text) && Object.hasOwn(p.channels, x.channel) ? `. To let it be written: ${JSON.stringify({ do: 'setChannel', id: x.channel, channel: { ...p.channels[x.channel]!, write: 'all' } })}` : '');
+export const problemLine = (p: Project) => (x: Problem): string => `${x.level} at ${line(where(x), 200)}: ${sentence(p, x.text)}${opened(p, x)}`;

@@ -1,7 +1,7 @@
 // What `mend` cannot do with one edit in the place of one: an edit that asks for what is there already, or takes away what is gone, does nothing; one that says two things becomes two.
 // Only an edit that was refused comes here. What could be two things, or a slip of the pen, stays refused; what was done instead is always said.
 import { libraryPins } from '@artlux/ix-contracts';
-import type { Machine, PinSpec, Project } from '@artlux/ix-contracts';
+import type { Graph, Machine, PinSpec, Project } from '@artlux/ix-contracts';
 import { freshId, graphAt, pinsOfNode } from '@artlux/ix-project';
 import { machineAt } from './place.ts';
 import { nodeNames, outputNames, stateNames } from './say.ts';
@@ -52,6 +52,8 @@ export function settle(p: Project, given: unknown, said: string[]): unknown[] | 
     if (e.do === 'addState' && has(at.states, e.id) && isObj(e.state) && within(e.state, at.states[e.id])) return there('state', e.id);
     if (a && e.do === 'addArrow' && at.arrows.some(x => x.id === a.id && within(a, x))) return there('arrow', a.id);
   }
+  // An arrow hears events. A switch into a word of an Automata can only mean: when it goes on.
+  if (e.do === 'connect' && g) { const l = switched(p, e, said); if (l) return l; }
   if (e.do === 'removeNode' && g && !has(g.nodes, e.id)) {
     // "logic/rest": a state, written as look writes its place.
     const [node, ...way] = String(e.id).split('/'), last = way.pop(); if (last !== undefined && has(g.nodes, node) && g.nodes[node]!.machine) return [{ do: 'removeState', machine: { graph: e.graph ?? 'root', node, ...(way.length && { inside: way }) }, id: last }];
@@ -66,6 +68,9 @@ export function settle(p: Project, given: unknown, said: string[]): unknown[] | 
     const fits = (x: string[], w: readonly string[]) => x.every((v, i) => v === w[i]), l = g.wires.filter(w => fits(ends[0], w.from) && fits(ends[1], w.to));
     // One end only, or a node without its pin: the one wire that this can be.
     if (l.length === 1) return [{ ...e, from: [...l[0]!.from], to: [...l[0]!.to] }];
+    // The wire that was made of it, through a node between: that one is cut, or the switch would still be heard.
+    const via = !l.length ? throughNode(g, ends) : [];
+    if (via.length === 1) { said.push(`Taken as ${word(via[0]!.from[0])}.${pin(via[0]!.from[1])} > ${word(via[0]!.to[0])}.${pin(via[0]!.to[1])}: that is the wire of this switch.`); return [{ ...e, from: [...via[0]!.from], to: [...via[0]!.to] }]; }
     // Several, or another wire between the same two: which one was meant is the question.
     if (l.length || !ends[0].length || !ends[1].length || g.wires.some(w => w.from[0] === ends[0][0] && w.to[0] === ends[1][0])) return null;
     said.push(`There was no wire ${line(ends.map(x => x.map(pin).join('.')).join(' > '), 160)}, so nothing had to be cut.`); return [];
@@ -88,6 +93,32 @@ export function settle(p: Project, given: unknown, said: string[]): unknown[] | 
   }
   if (e.do === 'addPart' && (e.as === 'block' || e.as === 'puck') && isObj(e.part) && has(p[`${e.as as 'block' | 'puck'}s`], e.part.id) && within(e.part, p[`${e.as as 'block' | 'puck'}s`][e.part.id])) return there(e.as === 'puck' ? 'puck UI' : 'block', e.part.id);
   return null;
+}
+/** The node that fires when a switch goes on: Limit 0.5 is crossed as 0 becomes 1. */
+const ON = 'artlux/threshold@1', GOES = 'Goes Above';
+/** One that does just this with this switch already: its Limit and Margin as they come. */
+const goesOn = (g: Graph, from: readonly string[]): string | undefined => Object.keys(g.nodes).find(k => { const n = g.nodes[k]!, limit = n.in?.Limit, margin = n.in?.Margin, into = g.wires.filter(w => w.to[0] === k); return n.use === ON && (!limit || 'value' in limit && limit.value === 0.5) && (!margin || 'value' in margin && !margin.value) && into.length === 1 && into[0]!.to[1] === 'Value' && into[0]!.from[0] === from[0] && into[0]!.from[1] === from[1]; });
+/** The wires out of such a node that carry the switch of `ends[0]` to the word of `ends[1]`. */
+function throughNode(g: Graph, [from, to]: [string[], string[]]): Graph['wires'] {
+  const k = from.length === 2 && to.length === 2 ? goesOn(g, from) : undefined;
+  return k === undefined ? [] : g.wires.filter(w => w.from[0] === k && w.from[1] === GOES && w.to[0] === to[0] && w.to[1] === to[1]);
+}
+/** A switch wired to a word of an Automata. Null: something else; a number or a list stays refused, and so does any other input that takes an event. */
+function switched(p: Project, e: Obj, said: string[]): Obj[] | null {
+  const path = String(e.graph ?? 'root'), g = graphAt(p, path), from = e.from, to = e.to;
+  if (!g || !Array.isArray(from) || !Array.isArray(to) || !has(g.nodes, from[0]) || !has(g.nodes, to[0]) || !g.nodes[to[0]]!.machine) return null;
+  if (pinsOfNode(p, path, from[0], libraryPins)?.out.find(x => x.name === from[1])?.kind !== 'switch' || pinsOfNode(p, path, to[0], libraryPins)?.in.find(x => x.name === to[1])?.kind !== 'event') return null;
+  const old = goesOn(g, from), id = old ?? freshId(Object.keys(g.nodes), slug(`${from[0]}-${to[1]}`) || 'goes-on'), graph = e.graph ?? 'root';
+  const wire = (a: string[], b: string[]) => ({ do: 'connect', graph, from: a, to: b });
+  said.push(`Taken as ${word(from[0])}.${pin(String(from[1]))} > ${word(id)}.Value and ${word(id)}.${pin(GOES)} > ${word(to[0])}.${pin(String(to[1]))}: an arrow hears an event, and this Threshold${old ? ', which is there,' : ''} fires when the switch goes on.`);
+  return [...(old ? [] : [{ do: 'addNode', graph, id, node: { use: ON } }]), wire([...from], [id, 'Value']), wire([id, GOES], [...to])];
+}
+/** The same for any other input that takes an event, to be done by the one who asks: the node and its two wires. */
+export function byThreshold(p: Project, e: Obj): string | null {
+  const path = String(e.graph ?? 'root'), g = graphAt(p, path), [from, to] = [e.from, e.to];
+  if (!g || !Array.isArray(from) || !Array.isArray(to) || !has(g.nodes, from[0])) return null;
+  const id = freshId(Object.keys(g.nodes), slug(`${from[0]}-${from[1]}`) || 'goes-on'), graph = path === 'root' ? {} : { graph: path };
+  return `An event fires when a switch goes on through a Threshold: ${json({ do: 'addNode', ...graph, id, use: ON })}, then ${json({ do: 'connect', ...graph, from: from.join('.'), to: `${id}.Value` })} and ${json({ do: 'connect', ...graph, from: `${id}.${GOES}`, to: to.join('.') })}.`;
 }
 function pinsOfPart(p: Project, use: string): PinSpec[] { const [as, id] = use.split(':') as [string, string?], l = as === 'block' ? p.blocks : as === 'puck' ? p.pucks : undefined; return l && has(l, id) ? l[id]!.inputs as PinSpec[] : []; }
 

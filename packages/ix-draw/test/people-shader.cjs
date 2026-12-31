@@ -38,6 +38,20 @@ const HELP = `window.h = (() => {
     });
     ok('numbers and colours, each with its count; places behind the count hold 0', () => { const near = (a, b) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 1), `${JSON.stringify(r.kinds)}`); near(r.kinds[0], [51, 128, 64, 255]); near(r.kinds[1], [255, 128, 64, 255]); near(r.kinds[2], [0, 128, 64, 255]); near(r.kinds[3], [255, 0, 0, 255]); near(r.kinds[4], [0, 0, 0, 255]); });
 
+    // The line of the count is forgotten: the app adds it, the picture is the same, and a fault is still said at the author's line.
+    r = await run(async DOT => {
+      const big = { Width: 400, Height: 200, People: [{ x: 0, y: 0 }, { x: 300, y: 0 }] }, one = async Code => spot(await px(n('shader', { ...big, Code }, 'count'))).many;
+      return { with: await one(DOT), without: await one(DOT.replace('uniform int PeopleCount;\n', '')), said: said() };
+    }, DOT);
+    ok('a list whose count has no line draws as with the line', () => { assert.ok(r.with > 100 && r.without === r.with, JSON.stringify(r)); assert.deepEqual(r.said, []); });
+
+    // What the skill of the Shader says of bending: a ring of 200 round a person, read nearer to them, is seen further out; with + further in.
+    r = await run(async () => {
+      const see = async sign => { const Code = `uniform vec2 People[2];\nvoid main() { vec2 at = place(uv); vec2 q = at ${sign} normalize(at - People[0]) * 100.0; fragColour = vec4(vec3(step(abs(distance(q, People[0]) - 200.0), 20.0)), 1.0); }`; const p = await px(n('shader', { Width: 1000, Height: 1000, Code, People: [{ x: 0, y: 0 }] }, 'bend')); return [p.at(600, 500)[0], p.at(800, 500)[0]]; };
+      return { away: await see('-'), towards: await see('+') };
+    });
+    ok('reading nearer to a place bends a pattern away from it, and with + towards it', () => assert.deepEqual(r, { away: [0, 255], towards: [255, 0] }));
+
     // A material shares the code: the same lists, the same helpers. It shines green where its count says 2, and red where nearest and the list say so.
     r = await run(async () => {
       const Code = 'uniform vec2 People[8];\nuniform int PeopleCount;\nvoid main() { int i = nearest(People, PeopleCount, vec2(0.0)); colour = vec3(0.0); glow = vec3(i >= 0 && People[i].x == 5.0 ? 1.0 : 0.0, float(PeopleCount) * 0.5, 0.0); }';

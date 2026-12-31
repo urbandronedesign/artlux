@@ -76,6 +76,20 @@ test('a list: its line makes an input that takes many, the count is no input, an
   assert.deepEqual(shaderPins('uniform int PeopleCount;\nuniform vec2 At;').map(p => p.name), ['PeopleCount', 'At']);
   assert.match(hidden(b.body, namesIn(b.uniforms)), /int ixu_PeopleCount;[^]*ixu_People\[0\]/);
 });
+test('the count of a list that the code reads and nobody made is made by the app, before the author\'s first line', () => {
+  const read = 'uniform vec2 People[8];\nvoid main() {\n  fragColour = vec4(float(PeopleCount) + People[0].x);\n}', b = build(read);
+  assert.equal(b.fault, null); assert.deepEqual(b.uniforms.map(u => u.count), [true]);
+  assert.match(b.body, /uniform int PeopleCount;\n[^]*#line 1 1\nuniform vec2 People\[8\];\nvoid main/); assert.match(hidden(b.body, namesIn(b.uniforms)), /uniform int ixu_PeopleCount;/);
+  // The text is the author's: the same pins, and no line of it is added.
+  assert.deepEqual(shaderPins(read).map(p => p.name), ['People']); assert.equal(b.body.split('#line 1 1\n')[1]!.split('\n#line 1 2')[0], read);
+  // Made by the author in any way, not read at all, or the count of no list: nothing is added.
+  for (const made of ['uniform vec2 People[8];\nuniform int PeopleCount;', 'uniform vec2 People[8];\nint PeopleCount = 3;', 'uniform vec2 People[8];\nconst int A = 1, PeopleCount = 2;', 'uniform vec2 People[8];\nint a = max(1, 2), PeopleCount;', 'uniform vec2 People[8];\n#define PeopleCount 3', 'uniform vec2 People[8];\nfloat f(int PeopleCount) { return float(PeopleCount); }', 'uniform vec2 People[8]; // PeopleCount', 'uniform vec2 People;']) {
+    const x = build(made === 'uniform vec2 People[8]; // PeopleCount' ? main('  fragColour = vec4(People[0], 0.0, 1.0);', made) : main('  fragColour = vec4(float(PeopleCount));', made));
+    assert.equal(x.body.split('uniform int PeopleCount;').length - 1, made.includes('uniform int PeopleCount') ? 1 : 0, made);
+  }
+  // Inside a call it is read, not made.
+  assert.match(build(main('  int n = min(4, PeopleCount); fragColour = vec4(float(n));', 'uniform vec2 People[8];')).body, /uniform int PeopleCount;/);
+});
 test('a list that cannot be: said with its line in plain words, and the pin stays while the number is wrong', () => {
   const at = (top: string) => { const f = build(main('  fragColour = vec4(1.0);', top)).fault!; return [f.line, f.text] as const; };
   for (const [top, re] of [['uniform vec2[32] People;', /behind the name: uniform vec2 People\[32\]/], ['uniform vec2 People[101];', /from 1 to 100/], ['uniform vec2 People[];', /from 1 to 100/], ['uniform vec2 People[N];', /from 1 to 100/], ['uniform int People[3];', /not of int/], ['uniform vec2 time[3];', /name time is taken/],

@@ -1,11 +1,11 @@
 // A room that a sensor watches, and perhaps without a table: which screen is a floor or a wall for hands, which screen a new picture goes to,
 // and what stands in the way of making up a table. Without this a floor's picture went to the wall, and a puck page brought a table that nobody has.
-import { HANDS, HEARS_SENSOR, libraryPins } from '@artlux/ix-contracts';
+import { HANDS, HEARS_SENSOR, LIBRARY, libraryPins } from '@artlux/ix-contracts';
 import type { Edit, NumberedArea, Project, RoomArea } from '@artlux/ix-contracts';
-import { applyEdits, freshId } from '@artlux/ix-project';
+import { applyEdits, freshId, graphAt } from '@artlux/ix-project';
 import { areaFor } from '@artlux/ix-graph';
 import { complete } from './place.ts';
-import { quote } from './text.ts';
+import { only, quote } from './text.ts';
 
 type Loose = Record<string, any>;
 type Outs = Record<string, Loose>;
@@ -102,4 +102,31 @@ export function withoutTable(p: Project, edits: Loose[]): { edits: Loose[]; scre
     if (picture) { const over = add('words-over', 'blend-fx', values({ Fader: 1 })); wire(picture, [over, 'Picture']); wire(w.from, [over, 'Picture 2']); rest[shows] = { ...w, from: [over, 'Picture'] }; }
   } else { screen = add('wall', 'screen'); if (picture) wire(picture, [screen, 'Picture']); }
   return { edits: [...added, ...rest, ...wires], screen };
+}
+
+/** "floor" for the area that is called "Floor", or by its id: only one thing can be meant. A name that no area has stays, for the check to say. */
+export function wheres(p: Project, list: unknown[], say: (k: number, s: string) => void): unknown[] {
+  if (!watched(p)) return list;
+  const all = Object.entries(p.room.areas!), nodes = new Map<string, string>();
+  const hears = (use: unknown): boolean => typeof use === 'string' && HEARS_SENSOR.has(Object.hasOwn(LIBRARY, use) ? use : only(use, Object.keys(LIBRARY).flatMap(id => [{ id, name: LIBRARY[id]!.name }, { id, name: id.replace(/^artlux\/|@.*$/g, '') }])) ?? use);
+  return list.map((given, k) => {
+    const e = given as Loose | null; if (!e || typeof e !== 'object') return given;
+    let taken: string | null = null;
+    const right = (v: unknown): unknown => {
+      if (v && typeof v === 'object' && 'value' in v) { const is = right((v as Loose).value); return is === (v as Loose).value ? v : { ...v as Loose, value: is }; }
+      if (typeof v !== 'string' || all.some(([, a]) => a.name === v)) return v;
+      const low = v.trim().toLowerCase(), l = all.filter(([id, a]) => a.name.toLowerCase() === low || id.toLowerCase() === low);
+      return l.length === 1 ? taken = l[0]![1].name : v;
+    };
+    const node = (n: Loose): Loose => (hears(n?.use) ? { ...n, ...(['set', 'in'] as const).reduce<Loose>((o, side) => (n[side]?.Where === undefined ? o : { ...o, [side]: { ...n[side], Where: right(n[side].Where) } }), {}) } : n);
+    let is: Loose = e;
+    if (e.do === 'addNode' && e.node) { nodes.set(`${e.graph ?? 'root'} ${e.id}`, String(e.node.use)); is = { ...e, node: node(e.node) }; }
+    else if (e.do === 'addPart' && e.part?.graph?.nodes) is = { ...e, part: { ...e.part, graph: { ...e.part.graph, nodes: Object.fromEntries(Object.entries(e.part.graph.nodes as Loose).map(([n, x]) => [n, node(x as Loose)])) } } };
+    else if ((e.do === 'setSetting' || e.do === 'setInput') && e.name === 'Where') {
+      const path = String(e.graph ?? 'root'), there = graphAt(p, path)?.nodes, use = nodes.get(`${path} ${e.id}`) ?? (there && Object.hasOwn(there, String(e.id)) ? there[String(e.id)]!.use : undefined), field = e.do === 'setSetting' ? 'value' : 'input';
+      if (hears(use)) is = { ...e, [field]: right(e[field]) };
+    }
+    if (taken === null) return given;
+    say(k, `Taken as ${quote(taken, 60)}: that is the area's name.`); return is;
+  });
 }

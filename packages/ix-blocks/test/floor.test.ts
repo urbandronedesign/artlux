@@ -10,9 +10,9 @@ import { checkProject, lacking, openProject, statusOf } from '@artlux/ix-project
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import { Player } from './player.ts';
 import { floor, room } from './floor-look.ts';
-import { alone, blockOf, change, connect } from './stage.ts';
+import { alone, blockOf, change, connect, empty, place } from './stage.ts';
 import { BUILT, LIBRARY_FILE } from '../src/index.ts';
-import { n } from '../src/make.ts';
+import { n, automata, machine } from '../src/make.ts';
 
 const crowd = floor(Array.from({ length: 30 }, (_, i): [number, number] => [(i % 10) * 0.55 - 2.5, Math.floor(i / 10) - 1]));
 /** Units of a picture that is 1000 high, to metres on this floor. */
@@ -70,4 +70,10 @@ test('a project that took a block which is gone from the Library opens, plays an
   // Changed as before: a value of the block, a node inside it.
   const inner = Object.keys(p.blocks).find(id => p.blocks[id]!.from!.block === 'steps-on-floor')!, q = change(p, [{ do: 'setInput', graph: 'root', id: 'steps', name: 'Size', input: { value: 200 } }, { do: 'setInput', graph: `block:${inner}`, id: 'kept', name: 'Zoom', input: { value: 1.01 } }]);
   assert.equal(statusOf(q, `block:${inner}`, library), 'unknown library'); assert.ok(new Player(q).go(500).of('steps').Picture);
+});
+
+test('buttons that a state plays: a press comes out of the Automata, and a wire back into it moves the story on', () => {
+  let p = place(empty(), 'large-buttons', 'buttons', [0, 0]);
+  p = change(p, [{ do: 'addNode', graph: 'root', id: 'logic', node: { ...automata('Logic', machine({ ask: { name: 'Ask', play: 'buttons' }, night: { name: 'Night' } }, [['ask', 'night', { word: 'go' }]])), at: [400, 0] } }, connect('logic.Button 1', 'logic.go')]);
+  const r = new Player(p).go(500); assert.equal(r.state, 'Ask'); r.tap('block:large-buttons', 1).go(500); assert.equal(r.state, 'Ask', 'another button'); r.tap('block:large-buttons', 0).go(500); assert.equal(r.state, 'Night');
 });

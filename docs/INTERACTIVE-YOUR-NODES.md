@@ -821,7 +821,7 @@ void main() {
 }
 ```
 
-- A list holds **points** (`vec2`), **numbers** (`float`) or **colours** (`vec3`). Its count has its name and `Count`.
+- A list holds **points** (`vec2`), **numbers** (`float`) or **colours** (`vec3`). Its count has its name and `Count`. If you forget its line, the app adds it, and your code stays as you wrote it.
 - One list holds up to 100, all lists of a shader together 200: more do not fit on every graphics card. When more arrive,
   the node takes the first ones and says so.
 - Nothing wired, or an empty list: the count is 0. Behind the count a point is very far away, a number and a colour are 0.
