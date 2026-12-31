@@ -7,7 +7,7 @@
       "answers": {
         "name": "How many answers",
         "use": "artlux/formula@1",
-        "at": [728, 504],
+        "at": [728, 544],
         "set": {
           "Formula": "if(A, 2, 3)"
         }
@@ -26,24 +26,25 @@
       },
       "out": {
         "use": "out",
-        "at": [1000, 168]
+        "at": [1000, 192]
       },
       "right": {
         "use": "block:right-letter",
-        "at": [496, 336]
+        "at": [496, 360]
       },
       "table": {
         "use": "artlux/table-file@1",
         "at": [240, 0],
         "set": {
           "Columns": "Question\nA\nB\nC\nRight\nWhy",
-          "Give": "One row"
+          "Give": "One row",
+          "May Be Missing": "C\nWhy"
         }
       },
       "two": {
         "name": "Is C empty?",
         "use": "artlux/equal@1",
-        "at": [496, 528],
+        "at": [496, 552],
         "set": {
           "Kind": "Text"
         }
@@ -68,7 +69,11 @@
     ]
   },
   "inputs": [
-    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    {
+      "name": "Table",
+      "kind": "content",
+      "about": "The table: a CSV file with the columns Question, A, B and Right. C and Why only if you want them."
+    },
     { "name": "Row", "kind": "number", "value": 0, "about": "Which row. 0 is the first.", "max": 100000, "min": -1 }
   ],
   "outputs": [
@@ -78,6 +83,6 @@
     { "name": "C", "kind": "text", "about": "Answer C." },
     { "name": "Why", "kind": "text", "about": "Shown when somebody has answered." },
     { "name": "Right", "kind": "number", "about": "The number of the right answer." },
-    { "name": "Answers", "kind": "number", "about": "2 when C is empty, else 3." }
+    { "name": "Answers", "kind": "number", "about": "2 when C is empty or missing, else 3." }
   ]
 }

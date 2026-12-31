@@ -7,38 +7,38 @@
       "count": {
         "name": "How many",
         "use": "artlux/formula@1",
-        "at": [480, 296],
+        "at": [480, 144],
         "set": {
           "Formula": "if(B > 0, min(A, B), A)"
         }
       },
       "in": {
-        "at": [0, 0],
+        "at": [0, 440],
         "use": "in"
       },
       "list": {
         "use": "block:numbers",
-        "at": [480, 440]
+        "at": [480, 288]
       },
       "mix": {
         "use": "artlux/randomizer@1",
-        "at": [720, 152]
+        "at": [720, 392]
       },
       "out": {
         "use": "out",
-        "at": [1208, 384]
+        "at": [1208, 192]
       },
       "rows": {
         "name": "Row",
         "use": "artlux/formula@1",
-        "at": [968, 272],
+        "at": [968, 264],
         "set": {
           "Formula": "if(C, A, B - 1)"
         }
       },
       "table": {
         "use": "artlux/table-file@1",
-        "at": [232, 320],
+        "at": [232, 0],
         "set": {
           "Columns": "Question"
         }
@@ -59,7 +59,11 @@
     ]
   },
   "inputs": [
-    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    {
+      "name": "Table",
+      "kind": "content",
+      "about": "The table: a CSV file with the columns Question, A, B and Right. C and Why only if you want them."
+    },
     { "name": "Questions", "kind": "number", "value": 0, "about": "So many are asked. 0: all.", "max": 100, "min": 0 },
     { "name": "By chance", "kind": "switch", "value": true, "about": "On: in another order each time." },
     { "name": "Again", "kind": "event", "about": "Makes a new order." }

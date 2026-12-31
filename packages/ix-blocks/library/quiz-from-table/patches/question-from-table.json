@@ -120,7 +120,11 @@
     ]
   },
   "inputs": [
-    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    {
+      "name": "Table",
+      "kind": "content",
+      "about": "The table: a CSV file with the columns Question, A, B and Right. C and Why only if you want them."
+    },
     { "name": "Asked", "kind": "number", "value": 0, "about": "So many questions are over.", "max": 100000, "min": 0 },
     { "name": "Turn", "kind": "number", "value": 0, "about": "0: it asks the first, the third and so on. 1: the others.", "max": 1, "min": 0 },
     { "name": "Rows", "kind": "number", "value": 0, "about": "The rows one after the other: a list.", "max": 100000, "min": 0 },

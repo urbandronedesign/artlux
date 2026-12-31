@@ -145,7 +145,8 @@ The Library has more: the blocks for [a 3D scene that tells something](INTERACTI
   `Question, A, B, C, Right, Why`, and each row below it is one question. *Right* is a letter, `1` to `3`, or the words of
   the right answer. The words win: with the answers 2, 3 and 4, a 2 means the first one.
   When Right fits none of them, nobody can win that question, and the app does not say so. Look at each row once.
-  Leave *C* empty for a question with two answers, and *Why* may be empty too. *Questions* 5 asks five of
+  Leave *C* empty for a question with two answers, and *Why* may be empty too. If no question needs them, leave the whole
+  column out. The four others must be there, and the block says which one is missing. *Questions* 5 asks five of
   them, *Seconds* 0 has no clock. In Excel: File, Save As, *CSV UTF-8*. More about
   [tables](INTERACTIVE-START.md#words-and-numbers-from-a-table).
 - **Pairs: your own pictures.** Choose a folder of the project at *Folder*. Without one the cards have colours and letters.

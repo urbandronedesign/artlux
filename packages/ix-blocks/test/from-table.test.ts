@@ -46,6 +46,11 @@ test('Right may be a letter, a number or the words; English and French; as many 
   assert.equal(asked(fr).Question, 'Combien de pattes a une araignée ?'); answer(fr, 2); fr.go(6500); assert.equal(state(fr), 'Result'); assert.equal(score(fr), 1); quiet(fr, 'French');
   const two = new Player(quiz({ Questions: 2 }), { tables: sheet(OURS) }).go(1500); for (const _ of [1, 2]) { answer(two, asked(two).right); two.go(6700); } assert.deepEqual([state(two), score(two)], ['Result', 2]);
 });
+test('without the columns C and Why it plays to the end; one that is needed is asked for', () => {
+  const play = (text: string, answers: number, what: string) => { const r = new Player(quiz({ 'By chance': false }), { tables: sheet(text) }).go(1500), q = asked(r); assert.deepEqual([q.Question, q.answers, q.right], ['Q', answers, 2], what); answer(r, 2); r.go(6700); assert.deepEqual([state(r), score(r)], ['Result', 1], what); quiet(r, what); };
+  play('Question,A,B,C,Right\nQ,x,y,z,B\n', 3, 'no Why'); play('Question,A,B,Right\nQ,x,y,B\n', 2, 'no C, no Why'); play('Question,A,B,Right\nQ,x,y,y\n', 2, 'the words');
+  const all = ['Question', 'A', 'B', 'Right']; for (const gone of all) { const r = new Player(quiz(), { tables: sheet(`${all.filter(c => c !== gone).join(',')}\nx,y,z\n`) }).go(1500); assert.ok([...r.said].some(s => String(s).includes(`there is no column "${gone}"`)), `${gone}: ${[...r.said].join('; ')}`); }
+});
 test('no table: it waits and says what to do; and the table may come later', () => {
   const p = quiz(), none = new Player(p).go(20_000); assert.equal(state(none), 'No questions'); assert.ok(none.of('it').Wall); quiet(none, 'none');
   const late = new Player(p); late.go(2000); late.files.tables = sheet(OURS); late.go(1500); assert.equal(state(late), 'Question'); quiet(late, 'late');

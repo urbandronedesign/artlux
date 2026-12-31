@@ -10,7 +10,7 @@ const three = [1, 2, 3], ABC = ['A', 'B', 'C'] as const, FADE = 900, HERE = 'Que
 const math = (name: string, Formula: string) => n('formula', {}, { name, set: { Formula } });
 /** The same inputs, but on the node: inside a block there is nothing to hide. */
 const plain = (l: Pin[]): Pin[] => l.map(({ more: _, ...p }) => p);
-const table = comes('Table', 'content', 'The table: a CSV file with the columns Question, A, B, C, Right and Why.');
+const table = comes('Table', 'content', 'The table: a CSV file with the columns Question, A, B and Right. C and Why only if you want them.');
 const says = three.map(k => comes(`Answer ${k}`, 'event', `Somebody says answer ${k}: from a puck.`, MORE)), next = comes('Next', 'event', 'Goes on, once it is answered.', MORE);
 const seconds = number('Seconds', 15, 0, 3600, 'So long one may think. 0: as long as one likes.', { unit: 's' }), look = number('Look', 6, 1, 60, 'So long the right answer is shown.', { ...MORE, unit: 's' });
 const count = number('Count', 3, 0, 100000, 'How many questions there are.');
@@ -21,9 +21,9 @@ const right = part('right-letter', 'Which one is right?', [words('Right', '', 'W
   columns: [{ letters: n('separate', { Text: 'A,B,C,a,b,c,1,2,3', Separator: ',' }, { name: 'Letters' }), list: uses(numbers, { Count: 12 }, 'Places') }, { all: n('cons', {}, { name: 'All it may be' }) }, { same: n('equal', {}, { set: { Kind: 'Text' } }) }, { which: math('Of three', 'if(A, (B - 1) % 3 + 1 + if(B > 9, 10, 0), 0)') }, { found: n('sum', {}, { name: 'The one found' }) }, { number: math('Without the 10', 'A % 10') }],
   wires: 'letters.Parts > all.Input; in.A > all.Input; in.B > all.Input; in.C > all.Input; all.List > same.A; in.Right > same.B; same.Result > which.A; list.List > which.B; which.Result > found.Input; found.Largest > number.A; number.Result > out.Number' });
 const row = part('question-of-a-row', 'Question of a row', [table, number('Row', 0, -1, 100000, 'Which row. 0 is the first.')],
-  [gives('Question', 'text', 'The question.'), ...ABC.map(l => gives(l, 'text', `Answer ${l}.`)), gives('Why', 'text', 'Shown when somebody has answered.'), gives('Right', 'number', 'The number of the right answer.'), gives('Answers', 'number', '2 when C is empty, else 3.')], {
+  [gives('Question', 'text', 'The question.'), ...ABC.map(l => gives(l, 'text', `Answer ${l}.`)), gives('Why', 'text', 'Shown when somebody has answered.'), gives('Right', 'number', 'The number of the right answer.'), gives('Answers', 'number', '2 when C is empty or missing, else 3.')], {
     notes: ['Another column, such as one more answer: write its name here in Columns, and it is an output.'],
-    columns: [{ table: n('table-file', {}, { set: { Columns: HERE, Give: 'One row' } }) }, { right: uses(right), two: n('equal', {}, { name: 'Is C empty?', set: { Kind: 'Text' } }) }, { answers: math('How many answers', 'if(A, 2, 3)') }],
+    columns: [{ table: n('table-file', {}, { set: { Columns: HERE, 'May Be Missing': 'C\nWhy', Give: 'One row' } }) }, { right: uses(right), two: n('equal', {}, { name: 'Is C empty?', set: { Kind: 'Text' } }) }, { answers: math('How many answers', 'if(A, 2, 3)') }],
     wires: `in.Table > table.Other File; in.Row > table.Row; table.Question > out.Question; ${ABC.map(l => `table.${l} > right.${l}; table.${l} > out.${l}`).join('; ')}; table.Right > right.Right; table.C > two.A; two.Result > answers.A; right.Number > out.Right; answers.Result > out.Answers; table.Why > out.Why` });
 const order = part('order-of-rows', 'Order of the rows', [table, number('Questions', 0, 0, 100, 'So many are asked. 0: all.'), yes('By chance', true, 'On: in another order each time.'), comes('Again', 'event', 'Makes a new order.')],
   [gives('Rows', 'number', 'The rows one after the other: a list.'), gives('Count', 'number', 'So many questions are asked.')], {

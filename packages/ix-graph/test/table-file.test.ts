@@ -30,6 +30,13 @@ test('TableFile: sorted by numbers and by words, an empty cell at the end', () =
   assert.equal(run({ Columns: 'Town', 'Sort By': '-Year', Give: 'One row' }).Town, 'Riga');
   const t = { 'assets/towns.csv': sheet('A,-A\n1,9\n2,8\n') }; assert.deepEqual(run({ Columns: 'A: number', 'Sort By': '-A' }, {}, t).A, [2, 1], 'a column that really is called -A');
 });
+test('TableFile: a column that may be missing is empty, and one that is needed still says it', () => {
+  const Columns = 'Town\nWhy\nHeight: number', r = run({ Columns, 'May Be Missing': ' why \nHeight: number\nLand' }); assert.deepEqual(r.says, []); assert.deepEqual([r.Why, r.Height], [['', '', '', '', ''], [0, 0, 0, 0, 0]], 'as long as the other lists');
+  assert.deepEqual(run({ Columns, 'May Be Missing': 'Why\nHeight', 'Only Where': 'Open' }, { Is: 'non' }).Why, ['', '']);
+  const one = run({ Columns, 'May Be Missing': 'Why\nHeight', Give: 'One row' }, { Row: 1 }); assert.deepEqual([one.Town, one.Why, one.Height, one.says], ['Oslo', '', 0, []]);
+  assert.match(run({ Columns, 'May Be Missing': 'Why' }).says[0]!, /^.*there is no column "Height"/); assert.deepEqual(run({ Columns: 'Town', 'May Be Missing': 'Town' }).Town.length, 5, 'one that is there is read');
+  assert.match(run({ Columns: 'Town', 'May Be Missing': 'Land', 'Sort By': 'Land' }).says[0]!, /Sort By: there is no column "Land"/);
+});
 test('TableFile: what it says, and it goes on', () => {
   const says = (set: Record<string, Value>, given = {}, tables?: Tables) => run(set, given, tables).says[0] as string;
   assert.match(says({ Columns: 'Town\nHeight' }), /there is no column "Height". There are: Town, Year, People, Open, Paint/); assert.deepEqual(run({ Columns: 'Town\nHeight' }).Height, []); assert.equal(run({ Columns: 'Town\nHeight' }).Town.length, 5);

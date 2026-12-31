@@ -225,7 +225,11 @@
     ]
   },
   "inputs": [
-    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    {
+      "name": "Table",
+      "kind": "content",
+      "about": "The table: a CSV file with the columns Question, A, B and Right. C and Why only if you want them."
+    },
     {
       "name": "Seconds",
       "kind": "number",

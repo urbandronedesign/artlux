@@ -8,6 +8,7 @@ It needs the app (MCP) and a CSV file in the project: `look` at `assets` shows i
 
 - **Only some rows:** `Only Where` "Continent" and the text on `Is`. Empty `Is`: all rows.
 - **One thing, chosen by a puck, a finger or a button:** `Give` "One row". Its number goes into `Row` (0 is the first, after the last it begins again), or its name into `Is` with `Only Where` "Planet". Then each output is one value: wire it to `text-2d`.
+- **A column that not every file has:** its name also in `May Be Missing`. Then it is empty, and no error comes.
 - **Do not copy the rows** into texts or lists: the author changes the file, and the piece follows.
 - An Excel file cannot be read. Ask the person: in Excel File, Save As, "CSV UTF-8", then bring that file.
 

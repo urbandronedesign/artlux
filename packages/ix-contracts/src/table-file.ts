@@ -44,6 +44,7 @@ const NODE: LibraryPins = {
   set: [
     pin('File', 'content', null, 'The table: a CSV file of the project. In Excel: File, Save As, CSV UTF-8.'),
     pin('Columns', 'text', '', 'One column on each line, as the first row of the sheet calls it. For a number write Year: number. Also: switch, colour.', { lines: true }),
+    pin('May Be Missing', 'text', '', 'Columns that a table need not have, one on each line. Then they are empty, and no error comes.', { lines: true, optional: true }),
     pin('Give', 'choice', 'All rows', 'All rows: each output is a list. One row: each output is one value, and Row says which.', { choices: ['All rows', 'One row'] }),
     pin('Only Where', 'text', '', 'The column in which Is is looked for.'),
     pin('Sort By', 'text', '', 'The column that orders the rows. With - before it the largest comes first: -Year.'),

@@ -291,6 +291,7 @@ A sheet saved as CSV lies in the project. Each column is an output.
 | in Is | text | empty |
 | set File | content: a table | none |
 | set Columns | text, one a line: `Name`, `Year: number` | the first four of the file, when the file is chosen |
+| set May Be Missing (More) | text, one a line: columns that a table need not have | empty |
 | set Give | All rows, One row | All rows |
 | set Only Where | text: a column | empty |
 | set Sort By | text: a column; `-Year` for largest first | empty |
@@ -419,7 +420,7 @@ They prove the nodes above. All text can be changed on the outside of the block.
 - **Proven:** 16 right solutions (8 in each language) have every point, and 60 wrong ones miss exactly the points that are named for them. The quiz is played through all 20 questions with 3 wrong answers, and must show 17. The chart must follow another file.
 - **Not proven:** that a model builds these. In Node the width of a text is a guess, so whether a finger meets the letters is only near the truth; what a finger really meets is tested in `app-touchable-plates.test.ts`. The judge of the typewriter reads the text of nodes: one that somebody writes as own code counts as wrong there.
 - **Large photos in *Pairs*, the one long image (83 to 150 ms):** it is reading the JPEG, not sending it. `ix-scene/src/pictures.ts` hands an `Image` to the card, and `ix-draw/src/core/send.ts` can cut only an `ImageBitmap` into pieces. So the browser unpacks the whole photo inside that one call. Measured roughly, 4800 by 3200 on the card, while other tests ran: about 85 to 140 ms for an `Image`, also the second time. An `ImageBitmap` took 19 to 24 ms in two of four runs, and 74 and 81 ms in the other two; it could then go in pieces. Not changed.
-- **Seen on the way:** *Quiz from a table* shows an error when the file has no column *Why*, though it may be empty. The page says which columns it wants.
+- **Seen on the way, and changed after it:** *Quiz from a table* showed an error when the file had no column *Why*, or no *C*. *TableFile* has the setting *May Be Missing* now: a column named there is empty when the file does not have it, and in a list it has one empty value for each row. The block names *C* and *Why*. *Question*, *A*, *B* and *Right* must be there. A `?` behind the name in *Columns* was not taken: a column may really be called "Open?".
 
 The ready blocks that exist are **not** rewritten with *Formula*, now or later (decision in 1.1).
 

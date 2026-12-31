@@ -123,7 +123,11 @@
     ]
   },
   "inputs": [
-    { "name": "Table", "kind": "content", "about": "The table: a CSV file with the columns Question, A, B, C, Right and Why." },
+    {
+      "name": "Table",
+      "kind": "content",
+      "about": "The table: a CSV file with the columns Question, A, B and Right. C and Why only if you want them."
+    },
     { "name": "Row", "kind": "number", "value": 0, "about": "Which row. 0 is the first.", "max": 100000, "min": -1 },
     { "name": "Number", "kind": "number", "value": 1, "about": "Which question this is.", "max": 100000, "min": 0 },
     { "name": "Count", "kind": "number", "value": 3, "about": "How many questions there are.", "max": 100000, "min": 0 },

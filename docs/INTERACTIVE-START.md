@@ -679,6 +679,7 @@ In *Columns* one line is one column. A text is only its name: `Town`. For the ot
 | The text of the thing under a puck | *Give* **One row**, *Only Where* `Town`, and the name into *Is* |
 | One after the other | *Give* **One row**, and a number into *Row*. 0 is the first; after the last it begins again |
 | Only the towns of one country | *Only Where* `Country`, and `France` in *Is*. *Count* says how many |
+| A column that not every table has | Its name also in *May Be Missing*, under *More*. Then it is empty. Without that the node says that it is not there |
 | The largest first | *Sort By* `-People`. Without the `-` the smallest is first |
 
 - **A number comes as the cell shows it.** A cell that shows 3.5 for 3.4567 gives 3.5.

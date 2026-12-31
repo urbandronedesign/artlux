@@ -49,7 +49,7 @@ export const TABLE_CODE: Record<string, Pick<NodeDef, 'update' | 'live'>> = {
     const t = own(ctx.tables, file.toLowerCase()), short = file.split('/').at(-1)!;
     if (!t) return nothing(notCsv(short) ?? (/\.(csv|tsv)$/i.test(file) ? `"${short}" is not in the project` : `"${short}" is no table: its name ends with .csv`));
     if ('wrong' in t) return nothing(t.wrong);
-    const said: string[] = [], text = (k: string): string => (typeof ctx.set[k] === 'string' ? ctx.set[k].trim() : ''), find = (name: string, pin: string): number => { const c = columnOf(t, name); if (c < 0) said.push(`${pin ? `${pin}: ` : ''}there is no column "${name}". There are: ${names(t)}`); return c; };
+    const said: string[] = [], text = (k: string): string => (typeof ctx.set[k] === 'string' ? ctx.set[k].trim() : ''), may = new Set(readColumns(ctx.set['May Be Missing']).columns.map(c => sameName(c.column))), find = (name: string, pin: string): number => { const c = columnOf(t, name); if (c < 0 && (pin || !may.has(sameName(name)))) said.push(`${pin ? `${pin}: ` : ''}there is no column "${name}". There are: ${names(t)}`); return c; };
     const order = text('Sort By'), whole = order ? columnOf(t, order) : -1, down = whole < 0 && order.startsWith('-'), is = sameName(i.Is as string), where = text('Only Where');
     const at = columns.map((c): [TableColumn, number] => [c, find(c.column, '')]), from = where ? find(where, 'Only Where') : -1, by = !order ? -1 : whole >= 0 ? whole : find(down ? order.slice(1).trim() : order, 'Sort By');
     if (!columns.length) said.push(`write in Columns what you need. The table has: ${names(t)}`);
@@ -57,7 +57,8 @@ export const TABLE_CODE: Record<string, Pick<NodeDef, 'update' | 'live'>> = {
     // A column that is not there finds nothing; it must not look as if all rows had the text.
     const rows = is && where && from < 0 ? [] : rowsOf(t, from, is, by, down), n = rows.length, k = Math.floor(i.Row as number), row = n ? rows[(k % n + n) % n]! : -1, out: Record<string, Value> = {};
     for (const [c, column] of at) {
-      if (column < 0) { out[c.pin] = one ? NONE[c.kind] : made([], c.kind); continue; }
+      // One that may be missing is as if each row had an empty cell there: so its list stays as long as the others.
+      if (column < 0) { out[c.pin] = one ? NONE[c.kind] : made(may.has(sameName(c.column)) ? rows.map(() => NONE[c.kind]) : [], c.kind); continue; }
       const cells = cellsOf(t, column, c.kind); if (cells.odd) said.push(cells.odd);
       out[c.pin] = one ? row < 0 ? NONE[c.kind] : cells.all[row]! : keep(workOf(t).lists, `${column}/${c.kind}/${from}/${by}/${down}/${is}`, () => made(rows.map(r => cells.all[r]!), c.kind));
     }

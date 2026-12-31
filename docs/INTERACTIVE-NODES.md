@@ -1642,6 +1642,7 @@ A table of the project, saved as CSV by Excel or another program. Each column is
 | --- | --- | --- | --- | --- |
 | **File** | content | nothing |  | The table: a CSV file of the project. In Excel: File, Save As, CSV UTF-8. |
 | **Columns** | text | empty |  | One column on each line, as the first row of the sheet calls it. For a number write Year: number. Also: switch, colour. |
+| **May Be Missing** (More) | text | empty |  | Columns that a table need not have, one on each line. Then they are empty, and no error comes. |
 | **Give** | choice | All rows | All rows, One row | All rows: each output is a list. One row: each output is one value, and Row says which. |
 | **Only Where** | text | empty |  | The column in which Is is looked for. |
 | **Sort By** | text | empty |  | The column that orders the rows. With - before it the largest comes first: -Year. |
