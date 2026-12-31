@@ -108,13 +108,13 @@ const TOUCHED = `
 
 const SAYS: Record<string, string> = {
   'key-in': `
-    Source: Keyboard or Reader. Many button boxes and barcode readers are a keyboard to the PC: Reader takes the codes of such a reader.
-    Key: Press it to choose it, or write its name, such as KeyA. A single character means itself.
+    Source: Keyboard, Reader, Gamepad or MIDI. Many button boxes and barcode readers are a keyboard to the PC: Reader takes their codes.
+    Key: Press it to choose it, or write its name, such as KeyA, Button 1 or Note 60. A single character means itself.
     Enabled: Off: it hears nothing, and nothing is down.
     > Down: On while it is held.
     > Pressed: Fires when it goes down. Once, however long it is held.
     > Released: Fires when it comes up.
-    > Value: 1 while it is held, else 0.`,
+    > Value: 0 to 1: a key, a trigger, a knob, how hard a note was struck. A stick goes from -1 to 1.`,
   'video-file': `
     File: The film. It must be in the project.
     > Film: The film, for a Timeline.`,

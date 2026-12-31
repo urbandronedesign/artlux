@@ -117,7 +117,7 @@ To try a line without the piece, open the device and use **Try**: a name, a valu
 ## Buttons and barcode readers
 
 Many boxes with big buttons, and most barcode and card readers, are a **keyboard** to the PC. Plug one in, and the node
-**KeyIn** hears it. A normal keyboard works too.
+**KeyIn** hears it. A normal keyboard works too, and so do a gamepad and a MIDI device.
 
 **A button**
 
@@ -144,6 +144,34 @@ The chat and an assistant need no keyboard to try it: **simulate** presses a key
 - Escape, and what is pressed with Ctrl, Alt or the Windows key, never reaches the piece. AltGr characters do.
 - While another program is in front, nothing is heard, and the node says **Another program has the keyboard**. All buttons
   count as let go.
+
+**A gamepad**
+
+Set **Source** to **Gamepad**, press **Choose**, and press a button or push a stick. The names are `Button 1` and up, and
+`Stick 1 X`, `Stick 1 Y`, `Stick 2 X`, `Stick 2 Y`. A pad is usually seen only after one of its buttons was pressed. Until
+then the node says **No gamepad yet: plug one in and press a button on it**.
+
+- **Value** of a trigger goes from 0 to 1, of a stick from -1 to 1. **Down** of a stick is on when it is pushed more than half way.
+- A stick has a rest zone: a fifth of the way from the middle says nothing, because a used stick does not come back to it. A
+  trigger ignores its first twentieth.
+- Of two pads, the first one counts.
+- A gamepad is no typing: it counts while you build the piece too, without **Try keys**.
+- While another program is in front, the node says **Another program is in front** and hears nothing.
+
+**A MIDI device**
+
+Set **Source** to **MIDI**, press **Choose**, and strike a pad or a key of the device, or turn a knob. The names are
+`Note 60` for a note and `Control 7` for a knob or a fader, on every channel.
+
+- **Value** is how hard a note was struck, or where a knob stands, from 0 to 1. A knob keeps its value while its device is
+  there. After the app has started, its value is 0 until the knob is moved.
+- **Down** of a knob is on in the upper half.
+- MIDI is no typing: it counts while you build the piece too, and it **goes on while another program is in front**.
+- A device can be plugged in later. When it is unplugged, its notes are let go. Without any, the node says **No MIDI device
+  is connected**.
+- Of two devices that send the same name, the first one counts.
+- The app asks for the MIDI devices only when a node of the project is set to MIDI. It only listens: it sends nothing to a
+  device and takes no system messages.
 
 **On Windows, a screen that the engine draws takes no keys.** After a click or a touch on such a screen, click the window of
 the app or of the table once.
@@ -193,6 +221,6 @@ PC that sends and hears what the sketch does. The two parts of the OSC sketch th
 PC. Nobody has tried it over a real Wi-Fi, with a second PC, or on a Mac or a Linux PC.
 
 **KeyIn was tried with keys that a test sends to the app.** No real box of buttons and no real reader was tried yet. A reader
-that ends its code with Tab, and not Enter, gives no code.
+that ends its code with Tab, and not Enter, gives no code. No real gamepad and no real MIDI device was tried: only made-up ones.
 
 See also: [every node](INTERACTIVE-NODES.md), [start here](INTERACTIVE-START.md).

@@ -85,7 +85,7 @@ const FOUND = `
   metronome: LFO
   typewriter, letter by letter: Text
   qr, qr code, barcode: QRCode
-  keyboard, barcode reader, button box, buzzer: KeyIn
+  keyboard, barcode reader, button box, buzzer, gamepad, joystick, manette, midi, midi controller: KeyIn
   spring, bounce, elastic: Damper
   sort, reverse, ranking, alphabetical: Sort
   minmax, highest, lowest: Sum
@@ -97,7 +97,7 @@ const FOUND = `
   world to screen, worldtoscreen, project, label, 3d to 2d, callout: WorldToScreen
 `;
 /** Nobody has built it: that is said, and no node is shown that would not help. */
-const HONEST = `physics, collision, serial, http, mqtt, midi, gamepad, skeleton, syphon,
+const HONEST = `physics, collision, serial, http, mqtt, skeleton, syphon,
   json, xml, queue, ringbuffer, zip, resample, uppercase, substring, before and after, screenshot, record, chart, graph, fps, framecounter,
   dropdown, lottie, teapot, heightmap, phyllotaxis, tooltip`;
 /** Of whoever builds touch from every screen: hittest, raycast, multitouch, tuio, gesture, pinch, swipe, long press, hold finger. Of the frames: foreach, for loop. Of sound and cameras: sound, music, microphone, webcam, fft, beat. */

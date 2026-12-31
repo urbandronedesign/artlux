@@ -81,7 +81,7 @@ test('what a project asks for: the page, blocks and puck UIs; and whether there 
   const part = (id: string, nodes: Record<string, GraphNode>) => ({ format: 1 as const, id, name: id, inputs: [], outputs: [], graph: { nodes, wires: [] } });
   const p = project({ a: node(), b: node(), c: node({ Key: '' }) }, '', { blocks: { x: part('x', { a: node({ Key: 'a' }), r: node({ Source: 'Reader', Key: 'F1' }) }) }, pucks: { y: part('y', { m: node({ Source: 'MIDI', Key: 'Note 60' }) }) } });
   const asked = keysAsked(p);
-  assert.deepEqual(asked, { keys: { Keyboard: ['Space', 'a'], Gamepad: [], MIDI: ['Note 60'] }, reader: true });
+  assert.deepEqual(asked, { keys: { Keyboard: ['Space', 'a'], Gamepad: [], MIDI: ['Note 60'] }, reader: true, midi: true });
   assert.equal(isAsked(asked, 'Keyboard', { code: 'KeyQ', char: 'A' }), true); assert.equal(isAsked(asked, 'Keyboard', { code: 'KeyB', char: 'b' }), false);
   assert.equal(keysAsked(project({ a: node() })).reader, false);
   assert.equal(keyMatches(' ', { code: 'Space', char: ' ' }), true); assert.equal(keyMatches('', { code: '', char: '' }), false);

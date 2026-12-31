@@ -8,7 +8,8 @@ let a = null, done = 0;
 async function step(name, f) { const t = Date.now(); try { await f(); } catch (e) { e.message = `${name}: ${e.message}`; if (a) { await a.shot(process.env.IX_SHOTS && path.join(process.env.IX_SHOTS, 'FAILED.png')).catch(() => {}); console.error(a.errors, a.log(), JSON.stringify(seen())); } throw e; } done++; console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
 
 /** What the piece holds, as it is kept for a crash, every other second. */
-const seen = () => { try { const p = JSON.parse(json(path.join(profile, 'recovery/visit.json')).visit).play; return { taps: p.visit.channels.taps, down: p.frame.last['0/key']?.Down, text: p.frame.last['0/scan']?.Text, t: p.frame.t }; } catch { return {}; } };
+const seen = () => { try { const p = JSON.parse(json(path.join(profile, 'recovery/visit.json')).visit).play; const pad = p.frame.last['0/pad'], midi = p.frame.last['0/midi'];
+  return { taps: p.visit.channels.taps, down: p.frame.last['0/key']?.Down, pad: pad?.Down, value: pad?.Value, midi: midi?.Down, hard: midi && Math.round(midi.Value * 127), text: p.frame.last['0/scan']?.Text, t: p.frame.t }; } catch { return {}; } };
 /** What is kept from a moment after now: the file must be written later than what was done. A save that is half written is read again. */
 async function kept() { const since = Date.now() + 250; return until('the visit is kept again', () => { let s; try { s = fs.statSync(path.join(profile, 'recovery/visit.json')).mtimeMs > since && seen(); } catch { return false; } return s && s.t !== undefined && s; }, 9000); }
 const holds = async (want, what) => assert.deepEqual(pick(await kept(), Object.keys(want)), want, what ?? JSON.stringify(want));
@@ -22,6 +23,18 @@ const choose = async id => { await a.near(id); await a.page.mouse.click(...await
 /** A key of the keyboard in the window of the table, the way that the system gives it: what a debugger sends to a page goes past the main process. */
 const room = (type, ...keys) => a.main.run(`(${JSON.stringify(keys)}.forEach(k => electron.webContents.getAllWebContents().find(c => c.getURL() === "app://table/").sendInputEvent({ type: '${type}', keyCode: k })), true)`);
 const tap = async key => { await room('keyDown', key); await room('keyUp', key); };
+/** A gamepad that is not there: the page is told of it instead of by the system. `null`: none. */
+const fakePad = () => a.page.evaluate(() => { window.pad = null; navigator.getGamepads = () => [window.pad && { index: 0, id: 'made up', connected: true, axes: window.pad.axes ?? [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: !!window.pad.down?.includes(i), value: window.pad.down?.includes(i) ? 1 : 0 })) }]; });
+const hold = (down, axes) => a.page.evaluate((d, x) => { window.pad = d === null ? null : { down: d, ...(x && { axes: x }) }; }, down, axes ?? null);
+/** MIDI devices that are not there, in place of those of the system: `plug`, `unplug`, and `send` a message of the first one. */
+const fakeMidi = () => a.page.evaluate(() => {
+  const inputs = new Map(), access = Object.assign(new EventTarget(), { inputs });
+  const device = () => Object.assign(new EventTarget(), { id: 'made up', state: 'connected', open: async () => {}, close: async () => {} });
+  window.midi = { asked: 0, plug() { inputs.set('made up', device()); access.dispatchEvent(new Event('statechange')); }, unplug() { inputs.clear(); access.dispatchEvent(new Event('statechange')); },
+    send(data) { const d = inputs.get('made up'), e = new Event('midimessage'); e.data = new Uint8Array(data); d.dispatchEvent(e); } };
+  Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async o => { if (o?.sysex !== false) throw new Error('system messages'); window.midi.asked++; return access; } });
+});
+const midi = (what, data) => a.page.evaluate((w, d) => window.midi[w](d), what, data ?? null);
 const stored = () => a.page.evaluate(() => document.querySelector('.insp input[aria-label="Key"]').value);
 
 (async () => {
@@ -30,6 +43,8 @@ const stored = () => a.page.evaluate(() => document.querySelector('.insp input[a
   { const f = path.join(dir, 'project.json'), p = json(f), g = p.root, add = [{ channel: 'taps', add: 1 }]; p.name = 'Room';
     const cf = path.join(dir, 'channels.json'), c = json(cf), all = c.channels ?? c; all.taps = { ...all.score, name: 'test/taps', start: 0 }; fs.writeFileSync(cf, JSON.stringify(c));
     g.nodes.key = { use: 'artlux/key-in@1', at: [0, 1200], set: { Key: 'Space' } }; g.nodes.scan = { use: 'artlux/key-in@1', at: [0, 1600], set: { Source: 'Reader' } };
+    g.nodes.pad = { use: 'artlux/key-in@1', at: [0, 2000], set: { Source: 'Gamepad' } };
+    g.nodes.midi = { use: 'artlux/key-in@1', at: [0, 2400], set: { Source: 'MIDI' } };
     g.nodes.counts = { use: 'automata', at: [480, 1200], machine: { first: 'none', states: { none: { name: 'None', at: [0, 0] }, a: { name: 'A', at: [200, 0], sets: add }, b: { name: 'B', at: [400, 0], sets: add } }, arrows: [['c1', 'none', 'a'], ['c2', 'a', 'b'], ['c3', 'b', 'a']].map(([id, from, to]) => ({ id, from, to, when: { word: 'tap' } })) } };
     g.wires.push({ from: ['key', 'Pressed'], to: ['counts', 'tap'] }); fs.writeFileSync(f, JSON.stringify(p)); }
   a = await launch(profile, [dir]); await a.titled(/^Room - /); await a.lean(); await a.see(node('key'));
@@ -80,6 +95,31 @@ const stored = () => a.page.evaluate(() => document.querySelector('.insp input[a
   });
   await step('a key that is held does not stick at the end of a visit', async () => {
     await room('keyDown', 'Space'); await holds({ taps: 5, down: true }); await a.button('New visit'); await holds({ taps: 0, down: true }, 'still held: Down, and no Pressed'); await room('keyUp', 'Space'); await holds({ taps: 0, down: false });
+  });
+  await step('a gamepad: no Try keys, chosen by pressing it, a stick with its value, gone behind another program', async () => {
+    await fakePad(); await a.button('Canvas'); await choose('pad'); await a.see('.insp input[aria-label="Key"]');
+    await a.button('Choose'); await hold([]); await wait(200); await hold([2]); await until('the button that was pressed', async () => await stored() === 'Button 3'); await holds({ pad: true, value: 1 });
+    await hold([]); await holds({ pad: false, value: 0 });
+    await a.button('Choose'); await hold([], [0.1, 0, 0, 0]); await wait(200); assert.equal(await stored(), 'Button 3', 'a worn stick chooses nothing'); await hold([], [0.9, 0, 0, 0]); await until('the stick', async () => await stored() === 'Stick 1 X'); await holds({ pad: true, value: 0.87 });
+    await a.main.run('(electron.app.emit("browser-window-blur", {}, electron.BrowserWindow.getAllWindows()[0]), true)'); await holds({ pad: false, value: 0 }); await until('said', () => a.page.evaluate(() => document.body.innerHTML.includes('Another program is in front')));
+    await a.main.run('(electron.app.emit("browser-window-focus", {}, electron.BrowserWindow.getAllWindows()[0]), true)'); await holds({ pad: true, value: 0.87 });
+    await hold(null); await holds({ pad: false, value: 0 }); await until('none is there', () => a.page.evaluate(() => document.body.innerHTML.includes('No gamepad yet')));
+  });
+  await step('MIDI: its system messages refused, a note chosen by striking it, a knob that stays, on behind another program, unplugged', async () => {
+    // The page of the app cannot ask for them, and in a test the door gives no device at all.
+    assert.equal(await a.page.evaluate(() => navigator.requestMIDIAccess({ sysex: true }).then(() => 'given', e => e.message)), 'System messages of MIDI are refused.');
+    assert.equal(await a.page.evaluate(() => navigator.requestMIDIAccess().then(() => 'given', e => e.name)), 'NotAllowedError');
+    await fakeMidi(); await choose('midi');
+    // The node was there before the made-up devices: its Source once away and back, so they are asked for anew.
+    const source = v => a.page.select('.insp select[aria-label="Source"]', v);
+    await source('Keyboard'); await wait(1500); await source('MIDI'); await until('asked', () => a.page.evaluate(() => window.midi.asked > 0));
+    await midi('plug'); await a.button('Choose'); await wait(200); await midi('send', [0x93, 60, 100]); await until('the note', async () => await stored() === 'Note 60'); await midi('send', [0x93, 60, 0]); await holds({ midi: false, hard: 0 });
+    await midi('send', [0x90, 60, 90]); await holds({ midi: true, hard: 90 });
+    await a.main.run('(electron.app.emit("browser-window-blur", {}, electron.BrowserWindow.getAllWindows()[0]), true)'); await midi('send', [0x80, 60, 0]); await holds({ midi: false, hard: 0 }); await midi('send', [0x90, 60, 80]); await holds({ midi: true, hard: 80 });
+    await a.main.run('(electron.app.emit("browser-window-focus", {}, electron.BrowserWindow.getAllWindows()[0]), true)');
+    await midi('unplug'); await holds({ midi: false, hard: 0 }); await until('none is there', () => a.page.evaluate(() => document.body.innerHTML.includes('No MIDI device is connected'))); await midi('plug');
+    await a.button('Choose'); await wait(200); await midi('send', [0xb0, 7, 100]); await until('the knob', async () => await stored() === 'Control 7'); await holds({ midi: true, hard: 100 });
+    await a.button('New visit'); await holds({ midi: true, hard: 100 }, 'the knob keeps its place');
   });
   await step('over its help the node is tried with a Try keys of its own, and the piece hears nothing of it', async () => {
     await a.button('Canvas'); await choose('key'); await k.press('F1'); await a.see('.helpbox'); const help = () => a.page.evaluate(() => [...document.querySelectorAll('.helpbox .help-head button')].find(b => b.textContent === 'Try keys')?.getAttribute('aria-pressed') ?? null);

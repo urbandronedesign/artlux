@@ -42,7 +42,8 @@ and the assistant can press keys without a keyboard. No new dependency.
    "Another program has the keyboard".
 8. **A press is somebody.** It counts for *Idle* and for the presence of a show. A stick must move by more than 0.15.
    Holding does not count: a button that is stuck in its box must not hold up a show for ever.
-9. **MIDI** needs a permission of the browser: only for our own page, only when the project has such a node, never with system messages.
+9. **MIDI** needs a permission of the browser: only for our own page, only when the project has such a node, never with system messages. Electron asks
+   for both kinds by one name (`midiSysex`), so the door cannot tell them apart: the preload of our page refuses system messages.
 
 ## 3. Steps
 
@@ -52,8 +53,8 @@ Each one with its tests, committed alone.
 |---|---|---|
 | K1, **built** | the contract, the node, the facts of a picture, *Idle* and presence; Keyboard and Reader | pure tests of rules 3 to 6 and 8 |
 | K2, **built** | the app hears the keyboard: table, outputs, show, *Try keys*; choosing a key by pressing it. The node appears, with its help, its page and its skills, and offers *Keyboard* and *Reader* only | a walk through the hidden app; typing in a field presses nothing; help walk, `verify:docs` |
-| K3 | Gamepad, and *Source* offers it | made-up pads in the tests |
-| K4 | MIDI, with its permission, and *Source* offers it | made-up devices in the tests |
+| K3, **built** | Gamepad, and *Source* offers it: a rest zone of 0.2 for a stick; not behind another program | made-up pads in the tests |
+| K4, **built** | MIDI, with its permission, and *Source* offers it; goes on behind another program | made-up devices in the tests |
 | K5, **built** | the assistant's `simulate` can press keys and read codes | its own tests |
 
 K3 to K5 can be built at the same time after K2. The app has no way to hide an unfinished node, and a node comes with its help and its page: so both

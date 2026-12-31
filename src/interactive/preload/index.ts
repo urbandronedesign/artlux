@@ -7,7 +7,7 @@ import { FEEDS_PORT, FROMS } from './feeds.ts';
 const ask = (name: string) => (...a: unknown[]) => ipcRenderer.invoke(`ix:${name}`, ...a), tell = (name: string) => (...a: unknown[]) => ipcRenderer.send(`ix:${name}`, ...a);
 const on = (name: string) => (f: (x: never) => void) => { ipcRenderer.removeAllListeners(`ix:${name}`); ipcRenderer.on(`ix:${name}`, (_e, x) => f(x as never)); };
 const bridge = {
-  card: ask('card'), devices: ask('devices'), sound: ask('sound'), onHush: on('hush'), patches: tell('patches'), onPatches: on('patches-wrong'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
+  card: ask('card'), devices: ask('devices'), midi: ask('midi'), sound: ask('sound'), onHush: on('hush'), patches: tell('patches'), onPatches: on('patches-wrong'), filmSound: ask('film-sound'), filmSoundPart: ask('film-sound-part'),
   boot: ask('boot'), recover: ask('recover'), discard: ask('discard'), start: ask('start'), open: ask('open'), save: ask('save'), drop: ask('drop'), back: ask('back'), forget: ask('forget'),
   keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), shown: tell('shown'), drafts: tell('drafts'), loadAgain: tell('load-again'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
   onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'), onFingers: on('fingers'), onKey: on('key'), onTalk: on('talk'), talk: tell('talk'), onDevicesNow: on('devices-now'), device: tell('device'), onHears: on('hears'), hears: tell('hears'), take: (session: number, a: TakeAct) => ipcRenderer.invoke('ix:take', session, a.do === 'bring' ? { do: 'bring', from: null } : a), takeBring: (session: number, from: File) => ipcRenderer.invoke('ix:take', session, { do: 'bring', from: webUtils.getPathForFile(from) }),
@@ -26,6 +26,12 @@ const bridge = {
   assistant: ask('assistant'), tellAssistant: tell('assistant-said'), onAssistant: on('assistant'), onAssistantAsk: on('assistant-ask'),
 } as Bridge;
 contextBridge.exposeInMainWorld('ix', bridge);
+// MIDI without its system messages, which can change what a device is: main cannot tell the two questions apart (main/devices.ts), so they are refused here,
+// before any script of the page, and what is asked for is fixed. Frames inside the page have no door at all.
+contextBridge.executeInMainWorld({ func: () => {
+  const ask = Navigator.prototype.requestMIDIAccess;
+  if (ask) Object.defineProperty(Navigator.prototype, 'requestMIDIAccess', { configurable: false, writable: false, value(this: Navigator, o?: MIDIOptions) { return o?.sysex ? Promise.reject(new DOMException('System messages of MIDI are refused.', 'NotAllowedError')) : ask.call(this, { sysex: false }); } });
+} });
 // Only from this window itself: the page of the table stands in a frame in it, and may not pose as the visit.
 window.addEventListener('message', e => { if (e.source === window && e.data?.is === TABLE_PORT && e.ports[0]) ipcRenderer.postMessage('ix:table-port', e.data.side === 1 ? 1 : 0, [e.ports[0]]); });
 window.addEventListener('message', e => { if (e.source === window && e.data?.is === STUDIO_PORT && STUDIOS.includes(e.data.who) && e.ports[0]) ipcRenderer.postMessage('ix:studio-port', e.data.who, [e.ports[0]]); });

@@ -2,6 +2,10 @@
 
 ## ArtLux Interactive — unreleased
 
+- **MIDI.** *KeyIn* hears a note or a knob of a MIDI device: set *Source* to *MIDI*. It listens only, and also while another
+  program is in front. **No real device was tried yet.**
+- **Gamepads.** *KeyIn* hears a button, a trigger or a stick of a gamepad: set *Source* to *Gamepad*. **No real pad was tried
+  yet.** See [buttons and barcode readers](docs/INTERACTIVE-DEVICES.md#buttons-and-barcode-readers).
 - **Big buttons and barcode readers.** The new node *KeyIn* hears a key of a keyboard or of a button box, or the codes of a
   reader. Keys count on the table, on the outputs and in a show, and in the editor only with *Try keys*. **Not tried yet with a
   real box or reader.** See [buttons and barcode readers](docs/INTERACTIVE-DEVICES.md#buttons-and-barcode-readers).

@@ -1,7 +1,7 @@
 // The door to cameras and microphones: who gets through, and what for.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createDevices, mayList, mayOpen, soundOut } from '../../src/interactive/main/devices.ts';
+import { createDevices, mayList, mayMidi, mayOpen, soundOut } from '../../src/interactive/main/devices.ts';
 import type { Ask, Rules } from '../../src/interactive/main/devices.ts';
 
 const HOME = 'app://interactive/index.html', ours = (u: string) => u.startsWith('app://interactive/');
@@ -41,6 +41,15 @@ test('the door shuts when nobody needs it any more, and when the page dies', asy
 test('a Mac asks the person, only for what is needed', async () => {
   const yes = made({ mac: true }); assert.deepEqual(await yes.d.need({ camera: true, microphone: false }), { camera: true, microphone: false }); assert.deepEqual(yes.asked, ['camera']);
   const no = made({ mac: false }); assert.deepEqual(await no.d.need({ camera: false, microphone: true }), { camera: false, microphone: false }); assert.deepEqual(no.asked, ['microphone']);
+});
+test('MIDI: only our own page, only the main frame, only while a node asks, and never in a test', async () => {
+  const is = (o: Partial<Ask> = {}, r: Partial<Rules> = {}) => mayMidi(ask({ permission: 'midiSysex', media: [], ...o }), rules({ midi: true, ...r }));
+  assert.equal(is(), true); assert.equal(is({ permission: 'midi' }), true);
+  for (const bad of [{ permission: 'media' }, { permission: 'usb' }, { url: 'app://table/index.html' }, { url: 'https://example.org/' }, { main: false }]) assert.equal(is(bad), false, JSON.stringify(bad));
+  assert.equal(is({}, { midi: false }), false); assert.equal(is({}, { hidden: true }), false);
+  const { d } = made({}), check = () => d.check('midiSysex', { requestingUrl: HOME, isMainFrame: true }, true);
+  assert.equal(check(), false, 'nobody has asked main yet, whatever else would let it through'); d.midi(true); assert.equal(check(), true); d.midi(false); assert.equal(check(), false);
+  d.midi(true); d.lost(); assert.equal(check(), false); d.midi('yes'); assert.equal(check(), false);
 });
 test('a kept sound output that is damaged is the usual one', () => {
   for (const v of [null, undefined, 3, 'x', [], { name: 5, volume: 'loud', mute: 1, delay: NaN }]) assert.deepEqual(soundOut(v), { name: '', volume: 1, mute: false, delay: 0 });

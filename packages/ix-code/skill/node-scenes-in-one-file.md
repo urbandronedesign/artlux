@@ -135,7 +135,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button
 
 **Input, Devices**
-- `key-in` Source=Keyboard/Reader, Key="" → Down, Value
+- `key-in` Source=Keyboard/Reader/Gamepad/MIDI, Key="" → Down, Value
 
 **Tracking, Who is there**
 - `person` Place*=0, Where="", Choose=Place/Number/Nearest → Here, At, Transform, Direction, Speed, Duration, Number, Distance

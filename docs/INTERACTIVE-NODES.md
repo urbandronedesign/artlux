@@ -1932,7 +1932,7 @@ Also found by: drag and drop, move things, take, pick up, put down, drop, snap, 
 
 ### KeyIn
 
-Hears one key of a keyboard or of a button box, or the codes of a barcode reader.
+Hears a key, a button or stick of a gamepad, a note or knob of MIDI, or the codes of a barcode reader.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -1940,21 +1940,21 @@ Hears one key of a keyboard or of a button box, or the codes of a barcode reader
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Source** | choice | Keyboard | Keyboard, Reader | Keyboard or Reader. Many button boxes and barcode readers are a keyboard to the PC: Reader takes the codes of such a reader. |
-| **Key** | text | empty |  | Press it to choose it, or write its name, such as KeyA. A single character means itself. |
+| **Source** | choice | Keyboard | Keyboard, Reader, Gamepad, MIDI | Keyboard, Reader, Gamepad or MIDI. Many button boxes and barcode readers are a keyboard to the PC: Reader takes their codes. |
+| **Key** | text | empty |  | Press it to choose it, or write its name, such as KeyA, Button 1 or Note 60. A single character means itself. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Down** | switch | On while it is held. |
 | **Pressed** | event | Fires when it goes down. Once, however long it is held. |
 | **Released** | event | Fires when it comes up. |
-| **Value** | number | 1 while it is held, else 0. |
+| **Value** | number | 0 to 1: a key, a trigger, a knob, how hard a note was struck. A stick goes from -1 to 1. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Switch on Try keys, above, and press Space: the strip flashes. Then click KeyIn, then Choose, and press another key.
 
-Also found by: key, keyboard, button, press, box, big button, arcade, barcode, scanner, reader, code, card, input, device, barcode reader, barcode scanner, button box, buzzer, arcade button, keypress, key pressed, rfid card.
+Also found by: key, keyboard, button, press, box, big button, arcade, barcode, scanner, reader, code, card, gamepad, joystick, stick, trigger, midi, note, knob, fader, pad, input, device, barcode reader, barcode scanner, button box, buzzer, arcade button, keypress, key pressed, rfid card, game controller, xbox, playstation, thumbstick, midi controller, midi keyboard, launchpad.
 
 ### WebSocketReceiver
 

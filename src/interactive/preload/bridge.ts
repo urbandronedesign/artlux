@@ -122,6 +122,8 @@ export interface Bridge {
   /** So many bytes of the graphics card may be filled with what is not seen yet. */
   card(): Promise<number>;
   devices(need: DeviceNeed): Promise<DeviceNeed>;
+  /** A node asks for MIDI, or none does any more: only then is the door to its devices open. */
+  midi(need: boolean): Promise<void>;
   /** null: only what it is. `quiet`: a test, which nobody may hear. */
   sound(set: SoundOut | null): Promise<SoundOut & { quiet: boolean; /** `onHush`, as it stands. */ hush: number }>;
   patches(l: PatchOrder[]): void;

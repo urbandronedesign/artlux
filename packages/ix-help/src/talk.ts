@@ -9,7 +9,7 @@ const lit = () => colours([DARK, WARM]);
 
 export const TALK_HELP: HelpPatch[] = [
   patch({ use: of('key-in'), title: 'KeyIn: a button of a button box', show: 'outputs', tryThis: 'Switch on Try keys, above, and press Space: the strip flashes. Then click KeyIn, then Choose, and press another key.',
-    notes: ['A button box that works as a keyboard is heard like one. For a barcode reader, set Source to Reader.', 'A reader types its letters, so a KeyIn with Source on Keyboard hears them too.', 'In a piece, keys count on the table, the outputs and in a show. In the editor only with Try keys.'],
+    notes: ['A button box that works as a keyboard is heard like one. For a barcode reader, set Source to Reader.', 'A reader types its letters, so a KeyIn with Source on Keyboard hears them too.', 'Keys count on the table, the outputs and in a show, in the editor only with Try keys. A gamepad and MIDI count there too.'],
     columns: [{ key: node('key-in', { Key: 'Space' }) }, { flash: node('animator', { Seconds: 0.8, Mode: 'Go and come back' }) }, { mix: lit() }, { lamps: strip() }],
     wires: 'key.Pressed > flash.Play; flash.Value > mix.Value; mix.Colour > lamps.Colour' }),
   patch({ use: of('websocket-receiver'), title: 'WebSocketReceiver: a sensor and a light', show: 'outputs', devices: { board }, tryThis: 'The strip follows the sensor. Then click WebSocketReceiver and write another Name, such as light: it hears nothing now, and the strip stands still.',

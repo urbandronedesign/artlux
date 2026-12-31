@@ -103,7 +103,7 @@ async function start(): Promise<void> {
   await app.whenReady();
   // Before the first window: each one is heard from its beginning.
   const toWindow = () => (win && !win.isDestroyed() ? win.webContents : null);
-  watchKeys({ app: toWindow, give: m => toWindow()?.send('ix:key', m) });
+  watchKeys({ app: toWindow, give: m => toWindow()?.send('ix:key', m), hidden: HIDDEN });
   const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); }, (n, file) => given.real(n, file)), given = createGiven({ root: n => assets.root(n) });
   serve(join(__dirname, '..'), assets.at, key => libraries.picture(key), project => show?.picture(project) ?? Promise.resolve(null));
   nativeTheme.themeSource = 'dark';
@@ -341,6 +341,7 @@ async function start(): Promise<void> {
   const old = endOld(join(userData, 'engine.json')).catch(e => console.error('[engine]', e));
   const card = cardShare(); answer('card', () => card);
   answer('devices', (need: unknown) => devices.need(need));
+  answer('midi', (need: unknown) => devices.midi(need));
   hear('patches', (l: unknown) => patches.orders(l)); patches.sound(keeper.state.sound); patches.hush(outputs.hush, 0);
   answer('sound', (set: unknown) => { if (set !== null) { keeper.sound(set); patches.sound(keeper.state.sound); } return { ...keeper.state.sound, quiet: HIDDEN, hush: outputs.hush }; });
   answer('film-sound', async (n: number, file: string) => filmSounds.look(await assets.at(n, file)).catch(() => null));

@@ -1,7 +1,7 @@
 // Small controls, the same on a node, in the inspector and beside a channel.
 import { createContext, memo, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { PUCKS } from '@artlux/ix-contracts';
+import { padStates, PUCKS, readMidi } from '@artlux/ix-contracts';
 import type { Channel, Id, PinKind, Value } from '@artlux/ix-contracts';
 import { gesture, stepOf, useApi } from './api.ts';
 import { newGesture } from './gesture.ts';
@@ -71,13 +71,38 @@ export function Txt({ value, label, onDone, className, list, empty }: { value: s
     onBlur={e => { const v = e.currentTarget.value.trim(); if (!gone.current && v !== was.current.trim()) onDone(v); e.currentTarget.value = value; }}
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); gone.current = true; } if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }} />;
 }
-/** A key of the keyboard, chosen by pressing it: stored as its place, such as KeyA, so a button box works on every PC. The name can also be written. */
-export function KeyField({ value, label, onDone }: { value: string; label: string; onDone: (v: string) => void }) {
+/** The button or stick that is pressed next, of any pad: what is down already when this starts does not count until it was let go. */
+function learnPad(found: (name: string) => void): () => void {
+  let was: Set<string> | null = null, frame = 0;
+  const look = () => {
+    const down = padStates(navigator.getGamepads()).states.filter(s => s.down).map(s => s.code), fresh = was && down.find(c => !was!.has(c));
+    if (fresh) return found(fresh);
+    was = new Set(down); frame = requestAnimationFrame(look);
+  };
+  look();
+  return () => cancelAnimationFrame(frame);
+}
+/** The note that is struck next, or the control that moves. */
+function learnMidi(found: (name: string) => void): () => void {
+  let over = false, off = () => {};
+  const hear = (e: Event) => { const s = readMidi((e as MIDIMessageEvent).data); if (s && (s.down || s.code.startsWith('Control'))) found(s.code); };
+  navigator.requestMIDIAccess?.({ sysex: false }).then(a => {
+    if (over) return;
+    const inputs = [...a.inputs.values()];
+    for (const i of inputs) { i.addEventListener('midimessage', hear); i.open().catch(() => {}); }
+    off = () => { for (const i of inputs) i.removeEventListener('midimessage', hear); };
+  }, () => {});
+  return () => { over = true; off(); };
+}
+/** A key of the keyboard, a button of a gamepad or a note of MIDI, chosen by pressing it: a key is stored as its place, such as KeyA, so a button box works on every PC. The name can also be written. */
+export function KeyField({ value, label, source, onDone }: { value: string; label: string; source: string; onDone: (v: string) => void }) {
   const look = useContext(Look), [listens, setListens] = useState(false), done = useRef(onDone); done.current = onDone;
   useEffect(() => {
     if (!listens) return;
     // Before anything else of the window hears it: the key is neither a command of the canvas nor a press of this button.
     const press = (e: KeyboardEvent) => {
+      // Of a gamepad or MIDI no key of the keyboard is one: only Escape counts here.
+      if (source !== 'Keyboard' && e.key !== 'Escape') return;
       // Ctrl, Alt and the Windows key, and what is pressed with them, never reach a piece.
       if (e.ctrlKey || e.metaKey || e.altKey || /^(Control|Alt|Meta)$|^AltGraph$|^OS$/.test(e.key)) return;
       e.preventDefault(); e.stopPropagation(); setListens(false);
@@ -85,8 +110,9 @@ export function KeyField({ value, label, onDone }: { value: string; label: strin
     };
     const let_go = () => setListens(false);
     addEventListener('keydown', press, true); addEventListener('blur', let_go); addEventListener('pointerdown', let_go);
-    return () => { removeEventListener('keydown', press, true); removeEventListener('blur', let_go); removeEventListener('pointerdown', let_go); };
-  }, [listens]);
+    const found = (name: string) => { setListens(false); done.current(name); }, stop = source === 'Gamepad' ? learnPad(found) : source === 'MIDI' ? learnMidi(found) : undefined;
+    return () => { stop?.(); removeEventListener('keydown', press, true); removeEventListener('blur', let_go); removeEventListener('pointerdown', let_go); };
+  }, [listens, source]);
   return <><Txt label={label} value={value} onDone={onDone} empty="which one?" />{!look && <Bt on={listens} title="Then press the key. Escape leaves it as it was." onClick={() => setListens(!listens)}>{listens ? 'Press it' : 'Choose'}</Bt>}</>;
 }
 /** Not more often than this while one types, in ms. */
