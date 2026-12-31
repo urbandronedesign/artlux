@@ -6,7 +6,7 @@ export { TableTools } from './tools.tsx';
 export { createSim } from './sim.ts';
 export type { Recording, Report, Sim, SimOptions, SimPuck, SimSave } from './sim.ts';
 export { FLOOR, MOST_ABOUT, SIZES } from './floor.ts';
-export type { PeopleSource, Seen, TrackingSnapshot } from './seen.ts';
+export type { PeopleSource, Seen, SeenArea, TrackingSnapshot } from './seen.ts';
 export type { Floor, Walker } from './floor.ts';
 export { createFeed } from './shown.ts';
 export type { Feed, Frame } from './shown.ts';

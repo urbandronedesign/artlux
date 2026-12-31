@@ -401,7 +401,13 @@ picture.
 A projector shines on the floor, and light follows whoever walks there. The node **People** says how many people are there
 and where each one is.
 
-> **No sensor can be connected yet.** Today only simulated people walk. You can already build and try the whole piece.
+You can build and try the whole piece with simulated people. A real sensor is heard too: a tracking program on this PC
+that sends by OSC to port 10000. On Windows, when another program on this PC holds that port, such as ArtLux Show, it
+is left to that program: the sensor is not heard here, and *People* says why.
+
+> **The page to set a sensor up is not there yet.** Another port or a network card cannot be chosen in the app, and the
+> floor cannot be laid into the picture by hand. Until then the first floor that the program sends covers the first
+> screen, and the node says that it is not adjusted.
 
 1. Add a **People**. It is in *Input*. Click it and press F1: its help draws a circle for each person.
 2. Wire *Points* to *At* of a *Circle*, the *Circle* to a *Renderer*, and the *Renderer* to a *Screen*.
@@ -425,6 +431,13 @@ begin at 1 in each visit, stay with the person, and nobody else gets them.
 **Leave "Like a real sensor" on.** A sensor sees dots, not people. Places tremble a little, and sometimes somebody is lost
 for a second and comes back with another number. A piece that looks right with it will also look right in the room. So
 never build a story on one person: ask *Count*, or whether a place is taken.
+
+**Which of the two is heard.** As long as somebody stands on the floor of the page *Controls*, or *Walk about* or
+*Sensor off* is set, the people are simulated. Take them away, and the sensor is heard. The page says it in one sentence.
+The piece listens only while it plays and has a *People*.
+
+**Where**, in the Details of *People*, names an area of the room: the floor, or a wall. Empty: the first one. So two
+*People* can watch two places.
 
 **Sensor off** shows what happens when the sensor is silent: after a second nobody is there any more. No picture may hang
 on people who have left long ago.

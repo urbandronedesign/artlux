@@ -81,3 +81,10 @@ test('a saved mapping carries the areas of its screens, and brings them back', (
   const file = savedFrom('hall.json', savedText(m, {})); assert.ok(file.ok, file.ok ? '' : file.reason); assert.deepEqual(file.mapping.areas, m.areas);
   const bad = savedFrom('x', savedText({ ...m, areas: { floor: floor({ smooth: 7 }) } }, {})); assert.ok(!bad.ok); assert.match(bad.reason, /Smooth/);
 });
+test('a People node that names an area which is gone is said at the node', () => {
+  const p = go(two(), set()), who: Edit = { do: 'addNode', graph: 'root', id: 'who', node: { use: 'artlux/people@1', set: { Where: 'Floor' }, at: [0, 600] } }, named = go(p, who);
+  assert.deepEqual(said(named), []);
+  const gone = go(named, { do: 'removeArea', id: 'floor' }); assert.deepEqual(said(gone), [], 'without any area the first one is heard under the name Floor');
+  const wall = go(gone, set(floor({ name: 'Wall' }), 'wall')), found = checkProject(wall, libraryPins).find(x => /watches the area/.test(x.text))!;
+  assert.match(found.text, /"Floor", and the room has no area of that name/); assert.equal(found.node, 'who');
+});

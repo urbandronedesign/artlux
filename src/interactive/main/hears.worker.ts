@@ -1,21 +1,29 @@
 // Hears the tracking program of a LiDAR over OSC and UDP, in a process of its own: a flood can slow down this one, not the picture. main/hears.ts starts it and watches it.
 // It only listens: nothing here ever puts a packet on the network. Whatever comes in has a size, a rate and a shape, and nothing in it is trusted.
+import { execFile } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import type { Socket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 import { decodePacket, ingest, isTrackingAddress, newBlobStore } from './osc.js';
 import type { OscMessage } from './osc.js';
+import type { TrackingSnapshot } from '@artlux/ix-puck';
 import type { HearsArea, HearsNow, HearsPlace } from '../preload/hears.ts';
 
 /** Bytes of a packet; bundles in bundles; messages in a second; surfaces; places on each; letters of the name of a surface. */
 export const MOST = { size: 8192, depth: 4, second: 60_000, surfaces: 16, slots: 256, name: 64 };
+/** So many dots of a surface go to the window at most: a hundred people. More would cost it time that the picture needs. */
+const MOST_DOTS = 200;
+/** The window hears the newest dots at most so often, and at least this often while somebody sends. */
+const SEND_MS = 16, ALIVE_MS = 250;
+// Farther from the middle than one and a half times the half size is no dot of this floor. A size not yet said judges nothing.
+const onFloor = (s: { scaleX: number; scaleY: number }, d: { id: number; tx: number; ty: number; updatedAt: number }, now: number) => d.id !== 0 && now - d.updatedAt <= SILENT_MS && !(s.scaleX && Math.abs(d.tx) > s.scaleX * 0.75) && !(s.scaleY && Math.abs(d.ty) > s.scaleY * 0.75);
 /** After this long without a message nobody is there (as ArtLux Show), and a dot that nobody repeats is gone. A surface that says nothing for much longer is forgotten: another one may then take its place. */
 const SILENT_MS = 1200, FORGET_MS = 10_000;
 
 /** What came in: counted, checked, kept. No socket and no clock here, so that a test can play both. */
 export function createGate(from?: string) {
   const store = newBlobStore(), last = new Map<string, number>();
-  let since = -Infinity, many = 0, rate = 0, dropped = 0, heard = -Infinity;
+  let since = -Infinity, many = 0, rate = 0, dropped = 0, heard = -Infinity, news = 0;
   const second = (now: number) => { if (now - since >= 1000) { rate = now - since < 2000 ? many : 0; since = now; many = 0; } };
   return {
     take(b: Buffer, sender: string, now: number): void {
@@ -34,8 +42,19 @@ export function createGate(from?: string) {
         const [, name = '', what] = address.split('/');
         if (name.length > MOST.name || (what!.toLowerCase() === 'specs' && !(v >= 0.1 && v <= 100))) continue;
         ingest(store, address, v, now, MOST);
-        if (store.has(name)) { last.set(name, now); heard = now; }
+        if (store.has(name)) { last.set(name, now); heard = now; news++; }
       }
+    },
+    /** Counts up with each message that is kept. */
+    get news() { return news; },
+    /** The dots as they are now, for the window. Null: nobody sends. */
+    dots(now: number): TrackingSnapshot | null {
+      if (!(now - heard <= SILENT_MS)) return null;
+      return { surfaces: [...store.values()].filter(s => s.scaleX > 0 && s.scaleY > 0).map(s => {
+        const blobs: TrackingSnapshot['surfaces'][number]['blobs'] = [];
+        for (const d of s.blobs.values()) { if (blobs.length >= MOST_DOTS) break; if (onFloor(s, d, now)) blobs.push({ slot: d.slot, id: d.id, tx: d.tx, ty: d.ty, u: d.u, v: d.v, updatedAt: d.updatedAt }); }
+        return { surface: s.surface, scaleX: s.scaleX, scaleY: s.scaleY, blobs };
+      }) };
     },
     now(now: number): { there: boolean; perSecond: number; dropped: number; surfaces: HearsArea[] } {
       second(now);
@@ -43,8 +62,7 @@ export function createGate(from?: string) {
       for (const [name, s] of store) {
         if (now - last.get(name)! > FORGET_MS) { store.delete(name); last.delete(name); continue; }
         let dots = 0;
-        // Farther from the middle than one and a half times the half size is no dot of this floor. A size not yet said judges nothing.
-        for (const d of s.blobs.values()) if (d.id !== 0 && now - d.updatedAt <= SILENT_MS && !(s.scaleX && Math.abs(d.tx) > s.scaleX * 0.75) && !(s.scaleY && Math.abs(d.ty) > s.scaleY * 0.75)) dots++;
+        for (const d of s.blobs.values()) if (onFloor(s, d, now)) dots++;
         surfaces.push({ surface: name, width: s.scaleX, height: s.scaleY, dots });
       }
       return { there: now - heard <= SILENT_MS, perSecond: rate, dropped, surfaces };
@@ -58,7 +76,7 @@ export interface EarOptions {
   probeThisPc?: boolean;
   /** All cards, for that try. For a test, which opens nothing to the network. */ wide?: string;
   /** For a test: the network cards in the place of those of this PC. */ cards?: Record<string, string>;
-  /** For a test. */ ms?: { again?: number; tell?: number };
+  /** For a test. */ ms?: { again?: number; tell?: number; send?: number; watch?: number };
 }
 const ownCards = (): Record<string, string> => Object.fromEntries(Object.entries(networkInterfaces()).flatMap(([name, l]) => { const a = l?.find(x => x.family === 'IPv4'); return a ? [[name, a.address]] : []; }));
 type Fault = Pick<HearsNow, 'is' | 'why'>;
@@ -74,18 +92,47 @@ const tryPort = (address: string, port: number) => new Promise<unknown>(done => 
   s.bind({ port, address, exclusive: true }, () => s.close(() => done(null)));
 });
 
+/** The programs that hold a UDP port, from what `netstat -ano` of Windows says. Its words are in the language of the PC: only address, port and number of the program are read. Null: it is not such a list. */
+export function udpHolders(text: string): { address: string; port: number; pid: number }[] | null {
+  const l = [...text.matchAll(/^\s*UDP\s+(\[[^\]\r\n]*\]|[\d.]+):(\d+)\s+\*:\*\s+(\d+)\s*$/gm)].map(m => ({ address: m[1]!, port: Number(m[2]), pid: Number(m[3]) }));
+  return l.length ? l : null;
+}
+const LOOK_MS = 2000, WATCH_MS = 10_000;
+/** Whether another program holds this port on this address or on all cards. Looked up, never bound: Windows lets a second program bind one card beside one that holds all of them,
+ *  and then gives it the packets without a word to the first (ArtLux Show on this PC would go deaf). Null: it cannot be told. */
+export type Held = (address: string, port: number) => Promise<boolean | null>;
+const netstat = (proto: 'UDP' | 'UDPv6') => new Promise<string | null>(done => {
+  execFile(`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\netstat.exe`, ['-ano', '-p', proto], { timeout: LOOK_MS, windowsHide: true, maxBuffer: 4e6, encoding: 'latin1' }, (e, out) => done(e ? null : out));
+});
+// Other systems refuse the bind themselves.
+const heldHere: Held | undefined = process.platform !== 'win32' ? undefined : async (address, port) => {
+  const [four, six] = await Promise.all([netstat('UDP'), netstat('UDPv6')]), l = four === null ? null : udpHolders(four);
+  if (!l) return null;
+  return [...l, ...udpHolders(six ?? '') ?? []].some(h => h.port === port && h.pid !== process.pid && [address, '0.0.0.0', '[::]'].includes(h.address));
+};
+
 /** The socket: opened on one address, never shared, tried again when it does not work. */
-export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: () => Record<string, string> = () => o.cards ?? ownCards(), clock: () => number = () => performance.now()) {
+export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: () => Record<string, string> = () => o.cards ?? ownCards(), clock: () => number = () => performance.now(), give?: (snap: TrackingSnapshot | null) => void, held: Held | undefined = heldHere) {
   const { port, card, from } = o.place, again = o.ms?.again ?? 5000, gate = createGate(from);
   let socket: Socket | null = null, fault: Fault | null = null, host: string | undefined, later: ReturnType<typeof setTimeout> | undefined, over = false, said = '';
   const addressNow = () => (card === null ? '127.0.0.1' : cards()[card]);
   const close = () => new Promise<void>(done => { const s = socket; socket = null; if (!s) return done(); try { s.close(() => done()); } catch { done(); } });
   const fail = (f: Fault) => { fault = f; clearTimeout(later); if (!over) later = setTimeout(() => void open(), again); };
+  let blind = false, looking = false;
+  /** Null from the look: it goes on as if nobody held it, and says so once. */
+  const another = async (address: string) => {
+    if (!held || !port) return false;
+    const is = await held(address, port).catch(() => null);
+    if (is === null && !blind) { blind = true; console.error(`[sensors] it cannot be told whether another program holds port ${port}`); }
+    return is === true;
+  };
   const open = async (): Promise<void> => {
     if (over) return;
     host = addressNow();
     if (host === undefined) return fail({ is: 'wrong', why: `The network card "${card}" is not there.` });
-    // Another program on all cards would go silent without a word if one card were opened beside it, so the port is tried there first.
+    // Another program on all cards would go silent without a word if one card were opened beside it: on Windows that is looked up, and nothing is bound for it.
+    const busy = await another(host); if (over) return; if (busy) return fail({ is: 'taken', why: takenWords(port) });
+    // With a card, and where it is asked for, the port is tried on all cards too.
     if (card !== null || o.probeThisPc) { const no = await tryPort(o.wide ?? '0.0.0.0', port); if (over) return; if (no) return fail(faultOf(no, port)); }
     // Room for a moment in which this process is busy: thirty people are 600 packets in a frame.
     const s = socket = createSocket({ type: 'udp4', recvBufferSize: 1 << 21 });
@@ -95,18 +142,40 @@ export function createEar(o: EarOptions, tell: (now: HearsNow) => void, cards: (
   };
   // A card that is pulled out, or gets another address, leaves the socket open and deaf.
   const watch = setInterval(() => { if (socket && card !== null && addressNow() !== host) void close().then(open); }, again);
+  // The other program may come later: looked for at a slow pace, and then the port is given up to it.
+  const giveWay = held && setInterval(() => {
+    const s = socket; if (!s || host === undefined || looking) return;
+    looking = true;
+    void another(host).then(busy => { looking = false; if (busy && socket === s && !over) { void close(); fail({ is: 'taken', why: takenWords(port) }); } });
+  }, o.ms?.watch ?? WATCH_MS);
   const telling = setInterval(() => {
+    // Not open and not refused yet: the port is still looked up.
+    if (!socket && !fault) return;
     const g = gate.now(clock()), now: HearsNow = { is: fault?.is ?? (g.there ? 'there' : 'waits'), why: fault?.why ?? null, perSecond: g.perSecond, dropped: g.dropped, surfaces: g.surfaces };
     const text = JSON.stringify(now); if (text !== said) { said = text; tell(now); }
   }, o.ms?.tell ?? 250);
+  // Only the newest, and the next one when the last has arrived: a slow window never has a line of them.
+  let waits = false, sent = 0, sentAt = -Infinity, there = false;
+  const sending = give && setInterval(() => {
+    if (waits) return;
+    const t = clock(), news = gate.news;
+    if (news === sent && t - sentAt < ALIVE_MS) return;
+    const snap = gate.dots(t);
+    if (!snap && !there) return;
+    there = !!snap; sent = news; sentAt = t; waits = true; give(snap);
+  }, o.ms?.send ?? SEND_MS);
   void open();
-  return { stop(): Promise<void> { over = true; clearTimeout(later); clearInterval(watch); clearInterval(telling); return close(); } };
+  return {
+    /** The window has the last dots. */
+    got() { waits = false; },
+    stop(): Promise<void> { over = true; clearTimeout(later); clearInterval(watch); clearInterval(giveWay); clearInterval(telling); clearInterval(sending); return close(); },
+  };
 }
 
 // Only as the process of the app: a test takes the parts above.
 const parent = process.parentPort as typeof process.parentPort | undefined;
 if (parent) {
-  const ear = createEar(JSON.parse(process.argv[2]!) as EarOptions, now => parent.postMessage({ now }));
+  const ear = createEar(JSON.parse(process.argv[2]!) as EarOptions, now => parent.postMessage({ now }), undefined, undefined, snap => parent.postMessage({ snap }));
   setInterval(() => parent.postMessage({ alive: true }), 1000);
-  parent.on('message', ({ data }) => { if ((data as { end?: boolean }).end) void ear.stop().then(() => process.exit(0)); });
+  parent.on('message', ({ data }) => { const d = data as { end?: boolean; got?: boolean }; if (d.got) ear.got(); if (d.end) void ear.stop().then(() => process.exit(0)); });
 }

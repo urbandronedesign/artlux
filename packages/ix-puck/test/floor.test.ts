@@ -55,13 +55,14 @@ test('a visit that is kept plays again the same, also on a PC where nobody walks
   const { floor: _, ...older } = JSON.parse(JSON.stringify(a.sim.save())); assert.equal(createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, saved: older }).floor.real, true);
 });
 
-test('THE ENTRY: a source gives the snapshots of ArtLux Show, with areas by name; it goes before the simulated floor, also when it is silent', () => {
+test('THE ENTRY: a source gives the snapshots of ArtLux Show, with areas by name; it goes before an empty simulated floor, also when it is silent; who is put on the floor keeps it away', () => {
   let real = 0, snap: TrackingSnapshot | null = null, there = false; const asked: number[] = [], sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, sensor: t => { asked.push(t); return there ? { snap } : undefined; } });
-  const run = (ms: number) => { let l: PeopleFacts = {}, n = 0; for (const end = real + ms; real < end;) { real += STEP; for (const f of sim.frames()) { l = f.people!; n++; } } assert.ok(asked.length >= n); return l; };
+  const run = (ms: number) => { let l: PeopleFacts = {}, n = 0; for (const end = real + ms; real < end;) { real += STEP; for (const f of sim.frames()) { l = f.people!; n++; } } return l; };
   const dot = (id: number, tx: number, ty: number, w: number, h: number) => ({ slot: id, id, tx, ty, u: tx / w + 0.5, v: ty / h + 0.5, updatedAt: 0 });
   assert.deepEqual(run(100), {}, 'no source, and nobody was put on the floor'); sim.floor.add({ x: 0, y: 0 }); assert.equal(run(500).Floor!.people.length, 1);
   // Two dots of one person on the floor, one hand on a wall, and an area whose size nobody has told yet.
-  there = true; snap = { surfaces: [{ surface: 'SOL', scaleX: 12.8, scaleY: 3.6, blobs: [dot(5, 4, 1, 12.8, 3.6), dot(9, 4.4, 1, 12.8, 3.6)] }, { surface: 'MUR', scaleX: 6, scaleY: 3, blobs: [dot(2, -1, -1, 6, 3)] }, { surface: 'NEW', scaleX: 0, scaleY: 0, blobs: [] }] };
+  there = true; const before = asked.length; run(100); assert.deepEqual([asked.length, sim.hears, sim.floor.holds], [before, null, true], 'not asked while somebody stands on the simulated floor'); sim.floor.clear();
+  snap = { surfaces: [{ surface: 'SOL', scaleX: 12.8, scaleY: 3.6, blobs: [dot(5, 4, 1, 12.8, 3.6), dot(9, 4.4, 1, 12.8, 3.6)] }, { surface: 'MUR', scaleX: 6, scaleY: 3, blobs: [dot(2, -1, -1, 6, 3)] }, { surface: 'NEW', scaleX: 0, scaleY: 0, blobs: [] }] };
   const l = run(1000); assert.deepEqual(Object.keys(l), ['SOL', 'MUR']); assert.ok(isPeople(l)); assert.deepEqual([l.SOL!.width, l.SOL!.height, l.SOL!.heard, l.SOL!.people.length], [12.8, 3.6, true, 1]);
   const [a] = l.SOL!.people, [b] = l.MUR!.people; assert.ok(Math.abs(a!.x - 4.2) < 0.01 && Math.abs(a!.y + 1) < 0.01, 'y goes down'); assert.ok(Math.abs(b!.x + 1) < 0.01 && Math.abs(b!.y - 1) < 0.01); assert.notEqual(a!.id, b!.id);
   snap = null; assert.equal(run(1000).SOL!.people.length, 1, 'the last word stands'); const off = run(400); assert.deepEqual([off.SOL!.heard, off.SOL!.people.length, off.MUR!.heard], [false, 0, false]); assert.equal(off.Floor, undefined, 'simulated people do not take its place');

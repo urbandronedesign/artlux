@@ -28,6 +28,7 @@ import { bringReferences, listReferences, readReference, removeReferences } from
 import type { ChatAct } from '../preload/chat.ts';
 import type { Way } from '../preload/given.ts';
 import type { TalkAct, TalkTell } from '../preload/talk.ts';
+import type { HearsAsk } from '../preload/hears.ts';
 import { createTold } from '../preload/chat-told.ts';
 import { findModels, listenFarms } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
@@ -39,7 +40,7 @@ import png from '../../../build/icon-interactive.png?asset';
 import { factsOf, tableOf } from './facts.ts';
 import { askBrowser, bringPcFont } from './fonts.ts';
 import { createFeeds } from './feeds.ts';
-import { createHears } from './hears.ts';
+import { createSensorDoor } from './hears.ts';
 import { openProject } from '@artlux/ix-project';
 import { usesOf } from '@artlux/ix-content/uses';
 import { hasProject, readFolder, why } from './files.ts';
@@ -143,11 +144,17 @@ async function start(): Promise<void> {
   const feeds = createFeeds(fake);
   /** The devices of the room that has the room now: whose ports the sensor must not take. */
   let devicesNow: Project['room']['devices'];
-  /** The door for sensors. Closed until something asks for it; nothing does yet. */
-  const hears = createHears({ start: arg => utilityProcess.fork(join(__dirname, 'hears.js'), [arg], { serviceName: 'ArtLux Interactive sensors', stdio: 'inherit' }),
-    // In a test nothing is ever opened to the network.
-    place: () => { const p = keeper.sensorAt(open_.path); return HIDDEN ? { ...p, card: null } : p; },
-    devices: () => Object.values(devicesNow ?? {}).flatMap(d => (d.kind === 'osc' && d.listen !== undefined ? [{ port: d.listen, name: d.name }] : [])), tell: () => {}, log: t => console.error(`[sensors] ${t}`) });
+  /** The door for sensors. Closed until a visit with people asks for it. */
+  const hears = createSensorDoor({ start: arg => utilityProcess.fork(join(__dirname, 'hears.js'), [arg], { serviceName: 'ArtLux Interactive sensors', stdio: 'inherit' }),
+    placeOf: n => {
+      const path = n === open_.n ? open_.path : assets.root(n), chosen = keeper.sensorChosen(path), p = keeper.sensorAt(path);
+      // In a test nothing is ever opened to the network, and no port that another program may use: a free one, or the one that the walk gives.
+      if (!HIDDEN) return { place: p, chosen };
+      const given = Number(process.env.ARTLUX_IX_SENSOR);
+      return { place: { ...p, card: null, port: Number.isInteger(given) && given > 0 && given < 65536 ? given : chosen ? p.port : 0 }, chosen };
+    },
+    devices: () => Object.values(devicesNow ?? {}).flatMap(d => (d.kind === 'osc' && d.listen !== undefined ? [{ port: d.listen, name: d.name }] : [])),
+    give: m => win?.webContents.send('ix:hears', m), log: t => console.error(`[sensors] ${t}`) });
   // The clipboard belongs to whoever works on this PC, not to a test.
   /** Code that an assistant has written, before anybody accepts it: it runs in a page of its own and is thrown away. */
   const tries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), read: file => assets.read(assets.session, file) });
@@ -517,6 +524,7 @@ async function start(): Promise<void> {
   });
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
   hear('room', (n: number, r: Project['room']) => { outputs.room(n, r); talk.room(n, r); devicesNow = r?.devices; });
+  hear('hears', (m: HearsAsk) => hears.hear(m));
   hear('talk', (t: TalkTell) => talk.hear(t)); hear('device', (n: number, a: TalkAct) => talk.act(n, a));
   hear('frame', (n: number, f: RoomFrame) => outputs.frame(n, f));
   hear('output', (n: number, a: OutputAct) => outputs.act(n, a));

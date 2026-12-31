@@ -1912,10 +1912,11 @@ Also found by: drag and drop, move things, take, pick up, put down, drop, snap, 
 
 ### People
 
-Tells where people are on a floor. Until a sensor can be connected, simulated people walk on the page Controls, People. Who came first is first in every list.
+Tells where people are on a floor, as a sensor sees them or as they are simulated on the page Controls, People. Who came first is first in every list.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
+| **Where** | text | empty |  | Which floor: the name of an area of the room. Empty: the first one. |
 | **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor, from its middle. |
 | **Most** (More) | number | 30 | 1 to 100 | More people than this are left out. Those who came first stay. |
 
@@ -1929,6 +1930,7 @@ Tells where people are on a floor. Until a sensor can be connected, simulated pe
 | **Speed** (More) | number, or a list, in m/s | How fast each one walks, in metres a second. |
 | **Direction** (More) | number, or a list, in degrees | Where each one walks to: 0 is up, 90 is to the right. Who stands still keeps the last one. |
 | **Duration** (More) | number, or a list, in seconds | How long each one has been there. |
+| **Size** (More) | number, or a list | How wide each one is, in the unit of Points. 0: the sensor does not tell. |
 | **Running** (More) | switch | On while something tells where people are. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.

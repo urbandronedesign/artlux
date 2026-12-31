@@ -20,6 +20,8 @@ import { createSends } from './feeds.ts';
 import { forget, reload } from './glass.tsx';
 import { createPressed, onFingers } from './pressed.ts';
 import { createTalking } from './talk.ts';
+import { createListening } from './hears.ts';
+import type { Listening } from './hears.ts';
 import type { Talk } from './talk.ts';
 import { createStudioSide } from './studio.ts';
 import type { StudioSide } from './studio.ts';
@@ -90,9 +92,11 @@ export function run(project: Project, live: Live, saved: string | null, known: K
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
   } catch (e) { lost = e instanceof Error ? e.message : String(e); }
   let is = project.room.devices; const talk = createTalking(sink.session, sink.who !== 'help', () => is);
-  const sends = createSends(project), feed = createFeed(), sim = createSim({ feeds: () => sends.list, talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), objects: project.room.objects, wall, films: () => long.now });
+  /** The sensor of the room. A help patch never hears it. */
+  const ears = sink.who === 'help' ? null : createListening(sink.session, project);
+  const sends = createSends(project), feed = createFeed(), sim = createSim({ ...(ears && { sensor: () => ears.see(), sensorThere: ears.there }), feeds: () => sends.list, talk: () => talk.facts(), feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), pucks: pucksOf(project), objects: project.room.objects, wall, films: () => long.now });
   if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!); /* Only these two are known of the last table. */
-  return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, { ...talk, room(r) { is = r.devices; } }, sends, stage), lost };
+  return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, { ...talk, room(r) { is = r.devices; } }, sends, ears, stage), lost };
 }
 
 /** The clock of the visit. Held, it stands still, and afterwards it goes on from there. */
@@ -103,7 +107,7 @@ function createTime(held: boolean) {
 /** By the local clock, so summer time is right. */
 const wall = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: d.getDay() || 7, date: dateText(d.getFullYear(), d.getMonth() + 1, d.getDate()) }; };
 
-function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: Long, time: ReturnType<typeof createTime>, talk: Talk & { room(r: Project['room']): void }, sends: ReturnType<typeof createSends>, stage?: Onstage): Running {
+function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: Long, time: ReturnType<typeof createTime>, talk: Talk & { room(r: Project['room']): void }, sends: ReturnType<typeof createSends>, ears: Listening | null, stage?: Onstage): Running {
   /** A project that is edited belongs to no show. */
   function showNow(): { show?: ShowFacts } { const show = stage?.facts(!time.held); return show ? { show } : {}; }
   /** Sound, cameras and microphones. */
@@ -187,6 +191,8 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   /** `drawn`: somebody may see it. Minimised, only the piece goes on: the room and the table still need every image. */
   const image = (drawn: boolean) => {
     try {
+      // While the floor is played by hand, or a visit again, the door is not used.
+      ears?.want(!time.held && !sim.floor.holds && sim.speed === null, !stage ? 'studio' : stage.air() ? 'air' : 'stage');
       if (time.held) { stands(); return; }
       sees();
       // Also during a replay, which has its own answer: they stay open.
@@ -224,14 +230,14 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   return {
     get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, get sizes() { return { ...sizes, ...sizesInRoom }; }, sim, feed, link, studio,
     hand: h => sim.hand(h),
-    change(p) { play = changeProject(play, p); sends.project(p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); sim.setObjects(p.room.objects); },
-    rename(p, from, to) { sends.project(p); const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); if (long.folders) long.folders = foldersOf(f(Object.values(long.folders).flat())); if (long.tables) long.tables = Object.fromEntries(Object.entries(long.tables).map(([k, t]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, t])); },
+    change(p) { play = changeProject(play, p); ears?.project(p); sends.project(p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); sim.setObjects(p.room.objects); },
+    rename(p, from, to) { ears?.project(p); sends.project(p); const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); if (long.folders) long.folders = foldersOf(f(Object.values(long.folders).flat())); if (long.tables) long.tables = Object.fromEntries(Object.entries(long.tables).map(([k, t]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, t])); },
     // The same object as long as nothing changes; a list comes for each file that is touched.
     known({ films, tables, folders }) { if (JSON.stringify(films) !== JSON.stringify(long.now ?? {})) long.now = films; long.tables = tables; long.folders = folders; },
     changed(files) { av.changed(files); link.changed(files); real?.changed(files); studio.changed(files); },
     waits: missing, release() { time.go(); },
     save: () => JSON.stringify({ play: savePlay(play), sim: sim.save(), ending: link.ending, ...(long.now && { films: long.now }) }),
     subscribe(f) { watchers.add(f); return () => { watchers.delete(f); }; },
-    stop() { off(); deaf(); talk.stop(); av.stop(); cancelAnimationFrame(next); clearInterval(timer); link.stop(); forget(link); studio.stop(); real?.stop(); real = null; watchers.clear(); live.push(null); feed.push(null); },
+    stop() { off(); deaf(); ears?.stop(); talk.stop(); av.stop(); cancelAnimationFrame(next); clearInterval(timer); link.stop(); forget(link); studio.stop(); real?.stop(); real = null; watchers.clear(); live.push(null); feed.push(null); },
   };
 }

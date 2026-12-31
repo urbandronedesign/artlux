@@ -61,6 +61,8 @@ export async function openState(dir: string) {
     room(path: string, places: unknown) { put(state.rooms, path, places); this.later(); },
     nets(path: string, grant: Grant) { put(state.nets, path, grant); void flush(); },
     sensorAt(path: string | null): HearsPlace { return sensorPlace(path === null ? null : find(state.sensors, path)); },
+    /** Somebody has said on this PC where the sensor of this project is heard. */
+    sensorChosen(path: string | null) { return path !== null && find(state.sensors, path) !== undefined; },
     sensor(path: string, place: unknown) { put(state.sensors, path, sensorPlace(place)); void flush(); },
     box(name: string, port: string | null) { delete state.boxes[name]; if (port !== null) state.boxes = { ...state.boxes, [name]: port }; void flush(); },
     lines(path: string, lines: unknown) { put(state.lines, path, lines); this.later(); },

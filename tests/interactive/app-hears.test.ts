@@ -2,19 +2,21 @@
 import '../../packages/ix-map/test/hook.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import type { Socket } from 'node:dgram';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeTyped } from '../../src/interactive/main/osc.js';
-import { createEar, createGate, MOST, takenWords } from '../../src/interactive/main/hears.worker.ts';
+import { createEar, createGate, MOST, takenWords, udpHolders } from '../../src/interactive/main/hears.worker.ts';
 import type { EarOptions } from '../../src/interactive/main/hears.worker.ts';
-import { createHears } from '../../src/interactive/main/hears.ts';
+import { createHears, createSensorDoor } from '../../src/interactive/main/hears.ts';
 import type { HearsOptions, HearsProcess } from '../../src/interactive/main/hears.ts';
 import { openState, sensorPlace } from '../../src/interactive/main/keep.ts';
-import type { HearsNow, HearsPlace } from '../../src/interactive/preload/hears.ts';
+import type { HearsAsk, HearsNow, HearsPlace, HearsTold } from '../../src/interactive/preload/hears.ts';
+import { createSeeing } from '../../packages/ix-puck/src/seen.ts';
+import type { PeopleFacts, Project } from '@artlux/ix-contracts';
 
 const ends: (() => unknown)[] = [];
 after(async () => { for (const f of ends.reverse()) await f(); });
@@ -161,4 +163,84 @@ test('the place of a sensor is kept on this PC, by folder, and only what is good
 });
 test('the door only listens: there is no code that puts a packet on the network', () => {
   for (const file of ['hears.ts', 'hears.worker.ts']) assert.doesNotMatch(readFileSync(join(import.meta.dirname, '../../src/interactive/main', file), 'utf8'), /\bsend(To)?\s*\(|\bconnect\s*\(/, file);
+});
+
+// ── up to the pins: the dots of the worker, the door, the side of the window and the tracker of the visit ──
+function room(place: (n: number) => HearsPlace, window_: { slow?: boolean } = {}) {
+  const got: HearsTold[] = []; let on: ((m: HearsTold) => void) | null = null;
+  const d = createSensorDoor({ start, devices: () => [], placeOf: n => ({ place: place(n), chosen: false }), ms: { again: 80, tell: 20, send: 16 }, wait: { look: 30, again: [50] }, give: m => { got.push(m); on?.(m); } });
+  ends.push(() => d.stop());
+  const win = { onHears: (f: (m: HearsTold) => void) => { on = f; }, hears: (m: HearsAsk) => { if (!(window_.slow && m.do === 'got')) d.hear(m); } };
+  return { d, got, win };
+}
+/** A tracking program that sends one person, twenty times a second. */
+const program = async (port: number, x: () => number) => {
+  const send = await sender(), t = setInterval(() => void send(bundle([...specs('SOL', 6.4, 3.6), ...dot('SOL', 0, 3, x(), 0.9), ...dot('SOL', 1, 4, x() + 0.2, 0.9)]), port), 50);
+  ends.push(() => clearInterval(t)); return () => clearInterval(t);
+};
+test('a program on 127.0.0.1 sends, and its person stands in the facts of a visit at the right place; silence takes them away', async () => {
+  const port = await freePort(), r = room(() => ({ port, card: null }));
+  (globalThis as { window?: unknown }).window = { ix: r.win };
+  const { createListening } = await import('../../src/interactive/renderer/hears.ts');
+  const project = { room: { format: 1, outputs: { left: { kind: 'screen', name: 'Left', width: 1920, height: 1080 } } }, root: { nodes: { who: { use: 'artlux/people@1', at: [0, 0] } }, wires: [] }, blocks: {}, pucks: {}, channels: {} } as unknown as Project;
+  const ears = createListening(1, project), seeing = createSeeing();
+  let facts: PeopleFacts = {}, t = 0;
+  const images = setInterval(() => { ears.want(true, 'studio'); facts = seeing.step(t += 16, ears.see()); }, 16);
+  ends.push(() => { clearInterval(images); ears.stop(); });
+  let x = 1.5;
+  const end = await program(port, () => x);
+  await until('somebody', () => facts.Floor?.people.length === 1);
+  await until('at their place', () => Math.abs(facts.Floor!.people[0]!.at!.x - 1.6 / 6.4 * 1920 / 1.08) < 15 && Math.abs(facts.Floor!.people[0]!.at!.y + 250) < 15);
+  assert.match(facts.Floor!.says!, /not adjusted/); assert.equal(ears.there(), true);
+  const id = facts.Floor!.people[0]!.id; end();
+  await until('nobody', () => facts.Floor?.heard === false); assert.equal(facts.Floor!.people.length, 0);
+  x = -1.5; const again = await program(port, () => x);
+  await until('somebody again', () => facts.Floor?.people.length === 1); assert.notEqual(facts.Floor!.people[0]!.id, id); again();
+  // Nobody wants it: the door closes.
+  clearInterval(images); ears.want(false, 'studio'); await until('closed', () => r.d.pid() === undefined);
+});
+test('a window that has not said it has the dots gets no more; a new one begins again', async () => {
+  const port = await freePort(), r = room(() => ({ port, card: null }), { slow: true }), dots = () => r.got.filter(m => m.is === 'dots').length;
+  r.win.onHears(() => {}); r.win.hears({ do: 'hello' }); r.win.hears({ do: 'need', needs: [{ n: 1, on: true, by: 'studio' }] });
+  const end = await program(port, () => 0);
+  await until('one', () => dots() === 1); await sleep(600); assert.equal(dots(), 1);
+  r.win.hears({ do: 'hello' }); r.win.hears({ do: 'need', needs: [{ n: 1, on: true, by: 'studio' }] }); await until('more', () => dots() >= 2); end();
+});
+test('the show wins the door, and a visit at another port is told why it hears nothing', async () => {
+  const a = await freePort(), b = await freePort(), r = room(n => ({ port: n === 2 ? b : a, card: null }));
+  r.d.hear({ do: 'need', needs: [{ n: 1, on: true, by: 'studio' }, { n: 2, on: true, by: 'air' }, { n: 3, on: true, by: 'stage' }] });
+  await until('open', () => r.d.pid() !== undefined);
+  const s = r.got.filter(m => m.is === 'status').at(-1)!; assert.ok(s.is === 'status');
+  assert.deepEqual([Object.keys(s.other), s.other[1]!.includes('another port')], [['1', '3'], true]);
+});
+
+// ── another program on all cards: ArtLux Show on the same PC ──
+test('the list of netstat is read in any language of the PC', () => {
+  const rows = '  UDP    0.0.0.0:53             *:*                                    4804\r\n  UDP    127.0.0.1:49664        *:*                                    77\r\n  UDP    [::]:5353              *:*                                    9\r\n  UDP    [fe80::1%12]:1900      *:*                                    8\r\n';
+  const want = [{ address: '0.0.0.0', port: 53, pid: 4804 }, { address: '127.0.0.1', port: 49664, pid: 77 }, { address: '[::]', port: 5353, pid: 9 }, { address: '[fe80::1%12]', port: 1900, pid: 8 }];
+  for (const head of ['Active Connections\r\n\r\n  Proto  Local Address          Foreign Address        State\r\n', 'Connexions actives\r\n\r\n  Proto  Adresse locale         Adresse distante       \u00c9tat\r\n', 'Aktive Verbindungen\r\n\r\n  Proto  Lokale Adresse         Remoteadresse          Status\r\n']) assert.deepEqual(udpHolders(head + rows), want);
+  assert.equal(udpHolders('netstat: not found'), null); assert.equal(udpHolders(''), null);
+});
+/** Another process that listens on all cards, as ArtLux Show does, and counts what arrives. */
+async function other(port: number) {
+  const p = spawn(process.execPath, ['-e', `const s=require('node:dgram').createSocket('udp4');s.on('message',()=>process.stdout.write('m'));s.bind(${port},'0.0.0.0',()=>process.stdout.write('r'))`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = ''; p.stdout!.on('data', d => { out += d; });
+  const gone = new Promise(r => p.on('exit', r));
+  ends.push(() => p.kill()); await until('the other program listens', () => out.includes('r'));
+  return { got: () => out.split('m').length - 1, end: () => { p.kill(); return gone; } };
+}
+const reaches = async (o: { got: () => number }, port: number) => { const send = await sender(), was = o.got(); await send(specs('A')[0]!, port); await until('it arrives there', () => o.got() > was, 5000); };
+const onWindows = { skip: process.platform !== 'win32' && 'other systems refuse the bind themselves' };
+test('a port that another program holds on all cards is left to it, and taken when it is free', onWindows, async () => {
+  const port = await freePort(), show = await other(port), a = ear({ port });
+  await until('taken', () => a.now()?.is === 'taken'); assert.equal(a.now()!.why, takenWords(port));
+  await reaches(show, port);
+  await show.end(); await until('open', () => a.now()?.is === 'waits');
+});
+test('a program that comes later gets the port: the door looks at a slow pace and gives it up', onWindows, async () => {
+  const port = await freePort(), a = ear({ port }, { ms: { again: 80, tell: 20, watch: 100 } }), send = await sender();
+  await until('open', () => { void send(specs('A')[0]!, port); return a.now()?.is === 'there'; });
+  const show = await other(port);
+  await until('given up', () => a.now()?.is === 'taken');
+  await reaches(show, port);
 });

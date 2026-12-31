@@ -30,7 +30,7 @@ export type Item = { t: number; touch: Points } | { t: number; screens: ScreenFi
 export interface Recording { format: 1; length: number; printed?: [number, number]; /** On Puck 3, when the project knew one. */ third?: number; /** What the clock on the wall said at its start: a visit goes at the speed of the clock. Absent in an old one. */ wall?: WallClock; /** The lengths known at its start: with others a Timeline would end at another moment. */ films?: Films; /** The senders that gave pictures at its start. */ feeds?: readonly string[]; items: Item[] }
 /** What belongs to this PC and not to the project. Plain JSON. */
 export interface SimSave { pucks: Record<1 | 2, SimPuck> & { 3?: SimPuck }; /** The numbers printed on Puck 1 and Puck 2. */ printed: [number, number]; /** On Puck 3, once somebody has chosen it. */ third?: number; /** The things that are no pucks. Absent: the project has none. */ objects?: Record<Id, SimPuck>; noise: boolean; sides: Side[]; /** Absent in an old one. */ floor?: FloorSave }
-export interface SimOptions { feed: Feed; table: Table; /** Where the clock of the visit stands: of `play.t` after a restore. */ t?: number; saved?: unknown; /** Those that the project knows (`pucksOf`): two, if nobody says it. */ pucks?: readonly PuckId[]; /** The other things of the project (`room.objects`). */ objects?: Readonly<Record<Id, TableThing>> | undefined; /** In ms. */ clock?: () => number; /** The clock on the wall, for *LocalTime*. Absent: the visit has none. */ wall?: () => WallClock; /** For the *Length* of a film. The same object as long as nothing changes. */ films?: () => Films | undefined; /** What the devices of the room said since it was asked last. The same object as long as nothing changes and nothing came. */ talk?: () => TalkFacts | undefined; /** Which live senders give pictures, for *Running*. The same list as long as nothing changes. */ feeds?: () => readonly string[] | undefined; /** Who sees the people of the room. As long as it is there, it goes before the simulated floor. */ sensor?: PeopleSource }
+export interface SimOptions { feed: Feed; table: Table; /** Where the clock of the visit stands: of `play.t` after a restore. */ t?: number; saved?: unknown; /** Those that the project knows (`pucksOf`): two, if nobody says it. */ pucks?: readonly PuckId[]; /** The other things of the project (`room.objects`). */ objects?: Readonly<Record<Id, TableThing>> | undefined; /** In ms. */ clock?: () => number; /** The clock on the wall, for *LocalTime*. Absent: the visit has none. */ wall?: () => WallClock; /** For the *Length* of a film. The same object as long as nothing changes. */ films?: () => Films | undefined; /** What the devices of the room said since it was asked last. The same object as long as nothing changes and nothing came. */ talk?: () => TalkFacts | undefined; /** Which live senders give pictures, for *Running*. The same list as long as nothing changes. */ feeds?: () => readonly string[] | undefined; /** Who sees the people of the room. It is asked while nobody is on the simulated floor, and then goes before it. */ sensor?: PeopleSource; /** There is a sensor to hear, asked or not. For the page Controls. */ sensorThere?: () => boolean }
 
 /** Shorter than the wait after which the table calls a puck lifted. */
 const LOST_MS = 600;
@@ -50,7 +50,9 @@ const round = (v: number) => Math.round(v * 100) / 100, clamp = (v: number, a: n
 /** All fingers on the screens at one moment. `ups`: lifted by a hand; who is gone without that was taken back. */
 export interface OnScreens { points: ScreenFinger[]; ups: number[] }
 export type Sim = ReturnType<typeof createSim>;
-export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1, 2], objects: given, clock = () => performance.now(), wall, films, talk, feeds, sensor }: SimOptions) {
+export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1, 2], objects: given, clock = () => performance.now(), wall, films, talk, feeds, sensor, sensorThere }: SimOptions) {
+  /** What the page says about the two: the sensor is heard, or people who are simulated keep it away. */
+  let hears: 'sensor' | 'floor' | null = null;
   let things = given ?? NONE;
   const old = good(saved), watchers = new Set<() => void>();
   let size = table, t = begun, last = clock(), hands: Hand[] = [], points: Points = [], version = 0, nextId = 1, seed = 7;
@@ -96,7 +98,8 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
     const ids = (r: Report) => r.points.map(p => p.id).sort().join(), all = reports, out: PlayIn[] = [], mine = hands;
     let then = before;
     reports = []; hands = [];
-    const words = said, when = before + (now - last), people = seeing.step(when, sensor?.(when) ?? floor.look(when)); let fresh = false; said = [];
+    const words = said, when = before + (now - last), heard = floor.holds ? undefined : sensor?.(when), people = seeing.step(when, heard ?? floor.look(when)); let fresh = false; said = [];
+    const hearing: typeof hears = heard ? 'sensor' : floor.holds && sensorThere?.() ? 'floor' : null; if (hearing !== hears) { hears = hearing; changed(); }
     const one = (at: number, h: Hand[], ups: number[] = []) => {
       t = then = Math.min(before + (now - last), Math.max(then, at)); points = seen(glass);
       if (writing) { const s = JSON.stringify(points); if (s !== writing.seen) { writing.seen = s; writing.items.push({ t: round(t - writing.from), touch: points }); } }
@@ -201,6 +204,7 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
 
     /** The people who are simulated. During a replay they wait. */
     get floor() { return floor; },
+    get hears() { return hears; },
 
     setNoise(on: boolean) { noise = on; changed(); },
     setSides(l: readonly Side[]) { if (l.length) { sides = SIDES.filter(s => l.includes(s)); changed(); } },

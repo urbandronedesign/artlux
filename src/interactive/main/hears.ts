@@ -1,6 +1,7 @@
 // The door for sensors: starts the process that hears them (hears.worker.ts) when somebody needs it, closes it and its port when nobody does, and starts it again when it ends or hangs. No Electron here: a test runs it as it is.
 import type { EarOptions } from './hears.worker.ts';
-import type { HearsNow, HearsPlace } from '../preload/hears.ts';
+import type { HearsAsk, HearsNeed, HearsNow, HearsPlace, HearsTold } from '../preload/hears.ts';
+import type { TrackingSnapshot } from '@artlux/ix-puck';
 
 /** A `utilityProcess`, as far as it is used here. */
 export interface HearsProcess { readonly pid?: number; postMessage(m: unknown): void; on(event: 'message', f: (m: unknown) => void): unknown; on(event: 'exit', f: (code: number) => void): unknown; kill(): unknown }
@@ -9,6 +10,7 @@ export interface HearsOptions extends Omit<EarOptions, 'place'> {
   /** The ports on which devices of the room listen already (talk.ts). */ devices: () => { port: number; name: string }[];
   start: (arg: string) => HearsProcess;
   tell: (now: HearsNow) => void; log?: (text: string) => void;
+  /** The newest dots. The next ones come after `got`. */ snap?: (s: TrackingSnapshot | null) => void;
   /** For a test. */ wait?: { look?: number; hung?: number; again?: number[] };
 }
 const HUNG_MS = 5000, LOOK_MS = 1000, AGAIN = [1000, 2000, 5000], /** One that ran this long begins again with a short wait. */ GOOD_MS = 30_000, END_MS = 1000;
@@ -36,7 +38,7 @@ export function createHears(o: HearsOptions) {
     try { p = o.start(JSON.stringify(arg)); } catch (e) { const x = { born: Date.now() } as One; one = x; return lost(x, `it cannot be started: ${String(e)}`); }
     let ended!: () => void;
     const x: One = one = { p, place: JSON.stringify(place), born: Date.now(), heard: Date.now(), gone: new Promise<void>(r => { ended = r; }) };
-    p.on('message', m => { x.heard = Date.now(); const n = (m as { now?: HearsNow }).now; if (n && one === x) say(n); });
+    p.on('message', m => { x.heard = Date.now(); const { now: n, snap } = m as { now?: HearsNow; snap?: TrackingSnapshot | null }; if (one !== x) return; if (n) say(n); if (snap !== undefined) o.snap?.(snap); });
     p.on('exit', code => { ended(); lost(x, `it ended (${code})`); });
   };
   /** On purpose. Its port is free when its process is gone. */
@@ -66,8 +68,48 @@ export function createHears(o: HearsOptions) {
       return closing ?? Promise.resolve();
     },
     now: (): HearsNow => now,
+    /** The window has the last dots. */
+    got() { one?.p.postMessage({ got: true }); },
+    /** The place may be another one now: looked at once, and not only at the next tick. */
+    look() { if (wanted) follow(); },
     /** For the tests. */ pid: () => one?.p.pid,
     stop(): Promise<void> { const done = me.need(false); over = true; return done; },
   };
   return me;
+}
+
+/** Who wants the sensor, and where it is heard for them. The window says which visits have people; one door serves them: the one of the show on the screens first, then another of a show, then the studio's.
+ *  Those at the same port and card hear it too. The others are told why they do not. */
+export interface SensorDoorOptions extends Omit<HearsOptions, 'place' | 'tell' | 'snap'> {
+  /** Of the project of this visit on this PC. `chosen`: somebody has said where it is heard. */ placeOf: (n: number) => { place: HearsPlace; chosen: boolean };
+  give: (m: HearsTold) => void;
+}
+const RANK = { air: 2, stage: 1, studio: 0 } as const, NOWHERE: HearsPlace = { port: 0, card: null };
+export function createSensorDoor(o: SensorDoorOptions) {
+  let needs: HearsNeed[] = [], said = '', logged = '';
+  const winner = () => needs.filter(n => n.on).sort((a, b) => RANK[b.by] - RANK[a.by])[0];
+  const where = (p: HearsPlace) => `${p.card ?? ''} ${p.port} ${p.from ?? ''}`;
+  const status = () => {
+    const w = winner(), at = w && o.placeOf(w.n).place, chosen: Record<number, boolean> = {}, other: Record<number, string> = {};
+    for (const n of needs) {
+      const is = o.placeOf(n.n); chosen[n.n] = is.chosen;
+      if (at && where(is.place) !== where(at)) other[n.n] = w.by === 'studio' ? 'the sensor is heard at another port for another visit' : 'the show hears the sensor at another port: this visit does not hear it';
+    }
+    const m: HearsTold = { is: 'status', now: hears.now(), chosen, other }, t = JSON.stringify(m);
+    if (t !== said) { said = t; o.give(m); }
+  };
+  const hears = createHears({ ...o, place: () => { const w = winner(); return w ? o.placeOf(w.n).place : NOWHERE; },
+    // Once for each change, not for each packet.
+    tell: now => { const l = `${now.is} ${now.why ?? ''}`; if (l !== logged) { logged = l; o.log?.(`sensor: ${now.why ?? now.is}`); } status(); },
+    snap: snap => o.give({ is: 'dots', snap }) });
+  return {
+    hear(m: HearsAsk) {
+      if (m.do === 'got') return hears.got();
+      needs = m.do === 'need' ? m.needs : [];
+      // A new page has taken no dots, and none are on the way to it.
+      if (m.do === 'hello') { said = ''; hears.got(); }
+      void hears.need(!!winner()); hears.look(); status();
+    },
+    pid: () => hears.pid(), stop: () => hears.stop(),
+  };
 }

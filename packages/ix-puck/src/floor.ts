@@ -68,6 +68,8 @@ export function createFloor(changed: () => void, saved?: FloorSave) {
       const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, (t - last) / 1000)); last = t; walk(dt); match();
       return { snap: off ? null : { surfaces: [{ surface: FLOOR.name, scaleX: W, scaleY: H, blobs: dots(dt, t) }] }, ...(real ? HOW : { near: 0, smoothing: 0, predictMs: 0 }) };
     },
+    /** Somebody plays here what a sensor would see: then no sensor is asked. */
+    get holds() { return bodies.size > 0 || about > 0 || off; },
     get people(): readonly Walker[] { return [...bodies.values()]; }, get about() { return about; }, get real() { return real; }, get off() { return off; }, get width() { return W; }, get height() { return H; },
     /** Whoever stands outside after that comes to the edge. */
     setSize(width: number, height: number) { W = size(width, W); H = size(height, H); for (const b of bodies.values()) { Object.assign(b, within(b)); if (!b.leaves) b.to = within(b.to); else b.to = out(b); } changed(); },

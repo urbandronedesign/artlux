@@ -1,4 +1,12 @@
 // The door for sensors, as the other parts see it (main/hears.ts): where it listens on this PC, and what it hears. Types only.
+import type { TrackingSnapshot } from '@artlux/ix-puck';
+
+/** A visit that has people. `on`: it wants to hear the sensor now. `by`: the studio's, one of a show, or the one of a show that the screens have. */
+export interface HearsNeed { n: number; on: boolean; by: 'studio' | 'stage' | 'air' }
+/** What the window asks. `hello`: a new page, nothing is wanted and nothing is on the way. `got`: the dots have arrived, send newer ones. */
+export type HearsAsk = { do: 'hello' } | { do: 'got' } | { do: 'need'; needs: HearsNeed[] };
+/** What the window is told. `chosen` and `other` by the number of the visit: a place was chosen on this PC; why this visit does not hear the door that is open. */
+export type HearsTold = { is: 'dots'; snap: TrackingSnapshot | null } | { is: 'status'; now: HearsNow; chosen: Record<number, boolean>; other: Record<number, string> };
 
 /** Kept on this PC, by folder of the project, never in the project. */
 export interface HearsPlace { port: number; /** Name of the network card. Null: this PC only. */ card: string | null; /** Only from this address. */ from?: string }
