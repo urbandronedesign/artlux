@@ -114,7 +114,7 @@ Each one with its tests, committed alone.
 | P2 | the server for visitors: key, limits, one network; the page of the operator refuses that network | tests with made-up phones on 127.0.0.1; wrong keys, too much, too fast, a foreign page |
 | P3 | the page: Buttons, Slider, Choices, Pad, in two languages | a hidden browser at the size of a phone |
 | P4 | in the app: the yes in *Room*, the network, *Try phones*; the node appears with its help, its page and its skills | a walk through the hidden app; help walk; `verify:docs` |
-| P5 | the assistant's `simulate` can let phones join, press and leave | its own tests |
+| P5, **built, not offered yet** | the assistant's `simulate` can let phones join, press and leave: the moves are played, and nothing says so before P4 | its own tests |
 | P6 | an example: a vote on the wall | a walk, and 100 made-up phones against the speed of the picture |
 
 P1 and P2 can be built at the same time, then P3 and P5 beside P4. P0 can stop the plan, so it comes first.

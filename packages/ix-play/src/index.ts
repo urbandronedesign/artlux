@@ -12,6 +12,8 @@ export { BEST_THREE, glassWords, PRINTED_PUCKS, printedPuck, tableSettings, thir
 export { echo } from './talk.ts';
 export { createKeyHearing, createMidiBank, ELSEWHERE, MIDI_REFUSED, NO_MIDI, NO_PAD, PAD_ELSEWHERE, readKey, startReader } from './keys.ts';
 export type { KeyHearing, KeyPress, ReaderState } from './keys.ts';
+export { createPhoneRoom, PHONE_GONE, PHONE_SILENT } from './phones.ts';
+export type { PhoneRoom, PhoneSays } from './phones.ts';
 export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, testTable, touchable } from './touch.ts';
 export type { BlockButton, Touchable } from './touch.ts';
 

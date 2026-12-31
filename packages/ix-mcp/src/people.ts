@@ -21,7 +21,7 @@ export function sendersOf(graph: Graph, node: string, word: string): { as: Sende
     const zone = graph.wires.some(x => x.to[0] === w.from[0] && HEARS_SENSOR.has(graph.nodes[x.from[0]]?.use ?? '') && libraryPins(graph.nodes[x.from[0]]!.use, graph.nodes[x.from[0]]!.set ?? {})?.out.find(o => o.name === x.from[1])?.kind === 'point');
     if (HEARS_SENSOR.has(use) || zone) return { ...at, as: LEAVES.test(w.from[1]) ? 'gone' as const : 'hand' as const };
     if (use.startsWith('puck:')) return { ...at, as: 'hand' as const, part: use };
-    return { ...at, as: /^artlux\/(button|button-ring|radial-menu|carousel|toggle|touches|touch-3d|touch-2d|key-in)@/.test(use) ? 'hand' as const : 'other' as const };
+    return { ...at, as: /^artlux\/(button|button-ring|radial-menu|carousel|toggle|touches|touch-3d|touch-2d|key-in|phone)@/.test(use) ? 'hand' as const : 'other' as const };
   });
 }
 /** The outputs by which a node that hears people says that they have left. */

@@ -1,7 +1,7 @@
 // A visit played with nobody and no window: ix-play on a copy, pucks with real feet, and a page that says what happened.
 // Its result never goes to a room: nothing here knows a lamp or the piece that runs.
 import { clockLater, dateParts, daysLater, hasItems, KEY_IN, keysAsked, MAX_BARCODE, PLAYS, itemsOf, libraryPins, MAX_TEXT, HEARS_FINGERS, HEARS_SENSOR, hearsSensor, MAX_VALUES, NOON, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, weekdayOf, WRITES } from '@artlux/ix-contracts';
-import type { Graph, Hand, KeyFacts, KeySource, KeyState, LogLine, ObjectPose, PeopleFacts, PlayOut, ScreenFinger, Project, PuckId, Folders, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
+import type { Graph, Hand, KeyFacts, KeySource, KeyState, LogLine, ObjectPose, PeopleFacts, PhoneFacts, Registry, PlayOut, ScreenFinger, Project, PuckId, Folders, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
 import { createKeyHearing, handsOf, playFrame, shownPage, startPlay, testFeet, testTable, touchable } from '@artlux/ix-play';
 import { graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { feedsOf } from '@artlux/ix-graph';
@@ -10,6 +10,8 @@ import { createHandFingers } from '@artlux/ix-puck/hands';
 import type { HandArea } from '@artlux/ix-puck/hands';
 import { asked, keyNode, keyOf, onKeyboard } from './keys.ts';
 import type { KeyMeant } from './keys.ts';
+import { createPhoneVisit, isPhoneVerb, PHONE_VERBS, phoneNodes, wrongPhoneMove } from './phones.ts';
+import type { PhoneVerb } from './phones.ts';
 import { INTO_PUCK } from './loose.ts';
 import { hasCode } from './outline.ts';
 import { channelAt, deviceNames, find, objectNames } from './say.ts';
@@ -22,7 +24,7 @@ import type { Spot } from './visit.ts';
 
 export const MAX_SECONDS = 600, MAX_MOVES = 100, MOST_WALKING = 30;
 const FRAME = 1000 / 30, WORK_MS = 40;
-export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; key?: string; code?: string; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string; off?: string; on?: string; person?: string; where?: string }
+export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; key?: string; code?: string; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string; off?: string; on?: string; person?: string; where?: string; join?: number; leave?: number; back?: number; phone?: number; vote?: number[] }
 export const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take', 'off', 'on', 'person', 'key', 'code'] as const;
 /** "puck:menu/Films": the item of the only menu that has it. */
 function itemName(p: Project, s: string): string {
@@ -32,7 +34,7 @@ function itemName(p: Project, s: string): string {
   return l.length === 1 ? l[0]! : s;
 }
 /** What goes with each verb, so that a field in the wrong place is not silently left out. */
-export const WITH: Record<string, string[]> = { until: ['within'], place: ['at', 'angle'], tap: ['hold', 'who', 'where'], down: ['at', 'where'], move: ['at', 'within', 'where'], press: ['puck'], turn: ['to', 'puck'], set: ['to', 'puck'], go: ['puck'], look: ['values'], clock: ['day'], message: ['to'], put: ['at', 'angle'], person: ['at', 'within', 'where'], key: ['hold', 'to'] };
+export const WITH: Record<string, string[]> = { until: ['within'], place: ['at', 'angle'], tap: ['hold', 'who', 'where'], down: ['at', 'where'], move: ['at', 'within', 'where'], press: ['puck'], turn: ['to', 'puck'], set: ['to', 'puck'], go: ['puck'], look: ['values'], clock: ['day'], message: ['to'], put: ['at', 'angle'], person: ['at', 'within', 'where'], key: ['hold', 'to'], phone: ['to', 'hold'], vote: ['hold'] };
 const puck: Schema = { type: 'integer', enum: [...PUCKS] };
 export const MOVE: Schema = { type: 'object', additionalProperties: false, properties: {
   wait: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'seconds' }, until: { type: 'string', description: 'a state, as "root/logic/quiz": waits until entered' }, within: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'until: seconds at most (30). move: how long the way takes' },
@@ -97,9 +99,10 @@ function spotFor(p: Project, m: Move, v: string, at: string, w: Where): Spot | u
   return s;
 }
 /** Everything a script names is looked at before it starts: a wrong name in the tenth move should not cost nine. */
-function verb(p: Project, m: Move, i: number, w: Where): (typeof VERBS)[number] {
+function verb(p: Project, m: Move, i: number, w: Where): (typeof VERBS)[number] | PhoneVerb {
   if (m.look !== undefined) delete m.puck; /* A look shows every puck. */
-  const has = VERBS.filter(v => m[v] !== undefined), at = `Move ${i + 1}`;
+  // The moves for phones are not named in the list of verbs until the node Phone is offered (step P4).
+  const has = [...VERBS, ...PHONE_VERBS].filter(v => m[v] !== undefined), at = `Move ${i + 1}`;
   if (has.length !== 1) refuse(`${at}: ${has.length ? `${has.join(' and ')} are two moves: write them one after the other` : `it needs one of ${VERBS.join(', ')}`}. Example: [{"place": 1}, {"press": "puck:menu/start"}, {"until": "root/logic/quiz", "within": 20}, {"look": true}]`);
   // A big button of a box is "pressed" too.
   if (has[0] === 'press' && !codeEvent(p, String(m.press)) && (keyNode(p, String(m.press)) || !String(m.press).includes('/') && typeof keyOf(p, String(m.press)) !== 'string')) { m.key = String(m.press); delete m.press; delete m.puck; return verb(p, m, i, w); }
@@ -109,6 +112,11 @@ function verb(p: Project, m: Move, i: number, w: Where): (typeof VERBS)[number] 
   const nr = m.place ?? m.lift ?? m.puck ?? (isPuck(m) ? Number(/\d$/.exec(m.turn!)?.[0] ?? 1) : undefined);
   if (nr !== undefined && !pucksOf(p).includes(nr as PuckId)) refuse(`${at}: this project knows no puck ${nr}. It does as soon as something is for it: {"do": "makePuck", "puck": ${nr}, …}, or setPuck on a puck UI.`);
   if (v === 'set') channelAt(p, m.set!);
+  if (isPhoneVerb(v)) {
+    if (!phoneNodes(p).length) refuse(`${at}: this project has no node Phone, so no phone can do anything.`);
+    const wrong = wrongPhoneMove(v, m);
+    if (wrong) refuse(`${at}: ${wrong}`);
+  }
   if (v === 'key') {
     const k = keyOf(p, m.key!);
     if (typeof k === 'string') refuse(`${at}: ${k}`);
@@ -177,7 +185,7 @@ function factsOf(l: Spot[], dots: Dot[]): PeopleFacts {
 export interface Eyes { image(p: Project, out: PlayOut, t: number): Promise<void>; hands(): Hand[]; look(p: Project, out: PlayOut, t: number): Promise<void> }
 /** What one person did. `answered`: something changed, or a node heard it. A word that no arrow waits for is no answer. Null: it cannot be told here. */
 export interface Act { who: string; what: string; t: number; answered: boolean | null }
-export interface SimulateOptions { eyes?: Eyes; /** Every act is put in here. */ acts?: Act[]; /** Asked when the script is over: what is done next, seen what is there. Null: nothing more. */ more?: (out: PlayOut, t: number) => Move | null; signal?: AbortSignal; /** Computing time at most. */ maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables; folders?: Folders }
+export interface SimulateOptions { eyes?: Eyes; /** Every act is put in here. */ acts?: Act[]; /** Asked when the script is over: what is done next, seen what is there. Null: nothing more. */ more?: (out: PlayOut, t: number) => Move | null; signal?: AbortSignal; /** Computing time at most. */ maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables; folders?: Folders; /** For tests: the nodes, when one is not offered yet. */ registry?: Registry }
 /** The same, wherever it is computed: here, or in a thread of its own (apart.ts). */
 export type Simulate = (p: Project, script: Move[], o: Omit<SimulateOptions, 'now' | 'eyes' | 'acts' | 'more'>) => Promise<string>;
 
@@ -249,9 +257,27 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
     }
   };
   const keyNodes = graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => n.use === KEY_IN).map(([node]) => ({ path, node, at: `${path}/${node}` })));
+  // Made-up phones: with a Phone, the node is told in every image who is here, also when nobody is.
+  const phoneAt = phoneNodes(p), phones = phoneAt.length ? createPhoneVisit() : null;
+  const onPhones = (now: number, visit?: number): { phones?: PhoneFacts } => {
+    if (!phones) return {};
+    const f = phones.facts(now, visit);
+    if (f.began) say('a new visit: the phones of the old one are gone');
+    for (const id of f.lifted) say(`phone ${id} lets go`);
+    return { phones: f.phones };
+  };
+  let again = { line: '', n: 1 };
+  /** The taps that a Phone gave since the move began. */
+  let taps: string[] = [];
+  const phoneGave = (x: PlayOut) => {
+    for (const f of x.fired) {
+      const part = parts.get(String(f.run)) ?? play.visit.runs[f.run]?.part, n = f.pin === 'Pressed' && phoneAt.find(k => k.node === f.node && (part === undefined || k.path === part));
+      if (n) taps.push(n.at);
+    }
+  };
   // Every device is there and says nothing, until a move says otherwise.
   const facts0: TalkFacts | undefined = p.room.devices && Object.fromEntries(Object.entries(p.room.devices).map(([k, d]) => [k, { kind: d.kind, there: true, open: true, links: 1, now: {} }]));
-  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }), ...(hearsSensor(p) && { people: factsOf(where.spots, []) }), ...onKeys() }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
+  let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }), ...(hearsSensor(p) && { people: factsOf(where.spots, []) }), ...onKeys(), ...onPhones(0), ...(o.registry && { registry: o.registry }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
   const spot: Partial<Record<PuckId, [number, number]>> = {}, angles: Partial<Record<PuckId, number>> = {};
   // What the piece sends goes nowhere: only the last value of each name is told.
   const sent = new Map<string, string>();
@@ -296,6 +322,9 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   let facts = facts0, loud = false; const quietly = (): TalkFacts => Object.fromEntries(Object.entries(facts!).map(([k, { heard: _, ...f }]) => [k, f]));
   const hear = (x: PlayOut) => {
     keyGave(x);
+    phoneGave(x);
+    const saw = phones?.shows(x.phone ?? null);
+    if (saw) say(saw);
     for (const s of x.said ?? []) if (sent.size < 200 || sent.has(`${id(s.device)} ${quote(s.name, 60)}`)) sent.set(`${id(s.device)} ${quote(s.name, 60)}`, value(s.value as never, 60));
     for (const v of [x.visit, play.visit]) for (const r of Object.values(v.runs)) parts.set(String(r.id), r.part);
     for (const l of x.log) if (l.kind !== 'leave') {
@@ -306,7 +335,10 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
       const open = l.kind === 'unheard' && /no wire leaves/.test(l.text), loud = l.kind !== 'enter' && l.kind !== 'set', more = [at, l.kind === 'late' ? 'harmless: what sent it had already ended' : '', open ? 'no fault if nothing should follow' : ''].filter(Boolean).join('; ');
       news++; if (!loud || l.kind === 'clamped') said++;
       if (l.kind === 'enter') entered.push({ place: at, t: l.t });
-      lines.push(`  ${(l.t / 1000).toFixed(2)} ${loud && !open ? l.kind.toUpperCase() : l.kind} ${sentence(p, l.text, 240)}${more ? ` [${more}]` : ''}`);
+      const said1 = `  ${(l.t / 1000).toFixed(2)} ${loud && !open ? l.kind.toUpperCase() : l.kind} ${sentence(p, l.text, 240)}${more ? ` [${more}]` : ''}`;
+      // Twenty phones tap at once: the same line is said once, with how often.
+      if (phones && lines.at(-1) === (again.n > 1 ? `${again.line} (${again.n} times)` : again.line) && said1 === again.line) lines[lines.length - 1] = `${said1} (${++again.n} times)`;
+      else { lines.push(said1); again = { line: said1, n: 1 }; }
     }
     for (const q of x.problems) if (problems.size < 1000) problems.add(`${q.level}: ${sentence(p, q.text, 200)}`);
   };
@@ -315,7 +347,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
     t += dt;
     for (const [k, f] of fingers) if (t >= f.until) { fingers.delete(k); lift(pressing, k); left = t; }
     for (const [k, h] of down1) if (t >= h.until) { down1.delete(k); goes(h, 0, t); say(`the key ${quote(h.name, 40)} is let go`); }
-    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...onFloor(), ...onScreens(), ...onKeys(), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...[...fingers.values()].filter(f => f.id >= 0), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
+    ({ play, out } = playFrame(play, { t, clock: clock(t), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts && { talk: facts }), ...(objects.length && { objects }), ...onFloor(), ...onScreens(), ...onKeys(), ...onPhones(t, play.visit.visit), ...(silent.size && { feeds: feedsOf(p).filter(k => !silent.has(senderOf(k))) }), touch: [...Object.values(touch).flat(), ...[...[...fingers.values()].filter(f => f.id >= 0), ...(page ? [page] : [])].map(({ id, x, y }) => ({ id, x, y }))], hands: [...hands, ...(page ? [{ t, kind: 'taken' as const, finger: page.id }] : []), ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
     hear(out); if (loud) { facts = quietly(); loud = false; }
     // A finger on the page of a puck is for that page: nothing that lies under it is touched.
     await o.eyes?.image(p, out.touches.some(e => e.kind === 'finger' && e.id >= PAGE) ? { ...out, touches: out.touches.filter(e => e.kind !== 'finger' || e.id < PAGE) } : out, t);
@@ -349,7 +381,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
     if (i >= script.length) { const next = script.length < 1000 && t < MAX_SECONDS * 1000 ? o.more?.(out, t) : null; if (!next) break; const taken = { ...next }; verbs.push(verb(p, taken, i, where)); script.push(taken); }
     const m = script[i]!;
     const v = verbs[i]!;
-    news = said = 0; entered = []; gave = [];
+    news = said = 0; entered = []; gave = []; taps = [];
     if (v === 'wait') { say(`wait ${m.wait} s`); await run(m.wait! * 1000); }
     else if (v === 'until') {
       const goal = m.until!, met = () => entered.find(e => e.place === goal);
@@ -484,14 +516,31 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
       if (!stopped && !gave.length && to !== 0 && !(was && k)) lines.push('  NOT HEARD: no KeyIn that runs now hears it. Is Enabled off, or does its block or puck UI not play?');
       else if (!said && to !== 0 && !stopped) lines.push('  no logic answered it: what is wired to KeyIn gets it all the same');
     }
+    else if (isPhoneVerb(v)) {
+      const ph = phones!, is = v === 'join' ? ph.join(m.join!, t) : v === 'leave' ? ph.leave(m.leave!) : v === 'back' ? ph.back(m.back!, t) : v === 'phone' ? ph.one(m.phone!, m.to, m.hold, t) : ph.vote(m.vote!, m.hold, t);
+      if (is.no) { say(v === 'vote' ? 'the phones vote' : v === 'join' ? 'phones join' : `phone ${m.phone ?? m.leave ?? m.back}`); lines.push(`  NOT POSSIBLE: ${line(is.no, 600)}`); }
+      else {
+        say(is.said!);
+        await hand(null);
+        for (const at of new Set(taps)) lines.push(`  ${line(at, 100)}: Pressed${taps.length > 1 ? ` ${taps.length} times` : ''}`);
+        // While a finger is down: Votes of buttons count only then.
+        lines.push(`  ${ph.told(out)}`);
+        await run(150);
+        if (is.lift) { for (const id of is.lift) ph.lift(id, t); await hand(null); await run(150); }
+        if ((v === 'phone' || v === 'vote') && m.to !== false) {
+          act(v === 'vote' ? 'the phones' : `phone ${m.phone}`, v === 'vote' ? `vote ${m.vote!.join(', ')}` : `phone ${value(m.to as never, 30)}`, said > 0 || null);
+          if (!said && !stopped) lines.push('  no logic answered it: what is wired to Phone gets it all the same');
+        }
+      }
+    }
     else if (v === 'newVisit') { say('a new visit'); await hand(null, { t, kind: 'newVisit' }); }
-    else { say('look'); if (left >= 0) { lines.push(`  the finger left at ${(left / 1000).toFixed(2)} s, so this look is without it: a longer "hold" keeps it there`); left = -1; } if (down1.size) lines.push(`  keys down: ${some([...down1.values()].map(h => quote(h.name, 40)), 10)}`); const glass = [...fingers].filter(([, f]) => f.id >= 0); if (glass.length) lines.push(`  fingers${table ? ' on the table' : ''}: ${some(glass.map(([k, f]) => `${k.startsWith('tap ') ? 'one' : line(k, 20)} at ${Math.round(f.x)}, ${Math.round(f.y)}`), 10)}`); under([...onAreas(), ...(floor ? senses(false) : [])]); under([...room(p, out.room, out.visit, out.values), ...pucks(p, out.visit, out.values, out.waiting), ...states(p, out.visit).filter(l => !l.startsWith('  ')), ...tells(), ...outputs(p, out.visit, out.values, m.values ?? [])]); }
+    else { say('look'); if (left >= 0) { lines.push(`  the finger left at ${(left / 1000).toFixed(2)} s, so this look is without it: a longer "hold" keeps it there`); left = -1; } if (phones) lines.push(`  ${phones.told(out)}`); if (down1.size) lines.push(`  keys down: ${some([...down1.values()].map(h => quote(h.name, 40)), 10)}`); const glass = [...fingers].filter(([, f]) => f.id >= 0); if (glass.length) lines.push(`  fingers${table ? ' on the table' : ''}: ${some(glass.map(([k, f]) => `${k.startsWith('tap ') ? 'one' : line(k, 20)} at ${Math.round(f.x)}, ${Math.round(f.y)}`), 10)}`); under([...onAreas(), ...(floor ? senses(false) : [])]); under([...room(p, out.room, out.visit, out.values), ...pucks(p, out.visit, out.values, out.waiting), ...states(p, out.visit).filter(l => !l.startsWith('  ')), ...tells(), ...outputs(p, out.visit, out.values, m.values ?? [])]); }
     if (v !== 'look') await settle();
     else if (!stopped) await o.eyes?.look(p, out, t);
   }
   if (o.eyes && !stopped && !script.at(-1)?.look) await o.eyes.look(p, out, t);
   if (stopped) say(`STOPPED: ${stopped}. What follows is the state at this moment.`);
   const changed = channels(p, out.visit, false), bad = [...problems];
-  const end = [`## at the end, ${(t / 1000).toFixed(2)} s`, ...states(p, out.visit), ...pucks(p, out.visit, out.values, out.waiting), ...room(p, out.room, out.visit, out.values), ...tells(), `channels that changed: ${some(changed, 30)}`, ...people(acts), ...(bad.length ? ['problems while it played:', ...bad.slice(0, 20), ...(bad.length > 20 ? [`… ${bad.length - 20} more problems: tool check has those of the piece`] : [])] : [])];
+  const end = [`## at the end, ${(t / 1000).toFixed(2)} s`, ...states(p, out.visit), ...pucks(p, out.visit, out.values, out.waiting), ...room(p, out.room, out.visit, out.values), ...(phones ? [phones.told(out)] : []), ...tells(), `channels that changed: ${some(changed, 30)}`, ...people(acts), ...(bad.length ? ['problems while it played:', ...bad.slice(0, 20), ...(bad.length > 20 ? [`… ${bad.length - 20} more problems: tool check has those of the piece`] : [])] : [])];
   return [...middle(lines, 7500), ...middle(end, 4000)].join('\n');
 }

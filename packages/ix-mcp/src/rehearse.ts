@@ -1,7 +1,7 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
 import { CHANNEL_NODE, hasKeyIn, HEARS_FINGERS, HEARS_SENSOR, hearsSensor, KEY_IN, keysAsked, libraryPins, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
-import type { Hand, Id, PlayOut, Point, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
+import type { Hand, Id, PhoneShown, PlayOut, Point, Project, Registry, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
 import { graphAt, graphs, machines, nodeName, pinsOfNode } from '@artlux/ix-project';
@@ -9,6 +9,7 @@ import { deafKeys, keyNodes, keyOf } from './keys.ts';
 import { loose } from './loose.ts';
 import { hasCode } from './outline.ts';
 import { people, uisOf, wayHome } from './people.ts';
+import { phoneNodes } from './phones.ts';
 import { makeRest } from './rest.ts';
 import { uses } from './say.ts';
 import { simulate } from './simulate.ts';
@@ -17,7 +18,7 @@ import { line, plural, quote, some, value } from './text.ts';
 import { puckOf, spotOf, spots } from './visit.ts';
 import type { Spot } from './visit.ts';
 
-export interface RehearseOptions { /** The words of the person: what they asked for is a fault when it is missing, the rest a hint. */ wish?: string; signal?: AbortSignal; maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables; folders?: Folders }
+export interface RehearseOptions { /** The words of the person: what they asked for is a fault when it is missing, the rest a hint. */ wish?: string; signal?: AbortSignal; maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables; folders?: Folders; /** For tests, as in `SimulateOptions`. */ registry?: Registry }
 /** The same wherever it is computed. */
 export type Rehearse = (p: Project, o: Omit<RehearseOptions, 'now'>) => Promise<Found>;
 export interface Found { faults: string[]; hints: string[]; tried: string[]; untried: string[]; words: string[]; /** A question of the plan, asked once. */ plan?: string; /** The room has no table. */ bare?: true }
@@ -33,7 +34,7 @@ const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet
   /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
   ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
   /** Keys that are pressed one by one at most. */ KEYS_MOST = 8,
-  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(key-in|puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(key-in|phone|puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
 
 /** What one sees and what holds at one moment, by names that are the same in every visit. */
 interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
@@ -90,7 +91,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     const r: Played = { shots: [], acts: [], enters: [], stopped: false, end: undefined }; let last: Visit['machines'] | null = null, was = new Map<string, string>();
     const eyes: Eyes = { hands: (): Hand[] => [], async image(_, out, t) { each?.(out); if (out.visit.machines === last) return; last = out.visit.machines; const name = namer(out.visit), now = new Map<string, string>(); for (const [k, m] of Object.entries(out.visit.machines)) { const [q, ...rest] = k.split('/'), key = `${name(Number(q))}/${rest.join('/')}`; now.set(key, m.at); if (was.get(key) !== m.at) r.enters.push({ t, key, at: m.at }); } was = now; }, async look(_, out, t) { r.shots.push(heardWords(shotOf(p, out, t))); } };
     if (over()) { r.stopped = true; return r; }
-    const text = await simulate(p, script, { eyes, acts: r.acts, ...(more && { more }), ...(o.signal && { signal: o.signal }), maxMs: Math.min(left(), 20_000), now: o.now, ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }) }); for (const a of r.acts) if (a.answered) answered.add(a.what.replace(/ to .*$/, '')); r.stopped = / s: STOPPED: /.test(text); r.end = r.shots.at(-1); if (r.stopped) not('some visits took too long to compute, and were cut short'); return r;
+    const text = await simulate(p, script, { eyes, acts: r.acts, ...(more && { more }), ...(o.signal && { signal: o.signal }), maxMs: Math.min(left(), 20_000), now: o.now, ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(o.registry && { registry: o.registry }) }); for (const a of r.acts) if (a.answered) answered.add(a.what.replace(/ to .*$/, '')); r.stopped = / s: STOPPED: /.test(text); r.end = r.shots.at(-1); if (r.stopped) not('some visits took too long to compute, and were cut short'); return r;
   };
   const say = (v: Value | undefined) => value(v as never, 40), L: Move = { look: true }, label = (t: Touchable, item?: string) => `${quote(item ?? t.name, 40)}${item === undefined ? '' : ` of ${quote(t.name, 40)}`}`;
   /** Everything a hand can do on it. */
@@ -181,6 +182,12 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     }
   }
 
+  /** Does the move change anything, against the same time without it? `before`: what is done first. Null: could not be played. */
+  const answers = async (before: Move[], move: Move): Promise<boolean | null> => {
+    const lead: Move[] = [{ wait: 1 }, ...before.flatMap((m): Move[] => [m, { wait: 1 }])], tail: Move[] = [L, { wait: 1.5 }, L], x = await play([...lead, move, ...tail]), upTo = await play([...lead, L]); if (x.stopped || !x.shots[0] || !upTo.end) return null;
+    const y = await play([...lead, { wait: Math.max(0, x.shots[0].t - upTo.end.t) / 1000 }, ...tail]);
+    return !y.end || y.stopped ? null : x.shots.some((s, i) => y.shots[i] && differs(s, y.shots[i]!, k => moving.has(k)).length > 0);
+  };
   /** Each key that a node asks for, and a code: against a visit in which nobody does that, for as long. */
   async function onKeys(): Promise<void> {
     const a = keysAsked(p), deaf = deafKeys(p);
@@ -190,12 +197,6 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     if (keys.length > KEYS_MOST) not(`${keys.length - KEYS_MOST} of the keys`);
     for (const code of a.reader ? codesFor() : []) moves.push({ move: { code }, says: `the code ${quote(code, 60)}` });
     let tried = 0, read = 0; const good: Move[] = [], dead: typeof moves = [];
-    /** Does the move change anything, against the same time without it? `before`: what is pressed first. Null: could not be played. */
-    const answers = async (before: Move[], move: Move): Promise<boolean | null> => {
-      const lead: Move[] = [{ wait: 1 }, ...before.flatMap((m): Move[] => [m, { wait: 1 }])], tail: Move[] = [L, { wait: 1.5 }, L], x = await play([...lead, move, ...tail]), upTo = await play([...lead, L]); if (x.stopped || !x.shots[0] || !upTo.end) return null;
-      const y = await play([...lead, { wait: Math.max(0, x.shots[0].t - upTo.end.t) / 1000 }, ...tail]);
-      return !y.end || y.stopped ? null : x.shots.some((s, i) => y.shots[i] && differs(s, y.shots[i]!, k => moving.has(k)).length > 0);
-    };
     for (const m of moves) {
       if (over()) { not('some of the keys'); break; }
       const is = await answers([], m.move); if (is === null) continue;
@@ -210,6 +211,30 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     if (silent.length) hint(`${some(silent.map(m => m.says), 4)}: nothing changes, at the start or after another press. Wire ${silent.some(m => m.move.code === undefined) ? 'Pressed of its KeyIn' : 'Read of the reader'} to a word that the first state waits for, or ${silent.some(m => m.move.code === undefined) ? 'Down' : 'Text'} to a thing.`);
     if (tried) found.tried.push(`${plural(tried, 'key')} one by one`); if (read) found.tried.push(plural(read, 'code read', 'codes read'));
     not('a real button box and a real reader');
+  }
+  /** Made-up phones: three come in, one does what the page offers, and many vote at once. Against a visit in which nobody does that, for as long. */
+  async function onPhones(): Promise<void> {
+    let page = null as PhoneShown | null;
+    if (over()) { not('the phones'); return; }
+    await play([{ wait: 1 }, L], undefined, out => { page ??= out.phone ?? null; });
+    if (!page) { not('the phones: no page is shown at the start'); return; }
+    const { words } = page, kind = page.page, one: Move = { join: 1 }, moves: { before: Move[]; move: Move; says: string }[] = [{ before: [], move: { join: 3 }, says: 'three phones coming in' }];
+    if (kind === 'Slider') moves.push(...[1, 0].map(to => ({ before: [one], move: { phone: 1, to }, says: `the slider at ${to}` })));
+    else if (kind === 'Pad') moves.push({ before: [one], move: { phone: 1, to: { x: 0.9, y: 0.1 }, hold: 3 }, says: 'a finger on the field' });
+    else moves.push(...words.map((w, i) => ({ before: [one], move: { phone: 1, to: w.trim() ? w : i + 1, hold: 3 }, says: `a tap on ${quote(w, 60)}` })), ...(words.length ? [{ before: [], move: { vote: words.length > 1 ? [12, 5] : [12], hold: 3 }, says: 'many votes at once' }] : []));
+    let tried = 0; const good: Move[] = [], dead: typeof moves = [];
+    for (const m of moves) {
+      if (over()) { not('some of what phones can do'); break; }
+      const is = await answers(m.before, m.move); if (is === null) continue;
+      tried++;
+      if (is) good.push(m.move); else dead.push(m);
+    }
+    // What is heard only in the second step of a story: tried once more behind one that does something.
+    const still: typeof moves = [];
+    for (const m of dead) { let is = false; for (const g of good.filter(g => g.phone !== undefined).slice(0, 2)) if (!over() && await answers([...m.before, g], m.move)) { is = true; break; } if (!is) still.push(m); }
+    if (still.length) hint(`Phones, ${some(still.map(m => m.says), 4)}: nothing changes. Wire Count, Votes, Value or Points of Phone to a thing, or Pressed to a word that the first state waits for.`);
+    if (tried) found.tried.push(`the phones (${kind}): ${plural(tried, 'act')} with made-up ones`);
+    not('real phones on a real network');
   }
   /** The codes that the piece knows: what a channel is compared with that the reader writes, and texts beside it. And one that it does not know. */
   function codesFor(): string[] {
@@ -286,6 +311,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   // Somebody on the floor, or hands on a wall, against nobody.
   if (hearsSensor(p)) await onAreas();
   if (hasKeyIn(p)) await onKeys();
+  if (phoneNodes(p).length) await onPhones();
 
   // 3. Words: at the ends of every number, and after a jump.
   const numbers: { says: string; k: PuckId; to(v: number): Move; at(v: number): string; channel: string | undefined }[] = [];
