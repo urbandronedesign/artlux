@@ -1,6 +1,6 @@
 # 2026-12-31: nodes, speed, review
 
-For the owner and for Claude. Branch `feat/interactive`, on top of `3acee174`. **Nothing is pushed, nothing is released.**
+For the owner and for Claude. Branch `feat/interactive`, on top of `3acee174`. Pushed up to `daa8f5ac` on 2026-12-31; **nothing is released.**
 The installed 0.40.0-rc.3 has none of this.
 
 ## In one minute
@@ -52,7 +52,7 @@ Solvers were subagents of Claude. No local model was asked (the owner: the farm 
 
 - The two rows cannot be compared: other wishes, and one run for each. They do **not** show that the new words helped.
 - Haiku stops or builds by hand when a ready block is exactly the wish: `Building blocks: propose them in words, add them
-  after a yes`. One quiz by hand took 37,000 letters of edits, the block 1,300. **The rule is a question for the owner.**
+  after a yes`. One quiz by hand took 37,000 letters of edits, the block 1,300. The owner keeps the rule.
 - Haiku still fails at pulling words to a place when it does not take the block.
 - **Nothing here says that Qwen or another small model can do it.**
 
@@ -79,9 +79,9 @@ Solvers were subagents of Claude. No local model was asked (the owner: the farm 
 
 ## Open
 
-1. **Question:** may the assistant take a block that is exactly the wish without asking first? In the app each change is a proposal anyway.
-2. **Wave 2** ([node-libraries.md](artlux-interactive/node-libraries.md), section 8): hands and bodies by camera (about 25 MB
-   more in the installer), phones of visitors on the net of the venue.
+1. **Decided (owner, 2026-12-31):** the assistant asks first, also when a ready block is exactly the wish. The rule stays.
+2. **Decided (owner, 2026-12-31), wave 2** ([node-libraries.md](artlux-interactive/node-libraries.md), section 6): phones of visitors yes; hands and
+   bodies by camera not now. *People* (simulated) and *KeyIn* come first.
 3. After a pull, each PC needs `npm install`: *QRCode* brought the package `uqr` (MIT).
 4. *Quiz from a table* no longer says that *Why* or *C* is spelled wrongly in the file: it counts as missing.
 5. `simulate` in a folder cannot touch flat *Touchables*; `look` inside a block shows its words, not those set on it.
