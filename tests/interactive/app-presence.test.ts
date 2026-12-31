@@ -56,3 +56,11 @@ test('a show of two projects that waits for visits goes on with people', () => {
   const visitor = (x: number) => { for (let i = 0; i < 33; i++) { at += 1000; const p = presence.see(at, false, [], 1, i < 3 ? floor([1, x, 0]) : floor()); if (p.visit !== on) act(show.tell({ is: 'visit', on: on = p.visit }, at)); act(show.tell({ is: 'tick' }, at)); } };
   visitor(0); assert.equal(show.now().visitsLeft, 1); visitor(1); assert.deepEqual(seen, ['a', 'b']);
 });
+/** A key of the keyboard, as it changed in this image. */
+const key = (down: boolean, there = true) => ({ Keyboard: { there, changes: [{ code: 'Space', down, value: down ? 1 : 0 }] } });
+test('a press of a key is use; a key that stays down is not, nor what goes up because the keyboard is lost', () => {
+  const p = createPresence(), see = (t: number, keys?: ReturnType<typeof key> | { Keyboard: { there: boolean } }) => is(p.see(t, false, [], 1, undefined, keys));
+  assert.deepEqual(see(0, { Keyboard: { there: true } }), [false, false]); assert.deepEqual(see(100, key(true)), [true, true]);
+  assert.deepEqual(see(100 + HERE_MS, { Keyboard: { there: true } }), [false, true], 'held, or stuck'); assert.deepEqual(see(100 + OVER_MS, { Keyboard: { there: true } }), [false, false]);
+  assert.deepEqual(see(200 + OVER_MS, key(false, false)), [false, false]);
+});

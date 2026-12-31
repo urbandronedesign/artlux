@@ -5,6 +5,7 @@ import type { AvFacts } from './av.ts';
 import type { Said, TalkFacts } from './talk.ts';
 import type { ObjectPose, TableThing } from './objects.ts';
 import type { NumberedPeople } from './people.ts';
+import type { KeyFacts } from './keys.ts';
 import type { Folders } from './picture-folder.ts';
 import type { Tables } from './table-file.ts';
 import type { Project } from './document.ts';
@@ -123,6 +124,8 @@ export interface NodeCtx {
   things?: Readonly<Record<Id, TableThing>>;
   /** People on the floors of the room, by area. Empty: this room has no sensor. Absent: nobody can tell. */
   people?: NumberedPeople;
+  /** Keys, buttons and codes of this image, by source. Absent: nothing is down. */
+  keys?: KeyFacts;
   /** The live senders that give pictures now, as `ndi/<name>` or `spout/<name>`. Absent: nobody can tell, and each chosen one counts. */
   feeds?: readonly string[];
   /** From a seed: same visit, same numbers. */
@@ -174,6 +177,8 @@ export interface FrameIn {
   objects?: readonly ObjectPose[];
   /** Given by the caller as well, already with their numbers: see `NodeCtx.people`. */
   people?: NumberedPeople;
+  /** Given by the caller as well, for *KeyIn* and *Idle*. */
+  keys?: KeyFacts;
   /** Given by the caller as well: see `NodeCtx.feeds`. */
   feeds?: readonly string[];
   /** Given by the caller as well, for *Show*. Absent: no show plays. */

@@ -10,10 +10,12 @@ import type { Numbers } from './people.ts';
 
 export { BEST_THREE, glassWords, PRINTED_PUCKS, printedPuck, tableSettings, thirdPuck } from '@artlux/ix-table';
 export { echo } from './talk.ts';
+export { readKey, startReader } from './keys.ts';
+export type { ReaderState } from './keys.ts';
 export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, testTable, touchable } from './touch.ts';
 export type { BlockButton, Touchable } from './touch.ts';
 
-export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; tables?: PlayIn['tables']; folders?: PlayIn['folders']; show?: ShowFacts; av?: AvFacts; talk?: TalkFacts; /** What stands on the table at the start. */ objects?: PlayIn['objects']; /** Who is on the floor at the start. */ people?: PlayIn['people']; /** Which live senders give pictures at the start. */ feeds?: PlayIn['feeds']; /** Only at the start: which chance this visit has. The app gives a new number each time; without one every start is the same, which a test and a preview want. */ chance?: number }
+export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; tables?: PlayIn['tables']; folders?: PlayIn['folders']; show?: ShowFacts; av?: AvFacts; talk?: TalkFacts; /** What stands on the table at the start. */ objects?: PlayIn['objects']; /** Who is on the floor at the start. */ people?: PlayIn['people']; /** What is down at the start. */ keys?: PlayIn['keys']; /** Which live senders give pictures at the start. */ feeds?: PlayIn['feeds']; /** Only at the start: which chance this visit has. The app gives a new number each time; without one every start is the same, which a test and a preview want. */ chance?: number }
 /** A value: every function gives a new one. The app reads `visit` (which runs a button may name, which states are active) and, after a restore, `t`: its clock goes on from there. */
 interface Brief { id: number; x: number; y: number; more: boolean }
 export interface Play {
@@ -71,7 +73,7 @@ const make = (project: Project, visit: Visit, frame: FrameState, orders: Order[]
 /** The first frame is computed at once, so the room is right from the first moment. */
 export function startPlay(project: Project, t: Ms, options: PlayOptions = {}): Played {
   const s = startVisit(project, t, options.chance);
-  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }), ...(options.tables && { tables: options.tables }), ...(options.folders && { folders: options.folders }), ...(options.show && { show: options.show }), ...(options.av && { av: options.av }), ...(options.talk && { talk: options.talk }), ...(options.objects && { objects: options.objects }), ...(options.people && { people: options.people }), ...(options.feeds && { feeds: options.feeds }) }, s.log);
+  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }), ...(options.tables && { tables: options.tables }), ...(options.folders && { folders: options.folders }), ...(options.show && { show: options.show }), ...(options.av && { av: options.av }), ...(options.talk && { talk: options.talk }), ...(options.objects && { objects: options.objects }), ...(options.people && { people: options.people }), ...(options.keys && { keys: options.keys }), ...(options.feeds && { feeds: options.feeds }) }, s.log);
 }
 
 /** The visit hears of it at the next frame. */
@@ -248,7 +250,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const { numbers, people } = numbered(play.people, visit.visit, input.people, t), seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.tables && { tables: input.tables }), ...(input.folders && { folders: input.folders }), ...(input.av && { av: input.av }), ...(input.talk && { talk: input.talk }), ...(input.objects && { objects: input.objects }), ...(people && { people }), ...(input.feeds && { feeds: input.feeds }), ...(input.show && { show: input.show }) }, probe), still);
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.tables && { tables: input.tables }), ...(input.folders && { folders: input.folders }), ...(input.av && { av: input.av }), ...(input.talk && { talk: input.talk }), ...(input.objects && { objects: input.objects }), ...(people && { people }), ...(input.keys && { keys: input.keys }), ...(input.feeds && { feeds: input.feeds }), ...(input.show && { show: input.show }) }, probe), still);
   Object.freeze(frame.values);
 
   lanes = frame.values;
