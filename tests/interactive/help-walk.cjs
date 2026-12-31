@@ -217,9 +217,19 @@ const DO = {
     ['Pull a wire from Light to Colour of the strip Answer. The flower makes its own light.', async s => { const n = await wires(s); await s.drag(await s.pin('ThreeJS', 'Light', 'out'), await s.pin('Answer', 'Colour', 'in')); await s.until('the wire', async () => await wires(s) === n + 1); }],
     ['Click ThreeJS and press Ctrl+G. It is a block now: you can use it again in other places.', async s => { const w = await wires(s); await s.click('ThreeJS'); await s.page.keyboard.down('Control'); await s.key('g'); await s.page.keyboard.up('Control'); await s.until('the block, with its wires', async () => await s.id('NewBlock').then(x => !!x, () => false) && await wires(s) === w); }],
   ],
+  floor: [
+    ['Press on the small floor: one more person walks there, with a light of their own.', async s => { await s.until('three walk about', async () => await s.shows('People', 'Count') === '3', 8000); const [x, y, w, h] = await onFloor(s); await s.page.mouse.click(x + w / 2, y + h * 0.9); await s.until('one more', async () => /^[45]$/.test(await s.shows('People', 'Count') ?? '')); }],
+    ['Click the Circle and set Radius to 150. Each light is larger.', async s => { await s.click('Circle'); assert.match(await s.set('Radius', 150), /^150/); }],
+    ['Click the Feedback and set Stay to 0.98: the tails get long.', async s => { await s.click('Feedback'); assert.match(await s.set('Stay', 0.98), /^0\.98/); }],
+    ['Click Left and set Width to 900. This side notices more now.', async s => { await s.click('Left'); assert.match(await s.set('Width', 900), /^900/); }],
+    ['Click the state Left and choose another colour for "light". Press on the left side of the floor.', async s => { await state(s, 'Left'); await s.colour('light', '#00ff00'); const [x, y, w, h] = await onFloor(s); await s.page.mouse.click(x + w * 0.2, y + h * 0.5); await s.until('Left', async () => await s.lit() === 'Left', 12000); }],
+    ['Press All away: after a moment the floor is empty, and the Story is in Nobody.', async s => { await s.press('All away'); await s.until('Nobody', async () => await s.lit() === 'Nobody', 9000); }],
+  ],
 };
 const back = async s => { const t = await s.page.evaluate(() => [...document.querySelectorAll('.helpbox button')].find(b => /^\W*Back$/.test(b.textContent.trim()))?.textContent.trim()); assert.ok(t, 'no button Back'); await s.press(t); await s.wait(200); };
 const stateId = (s, name) => s.page.evaluate(n => [...document.querySelectorAll('.helpbox [data-state]')].find(e => e.querySelector('b')?.firstChild?.textContent === n)?.dataset.state, name);
+/** Where the small floor of the page Controls is: x, y, width, height. */
+const onFloor = s => s.page.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, H('.floor'));
 const state = async (s, name) => { const id = await stateId(s, name); assert.ok(id, `no state ${name}`); await s.a.click(H(`[data-state="${id}"] b`)); };
 const arrow = async (s, text) => { const id = await s.page.evaluate(t => [...document.querySelectorAll('.helpbox [data-lb]')].find(e => e.textContent.trim().startsWith(t))?.dataset.lb, text); assert.ok(id, `no arrow "${text}"`); await s.a.click(H(`[data-lb="${id}"]`)); await s.wait(100); };
 /** As a hand does: a tile of Content is taken, carried to a place that is in sight, and let go. The browser gives no drag of its own to a page that nobody sees. */

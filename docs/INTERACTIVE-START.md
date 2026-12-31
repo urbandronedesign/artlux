@@ -406,7 +406,7 @@ that sends by OSC to port 10000. On Windows, when another program on this PC hol
 is left to that program: the sensor is not heard here, and *People* says why.
 
 > **The page to set a sensor up is not there yet.** Another port or a network card cannot be chosen in the app, and the
-> floor cannot be laid into the picture by hand. Until then the first floor that the program sends covers the first
+> floor cannot be laid into the picture by hand. Until then the floor that the program sends covers the first
 > screen, and the node says that it is not adjusted.
 
 1. Add a **People**. It is in *Input*. Click it and press F1: its help draws a circle for each person.
@@ -449,6 +449,8 @@ has: *Pucks* with a table, *Touch* with a table or with a screen that a *Touches
 listens to (its **Where**). Without a table you press there on a picture of each such screen, with the mouse. **Units**
 can be *Millimetres* from its middle instead. *Most* says how many people count at once, 30 at first and 100 at most.
 *Entered* does not fire for people who are there when the piece begins.
+
+More for a floor, with zones, two projectors and what a sensor cannot do: [people on a floor](INTERACTIVE-SENSORS.md).
 
 ### Things on the table that are no pucks
 
@@ -894,5 +896,5 @@ back. When you report a problem, write the version with it.
 ## What is not tested yet
 
 Nobody has used it yet with a real touch table, real pucks, a projector or lamps, or on a Mac or a Linux PC. Sound,
-camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. People on the floor were tried only with simulated people, and no sensor can be connected yet. The tables were tried only with files that we wrote ourselves in the ways Excel is known to write them, not with real ones.
+camera and microphone were tried only with made-up devices, NDI was tried once and not with a heavy scene, *NDISender* was tried only without the real NDI, and nobody has listened to a film, or to the sounds without a file, with real speakers. People on the floor were tried only with simulated people and with a made-up tracking program, not with a real sensor. The tables were tried only with files that we wrote ourselves in the ways Excel is known to write them, not with real ones.
 Try it in your room well before the day you need it.

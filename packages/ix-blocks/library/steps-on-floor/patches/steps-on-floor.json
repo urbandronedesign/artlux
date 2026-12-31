@@ -1,0 +1,185 @@
+{
+  "format": 1,
+  "id": "steps-on-floor",
+  "name": "Steps on the Floor",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1712, 624],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "back": {
+        "use": "artlux/draw-picture@1",
+        "at": [1472, 480],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "dot": {
+        "use": "artlux/circle@1",
+        "at": [736, 608]
+      },
+      "half": {
+        "name": "Dot",
+        "use": "artlux/multiply@1",
+        "at": [488, 0],
+        "in": {
+          "B": {
+            "value": 0.55
+          }
+        }
+      },
+      "in": {
+        "at": [0, 272],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [488, 120],
+        "in": {
+          "Opacity": {
+            "value": 0.75
+          }
+        }
+      },
+      "kept": {
+        "use": "artlux/feedback-fx@1",
+        "at": [1216, 552],
+        "in": {
+          "Zoom": {
+            "value": 1
+          }
+        }
+      },
+      "line": {
+        "use": "artlux/stroke@1",
+        "at": [488, 240],
+        "in": {
+          "Width": {
+            "value": 12
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Feedback keeps the dots of the images before. Stay is worked out so that they are gone after your Seconds.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1944, 768]
+      },
+      "ring": {
+        "use": "artlux/circle@1",
+        "at": [1472, 672]
+      },
+      "stay": {
+        "name": "How much stays",
+        "use": "artlux/formula@1",
+        "at": [240, 1000],
+        "set": {
+          "Formula": "if(A <= 0, 0, 0.05 ^ (1 / (60 * A)))"
+        }
+      },
+      "there": {
+        "name": "How many are there?",
+        "use": "artlux/cons@1",
+        "at": [240, 704]
+      },
+      "trail": {
+        "use": "artlux/renderer-2d@1",
+        "at": [976, 816],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Picture"], "to": ["out", "Picture"] },
+      { "from": ["back", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["dot", "Layer"], "to": ["trail", "Layers"] },
+      { "from": ["half", "Result"], "to": ["dot", "Radius"] },
+      { "from": ["in", "Colour"], "to": ["line", "Colour"] },
+      { "from": ["in", "Colour 2"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["trail", "Background"] },
+      { "from": ["in", "Points"], "to": ["dot", "At"] },
+      { "from": ["in", "Points"], "to": ["ring", "At"] },
+      { "from": ["in", "Points"], "to": ["there", "Input"] },
+      { "from": ["in", "Seconds"], "to": ["stay", "A"] },
+      { "from": ["in", "Size"], "to": ["half", "A"] },
+      { "from": ["in", "Size"], "to": ["ring", "Radius"] },
+      { "from": ["ink", "Paint"], "to": ["dot", "Paint"] },
+      { "from": ["kept", "Picture"], "to": ["back", "Picture"] },
+      { "from": ["line", "Paint"], "to": ["ring", "Paint"] },
+      { "from": ["ring", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["stay", "Result"], "to": ["kept", "Stay"] },
+      { "from": ["there", "Count"], "to": ["dot", "Enabled"] },
+      { "from": ["there", "Count"], "to": ["ring", "Enabled"] },
+      { "from": ["trail", "Picture"], "to": ["kept", "Picture"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Points", "kind": "point", "about": "Where people are: Points of People." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Colour 2",
+      "kind": "colour",
+      "value": {
+        "b": 0.8470588235294118,
+        "g": 0.4196078431372549,
+        "r": 0.1843137254901961
+      },
+      "about": "The colour of the tail."
+    },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 90,
+      "about": "From the middle of a ring to its edge. The picture is 1000 high.",
+      "max": 600,
+      "min": 10
+    },
+    { "name": "Seconds", "kind": "number", "value": 2, "about": "So long the tail is seen. 0: no tail.", "max": 30, "min": 0, "unit": "s" },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Picture", "kind": "picture", "about": "For the screen of a floor." }
+  ]
+}

@@ -4,12 +4,12 @@ The building blocks that come with ArtLux Interactive, and small patches for the
 
 | Shelf | Blocks | Written in |
 |---|---|---|
-| Welcome | Attract, Title | `tell.ts`, `pages.ts` |
+| Welcome | Attract, Title, Somebody at the Door | `tell.ts`, `pages.ts`, `floor.ts` |
 | Tell | Film, Slides, Story | `tell.ts`, `pages.ts` |
-| Explore | Object, Model Viewer, Before and after, Through time, Point at it, Way through scales, Streams between names, Light on the partners, Tap a thing, Words that make room, Room for the puck, Who comes next | `explore.ts`, `viewer.ts`, `compare.ts`, `years.ts`, `scene.ts`, `links.ts` |
+| Explore | Object, Model Viewer, Before and after, Through time, Point at it, Way through scales, Streams between names, Light on the partners, Tap a thing, Words that make room, Room for the puck, Who comes next, Steps on the Floor | `explore.ts`, `viewer.ts`, `compare.ts`, `years.ts`, `scene.ts`, `links.ts`, `floor.ts` |
 | Play | Quiz, Quiz from a table, Pairs, Into the right place, Scores, Find them all | `play.ts`, `from-table.ts`, `pairs.ts`, `into-place.ts`, `scores.ts`, `find.ts` |
-| Mood | Living pattern, Light mood, Day and night | `mood.ts`, `scene.ts` |
-| Controls | Menu, Dial, Language, Things and actions | `controls.ts`, `around.ts` |
+| Mood | Living pattern, Light mood, Day and night, How Many Are Here | `mood.ts`, `scene.ts`, `floor.ts` |
+| Controls | Menu, Dial, Language, Things and actions, Large Buttons for a Wall | `controls.ts`, `around.ts`, `floor.ts` |
 | Patches | the small ones | `patches.ts`, `around.ts` |
 
 - `src/` is where they are written, as readable text. `library/` is what the app reads. Never edit `library/*/patches` by hand.

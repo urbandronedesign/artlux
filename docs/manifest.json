@@ -78,6 +78,7 @@
     "INTERACTIVE-SLICES.md": "interactive",
     "INTERACTIVE-LIGHTS.md": "interactive",
     "INTERACTIVE-DEVICES.md": "interactive",
+    "INTERACTIVE-SENSORS.md": "interactive",
     "INTERACTIVE-CHAT.md": "interactive",
     "INTERACTIVE-SHOW.md": "interactive",
     "INTERACTIVE-SCHEDULE.md": "interactive"
@@ -135,6 +136,7 @@
     "INTERACTIVE-SLICES.md": "usage",
     "INTERACTIVE-LIGHTS.md": "usage",
     "INTERACTIVE-DEVICES.md": "usage",
+    "INTERACTIVE-SENSORS.md": "usage",
     "INTERACTIVE-CHAT.md": "usage",
     "INTERACTIVE-SHOW.md": "usage",
     "INTERACTIVE-SCHEDULE.md": "usage",

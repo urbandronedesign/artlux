@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "id": "somebody-at-door",
+  "name": "Somebody at the Door",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 96],
+        "use": "in"
+      },
+      "nobody": {
+        "name": "Nobody",
+        "use": "artlux/not@1",
+        "at": [736, 160]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "One zone that waits both ways, so it does not flicker at its edge.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The clock stands still while somebody is there, and begins at 0 when they go.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1224, 256]
+      },
+      "there": {
+        "name": "How many are there?",
+        "use": "artlux/cons@1",
+        "at": [232, 0]
+      },
+      "watch": {
+        "name": "Empty for",
+        "use": "artlux/stopwatch@1",
+        "at": [976, 184]
+      },
+      "zone": {
+        "use": "artlux/hit-zone@1",
+        "at": [504, 64]
+      }
+    },
+    "wires": [
+      { "from": ["in", "At"], "to": ["zone", "Zone At"] },
+      { "from": ["in", "Ids"], "to": ["zone", "Ids"] },
+      { "from": ["in", "In After"], "to": ["zone", "In After"] },
+      { "from": ["in", "Out After"], "to": ["zone", "Out After"] },
+      { "from": ["in", "Points"], "to": ["there", "Input"] },
+      { "from": ["in", "Points"], "to": ["zone", "Points"] },
+      { "from": ["in", "Size"], "to": ["zone", "Width"] },
+      { "from": ["nobody", "Output"], "to": ["watch", "Speed"] },
+      { "from": ["there", "Count"], "to": ["zone", "Here"] },
+      { "from": ["watch", "Time"], "to": ["out", "Empty For"] },
+      { "from": ["zone", "Goes In"], "to": ["out", "Comes"] },
+      { "from": ["zone", "Goes In"], "to": ["watch", "Reset"] },
+      { "from": ["zone", "Goes Out"], "to": ["out", "Goes"] },
+      { "from": ["zone", "Inside"], "to": ["nobody", "Input"] },
+      { "from": ["zone", "Inside"], "to": ["out", "Inside"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Points", "kind": "point", "about": "Where people are: Points of People." },
+    {
+      "name": "Ids",
+      "kind": "list",
+      "about": "Who each point is: Ids of People. It lets the waits follow the person, not the place in the list."
+    },
+    { "name": "At", "kind": "point", "about": "The middle of the place in the picture. 0, 0 is its middle." },
+    {
+      "name": "In After",
+      "kind": "number",
+      "value": 0.4,
+      "about": "So long somebody must stand there before it counts.",
+      "max": 60,
+      "min": 0,
+      "unit": "s"
+    },
+    {
+      "name": "Out After",
+      "kind": "number",
+      "value": 1,
+      "about": "So long it stays on after the last one has left.",
+      "max": 60,
+      "min": 0,
+      "unit": "s"
+    },
+    {
+      "name": "Size",
+      "kind": "number",
+      "value": 500,
+      "about": "How large the place is across. The picture is 1000 high.",
+      "max": 4000,
+      "min": 20,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Inside", "kind": "switch", "about": "On while somebody is at the place." },
+    { "name": "Comes", "kind": "event", "about": "Somebody comes to the empty place." },
+    { "name": "Goes", "kind": "event", "about": "The last one has gone." },
+    { "name": "Empty For", "kind": "number", "about": "Seconds since the place became empty. 0 while somebody is there." }
+  ]
+}

@@ -5,6 +5,7 @@ import { COMPARE } from './compare.ts';
 import { CONTROLS } from './controls.ts';
 import { EXPLORE } from './explore.ts';
 import { FIND } from './find.ts';
+import { FLOOR } from './floor.ts';
 import { FROM_TABLE } from './from-table.ts';
 import { LINKS } from './links.ts';
 import { INTO_PLACE } from './into-place.ts';
@@ -21,5 +22,5 @@ import { VIEWER } from './viewer.ts';
 import { YEARS } from './years.ts';
 
 export type { Built } from './make.ts';
-export const BUILT: readonly Built[] = [...TELL, ...PAGES, ...EXPLORE, ...VIEWER, ...COMPARE, ...YEARS, ...PLAY, ...FROM_TABLE, ...PAIRS, ...INTO_PLACE, ...SCORES, ...FIND, ...MOOD, ...CONTROLS, ...AROUND, ...SCENE, ...LINKS, ...SMALL, ...WORDS];
+export const BUILT: readonly Built[] = [...TELL, ...PAGES, ...EXPLORE, ...VIEWER, ...COMPARE, ...YEARS, ...PLAY, ...FROM_TABLE, ...PAIRS, ...INTO_PLACE, ...SCORES, ...FIND, ...MOOD, ...CONTROLS, ...AROUND, ...SCENE, ...LINKS, ...FLOOR, ...SMALL, ...WORDS];
 export const LIBRARY_FILE = { format: FORMAT, id: 'artlux', name: 'ArtLux' };

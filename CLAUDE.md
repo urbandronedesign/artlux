@@ -56,6 +56,7 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | **ArtLux Interactive: slices — one picture cut into parts, on one or several projectors** | [docs/INTERACTIVE-SLICES.md](docs/INTERACTIVE-SLICES.md) |
 | **ArtLux Interactive: lights — DMX lamps and moving heads from the library, by Art-Net, sACN or a USB box** | [docs/INTERACTIVE-LIGHTS.md](docs/INTERACTIVE-LIGHTS.md) |
 | **ArtLux Interactive: devices — boards with Wi-Fi, sensors, other programs (WebSocket, OSC)** | [docs/INTERACTIVE-DEVICES.md](docs/INTERACTIVE-DEVICES.md) |
+| **ArtLux Interactive: people on a floor — try without a sensor, two projectors, zones that do not flicker** | [docs/INTERACTIVE-SENSORS.md](docs/INTERACTIVE-SENSORS.md) |
 | **ArtLux Interactive: the chat — say what you want, look at the proposal, accept it** | [docs/INTERACTIVE-CHAT.md](docs/INTERACTIVE-CHAT.md) |
 | **ArtLux Interactive: a schedule from a list — what to write, what it asks, what it cannot say** | [docs/INTERACTIVE-SCHEDULE.md](docs/INTERACTIVE-SCHEDULE.md) |
 | **ArtLux Interactive: a show of several projects, also from a phone or in the browser of this PC** | [docs/INTERACTIVE-SHOW.md](docs/INTERACTIVE-SHOW.md) |

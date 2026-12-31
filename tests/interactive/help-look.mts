@@ -59,9 +59,11 @@ try {
     // A ThreeJS is drawn by the program for code, not by ix-draw.
     if (!wanted().some(p => p.kind === 'scene' && h.project.root.nodes[p.node]?.use !== 'artlux/three@1')) continue;
     // Two seconds and a half (not a second apart: a wheel with four arms would look the same), the last one image by image: a Feedback needs what was before.
-    const at = [1600, 2550], said = new Set<string>(), all = Object.values(h.project.root.nodes).some(n => MEMORY.test(n.use));
+    const at = [1600, 2550], said = new Set<string>(), all = Object.values(h.project.root.nodes).some(n => MEMORY.test(n.use)) || h.project.root.wires.some(w => w.to[1] === 'Clear');
+    // A patch for a floor: three people who walk about, as the page Controls lets them.
+    const people = (t: number) => (h.show === 'people' ? { people: { Floor: { width: 6.4, height: 3.6, heard: true, people: [1, 2, 3].map(id => ({ id, x: Math.sin(t / 3000 + id * 2) * 1.6, y: Math.cos(t / 4000 + id), speed: 1, direction: 90 * id })) } } } : {});
     for (let k = 1; k <= 156; k++) {
-      const t = k * 1000 / 60; ({ play, out } = playFrame(play, { t, touch: [], hands: [], clock: clockLater(MORNING, t), folders, tables }));
+      const t = k * 1000 / 60; ({ play, out } = playFrame(play, { t, touch: [], hands: [], clock: clockLater(MORNING, t), folders, tables, ...people(t) }));
       const vs = [...new Map(wanted().map(p => [JSON.stringify(p), p])).values()].slice(0, 2), keys = vs.flatMap(p => (p.kind === 'scene' ? [`${p.run}/${p.node}`] : [])), d = drawn(out.values, { values: vs as unknown as Value[], keys }, told, out.visit.now); told = d.state;
       const shoot = at.some(a => Math.abs(a - t) < 9), first = k === 1, r = !all && !shoot && !first ? (await w.run((list: Drawn[], gone: string[]) => { (window as any).ix.drawer.tell(list, gone); }, d.changed, d.gone), { said: [], urls: [] }) : await w.run(async (list: Drawn[], gone: string[], keys: string[], t: number, shoot: boolean) => {
         const { ix } = window as any, D = ix.drawer; D.tell(list, gone); let m = D.pictures(keys, { t, dt: 1000 / 60, seed: 1 });

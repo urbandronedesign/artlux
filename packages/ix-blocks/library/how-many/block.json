@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "how-many",
+  "name": "How Many Are Here",
+  "by": "ArtLux",
+  "main": {
+    "id": "how-many",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A number and a word for few, some or many. Two people close together may count as one.",
+    "needs": ["people"],
+    "shelf": "Mood",
+    "tags": ["count", "people", "audience", "how many", "sensor", "lidar"]
+  },
+  "version": 1
+}

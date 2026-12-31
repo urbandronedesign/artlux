@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "id": "numbers",
+  "name": "One, two, three",
+  "graph": {
+    "nodes": {
+      "half": {
+        "name": "Centre",
+        "use": "artlux/multiply@1",
+        "at": [464, 0],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 112],
+        "use": "in"
+      },
+      "list": {
+        "use": "artlux/linear-spread@1",
+        "at": [712, 48]
+      },
+      "more": {
+        "use": "artlux/add@1",
+        "at": [232, 24],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [944, 120]
+      }
+    },
+    "wires": [
+      { "from": ["half", "Result"], "to": ["list", "Centre"] },
+      { "from": ["in", "Count"], "to": ["list", "Count"] },
+      { "from": ["in", "Count"], "to": ["list", "Width"] },
+      { "from": ["in", "Count"], "to": ["more", "A"] },
+      { "from": ["list", "Values"], "to": ["out", "List"] },
+      { "from": ["more", "Result"], "to": ["half", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 4, "about": "How many.", "max": 100, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "List", "kind": "number", "about": "A list: 1, 2, 3 and so on." }
+  ]
+}

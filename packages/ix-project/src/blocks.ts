@@ -486,8 +486,8 @@ export function keepBlock(project: Project, partId: string, fields: KeepFields =
 
 // ── what still lacks ────────────────────────────────────────────────
 export interface Lack { text: string; graph: GraphPath; node: Id; pin?: string; state?: Id }
-const A: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck UI', table: 'a table', light: 'a light', touch: 'a table to touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone' };
-const THERE: Partial<Record<Need, (use: string) => boolean>> = { puck: u => u.startsWith('puck:'), table: u => u === 'artlux/table@1', touch: u => u === 'artlux/table@1', light: u => u === 'artlux/led-strip@1' };
+const A: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck UI', table: 'a table', light: 'a light', touch: 'a table to touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone', people: 'people on a floor' };
+const THERE: Partial<Record<Need, (use: string) => boolean>> = { puck: u => u.startsWith('puck:'), table: u => u === 'artlux/table@1', touch: u => u === 'artlux/table@1', light: u => u === 'artlux/led-strip@1', people: u => u === 'artlux/people@1' };
 /** The things to do of the first page, short, each with the place to go to. In the order of the canvas: from top to bottom. */
 export function lacking(project: Project, pins: PinsOf = libraryPins): Lack[] {
   if (tooNested(project)) return [];

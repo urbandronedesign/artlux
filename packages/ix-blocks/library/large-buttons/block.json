@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "large-buttons",
+  "name": "Large Buttons for a Wall",
+  "by": "ArtLux",
+  "main": {
+    "id": "large-buttons",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Up to four buttons of at least 250 units. A finger presses at once. With a sensor on the wall, somebody must stay a moment.",
+    "needs": ["touch"],
+    "shelf": "Controls",
+    "tags": ["buttons", "choose", "wall", "touch", "answer", "big", "sensor", "vote"]
+  },
+  "version": 1
+}

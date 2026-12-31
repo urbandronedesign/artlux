@@ -442,6 +442,10 @@ Tells when a value goes above a limit. A value that trembles near the limit does
 
 **Try this (F1):** Look at both strips. Then set Limit to 0.8: the strip Above is on for a shorter time.
 
+| More help patches | Try this |
+| --- | --- |
+| **People: three at once** | Put three people into the middle of the floor: the lamps light up. Then set Limit to 1.5. |
+
 Also found by: limit, greater, above, below, compare, crossing, >, \<, greater than, less than, larger, smaller, higher than, compare number.
 
 ### =
@@ -604,6 +608,10 @@ On for some seconds after an event, then off again. Its Ended is also the event 
 | **Ended** | event | Fires when the time is over. |
 
 **Try this (F1):** Tap the table with one finger. The strip is on for 2 seconds. Then set Seconds to 0.5.
+
+| More help patches | Try this |
+| --- | --- |
+| **Nobody for so long: the light goes out** | Take everybody off the floor. The light stays for a while, then goes out. Set Seconds to 6. |
 
 Also found by: delay, wait, pulse, hold for a time, on for a time, timer, later, after seconds, triggerdelay, flash, off after, countdown.
 
@@ -1143,6 +1151,10 @@ What is left of A after whole steps of B. It counts up to B, then begins again a
 
 **Try this (F1):** Watch the ring: every third dot is large. Then set B of Modulo to 6: now it is every sixth one.
 
+| More help patches | Try this |
+| --- | --- |
+| **People: a colour for each one** | Click on the floor to add people: each new one has another colour. Then set B of Modulo to 2. |
+
 Also found by: mod, rest, remainder, wrap, repeat, %, fract, frac, fractional, every second, loop round.
 
 ### Power
@@ -1610,6 +1622,10 @@ On which thing the puck stands: the nearest of several places, and its name. The
 
 **Try this (F1):** The small dot goes about. When it comes near a person, their name stands in the middle. Click Nearest and set Reach to 0.
 
+| More help patches | Try this |
+| --- | --- |
+| **People: the nearest one** | Watch the ring: it goes to the person who is nearest to the middle. Click Nearest and set Reach to 200. |
+
 Also found by: closest, near, which one, puck on a thing, stands on, station, spot, hotspot, zone, places on the table, map, snap to.
 
 ### ForEach
@@ -1621,6 +1637,7 @@ Runs what is inside once for each item of a list. Each run has its own memory: 2
 | More help patches | Try this |
 | --- | --- |
 | **Touch each: five boxes, five lights** | Tap one of the boxes: only this one gets a light around it. Tap it again: the light goes out. |
+| **ForEach: an arrow that shows the way** | Watch the arrows turn softly with each walker. Click Soft inside the frame and set Time to 1. |
 
 ### Repeat
 
@@ -3131,6 +3148,10 @@ Gives a picture two new colours: one for its dark parts, one for its bright part
 
 **Try this (F1):** Watch the image change. Then click MapColour and choose another colour for Bright.
 
+| More help patches | Try this |
+| --- | --- |
+| **Where people were most: a warm map** | Leave somebody on the floor, standing. Their place gets warmer and warmer. Then set Opacity to 0.2. |
+
 Also found by: duotone, tint, palette, gradient, map, lut, colorize, grayscale, filter.
 
 ### Invert
@@ -3978,6 +3999,10 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 **Try this (F1):** Double-click the Shader to see its code. Change 6.0 to 12.0: there are more rings.
 
+| More help patches | Try this |
+| --- | --- |
+| **People in a Shader** | Watch rings spread around each walker. Then click Shader and change Rings to 20. |
+
 Also found by: glsl, code, texturefx, custom, fragment, pixel, shadertoy.
 
 ## Sound
@@ -4391,6 +4416,10 @@ A circle.
 | **Layer** | layer | The drawing, for the Layers of a Renderer or a Group. |
 
 **Try this (F1):** Watch the dot grow. Then remove the wire on Radius, and write 480 there.
+
+| More help patches | Try this |
+| --- | --- |
+| **People: a tail of light** | Watch the tails behind the walkers. Then click Feedback and set Stay to 0.99: they stay much longer. |
 
 Also found by: ellipse, dot, disc, shape.
 
@@ -4882,6 +4911,10 @@ Points make room for a puck or a finger, and come back behind it. Each point sta
 | **Near** | number, or a list | 0 to 1 | How near each is to a place: 1 is on it, 0 is too far away to feel it. |
 
 **Try this (F1):** Watch the dots make room for the large one. Then set Strength to -1: now they come to it.
+
+| More help patches | Try this |
+| --- | --- |
+| **Things step aside for people** | Watch the dots make room for each walker. Then click PushAway and set Radius to 350. |
 
 Also found by: push, push away, repel, repulsion, avoid, attract, attractor, magnet, force, force field, make room, keep out, obstacle, step aside, swerve, away from finger, displace points, separate, separation, clearance, scare, scatter from finger, flee, shy, bubble around.
 
@@ -6068,6 +6101,7 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 | **A touch: your node tells the others** | Tap a stone on the table. A ring runs away from it, and both strips answer. |
 | **A film on a shape: a picture comes in** | Watch the cards turn. Then click the VideoFile and choose embers.mp4 in the list of File. |
 | **Many things: a list moves them all** | Watch the waves run outwards. Then click Shifts and set Width to -4: more waves, and closer. |
+| **People in your own code** | Watch a cone for each walker, its tip where they go. Double-click the node to read its code. |
 
 Also found by: three.js, code, javascript, script, custom, canvas, shader, draw, 2d, generative, webgl.
 
@@ -6776,6 +6810,10 @@ It stands on the first page of the project, not inside a block.
 | **Width** | number | 0.1 | 0 to 1 | How much of the picture one light reads. Large is calm, small is lively. |
 
 **Try this (F1):** Compare the two strips. Then click the strip Film and pull the two round handles: its lights read another place.
+
+| More help patches | Try this |
+| --- | --- |
+| **A strip lights where somebody stands** | Walk along the floor: the light follows you along the strip. Then set Width of the Rectangle to 600. |
 
 Also found by: output, light, light strip, dmx, led, film, sample, ambilight, artnet, art-net, sacn, lamps, leds, neopixel.
 

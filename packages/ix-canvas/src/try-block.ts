@@ -41,6 +41,9 @@ export function tryBlock(block: LibraryBlock, library: string, pins: PinsOf): Tr
       if (!go({ do: 'connect', graph: 'root', from: [id, film ? 'Film' : 'Picture'], to: [t.node, pin.name] })) go({ do: 'setInput', graph: 'root', id: t.node, name: pin.name, input: { value: EXAMPLES + v } });
     } else go({ do: 'setInput', graph: 'root', id: t.node, name: pin.name, input: { value: v } });
   }
+  // People on a floor: the node People stands beside it and gives what the block asks for, by the name of the pin. The panel lets simulated ones walk.
+  if (card.sheet.needs?.includes('people') && go({ do: 'addNode', graph: 'root', id: 'people', node: { use: 'artlux/people@1', at: [0, 100 * y++], ...(freshSet('artlux/people@1') && { set: freshSet('artlux/people@1')! }) } }))
+    for (const name of ['Points', 'Ids', 'Count']) if (main.inputs.some(i => i.name === name)) go({ do: 'connect', graph: 'root', from: ['people', name], to: [t.node, name] });
   // Its events, each with a button. An empty block says them: a press needs a node that has such an output.
   const events = main.inputs.filter(i => i.kind === 'event').map(i => ({ name: i.name, kind: i.kind })), press: Trying['press'] = [];
   if (events.length && go({ do: 'addPart', as: 'block', part: { format: FORMAT, id: SAYS, name: 'Says', inputs: [], outputs: events, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [300, 0] } }, wires: [] } } }, { do: 'addNode', graph: 'root', id: SAYS, node: { use: `block:${SAYS}`, at: [0, 700] } }))

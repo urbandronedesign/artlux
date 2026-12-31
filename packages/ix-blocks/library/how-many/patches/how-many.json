@@ -1,0 +1,166 @@
+{
+  "format": 1,
+  "id": "how-many",
+  "name": "How Many Are Here",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1008, 1344],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "big": {
+        "name": "The number",
+        "use": "artlux/text-2d@1",
+        "at": [760, 656],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": -90
+            }
+          },
+          "Size": {
+            "value": 300
+          }
+        }
+      },
+      "digits": {
+        "use": "artlux/format-number@1",
+        "at": [248, 592]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [512, 392]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Two people close together may count as one. Say \"a few\", and do not rely on an exact number.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1256, 296]
+      },
+      "small": {
+        "name": "The words",
+        "use": "artlux/text-2d@1",
+        "at": [760, 944],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": 250
+            }
+          },
+          "Break": {
+            "value": 560
+          },
+          "Size": {
+            "value": 48
+          }
+        }
+      },
+      "soft": {
+        "use": "artlux/fill-paint@1",
+        "at": [512, 1016],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.9058823529411765,
+              "g": 0.9450980392156862,
+              "r": 0.9647058823529412
+            }
+          }
+        }
+      },
+      "which": {
+        "name": "Which words",
+        "use": "artlux/formula@1",
+        "at": [248, 424],
+        "set": {
+          "Formula": "if(A <= 0, 0, if(A >= C, 3, if(A >= B, 2, 1)))"
+        }
+      },
+      "words": {
+        "use": "artlux/choose@1",
+        "at": [512, 176],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Picture"], "to": ["out", "Picture"] },
+      { "from": ["big", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["digits", "Text"], "to": ["big", "Text"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Count"], "to": ["digits", "Value"] },
+      { "from": ["in", "Count"], "to": ["out", "Count"] },
+      { "from": ["in", "Count"], "to": ["which", "A"] },
+      { "from": ["in", "Few"], "to": ["words", "Input 2"] },
+      { "from": ["in", "Ground"], "to": ["all", "Background"] },
+      { "from": ["in", "Many"], "to": ["words", "Input 4"] },
+      { "from": ["in", "Many From"], "to": ["which", "C"] },
+      { "from": ["in", "Nobody"], "to": ["words", "Input 1"] },
+      { "from": ["in", "Some"], "to": ["words", "Input 3"] },
+      { "from": ["in", "Some From"], "to": ["which", "B"] },
+      { "from": ["ink", "Paint"], "to": ["big", "Paint"] },
+      { "from": ["small", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["soft", "Paint"], "to": ["small", "Paint"] },
+      { "from": ["which", "Result"], "to": ["words", "Which"] },
+      { "from": ["words", "Output"], "to": ["out", "Word"] },
+      { "from": ["words", "Output"], "to": ["small", "Text"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 0, "about": "How many are there: Count of People.", "max": 100, "min": 0 },
+    { "name": "Some From", "kind": "number", "value": 3, "about": "From so many it says the word for some.", "max": 100, "min": 2 },
+    { "name": "Many From", "kind": "number", "value": 8, "about": "From so many it says the word for many.", "max": 100, "min": 2 },
+    { "name": "Nobody", "kind": "text", "value": "Nobody here", "about": "The words when nobody is there.", "more": true },
+    { "name": "Few", "kind": "text", "value": "A few people", "about": "From 1.", "more": true },
+    { "name": "Some", "kind": "text", "value": "Some people", "about": "From Some From.", "more": true },
+    { "name": "Many", "kind": "text", "value": "Many people", "about": "From Many From.", "more": true },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Count", "kind": "number", "about": "The same number." },
+    { "name": "Word", "kind": "text", "about": "Which words fit it." },
+    { "name": "Picture", "kind": "picture", "about": "The number and the words, for a screen." }
+  ]
+}

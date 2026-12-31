@@ -29,7 +29,7 @@ export function useViews(): readonly LibraryView[] {
   const side = useContext(BlocksContext);
   return useSyncExternalStore(useCallback((f: () => void) => side?.onChange(f) ?? never(), [side]), () => side?.views ?? NONE);
 }
-export const NEEDED: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck', table: 'a table', light: 'a light', touch: 'touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone' };
+export const NEEDED: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck', table: 'a table', light: 'a light', touch: 'touch', sound: 'a sound', camera: 'a camera', microphone: 'a microphone', people: 'people on a floor' };
 const NAMES: Record<LibraryKind, string> = { artlux: 'ArtLux', mine: 'Mine', team: 'Team' }, KINDS: LibraryKind[] = ['artlux', 'mine', 'team'];
 const HERE = 'In this project', MOST = 60;
 
@@ -162,6 +162,8 @@ function TryView({ block, library }: { block: Block; library: string }) {
     let r: TryRun;
     try { r = side.play!(project, { library, block: block.card.id }); } catch { setWrong('It cannot be played here'); return; }
     if ('see' in made && made.see === 'puck') r.puck.sim?.move(1, r.puck.sim.table.w / 2, r.puck.sim.table.h / 2);
+    // A block for a floor shows nothing on an empty one.
+    if (block.card.sheet.needs?.includes('people')) r.puck.sim?.floor.setAbout(3);
     setRun(r); const ask = setInterval(() => setWrong(r.problems?.[0]?.text ?? ''), 400);
     return () => { clearInterval(ask); r.stop(); };
   }, [project]);

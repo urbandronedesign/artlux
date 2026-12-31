@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "id": "which-is-pressed",
+  "name": "Which buttons",
+  "graph": {
+    "nodes": {
+      "b1": {
+        "name": "Button 1",
+        "use": "block:button-is-pressed",
+        "at": [272, 0],
+        "in": {
+          "Number": {
+            "value": 1
+          }
+        }
+      },
+      "b2": {
+        "name": "Button 2",
+        "use": "block:button-is-pressed",
+        "at": [272, 168],
+        "in": {
+          "Number": {
+            "value": 2
+          }
+        }
+      },
+      "b3": {
+        "name": "Button 3",
+        "use": "block:button-is-pressed",
+        "at": [272, 336],
+        "in": {
+          "Number": {
+            "value": 3
+          }
+        }
+      },
+      "b4": {
+        "name": "Button 4",
+        "use": "block:button-is-pressed",
+        "at": [272, 504],
+        "in": {
+          "Number": {
+            "value": 4
+          }
+        }
+      },
+      "in": {
+        "at": [0, 272],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [520, 248]
+      }
+    },
+    "wires": [
+      { "from": ["b1", "Pressed"], "to": ["out", "Button 1"] },
+      { "from": ["b2", "Pressed"], "to": ["out", "Button 2"] },
+      { "from": ["b3", "Pressed"], "to": ["out", "Button 3"] },
+      { "from": ["b4", "Pressed"], "to": ["out", "Button 4"] },
+      { "from": ["in", "Down"], "to": ["b1", "Down"] },
+      { "from": ["in", "Down"], "to": ["b2", "Down"] },
+      { "from": ["in", "Down"], "to": ["b3", "Down"] },
+      { "from": ["in", "Down"], "to": ["b4", "Down"] },
+      { "from": ["in", "Numbers"], "to": ["b1", "Numbers"] },
+      { "from": ["in", "Numbers"], "to": ["b2", "Numbers"] },
+      { "from": ["in", "Numbers"], "to": ["b3", "Numbers"] },
+      { "from": ["in", "Numbers"], "to": ["b4", "Numbers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Down", "kind": "number", "value": 0, "about": "For each button shown: 1 while it is pressed.", "max": 1, "min": 0 },
+    { "name": "Numbers", "kind": "number", "value": 1, "about": "The number of each button shown.", "max": 4, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Button 1", "kind": "event", "about": "Button 1 has just been pressed." },
+    { "name": "Button 2", "kind": "event", "about": "Button 2 has just been pressed." },
+    { "name": "Button 3", "kind": "event", "about": "Button 3 has just been pressed." },
+    { "name": "Button 4", "kind": "event", "about": "Button 4 has just been pressed." }
+  ]
+}

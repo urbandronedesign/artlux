@@ -86,3 +86,15 @@ void main() {
 export const DUCK = 'M-26 0 L-36 -26 C-114 -26 -151 -73 -166 -135 C-120 -114 -62 -120 -21 -120 C-5 -146 -10 -166 -5 -192 C10 -250 99 -250 109 -187 L161 -166 L109 -151 C104 -120 120 -104 109 -73 C94 -36 52 -26 21 -26 L31 0 Z';
 export const PLANE = 'M80 0 L-70 -46 L-48 -4 L-70 14 L-30 8 L-22 44 L0 12 Z';
 export const FLOWER = `M0 0 ${Array.from({ length: 8 }, (_, i) => { const p = (turn: number, r: number) => { const a = (i / 8 + turn) * 2 * Math.PI; return `${Math.round(Math.sin(a) * r)} ${Math.round(-Math.cos(a) * r)}`; }; return `C${p(-0.09, 420)} ${p(-0.03, 480)} ${p(0, 440)} C${p(0.03, 480)} ${p(0.09, 420)} 0 0`; }).join(' ')}`;
+/** For *People in a Shader*: its picture comes from soft dots at the people. */
+export const PEOPLE_RINGS = `// Each uniform is an input of the node. Behind it: its start, and its limits.
+uniform sampler2D People;
+uniform float Rings; // 8, 1 to 40
+uniform vec3 Colour; // colour 1 0.65 0.3
+
+void main() {
+  float near = texture(People, uv).r; // 1 where somebody stands, 0 far away
+  float ring = 0.5 + 0.5 * sin(near * Rings * TAU - time * 4.0);
+  fragColour = vec4(Colour * ring * smoothstep(0.0, 0.25, near), 1.0);
+}
+`;

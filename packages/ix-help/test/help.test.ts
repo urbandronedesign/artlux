@@ -35,7 +35,7 @@ test('small, and few words', () => {
   const bad: string[] = [], ok = (is: unknown, what: string) => { if (!is) bad.push(what); };
   for (const h of ALL) {
     const { graph } = ideaOf(h), l = Object.values(graph.nodes), notes = graphs(h.project).flatMap(g => Object.values(g.graph.nodes)).filter(n => n.use === NOTE).map(n => String(n.set!.Text)), here = l.filter(n => n.use === NOTE).length, rest = l.filter(n => !EDGE.includes(n.use)).length;
-    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball|flight over islands|PdSound: water|the blade that one hears|^Winner/.test(h.title) ? 9 : 8) /* WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen. A flight: land, water, the way and the camera */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
+    ok(rest >= 3 && rest <= (/makes room|who does what|a word on a ball|flight over islands|PdSound: water|the blade that one hears|floor that answers|^Winner/.test(h.title) ? 9 : 8) /* A floor that answers: a zone on each side and one for the whole floor. WorldToScreen: a flat sheet over a 3D scene, so two Renderers; a finger and a puck: each has its own MovePoints, or a lifted puck would go on pushing. Relations: the question and its answers are both seen. A flight: land, water, the way and the camera */, `${h.title}: ${rest} nodes`); ok(here >= 1 && here <= 3, `${h.title}: ${here} notes`);
     const said: [string, number][] = [[h.title, 40], [h.tryThis, 160], ...notes.map((n): [string, number] => [n, 140]), ...((h as Lesson).steps ?? []).map((s): [string, number] => [s, 120])];
     for (const [text, most] of said) { ok(text.trim() && text.length <= most, `${h.title}: ${text.length} letters, ${most} at most: ${text}`); ok(!/[—–;]/.test(text), `${h.title}: a sentence that is two: ${text}`); }
     // Many readers have English as their second or third language.
@@ -43,7 +43,7 @@ test('small, and few words', () => {
   }
   assert.deepEqual(bad, []);
   assert.equal(new Set(ALL.map(h => h.title)).size, ALL.length);
-  assert.equal(LESSONS.length, 20); assert.equal(new Set(LESSONS.map(l => l.id)).size, 20);
+  assert.equal(LESSONS.length, 21); assert.equal(new Set(LESSONS.map(l => l.id)).size, 21);
   LESSONS.forEach(l => { assert.ok(!/^\d/.test(l.title), 'its number is its place in the list'); assert.ok(l.steps.length >= 3 && l.steps.length <= 6, l.title); });
 });
 
@@ -182,6 +182,8 @@ const NEEDS: Record<string, 'tap' | 'turn' | 'press' | 'pull' | 'kite' | 'thing'
 const NAMES = ['artlux/random-spread@1', 'artlux/film-info@1', 'artlux/video-file@1', 'artlux/image-file@1', 'artlux/ndi-receiver@1', 'artlux/spout-receiver@1', 'artlux/scene-file@1', /* Gives only an event. */ 'artlux/changed@1', NOTE];
 /** Its sound is all it gives: the last test here listens for it. */
 const ONLY_HEARD = ['how:pd-own'];
+/** Its lamps read the picture, which nobody draws here: the strip is looked at in the app (tests/interactive/floor-blocks.cjs strip). */
+const ONLY_SAMPLED = ['how:strip-where'];
 
 /** What the window of the app says of the sound, the camera and the microphone (renderer/av.ts). */
 const AV = (f: number) => ({ sounds: { 'assets/bell.wav': { ms: 1600, level: Array.from({ length: 80 }, (_, i) => 1 - i / 80) } }, cameras: { '': { is: 'running' as const, width: 640, height: 480 } }, mics: { '': { is: 'running' as const, level: f % 60 / 60, bass: f % 40 / 40, middle: 0.5, treble: f % 30 / 30 } } });
@@ -242,7 +244,7 @@ test('ten seconds without a fault, and the node of the patch really does somethi
     assert.ok(room || ends(h).length && pictured || path.startsWith('puck:') && any || Object.keys(graph.nodes).some(id => graph.nodes[id]!.use === 'artlux/layer@1' && r.moved(id)), `${h.title}: nothing changes that anybody sees`);
     // The node itself: what it gives, or what stands on its output. For the things on a page the test of ix-puck looks at each one (tests/interactive/puck-help.test.ts).
     const its = h.use === 'channel' ? r.moved('channels') : NAMES.includes(h.use!) || ON_PAGE.has(h.use!) ? any : mine.some(id => r.moved(id) || r.moved(`room ${out(id)}`) || TALKS[h.use!]?.does === 'says' && r.moved(`said ${graph.nodes[id]!.set?.Device}`) || (r.seen.has(`drawn ${id}`) || /* A block that gives a drawing: its things move inside. */ ['block', 'foreach', 'repeat'].includes(h.use!)) && (pictured || room));
-    if (!its && !ONLY_HEARD.includes(key)) still.push(key);
+    if (!its && !ONLY_HEARD.includes(key) && !ONLY_SAMPLED.includes(key)) still.push(key);
     // Nobody is told to use a hand where none is needed, and the other way round.
     if (need) { const words = { tap: /\b[Tt]ap\b|finger/, turn: /[Tt]urn/, press: /[Pp]ress|[Ss]witch|[Tt]ap|[Pp]ull|[Tt]urn/, pull: /[Pp]ull/, kite: /[Tt]ap the kite/, thing: /^Tap/, lane: /^Tap/, pinch: /two fingers/i, disc: /^Pull a disc/, part: /^Tap/, place: /^Pull/, code: /^Tap/, object: /[Tt]urn/ }[need]; assert.match(h.tryThis, words, h.title); }
   }

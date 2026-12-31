@@ -1,0 +1,131 @@
+{
+  "format": 1,
+  "id": "places-of-buttons",
+  "name": "Where the buttons are",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [1504, 304]
+      },
+      "cols": {
+        "name": "Columns",
+        "use": "artlux/formula@1",
+        "at": [488, 552],
+        "set": {
+          "Formula": "if(B >= 1200, A, min(A, 2))"
+        }
+      },
+      "from0": {
+        "name": "From 0",
+        "use": "artlux/subtract@1",
+        "at": [488, 432],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "high": {
+        "name": "How high",
+        "use": "artlux/formula@1",
+        "at": [1000, 296],
+        "set": {
+          "Formula": "if(A > 1, 300, 340)"
+        }
+      },
+      "in": {
+        "at": [0, 752],
+        "use": "in"
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [240, 416]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "In a row on a wide screen, two by two on an upright one. No button is smaller than 250.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1752, 384]
+      },
+      "rows": {
+        "name": "Rows",
+        "use": "artlux/formula@1",
+        "at": [744, 0],
+        "set": {
+          "Formula": "max(1, ceil(A / max(B, 1)))"
+        }
+      },
+      "wide": {
+        "name": "How wide",
+        "use": "artlux/formula@1",
+        "at": [744, 144],
+        "set": {
+          "Formula": "min(440, (B - (A + 1) * 20) / max(A, 1))"
+        }
+      },
+      "x": {
+        "name": "Across",
+        "use": "artlux/formula@1",
+        "at": [1000, 440],
+        "set": {
+          "Formula": "((A % max(B, 1)) - (B - 1) / 2) * (C + 20)"
+        }
+      },
+      "y": {
+        "name": "Down",
+        "use": "artlux/formula@1",
+        "at": [1256, 16],
+        "set": {
+          "Formula": "(floor(A / max(B, 1)) - (C - 1) / 2) * (D + 20)"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["at", "Point"], "to": ["out", "At"] },
+      { "from": ["cols", "Result"], "to": ["rows", "B"] },
+      { "from": ["cols", "Result"], "to": ["wide", "A"] },
+      { "from": ["cols", "Result"], "to": ["x", "B"] },
+      { "from": ["cols", "Result"], "to": ["y", "B"] },
+      { "from": ["from0", "Result"], "to": ["x", "A"] },
+      { "from": ["from0", "Result"], "to": ["y", "A"] },
+      { "from": ["high", "Result"], "to": ["out", "Height"] },
+      { "from": ["high", "Result"], "to": ["y", "D"] },
+      { "from": ["in", "Count"], "to": ["cols", "A"] },
+      { "from": ["in", "Count"], "to": ["list", "Count"] },
+      { "from": ["in", "Count"], "to": ["rows", "A"] },
+      { "from": ["in", "Wide"], "to": ["cols", "B"] },
+      { "from": ["in", "Wide"], "to": ["wide", "B"] },
+      { "from": ["list", "List"], "to": ["from0", "A"] },
+      { "from": ["rows", "Result"], "to": ["high", "A"] },
+      { "from": ["rows", "Result"], "to": ["y", "C"] },
+      { "from": ["wide", "Result"], "to": ["out", "Width"] },
+      { "from": ["wide", "Result"], "to": ["x", "C"] },
+      { "from": ["x", "Result"], "to": ["at", "X"] },
+      { "from": ["y", "Result"], "to": ["at", "Y"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 2, "about": "How many buttons.", "max": 4, "min": 0 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each." },
+    { "name": "Width", "kind": "number", "about": "How wide each one is." },
+    { "name": "Height", "kind": "number", "about": "How high each one is." }
+  ]
+}

@@ -13,6 +13,7 @@ import { Player } from './player.ts';
 import { small as living, village } from './living.ts';
 import { alone, change, connect, give, visit } from './stage.ts';
 import { n } from '../src/make.ts';
+import { door, feet, floor, room } from './floor-look.ts';
 import { linked, pointed, scaled, sunny, told, roomy } from './yard.ts';
 
 const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('Where shall the pictures go?');
@@ -70,6 +71,11 @@ const shots: Shot[] = [false, true].flatMap((tall): Shot[] => { const T = tall ?
   { title: `Pattern mirrored${T}`, project: a('pattern', { Pattern: 2, Mirror: 6 }), play: at(4) },
   { title: `Through time${T}`, project: image(a('through-time', { Title: 'La forêt autour du village', 'First year': 1850, 'Last year': 2020, 'Value 1': 82, 'Value 2': 61, 'Value 3': 35, 'Value 4': 28, 'Value 5': 44, Words: 'Exemple' }), ['hills.jpg', 'it.Picture']), play: async (p, shoot) => { p.go(2500); await shoot('in the middle', [[tall ? -222 : -705, 100, 'hand'], [tall ? 222 : 705, 300, 'hand']]); await pulls(p, shoot, 0.8 * (tall ? 562.5 : 1777.8)); } },
   { title: `Through time, nothing${T}`, project: a('through-time'), play: at(3) },
+  { title: `Steps on the Floor${T}`, project: room('steps-on-floor', ['Points'], {}, tall), play: async (p, shoot) => { p.people = feet(0, 0); p.go(300); await shoot('empty'); for (let k = 1; k <= 90; k++) { p.people = feet(3, k); p.go(34); if (k % 3 === 0) await shoot('three walk'); } for (let k = 91; k <= 120; k++) { p.people = feet(30, k); p.go(34); if (k % 3 === 0) await shoot('thirty'); } p.people = feet(0, 0); p.go(900); await shoot('they are gone'); } },
+  { title: `Somebody at the Door${T}`, project: door(tall), play: async (p, shoot) => { p.people = feet(0, 0); p.go(1500); await shoot('empty'); p.people = floor([[0.15, 0.1], [2.4, 0.9]]); p.go(900); await shoot('somebody'); } },
+  { title: `How Many Are Here${T}`, project: room('how-many', ['Count'], {}, tall), play: async (p, shoot) => { for (const [k, name] of [[0, 'nobody'], [2, 'few'], [5, 'some'], [30, 'many']] as const) { p.people = feet(k, 1); p.go(400); await shoot(name); } } },
+  { title: `Large Buttons${T}`, project: room('large-buttons', ['Points', 'Ids'], { 'Button 3': 'Maybe' }, tall), play: async (p, shoot) => { p.people = feet(0, 0); p.go(500); await shoot('three'); const a = (p.of('places', p.run('block:large-buttons')).At as { x: number; y: number }[])[1]!; p.people = floor([[a.x * 0.0036, a.y * 0.0036]]); p.go(800); await shoot('somebody stands'); p.go(500); await shoot('pressed'); } },
+  { title: `Large Buttons, four${T}`, project: room('large-buttons', ['Points'], { 'Button 1': 'The forest', 'Button 2': 'The sea', 'Button 3': 'The hills', 'Button 4': 'Again, please' }, tall), play: async (p, shoot) => { p.go(500); await shoot('four'); } },
   { title: `Visit${T}`, project: visit(tall), puck: true, play: async (p, shoot) => { p.go(3000).tap('block:attract').go(450); await shoot('Attract to Film'); p.go(7950); await shoot('Film to Quiz'); } },
 ]; });
 /** Other colours, a light ground, long words. */

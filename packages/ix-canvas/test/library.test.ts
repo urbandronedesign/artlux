@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FORMAT, libraryPins, LIBRARY } from '@artlux/ix-contracts';
+import { checkProject } from '@artlux/ix-project';
 import type { Edit, GraphNode, LibraryBlock, Part, Pin, Project } from '@artlux/ix-contracts';
 import { applyEdits, takeBlock } from '@artlux/ix-project';
 import { leaving } from '../src/model.ts';
@@ -47,4 +48,10 @@ test('Try: an example with any ending that the app takes as a film is played as 
     const b = block('show', 'Show', [WALL], [{ name: 'Film', kind: 'content' }]); b.card.example = { Film: `examples/clip.${end}` };
     const t = tryBlock(b, 'artlux', libraryPins); assert.ok(!('reason' in t)); assert.equal(t.project.root.nodes['file0']?.use, 'artlux/video-file@1', end);
   }
+});
+test('Try of a block for a floor has the node People beside it, wired to what it asks for', () => {
+  const b = block('feet', 'Feet', [], [{ name: 'Points', kind: 'point' }, { name: 'Ids', kind: 'list' }, { name: 'Count', kind: 'number' }]);
+  b.card.sheet.needs = ['people'];
+  const t = tryBlock(b, 'artlux', libraryPins); assert.ok(!('reason' in t));
+  assert.deepEqual(t.project.root.wires.filter(w => w.from[0] === 'people').map(w => w.to[1]).sort(), ['Count', 'Ids', 'Points']);
 });

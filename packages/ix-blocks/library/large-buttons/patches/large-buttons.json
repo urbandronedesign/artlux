@@ -1,0 +1,190 @@
+{
+  "format": 1,
+  "id": "large-buttons",
+  "name": "Large Buttons for a Wall",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/renderer-2d@1",
+        "at": [2240, 840],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "card": {
+        "use": "block:card",
+        "at": [1752, 1776]
+      },
+      "in": {
+        "at": [0, 936],
+        "use": "in"
+      },
+      "none": {
+        "name": "Not seen",
+        "use": "artlux/fill-paint@1",
+        "at": [1224, 1352],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A button is at least 250 units, a quarter of the height: large enough for a whole hand, or a person.",
+          "Width": 300
+        }
+      },
+      "nums": {
+        "use": "block:numbers",
+        "at": [224, 768],
+        "in": {
+          "Count": {
+            "value": 4
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2496, 24]
+      },
+      "places": {
+        "use": "block:places-of-buttons",
+        "at": [952, 392]
+      },
+      "press": {
+        "use": "block:buttons-under-hand",
+        "at": [1224, 1040]
+      },
+      "pressed": {
+        "use": "block:which-is-pressed",
+        "at": [1992, 0]
+      },
+      "shown": {
+        "use": "block:who-plays",
+        "at": [480, 824]
+      },
+      "size": {
+        "name": "How many",
+        "use": "artlux/cons@1",
+        "at": [712, 624]
+      },
+      "small": {
+        "name": "Letters",
+        "use": "artlux/formula@1",
+        "at": [1752, 944],
+        "set": {
+          "Formula": "min(58, A * 0.13)"
+        }
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [1752, 744]
+      },
+      "zone": {
+        "name": "Zone",
+        "use": "artlux/rectangle@1",
+        "at": [1472, 416]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["all", "Width"], "to": ["places", "Wide"] },
+      { "from": ["card", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["in", "Button 1"], "to": ["shown", "Name 1"] },
+      { "from": ["in", "Button 2"], "to": ["shown", "Name 2"] },
+      { "from": ["in", "Button 3"], "to": ["shown", "Name 3"] },
+      { "from": ["in", "Button 4"], "to": ["shown", "Name 4"] },
+      { "from": ["in", "Colour"], "to": ["card", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["all", "Background"] },
+      { "from": ["in", "Hold"], "to": ["press", "Hold"] },
+      { "from": ["in", "Ids"], "to": ["press", "Ids"] },
+      { "from": ["in", "Points"], "to": ["press", "Points"] },
+      { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
+      { "from": ["nums", "List"], "to": ["shown", "Points"] },
+      { "from": ["places", "At"], "to": ["card", "At"] },
+      { "from": ["places", "At"], "to": ["press", "At"] },
+      { "from": ["places", "At"], "to": ["zone", "At"] },
+      { "from": ["places", "Height"], "to": ["card", "Height"] },
+      { "from": ["places", "Height"], "to": ["press", "Height"] },
+      { "from": ["places", "Height"], "to": ["zone", "Height"] },
+      { "from": ["places", "Width"], "to": ["card", "Width"] },
+      { "from": ["places", "Width"], "to": ["press", "Width"] },
+      { "from": ["places", "Width"], "to": ["small", "A"] },
+      { "from": ["places", "Width"], "to": ["zone", "Width"] },
+      { "from": ["press", "Down"], "to": ["pressed", "Down"] },
+      { "from": ["press", "Fill"], "to": ["card", "Fill"] },
+      { "from": ["pressed", "Button 1"], "to": ["out", "Button 1"] },
+      { "from": ["pressed", "Button 2"], "to": ["out", "Button 2"] },
+      { "from": ["pressed", "Button 3"], "to": ["out", "Button 3"] },
+      { "from": ["pressed", "Button 4"], "to": ["out", "Button 4"] },
+      { "from": ["shown", "Names"], "to": ["card", "Text"] },
+      { "from": ["shown", "Names"], "to": ["size", "Input"] },
+      { "from": ["shown", "Points"], "to": ["pressed", "Numbers"] },
+      { "from": ["size", "Count"], "to": ["places", "Count"] },
+      { "from": ["small", "Result"], "to": ["card", "Size"] },
+      { "from": ["touch", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["touch", "Tapped"], "to": ["press", "Tapped"] },
+      { "from": ["touch", "Which"], "to": ["press", "Which"] },
+      { "from": ["zone", "Layer"], "to": ["touch", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Button 1", "kind": "text", "value": "Yes", "about": "The words of button 1. Empty: not shown." },
+    { "name": "Button 2", "kind": "text", "value": "No", "about": "The words of button 2. Empty: not shown." },
+    { "name": "Button 3", "kind": "text", "value": "", "about": "The words of button 3. Empty: not shown." },
+    { "name": "Points", "kind": "point", "about": "Points of People, when a sensor watches the wall. A finger needs no wire." },
+    {
+      "name": "Hold",
+      "kind": "number",
+      "value": 1,
+      "about": "So long somebody must be in front of a button. A finger presses at once.",
+      "max": 30,
+      "min": 0,
+      "unit": "s"
+    },
+    { "name": "Button 4", "kind": "text", "value": "", "about": "The words of button 4. Empty: not shown.", "more": true },
+    {
+      "name": "Ids",
+      "kind": "list",
+      "about": "Who each point is: Ids of People. It lets a wait follow the person, and not the place in the list.",
+      "more": true
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Button 1", "kind": "event", "about": "Somebody has pressed button 1." },
+    { "name": "Button 2", "kind": "event", "about": "Somebody has pressed button 2." },
+    { "name": "Button 3", "kind": "event", "about": "Somebody has pressed button 3." },
+    { "name": "Button 4", "kind": "event", "about": "Somebody has pressed button 4." }
+  ]
+}
