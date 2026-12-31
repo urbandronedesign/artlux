@@ -23,6 +23,9 @@ const looks = () => {
   return [...new Set(bad)];
 };
 
+/** Zoomed out the values are hidden and nothing writes them: who wants to read one turns the wheel over it first. */
+const closer = async (a, sel, less = '.cv.less') => { for (let i = 0; i < 12 && await a.has(less); i++) { await a.page.mouse.move(...await a.at(sel)); await a.page.mouse.wheel({ deltaY: -120 }); await a.wait(60); } };
+
 async function walk(b, w, h) {
   const a = await open(b, w, h), steps = [];
   /** Half way through a step, with a page or a list still open. `over-`: something is in the hand, and lies on the rest. */
@@ -50,6 +53,7 @@ async function walk(b, w, h) {
   await step('the piece runs and shows it', async () => {
     assert.equal(await a.text('.project'), 'Autumn table');
     await until('Rest is lit', () => a.has(`${state('rest')}.act`)); await until('its block too', () => a.has(`${node('water')}.act`));
+    await closer(a, node('logic'));
     const first = await a.text(`${node('logic')} [data-pin="Strip"] .v`);
     await until('the light moves', async () => (await a.text(`${node('logic')} [data-pin="Strip"] .v`)) !== first);
     assert.equal(await past(), 0, 'looking changes nothing');
@@ -880,8 +884,8 @@ async function learn(b, w, h) {
   });
   await step('a wire that waits', async () => {
     const wires = () => a.project(p => p.root.wires.length), n = await wires(); await a.drag(out(['logic', 'Strip']), await a.empty()); const l = await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)); assert.ok(l.includes('Numbers'), l.join()); assert.equal(await a.count('.found button:disabled'), 0); await looksAt('wire');
-    // A wire may write into a channel and into an IOBox. A new channel and a Note take none, so they are not offered.
-    const offered = async n => { await pick(n); return a.page.evaluate(() => [...document.querySelectorAll('.found .item b')].map(e => e.textContent)); }; assert.deepEqual(await offered('Patch'), ['Channel', 'IOBox']);
+    // A wire may write into a channel and into an IOBox, and into a block that has an input for a number: *Stones* has Time Of Day. A new channel and a Note take none, so they are not offered.
+    const offered = async n => { await pick(n); return a.page.evaluate(() => [...document.querySelectorAll('.found .item b')].map(e => e.textContent)); }; assert.deepEqual(await offered('Patch'), ['Stones', 'Channel', 'IOBox']);
     await pick('Numbers'); await a.click('.found .item b'); assert.equal(await wires(), n + 1); await a.key('z', 'Control'); assert.equal(await wires(), n);
   });
   await step('a node is pulled out onto the canvas', async () => {
@@ -900,6 +904,7 @@ async function learn(b, w, h) {
   });
   await step('F1 on a chosen node: its help, over the work', async () => {
     await a.twice(await a.empty()); await k.type('damper'); await a.wait(80); await a.key('Enter'); await a.page.mouse.move(w / 2, 20); const was = await doc(), n = await past(); assert.ok(await a.has('.insp .ask-help')); await a.key('F1'); await until('it plays', () => a.has(inHelp('.n'))); assert.equal(await title(), 'Help: Damper'); await a.wait(300); await looksAt('help');
+    await closer(a, inHelp('.n[data-n="lfo"]'), inHelp('.cv.less'));
     const now = () => a.text(inHelp('.n [data-pin="Wave"] .v')), first = await now(); await until('its values move', async () => (await now()) !== first); assert.equal(await a.has(inHelp('.rail')), false);
     // Everything can be changed in it: the piece never hears of it.
     const c = await a.count(inHelp('.world > .n')); await a.click(inHelp('.n[data-n="lfo"] > .h .nm')); await a.key('Delete'); assert.equal(await a.count(inHelp('.world > .n')), c - 1); await a.key('z', 'Control'); assert.equal(await a.count(inHelp('.world > .n')), c); await a.key('Delete'); await a.button('Start again', '.helpbox'); await a.wait(200); assert.equal(await a.count(inHelp('.world > .n')), c);

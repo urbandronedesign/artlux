@@ -34,7 +34,12 @@ function student(a) {
     },
     colour: async (label, hex) => { await page.evaluate((f, v) => { const e = document.querySelector(f); if (!e) throw new Error(`no colour field ${f}`); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); }, H(`.insp input[type=color][aria-label="${label}"]`), hex); await a.wait(120); },
     /** What a row of a node shows now, without its name. */
-    shows: async (name, pin, nth) => page.evaluate((n, p) => { const e = document.querySelector(`.helpbox .n[data-n="${n}"] [data-pin="${p}"]`); if (!e) return null; return e.querySelector('.now, .num, .v, .sw')?.textContent ?? e.textContent.replace(p, '').trim(); }, await id(name, nth), pin),
+    /** Zoomed out the values are hidden and nothing writes them: the wheel is turned over the node first, as one does to read it. */
+    shows: async (name, pin, nth) => {
+      const n = await id(name, nth);
+      for (let i = 0; i < 12 && await a.has(H('.cv.less')); i++) { await page.mouse.move(...await a.at(H(`.n[data-n="${n}"] > .h`))); await page.mouse.wheel({ deltaY: -120 }); await a.wait(60); }
+      return page.evaluate((n, p) => { const e = document.querySelector(`.helpbox .n[data-n="${n}"] [data-pin="${p}"]`); if (!e) return null; return e.querySelector('.now, .num, .v, .sw')?.textContent ?? e.textContent.replace(p, '').trim(); }, n, pin);
+    },
     /** All that this row shows for a while. */
     during: async (name, pin, ms) => { const l = [], end = Date.now() + ms; while (Date.now() < end) { l.push(await s.shows(name, pin)); await a.wait(50); } return l; },
     colours: async (name, ms) => new Set((await s.during(name, 'Colour', ms))),

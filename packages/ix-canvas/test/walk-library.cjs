@@ -13,7 +13,8 @@ exports.library = async (b, w, h, looks, shots) => {
 
   await step('an empty piece: blocks first, nodes folded', async () => {
     const heads = await a.page.evaluate(() => [...document.querySelectorAll('.lib h4 button')].map(e => [e.textContent.slice(1), e.getAttribute('aria-expanded')])); assert.deepEqual(heads.slice(0, 2), [['Welcome', 'true'], ['Tell', 'true']]); assert.ok(heads.some(([n, o]) => n === 'Patches' && o === 'false'), JSON.stringify(heads)); assert.ok(await a.has(card('artlux/film'))); assert.equal(await past(), 0);
-    assert.ok((await a.page.evaluate(() => [...document.querySelectorAll('.cards-of .group')].map(e => e.textContent))).includes('Shapes'), 'the categories of nodes have their groups');
+    // The categories of nodes are shut at first: one is opened to read its groups, and shut again.
+    await open_('3D'); assert.ok((await a.page.evaluate(() => [...document.querySelectorAll('.cards-of .group')].map(e => e.textContent))).includes('Shapes'), 'the categories of nodes have their groups'); await a.page.evaluate(() => [...document.querySelectorAll('.lib h4 button')].find(e => e.textContent.slice(1) === '3D').click()); await a.wait(60);
   });
   await step('Enter on the first block: a Logic and a screen come along', async () => {
     await a.click(card('artlux/attract')); assert.ok(await a.has('.chosen')); await shot('chosen'); await a.key('Enter'); await a.wait(300);

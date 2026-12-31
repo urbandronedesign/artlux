@@ -24,6 +24,7 @@ exports.frames = async (b, w, h, looks, shots) => {
   });
   await fit();
   await step('it is stepped through, and only what is looked at changes', async () => {
+    await near(n('mul'));
     const say = () => a.text(`${n(made)} .runs .of`), item = () => a.page.evaluate(() => document.querySelector('[data-n="mul"] .r.i[data-pin="A"] [data-live], [data-n="mul"] .r.i[data-pin="A"] .v')?.textContent), one = await item(); await a.click(`${n(made)} .runs .x:last-child`); assert.equal(await say(), '2 of 20'); await a.wait(80); assert.notEqual(await item(), one, 'the item of the second run'); await a.click(`${n(made)} .runs .x`); await a.click(`${n(made)} .runs .x`); assert.equal(await say(), '20 of 20'); await a.click(`${n(made)} .runs .of`); await a.page.keyboard.type('12'); await a.page.keyboard.press('Enter'); await a.wait(80); assert.equal(await say(), '12 of 20'); assert.equal(await past(), 1, 'nothing to undo');
   });
   await step('a node inside is chosen, moved, removed, and undone', async () => {
