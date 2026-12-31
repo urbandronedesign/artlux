@@ -79,7 +79,7 @@ const tick = () => { if (sending) for (const b of [...hand('MUR', W, H, presses)
     await a.page.click('.sensor-page .sx-fold');
   });
   await step('Floor and wall: two areas of the room in one step, and somebody lights the floor screen where they stand', async () => {
-    await a.button('Floor and wall'); await saved('both areas', p => Object.keys(p.room.areas ?? {}).length === 2);
+    await a.button('Two pictures'); await saved('both areas', p => Object.keys(p.room.areas ?? {}).length === 2);
     const l = Object.values(read().room.areas);
     assert.deepEqual(l.map(x => [x.name, x.kind, x.from, x.screens, x.place.width, x.place.height]).sort(), [['Floor', 'people', 'SOL', ['left'], W, H], ['Wall', 'touch', 'MUR', ['right'], W, H]]);
     await a.menu('undo'); await saved('one undo takes both', p => !Object.keys(p.room.areas ?? {}).length); await a.menu('redo'); await saved('and back', p => Object.keys(p.room.areas ?? {}).length === 2);

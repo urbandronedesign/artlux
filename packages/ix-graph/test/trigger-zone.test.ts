@@ -1,9 +1,9 @@
 // TriggerZone: the waits are those of the zones of ArtLux Show, so both get the same made-up walks and must say the same in each image.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 import type { FrameIn, NumberedPeople, Value } from '@artlux/ix-contracts';
 import { chan, n, play, project, random, visit, wires } from './help.ts';
 
@@ -24,7 +24,7 @@ const images = (ms: number): number[] => Array.from({ length: Math.round(ms * 0.
 let zones: any;
 before(async () => {
   const entry = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../plugins/lidar-tracking/src/zones.ts');
-  const r = await build({ entryPoints: [entry], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', logLevel: 'silent' });
+  const { build } = createRequire(import.meta.url)('esbuild') as { build(o: object): Promise<{ outputFiles: { text: string }[] }> }, r = await build({ entryPoints: [entry], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', logLevel: 'silent' });
   const m = { exports: {} }; new Function('module', 'exports', r.outputFiles[0]!.text)(m, m.exports); zones = m.exports;
 });
 

@@ -210,3 +210,20 @@ export function spread(beams: readonly Beam[], overlap: number): Spread | null {
   });
   return { picture, parts, edits, exact: k === 1 && beams.every(b => b.raster.height === high) };
 }
+
+// ── one picture, folded where floor and wall meet ──
+/** The wall above the floor, as the tracking program sends both in one surface: the wall takes the upper part, the floor the lower one, and nothing fades, for the two never
+ *  lie over each other. Both get the width of the wider one, each its height to it, so a screen of another size is not stretched. Kept of each screen: its colour, gamma
+ *  and lift, and, when it is one object, its corners, curve and mask: that is how its projector was fitted, and fitting it again would be an evening's work. */
+export function folded(wall: Beam, floor: Beam): Spread {
+  const beams = [wall, floor], wide = Math.max(...beams.map(b => b.raster.width)), highs = beams.map(b => b.raster.height * wide / b.raster.width), high = highs[0]! + highs[1]!;
+  const k = Math.min(1, WIDEST / Math.max(wide, high)), picture = { width: Math.round(wide * k), height: Math.max(1, Math.round(high * k)) }, cut = highs[0]! / high;
+  const parts = beams.map(({ id }, i) => ({ id, part: fit(i ? [0, cut, 1, 1 - cut] : [0, 0, 1, cut]) }));
+  const edits = beams.map(({ id, output }, i): Edit => {
+    const { mapping, pieces, picture: _s, ...plain } = output, { gamma, colorGain, blackLift } = mapping ?? {}, one = pieces ? (pieces.length === 1 ? pieces[0] : undefined) : mapping;
+    const machine = { ...gamma !== undefined && { gamma }, ...colorGain && { colorGain }, ...blackLift && { blackLift } };
+    return { do: 'setOutput', id, output: { ...plain, ...Object.keys(machine).length && { mapping: { ...flat(), ...machine } }, picture,
+      pieces: [{ name: 'Slice 1', input: PICTURE, part: parts[i]!.part, cornerPin: one?.cornerPin ?? defaultCornerPin(), ...one?.warp && { warp: one.warp }, ...one?.projMask && { projMask: one.projMask } }] } };
+  });
+  return { picture, parts, edits, exact: k === 1 && beams.every(b => b.raster.width === wide) };
+}

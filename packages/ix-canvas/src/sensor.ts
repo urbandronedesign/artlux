@@ -24,8 +24,10 @@ export function nearest(dots: readonly Dot[]): number | null {
 const mm = (v: number) => Math.round(v * 1000) / 1000, size = (v: number) => String(mm(v));
 /** The two tracked surfaces of the room, as the sender names them, and their size in metres while nothing is heard of it. */
 export const FLOOR_SENDS = 'SOL', WALL_SENDS = 'MUR', ROOM_SIZE = { width: 5.825, height: 3.125 } as const;
+/** The third surface that the tracking program may send: floor and wall as one plane, the floor the near half and the wall the far one, as ArtLux Show reads it. */
+export const BOTH_SENDS = 'SOL_MUR';
 /** For people. A name that the room does not know stays as it is. */
-export const surfaceName = (s: string): string => (s === FLOOR_SENDS ? `Floor (${s})` : s === WALL_SENDS ? `Wall (${s})` : s);
+export const surfaceName = (s: string): string => (s === FLOOR_SENDS ? `Floor (${s})` : s === WALL_SENDS ? `Wall (${s})` : s === BOTH_SENDS ? `Floor and wall (${s})` : s);
 /** The floor on the first screen and the wall on the second, by numbers, in the size that is heard. With one screen: only the floor. */
 export function floorAndWall(screens: readonly Id[], heard: readonly Pick<SensorSurface, 'surface' | 'width' | 'height'>[]): RoomArea[] {
   const one = (name: string, from: string, kind: RoomArea['kind'], screen: Id | undefined): RoomArea => {
@@ -34,6 +36,14 @@ export function floorAndWall(screens: readonly Id[], heard: readonly Pick<Sensor
   };
   return [one('Floor', FLOOR_SENDS, 'people', screens[0]), ...screens.length > 1 ? [one('Wall', WALL_SENDS, 'touch', screens[1])] : []];
 }
+/** One area for one picture that is folded over two screens (ix-map/cut.ts, `folded`): as heard, else both halves in the usual size. By numbers and straight, so the far half,
+ *  the wall, lies at the top of the picture. The floor's screen comes first, as with two pictures. */
+export function foldedArea(screens: readonly [floor: Id, wall: Id], heard: readonly Pick<SensorSurface, 'surface' | 'width' | 'height'>[]): RoomArea {
+  const s = heard.find(x => x.surface === BOTH_SENDS && x.width > 0 && x.height > 0);
+  return { ...areaDefault([...screens], { surface: BOTH_SENDS, width: mm(s?.width ?? ROOM_SIZE.width), height: mm(s?.height ?? 2 * ROOM_SIZE.height) }), name: 'Floor and wall' };
+}
+/** Why it cannot come from what is heard, or null. While nothing is heard nobody can know, and it can be laid at the desk. */
+export const noFold = (heard: readonly Pick<SensorSurface, 'surface'>[]): string | null => (heard.length && !heard.some(s => s.surface === BOTH_SENDS) ? `Your tracking program does not send ${BOTH_SENDS}. Take two pictures.` : null);
 /** One line for a surface: its size, how many dots make how many people, and the nearest pair against the radius, which says how to set it. */
 export function surfaceLine(s: SensorSurface, join: number, hands = false): string {
   const n = s.dots.length, people = groups(s.dots, hands ? 0 : join).length, pair = nearest(s.dots);
@@ -57,6 +67,12 @@ export function oneOfAPicture(p: Project): Id[][] {
 /** Where a picture that lies on several screens is cut, 0 to 1 of its width: the edges of the parts that are inside it. */
 export function seams(p: Project, screens: readonly Id[]): number[] {
   const at = screens.flatMap(id => { const o = p.room.outputs[id]; return o?.kind === 'screen' && screens.length > 1 ? (o.pieces ?? []).flatMap(x => x.part ? [x.part[0], x.part[0] + x.part[2]] : []) : []; });
+  return [...new Set(at.filter(v => v > 0.001 && v < 0.999).map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
+}
+
+/** Where it is folded or stacked, 0 to 1 of its height: the upper and lower edges of the parts inside it. */
+export function folds(p: Project, screens: readonly Id[]): number[] {
+  const at = screens.flatMap(id => { const o = p.room.outputs[id]; return o?.kind === 'screen' && screens.length > 1 ? (o.pieces ?? []).flatMap(x => x.part ? [x.part[1], x.part[1] + x.part[3]] : []) : []; });
   return [...new Set(at.filter(v => v > 0.001 && v < 0.999).map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
 }
 

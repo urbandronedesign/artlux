@@ -2,7 +2,7 @@
 // Join, tracker and smoothing are not here (ix-puck/seen.ts): a visit that nobody looks at does them in its own images.
 // Hands on a wall are made at the door (main/hands.ts); here they become fingers of their screens (ix-puck/hands.ts) the moment they are told, not at the next image.
 import { areaDefault, areaMap, HEARS_FINGERS, hearsSensor, outputOrder, pictureSize } from '@artlux/ix-contracts';
-import type { AreaMap, Project, RoomArea } from '@artlux/ix-contracts';
+import type { AreaMap, Project, RoomArea, Id } from '@artlux/ix-contracts';
 // By its own door: the barrel holds pages too, and the tests of the app read this file in node.
 import { createHandFingers, HAND_IN_M, HAND_OUT_M } from '@artlux/ix-puck/hands';
 import type { HandArea, OnScreens, RoomFloors, Seen, SeenArea, SimWall, TrackingSnapshot } from '@artlux/ix-puck';
@@ -57,6 +57,10 @@ export function sensorSide(n: number): SensorSide {
       // Drawing takes a moment: what was asked for later wins.
       // Loaded only here: it is a page with all it needs, and what is heard needs none of it.
       void (async () => { const { drawFloor, toPng } = await import('@artlux/ix-map'), c = drawFloor(picture, size), png = c && await toPng(c); if (png && mine === laying) put({ png, over, whole: true }); })();
+    },
+    async fold(floor, wall, project) {
+      const { folded } = await import('@artlux/ix-map/cut'), beam = (id: Id) => { const o = project.room.outputs[id]; return o?.kind === 'screen' ? { id, output: o, raster: { width: o.width, height: o.height } } : null; }, a = beam(wall), b = beam(floor);
+      return a && b ? folded(a, b).edits : [];
     },
     showing: false,
   };

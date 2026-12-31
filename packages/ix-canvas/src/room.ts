@@ -204,6 +204,8 @@ export interface SensorSide {
   set(place: SensorPlace): void;
   /** On these screens, over what they play, darkened by `over`. Null: taken away. `size`: of the picture. */
   floor(screens: readonly Id[], picture: FloorPicture | null, over: number, size: { width: number; height: number }): void;
+  /** One picture over these two screens, folded where floor and wall meet: what changes on them (ix-map). Absent: no such button. */
+  fold?(floor: Id, wall: Id, project: Project): Promise<Edit[]>;
   /** A show plays: nothing is laid on the floor. */ showing: boolean;
   /** Recording the sensor and playing it back (takes.tsx). Absent: no such part. */ takes?: TakeSide;
 }

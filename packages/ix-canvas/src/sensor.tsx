@@ -12,7 +12,7 @@ import { useLive } from './live.ts';
 import { freshId, freshName, runOf, trailTo } from './model.ts';
 import type { SensorNow, SensorSide } from './room.ts';
 import { Takes } from './takes.tsx';
-import { FLOOR_SENDS, floorAndWall, grabs, gridLines, newZone, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from './sensor.ts';
+import { BOTH_SENDS, FLOOR_SENDS, floorAndWall, foldedArea, folds, grabs, gridLines, newZone, noFold, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from './sensor.ts';
 import type { Grab, Zone, ZoneNode } from './sensor.ts';
 import { goBack, MARKS, newWalking, shapeOf, walked, walkOn } from './marks.ts';
 import type { Walking } from './marks.ts';
@@ -58,9 +58,10 @@ function Surfaces({ now, project }: { now: SensorNow; project: Project }) {
 
 // ── areas ──
 type Listed = { id: Id | null; a: RoomArea };
+const inOrder = (areas: Record<Id, RoomArea>) => Object.keys(areas).sort().map(id => ({ id, a: areas[id]! })).sort((x, y) => Number(x.a.kind === 'touch') - Number(y.a.kind === 'touch'));
 /** Those of the room, people first. Without one: the one that the piece is played with, until it is kept (renderer/hears.ts). */
 export function listed(project: Project, now: SensorNow): Listed[] {
-  const own = project.room.areas ?? {}, l = Object.keys(own).sort().map(id => ({ id, a: own[id]! })).sort((x, y) => Number(x.a.kind === 'touch') - Number(y.a.kind === 'touch'));
+  const l = inOrder(project.room.areas ?? {});
   if (l.length) return l;
   const s = now.surfaces.find(x => x.surface === FLOOR_SENDS && x.width > 0) ?? now.surfaces.find(x => x.width > 0 && x.height > 0), screen = screensOf(project)[0];
   return [{ id: null, a: areaDefault(screen ? [screen] : [], s && toMillimetre(s)) }];
@@ -69,7 +70,7 @@ const toMillimetre = <T extends { width: number; height: number }>(s: T): T => (
 const screensOf = (project: Project) => outputOrder(project.room.outputs).filter(id => project.room.outputs[id]!.kind === 'screen');
 const sizeOf = (project: Project, a: RoomArea) => { const o = a.screens.map(s => project.room.outputs[s]).find(o => o?.kind === 'screen'); return o?.kind === 'screen' ? pictureSize(o) : { width: 1920, height: 1080 }; };
 
-function Areas({ project, now, list, at, onPick }: { project: Project; now: SensorNow; list: Listed[]; at: number; onPick: (i: number) => void }) {
+function Areas({ project, side, now, list, at, onPick }: { project: Project; side: SensorSide; now: SensorNow; list: Listed[]; at: number; onPick: (i: number) => void }) {
   const api = useApi(), { id, a } = list[at]!, areas = project.room.areas ?? {};
   const put = (part: Partial<RoomArea>) => api.send([{ do: 'setArea', id: id ?? freshId(areas, 'area'), area: { ...a, ...part } }]);
   const add = () => {
@@ -82,6 +83,21 @@ function Areas({ project, now, list, at, onPick }: { project: Project; now: Sens
     api.send(floorAndWall(screensOf(project), now.surfaces).map(area => { const next = freshId(taken, 'area'); taken[next] = area; return { do: 'setArea' as const, id: next, area }; }));
     onPick(0);
   };
+  // The cut of the two screens and the area go in one step: one undo gives both back.
+  const fold = async () => {
+    const why = noFold(now.surfaces), [floor, wall] = screensOf(project);
+    if (why) return api.say(why);
+    if (!side.fold || !floor || !wall) return;
+    const edits = await side.fold(floor, wall, project), next = freshId(areas, 'area'), area = foldedArea([floor, wall], now.surfaces);
+    area.name = freshName(Object.values(areas).map(x => x.name), area.name);
+    if (api.send([...edits, { do: 'setArea', id: next, area }])) show(next, area);
+  };
+  // The list is people first, so a new one, or one whose kind changes, stands elsewhere: the choice goes with it.
+  const show = (at: Id, area: RoomArea) => onPick(inOrder({ ...areas, [at]: area }).findIndex(x => x.id === at));
+  const oneFold = (label: string) => side.fold && <Bt off={screensOf(project).length < 2} title={screensOf(project).length < 2 ? 'It needs two screens: one for the floor, one for the wall' : `One picture from ${BOTH_SENDS}: the wall on the second screen, the floor on the first, below it. What was cut on these two screens is replaced`} onClick={() => void fold()}>{label}</Bt>;
+  const folded = a.from === BOTH_SENDS, hasFold = Object.values(areas).some(x => x.from === BOTH_SENDS);
+  // Areas of one screen, laid for a picture of their own: on a folded one they are wrong, and an empty Where still takes them first.
+  const stale = folded && id !== null ? list.filter(x => x.id !== id && x.a.from !== BOTH_SENDS && x.a.screens.some(s => a.screens.includes(s))).map(x => x.a.name) : [];
   const screens = screensOf(project), name = (s: Id) => project.room.outputs[s]?.name ?? s;
   const together = oneOfAPicture(project), chosen = a.screens.join(' '), options: [string, string][] = [...screens.map((s): [string, string] => [s, name(s)]), ...together.map((l): [string, string] => [l.join(' '), `${l.map(name).join(' + ')}, one picture`])];
   if (!options.some(o => o[0] === chosen)) options.unshift([chosen, chosen ? a.screens.map(name).join(' + ') : 'none']);
@@ -91,11 +107,19 @@ function Areas({ project, now, list, at, onPick }: { project: Project; now: Sens
   return <section className="sx-areas"><h4>Areas</h4>
     {id === null ? <>
       <p className="mute">Not adjusted: the picture is laid over all of what the sensor sees.</p>
-      <p><Bt title={screens.length > 1 ? 'The floor on the first screen, the wall on the second' : 'The floor on the screen. A second screen would take the wall'} onClick={both}>Floor and wall</Bt> <Bt title="Only the floor, as it is now" onClick={() => put({})}>Only the floor</Bt></p>
+      <p>Floor and wall: <Bt title={screens.length > 1 ? 'The floor on the first screen, the wall on the second' : 'The floor on the screen. A second screen would take the wall'} onClick={both}>Two pictures</Bt> {oneFold('One picture, folded')}</p>
+      <p><Bt title="Only the floor, as it is now" onClick={() => put({})}>Only the floor</Bt></p>
     </> : <>
       <div className="sx-list">{list.map((x, i) => <button key={x.id} type="button" className="bt" aria-pressed={i === at} onClick={() => onPick(i)}>{x.a.name}</button>)}<Bt title="A part of the floor, or another floor" onClick={add}>+</Bt></div>
       <div className="row"><span className="k">Name</span><Txt label="Name of the area" value={a.name} onDone={n => n && put({ name: n })} /></div>
-      {a.kind === 'touch' && <p className="mute">A wall: each dot is a hand.</p>}
+      {folded && <>
+        <div className="row"><span className="k">It sees</span><Pick label="It sees" value={a.kind} options={[['people', 'People'], ['touch', 'Hands']]} onPick={v => { const kind = v as RoomArea['kind']; put({ kind }); if (id !== null) show(id, { ...a, kind }); }} /></div>
+        <p className="mute" data-fold>{a.kind === 'touch' ? 'All of it is hands, on the floor too: each dot is one hand, and nothing is joined.' : `All of it is people, on the wall too: dots closer than ${(a.join ?? AREA_START.join).toFixed(2)} m are one person.`} One picture cannot be both.</p>
+        <p className="mute">Wire the same picture into both screens (a drawing: Size = As the screen). The floor is the lower half: its top edge lies at the wall. If a projector throws it another way, turn the picture in that screen's window, not here.</p>
+        {noFold(now.surfaces) && <p className="problem warning" role="status">{noFold(now.surfaces)}</p>}
+        {stale.length > 0 && <p className="problem warning" role="status">{stale.join(' and ')} {stale.length > 1 ? 'were' : 'was'} laid for a picture of one screen, and an empty Where still listens there. Remove {stale.length > 1 ? 'them' : 'it'}, or choose {a.name} in Where.</p>}
+      </>}
+      {a.kind === 'touch' && !folded && <p className="mute">A wall: each dot is a hand.</p>}
       <div className="row"><span className="k">Surface</span><Pick label="Surface" value={a.from} options={[['', 'the first that sends'], ...sends.map((s): [string, string] => [s, surfaceName(s)])]} onPick={from => put({ from })} /></div>
       <div className="row"><span className="k">Screens</span><Pick label="Screens" value={chosen} options={options} onPick={v => put({ screens: v ? v.split(' ') : [] })} /></div>
       {a.kind === 'people' && num('Joined below', a.join ?? AREA_START.join, 0, 10, 'm', join => put({ join }))}
@@ -108,6 +132,7 @@ function Areas({ project, now, list, at, onPick }: { project: Project; now: Sens
         {num('Middle y', place.y, -1000, 1000, 'm', y => put({ place: { ...place, y } }))}
         <div className="row"><span className="k">Turn</span><Pick label="Turn" value={String(place.turn)} options={['0', '90', '180', '270'].map((v): [string, string] => [v, `${v}°`])} onPick={v => put({ place: { ...place, turn: Number(v) as 0 | 90 | 180 | 270 } })} /><Tick on={place.mirror} onPut={mirror => put({ place: { ...place, mirror } })}>Mirror</Tick></div>
       </> : <div className="row"><span className="k">Place</span><span>by four marks</span><Bt title="Write width, height and turn instead" onClick={() => { const s = now.surfaces.find(x => x.surface === a.from); put({ place: areaDefault([], s && toMillimetre(s)).place }); }}>Numbers</Bt></div>}
+      {!hasFold && screens.length > 1 && <p>Floor and wall: {oneFold('One picture, folded')}</p>}
       <details><summary>More</summary>
         {a.kind === 'people' && <>
           {num('Comes in', a.edgeIn ?? AREA_START.edgeIn, 0, 10, 'm', edgeIn => put({ edgeIn }))}
@@ -152,7 +177,11 @@ function LiveView({ project, side, area, first, wall }: { project: Project; side
       const filled = new Set<ZoneNode>();
       if (map && quad.length === 4) {
         c.strokeStyle = col('--text-2'); path(quad); c.stroke(); word('picture', px(...quad[0]!), 4, -9);
-        c.setLineDash([4, 4]); for (const v of seams(project, area.screens)) { const u = (v - 0.5) * w; path([map.back([u, -h / 2]), map.back([u, h / 2])], false); c.stroke(); } c.setLineDash([]);
+        c.setLineDash([4, 4]); for (const v of seams(project, area.screens)) { const u = (v - 0.5) * w; path([map.back([u, -h / 2]), map.back([u, h / 2])], false); c.stroke(); }
+        for (const f of folds(project, area.screens)) { const y = (f - 0.5) * h; path([map.back([-w / 2, y]), map.back([w / 2, y])], false); c.stroke(); }
+        c.setLineDash([]);
+        // Which half is which, at the left of the fold.
+        if (area.from === BOTH_SENDS) for (const f of folds(project, area.screens)) { const at = px(...map.back([-w / 2, (f - 0.5) * h])); word('wall', at, 4, -9); word('floor', at, 4, 9); }
         for (const node of zoneNodes(project, area.name, first && area.kind === 'people', wall)) {
           // Of a block: the run that plays it now. Without one, only what is written on the node is known.
           const f = frame.current, run = node.path === 'root' ? 0 : runOf(f?.visit, trailTo(project, node.path) ?? ['']);
@@ -299,17 +328,17 @@ export function SensorPage({ project, side, onBack }: { project: Project; side: 
   useEffect(() => { if (!thrown) return; const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) { setGrid(false); marks.stop(); } }; document.addEventListener('pointerdown', away, true); return () => document.removeEventListener('pointerdown', away, true); }, [thrown]);
   return <div ref={box} className="sensor-page" tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
     <header><Bt title="Back to the outputs (Esc)" onClick={onBack}>‹ Outputs</Bt><b>Sensor</b></header>
-    {!now || !area ? <p className="mute">One moment…</p> : <div className="sx-cols"><div className="sx-col"><Connect now={now} side={side} /><Surfaces now={now} project={project} /><Areas project={project} now={now} list={list} at={at} onPick={setPick} />{side.takes && <Takes side={side.takes} />}</div>
+    {!now || !area ? <p className="mute">One moment…</p> : <div className="sx-cols"><div className="sx-col"><Connect now={now} side={side} /><Surfaces now={now} project={project} /><Areas project={project} side={side} now={now} list={list} at={at} onPick={setPick} />{side.takes && <Takes side={side.takes} />}</div>
       <div className="sx-col sx-wide"><LiveView key={area.name} project={project} side={side} area={area} first={at === 0} wall={at === list.findIndex(x => x.a.kind === 'touch')} />
         <div className="buttons"><Bt on={on} off={!!marks.walk} title="Lines on every metre of the floor, on the screens of the area" onClick={() => { if (side.showing) api.say('A show plays: stop it first'); else if (!area.screens.length) api.say('The area has no screen'); else setGrid(!grid); }}>Grid</Bt>
           <Bt off={api.readOnly} title="A TriggerZone on this area, in the middle of its picture" onClick={() => api.send([newZone(project, area.name, area.kind === 'people' && at === 0, api.pins)])}>+ Zone</Bt>
-          {area.kind === 'people' && list[at]!.id !== null && (marks.walk ? <>
+          {area.kind === 'people' && area.from !== BOTH_SENDS && list[at]!.id !== null && (marks.walk ? <>
             {walked(marks.walk) ? <>{marks.walk.bad === null && <Bt title="Write these four places into the area" onClick={marks.keep}>Keep</Bt>}<Bt onClick={() => { marks.stop(); marks.start(); }}>Again</Bt></> : null}
             <Bt off={!marks.walk.taken.length} onClick={marks.back}>Back</Bt><Bt onClick={marks.stop}>Stop</Bt></>
             : <Bt title="One person stands on four marks on the floor, and the picture is laid to them" onClick={marks.start}>Walk the marks</Bt>)}</div>
         {marks.walk && <p data-marks role="status"><b>{marks.walk.say}</b> <span className="mute">{marks.walk.taken.length} of 4</span></p>}
         {!marks.walk && marks.moved && <p className="problem warning" role="status">The picture was moved after the marks. Walk them again.</p>}
-        {area.kind === 'touch' && <p className="mute">A wall is laid by its numbers for now.</p>}
+        {area.from === BOTH_SENDS ? <p className="mute">Floor and wall in one picture are laid by their numbers: nobody can stand on a mark on the wall.</p> : area.kind === 'touch' && <p className="mute">A wall is laid by its numbers for now.</p>}
         <Messages now={now} open={open} onOpen={setOpen} side={side} /></div></div>}
   </div>;
 }

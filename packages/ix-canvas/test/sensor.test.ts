@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaDefault, areaMap } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { floorAndWall, grabs, gridLines, groups, nearest, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from '../src/sensor.ts';
+import { floorAndWall, foldedArea, folds, grabs, gridLines, groups, nearest, noFold, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from '../src/sensor.ts';
 
 const legs = (x: number, y: number) => [{ x: x - 0.1, y }, { x: x + 0.1, y }];
 test('dots near one another are one person, also in a row; 0 joins nothing', () => {
@@ -53,3 +53,23 @@ test('the grid has a line on every metre, as the area lays it into the picture',
   assert.equal(g.lines.length, 5 + 3);
   const zero = g.labels.find(l => l.text === '0 0')!.at; assert.ok(Math.abs(zero[0] - 0.5) < 1e-6 && Math.abs(zero[1] - 0.5) < 1e-6);
 });
+test('one picture from floor and wall: in the heard size or both halves in the usual one, and the wall at the top', () => {
+  const a = foldedArea(['l', 'r'], []);
+  assert.deepEqual([a.name, a.kind, a.from, a.screens, (a.place as { width: number }).width, (a.place as { height: number }).height], ['Floor and wall', 'people', 'SOL_MUR', ['l', 'r'], 5.825, 6.25]);
+  assert.equal((foldedArea(['l', 'r'], [{ surface: 'SOL_MUR', width: 4, height: 5 }]).place as { height: number }).height, 5);
+  const map = areaMap(a, { width: 1920, height: 2160 })!;
+  // The far half of the surface is the wall: up in the picture. The middle of the surface is the fold.
+  assert.ok(Math.abs(map.to(0, 1.5625)[1] + 250) < 1e-6 && Math.abs(map.to(0, -1.5625)[1] - 250) < 1e-6 && Math.abs(map.to(0, 0)[1]) < 1e-6);
+  assert.equal(surfaceName('SOL_MUR'), 'Floor and wall (SOL_MUR)');
+});
+test('a tracking program without the third surface is told so; nothing heard says nothing', () => {
+  assert.equal(noFold([]), null); assert.equal(noFold([{ surface: 'SOL' }, { surface: 'SOL_MUR' }]), null);
+  assert.equal(noFold([{ surface: 'SOL' }, { surface: 'MUR' }]), 'Your tracking program does not send SOL_MUR. Take two pictures.');
+});
+test('a folded picture is cut across, and its zones are those of its area', () => {
+  const screen = (part: number[]) => ({ kind: 'screen', name: 'S', width: 1920, height: 1080, pieces: [{ name: 'p', part }] });
+  const p = project({ t: node('artlux/trigger-zone@1', { set: { Where: 'Floor and wall' } }), who: node('artlux/people@1', { set: { Where: 'Floor and wall' } }), h: node('artlux/hit-zone@1') }, [['who.Points', 'h.Points']], { l: screen([0, 0.5, 1, 0.5]), r: screen([0, 0, 1, 0.5]) });
+  assert.deepEqual(folds(p, ['l', 'r']), [0.5]); assert.deepEqual(seams(p, ['l', 'r']), []);
+  assert.deepEqual(zoneNodes(p, 'Floor and wall', false).map(z => z.node), ['t', 'h']);
+});
+
