@@ -1,5 +1,7 @@
 # People on the floor, hands on the wall: LiDAR in ArtLux Interactive
 
+> **2026-12-31:** the owner asked for the room with two Full HD outputs and no table. [lidar-room.md](lidar-room.md) has the steps now, and corrects this page in its section 8.
+>
 > **Status:** 2026-12-26. Step 1 (§12) is built; the rest is a plan. **Asked for by the owner:** *"in artlux show we have the lidar implementation, it can also fit in artlux interactive, can you start a plan in order to build a set of nodes"*.
 > Part of [ArtLux Interactive](../artlux-interactive.md). It joins [node-gaps.md](node-gaps.md) no. 37 (`OSCReceiver`), [regions.md](regions.md) (`ForEach`), [controls.md](controls.md) and [project-and-venue.md](project-and-venue.md).
 > **Drawing:** from the sensor to the picture, the nodes on the canvas and the page of the venue: made for the hand-over, outside the repo.
