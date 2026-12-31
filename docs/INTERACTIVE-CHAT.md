@@ -244,12 +244,16 @@ go back to its start, the model must repair it. That is why a large wish takes l
 At the end the chat says what nobody has tried. The app never tries more than two people, and it has no hands: try your
 piece on the real table. Under an error, **Details** shows the technical side.
 
+For people on a floor or hands on a wall, the visits are others. One person walks through each zone, two come at once, and
+all leave. The app finds a story that stays for ever after they have gone, a zone that nobody can reach, and a state that
+comes and goes too quickly to be seen at the edge of a zone. It cannot try real people with a real sensor.
+
 ### A beginning and an end
 
 A **new** piece gets both, also when you did not speak of them:
 
 - **At rest:** a few words say what to do, such as *Put a puck on the table*, in the language of your wish. They go at the
-  first touch.
+  first touch. For people on a floor the words are *Step onto the floor*, and **Idle** is told by the sensor who is there.
 - **When nobody has touched the table for one minute:** a story goes back to its first step, and what was turned or switched
   goes back to its start. The words come back.
 - **Two pucks:** buttons are there for both pucks, so a second person has something to do. If you speak of *the puck*, it

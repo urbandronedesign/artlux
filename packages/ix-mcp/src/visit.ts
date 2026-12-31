@@ -1,12 +1,38 @@
 // What is true at one moment of a visit, in words: the running piece and the simulated one are told in the same way.
-import { inputOf, isRef, LIBRARY, lightLooks, PUCKS } from '@artlux/ix-contracts';
-import type { Cond, CondLine, Layer, LightLook, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
+import { areaMap, HANDS, inputOf, isRef, LIBRARY, lightLooks, pictureSize, PUCKS } from '@artlux/ix-contracts';
+import type { AreaMap, Cond, CondLine, Layer, LightLook, Machine, NumberedArea, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
+import { areaFor } from '@artlux/ix-graph';
 import { isTrue } from '@artlux/ix-logic';
 import { blockButtons, shownPage, touchable } from '@artlux/ix-play';
 import { graphAt, nodeName } from '@artlux/ix-project';
 import { arrowText, find, sentBy } from './say.ts';
 import { inFrames, spans } from './runs.ts';
 import { id, line, only, pin, quote, some, value } from './text.ts';
+
+/** A floor of a tried visit that nobody has measured: as high as the picture, so 1000 units are its height. */
+export const FLOOR = { width: 6.4, height: 3.6 };
+/** One area of the room as a visit is played on it. `id` is that of the project, `name` what the nodes hear. `wide`: half of the width of its picture, in units. `map` null: nothing says where its picture lies. */
+export interface Spot { id: string; name: string; touch: boolean; width: number; height: number; wide: number; map: AreaMap | null; screens: { id: string; pieces?: NonNullable<Extract<Project['room']['outputs'][string], { kind: 'screen' }>['pieces']> }[]; size: { width: number; height: number }; /** The one floor of a room without areas: it stands for every floor that is named. */ all?: true }
+/** The floors first, then the walls for hands, each by its id: the order of the app, so that an empty *Where* means the same. A room without a floor has one of its own, as there. */
+export function spots(p: Project): Spot[] {
+  const own = p.room.areas ?? {}, l = Object.keys(own).sort().map((id): Spot => {
+    const a = own[id]!, screens = a.screens.flatMap(s => { const o = p.room.outputs[s]; return o?.kind === 'screen' ? [{ id: s, ...(o.pieces && { pieces: o.pieces }), of: o }] : []; }), size = screens[0] ? pictureSize(screens[0].of) : { width: 1920, height: 1080 };
+    const metres = a.place.by === 'numbers' ? a.place : FLOOR;
+    return { id, name: a.name, touch: a.kind === 'touch', width: metres.width, height: metres.height, wide: Math.round(500 * size.width / size.height), map: areaMap(a, size), screens, size: { width: size.width, height: size.height } };
+  });
+  const floors = l.filter(s => !s.touch);
+  if (!floors.length) {
+    // With two screens or more the floor may be the picture of two beside each other.
+    const wide = Object.values(p.room.outputs).filter(o => o.kind === 'screen').length > 1 ? 1778 : 889;
+    floors.push({ id: 'Floor', name: 'Floor', touch: false, width: FLOOR.width * wide / 889, height: FLOOR.height, wide, map: null, screens: [], size: { width: 1920, height: 1080 }, ...(!l.length && { all: true }) });
+  }
+  return [...floors, ...l.filter(s => s.touch)];
+}
+/** The area that a node which hears the sensor listens to, by the rule of the nodes themselves. */
+export function spotOf(p: Project, n: { use: string; set?: Record<string, unknown> }): Spot | undefined {
+  const facts = Object.fromEntries(spots(p).map(s => [s.name, { width: 1, height: 1, heard: true, people: [], ...(s.touch && { touch: true }), ...(s.all && { all: true }), of: s } as unknown as NumberedArea]));
+  return (areaFor({ set: n.set ?? {}, people: facts } as unknown as Parameters<typeof areaFor>[0], n.use === HANDS ? 'touch' : 'people').area as unknown as { of: Spot } | undefined)?.of;
+}
 
 const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
 export const runsOf = (v: Visit, path: string, puck?: number): Run[] => Object.values(v.runs).filter(r => r.part === path && (puck === undefined || puckOf(v, r) === puck)).sort((a, b) => a.id - b.id);

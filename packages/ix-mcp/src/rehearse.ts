@@ -1,24 +1,25 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
-import { hearsSensor, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
-import type { Hand, Id, PlayOut, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
+import { HEARS_FINGERS, HEARS_SENSOR, hearsSensor, libraryPins, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
+import type { Hand, Id, PlayOut, Point, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
-import { graphAt, graphs, machines, nodeName } from '@artlux/ix-project';
+import { graphAt, graphs, machines, nodeName, pinsOfNode } from '@artlux/ix-project';
 import { loose } from './loose.ts';
 import { hasCode } from './outline.ts';
-import { people, uisOf } from './people.ts';
+import { people, uisOf, wayHome } from './people.ts';
 import { makeRest } from './rest.ts';
 import { uses } from './say.ts';
 import { simulate } from './simulate.ts';
 import type { Act, Eyes, Move } from './simulate.ts';
 import { line, plural, quote, some, value } from './text.ts';
-import { puckOf } from './visit.ts';
+import { puckOf, spotOf, spots } from './visit.ts';
+import type { Spot } from './visit.ts';
 
 export interface RehearseOptions { /** The words of the person: what they asked for is a fault when it is missing, the rest a hint. */ wish?: string; signal?: AbortSignal; maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables; folders?: Folders }
 /** The same wherever it is computed. */
 export type Rehearse = (p: Project, o: Omit<RehearseOptions, 'now'>) => Promise<Found>;
-export interface Found { faults: string[]; hints: string[]; tried: string[]; untried: string[]; words: string[]; /** A question of the plan, asked once. */ plan?: string }
+export interface Found { faults: string[]; hints: string[]; tried: string[]; untried: string[]; words: string[]; /** A question of the plan, asked once. */ plan?: string; /** The room has no table. */ bare?: true }
 
 /** Who speaks of one puck, and of nobody else. */
 /** That the invitation goes is no answer to a puck. */ const WELCOME = /^(channel resting|state root\/at-rest|(words )?root\/(invitation|at-rest|fingers))/;
@@ -30,7 +31,7 @@ const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet
   SPEAKS = /(words?|says?|tells?|names?|texts?|cards?|mots?|dit|carte|worte?|sagt|karte)\b/i, SEVERAL = /\b(visitors|everybody|everyone|together|people|persons|family|group|players|besucher|alle|gemeinsam|zusammen|leute|visiteurs|ensemble|tous|personnes|famille)\b/i,
   /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
   ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
-  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|people|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
 
 /** What one sees and what holds at one moment, by names that are the same in every visit. */
 interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
@@ -63,9 +64,9 @@ function shotOf(p: Project, out: PlayOut, t: number): Shot {
   for (const r of Object.values(v.runs)) if (r.puck) { const u = shownPage(p, v, out.values, r); if (u !== null) s.pages.set(r.puck, u); }
   for (const r of Object.values(v.runs)) for (const [i, n] of Object.entries(graphAt(p, r.part)?.nodes ?? {})) {
     const at = `${name(r.id)}/${i}`, x = own(out.values, `${r.id}/${i}`);
-    if (x && !SENSES.test(n.use)) for (const [q, y] of Object.entries(x)) s.values.set(`${at}.${q}`, y);
+    if (x && !SENSES.test(n.use) && !HEARS_SENSOR.has(n.use)) for (const [q, y] of Object.entries(x)) s.values.set(`${at}.${q}`, y);
     // What draws gives no number that could be compared, so a puck wired straight to it is heard on its inputs.
-    if (Object.values(x ?? {}).every(isRef) && graphAt(p, r.part)!.wires.some(w => w.from[0] === i)) for (const w of graphAt(p, r.part)!.wires) if (w.to[0] === i && /^artlux\/(puck|people)@/.test(graphAt(p, r.part)!.nodes[w.from[0]]?.use ?? '')) { const y = arrives(p, out, r, i, w.to[1]).is; if (y !== undefined) s.values.set(`${at}<${w.to[1]}`, y); }
+    if (Object.values(x ?? {}).every(isRef) && graphAt(p, r.part)!.wires.some(w => w.from[0] === i)) for (const w of graphAt(p, r.part)!.wires) if (w.to[0] === i && (u => HEARS_SENSOR.has(u) || u.startsWith('artlux/puck@'))(graphAt(p, r.part)!.nodes[w.from[0]]?.use ?? '')) { const y = arrives(p, out, r, i, w.to[1]).is; if (y !== undefined) s.values.set(`${at}<${w.to[1]}`, y); }
     if (TEXTS[n.use] && x?.Show !== false && (!n.set?.['On Page'] || n.set['On Page'] === s.pages.get(r.puck!) || !r.puck)) for (const q of TEXTS[n.use]!) { const y = arrives(p, out, r, i, q); if (y.live && typeof y.is === 'string') s.words.set(`${at}${q === 'Text' ? '' : `.${q}`}`, y.is); }
   }
   return s;
@@ -83,9 +84,9 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   const fault = (t: string) => { if (!found.faults.includes(t)) found.faults.push(t); }, hint = (t: string) => { if (!found.hints.includes(t)) found.hints.push(t); }, not = (t: string) => { if (!found.untried.includes(t)) found.untried.push(t); };
   const codes = graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).filter(([, n]) => hasCode(n.use)).map(([i, n]) => ({ at: `${path}/${i}`, name: nodeName(p, n, i), code: String(n.set?.Code ?? ''), use: n.use })));
   const seenWords = new Map<string, Set<string>>(), heardWords = (s: Shot): Shot => { for (const [k, w] of s.words) { const q = k.replace(/#\d|~\d+/g, ''); (seenWords.get(q) ?? seenWords.set(q, new Set()).get(q)!).add(w); } return s; };
-  const play = async (script: Move[], more?: (out: PlayOut, t: number) => Move | null): Promise<Played> => {
+  const play = async (script: Move[], more?: (out: PlayOut, t: number) => Move | null, /** Sees every image. */ each?: (out: PlayOut) => void): Promise<Played> => {
     const r: Played = { shots: [], acts: [], enters: [], stopped: false, end: undefined }; let last: Visit['machines'] | null = null, was = new Map<string, string>();
-    const eyes: Eyes = { hands: (): Hand[] => [], async image(_, out, t) { if (out.visit.machines === last) return; last = out.visit.machines; const name = namer(out.visit), now = new Map<string, string>(); for (const [k, m] of Object.entries(out.visit.machines)) { const [q, ...rest] = k.split('/'), key = `${name(Number(q))}/${rest.join('/')}`; now.set(key, m.at); if (was.get(key) !== m.at) r.enters.push({ t, key, at: m.at }); } was = now; }, async look(_, out, t) { r.shots.push(heardWords(shotOf(p, out, t))); } };
+    const eyes: Eyes = { hands: (): Hand[] => [], async image(_, out, t) { each?.(out); if (out.visit.machines === last) return; last = out.visit.machines; const name = namer(out.visit), now = new Map<string, string>(); for (const [k, m] of Object.entries(out.visit.machines)) { const [q, ...rest] = k.split('/'), key = `${name(Number(q))}/${rest.join('/')}`; now.set(key, m.at); if (was.get(key) !== m.at) r.enters.push({ t, key, at: m.at }); } was = now; }, async look(_, out, t) { r.shots.push(heardWords(shotOf(p, out, t))); } };
     if (over()) { r.stopped = true; return r; }
     const text = await simulate(p, script, { eyes, acts: r.acts, ...(more && { more }), ...(o.signal && { signal: o.signal }), maxMs: Math.min(left(), 20_000), now: o.now, ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }) }); for (const a of r.acts) if (a.answered) answered.add(a.what.replace(/ to .*$/, '')); r.stopped = / s: STOPPED: /.test(text); r.end = r.shots.at(-1); if (r.stopped) not('some visits took too long to compute, and were cut short'); return r;
   };
@@ -102,6 +103,81 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   };
   const unread = new Set(Object.keys(p.channels).filter(k => { const u = uses(p, k); return !u.reads.length; })), silent = (widget: string) => (k: string) => k.startsWith(`${widget}.`) || k.startsWith('channel ') && unread.has(k.slice(8).replace(/#\d$/, ''));
   const put = (k: PuckId, at?: [number, number]): Move => ({ place: k, ...(at && { at }) }), uis = uisOf(p), all = pucksOf(p), codeSees = codes.some(c => /\bpucks\b/.test(c.code)), usesPucks = uis.length > 0 || codeSees || graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === 'artlux/puck@1'));
+
+  async function onAreas(): Promise<void> {
+    const zones = zonesOf(p), L: Move = { look: true };
+    if (over()) { not('people on the floor'); return; }
+    // Where somebody goes: the middle of each zone, and all over the area where nobody can say where a zone is.
+    const places: { spot: Spot; at: [number, number]; zone: boolean }[] = [], add = (spot: Spot, x: number, y: number, zone: boolean) => { const at: [number, number] = [Math.round(Math.max(-spot.wide, Math.min(spot.wide, x))), Math.round(Math.max(-500, Math.min(500, y)))]; if (!places.some(q => q.spot.id === spot.id && Math.hypot(q.at[0] - at[0], q.at[1] - at[1]) < 2)) places.push({ spot, at, zone }); };
+    for (const z of zones) for (const m of z.middles) add(z.spot, m.x, m.y, true);
+    // Who only tells a zone behind it, or only draws where somebody is, needs no walk of its own when there are places already.
+    const nowhere = !places.length;
+    for (const z of zones) if (!z.middles.length && (nowhere || z.placed || z.wired && !zones.some(q => q.source === z.key && q !== z))) for (const y of [-333, 0, 333]) for (const x of [-0.8, -0.4, 0, 0.4, 0.8]) add(z.spot, x * z.spot.wide, y, false);
+    // Only pictures hear them: nothing that can be judged here changes, so who may look is told how.
+    if (!places.length) { hint('Only a picture follows who is there, and no zone or state hears them. Look at it with the tool see and {"person": "ana", "at": [-300, 100]}.'); return; }
+    if (places.length > 24) { not(`${places.length - 24} places of the floor`); places.length = 24; }
+    // As long as the slowest zone or arrow needs before it counts somebody. What waits for Stays is waited for too.
+    let slow = 0, away = 0; const idle: number[] = [];
+    for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) for (const x of pinsOfNode(p, path, i, libraryPins)?.in ?? []) {
+      const given = n.in?.[x.name], v = given ? 'value' in given ? given.value : undefined : x.value; if (typeof v !== 'number') continue;
+      if (x.name === 'In After' || x.name === 'After' || x.name === 'Stay For' && graph.wires.some(w => w.from[0] === i && w.from[1] === 'Stays')) slow = Math.max(slow, v);
+      if (x.name === 'Empty For' && graph.wires.some(w => w.from[0] === i && /Empty/.test(w.from[1]))) away = Math.max(away, v);
+    }
+    for (const n of graphs(p).flatMap(g => Object.values(g.graph.nodes))) if (n.use === 'artlux/idle@1') idle.push(typeof n.set?.Seconds === 'number' ? n.set.Seconds : 60);
+    const dwell = Math.min(6, slow + 0.4), rest = Math.min(70, Math.max(away, ...(idle.length ? idle : [5])) + 2);
+    const go = (who: string, q: { spot: Spot; at: [number, number] }, within = 0.5): Move => ({ person: who, at: q.at, where: q.spot.id, within });
+    /** The same moves with nobody, as long. */
+    const nobody = (script: Move[]): Move[] => { const there = new Map<string, string>(); return script.map(m => { if (m.person !== undefined) { const was = there.get(m.person) === m.where; there.set(m.person, m.where!); return { wait: was ? m.within ?? 0.5 : 0.2 }; } if (m.take !== undefined) { there.delete(m.take); return { wait: 0.2 }; } return m; }); };
+    // What each zone did: its switches that were on and its events, by name; and whether it ran at all.
+    const watch = (seen: Set<string>) => (out: PlayOut) => {
+      for (const r of Object.values(out.visit.runs)) for (const z of zones) if (z.path === r.part) { const x = own(out.values, `${r.id}/${z.node}`); if (!x) continue; seen.add(z.key); for (const q of z.switches) if ([x[q]].flat().includes(true)) seen.add(`${z.key}.${q}`); }
+      for (const e of out.fired) { const part = out.visit.runs[e.run]?.part; if (part !== undefined) seen.add(`${part}/${e.node}.${e.pin}`); }
+    };
+    const there = new Set<string>(), none = new Set<string>(), ran = new Set<string>(); let changed = false, played = false;
+    const zoneValue = (k: string) => zones.some(z => k.replace(/#\d|~\d+/g, '').startsWith(`${z.key}.`));
+    const stuckAt = (x: Shot, without: Shot) => {
+      for (const [k, at] of x.states) {
+        if (!roots(k) || without.states.get(k) === at || moving.has(`state ${k}`)) continue;
+        const [part, node] = bare(k), g = graphAt(p, part!), m = node === undefined ? undefined : g?.nodes[node]?.machine;
+        if (m && at !== m.first && m.states[at] && !m.states[at].end && wayHome(g!, node!, m, at) === 'no') fault(`After everybody has left, ${quote(nodeName(p, g!.nodes[node!]!, node!), 60)} stays in ${quote(m.states[at].name, 40)} for ever. Give it an arrow back, such as {"do":"makeRest"}.`);
+      }
+    };
+    const visit = async (script: Move[]): Promise<boolean> => {
+      if (over()) return false;
+      const x = await play(script, undefined, watch(there)), y = await play(nobody(script), undefined, watch(none));
+      if (x.stopped || y.stopped || !x.end || !y.end) return false;
+      if (x.shots.some((s, i) => y.shots[i] && differs(s, y.shots[i]!, zoneValue).length)) changed = true;
+      stuckAt(x.end, y.end); return true;
+    };
+    const first = places[0]!, other = places.filter(q => q !== first && q.spot === first.spot).sort((a, b) => Math.hypot(b.at[0] - first.at[0], b.at[1] - first.at[1]) - Math.hypot(a.at[0] - first.at[0], a.at[1] - first.at[1]))[0]
+      ?? { spot: first.spot, at: [first.at[0] + (first.at[0] > 0 ? -150 : 150), first.at[1]] as [number, number], zone: false };
+    if (await visit([{ wait: 1 }, ...places.flatMap((q): Move[] => [go('ana', q), { wait: dwell }, L]), { take: 'ana' }, { wait: rest }, L])) {
+      played = true;
+      for (const hand of [false, true]) { const l = places.filter(q => q.spot.touch === hand), named = l.filter(q => q.zone).length === l.length; if (l.length) found.tried.push(`one ${hand ? 'hand on' : 'person through'} ${named ? plural(l.length, hand ? 'place' : 'zone') : plural(l.length, 'place')}`); }
+    } else not('the walk through the floor');
+    if (await visit([{ wait: 1 }, go('ana', first), go('ben', other), { wait: dwell }, L, { take: 'ana' }, { take: 'ben' }, { wait: rest }, L])) found.tried.push(first.spot.touch ? 'two hands at once' : 'two people at once', first.spot.touch ? 'all hands gone' : 'all left');
+    else not('two people at once, and all leaving');
+    if (played && !changed) hint(first.spot.touch && places.every(q => q.spot.touch) ? 'Hands come on the wall, and no state, word or thing changes. If only a picture follows them, look at it with the tool see.' : 'Two people come on the floor, and no state, word or thing changes. If only a picture follows Points, look at it with the tool see and {"person": "ana", "at": [-300, 100]}.');
+    // A zone that did nothing is tried once more with a crowd on it, for it may ask for many. One that a wire switches off is not judged.
+    for (const z of zones) {
+      if (!played || !there.has(z.key) || z.switched || [...there].some(k => (k.startsWith(`${z.key}.`)) && !none.has(k)) || over()) continue;
+      const at = places.find(q => q.spot === z.spot); if (!at) continue;
+      const middle = z.middles[0] ? places.find(q => q.spot === z.spot && Math.hypot(q.at[0] - z.middles[0]!.x, q.at[1] - z.middles[0]!.y) < 2) ?? at : at, crowd = Array.from({ length: 12 }, (_, i) => go(`p${i}`, middle));
+      const x = await play([{ wait: 1 }, ...crowd, { wait: 6 }, L], undefined, watch(ran));
+      if (!x.stopped && ![...ran].some(k => k.startsWith(`${z.key}.`) && !none.has(k))) fault(`Nobody can bring ${quote(z.name, 60)} to life: it changes nothing anywhere on the ${z.spot.touch ? 'wall' : 'floor'}.`);
+    }
+    // At the edge of a zone a sensor trembles: a state that comes and goes with it is seen by nobody.
+    for (const z of zones.filter(z => z.waits && z.middles.length === 1 && z.wide > 0 && Math.abs(z.middles[0]!.x) <= z.spot.wide && Math.abs(z.middles[0]!.y) <= 500).slice(0, 4)) {
+      if (over()) { not('the edges of the zones'); break; }
+      const m = z.middles[0]!, side = m.x + z.wide / 2 + 20 <= z.spot.wide ? 1 : -1, edge = (d: number): { spot: Spot; at: [number, number] } => ({ spot: z.spot, at: [Math.round(Math.max(-z.spot.wide, Math.min(z.spot.wide, m.x + side * (z.wide / 2 + d)))), Math.round(m.y)] });
+      const x = await play([{ wait: 1 }, go('ana', edge(-20)), { wait: dwell }, ...[0, 1, 2, 3].flatMap((): Move[] => [go('ana', edge(20), 0.1), { wait: 0.2 }, go('ana', edge(-20), 0.1), { wait: 0.2 }]), L]), g = graphAt(p, z.path)!;
+      const short = x.enters.find((e, i) => {
+        const [part, node] = bare(e.key), m = part === z.path ? g.nodes[node!]?.machine : undefined;
+        return !!m && e.at !== m.first && m.arrows.some(a => a.to === e.at && 'word' in a.when && g.wires.some(w => w.from[0] === z.node && w.to[0] === node && w.to[1] === (a.when as { word: string }).word)) && x.enters.slice(i + 1).some(n => n.key === e.key && n.t - e.t < 500);
+      });
+      if (short) fault(`${nameOf(short.key, short.at)} begins and ends within half a second at the edge of ${quote(z.name, 60)}: give the zone In After 0.3 and Out After 0.5.`);
+    }
+  }
 
   // 0. The buttons play well in every visit, but no wire takes them to a table.
   for (const u of uis) if (u.graph === 'root' && p.pucks[u.part.slice(5)]?.outputs.some(o => o.name === 'Puck UI') && !p.root.wires.some(w => w.from[0] === u.id && w.from[1] === 'Puck UI')) {
@@ -158,16 +234,10 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     if (there.shots.length > 1 && none.shots.length > 1 && !there.shots.some((s, i) => none.shots[i] && differs(s, none.shots[i]!).length)) hint(`${quote(p.room.objects![o]!.name, 60)} is put on the table at the start, and nothing changes. Wire Placed or Here of its TableObject to a word that the first state waits for, or its At to a thing.`);
   }
 
-  // Somebody on the floor, against an empty one.
-  if (hearsSensor(p)) {
-    if (over()) not('people on the floor');
-    else {
-      const there = await play([{ wait: 1 }, { person: 'ana', at: [-300, 100] }, { person: 'ben', at: [300, -100] }, { wait: 0.8 }, L, { wait: 1.5 }, L]), none = await play([{ wait: 1.4 }, { wait: 0.8 }, L, { wait: 1.5 }, L]);
-      if (there.shots.length > 1 && none.shots.length > 1 && !there.shots.some((s, i) => none.shots[i] && differs(s, none.shots[i]!).length)) hint('Two people come on the floor, and no state, word or thing changes. If only a picture follows Points, look at it with the tool see and {"person": "ana", "at": [-300, 100]}.');
-    }
-  }
-
   const bare = (key: string) => key.replace(/#\d|~\d+/g, '').split('/'), nameOf = (key: string, s: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return quote(m?.states[s]?.name ?? s, 40); }, roots = (key: string) => !key.startsWith('puck:') && key.split('/').length === 2, firstOf = (key: string) => { const [part, node, ...chain] = bare(key); let m = graphAt(p, part!)?.nodes[node!]?.machine; for (const c of chain) m = m?.states[c]?.inside; return m?.first; };
+
+  // Somebody on the floor, or hands on a wall, against nobody.
+  if (hearsSensor(p)) await onAreas();
 
   // 3. Words: at the ends of every number, and after a jump.
   const numbers: { says: string; k: PuckId; to(v: number): Move; at(v: number): string; channel: string | undefined }[] = [];
@@ -263,14 +333,22 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
   if (all.length > 2) not('three pucks on one table'); const has = (r: RegExp) => graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => r.test(n.use)));
   if (has(/^artlux\/(audio|\w+-sound|video-in|ndi-receiver|spout-receiver|local-time)/)) not('sound, cameras, live pictures and other times of the day');
   if (has(/^artlux\/(osc|websocket)-receiver@/)) not('what boards and other programs say: simulate it with {"message": "device/name", "to": 12.3}');
-  not(Object.values(p.room.outputs).some(o => o.kind === 'table') || !has(/^artlux\/people@/) ? 'more than two people, real hands and a real table' : 'more than two people and a real sensor');
+  const table = Object.values(p.room.outputs).some(o => o.kind === 'table'), sensed = hearsSensor(p), walls = spots(p).filter(s => s.touch);
+  if (table || !sensed && !walls.length) not(table || !sensed ? 'more than two people, real hands and a real table' : 'more than two people and a real sensor');
+  else {
+    // No table, so none is named. Hands are those on a wall that somebody waits for.
+    found.bare = true;
+    const hands = walls.length > 0 && (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => HEARS_FINGERS.includes(n.use))) || zonesOf(p).some(z => z.spot.touch));
+    if (sensed) not('real people and a real sensor'); else if (!hands) not('more than two people and real hands');
+    if (hands) not('real hands on the wall');
+  }
   if (things) found.tried.push(`${plural(things, 'button or dial', 'buttons and dials')} one by one`); if (turns.size) found.tried.push('each puck put down and turned');
   return found;
 }
 /** Both halves in few lines: a small model reads the first ones. `drawn` null: no page that draws was there. */
 export function told(f: Found, drawn: (Pick<Found, 'faults' | 'hints' | 'tried' | 'untried'> & { did: boolean }) | null): string {
   const faults = [...f.faults, ...drawn?.faults ?? []], hints = [...f.hints, ...drawn?.hints ?? []], tried = [...f.tried, ...drawn?.tried ?? []], cut = (l: string[], n: number) => [...l.slice(0, n).map(x => `- ${line(x, 700)}`), ...(l.length > n ? [`- … ${l.length - n} more`] : [])], untried = [...f.untried.filter(x => !(drawn?.did && drawn.tried.length && x.startsWith('a finger on things of the picture'))), ...drawn?.untried ?? []];
-  return [`REHEARSED: ${faults.length ? plural(faults.length, 'fault') : 'no fault found'}. Played on a copy: ${tried.join('; ') || 'nobody at the table'}.`, ...(faults.length ? ['Faults, to be repaired:', ...cut(faults, 6)] : []), ...(hints.length ? ['Perhaps meant so (no faults; change them only when the author wants it otherwise):', ...cut(hints, 5)] : []), ...(f.words.length ? ['Words that change. Do they fit?', ...cut(f.words, 4)] : []), ...(f.plan ? [`One question of the plan: ${f.plan}`] : []), `NOT TRIED: ${untried.map(x => line(x, 200)).join('; ')}.`].join('\n');
+  return [`REHEARSED: ${faults.length ? plural(faults.length, 'fault') : 'no fault found'}. Played on a copy: ${tried.join('; ') || (f.bare ? 'nobody there' : 'nobody at the table')}.`, ...(faults.length ? ['Faults, to be repaired:', ...cut(faults, 6)] : []), ...(hints.length ? ['Perhaps meant so (no faults; change them only when the author wants it otherwise):', ...cut(hints, 5)] : []), ...(f.words.length ? ['Words that change. Do they fit?', ...cut(f.words, 4)] : []), ...(f.plan ? [`One question of the plan: ${f.plan}`] : []), `NOT TRIED: ${untried.map(x => line(x, 200)).join('; ')}.`].join('\n');
 }
 /** Does own code make these words? Followed back through wires and channels. */
 function madeByCode(p: Project, path: string, node: string, name: string, deep = 0): boolean {
@@ -294,4 +372,22 @@ function awaited(p: Project, key: string): boolean {
 function deadWhy(p: Project, key: string): string {
   const [part, node] = [key.slice(0, key.indexOf('/')), key.split('/')[1]!], l = loose(p); for (const [k, t] of l) if (k.startsWith(`event ${part}/${node}`) || k.startsWith('unread ')) return t;
   return 'Wire its event to a word that the Automata waits for, or let something read its channel.';
+}
+
+/** A node that hears the sensor, or is fed by one, and tells by a switch or an event: what a visit has to reach. */
+interface Zone { key: string; path: string; node: Id; name: string; spot: Spot; /** The key of the node that hears for it; its own. */ source: string; switches: string[]; /** Where its own settings put it, in units of the picture. Empty: nobody can say. */ middles: Point[]; /** It has a place, and a wire brings it. */ placed: boolean; /** Something hangs on its events or switches. */ wired: boolean; /** A wire turns it off and on. */ switched: boolean; wide: number; /** It waits before it counts somebody in. */ waits: boolean }
+function zonesOf(p: Project): Zone[] {
+  return graphs(p).flatMap(({ kind, path, graph }) => (kind === 'puck' ? [] : Object.entries(graph.nodes).flatMap(([i, n]): Zone[] => {
+    const into = (name: string) => graph.wires.find(w => w.to[0] === i && w.to[1] === name), hears = HEARS_SENSOR.has(n.use);
+    // Fed with its places: a zone. What only gets an event may answer much later, such as a film that finishes, so it is not judged here.
+    const from = hears ? i : graph.wires.find(w => w.to[0] === i && HEARS_SENSOR.has(graph.nodes[w.from[0]]?.use ?? '') && libraryPins(graph.nodes[w.from[0]]!.use, graph.nodes[w.from[0]]!.set ?? {})?.out.find(o => o.name === w.from[1])?.kind === 'point' && pinsOfNode(p, path, i, libraryPins)?.in.find(x => x.name === w.to[1])?.kind === 'point')?.from[0];
+    const pins = from === undefined ? null : pinsOfNode(p, path, i, libraryPins); if (!pins || !pins.out.some(o => !o.many && o.kind === 'event' || o.kind === 'switch')) return [];
+    const source = graph.nodes[from!]!, spot = spotOf(p, source); if (!spot) return [];
+    const value = (name: string) => { const given = n.in?.[name], pin = pins.in.find(x => x.name === name); return into(name) || !pin ? undefined : given ? 'value' in given ? given.value : undefined : pin.value; };
+    // Millimetres of the floor, where its source speaks so.
+    const k = source.set?.Units === 'Millimetres' ? 1 / spot.height : 1, points = pins.in.filter(x => x.kind === 'point'), free = points.find(x => value(x.name) !== undefined), width = value('Width');
+    const middles = free ? [value(free.name)].flat().filter((q): q is Point => typeof (q as Point | null)?.x === 'number').map(q => ({ x: q.x * k, y: q.y * k })) : [];
+    return [{ key: `${path}/${i}`, path, node: i, name: nodeName(p, n, i), spot, source: `${path}/${from}`, switches: pins.out.filter(o => o.kind === 'switch' && !o.optional).map(o => o.name), middles, placed: points.length > 0 && !free, wired: graph.wires.some(w => w.from[0] === i && pins.out.some(o => o.name === w.from[1] && (o.kind === 'event' || o.kind === 'switch'))),
+      switched: pins.in.some(x => x.kind === 'switch' && !!into(x.name)), wide: typeof width === 'number' ? width * k : 0, waits: pins.in.some(x => x.name === 'In After') }];
+  })));
 }

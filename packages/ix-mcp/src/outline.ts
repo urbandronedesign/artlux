@@ -150,7 +150,7 @@ const withoutCode = (n: GraphNode): GraphNode => { if (!hasCode(n.use) || !n.set
 /** One place, in full: what `edit` needs to change it. */
 export function detail(p: Project, at: string, content: Content | null): string[] {
   if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
-  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!) + areaWords(p, k)), ...(watched(p) ? [AREAS_SAID] : []), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none']), '## objects on the table (setObject)', ...(objectLines(p).length ? objectLines(p) : ['none'])];
+  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!) + areaWords(p, k)), ...(watched(p) ? [AREAS_SAID] : []), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none']), /* In a sensor room without a table nothing can be put down, so nothing speaks of it. */ ...(watched(p) && !objectLines(p).length && !Object.values(p.room.outputs).some(o => o.kind === 'table') ? [] : ['## objects on the table (setObject)', ...(objectLines(p).length ? objectLines(p) : ['none'])])];
   if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
   if (at === 'assets') return contentLines(p, content);
   if (at.startsWith('assets/')) return fileLines(p, at, content);
