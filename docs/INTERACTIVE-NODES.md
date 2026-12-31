@@ -4435,6 +4435,7 @@ Words on the sheet, in one line or several. 0, 0 is its middle, its height 1000.
 | **Text** | text, or a list | Text |  | The words. A list gives a text for each copy. |
 | **Size** | number, or a list | 80 | 0 or more | How high a capital letter is. |
 | **Break** (More) | number, or a list | 0 | 0 or more | How wide a line may be before a new one begins. 0 never breaks. |
+| **Part** (More) | number, or a list | 1 | 0 to 1 | How many of its letters are seen, from the first. 1 is all. An Animator here writes it letter by letter. |
 | **Align** | choice | Middle | Middle, Left, Right | Which side of the words stands at its place. |
 | **Paint** | paint, or a list; several wires | nothing |  | How it is filled or outlined. Several wires lie over each other. Nothing wired: white. |
 | **Enabled** (More) | switch | on |  | Off: it is not there. |
@@ -4451,7 +4452,11 @@ Words on the sheet, in one line or several. 0, 0 is its middle, its height 1000.
 
 **Try this (F1):** Click Text and write something else. Then set Break to 700: it goes on in a new line.
 
-Also found by: words, letters, title, font, type, write, text size, font size, big words.
+| More help patches | Try this |
+| --- | --- |
+| **Typewriter: a text writes itself** | Watch the words come, letter by letter. Then click LFO and set Speed to 0.3: it writes quicker. |
+
+Also found by: words, letters, title, font, type, write, text size, font size, big words, typewriter, letter by letter, writes itself, reveal text.
 
 ### DrawPicture
 

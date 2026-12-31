@@ -5,6 +5,7 @@ import { DRAW, MAX_COPIES, type Value } from '@artlux/ix-contracts';
 import type { Ctx } from '../src/api.ts';
 import { apply, flat, inverse, seen, times, type Mat } from '../src/two-d/flat.ts';
 import { Group, Mask, type Flat, type Leaf, type Touch } from '../src/two-d/layer.ts';
+import { firstOf, fromRight, signs } from '../src/two-d/letters.ts';
 import { paints } from '../src/two-d/paint.ts';
 import { holders, shapes } from '../src/two-d/shapes.ts';
 import { touch, type Sheet } from '../src/two-d/sheet.ts';
@@ -21,6 +22,12 @@ function node<T = Leaf>(use: string, input: Record<string, unknown>) {
 }
 const hit = (l: Flat, x: number, y: number) => l.hit(x, y, ID, 0);
 
+test('a part of the letters: whole signs, and each line is the line of the whole text', () => {
+  const l = ['Été 👩‍👩‍👧', 'no e\u0301nd'].map(signs), at = (q: number) => firstOf(l, q); assert.deepEqual(l.map(x => x.length), [5, 6]);
+  assert.deepEqual(at(0), ['', '']); assert.deepEqual(at(1), ['Été 👩‍👩‍👧', 'no e\u0301nd']); assert.deepEqual(at(4 / 11), ['Été ', '']); assert.deepEqual(at(5 / 11), ['Été 👩‍👩‍👧', '']); assert.deepEqual(at(9 / 11), ['Été 👩‍👩‍👧', 'no e\u0301']);
+  for (let n = 0, was = 0; n <= 100; n++) { const now = at(n / 100).join('').length; assert.ok(now >= was); was = now; } assert.deepEqual(firstOf([[], []], 0.5), ['', '']); assert.deepEqual(firstOf([], 0.5), []);
+  assert.deepEqual(['שלום', '12 مرحبا', 'Hello', '', '12', 'Bonjour שלום'].map(fromRight), [true, true, false, false, false, false]);
+});
 test('every node of the shelf 2D is drawn by somebody', () => {
   const here = new Set([...shapes, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/svg-file@1', 'artlux/text-2d@1'], 'these need the page: two-d-real.cjs, svg-real.cjs');
 });

@@ -935,6 +935,7 @@ const SAYS: Record<string, string> = {
     Text: The words. A list gives a text for each copy.
     Size: How high a capital letter is.
     Break: How wide a line may be before a new one begins. 0 never breaks.
+    Part: How many of its letters are seen, from the first. 1 is all. An Animator here writes it letter by letter.
     Align: Which side of the words stands at its place.
     Font: A font file of the project, or the name of a font on this PC, which works only there. Empty: the usual one.
     Bold: On: thick letters.
