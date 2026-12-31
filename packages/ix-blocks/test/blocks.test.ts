@@ -80,9 +80,11 @@ function inside(p: Player, node: string): string {
 }
 /** What a hand does in it, in the middle. */
 const ACTS: Record<string, (r: Player) => void> = { quiz: r => r.tap('block:four-answers', 1), story: r => r.tap('block:arrow-button', 0, 'next'), find: r => r.tap('block:thing-to-find', 0, 'thing2'), compare: r => r.finger('block:touch-across', 'down', 600).finger('block:touch-across', 'up', 600, true), 'through-time': r => r.finger('block:touch-across', 'down', 300).finger('block:touch-across', 'move', 500).finger('block:touch-across', 'up', 500) };
+/** Another order each time: their own tests play a second round. */
+const BY_CHANCE = new Set(['pairs']);
 test('played twice it is the same: nothing is left from the time before', () => {
   const add = (id: string, use: Edit & { do: 'addNode' }): Edit[] => [{ ...use, id }];
-  for (const id of WALLS) {
+  for (const id of WALLS.filter(id => !BY_CHANCE.has(id))) {
     let p = place(empty(), id, 'it', [0, 0]);
     p = change(p, [...add('logic', { do: 'addNode', graph: 'root', id: '', node: { ...automata('Logic', machine({ a: { name: 'A', play: 'it' }, b: { name: 'B' } }, [['a', 'b', { after: 7000 }], ['b', 'a', { after: 1000 }]])), at: [400, 0] } }), connect('logic.Wall', 'wall.Picture')]);
     const act = (r: Player) => { r.go(2000); ACTS[id]?.(r); r.go(3000); return inside(r, 'it'); }, r = new Player(p, { step: 1000 / 40 }), first = act(r); r.go(3000);

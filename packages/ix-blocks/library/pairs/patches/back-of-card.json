@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "id": "back-of-card",
+  "name": "Back of a card",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [776, 232]
+      },
+      "dark": {
+        "use": "artlux/fill-paint@1",
+        "at": [256, 0]
+      },
+      "edge": {
+        "use": "artlux/stroke@1",
+        "at": [256, 368],
+        "in": {
+          "Opacity": {
+            "value": 0.8
+          },
+          "Width": {
+            "value": 3
+          }
+        }
+      },
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "light": {
+        "use": "artlux/fill-paint@1",
+        "at": [256, 248],
+        "in": {
+          "Opacity": {
+            "value": 0.16
+          }
+        }
+      },
+      "mark": {
+        "use": "artlux/circle@1",
+        "at": [528, 368]
+      },
+      "out": {
+        "use": "out",
+        "at": [1008, 328]
+      },
+      "plate": {
+        "use": "artlux/rectangle@1",
+        "at": [528, 80]
+      },
+      "round": {
+        "name": "Round",
+        "use": "artlux/multiply@1",
+        "at": [256, 512],
+        "in": {
+          "B": {
+            "value": 0.12
+          }
+        }
+      },
+      "small": {
+        "name": "Radius",
+        "use": "artlux/multiply@1",
+        "at": [256, 632],
+        "in": {
+          "B": {
+            "value": 0.13
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["dark", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["edge", "Paint"], "to": ["mark", "Paint"] },
+      { "from": ["edge", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["in", "Colour"], "to": ["edge", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["light", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["dark", "Colour"] },
+      { "from": ["in", "Show"], "to": ["all", "Enabled"] },
+      { "from": ["in", "Side"], "to": ["plate", "Height"] },
+      { "from": ["in", "Side"], "to": ["plate", "Width"] },
+      { "from": ["in", "Side"], "to": ["round", "A"] },
+      { "from": ["in", "Side"], "to": ["small", "A"] },
+      { "from": ["light", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["mark", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["round", "Result"], "to": ["plate", "Round"] },
+      { "from": ["small", "Result"], "to": ["mark", "Radius"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Side", "kind": "number", "value": 200, "about": "How wide and high a card is.", "max": 1000, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

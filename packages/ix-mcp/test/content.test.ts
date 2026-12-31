@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readCsv, tableLook } from '@artlux/ix-contracts';
+import { foldersOf, readCsv, tableLook } from '@artlux/ix-contracts';
 import type { ContentItem, CsvTable, Project } from '@artlux/ix-contracts';
 import { apart } from '../src/index.ts';
 import { rehearse } from '../src/rehearse.ts';
@@ -81,6 +81,13 @@ test('a quiz of many questions: the assistant finds the ready block, gives it th
   await d.edit([{ do: 'addBlock', id: 'quiz', name: 'Quiz from a table', in: { Table: file, 'By chance': false, Wait: 0 } }]);
   for (const o of [{}, { simulate: apart(new URL('../src/worker.ts', import.meta.url)) }]) { const t = await new Desk(d.now, { bytes: () => sheet }, o).ok('simulate', { script: [{ wait: 120 }] }); assert.match(t, /Next question[^]*Result/, t); assert.doesNotMatch(t, /no table|has no file/); }
   const f = await rehearse(d.now, { wish: 'a quiz', maxMs: 60_000, now: () => performance.now(), tables: { [file]: readCsv(sheet, file) } }); assert.deepEqual(f.faults, []);
+});
+test('a game with cards: the assistant finds Pairs, gives it a folder, and nothing is wrong in it', async () => {
+  const files = [1, 2, 3, 4, 5, 6].map(k => item(`assets/birds/${k}.jpg`, 'image')), d = new Desk(empty(), { assets: () => ({ files: files.map(f => f.file), more: false }) }); await d.edit([{ do: 'addNode', id: 'wall', use: 'artlux/screen@1' }]);
+  for (const w of ['a ready block: a memory game', 'ready block with cards, find the pairs']) assert.match(await d.ok('find', { words: w, max: 1 }), /Pairs/, w);
+  await d.edit([{ do: 'addBlock', id: 'game', name: 'Pairs', in: { Folder: 'assets/birds', Wait: 20 } }]);
+  assert.match(await d.ok('simulate', { script: [{ wait: 30 }, { look: true, values: ['root/game'] }] }), /Found/);
+  const f = await rehearse(d.now, { wish: 'a memory game', maxMs: 60_000, now: () => performance.now(), folders: foldersOf(files.map(f => f.file)) }); assert.deepEqual(f.faults, []); console.log(f);
 });
 test('a visit that is tried knows the date, here and in a thread of its own', async () => {
   const p = piece(); p.root.nodes.now = { use: 'artlux/local-time@1', at: [0, 800] }; p.channels.on = { name: 'on', kind: 'text', start: '', of: 'table', write: 'all' };

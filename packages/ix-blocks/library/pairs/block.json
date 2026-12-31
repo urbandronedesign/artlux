@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "pairs",
+  "name": "Pairs",
+  "by": "ArtLux",
+  "main": {
+    "id": "pairs",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Cards that lie face down, two of each picture. Two people or more look for the pairs.",
+    "needs": ["touch"],
+    "shelf": "Play",
+    "tags": ["memory", "memory game", "cards", "game", "matching", "children", "find two", "pictures"]
+  },
+  "version": 1
+}

@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "id": "dots-that-count",
+  "name": "Dots that count",
+  "graph": {
+    "nodes": {
+      "at": {
+        "use": "artlux/point-join@1",
+        "at": [1000, 120]
+      },
+      "dots": {
+        "use": "artlux/circle@1",
+        "at": [1240, 144],
+        "in": {
+          "Radius": {
+            "value": 7
+          }
+        }
+      },
+      "in": {
+        "at": [0, 704],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [1000, 456]
+      },
+      "left": {
+        "name": "Behind",
+        "use": "artlux/subtract@1",
+        "at": [504, 248]
+      },
+      "light": {
+        "name": "Light",
+        "use": "artlux/map-range@1",
+        "at": [744, 296],
+        "in": {
+          "In Max": {
+            "value": 0
+          },
+          "In Min": {
+            "value": -1
+          },
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0.22
+          }
+        }
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [248, 120]
+      },
+      "out": {
+        "use": "out",
+        "at": [1480, 240]
+      },
+      "row": {
+        "name": "Width",
+        "use": "artlux/multiply@1",
+        "at": [248, 0],
+        "in": {
+          "B": {
+            "value": 38
+          }
+        }
+      },
+      "x": {
+        "use": "artlux/linear-spread@1",
+        "at": [504, 24]
+      }
+    },
+    "wires": [
+      { "from": ["at", "Point"], "to": ["dots", "At"] },
+      { "from": ["dots", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Count"], "to": ["list", "Count"] },
+      { "from": ["in", "Count"], "to": ["row", "A"] },
+      { "from": ["in", "Count"], "to": ["x", "Count"] },
+      { "from": ["in", "Now"], "to": ["left", "A"] },
+      { "from": ["in", "Place"], "to": ["at", "Y"] },
+      { "from": ["ink", "Paint"], "to": ["dots", "Paint"] },
+      { "from": ["left", "Result"], "to": ["light", "Input"] },
+      { "from": ["light", "Output"], "to": ["ink", "Opacity"] },
+      { "from": ["list", "List"], "to": ["left", "B"] },
+      { "from": ["row", "Result"], "to": ["x", "Width"] },
+      { "from": ["x", "Values"], "to": ["at", "X"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many there are.", "max": 20, "min": 0 },
+    { "name": "Now", "kind": "number", "value": 1, "about": "Which one is now.", "max": 20, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Place", "kind": "number", "value": 445, "about": "How far below the middle.", "max": 500, "min": -500 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The dots, to be drawn." }
+  ]
+}

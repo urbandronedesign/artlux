@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import { readCsv } from '@artlux/ix-contracts';
-import type { Drawn, Edit, Picture, Project, Tables, Value } from '@artlux/ix-contracts';
+import type { Drawn, Edit, Folders, Picture, Project, Tables, Value } from '@artlux/ix-contracts';
 import { changeProject } from '@artlux/ix-play';
 import { Player } from './player.ts';
 import { small as living, village } from './living.ts';
@@ -20,11 +20,12 @@ const lib = fileURLToPath(new URL('../library/', import.meta.url)), frames = joi
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(lib, 'film/examples/waves.mp4'), '-vf', 'fps=2', join(frames, '%02d.png')]);
 const b64 = (f: string) => readFileSync(f).toString('base64');
 const files: Record<string, string> = { 'assets/hills.jpg': b64(join(lib, 'slides/examples/hills.jpg')), 'assets/sea.png': b64(join(lib, 'slides/examples/sea.png')), 'assets/moon.png': b64(join(lib, 'slides/examples/moon.png')), /* Nothing but snow. */ 'assets/snow.png': 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFUlEQVR4nGP49eMDSYhhVMOPwaABAKtUnzDwZjrsAAAAAElFTkSuQmCC', 'assets/before.jpg': b64(join(lib, 'compare/examples/before.jpg')), ...Object.fromEntries(readdirSync(frames).map((f, i) => [`film/${i}`, b64(join(frames, f))])) };
+for (const f of ['hills.jpg', 'sea.png', 'moon.png']) files[`assets/three/${f}`] = files[`assets/${f}`]!;
 
 const image = (p: Project, ...list: [file: string, to: string][]): Project => list.reduce((p, [f, to], i) => change(p, [{ do: 'addNode', graph: 'root', id: `file${i}`, node: { ...n(f.endsWith('mp4') ? 'video-file' : 'image-file', {}, { set: { File: `assets/${f}` } }), at: [-300, i * 150] } }, connect(`file${i}.${f.endsWith('mp4') ? 'Film' : 'Picture'}`, to)]), p);
 /** A finger on the picture: where, in units from its middle, and what must hear it: the part, and its Which. */
 type Touch = [x: number, y: number, hears: string];
-interface Shot { title: string; project: Project; play: (p: Player, shoot: (name: string, touches?: Touch[]) => Promise<void>) => Promise<void>; puck?: boolean; tables?: Tables }
+interface Shot { title: string; project: Project; play: (p: Player, shoot: (name: string, touches?: Touch[]) => Promise<void>) => Promise<void>; puck?: boolean; tables?: Tables; folders?: Folders }
 const at = (...times: number[]): Shot['play'] => async (p, shoot) => { for (const t of times) { p.go(t * 1000 - p.t); await shoot(`${t} s`); } };
 const answer: Shot['play'] = async (p, shoot) => { p.go(2500); await shoot('asks'); p.tap('block:four-answers', 0).go(1500); await shoot('wrong answer'); p.tap('block:first-answer'.replace('first-answer', 'four-answers'), 1).go(9000); await shoot('fade to question 2'); };
 /** A finger comes down beside the line, pulls it, and lets it go. */
@@ -46,6 +47,9 @@ const shots: Shot[] = [false, true].flatMap((tall): Shot[] => { const T = tall ?
   { title: `Quiz from a table${T}`, tables: { 'assets/questions.csv': readCsv(readFileSync(join(lib, 'quiz-from-table/examples/questions.csv')), 'questions.csv') }, project: a('quiz-from-table', { Table: 'assets/questions.csv', 'By chance': false, Questions: 4 }), play: async (p, shoot) => {
     const tap = (k: number) => { const run = Object.values(p.now.out.visit.runs).filter(r => r.part === 'block:four-answers').sort((x, y) => y.id - x.id)[0]!.id; p.hands.push({ t: p.t, kind: 'gave', run, node: 'touch', values: { Which: k } }, { t: p.t, kind: 'press', run, node: 'touch', pin: 'Tapped' }); };
     p.go(8000); await shoot('asks'); tap(1); p.go(1500); await shoot('right answer'); p.go(4950); await shoot('fade to question 2'); p.go(1500); tap(2); p.go(1500); await shoot('wrong answer'); p.go(30_000); await shoot('question 4 has two'); p.go(20_000); await shoot('result'); } },
+  ...[false, true].map((own): Shot => ({ title: `Pairs${own ? ', pictures' : ''}${T}`, project: a('pairs', own ? { Folder: 'assets/three', Columns: 3, Rows: 2, Words: 'Trouvé !', Turns: '{A} coups' } : {}), ...(own && { folders: { 'assets/three': Object.keys(files).filter(f => f.startsWith('assets/three/')) } }), play: async (p, shoot) => {
+    const l = (): number[] => p.of('dealt', p.run('block:pairs-game')).Pair as number[], tap = (k: number, ms = 700) => p.tap('block:touch-a-card', k).go(ms), last = (v: number) => l().lastIndexOf(v), one = (v: number) => l().indexOf(v), most = Math.max(...l()); p.go(2000); await shoot('at the start');
+    tap(one(0)); tap(one(1), 60); await shoot('the second one turns'); p.go(640); await shoot('two are open'); p.go(2500); for (let v = 0; v <= most; v++) { tap(one(v)); tap(last(v), 1500); if (v === 1) await shoot('two pairs'); } p.go(3000); await shoot('all found'); } })),
   { title: `Quiz from a table, nothing${T}`, project: a('quiz-from-table'), play: at(3) },
   { title: `Title${T}`, project: a('title'), play: at(0.9, 3, 5.3) },
   { title: `Title, picture${T}`, project: image(a('title', { Title: 'Ce que la mer raconte à ceux qui écoutent', Words: 'Première partie' }), ['hills.jpg', 'it.Picture']), play: at(3) },
@@ -99,7 +103,7 @@ try {
     ix.more.leaf = (p: any) => (p.kind === 'film' ? all[`film/${Math.min(films - 1, Math.floor((p.time ?? 0) / 500))}`] : all[p.file]) ?? null;
   }, files);
   for (const s of shots.filter(s => !words.length || words.some(x => s.title.toLowerCase().includes(x.toLowerCase())))) {
-    const p = new Player(s.project, { puck: s.puck ?? false, ...(s.tables && { tables: s.tables }) }); let told = nothingDrawn();
+    const p = new Player(s.project, { puck: s.puck ?? false, ...(s.tables && { tables: s.tables }), ...(s.folders && { folders: s.folders }) }); let told = nothingDrawn();
     await s.play(p, async (name, touches = []) => {
       const { out } = p.now, from = s.project.root.wires.find(x => x.to[0] === 'wall')!.from, wall = out.values[`0/${from[0]}`]?.[from[1]] as Picture | null, title = `${s.title} · ${name}`;
       if (!wall) { bad++; console.log(`${title}: no picture`); return; }

@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "id": "places-of-cards",
+  "name": "Places of the cards",
+  "graph": {
+    "nodes": {
+      "across": {
+        "name": "Side by side",
+        "use": "artlux/formula@1",
+        "at": [264, 216],
+        "set": {
+          "Formula": "floor(if(C < 1000 and A > B, B, A))"
+        }
+      },
+      "count": {
+        "name": "How many",
+        "use": "artlux/multiply@1",
+        "at": [784, 608]
+      },
+      "down": {
+        "name": "One below the other",
+        "use": "artlux/formula@1",
+        "at": [264, 384],
+        "set": {
+          "Formula": "floor(if(C < 1000 and A > B, A, B))"
+        }
+      },
+      "grid": {
+        "use": "artlux/grid-spread@1",
+        "at": [1032, 24]
+      },
+      "high": {
+        "name": "All rows",
+        "use": "artlux/multiply@1",
+        "at": [784, 368]
+      },
+      "in": {
+        "at": [0, 144],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "On an upright screen the longer side stands up: 4 × 3 becomes 3 × 4.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1280, 512]
+      },
+      "side": {
+        "name": "Side",
+        "use": "artlux/multiply@1",
+        "at": [784, 488],
+        "in": {
+          "B": {
+            "value": 0.9
+          }
+        }
+      },
+      "step": {
+        "name": "From card to card",
+        "use": "artlux/formula@1",
+        "at": [512, 0],
+        "set": {
+          "Formula": "min(C * 0.94 / A, 850 / B)"
+        }
+      },
+      "width": {
+        "name": "All columns",
+        "use": "artlux/multiply@1",
+        "at": [784, 248]
+      }
+    },
+    "wires": [
+      { "from": ["across", "Result"], "to": ["count", "A"] },
+      { "from": ["across", "Result"], "to": ["grid", "Columns"] },
+      { "from": ["across", "Result"], "to": ["step", "A"] },
+      { "from": ["across", "Result"], "to": ["width", "A"] },
+      { "from": ["count", "Result"], "to": ["out", "Count"] },
+      { "from": ["down", "Result"], "to": ["count", "B"] },
+      { "from": ["down", "Result"], "to": ["grid", "Rows"] },
+      { "from": ["down", "Result"], "to": ["high", "A"] },
+      { "from": ["down", "Result"], "to": ["step", "B"] },
+      { "from": ["grid", "Points"], "to": ["out", "Points"] },
+      { "from": ["high", "Result"], "to": ["grid", "Height"] },
+      { "from": ["in", "Columns"], "to": ["across", "A"] },
+      { "from": ["in", "Columns"], "to": ["down", "A"] },
+      { "from": ["in", "Rows"], "to": ["across", "B"] },
+      { "from": ["in", "Rows"], "to": ["down", "B"] },
+      { "from": ["in", "Wide"], "to": ["across", "C"] },
+      { "from": ["in", "Wide"], "to": ["down", "C"] },
+      { "from": ["in", "Wide"], "to": ["step", "C"] },
+      { "from": ["side", "Result"], "to": ["out", "Side"] },
+      { "from": ["step", "Result"], "to": ["high", "B"] },
+      { "from": ["step", "Result"], "to": ["side", "A"] },
+      { "from": ["step", "Result"], "to": ["width", "B"] },
+      { "from": ["width", "Result"], "to": ["grid", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Columns", "kind": "number", "value": 4, "about": "How many cards lie side by side.", "max": 6, "min": 1 },
+    { "name": "Rows", "kind": "number", "value": 3, "about": "How many lie one below the other.", "max": 4, "min": 1 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Points", "kind": "point", "about": "The middle of each card." },
+    { "name": "Side", "kind": "number", "about": "How wide and high one is." },
+    { "name": "Count", "kind": "number", "about": "How many places there are." }
+  ]
+}

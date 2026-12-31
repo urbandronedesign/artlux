@@ -1,0 +1,189 @@
+{
+  "format": 1,
+  "id": "pairs-game",
+  "name": "The game",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [856, 0],
+        "in": {
+          "Shade": {
+            "value": 0.45
+          }
+        }
+      },
+      "cards": {
+        "use": "block:each-card",
+        "at": [856, 216]
+      },
+      "count": {
+        "name": "Pairs found",
+        "use": "artlux/framedelay@1",
+        "at": [248, 608]
+      },
+      "counted": {
+        "use": "block:all-pairs-found",
+        "at": [1368, 664]
+      },
+      "dealt": {
+        "use": "block:cards-on-the-table",
+        "at": [496, 1088]
+      },
+      "dots": {
+        "use": "block:dots-that-count",
+        "at": [856, 840],
+        "in": {
+          "Place": {
+            "value": 465
+          }
+        }
+      },
+      "found": {
+        "name": "Found",
+        "use": "artlux/framedelay@1",
+        "at": [248, 344],
+        "set": {
+          "Kind": "List"
+        }
+      },
+      "in": {
+        "at": [0, 736],
+        "use": "in"
+      },
+      "memory": {
+        "use": "block:memory-of-cards",
+        "at": [1104, 968]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The cards need to know what is open, and that comes from a touch on the cards. FrameDelay opens this ring: they hear it one image later.",
+          "Width": 300
+        }
+      },
+      "open": {
+        "name": "Open",
+        "use": "artlux/framedelay@1",
+        "at": [248, 224],
+        "set": {
+          "Kind": "List"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1624, 760]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1368, 328],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "touch": {
+        "use": "block:touch-a-card",
+        "at": [856, 576]
+      },
+      "two": {
+        "name": "Two",
+        "use": "artlux/framedelay@1",
+        "at": [248, 512]
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["cards", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["count", "Output"], "to": ["dots", "Now"] },
+      { "from": ["counted", "All"], "to": ["out", "finished"] },
+      { "from": ["counted", "Count"], "to": ["count", "Input"] },
+      { "from": ["dealt", "At"], "to": ["cards", "At"] },
+      { "from": ["dealt", "At"], "to": ["touch", "At"] },
+      { "from": ["dealt", "Pair"], "to": ["cards", "Pair"] },
+      { "from": ["dealt", "Pair"], "to": ["memory", "Pair"] },
+      { "from": ["dealt", "Pairs"], "to": ["cards", "Pairs"] },
+      { "from": ["dealt", "Pairs"], "to": ["counted", "Pairs"] },
+      { "from": ["dealt", "Pairs"], "to": ["dots", "Count"] },
+      { "from": ["dealt", "Picture"], "to": ["cards", "Picture"] },
+      { "from": ["dealt", "Pictures"], "to": ["cards", "Pictures"] },
+      { "from": ["dealt", "Side"], "to": ["cards", "Side"] },
+      { "from": ["dealt", "Side"], "to": ["touch", "Side"] },
+      { "from": ["dots", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["found", "Output"], "to": ["cards", "Found"] },
+      { "from": ["found", "Output"], "to": ["touch", "Found"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["cards", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["dots", "Colour"] },
+      { "from": ["in", "Columns"], "to": ["dealt", "Columns"] },
+      { "from": ["in", "Folder"], "to": ["cards", "Folder"] },
+      { "from": ["in", "Folder"], "to": ["dealt", "Folder"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["cards", "Ground"] },
+      { "from": ["in", "Look"], "to": ["memory", "Look"] },
+      { "from": ["in", "Rows"], "to": ["dealt", "Rows"] },
+      { "from": ["memory", "Found"], "to": ["counted", "Found"] },
+      { "from": ["memory", "Found"], "to": ["found", "Input"] },
+      { "from": ["memory", "Open"], "to": ["open", "Input"] },
+      { "from": ["memory", "Pair"], "to": ["out", "Pair"] },
+      { "from": ["memory", "Turn"], "to": ["out", "Turn"] },
+      { "from": ["memory", "Two"], "to": ["two", "Input"] },
+      { "from": ["open", "Output"], "to": ["cards", "Open"] },
+      { "from": ["open", "Output"], "to": ["touch", "Open"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["dealt", "Wide"] },
+      { "from": ["touch", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["touch", "Tapped"], "to": ["memory", "Touched"] },
+      { "from": ["touch", "Tapped"], "to": ["out", "Touched"] },
+      { "from": ["touch", "Which"], "to": ["memory", "Which"] },
+      { "from": ["two", "Output"], "to": ["touch", "Two"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Folder", "kind": "content", "about": "The folder of pictures. Empty: the cards have colours and letters." },
+    { "name": "Columns", "kind": "number", "value": 4, "about": "How many cards lie side by side.", "max": 6, "min": 1 },
+    { "name": "Rows", "kind": "number", "value": 3, "about": "How many lie one below the other.", "max": 4, "min": 1 },
+    {
+      "name": "Look",
+      "kind": "number",
+      "value": 1.6,
+      "about": "So long two cards that are not the same stay open.",
+      "max": 30,
+      "min": 0.2,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Pair", "kind": "event", "about": "A pair is found." },
+    { "name": "Touched", "kind": "event", "about": "A finger was on a card." },
+    { "name": "Turn", "kind": "event", "about": "Two cards were open." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

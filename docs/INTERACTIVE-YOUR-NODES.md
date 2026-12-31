@@ -124,6 +124,7 @@ with an example. Then write your own words, and wire your own pictures.
 | | **Model Viewer** | A model on the table. Fingers go around it, zoom, and select its parts. |
 | Play | **Quiz** | Three questions, answers and a score. |
 | | **Quiz from a table** | As many questions as your table has rows, with a time for each and a score. |
+| | **Pairs** | Cards that lie face down, two of each. One turns two at a time and looks for the pairs. |
 | | **Find them all** | Up to six things in a picture. One touches them, and it counts them. |
 | Mood | **Living pattern** | Clouds, cells, water, colours or stripes that move. *Mirror* makes a flower of them. |
 | | **Light mood** | A light strip that breathes from one colour to another. |
@@ -145,6 +146,10 @@ The Library has more: the blocks for [a 3D scene that tells something](INTERACTI
   Leave *C* empty for a question with two answers, and *Why* may be empty too. *Questions* 5 asks five of
   them, *Seconds* 0 has no clock. In Excel: File, Save As, *CSV UTF-8*. More about
   [tables](INTERACTIVE-START.md#words-and-numbers-from-a-table).
+- **Pairs: your own pictures.** Choose a folder of the project at *Folder*. Without one the cards have colours and letters.
+  4 by 3 cards need 6 pictures. With fewer there are fewer cards; with more, each round takes others. The picture is as
+  high as the card, and what is too wide is cut off. *Look* is how long two different cards stay open. Under *More* are
+  the words for the end: `{A}` in *Turns* is the number.
 - **Find them all: where are the things?** *Place 1* to *Place 6* are under *More*. 0, 0 is the middle of the picture,
   and its height is 1000. A *Hint* of 0 hides the small lights, and it gets hard.
 - **Pull with a finger** in the picture of the block, or where the wall is shown in the app. To move the picture itself

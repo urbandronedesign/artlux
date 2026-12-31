@@ -14,6 +14,9 @@
 - **Quiz from a table.** The new block on the shelf *Play* asks as many questions as your CSV table has rows, by chance or in
   order, with a time for each question and a score. See
   [blocks that are ready](docs/INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).
+- **Pairs.** The new block on the shelf *Play* is a game with cards: up to 6 by 4, with the pictures of your folder, or with
+  colours and letters. See [blocks that are ready](docs/INTERACTIVE-YOUR-NODES.md#blocks-that-are-ready).
+- **PictureFolder may stand in a ForEach**, so each run has its own picture out of the folder.
 - **A block can take a table or a folder of pictures from outside.** *TableFile* has the input *Other File* and
   *PictureFolder* the input *Other Folder*, both under More.
 - **LocalTime knows the date.** *Date* is a text such as `2026-12-31`. Under More: *Year*, *Month* and *Day Of Month* as

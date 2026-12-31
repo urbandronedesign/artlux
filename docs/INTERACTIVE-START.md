@@ -700,6 +700,8 @@ In *Columns* one line is one column. A text is only its name: `Town`. For the ot
 - **By name:** a text in *By Name* wins over *Index*. Name the pictures as the things in your table, and wire the column of a
   *TableFile* to *By Name*: then each text has its picture.
 - A name that is not there gives no picture, and the node says which one is missing.
+- **Many pictures at the same time:** put *PictureFolder* and *DrawPicture* into a *ForEach*, and wire the *Index* of the
+  run to the *Index* of the folder. Then each run has its own picture.
 - New pictures in the folder are there at once, also while the piece plays.
 - A folder has at most 1,000 pictures. Pictures in a folder below it do not count.
 - Save them about as large as they are shown. A photo straight from a camera takes long to open.

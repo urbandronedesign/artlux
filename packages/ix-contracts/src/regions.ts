@@ -69,7 +69,8 @@ export function regionBad(part: Part): string | null {
   }
   for (const p of part.outputs) if (p.kind === 'event' && part.outputs.some(x => x.name === indexOfEvent(p.name))) return `"${indexOfEvent(p.name)}" is the list that belongs to the event "${p.name}"`;
   for (const p of part.outputs) if (p.kind === 'content') return `"${p.name}" is a file: it does not go out of ${name}`;
-  for (const p of part.inputs) if (p.kind === 'content') return `"${p.name}" is a file: put what plays it outside of ${name}, and wire its picture in`;
+  // A folder of pictures may go in: PictureFolder takes another picture out of it in each run.
+  for (const p of part.inputs) if (p.kind === 'content' && !/^Folder/.test(p.name)) return `"${p.name}" is a file: put what plays it outside of ${name}, and wire its picture in`;
   if (part.outputs.some(p => p.kind === 'points')) return `Points do not go out of ${name}: CopyToPoints takes one set of them`;
   return null;
 }

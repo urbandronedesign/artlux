@@ -1,0 +1,197 @@
+{
+  "format": 2,
+  "id": "each-card",
+  "name": "Each card",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1368, 936]
+      },
+      "at": {
+        "use": "artlux/transform-2d@1",
+        "at": [1112, 568]
+      },
+      "back": {
+        "name": "The back",
+        "use": "artlux/formula@1",
+        "at": [792, 352],
+        "set": {
+          "Formula": "if(A < 0.5, 1, 0)"
+        }
+      },
+      "behind": {
+        "use": "block:back-of-card",
+        "at": [1112, 1032]
+      },
+      "calm": {
+        "name": "Found, softly",
+        "use": "artlux/damper@1",
+        "at": [520, 456],
+        "in": {
+          "Time": {
+            "value": 0.8
+          }
+        }
+      },
+      "colour": {
+        "name": "A colour",
+        "use": "artlux/formula@1",
+        "at": [792, 512],
+        "set": {
+          "Formula": "if(A >= 0.5 and B < 1, 1, 0)"
+        }
+      },
+      "in": {
+        "at": [-216, 0],
+        "use": "in"
+      },
+      "letter": {
+        "use": "block:card-with-a-letter",
+        "at": [1112, 1224]
+      },
+      "light": {
+        "name": "Light",
+        "use": "artlux/map-range@1",
+        "at": [792, 840],
+        "in": {
+          "Out Max": {
+            "value": 0.45
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "narrow": {
+        "name": "How narrow",
+        "use": "artlux/formula@1",
+        "at": [792, 144],
+        "set": {
+          "Formula": "max(0.02, abs(1 - 2 * A))"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [24, 24],
+        "set": {
+          "Text": "It runs once for each card, so each one turns by itself.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [348, 24],
+        "set": {
+          "Text": "Turned goes from 0 to 1. In the middle the card is so narrow that nobody sees its face change.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1608, 0]
+      },
+      "photo": {
+        "use": "block:card-with-a-picture",
+        "at": [1112, 1416]
+      },
+      "picture": {
+        "name": "A picture",
+        "use": "artlux/formula@1",
+        "at": [792, 696],
+        "set": {
+          "Formula": "if(A >= 0.5 and B > 0, 1, 0)"
+        }
+      },
+      "turned": {
+        "name": "Turned",
+        "use": "artlux/damper@1",
+        "at": [520, 312],
+        "in": {
+          "Time": {
+            "value": 0.22
+          }
+        }
+      },
+      "up": {
+        "name": "Is it up?",
+        "use": "artlux/formula@1",
+        "at": [272, 352],
+        "set": {
+          "Formula": "max(A, B)"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["at", "Transform"], "to": ["all", "Transform"] },
+      { "from": ["back", "Result"], "to": ["behind", "Show"] },
+      { "from": ["behind", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["calm", "Output"], "to": ["light", "Input"] },
+      { "from": ["colour", "Result"], "to": ["letter", "Show"] },
+      { "from": ["in", "At"], "to": ["at", "At"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Folder"], "to": ["photo", "Folder"] },
+      { "from": ["in", "Found"], "to": ["calm", "Input"] },
+      { "from": ["in", "Found"], "to": ["up", "B"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Open"], "to": ["up", "A"] },
+      { "from": ["in", "Pair"], "to": ["letter", "Pair"] },
+      { "from": ["in", "Pairs"], "to": ["letter", "Pairs"] },
+      { "from": ["in", "Picture"], "to": ["photo", "Picture"] },
+      { "from": ["in", "Pictures"], "to": ["colour", "B"] },
+      { "from": ["in", "Pictures"], "to": ["picture", "B"] },
+      { "from": ["in", "Side"], "to": ["behind", "Side"] },
+      { "from": ["in", "Side"], "to": ["letter", "Side"] },
+      { "from": ["in", "Side"], "to": ["photo", "Side"] },
+      { "from": ["letter", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["light", "Output"], "to": ["all", "Opacity"] },
+      { "from": ["narrow", "Result"], "to": ["at", "Scale X"] },
+      { "from": ["photo", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["picture", "Result"], "to": ["photo", "Show"] },
+      { "from": ["turned", "Output"], "to": ["back", "A"] },
+      { "from": ["turned", "Output"], "to": ["colour", "A"] },
+      { "from": ["turned", "Output"], "to": ["narrow", "A"] },
+      { "from": ["turned", "Output"], "to": ["picture", "A"] },
+      { "from": ["up", "Result"], "to": ["turned", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "Where it lies.", "edge": "split" },
+    { "name": "Pair", "kind": "number", "value": 0, "about": "Which pair it belongs to.", "edge": "split", "max": 100, "min": 0 },
+    { "name": "Picture", "kind": "number", "value": 0, "about": "Which picture it has.", "edge": "split", "max": 1000, "min": 0 },
+    { "name": "Open", "kind": "number", "value": 0, "about": "1: open.", "edge": "split", "max": 1, "min": 0 },
+    { "name": "Found", "kind": "number", "value": 0, "about": "1: its pair is found.", "edge": "split", "max": 1, "min": 0 },
+    { "name": "Side", "kind": "number", "value": 200, "about": "How wide and high a card is.", "max": 1000, "min": 0 },
+    { "name": "Folder", "kind": "content", "about": "The folder of pictures. Empty: the cards have colours and letters." },
+    { "name": "Pairs", "kind": "number", "value": 6, "about": "How many pairs there are.", "max": 12, "min": 0 },
+    { "name": "Pictures", "kind": "number", "value": 0, "about": "How many pictures there are. 0: colours and letters.", "max": 1000, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The card." }
+  ],
+  "region": {
+    "kind": "each",
+    "size": [1560, 1608]
+  }
+}

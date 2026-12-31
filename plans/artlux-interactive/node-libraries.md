@@ -399,6 +399,8 @@ They prove the nodes above. All text can be changed on the outside of the block.
 
 **1.11, as built.** *Quiz from a table* takes its table from outside (Table), because a file does not live inside a block. For that *TableFile* got an input Other File and *PictureFolder* an input Other Folder, both under More. All rows are asked, or only so many as Questions says. Seconds is 15, and 0 is no clock. Two questions take turns, so one leaves while the next one comes. Each patch has at most 15 nodes; the "30 nodes" are counted for one patch, not for all patches of a block together. Tried in tests with 5 rows and with 20, not yet by people at a table.
 
+**1.12, as built.** *Pairs* keeps what is open and what is found as two lists, with one number for each card. *Automata* only goes from the game to the result and back. Each card runs in a *ForEach*, so *PictureFolder* may now stand in one. No *HitZone*: a *Touchable* on places without a colour does it, and an open card has no width there. Without a folder each card has a colour and also a letter, for people who do not see all colours.
+
 **Tests of a block:** the assistant's rehearsal plays it to the end; two languages; nobody plays, and it goes back by itself.
 
 ### 1.14 At the end of the wave: what is proven

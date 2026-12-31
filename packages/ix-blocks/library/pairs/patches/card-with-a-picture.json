@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "id": "card-with-a-picture",
+  "name": "A picture",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1000, 576]
+      },
+      "cut": {
+        "use": "artlux/mask-2d@1",
+        "at": [752, 304]
+      },
+      "folder": {
+        "use": "artlux/picture-folder@1",
+        "at": [248, 0]
+      },
+      "in": {
+        "at": [0, 192],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The picture is as high as the card. What is too wide is cut off; beside a narrow one the plate is seen.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1232, 648]
+      },
+      "picture": {
+        "use": "artlux/draw-picture@1",
+        "at": [512, 40]
+      },
+      "plate": {
+        "name": "Plate",
+        "use": "artlux/rectangle@1",
+        "at": [512, 232]
+      },
+      "round": {
+        "name": "Round",
+        "use": "artlux/multiply@1",
+        "at": [248, 376],
+        "in": {
+          "B": {
+            "value": 0.12
+          }
+        }
+      },
+      "white": {
+        "use": "artlux/fill-paint@1",
+        "at": [248, 496],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.9,
+              "g": 0.92,
+              "r": 0.93
+            }
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["cut", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["folder", "Picture"], "to": ["picture", "Picture"] },
+      { "from": ["in", "Folder"], "to": ["folder", "Other Folder"] },
+      { "from": ["in", "Picture"], "to": ["folder", "Index"] },
+      { "from": ["in", "Show"], "to": ["all", "Enabled"] },
+      { "from": ["in", "Side"], "to": ["picture", "Height"] },
+      { "from": ["in", "Side"], "to": ["plate", "Height"] },
+      { "from": ["in", "Side"], "to": ["plate", "Width"] },
+      { "from": ["in", "Side"], "to": ["round", "A"] },
+      { "from": ["picture", "Layer"], "to": ["cut", "Layers"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["plate", "Layer"], "to": ["cut", "Mask"] },
+      { "from": ["round", "Result"], "to": ["plate", "Round"] },
+      { "from": ["white", "Paint"], "to": ["plate", "Paint"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Side", "kind": "number", "value": 200, "about": "How wide and high a card is.", "max": 1000, "min": 0 },
+    { "name": "Folder", "kind": "content", "about": "The folder of pictures. Empty: the cards have colours and letters." },
+    { "name": "Picture", "kind": "number", "value": 0, "about": "Which picture of the folder.", "max": 1000, "min": 0 },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

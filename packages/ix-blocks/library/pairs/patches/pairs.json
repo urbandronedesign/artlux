@@ -1,0 +1,188 @@
+{
+  "format": 1,
+  "id": "pairs",
+  "name": "Pairs",
+  "graph": {
+    "nodes": {
+      "found": {
+        "name": "Found",
+        "use": "artlux/counter@1",
+        "at": [2088, 96],
+        "in": {
+          "Max": {
+            "value": 100
+          }
+        }
+      },
+      "game": {
+        "use": "block:pairs-game",
+        "at": [1024, 136]
+      },
+      "in": {
+        "at": [0, 136],
+        "use": "in"
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [1264, 8],
+        "machine": {
+          "first": "play",
+          "arrows": [
+            { "id": "a1", "from": "play", "to": "won", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a2", "from": "play", "to": "end", "when": { "word": "Left" } },
+            { "id": "a3", "from": "won", "to": "end", "when": { "block": "finished" } },
+            { "id": "a4", "from": "end", "to": "play", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [520, 0],
+              "end": true
+            },
+            "play": {
+              "name": "Play",
+              "at": [0, 0],
+              "play": "game"
+            },
+            "won": {
+              "name": "All found",
+              "at": [260, 0],
+              "play": "won"
+            }
+          }
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [264, 408]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Each round begins with new cards: Automata starts the game afresh.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Nobody there counts from the last touch. Then it is over, wherever it is.",
+          "Width": 300
+        }
+      },
+      "number": {
+        "name": "As words",
+        "use": "artlux/format-number@1",
+        "at": [496, 696]
+      },
+      "out": {
+        "use": "out",
+        "at": [2336, 0]
+      },
+      "says": {
+        "name": "How many turns",
+        "use": "artlux/format-text@1",
+        "at": [736, 40]
+      },
+      "turns": {
+        "name": "Turns",
+        "use": "artlux/counter@1",
+        "at": [264, 624],
+        "in": {
+          "Max": {
+            "value": 100000
+          }
+        }
+      },
+      "won": {
+        "use": "block:pairs-result",
+        "at": [1024, 472]
+      }
+    },
+    "wires": [
+      { "from": ["found", "Value"], "to": ["out", "Found"] },
+      { "from": ["in", "Colour"], "to": ["game", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["won", "Colour"] },
+      { "from": ["in", "Columns"], "to": ["game", "Columns"] },
+      { "from": ["in", "Folder"], "to": ["game", "Folder"] },
+      { "from": ["in", "Ground"], "to": ["game", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["won", "Ground"] },
+      { "from": ["in", "Look"], "to": ["game", "Look"] },
+      { "from": ["in", "Rows"], "to": ["game", "Rows"] },
+      { "from": ["in", "Turns"], "to": ["says", "Text"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Seconds"] },
+      { "from": ["in", "Words"], "to": ["won", "Words"] },
+      { "from": ["logic", "Pair"], "to": ["found", "Up"] },
+      { "from": ["logic", "Touched"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Turn"], "to": ["turns", "Up"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["found", "Reset"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["logic", "finished"], "to": ["turns", "Reset"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] },
+      { "from": ["number", "Text"], "to": ["says", "A"] },
+      { "from": ["says", "Result"], "to": ["won", "Turns"] },
+      { "from": ["turns", "Value"], "to": ["number", "Value"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Folder", "kind": "content", "about": "The folder of pictures. Empty: the cards have colours and letters." },
+    { "name": "Columns", "kind": "number", "value": 4, "about": "How many cards lie side by side.", "max": 6, "min": 1 },
+    { "name": "Rows", "kind": "number", "value": 3, "about": "How many lie one below the other.", "max": 4, "min": 1 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Look",
+      "kind": "number",
+      "value": 1.6,
+      "about": "So long two cards that are not the same stay open.",
+      "max": 30,
+      "min": 0.2,
+      "more": true,
+      "unit": "s"
+    },
+    { "name": "Words", "kind": "text", "value": "All found", "about": "What it says at the end.", "more": true },
+    { "name": "Turns", "kind": "text", "value": "{A} turns", "about": "Below it. {A} is the number of turns.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Found", "kind": "number", "about": "So many pairs are found. It stays until the next round begins." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

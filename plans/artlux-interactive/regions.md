@@ -136,6 +136,7 @@ A *carry* lives in **one frame**. What must last from frame to frame is a *Frame
 | *ThreeJS* that gives a thing | yes, **64** at most in all frames | own code for each run; one slow one is 64 slow ones |
 | *Renderer*, *Shader*, filters, *ThreeJS* that gives a picture | yes, **32** at most in all frames | each has its own picture: 12 MB (Shader) to 55 MB (Renderer) in 1080p, measured |
 | film and picture files, Timeline with films | **no** | a film is loaded outside and goes in as a picture |
+| *PictureFolder* | yes, since 2026-12-31 | each run takes another picture by its Index; the folder comes in by an input `Folder` |
 | puck interfaces, buttons and dials of the interface | **no** | they have one place on the table |
 | Automata, blocks with an Automata | **no** | states belong to the visit |
 | outputs (Screen, Table, sound) | **no** | many would fight for one |

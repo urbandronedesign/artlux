@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "one-for-each-card",
+  "name": "One for each card",
+  "graph": {
+    "nodes": {
+      "count": {
+        "name": "How many cards",
+        "use": "artlux/cons@1",
+        "at": [232, 48]
+      },
+      "each": {
+        "name": "Of this card",
+        "use": "artlux/get-slice@1",
+        "at": [936, 0]
+      },
+      "from0": {
+        "name": "From 0",
+        "use": "artlux/subtract@1",
+        "at": [696, 48],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [464, 48]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Two lists together are as short as the empty one. So an empty list becomes a list of zeros first.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1168, 72]
+      }
+    },
+    "wires": [
+      { "from": ["count", "Count"], "to": ["list", "Count"] },
+      { "from": ["each", "Value"], "to": ["out", "Now"] },
+      { "from": ["from0", "Result"], "to": ["each", "Index"] },
+      { "from": ["in", "Before"], "to": ["each", "List"] },
+      { "from": ["in", "Pair"], "to": ["count", "Input"] },
+      { "from": ["list", "List"], "to": ["from0", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Before", "kind": "list", "about": "What was kept. Empty in the first image." },
+    { "name": "Pair", "kind": "list", "about": "For each card, which pair it belongs to." }
+  ],
+  "outputs": [
+    { "name": "Now", "kind": "list", "about": "The same, with one number for each card. 0 where there was none." }
+  ]
+}

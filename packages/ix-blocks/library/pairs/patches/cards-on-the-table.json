@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "id": "cards-on-the-table",
+  "name": "Cards on the table",
+  "graph": {
+    "nodes": {
+      "at": {
+        "name": "Its place",
+        "use": "artlux/get-slice@1",
+        "at": [1464, 344],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "cards": {
+        "name": "How many cards",
+        "use": "artlux/cons@1",
+        "at": [736, 0]
+      },
+      "from0": {
+        "name": "From 0",
+        "use": "artlux/subtract@1",
+        "at": [1216, 24],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 536],
+        "use": "in"
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [976, 0]
+      },
+      "mixed": {
+        "use": "block:mixed-cards",
+        "at": [496, 432]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Only so many places as there are cards.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1728, 432]
+      },
+      "places": {
+        "use": "block:places-of-cards",
+        "at": [248, 576]
+      }
+    },
+    "wires": [
+      { "from": ["at", "Value"], "to": ["out", "At"] },
+      { "from": ["cards", "Count"], "to": ["list", "Count"] },
+      { "from": ["from0", "Result"], "to": ["at", "Index"] },
+      { "from": ["in", "Columns"], "to": ["places", "Columns"] },
+      { "from": ["in", "Folder"], "to": ["mixed", "Folder"] },
+      { "from": ["in", "Rows"], "to": ["places", "Rows"] },
+      { "from": ["in", "Wide"], "to": ["places", "Wide"] },
+      { "from": ["list", "List"], "to": ["from0", "A"] },
+      { "from": ["mixed", "Pair"], "to": ["cards", "Input"] },
+      { "from": ["mixed", "Pair"], "to": ["out", "Pair"] },
+      { "from": ["mixed", "Pairs"], "to": ["out", "Pairs"] },
+      { "from": ["mixed", "Picture"], "to": ["out", "Picture"] },
+      { "from": ["mixed", "Pictures"], "to": ["out", "Pictures"] },
+      { "from": ["places", "Count"], "to": ["mixed", "Places"] },
+      { "from": ["places", "Points"], "to": ["at", "List"] },
+      { "from": ["places", "Side"], "to": ["out", "Side"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Folder", "kind": "content", "about": "The folder of pictures. Empty: the cards have colours and letters." },
+    { "name": "Columns", "kind": "number", "value": 4, "about": "How many cards lie side by side.", "max": 6, "min": 1 },
+    { "name": "Rows", "kind": "number", "value": 3, "about": "How many lie one below the other.", "max": 4, "min": 1 },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each card." },
+    { "name": "Side", "kind": "number", "about": "How wide and high one is." },
+    { "name": "Pair", "kind": "number", "about": "For each card, which pair it belongs to." },
+    { "name": "Picture", "kind": "number", "about": "For each card, which picture it has." },
+    { "name": "Pairs", "kind": "number", "about": "How many pairs there are." },
+    { "name": "Pictures", "kind": "number", "about": "How many pictures the folder has." }
+  ]
+}

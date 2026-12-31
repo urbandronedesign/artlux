@@ -1,0 +1,142 @@
+{
+  "format": 1,
+  "id": "card-with-a-letter",
+  "name": "A colour and a letter",
+  "graph": {
+    "nodes": {
+      "abc": {
+        "name": "Letters",
+        "use": "artlux/separate@1",
+        "at": [256, 1072],
+        "in": {
+          "Separator": {
+            "value": ","
+          },
+          "Text": {
+            "value": "A,B,C,D,E,F,G,H,I,J,K,L"
+          }
+        }
+      },
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1264, 680]
+      },
+      "fill": {
+        "use": "artlux/fill-paint@1",
+        "at": [744, 392]
+      },
+      "hue": {
+        "name": "Hue",
+        "use": "artlux/divide@1",
+        "at": [256, 952]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [744, 664],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.11,
+              "g": 0.07,
+              "r": 0.05
+            }
+          }
+        }
+      },
+      "letter": {
+        "name": "Its letter",
+        "use": "artlux/get-slice@1",
+        "at": [504, 984],
+        "set": {
+          "Kind": "Text"
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Some people see two of the colours as one. So each pair has a letter too.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1504, 776]
+      },
+      "plate": {
+        "use": "artlux/rectangle@1",
+        "at": [1016, 824]
+      },
+      "round": {
+        "name": "Round",
+        "use": "artlux/multiply@1",
+        "at": [256, 1216],
+        "in": {
+          "B": {
+            "value": 0.12
+          }
+        }
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/multiply@1",
+        "at": [256, 1336],
+        "in": {
+          "B": {
+            "value": 0.34
+          }
+        }
+      },
+      "text": {
+        "use": "artlux/text-2d@1",
+        "at": [1016, 1040]
+      },
+      "tint": {
+        "use": "artlux/from-hsl@1",
+        "at": [504, 816],
+        "in": {
+          "Lightness": {
+            "value": 0.62
+          },
+          "Saturation": {
+            "value": 0.55
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["abc", "Parts"], "to": ["letter", "List"] },
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["fill", "Paint"], "to": ["plate", "Paint"] },
+      { "from": ["hue", "Result"], "to": ["tint", "Hue"] },
+      { "from": ["in", "Pair"], "to": ["hue", "A"] },
+      { "from": ["in", "Pair"], "to": ["letter", "Index"] },
+      { "from": ["in", "Pairs"], "to": ["hue", "B"] },
+      { "from": ["in", "Show"], "to": ["all", "Enabled"] },
+      { "from": ["in", "Side"], "to": ["plate", "Height"] },
+      { "from": ["in", "Side"], "to": ["plate", "Width"] },
+      { "from": ["in", "Side"], "to": ["round", "A"] },
+      { "from": ["in", "Side"], "to": ["size", "A"] },
+      { "from": ["ink", "Paint"], "to": ["text", "Paint"] },
+      { "from": ["letter", "Value"], "to": ["text", "Text"] },
+      { "from": ["plate", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["round", "Result"], "to": ["plate", "Round"] },
+      { "from": ["size", "Result"], "to": ["text", "Size"] },
+      { "from": ["text", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["tint", "Colour"], "to": ["fill", "Colour"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Side", "kind": "number", "value": 200, "about": "How wide and high a card is.", "max": 1000, "min": 0 },
+    { "name": "Pair", "kind": "number", "value": 0, "about": "Which pair, from 0.", "max": 100, "min": 0 },
+    { "name": "Pairs", "kind": "number", "value": 6, "about": "How many pairs there are.", "max": 12, "min": 0 },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "To be drawn." }
+  ]
+}

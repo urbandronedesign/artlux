@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "id": "touch-a-card",
+  "name": "Touch a card",
+  "graph": {
+    "nodes": {
+      "free": {
+        "name": "How wide",
+        "use": "artlux/formula@1",
+        "at": [248, 120],
+        "set": {
+          "Formula": "if(A + B + C > 0, 0, D)"
+        }
+      },
+      "in": {
+        "at": [0, 48],
+        "use": "in"
+      },
+      "none": {
+        "name": "Not seen",
+        "use": "artlux/fill-paint@1",
+        "at": [248, 312],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A card that is open has no width here: so nobody can touch it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [976, 176]
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [728, 128]
+      },
+      "zone": {
+        "name": "Places",
+        "use": "artlux/rectangle@1",
+        "at": [496, 0]
+      }
+    },
+    "wires": [
+      { "from": ["free", "Result"], "to": ["zone", "Width"] },
+      { "from": ["in", "At"], "to": ["zone", "At"] },
+      { "from": ["in", "Found"], "to": ["free", "B"] },
+      { "from": ["in", "Open"], "to": ["free", "A"] },
+      { "from": ["in", "Side"], "to": ["free", "D"] },
+      { "from": ["in", "Side"], "to": ["zone", "Height"] },
+      { "from": ["in", "Two"], "to": ["free", "C"] },
+      { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
+      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["touch", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["touch", "Which"], "to": ["out", "Which"] },
+      { "from": ["zone", "Layer"], "to": ["touch", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "At", "kind": "point", "about": "The middle of each card." },
+    { "name": "Side", "kind": "number", "value": 200, "about": "How wide and high a card is.", "max": 1000, "min": 0 },
+    { "name": "Open", "kind": "list", "about": "For each card, 1 when it is open." },
+    { "name": "Found", "kind": "list", "about": "For each card, 1 when its pair is found." },
+    { "name": "Two", "kind": "number", "value": 0, "about": "1: two are open, and nobody can turn a third.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Not seen, but it feels a finger." },
+    { "name": "Which", "kind": "number", "about": "The card that was touched, from 0." },
+    { "name": "Tapped", "kind": "event", "about": "One was touched." }
+  ]
+}

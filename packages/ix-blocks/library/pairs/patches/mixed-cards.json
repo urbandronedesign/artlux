@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "id": "mixed-cards",
+  "name": "Mixed cards",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All pictures",
+        "use": "block:numbers",
+        "at": [712, 376]
+      },
+      "any": {
+        "name": "Any pictures",
+        "use": "artlux/randomizer@1",
+        "at": [952, 464]
+      },
+      "cards": {
+        "name": "Two of each",
+        "use": "artlux/multiply@1",
+        "at": [712, 184],
+        "in": {
+          "B": {
+            "value": 2
+          }
+        }
+      },
+      "folder": {
+        "name": "How many pictures?",
+        "use": "artlux/picture-folder@1",
+        "at": [232, 192]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "list": {
+        "name": "All cards",
+        "use": "block:numbers",
+        "at": [952, 240]
+      },
+      "mix": {
+        "name": "Mix",
+        "use": "artlux/randomizer@1",
+        "at": [1184, 128]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "With few pictures there are fewer pairs: no picture is there for two pairs. With many, each round takes others.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1904, 440]
+      },
+      "pair": {
+        "name": "Which pair",
+        "use": "artlux/formula@1",
+        "at": [1416, 272],
+        "set": {
+          "Formula": "floor((A - 1) / 2)"
+        }
+      },
+      "pairs": {
+        "name": "How many pairs",
+        "use": "artlux/formula@1",
+        "at": [472, 0],
+        "set": {
+          "Formula": "if(B > 0, min(B, floor(A / 2)), floor(A / 2))"
+        }
+      },
+      "picture": {
+        "name": "Its picture",
+        "use": "artlux/get-slice@1",
+        "at": [1656, 560]
+      }
+    },
+    "wires": [
+      { "from": ["all", "List"], "to": ["any", "List"] },
+      { "from": ["any", "Index"], "to": ["picture", "List"] },
+      { "from": ["cards", "Result"], "to": ["list", "Count"] },
+      { "from": ["folder", "Count"], "to": ["all", "Count"] },
+      { "from": ["folder", "Count"], "to": ["out", "Pictures"] },
+      { "from": ["folder", "Count"], "to": ["pairs", "B"] },
+      { "from": ["in", "Folder"], "to": ["folder", "Other Folder"] },
+      { "from": ["in", "Places"], "to": ["pairs", "A"] },
+      { "from": ["list", "List"], "to": ["mix", "List"] },
+      { "from": ["mix", "List"], "to": ["pair", "A"] },
+      { "from": ["pair", "Result"], "to": ["out", "Pair"] },
+      { "from": ["pair", "Result"], "to": ["picture", "Index"] },
+      { "from": ["pairs", "Result"], "to": ["cards", "A"] },
+      { "from": ["pairs", "Result"], "to": ["out", "Pairs"] },
+      { "from": ["picture", "Value"], "to": ["out", "Picture"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Folder", "kind": "content", "about": "The folder of pictures. Empty: the cards have colours and letters." },
+    { "name": "Places", "kind": "number", "value": 12, "about": "How many places there are.", "max": 24, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Pair", "kind": "number", "about": "For each card, which pair it belongs to: a list." },
+    { "name": "Picture", "kind": "number", "about": "For each card, which picture of the folder it has: a list." },
+    { "name": "Pairs", "kind": "number", "about": "How many pairs there are." },
+    { "name": "Pictures", "kind": "number", "about": "How many pictures the folder has." }
+  ]
+}

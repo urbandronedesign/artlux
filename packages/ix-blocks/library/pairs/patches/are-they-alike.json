@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "are-they-alike",
+  "name": "Are they alike?",
+  "graph": {
+    "nodes": {
+      "alike": {
+        "name": "Alike",
+        "use": "artlux/formula@1",
+        "at": [960, 432],
+        "set": {
+          "Formula": "if(C > 0 and abs(A - 2 * B) < 0.5, 1, 0)"
+        }
+      },
+      "in": {
+        "at": [0, 368],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Each open card counts the number of its pair, from 1. Two of a pair: the sum is twice the largest.",
+          "Width": 300
+        }
+      },
+      "now": {
+        "use": "artlux/threshold@1",
+        "at": [1192, 264]
+      },
+      "open": {
+        "name": "How many are open",
+        "use": "artlux/sum@1",
+        "at": [480, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [1440, 384]
+      },
+      "sum": {
+        "name": "Sum and largest",
+        "use": "artlux/sum@1",
+        "at": [480, 408]
+      },
+      "two": {
+        "name": "Two",
+        "use": "artlux/formula@1",
+        "at": [712, 312],
+        "set": {
+          "Formula": "if(A > 1.5, 1, 0)"
+        }
+      },
+      "worth": {
+        "name": "Of the open ones",
+        "use": "artlux/formula@1",
+        "at": [240, 376],
+        "set": {
+          "Formula": "A * (B + 1)"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["alike", "Result"], "to": ["now", "Value"] },
+      { "from": ["alike", "Result"], "to": ["out", "Alike"] },
+      { "from": ["in", "Open"], "to": ["open", "Input"] },
+      { "from": ["in", "Open"], "to": ["worth", "A"] },
+      { "from": ["in", "Pair"], "to": ["worth", "B"] },
+      { "from": ["now", "Goes Above"], "to": ["out", "Pair"] },
+      { "from": ["open", "Sum"], "to": ["two", "A"] },
+      { "from": ["sum", "Largest"], "to": ["alike", "B"] },
+      { "from": ["sum", "Sum"], "to": ["alike", "A"] },
+      { "from": ["two", "Result"], "to": ["alike", "C"] },
+      { "from": ["two", "Result"], "to": ["out", "Two"] },
+      { "from": ["worth", "Result"], "to": ["sum", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Open", "kind": "list", "about": "For each card, 1 when it is open." },
+    { "name": "Pair", "kind": "list", "about": "For each card, which pair it belongs to." }
+  ],
+  "outputs": [
+    { "name": "Two", "kind": "number", "about": "1 when two cards are open." },
+    { "name": "Alike", "kind": "number", "about": "1 when they are a pair." },
+    { "name": "Pair", "kind": "event", "about": "A pair is open." }
+  ]
+}

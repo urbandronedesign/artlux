@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "all-pairs-found",
+  "name": "Are all found?",
+  "graph": {
+    "nodes": {
+      "all": {
+        "name": "All of them?",
+        "use": "artlux/formula@1",
+        "at": [704, 304],
+        "set": {
+          "Formula": "if(B > 0 and A > B - 0.5, 1, 0)"
+        }
+      },
+      "half": {
+        "name": "Pairs found",
+        "use": "artlux/multiply@1",
+        "at": [464, 0],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "in": {
+        "at": [0, 320],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [1176, 264]
+      },
+      "sum": {
+        "name": "Cards found",
+        "use": "artlux/sum@1",
+        "at": [232, 264]
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [936, 304],
+        "in": {
+          "Seconds": {
+            "value": 1.2
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Result"], "to": ["wait", "Runs"] },
+      { "from": ["half", "Result"], "to": ["all", "A"] },
+      { "from": ["half", "Result"], "to": ["out", "Count"] },
+      { "from": ["in", "Found"], "to": ["sum", "Input"] },
+      { "from": ["in", "Pairs"], "to": ["all", "B"] },
+      { "from": ["sum", "Sum"], "to": ["half", "A"] },
+      { "from": ["wait", "finished"], "to": ["out", "All"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Found", "kind": "list", "about": "For each card, 1 when its pair is found." },
+    { "name": "Pairs", "kind": "number", "value": 6, "about": "How many pairs there are.", "max": 12, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Count", "kind": "number", "about": "So many pairs are found." },
+    { "name": "All", "kind": "event", "about": "All are found." }
+  ]
+}

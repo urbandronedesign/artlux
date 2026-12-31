@@ -1,5 +1,5 @@
 // Is this a frame, where does it stand, and what may stand in it. Apart from the edits of regions.ts, because those ask apply.ts, and apply.ts asks this.
-import { LIBRARY, MAKES, OSC_IN, OSC_OUT, REGION_NAMES, WS_IN, WS_OUT } from '@artlux/ix-contracts';
+import { LIBRARY, MAKES, OSC_IN, OSC_OUT, PICTURE_FOLDER, REGION_NAMES, WS_IN, WS_OUT } from '@artlux/ix-contracts';
 import type { GraphNode, Id, Part, PinsOf, Project } from '@artlux/ix-contracts';
 import { get, graphAt, graphs, sorted, splitUse } from './core.ts';
 
@@ -31,6 +31,8 @@ function once(n: GraphNode, pins: PinsOf): string | null {
   if (said) return said;
   if (lib?.place === 'root') return '. It is one output for the whole piece: wire the frame into it';
   if (lib?.place === 'puck' || lib?.category === 'Interface') return '. It has one place on the table: put it outside';
+  // Its folder is the same in each run, but Index is not: a wall of pictures.
+  if (n.use === PICTURE_FOLDER) return null;
   const spec = pins(n.use, n.set ?? {});
   if (spec && [...spec.in, ...spec.set ?? []].some(s => s.kind === 'content')) return lib?.category === 'Sound' ? '. Sounds stand outside, once' : n.use === 'artlux/film-info@1' ? '. Put it outside and wire its numbers in' : n.use === 'artlux/model-file@1' ? '. Put it outside and wire its thing in' : INPUT;
   return null;

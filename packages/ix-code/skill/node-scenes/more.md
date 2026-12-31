@@ -69,7 +69,7 @@ Draw the still and the living version with the **same** nodes, and never as two 
 ## A list, ForEach or Repeat
 
 - Copies that differ in place, size or colour: a list on a pin. This is always the cheapest.
-- *ForEach* only when each copy needs a memory of its own, such as a `counter` or a thing one touches. A `damper` takes a list by itself. `split` cuts a list up, one item for each run; `out` gives a list again. One renderer stands outside of the frame, never one in each run.
+- *ForEach* only when each copy needs a memory of its own, such as a `counter` or a thing one touches. A `damper` takes a list by itself. `split` cuts a list up, one item for each run; `out` gives a list again. One renderer stands outside of the frame, never one in each run. A `picture-folder` may stand inside, and takes `Index` of the run: a wall of pictures.
 - *Repeat* with `carry` for sums and chains: what one round gives goes into the next.
 - The JSON that is pasted cannot make these two: the person makes them on the canvas (choose the nodes, then *ForEach around them*).
 - An assistant connected to the app makes them with `makeForEach` and `makeRepeat`. In places the runs count from 0: `root/fish[12]/soft` is the node `soft` in the 13th run.

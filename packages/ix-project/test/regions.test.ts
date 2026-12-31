@@ -87,6 +87,10 @@ test('ForEach into Repeat and back: Count comes, Key goes, the wires stay', () =
   const { p } = wrapped(), q = ok(p, { do: 'connect', graph: 'root', from: ['places', 'Values'], to: ['many', 'Key'] }, { do: 'setRegion', id: 'many', change: { kind: 'repeat' } });
   assert.equal(pinsOfNode(q, 'root', 'many', libraryPins)!.in[0]!.name, 'Count'); assert.ok(!wire(q, 'root', 'places.Values', 'many.Key')); assert.ok(wire(q, 'root', 'places.Values', 'many.Translate X'));
 });
+test('a folder of pictures may: each run takes another one, and the folder comes in from outside', () => {
+  const { p } = wrapped(), q = ok(p, { do: 'addNode', graph: 'block:many', id: 'x', node: n('artlux/picture-folder@1') }); assert.deepEqual(errors(q), errors(p));
+  const pin = (name: string) => ({ do: 'setPins', as: 'block', id: 'many', inputs: [...p.blocks.many!.inputs, { name, kind: 'content' as const }] }) satisfies Edit; ok(q, pin('Folder')); refused(q, pin('Film'), /is a file/);
+});
 test('what cannot run many times: refused at the node, in one sentence, and found in a file', () => {
   const { p } = wrapped(), add = (use: string, set?: Record<string, never>): Edit => ({ do: 'addNode', graph: 'block:many', id: 'x', node: n(use, 0, 0, set ? { set } : {}) });
   for (const [use, why] of [['artlux/video-file@1', /cannot stand in ForEach\. Put it outside and wire its picture in/], ['artlux/timeline@1', /cannot stand in ForEach/], ['artlux/ndi-receiver@1', /wire its picture/], ['artlux/audio-player@1', /Sounds stand outside/], ['artlux/screen@1', /one output/], ['artlux/dial@1', /one place on the table/], ['artlux/button@1', /one place/], ['artlux/show@1', /whole piece/], ['artlux/model-file@1', /wire its thing in/]] as const) refused(p, add(use), why);
