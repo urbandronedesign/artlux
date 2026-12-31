@@ -19,6 +19,11 @@ function toDial(path: string, g: Graph, id: string, n: GraphNode): object[] {
   return [{ do: 'removeNode', graph: path, id }, { do: 'addNode', graph: path, id, node: { use: 'artlux/dial@1', ...(n.name && { name: n.name }), set: { ...keep, 'Turned By': 'The puck' }, ...(Object.keys(into).length && { in: into }) } },
     ...g.wires.filter(w => w.from[0] === id && w.from[1] === 'Value' || w.to[0] === id && has.in.some(s => s.name === w.to[1])).map(w => ({ do: 'connect', graph: path, from: w.from, to: w.to }))];
 }
+/** What a block gives that a state plays comes out of that Automata, under the same name: it is wired from there, and the block itself has no wire. Empty for a node that nobody plays. */
+function carriedBy(p: Project, path: string, g: Graph, node: string): Set<string> {
+  const players = Object.entries(g.nodes).filter(([, n]) => n.machine && machines(n.machine).some(x => Object.values(x.machine.states).some(s => s.play === node)));
+  return new Set(players.flatMap(([i]) => pinsOfNode(p, path, i, libraryPins)?.out.map(o => o.name) ?? []));
+}
 export function loose(p: Project): Map<string, string> {
   const l = new Map<string, string>();
   for (const k of Object.keys(p.channels)) {
@@ -54,7 +59,7 @@ export function loose(p: Project): Map<string, string> {
   if (stray.length) l.set(`stray ${stray.join()}`, `${some(stray.map(i => `${quote(nodeName(p, p.root.nodes[i]!, i), 60)} (root/${id(i)})`), 4)}: nobody sees or can press what stands in root itself. ${INTO_PUCK}`);
   for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) {
     if (!hasCode(n.use)) {
-      const touch = n.use === 'artlux/touch-3d@1', pin = graph.wires.some(w => w.from[0] === i && (!touch || w.from[1] === 'Entity')) ? undefined : pinsOfNode(p, path, i, libraryPins)?.out.find(o => DRAWN.has(o.kind) || SERVES.has(o.kind)); if (!pin) continue;
+      const touch = n.use === 'artlux/touch-3d@1', carried = carriedBy(p, path, graph, i), pin = graph.wires.some(w => w.from[0] === i && (!touch || w.from[1] === 'Entity')) ? undefined : pinsOfNode(p, path, i, libraryPins)?.out.find(o => (DRAWN.has(o.kind) || SERVES.has(o.kind)) && !carried.has(o.name)); if (!pin) continue;
       // Where its like go already is mostly where it was meant to go.
       const like = DRAWN.has(pin.kind) ? graph.wires.find(w => graph.nodes[w.from[0]] && !hasCode(graph.nodes[w.from[0]]!.use) && pinsOfNode(p, path, w.from[0], libraryPins)?.out.find(o => o.name === w.from[1])?.kind === pin.kind && pinsOfNode(p, path, w.to[0], libraryPins)?.in.find(x => x.name === w.to[1])?.many) : undefined;
       l.set(`unseen ${path}/${i}`, `${quote(pin.name, 40)} of ${quote(nodeName(p, n, i), 60)} (${path}/${id(i)}) goes nowhere, so ${DRAWN.has(pin.kind) ? `nobody sees it${touch ? ' and no finger feels it' : ''}` : 'it changes nothing'}: ${like ? `{"do":"connect"${path === 'root' ? '' : `,"graph":${JSON.stringify(path)}`},"from":${JSON.stringify(`${i}.${pin.name}`)},"to":${JSON.stringify(like.to.join('.'))}}` : 'connect it, or take it out'}.`); continue;
