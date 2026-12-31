@@ -9,7 +9,6 @@
   "scripts": { "trial": "node bin/trial.ts" },
   "dependencies": {
     "@artlux/ix-contracts": "*",
-    "@artlux/ix-help": "*",
     "@artlux/ix-mcp": "*",
     "@artlux/ix-project": "*"
   }
