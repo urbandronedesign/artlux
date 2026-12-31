@@ -16,7 +16,9 @@ import type { OscMessage, OscOutPacket, OscSendStatus, OscTypedArg } from '../..
 
 // Read a 4-byte-aligned, null-terminated OSC string starting at `pos`. Returns [string, next].
 function readString(buf: Buffer, pos: number): [string, number] {
-  let end = pos;
+  // A blob with a length below zero leads in front of the packet. Nothing there is a zero, so the search may begin at
+  // the start: the same result, and not two thousand million steps (seconds) for a packet of twenty bytes.
+  let end = pos < 0 ? 0 : pos;
   while (end < buf.length && buf[end] !== 0) end++;
   const str = buf.toString('utf8', pos, end);
   // Advance past the null and round up to the next 4-byte boundary.
@@ -33,14 +35,14 @@ function decodeMessage(buf: Buffer): OscMessage | null {
     const [tags, afterTags] = readString(buf, afterAddr);
     if (!tags.startsWith(',')) return { address, args: [] };
     const args: (number | string)[] = [];
-    let pos = afterTags;
+    let pos = afterTags, text = 0; // A blob with a length below zero leads back: no text is read twice, or one packet would hold the app.
     for (let i = 1; i < tags.length; i++) {
       switch (tags[i]) {
         case 'i': args.push(buf.readInt32BE(pos)); pos += 4; break;
         case 'f': args.push(buf.readFloatBE(pos)); pos += 4; break;
         case 'd': args.push(buf.readDoubleBE(pos)); pos += 8; break;
         case 's':
-        case 'S': { const [s, n] = readString(buf, pos); args.push(s); pos = n; break; }
+        case 'S': { const [s, n] = readString(buf, pos); args.push(s); text += n - pos; pos = n; if (text > buf.length + 4) return null; break; }
         case 'b': { const len = buf.readInt32BE(pos); pos += 4 + Math.ceil(len / 4) * 4; break; } // blob: skip
         case 'T': args.push(1); break;
         case 'F': args.push(0); break;
