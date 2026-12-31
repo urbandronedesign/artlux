@@ -442,8 +442,8 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const real = await host.project(), { p, note } = await base(real);
       if (a.visits) {
         const go: Rehearse = options.rehearse ?? ((x, o) => rehearse(x, { ...o, now: () => performance.now() })), wish = a.wish ?? '', o = { wish, ...(signal && { signal }) }, t = await sheets(p), look: See | undefined = host.see && ((v, s) => host.see!({ ...v, ...t }, s));
-        const key = `${touches(wish)} ${JSON.stringify(p)}`;
-        // The drawn half takes seconds. The model asks for it, and then the app for the same piece: it is played once.
+        const key = `${touches(wish)} ${digest(t)} ${JSON.stringify(p)}`;
+        // The drawn half takes seconds. The model asks for it, and then the app for the same piece: it is played once, as long as its tables stay the same.
         const [f, d] = await Promise.all([go(p, { ...o, ...t, maxMs: REHEARSE_MS }), !look ? null : drawnOnce?.key === key ? drawnOnce.is : rehearseDrawn(p, look, o)]); drawnOnce = d && !d.untried.some(t => /no answer|too slow/.test(t)) && !signal?.aborted ? { key, is: d } : null; if (asked) delete f.plan; else asked = f.plan !== undefined; return `${head(real)}${p === real ? '' : note}\n${rehearsed(f, d)}`;
       }
       const l = await problems(p), errors = l.filter(x => x.level === 'error').length;

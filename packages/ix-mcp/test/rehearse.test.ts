@@ -95,6 +95,11 @@ test('drawn: two pictures are enough for a screen that shows something, all of t
   await rehearseDrawn(p, see(false), {}); assert.deepEqual(looks.splice(0), [2]); await rehearseDrawn(p, see(true), {}); const [first, all] = looks.splice(0); assert.equal(first, 2); assert.ok(all! > 2);
   const d = new Desk(p, { see: see(false) }); await d.ok('check', { visits: true, wish: 'a wall' }); assert.equal(looks.splice(0).length, 1); await d.ok('check', { visits: true, wish: 'a wall, once more' }); assert.equal(looks.length, 0, 'the same piece'); await d.edit([{ do: 'setInput', id: 't', name: 'Size', input: 60 }]); await d.ok('check', { visits: true, wish: 'a wall' }); assert.equal(looks.length, 1, 'another one is played');
 });
+test('drawn: the same piece is played again when its table was saved again', async () => {
+  const p = (await made([{ do: 'setOutput', id: 'wall', output: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } }, says, ...wall, { do: 'addNode', id: 'towns', use: 'artlux/table-file@1', set: { File: 'assets/towns.csv', Columns: 'Town' } }])).now; let text = 'Town\nOslo\nRiga\n', looks = 0;
+  const d = new Desk(p, { bytes: () => new TextEncoder().encode(text), see: (async () => { looks++; return { says: ['Wall, at 2 s: 12 % of it is lit'], listed: [], problems: [], text: '' }; }) as never }), go = () => d.ok('check', { visits: true, wish: 'a wall' });
+  await go(); await go(); assert.equal(looks, 1, 'the same table'); text = 'Town\nOslo\nRome\n'; await go(); assert.equal(looks, 2, 'as long as before, with another word');
+});
 test('a piece that only answers when the puck is turned does answer', async () => {
   const f = await play([says, ...wall, { do: 'addNode', id: 'p', use: 'artlux/puck@1' }, { do: 'connect', from: 'p.Angle', to: 't.Size' }], 'when I turn the puck the word grows'); assert.deepEqual(f.faults.filter(t => /nothing appears|changes nothing/.test(t)), []);
   const still = await play([says, ...wall, { do: 'addNode', id: 'p', use: 'artlux/puck@1' }], 'when I put down the puck a word comes'); assert.ok(still.faults.some(t => /Puck 1 is put down, and nothing appears/.test(t)), still.faults.join('\n'));
