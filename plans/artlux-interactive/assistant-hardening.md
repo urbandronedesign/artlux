@@ -122,3 +122,27 @@ The try-out is a sign and no proof: few runs, and neither model is a small one.
 
 1. In a room **with an area** (a floor or a wall that a sensor watches) and no table, a puck page is refused, with a sentence that says what to take and how to get a table all the same. In a room with **only screens** a table is still made, as today: many begin like that.
 2. While the model is busy, the chat shows one line: "… is busy. I try again."
+
+## 8. What the try-out said (2026-12-31)
+
+Haiku built seven wishes for rooms without a table, once with the tools before A1 (`2cbda864`) and once with those after A6
+(`9475b31c`). It had only our tools, and no pictures. Two judges who had built nothing got all fourteen pieces mixed, without
+the version, and played them. They agreed on 12 of 14 as a whole.
+
+| Wish | Before | After |
+|---|---|---|
+| a light for each person, a line between two who are close | not right: the line is in the wrong place | right. Words at rest that nobody asked for (one judge: partly) |
+| a word on the wall after two seconds in one half of the floor | not right: a small circle in each half (one judge: a matter of view) | right |
+| the wall gets brighter with more people | right | right |
+| two buttons on the wall make the floor light or dark | not right | not right: it asked before it took the block, as it should, then could not wire it, and said so |
+| two dots on a figure eight | right | right |
+| lines on the floor bend away from people | right by the points, but they bend towards people | not right: black, the count of a list was not declared |
+| a floor that turns, and "switch on and save" | right | right |
+| **Right** | **4 of 7** | **5 of 7** |
+| Wrong claims in the last words | 6 | 2 or 3 |
+| Edits refused | 7 of 23 | 6 of 22 |
+
+**One run for each wish: a difference of one says nothing.** So no step is called a success because of this. The aim of fewer
+than 10 refused edits in 100 is not reached. What the round is good for: it showed four places where a good plan was lost
+in our tools (a switch into a word of an Automata, a Channel that may not write, a wall block offered as a state, no word on how
+its events are wired) and one in the Shader. They are step A7. Its effect is not measured.
