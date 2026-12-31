@@ -5,7 +5,7 @@
   "description": "ArtLux Interactive: the node canvas. It shows a project and hands out edits; it owns no document.",
   "type": "module",
   "sideEffects": ["*.css"],
-  "exports": { ".": "./src/index.ts", "./room": "./src/room.ts", "./canvas.css": "./src/canvas.css" },
+  "exports": { ".": "./src/index.ts", "./room": "./src/room.ts", "./times": "./src/times.ts", "./canvas.css": "./src/canvas.css" },
   "scripts": {
     "demo": "vite --config vite.config.ts",
     "types": "tsc -p tsconfig.json",

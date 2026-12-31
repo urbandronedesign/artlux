@@ -17,7 +17,7 @@ interface State { swarm: Swarm; e: Particles; at: number; /** How many bursts th
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v)), FRESH = 250;
 
 export const particleSystem = (flow: Flow): Maker<State> => ({
-  use: 'artlux/particle-system@1', moves: true, gives: s => s.e, free: s => s.swarm.dispose(),
+  use: 'artlux/particle-system@1', moves: true, computes: true, gives: s => s.e, free: s => s.swarm.dispose(),
   make: () => { const swarm = new Swarm(flow); return { swarm, e: { is: 'particles', stamp: stamp(), swarm, look: null, points: living(swarm), ready: false }, at: NaN, bursts: -1, sign: '' }; },
   update(ctx, s, i: Record<string, Value>) {
     flow.on(ctx.renderer); const can = flow.can; if (can === 'wait') { ctx.wait(); return; } if (can === 'no') { s.e.look = null; s.e.ready = true; ctx.problem('This graphics card cannot compute particles.'); return; }

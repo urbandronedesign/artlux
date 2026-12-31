@@ -2,7 +2,7 @@
 // comes from the wires, everything is done once for an image, and what nobody asks for costs nothing.
 import * as THREE from 'three';
 import { DRAW, UNITS_PER_MM, isRef, SHADER, SHADER_MATERIAL, THREE_CODE, type Drawn, type Id, type Picture, type Point, type RunId, type Value } from '@artlux/ix-contracts';
-import { VIEW, type Ctx, type Drawer, type DrawerIn, type Finger, type Key, type Maker, type Now, type Part, type Texture, type View } from '../api.ts';
+import { VIEW, type Ctx, type Drawer, type DrawerIn, type DrawTimes, type Finger, type Key, type Maker, type Now, type Part, type Texture, type View } from '../api.ts';
 import { hiddenIn, isCode, isOff, madeOf } from './ahead.ts';
 import { Bytes } from './bytes.ts';
 import { num } from './copies.ts';
@@ -45,7 +45,7 @@ export const noCard = (r: THREE.WebGLRenderer): boolean => { const gl = r.getCon
 const FAR_TOO_HEAVY = 1000, TOO_HEAVY = 250, NO_ANSWER = 400;
 /** Nodes after each other. More would fill the memory of the program that walks through them. */
 /** So many things are made ready beside each other. */
-const BESIDE = 6; /** So many files of one such thing may be on their way. */ const FILES = 4;
+const FIRST_ANSWER = 2000, BESIDE = 6; /** So many files of one such thing may be on their way. */ const FILES = 4;
 /** So long an opening piece waits for its flat layers at most. */ const FIRST_MS = 1000;
 /** Times the room that `prepare` gives: until there what is begun is finished, and nothing goes. */ const OVER = 1.15;
 /** So long what was seen stays while the next is made: a large shader takes the driver 10 s and more. And who was asked for in one of so many last moments is seen: counted and not by the clock, for a PC may hang just then. */ const STAY_MS = 20_000, SEEN = 3;
@@ -236,7 +236,9 @@ class Core implements Drawer {
       if (!s) { e.ctx.fresh(); e.touched = ++this.clock; return; }
       e.state = s.s; e.made = true;
     }
+    const before = this.who, beforeView = this.whoView; if (m.computes) this.turn(e, false);
     this.guarded(e, 'It could not be drawn', () => { m.update(e.ctx, e.state, e.input); });
+    if (m.computes) this.turn(before, beforeView);
     e.given = this.guarded(e, 'It gives nothing', () => m.gives(e.state)) ?? null; if (typeof e.given === 'object' && e.given) this.givers.set(e.given, e.key);
     e.touched = ++this.clock;
   }
@@ -548,6 +550,7 @@ class Core implements Drawer {
     for (const [e, times] of by) for (const k of ['out', 'view'] as const) {
       const real = times[k]; if (real === undefined) continue;
       const ms = this.o.cost?.(e.key, real) ?? real, g = e.guards[k]; all += ms - real; if (k === 'out' && e.can) mine += ms;
+      if (this.clocked) { const s = [performance.now(), ms, k === 'view'] as const, l = this.clocked.get(e); if (l) l.push(s); else this.clocked.set(e, [s]); }
       if (!(k === 'view' ? e.view : e.picture) || g.heavy) continue;
       // The first picture of a node, or one with new shaders, only makes us look again.
       if (this.programs < 0 || !g.measured) { g.measured = true; g.slow = ms > TOO_HEAVY && this.programs >= 0; continue; }
@@ -824,6 +827,24 @@ class Core implements Drawer {
     }) };
   }
   stats(): ReturnType<Drawer['stats']> { let nodes = 0, copies = 0; const sizes: Record<Key, number | string> = {}; for (const e of this.all.values()) if (e.made) { nodes++; copies += e.copies; if (e.off || !this.fit) continue; if (e.can && e.scale < 1) sizes[e.key] = e.scale; else if (e.whole && (this.fit.stuck || this.scale < 1)) sizes[e.key] = e.whole; } return { nodes, copies, sizes, ...this.numbers, textures: this.r.info.memory.textures, geometries: this.r.info.memory.geometries, bytes: this.bytes.all, preparing: !!this.o.prepare && (!!this.plan || this.shape && this.bytes.all < this.o.prepare.bytes) }; }
+  /** Of each node: when it was drawn lately, and how long that took. Only while somebody asks. */
+  private clocked: WeakMap<Entry, (readonly [at: number, ms: number, view: boolean])[]> | null = null;
+  private clockedSince = 0;
+  timing(on: boolean): void { if (on && !this.clocked) this.clockedSince = performance.now(); this.clocked = on ? this.clocked ?? new WeakMap() : null; }
+  times(): DrawTimes | null {
+    if (!this.clocked) return null;
+    const now = performance.now(), nodes: DrawTimes['nodes'] = [];
+    for (const e of this.all.values()) {
+      if (!e.made || !(e.maker?.draw || e.maker?.computes)) continue;
+      const l = this.clocked.get(e); while (l?.length && now - l[0]![0] > 1000) l.shift();
+      // The piece's own picture; while only the author's view of it is drawn, that one.
+      const own = l?.filter(x => !x[2]), of = own?.length ? own : l;
+      // The card answers some images late: before it has had its time, no answer is not yet "not drawn".
+      if (!of?.length && now - this.clockedSince < FIRST_ANSWER) continue;
+      nodes.push([e.key, of?.length ? of.reduce((s, x) => s + x[1], 0) / of.length : null]);
+    }
+    return { card: !!this.ext, nodes };
+  }
   dispose(): void {
     this.r.domElement.removeEventListener('webglcontextlost', this.gone); this.r.domElement.removeEventListener('webglcontextrestored', this.back);
     this.empty(); this.all.clear(); this.views.clear(); this.pass.dispose();

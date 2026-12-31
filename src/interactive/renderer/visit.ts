@@ -4,6 +4,7 @@ import { pucksOf } from '@artlux/ix-contracts';
 import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
 import { changeProject, playFrame, restorePlay, savePlay, startPlay, testTable } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
+import { cardsOf } from '@artlux/ix-canvas/times';
 import type { Live } from '@artlux/ix-canvas';
 import { createProbe } from '@artlux/ix-graph';
 import type { Collector } from '@artlux/ix-graph';
@@ -164,6 +165,13 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   };
   /** Only while somebody points at a wire: the times of the nodes. */
   let probe: Collector | null = null;
+  /** The card's times, as the pages that draw told them last; put together once for each new report. */
+  let timed: readonly unknown[] = [], cards: ReturnType<typeof cardsOf> = null;
+  const gpu = () => {
+    const now = [studio.measure?.times];
+    if (now.length !== timed.length || now.some((t, i) => t !== timed[i])) { timed = now; cards = cardsOf(now as Parameters<typeof cardsOf>[0]); }
+    return cards;
+  };
   /** `drawn`: somebody may see it. Minimised, only the piece goes on: the room and the table still need every image. */
   const image = (drawn: boolean) => {
     try {
@@ -173,6 +181,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
       sends.look();
       const log: LogLine[] = [], fired: { run: number; node: string; pin: string }[] = [];
       probe = live.wanted ? probe ?? createProbe(() => performance.now()) : null;
+      studio.probe(live.wanted);
       // A replay may give several at once: all are played, and the last one is what everybody sees.
       for (const f of sim.frames()) {
         probe?.image();
@@ -187,7 +196,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
       }
       if (play.project.room !== room) { room = play.project.room; talk.room(room); sink.room(room); }
       sink.frame(out.room);
-      if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired, ...(probe && { times: probe.read() }) });
+      if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired, ...(probe && { times: probe.read(), gpu: gpu() }) });
       const text = JSON.stringify(out.problems);
       if (text !== said) { said = text; const more = [...scenes, ...pictures, ...inRoom.filter(p => !scenes.some(q => q.text === p.text))]; problems = more.length ? [...out.problems, ...more] : out.problems; }
       look();

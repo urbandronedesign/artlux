@@ -126,10 +126,12 @@ export function createStudioLink(o: StudioOptions) {
     post({ kind: 'image', n: ++n, t: last.t, seed: last.seed, table, pucks: last.pucks, changed: [...news.values()], gone: [...gone], run: last.run, want });
     news.clear(); gone.clear();
   };
+  let probing = false;
   const begin = () => {
     if (!port || !begun || now() < until) return;
     session++; n = drawn = 0; open = true; silent = 0; quiet = heard = false; running = null; steady = 0; mayAgain = false; sent = '\n'; sheetSent = sheet === null; resting = false; feeder.clear();
     post({ kind: 'start', session, strict, aside: suspects.list(), held: suspects.held(codes), careful, ...(o.fit && { fit: true }) });
+    if (probing) post({ kind: 'probe', on: true });
     // A new page knows nothing: all of it again.
     news.clear(); gone.clear();
     for (const [k, d] of state.all) news.set(k, tell(d));
@@ -292,6 +294,8 @@ export function createStudioLink(o: StudioOptions) {
       waits = true;
       flush();
     },
+    /** Measure what each node takes the graphics card (`measure.times` of `drawn`), or no longer. */
+    probe(on: boolean) { if (on === probing) return; probing = on; if (open) post({ kind: 'probe', on }); },
     /** The pictures for the outputs, as ix-engine has placed them. Null: none. */
     sheet(s: Sheet | null) { sheet = s; sheetSent = false; if (last) { waits = true; flush(); } },
     /** The newest picture of a node, for a preview `width` pixels wide, not more often than every `every` ms. Asking is what keeps it drawn. `mine`: for the author, in the window and on the canvas: as they turned it with `view`. The outputs stay as the patch says. */

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NOTE } from '../src/model.ts';
 import type { Project, Run, Visit } from '@artlux/ix-contracts';
-import { label, labelled, number, timeOf } from '../src/times.ts';
+import { cardsOf, label, labelled, number, timeOf } from '../src/times.ts';
 import type { Times } from '../src/times.ts';
 
 test('the texts: nothing finer than the clock, one mark over 2 ms, and what is not there is said', () => {
@@ -43,4 +43,17 @@ test('in a frame: a node has the sum of its runs, and a block in it that of its 
 
 test('what was not worked out rests', () => {
   assert.equal(of([], 'root', 0, 'nothing'), null);
+});
+
+test('the card: two pages add up, a block has all in it, and its time is never added to the processor\'s', () => {
+  const gpu = cardsOf([{ card: true, nodes: [['0/a', 3], ['1/x', 1], ['2/y', null], ['0/b', null]] }, { card: true, nodes: [['0/a', 1]] }, undefined])!;
+  assert.deepEqual([...gpu.nodes], [['0/a', 4], ['1/x', 1], ['2/y', null], ['0/b', null]]);
+  assert.equal(cardsOf([undefined]), null);
+  const f = { times, visit, values: {}, gpu }, at = (id: string) => timeOf(project, f, [], 'root', 0, id)!;
+  assert.equal(at('a').gpu, 4); assert.equal(at('b').gpu, 1); assert.equal(at('m').gpu, undefined);
+  assert.equal(timeOf(project, { ...f, gpu: cardsOf([{ card: true, nodes: [['0/a', null]] }]) }, [], 'root', 0, 'a')!.gpu, 'still');
+  assert.equal(timeOf(project, { ...f, gpu: cardsOf([{ card: false, nodes: [['0/a', null]] }]) }, [], 'root', 0, 'a')!.gpu, 'none');
+  assert.deepEqual(label('artlux/text-2d@1', { ms: 0, runs: 0, gpu: 2.1 }), { text: 'GPU 2.1 ms', slow: true });
+  assert.deepEqual(label('artlux/add@1', { ms: 0.3, runs: 1, gpu: 'still' }), { text: 'GPU still · 0.3 ms' });
+  assert.deepEqual(label('artlux/add@1', { ms: 0, runs: 0, gpu: 'still' }), { text: 'GPU still', quiet: true });
 });

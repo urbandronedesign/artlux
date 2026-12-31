@@ -51,6 +51,8 @@ export type ToStudio =
   | { kind: 'press'; finger: number; tap: Finger; ways: { key: Key; at: Point }[] }
   | { kind: 'changed'; files: string[] }
   | { kind: 'tell' }
+  /** Somebody asks what each node takes the graphics card: `measure.times`, then twice a second. */
+  | { kind: 'probe'; on: boolean }
   | LiveSaid | Answered;
 export type FromStudio = { session: number } & (
   /** After EVERY image, also when nothing in it has changed: the sign of life. `sheet`: the `n` of the one it was drawn for, 0 for none. */

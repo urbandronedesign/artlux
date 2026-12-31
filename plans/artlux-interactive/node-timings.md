@@ -40,7 +40,7 @@ This changes [node-design.md](node-design.md) line 63 ("Time appears from 0.1 ms
 - A picture that was not drawn again says `GPU still`.
 - A card without the timer says `GPU not measured`.
 - The graphics time of a node drawn in two pages (studio and table) is the **sum**: the card does both.
-- The author's own view in a window (`view`, `drawer.ts:542`) is not counted. It is not part of the piece.
+- The author's own view in a window (`view`, `drawer.ts:542`) is counted only while nothing else of that node is drawn (a *Renderer* that no screen reads yet). Else it is not part of the piece.
 - When nothing plays: `not playing`.
 
 ## 2. The cost of measuring

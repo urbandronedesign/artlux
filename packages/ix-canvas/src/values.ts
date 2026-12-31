@@ -15,6 +15,8 @@ export interface LiveFrame {
   fired?: { run: number; node: Id; pin: string }[];
   /** Only while they are asked for (`Live.wanted`): what each node took. Null: not measured long enough yet. */
   times?: ReadonlyMap<string, { ms: number; runs: number }> | null;
+  /** And what the graphics card takes for one drawing of each node that draws, by `<run>/<node>`; null: not drawn again. `card` false: it cannot say. */
+  gpu?: { card: boolean; nodes: ReadonlyMap<string, number | null> } | null;
   /** Lines of the log of this image: an arrow that was taken lights up. */
   log?: { kind: string; machine?: string; arrow?: Id }[];
 }

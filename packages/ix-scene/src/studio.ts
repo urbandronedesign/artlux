@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SHADER, SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
 import type { Id, Ms, Picture, Point, Problem, PuckPose, RunId, Value } from '@artlux/ix-contracts';
 import { createDrawer, Finish, noCard, PLAIN } from '@artlux/ix-draw';
-import type { Ctx, Drawer, Finger, Key, Maker, Texture, View } from '@artlux/ix-draw/api';
+import type { Ctx, Drawer, DrawTimes, Finger, Key, Maker, Texture, View } from '@artlux/ix-draw/api';
 import type { SceneFiles } from './assets.ts';
 import type { TableSize } from './camera.ts';
 import { tidy } from './code.ts';
@@ -31,7 +31,7 @@ export interface StudioOut {
   pictures: Map<string, Texture>; events: SceneEvent[]; gave: SceneGave[]; problems: SceneProblem[];
   /** Names of code, and nodes, that are not ready. */ waiting: string[];
   /** Films on their exact image, pictures opened. */ still: boolean;
-  measure: ReturnType<Drawer['stats']> & { /** The whole image on the processor. */ image: number; programs: number };
+  measure: ReturnType<Drawer['stats']> & { /** The whole image on the processor. */ image: number; programs: number; /** Only while somebody asks (`probe`). */ times?: DrawTimes };
 }
 /** A picture on the canvas, from its top left corner, in pixels. */
 export interface Place { from: Texture; x: number; y: number; width: number; height: number }
@@ -315,7 +315,7 @@ export class Studio extends SceneHost {
     const still = this.pictures.screens.every(s => s.still) && !this.pictures.opening && list.every(l => l.films.every(f => f.still));
     this.calm = still && !waiting.size;
     this.finish?.end();
-    return { pictures, events, gave: [...gave, ...outs.values()], problems, waiting: [...waiting], still, measure: { ...this.drawer.stats(), image: performance.now() - began, programs: this.renderer.info.programs?.length ?? 0 } };
+    return { pictures, events, gave: [...gave, ...outs.values()], problems, waiting: [...waiting], still, measure: { ...this.drawer.stats(), image: performance.now() - began, programs: this.renderer.info.programs?.length ?? 0, ...(this.drawer.times() && { times: this.drawer.times()! }) } };
   }
   /** A live picture has arrived. */
   heard(m: LiveSaid): void { this.pictures.hear(m); this.calm = false; }

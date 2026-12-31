@@ -33,6 +33,8 @@ export interface StudioSide {
   view(key: string, v: LookView | null): void;
   /** Of the last second, for all pictures together. */
   readonly measure: Measure | null;
+  /** Ask for the card's time of each node (`measure.times`), or no longer. */
+  probe(on: boolean): void;
   changed(files: string[]): void;
   readonly on: boolean;
   /** What its page is still reading or building, in words; before it has said anything: the page itself. */
@@ -83,6 +85,7 @@ export function createStudioSide(who: Who, o: { files: LinkFiles; table: () => b
     },
     image(out) { if (on) link.image(out); },
     lookAt: (value, size) => link.lookAt(value, size), get measure() { return measure; },
+    probe(on) { link.probe(on); if (!on && measure?.times) delete measure.times; },
     look: (run, node, width, mine) => link.look(run, node, width, 0, mine),
     // Below 0, so it is never one of the fingers on the table. Down and up in one turn: the node says both, one after the other.
     tap(run, node, at) { link.tap(run, node, at, 'down', -1); link.tap(run, node, at, 'up', -1); },

@@ -102,6 +102,8 @@ export interface Maker<S = unknown> {
   use: string;
   make(ctx: Ctx, input: Record<string, Value>): S;
   update(ctx: Ctx, state: S, input: Record<string, Value>): void;
+  /** `update` computes on the graphics card: its time there counts for this node too (see `times`). */
+  computes?: true;
   /** Its pins with pictures, for a node that is not in DRAW: a finger goes on to them, and it takes their size. */
   pictures?: string[];
   /** `Enabled` off: by itself nothing is given, and a picture is empty. With this the node looks at `Enabled` itself. */
@@ -157,8 +159,13 @@ export interface Drawer {
   said(): { problems: { key: Key; text: string; line?: number }[]; outs: { key: Key; pin: string; value: Value }[]; events: { key: Key; pin: string; data?: Value }[] };
   stats(): { nodes: number; copies: number; calls: number; triangles: number; ms: number; gpu: number | null; textures: number; geometries: number; /** On the graphics card, all together. */ bytes: number; /** Something that is not seen yet is still made ready. */ preparing: boolean;
     /** 3D pictures that are not drawn as usual: how large, of each side, or why this one stays whole while the card is too slow. */ sizes: Record<Key, number | string> };
+  /** From now on, or no longer, what each node takes the graphics card is kept, for `times`. It measures nothing that is not measured anyway. */
+  timing(on: boolean): void;
+  /** Of the nodes that draw: one drawing of it, in ms, the mean of the last second; null: it was not drawn again. The author's own view counts only while nothing else of the node is drawn. `card` false: this card cannot say. Null when not asked (`timing`). */
+  times(): DrawTimes | null;
   dispose(): void;
 }
+export interface DrawTimes { card: boolean; nodes: [Key, number | null][] }
 
 /** What the page gives. */
 export interface DrawerIn {

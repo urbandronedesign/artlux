@@ -55,9 +55,39 @@ function whole(times: Times, v: Visit, run: RunId, seen: Set<RunId>): number {
 }
 
 /** Of one image that was measured. */
-export interface Measured { times: Times; visit: Visit; values: Record<string, unknown> }
+export interface Measured { times: Times; visit: Visit; values: Record<string, unknown>; gpu?: Cards | null }
+export type Cards = { card: boolean; nodes: ReadonlyMap<string, number | null> };
+/** Of a node that draws: what one drawing takes the graphics card; or it was not drawn again, or the card cannot say. */
+export type Gpu = number | 'still' | 'none';
+export type Shown = Timed & { gpu?: Gpu };
+
+/** What the pages say, one for each that draws: a node drawn in two of them takes the card both times. */
+export function cardsOf(pages: ({ card: boolean; nodes: readonly (readonly [string, number | null])[] } | undefined)[]): Cards | null {
+  let card = false, any = false;
+  const nodes = new Map<string, number | null>();
+  for (const p of pages) if (p) { any = true; card ||= p.card; for (const [k, ms] of p.nodes) { const was = nodes.get(k); nodes.set(k, ms === null ? was ?? null : (was ?? 0) + ms); } }
+  return any ? { card, nodes } : null;
+}
+const perRun = new WeakMap<Cards, Map<number, (number | null)[]>>();
+/** Of a node and of all in it. Undefined: nothing of it draws. */
+function gpuOf(f: Measured, run: RunId, node: Id): Gpu | undefined {
+  const g = f.gpu;
+  if (!g) return undefined;
+  let by = perRun.get(g);
+  if (!by) { perRun.set(g, by = new Map()); for (const [k, v] of g.nodes) { const r = parseInt(k, 10), l = by.get(r); if (l) l.push(v); else by.set(r, [v]); } }
+  let found = false, sum: number | null = null;
+  const take = (v: number | null) => { found = true; if (v !== null) sum = (sum ?? 0) + v; };
+  const own = g.nodes.get(`${run}/${node}`); if (own !== undefined) take(own);
+  const inside = below(f.visit), seen = new Set<RunId>(), todo = [...inside.on.get(`${run}/${node}`) ?? []];
+  while (todo.length) { const r = todo.pop()!; if (seen.has(r)) continue; seen.add(r); for (const v of by.get(r) ?? []) take(v); todo.push(...inside.of.get(r) ?? []); }
+  return !found ? undefined : !g.card ? 'none' : sum ?? 'still';
+}
 /** What one node took. `run`: the one that the view shows, a lane in a frame. Null: it rests. */
-export function timeOf(project: Project, f: Measured, trail: Id[], path: string, run: RunId, node: Id): Timed | null {
+export function timeOf(project: Project, f: Measured, trail: Id[], path: string, run: RunId, node: Id): Shown | null {
+  const t = logicOf(project, f, trail, path, run, node), gpu = gpuOf(f, run, node);
+  return gpu === undefined ? t : { ms: t?.ms ?? 0, runs: t?.runs ?? 0, gpu };
+}
+function logicOf(project: Project, f: Measured, trail: Id[], path: string, run: RunId, node: Id): Timed | null {
   const { times, visit } = f;
   // In a frame the times of all its runs are kept together, under the node of the visit that they stand in.
   let i = trail.length, top = runOf(visit, trail);
@@ -86,10 +116,16 @@ export function timeOf(project: Project, f: Measured, trail: Id[], path: string,
 export interface Label { text: string; slow?: true; /** Nothing to find here: not shown while the zoom hides the values. */ quiet?: true }
 export const number = (ms: number): string => (ms < LEAST_MS ? `< ${LEAST_MS} ms` : ms < 9.95 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`);
 /** `f` null: nothing plays. `t` undefined: not measured long enough yet. */
-export function label(use: string, f: null | undefined | Timed | 'rests'): Label {
+export function label(use: string, f: null | undefined | Shown | 'rests'): Label {
   if (f === null) return { text: 'not playing', quiet: true };
   if (f === undefined) return { text: '…', quiet: true };
   if (f === 'rests') return { text: 'rests', quiet: true };
+  if (f.gpu !== undefined) {
+    // The card's time and the processor's are never added. A number without a word is the processor's.
+    const card = f.gpu === 'still' ? 'GPU still' : f.gpu === 'none' ? 'GPU not measured' : `GPU ${number(f.gpu)}`, big = typeof f.gpu === 'number' ? f.gpu : 0;
+    const too = f.ms >= LEAST_MS ? ` · ${number(f.ms)}${f.runs >= 1.5 ? ` ×${Math.round(f.runs)}` : ''}` : '';
+    return { text: `${card}${too}`, ...((big > SLOW_MS || f.ms > SLOW_MS) && { slow: true as const }), ...(big < LEAST_MS && f.ms < LEAST_MS && { quiet: true as const }) };
+  }
   const many = f.runs >= 1.5 ? ` ×${Math.round(f.runs)}` : '', logic = Object.hasOwn(LIBRARY, use) && ELSEWHERE.has(LIBRARY[use]!.category) ? ' · logic' : '';
   return { text: `${number(f.ms)}${logic}${many}`, ...(f.ms > SLOW_MS && { slow: true as const }), ...(f.ms < LEAST_MS && { quiet: true as const }) };
 }

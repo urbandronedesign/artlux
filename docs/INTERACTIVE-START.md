@@ -720,7 +720,10 @@ touch screen, tap a wire: the times stay while it is selected. Nothing is measur
   `×200` says that it is the sum of 200 runs.
 - **`· logic`**: a screen, a film, a sound or a device does most of its work elsewhere, and that part is not in the number.
 - When the values are hidden because the picture is small, only the nodes from 0.1 ms show their time.
-- **Not shown yet:** what the graphics card takes to draw a picture.
+- **`GPU 2.1 ms`** is what the graphics card takes for one drawing of the node: a *Renderer*, a filter, a shader, particles.
+  It is never added to the other number. **`GPU still`**: its picture was not drawn again. The first time comes after a moment.
+  A card that cannot say shows **`GPU not measured`**.
+- **Not shown yet:** what the card takes for pictures that are drawn on the table itself.
 
 ### Views that are not seen yet
 

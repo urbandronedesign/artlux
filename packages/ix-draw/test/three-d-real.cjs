@@ -56,7 +56,7 @@ const CHECK = {
   tables(r) { assert.deepEqual([r.together, r.again, r.back], [['light'], ['light'], ['light']]); assert.deepEqual(r.apart[1], []); assert.deepEqual(r.deleted, []); },
   forms(r) { assert.ok(r.calls <= 140, JSON.stringify(r)); const w = n => r[`${n} texts: first, all others, calls`][3]; assert.equal(w(200), undefined); assert.match(w(1000), /^1000 different texts/); assert.match(w(1200), /^Only the first 1000/); },
   saved(r) { assert.ok(r.textures <= 1, JSON.stringify(r)); assert.equal(r.fonts, 2); },
-  clock(r) { assert.deepEqual(r.together, [160, 0]); assert.deepEqual(r.onlyView, [1, true, 0]); assert.deepEqual(r.file, [1, 1, 0]); assert.deepEqual(r.closed, [1, 1]); },
+  clock(r) { assert.deepEqual(r.together, [160, 0]); assert.deepEqual(r.onlyView, [1, true, 0]); assert.deepEqual(r.file, [1, 1, 0]); assert.deepEqual(r.closed, [1, 1]); assert.deepEqual(r.timed, [null, true, true, null, null]); },
   // `quick`: a tenth of the images. When others work on this PC the middle says more about them than about us. Only on the real card (IX_ANGLE=default).
   speed(r) { if (process.env.IX_ANGLE !== 'default') return; for (const [k, v] of Object.entries(r)) assert.ok(v.quick < 8, `${k}: ${JSON.stringify(v)}`); },
   leaks(r) { for (const [k, v] of Object.entries(r)) assert.equal(v, '0 0', k); },
