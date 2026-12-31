@@ -64,3 +64,8 @@ test('a press of a key is use; a key that stays down is not, nor what goes up be
   assert.deepEqual(see(100 + HERE_MS, { Keyboard: { there: true } }), [false, true], 'held, or stuck'); assert.deepEqual(see(100 + OVER_MS, { Keyboard: { there: true } }), [false, false]);
   assert.deepEqual(see(200 + OVER_MS, key(false, false)), [false, false]);
 });
+test('a tap on a phone is use; a phone that is only there, or holds, is not', () => {
+  const p = createPresence(), see = (t: number, more: object = {}, presses?: { id: number; which: number; key: string; round: number }[]) => is(p.see(t, false, [], 1, undefined, undefined, { running: true, address: '', here: [{ id: 1, ...more }], ...(presses && { presses }) }));
+  assert.deepEqual(see(0), [false, false]); assert.deepEqual(see(100, { held: 0 }), [false, false]); assert.deepEqual(see(200, {}, [{ id: 1, which: 0, key: '0/a', round: 0 }]), [true, true]);
+  assert.deepEqual(see(200 + HERE_MS, { held: 0 }), [false, true]); assert.deepEqual(see(200 + OVER_MS), [false, false]);
+});

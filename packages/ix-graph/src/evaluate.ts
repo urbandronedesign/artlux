@@ -1,5 +1,5 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
-import type { EvaluateFrame, FrameState, Input, NodeCtx, PinSpec, Problem, PuckId, Run, Said, ShowWish, Value, Write } from '@artlux/ix-contracts';
+import type { EvaluateFrame, FrameState, Input, NodeCtx, PhoneShown, PinSpec, Problem, PuckId, Run, Said, ShowWish, Value, Write } from '@artlux/ix-contracts';
 import { ALL_RUNS, AWAKE, CHANNEL_NODE, COUNT, hasItems, HEAVY_RUNS, INDEX, indexOfEvent, KEY, MAX_COPIES, MAX_DEPTH, pageNamed, REGION_RUNS, RUN_CODES, RUN_PICTURES, SOUND_PLACE, stateOn, TRACKING_PICTURE } from '@artlux/ix-contracts';
 import { alike } from './alike.ts';
 import { aside } from './aside.ts';
@@ -102,6 +102,8 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   const { t } = frame, ix = prepare(project, registry);
   const values: Record<string, Values> = {}, memory: Record<string, unknown> = {}, draws: Record<string, number> = {};
   const problems: Problem[] = [], said = new Set<string>(), fired: (Input & { kind: 'fired' })[] = [], writes: Write[] = [], soft: Write[] = [], wishes: ShowWish[] = [], messages: Said[] = [];
+  /** Each *Phone* that was asked, with its place. */
+  const pages: { run: number; i: number; shown: PhoneShown | null }[] = [];
   // Two runs of one block have the same problem at the same place: the author sees it once.
   const say = (p: Problem) => { const k = `${p.part}|${p.node}|${p.text}`; if (!said.has(k)) { said.add(k); problems.push(p); } };
   let troubled = false;
@@ -119,7 +121,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
 
   const glass = Object.values(project.room?.outputs ?? {}).find(o => o.kind === 'table'), table = glass?.kind === 'table' && glass.widthMm > 0 && glass.heightMm > 0 ? { width: glass.widthMm, height: glass.heightMm } : undefined;
   const ups = frame.ups ?? [], placed = frame.placed ?? [], resumed = frame.resumed === true;
-  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.waiting); plain(frame.screens); plain(frame.taken); plain(frame.objects); plain(frame.people); plain(frame.keys); plain(frame.feeds);   // from here on nobody can change them
+  plain(frame.pucks); plain(frame.touches); plain(ups); plain(placed); plain(frame.waiting); plain(frame.screens); plain(frame.taken); plain(frame.objects); plain(frame.people); plain(frame.keys); plain(frame.phones); plain(frame.feeds);   // from here on nobody can change them
 
   // ---- orders: what starts from nothing, and the events of each node
   const fresh = new Set<number>(), events = new Map<string, Event[]>(), heads = new Map<string, NonNullable<NodeCtx['head']>>(), gaves = new Map<string, Values>();
@@ -443,7 +445,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const at = l.run.puck === undefined ? undefined : l.ix.nodes.reduce<NodeIx | undefined>((a, n) => (n.use === 'artlux/puck-page@1' && (!a || cmp(n.id, a.id) < 0) ? n : a), undefined), v = at && last(l, at, `${l.run.id}/${at.id}`)?.['Puck UI'];
     return v && typeof v === 'object' && 'page' in v ? v.page : undefined;
   }
-  const host: CtxHost<Live> = { t, frame, ...(table && { table }), ...(project.room?.objects && { things: project.room.objects }), ups, placed, resumed, channel, page: shownBefore, pageNamed: (l, name) => l.ix.part && pageNamed(l.ix.part.graph, name), chance: (run, node, count) => chance(visit.chance, visit.visit, run, node, count),
+  const host: CtxHost<Live> = { t, frame, ...(table && { table }), ...(project.room?.objects && { things: project.room.objects }), ups, placed, resumed, channel, page: shownBefore, ...(state.phone !== undefined && { phone: state.phone }), pageNamed: (l, name) => l.ix.part && pageNamed(l.ix.part.graph, name), chance: (run, node, count) => chance(visit.chance, visit.visit, run, node, count),
     limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }), ...(c?.write === 'logic' && { locked: true as const }), ...(c?.of === 'puck' && { puck: true as const }) }; } };
   /** What the camera on this wire has in this same frame. */
   const lookedThrough = (v: Value | undefined) => { const r = refsOf(v)[0]; return r ? fedOf(valuesAt(values, `${r.run}/${r.node}`)) : null; };
@@ -460,11 +462,11 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const ctx = new Ctx(host, l, n, dt, set, heard ? heard.filter(e => n.hears.has(e.pin)).sort((a, b) => a.t - b.t) : NONE, drawnBy(l, n, key));
     if (head) ctx.head = head;
     if (gave) ctx.gave = gave;
-    const out: Values = {}, fires: Fire[] = [], sends: [Write, boolean][] = []; let asks: ShowWish | undefined, tells: Said | undefined;
+    const out: Values = {}, fires: Fire[] = [], sends: [Write, boolean][] = []; let asks: ShowWish | undefined, tells: Said | undefined, page: PhoneShown | null | undefined;
     try {
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
       const r = n.use === TO_SCREEN ? toScreen(ctx, input, lookedThrough(input.Camera), m as Value[][] | undefined) : n.use === SOUND_PLACE ? soundPlace(input, lookedThrough(input.Camera)) : def.update(ctx, input, m);
-      asks = r.show; tells = r.said;
+      asks = r.show; tells = r.said; page = r.phone;
       if (r.problem) wrong(l, n, r.problem, r.quiet ? 'warning' : 'error', r.quiet);   // it goes on: only said
       if (r.memory !== undefined) { if (plain(r.memory)) m = r.memory; else bad('remembers something that cannot be saved'); }
       for (const p of n.outs) {
@@ -489,7 +491,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       return held(l, n, key);
     }
     // All or nothing: an event may leave only with the memory that it has left, or it would leave again at every frame, or never.
-    if (good) { for (const f of fires) fire(l, n, f); for (const [w, yields] of sends) (yields ? soft : writes).push(w); if (asks) wishes.push(asks); if (tells) messages.push(tells); if (m !== undefined) remember(l, n, key, m); }
+    if (good) { for (const f of fires) fire(l, n, f); for (const [w, yields] of sends) (yields ? soft : writes).push(w); if (asks) wishes.push(asks); if (tells) messages.push(tells); if (page !== undefined) pages.push({ run: l.run.id, i: n.i, shown: page }); if (m !== undefined) remember(l, n, key, m); }
     else { deaf(l, n, key); keep(l, n, key); }
     if (ctx.drawn) drew(l, n, key, ctx.drawn);
     return out;
@@ -654,7 +656,9 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   // A run without any node leaves a mark, or its first node, added later, would think that the run begins.
   const empty = Object.values(visit.runs).filter(r => !live.get(r.id)?.ix.nodes.length), seen = empty.length ? { ...values, ...Object.fromEntries(empty.map(r => [`${r.id}/`, {}])) } : values;
   if (laneIx.lanes.size || laneIx.frames.size) { keepLanes(values, laneIx); keepLanes(seen, laneIx); }
-  const next: FrameState = { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws), ...(nextLane !== FIRST_LANE && { lanes: nextLane }) };
+  // The phones show one page: of the first *Phone* that is on, by its run and then its place in the graph.
+  const phone = pages.length ? pages.filter(p => p.shown).sort((a, b) => a.run - b.run || a.i - b.i)[0]?.shown ?? null : undefined;
+  const next: FrameState = { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws), ...(phone && { phone: phone.key }), ...(nextLane !== FIRST_LANE && { lanes: nextLane }) };
   views.set(next, { runs, rest });
-  return { state: next, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }), ...(messages.length && { said: messages }) };
+  return { state: next, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }), ...(messages.length && { said: messages }), ...(phone !== undefined && { phone }) };
 };

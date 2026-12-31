@@ -6,6 +6,7 @@ import type { Said, TalkFacts } from './talk.ts';
 import type { ObjectPose, TableThing } from './objects.ts';
 import type { NumberedPeople } from './people.ts';
 import type { KeyFacts } from './keys.ts';
+import type { PhoneFacts, PhoneShown } from './phone.ts';
 import type { Folders } from './picture-folder.ts';
 import type { Tables } from './table-file.ts';
 import type { Project } from './document.ts';
@@ -60,7 +61,7 @@ export interface NodeDef<M = unknown> {
   /** Never throws on a legal input. Never keeps or changes what it receives. */
   update: (ctx: NodeCtx, input: Record<string, Value>, memory: M) => NodeOut<M>;
 }
-export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value; /** It goes on by itself: whoever else writes there in this image wins. */ yields?: true }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** `problem` is nothing to repair. */ quiet?: true; /** Only of the node *Show*. */ show?: ShowWish; /** Only of a sender: one message to a device. */ said?: Said }
+export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value; /** It goes on by itself: whoever else writes there in this image wins. */ yields?: true }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** `problem` is nothing to repair. */ quiet?: true; /** Only of the node *Show*. */ show?: ShowWish; /** Only of a sender: one message to a device. */ said?: Said; /** Only of the node *Phone*: what it wants the phones to show, null while it is off. */ phone?: PhoneShown | null }
 
 export interface NodeCtx {
   /** The visit clock now, and since the last frame (in the first frame of a run: since the run started). Movement uses `dt`, so the frame rate changes nothing. */
@@ -126,6 +127,10 @@ export interface NodeCtx {
   people?: NumberedPeople;
   /** Keys, buttons and codes of this image, by source. Absent: nothing is down. */
   keys?: KeyFacts;
+  /** The phones of this image. Absent: none can come. */
+  phones?: PhoneFacts;
+  /** The `key` of the *Phone* whose page the phones showed after the last image. Absent: none. */
+  phone?: string;
   /** The live senders that give pictures now, as `ndi/<name>` or `spout/<name>`. Absent: nobody can tell, and each chosen one counts. */
   feeds?: readonly string[];
   /** From a seed: same visit, same numbers. */
@@ -134,7 +139,7 @@ export interface NodeCtx {
 
 export type Registry = Record<string, NodeDef<any>>;
 
-export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number>; /** The number of the next run of a ForEach or Repeat (`isLane` in ix-graph): never used twice. Absent: there was none. */ lanes?: number }
+export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number>; /** The *Phone* whose page the phones show (`PhoneShown.key`). Absent: none. */ phone?: string; /** The number of the next run of a ForEach or Repeat (`isLane` in ix-graph): never used twice. Absent: there was none. */ lanes?: number }
 /** The time of day where the piece stands. `ms`: since midnight, by the clock on the wall. `day`: 1 is Monday, 7 is Sunday. `date`: as `2026-12-31`; a visit that was kept before the clock knew it has none. */
 export interface WallClock { ms: Ms; day: number; date?: string }
 /** How long the films of the project are, by file in SMALL letters: for Windows `Sea.mp4` and `sea.mp4` are one. One that nobody knows yet is missing. */
@@ -179,6 +184,8 @@ export interface FrameIn {
   people?: NumberedPeople;
   /** Given by the caller as well, for *KeyIn* and *Idle*. */
   keys?: KeyFacts;
+  /** Given by the caller as well, for *Phone* and *Idle*. */
+  phones?: PhoneFacts;
   /** Given by the caller as well: see `NodeCtx.feeds`. */
   feeds?: readonly string[];
   /** Given by the caller as well, for *Show*. Absent: no show plays. */
@@ -197,6 +204,8 @@ export interface FrameResult {
   show?: ShowWish[];
   /** Messages to the devices of the room. Absent: none. */
   said?: Said[];
+  /** What the phones shall show: of the first *Phone* that is on. Null: none is on, they show "Look at the wall". Absent: there is no *Phone*. */
+  phone?: PhoneShown | null;
 }
 /** Pure as well. What a different frame rate may change, and what it may not, is in build.md §5. */
 export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit, state: FrameState, frame: FrameIn, probe?: Probe) => FrameResult;
@@ -205,7 +214,7 @@ export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit,
 export interface Probe { enter(): void; leave(key: string, again?: boolean): void }
 
 /** Everything to save so a visit goes on the same after a crash. Plain JSON. */
-export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[]; /** The next number for a person, once somebody was there: none may come twice in a visit. */ people?: number }
+export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[]; /** The next number for a person, once somebody was there: none may come twice in a visit. */ people?: number; /** The same for phones. */ phones?: number }
 
 /** Said to the author, on the thing that has the problem. */
 export interface Problem { level: 'error' | 'warning'; text: string; /** Nothing to repair: said on the node, and left out of *To look at*. */ quiet?: true; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id; /** Of the room. */ device?: Id; /** In a ForEach or Repeat: in how many of its runs, the `Index` of the first one, and its number. */ runs?: { many: number; first: number; run: RunId } }

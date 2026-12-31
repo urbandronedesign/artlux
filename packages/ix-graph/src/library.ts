@@ -1,5 +1,5 @@
 // The code of the first nodes. Names, pins and texts come from the contracts, so the canvas and the check see the same ones.
-import { dateParts, DRAW, HEARS_SENSOR, keysUsed, LIBRARY, NOON, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
+import { dateParts, DRAW, HEARS_SENSOR, keysUsed, LIBRARY, NOON, phonesUsed, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
 import { WIDGET_CODE } from './widgets.ts';
 import { clock, clockFrom } from './clock.ts';
 import type { Clock, Fire } from './clock.ts';
@@ -27,7 +27,7 @@ import { OBJECTS_CODE, shortWay } from './objects.ts';
 import { PEOPLE_CODE } from './people.ts';
 import { TRACKING_CODE } from './tracking.ts';
 import { createTimeline, updateTimeline } from './timeline.ts';
-import type { Colour, KeyMarks, Ms, NodeDef, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
+import type { Colour, KeyMarks, PhoneMarks, Ms, NodeDef, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
 const code = <M>(c: Code<M>): Code<M> => c;
@@ -238,12 +238,12 @@ const CODE: Record<string, Code<any>> = {
   }),
 
   // `seen`: each finger and puck at the last place that counted.
-  'artlux/idle@1': code<{ last: Ms; done: boolean; seen: Record<string, Point & { turned: number }> | null; keys?: KeyMarks }>({
+  'artlux/idle@1': code<{ last: Ms; done: boolean; seen: Record<string, Point & { turned: number }> | null; keys?: KeyMarks; phones?: PhoneMarks }>({
     create: ctx => ({ last: ctx.t - ctx.dt, done: false, seen: null }),
     update: (ctx, i, m) => {
       const length = num(ctx.set.Seconds) * 1000, fire: Fire = [], seen: Record<string, Point & { turned: number }> = {};
       let { last, done } = m, used = false;
-      const keys = keysUsed(ctx.keys, m.keys);
+      const keys = keysUsed(ctx.keys, m.keys), phones = phonesUsed(ctx.phones, m.phones);
       // After a restart the table finds the fingers again, one with a new number: what lay there is not somebody who comes, or goes.
       const look = (key: string, p: Point, turned: number, found = false) => {
         const was = m.seen && Object.hasOwn(m.seen, key) ? m.seen[key]! : null, same = was !== null && away(was, p) <= STILL_MM && Math.abs(turned - was.turned) <= STILL_DEGREES;
@@ -257,7 +257,7 @@ const CODE: Record<string, Code<any>> = {
       if (m.seen && Object.keys(m.seen).some(k => !Object.hasOwn(seen, k) && !ctx.resumed)) used = true;
       if (!m.seen) used = false;   // what lay there before is not somebody who comes
       // A key that is down already is no press: only what changed counts, so this stands behind the line above.
-      if (keys.used) used = true;
+      if (keys.used || phones.used) used = true;
       // Told from outside, such as by People: a level, not a moment. While it is on the time never runs out, and turning on wakes like a hand.
       const somebody = i.Somebody === true;
       if (somebody) used = true;
@@ -266,7 +266,7 @@ const CODE: Record<string, Code<any>> = {
       // Used in the very image in which the time is over: somebody is there, so nothing is said.
       if (!done && !somebody && last + length <= ctx.t && !(used && last + length === ctx.t)) { fire.push({ pin: 'Goes Idle', t: last + length }); done = true; }
       if (used) { if (done) fire.push({ pin: 'Goes Active' }); last = ctx.t; done = false; }
-      return { out: { Active: !done, Since: (ctx.t - last) / 1000 }, memory: { last, done, seen, ...(Object.keys(keys.marks).length && { keys: keys.marks }) }, fire };
+      return { out: { Active: !done, Since: (ctx.t - last) / 1000 }, memory: { last, done, seen, ...(Object.keys(keys.marks).length && { keys: keys.marks }), ...(Object.keys(phones.marks).length && { phones: phones.marks }) }, fire };
     },
   }),
 

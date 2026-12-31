@@ -1,6 +1,6 @@
 // One visit that runs, without any window: table, graph, logic and room, joined frame by frame (build.md §5, "One frame").
-import { FORMAT, PUCKS } from '@artlux/ix-contracts';
-import type { AvFacts, Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Probe, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, TalkFacts, Value, Visit, WallClock } from '@artlux/ix-contracts';
+import { isPhoneId, phoneSecrets, withoutSecrets, FORMAT, PUCKS } from '@artlux/ix-contracts';
+import type { PhoneFacts, AvFacts, Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Probe, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, TalkFacts, Value, Visit, WallClock } from '@artlux/ix-contracts';
 import { startVisit, step } from '@artlux/ix-logic';
 import { evaluateFrame, isLane, lanesIn, partAt, registry as library, startFrame } from '@artlux/ix-graph';
 import { startTable, stepTable } from '@artlux/ix-table';
@@ -15,7 +15,7 @@ export type { KeyHearing, KeyPress, ReaderState } from './keys.ts';
 export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, testTable, touchable } from './touch.ts';
 export type { BlockButton, Touchable } from './touch.ts';
 
-export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; tables?: PlayIn['tables']; folders?: PlayIn['folders']; show?: ShowFacts; av?: AvFacts; talk?: TalkFacts; /** What stands on the table at the start. */ objects?: PlayIn['objects']; /** Who is on the floor at the start. */ people?: PlayIn['people']; /** What is down at the start. */ keys?: PlayIn['keys']; /** Which live senders give pictures at the start. */ feeds?: PlayIn['feeds']; /** Only at the start: which chance this visit has. The app gives a new number each time; without one every start is the same, which a test and a preview want. */ chance?: number }
+export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; tables?: PlayIn['tables']; folders?: PlayIn['folders']; show?: ShowFacts; av?: AvFacts; talk?: TalkFacts; /** What stands on the table at the start. */ objects?: PlayIn['objects']; /** Who is on the floor at the start. */ people?: PlayIn['people']; /** What is down at the start. */ keys?: PlayIn['keys']; /** The phones at the start. */ phones?: PlayIn['phones']; /** Which live senders give pictures at the start. */ feeds?: PlayIn['feeds']; /** Only at the start: which chance this visit has. The app gives a new number each time; without one every start is the same, which a test and a preview want. */ chance?: number }
 /** A value: every function gives a new one. The app reads `visit` (which runs a button may name, which states are active) and, after a restore, `t`: its clock goes on from there. */
 interface Brief { id: number; x: number; y: number; more: boolean }
 export interface Play {
@@ -51,6 +51,10 @@ export interface Play {
   readonly turned: Partial<Record<PuckId, number>>;
   /** Not saved: after a restore a trouble that goes on is said once more. */
   readonly said: Said;
+  /** The parts of the addresses of the phones that this visit has been told: `savePlay` keeps none of them. */
+  secrets?: readonly string[];
+  /** The next number for a phone that is new, in this visit: whoever counts them (the app) goes on from here after a restart. */
+  phones?: { visit: number; next: number };
 }
 interface Said {
   /** Lines that may repeat, and the last image each was in; the oldest first. */
@@ -73,13 +77,14 @@ const make = (project: Project, visit: Visit, frame: FrameState, orders: Order[]
 /** The first frame is computed at once, so the room is right from the first moment. */
 export function startPlay(project: Project, t: Ms, options: PlayOptions = {}): Played {
   const s = startVisit(project, t, options.chance);
-  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }), ...(options.tables && { tables: options.tables }), ...(options.folders && { folders: options.folders }), ...(options.show && { show: options.show }), ...(options.av && { av: options.av }), ...(options.talk && { talk: options.talk }), ...(options.objects && { objects: options.objects }), ...(options.people && { people: options.people }), ...(options.keys && { keys: options.keys }), ...(options.feeds && { feeds: options.feeds }) }, s.log);
+  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }), ...(options.tables && { tables: options.tables }), ...(options.folders && { folders: options.folders }), ...(options.show && { show: options.show }), ...(options.av && { av: options.av }), ...(options.talk && { talk: options.talk }), ...(options.objects && { objects: options.objects }), ...(options.people && { people: options.people }), ...(options.keys && { keys: options.keys }), ...(options.phones && { phones: options.phones }), ...(options.feeds && { feeds: options.feeds }) }, s.log);
 }
 
 /** The visit hears of it at the next frame. */
 export const changeProject = (play: Play, project: Project): Play => project === play.project ? play : { ...play, project, edited: 'edited' };
 
-export const savePlay = ({ visit, frame, orders, pucks, people }: Play): PlaySave => ({ format: FORMAT, visit, frame, orders, pucks, ...(people.next > 1 && { people: people.next }) });
+// The address of the phones holds the key that lets them in. A node may have put it anywhere, into a picture or a channel: so every word of the save is looked at.
+export const savePlay = ({ visit, frame, orders, pucks, people, phones, secrets }: Play): PlaySave => withoutSecrets({ format: FORMAT, visit, frame, orders, pucks, ...(people.next > 1 && { people: people.next }), ...(phones && phones.next > 1 && { phones: phones.next }) }, secrets ?? []);
 
 export function restorePlay(project: Project, save: PlaySave, options: PlayOptions = {}): { ok: true; play: Play } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason });
@@ -87,11 +92,23 @@ export function restorePlay(project: Project, save: PlaySave, options: PlayOptio
   try {
     if (![save.visit.now, save.frame.t, save.visit.nextRun].every(Number.isFinite) || !save.visit.runs[0]) return no('the save is damaged');
     const here = PUCKS.filter(p => save.visit.pucks[p]?.here);
-    const play: Play = { ...make(project, save.visit, save.frame, [...save.orders], options), ...(here.length && { table: startTable(options.table ?? NO_PUCKS, here) }), edited: 'restored', restored: true, waiting: { pucks: here, from: null }, people: startNumbers(save.visit.visit, Number.isSafeInteger(save.people) && save.people! > 0 ? save.people : 1), pucks: (save.pucks ?? []).filter(p => here.includes(p.puck) && [p.at.x, p.at.y, p.angle, p.turned].every(Number.isFinite)) };
+    const play: Play = { ...make(project, save.visit, save.frame, [...save.orders], options), ...(here.length && { table: startTable(options.table ?? NO_PUCKS, here) }), edited: 'restored', restored: true, waiting: { pucks: here, from: null }, people: startNumbers(save.visit.visit, Number.isSafeInteger(save.people) && save.people! > 0 ? save.people : 1), ...(isPhoneId(save.phones) && { phones: { visit: save.visit.visit, next: save.phones } }), pucks: (save.pucks ?? []).filter(p => here.includes(p.puck) && [p.at.x, p.at.y, p.angle, p.turned].every(Number.isFinite)) };
     // A frame for nothing: a save cut in the middle by the crash must be refused here, not stop the piece at its first image.
     const { failed } = image(play, { t: play.t, touch: [], hands: [] });
     return failed.length ? no(`the save is damaged: ${failed[0]}`) : { ok: true, play };
   } catch (e) { return no(`the save is damaged: ${e instanceof Error ? e.message : e}`); }
+}
+
+/** Each visit has another key, and an old one opens nothing. So a piece that runs for months keeps only the last ones. */
+const MAX_SECRETS = 16;
+/** What a play keeps of the phones of this image: the words that must not be saved, and the next free number. */
+function phonesNow({ secrets = [], phones }: Play, facts: PhoneFacts | undefined, visit: number): Pick<Play, 'secrets' | 'phones'> {
+  if (!facts) return {};
+  const more = phoneSecrets(typeof facts.address === 'string' ? facts.address : '').filter(s => !secrets.includes(s));
+  // Numbers are given once in a visit; a new one begins at 1.
+  let next = phones?.visit === visit ? phones.next : 1;
+  for (const p of facts.here) if (isPhoneId(p?.id) && p.id >= next) next = p.id + 1;
+  return { ...(more.length && { secrets: [...secrets, ...more].slice(-MAX_SECRETS) }), phones: { visit, next } };
 }
 
 /** What the caller gave stays the caller's: the graph freezes what it reads. No NaN gets in, a save could not hold it. */
@@ -250,7 +267,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const { numbers, people } = numbered(play.people, visit.visit, input.people, t), seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.tables && { tables: input.tables }), ...(input.folders && { folders: input.folders }), ...(input.av && { av: input.av }), ...(input.talk && { talk: input.talk }), ...(input.objects && { objects: input.objects }), ...(people && { people }), ...(input.keys && { keys: input.keys }), ...(input.feeds && { feeds: input.feeds }), ...(input.show && { show: input.show }) }, probe), still);
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.tables && { tables: input.tables }), ...(input.folders && { folders: input.folders }), ...(input.av && { av: input.av }), ...(input.talk && { talk: input.talk }), ...(input.objects && { objects: input.objects }), ...(people && { people }), ...(input.keys && { keys: input.keys }), ...(input.phones && { phones: input.phones }), ...(input.feeds && { feeds: input.feeds }), ...(input.show && { show: input.show }) }, probe), still);
   Object.freeze(frame.values);
 
   lanes = frame.values;
@@ -270,9 +287,9 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
 
   const room = attempt('The room', () => evaluateRoom(project, frame.values, t), { t, screens: {}, strips: {}, problems: [] }), few = news(play.said, log, t, visit.visit !== seen.visit), told = full ? whole(play.said, few.said, log) : few;
   return {
-    play: { ...play, visit, t, table: table.state, taken, brief, came, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, away, people: numbers, turned, said: told.said },
+    play: { ...play, ...phonesNow(play, input.phones, visit.visit), visit, t, table: table.state, taken, brief, came, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, away, people: numbers, turned, said: told.said },
     failed,
-    out: { values: frame.values, visit: seen, room, pucks: poses, ...(table.waiting && { waiting: table.waiting }), ...(people && { people }), touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, ...(frame.show && { show: frame.show }), ...(frame.said && { said: frame.said }), problems: [...said, ...frame.problems, ...room.problems] },
+    out: { values: frame.values, visit: seen, room, pucks: poses, ...(table.waiting && { waiting: table.waiting }), ...(people && { people }), touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, ...(frame.show && { show: frame.show }), ...(frame.said && { said: frame.said }), ...(frame.phone !== undefined && { phone: frame.phone }), problems: [...said, ...frame.problems, ...room.problems] },
   };
 }
 

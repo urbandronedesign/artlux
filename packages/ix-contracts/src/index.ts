@@ -34,6 +34,7 @@ export * from './area.ts';
 export * from './objects.ts';
 export * from './people.ts';
 export * from './keys.ts';
+export * from './phone.ts';
 export * from './person.ts';
 export * from './tracking.ts';
 export * from './trigger-zone.ts';
