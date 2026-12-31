@@ -50,6 +50,12 @@ test('what is said of a button holds: its event is wired in the edit that makes 
   await d.edit([{ do: 'makePuck', puck: 1, name: 'Menu', things: [{ use: 'button', name: 'Back' }] }, { do: 'addArrow', machine: { graph: 'root', node: 'logic' }, arrow: { id: 'a9', from: 'day', to: 'rest', when: { word: 'back' } } }, { do: 'connect', from: 'menu.Back', to: 'logic.back' }]);
 });
 
+test('find: a wish of node names gives the nodes first, and only a first recipe is written out', async () => {
+  const d = new Desk(empty()), first = async (words: string) => (await d.ok('find', { words })).split('\n')[0]!;
+  assert.match(await first('puck on the table'), /^artlux\/puck@1 /); assert.match(await first('show text on a screen'), /^recipe /);
+  assert.equal((await d.ok('find', { words: 'two people wait for both pucks', max: 4 })).match(/Written out, it is:/g)?.length, 1);
+});
+
 test('every edit of the contract is in the language, and its example is right', () => {
   for (const k of DOS) assert.match(GRAMMAR, new RegExp(`\\b${k}\\b`), k);
   for (const k of DOS) assert.equal((EXAMPLES[k] as Edit).do, k);
