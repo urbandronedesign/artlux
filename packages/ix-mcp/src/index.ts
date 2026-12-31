@@ -1,4 +1,5 @@
 export { createTools, INSTRUCTIONS } from './tools.ts';
+export { toolName } from './loosen.ts';
 export { apart, rehearseApart } from './apart.ts';
 export type { Simulate } from './simulate.ts';
 export type { Rehearse } from './rehearse.ts';

@@ -30,7 +30,7 @@ test('the versions before it: initialize first', async () => {
   const n = l.out.length; l.hear('{"jsonrpc":"2.0","method":"notifications/initialized"}'); await new Promise(r => setTimeout(r, 10)); assert.equal(l.out.length, n, 'a notification has no answer');
   const t = await l.ask(3, 'tools/list'); assert.equal(t.result.tools.length, 7); assert.equal(t.result.resultType, undefined);
   const bad = await l.ask(4, 'tools/call', { name: 'look', arguments: { at: ['root/x'] } }); assert.equal(bad.result.isError, true); assert.match(bad.result.content[0].text, /no node "x"/);
-  assert.equal((await l.ask(5, 'tools/call', { name: 'look' })).result.isError, false);
+  assert.equal((await l.ask(5, 'tools/call', { name: 'look' })).result.isError, false); assert.equal((await l.ask(50, 'tools/call', { name: 'functions.Look' })).result.isError, false, 'the same tool, written otherwise');
   assert.equal((await l.ask(6, 'tools/call', { name: 'delete_all' })).error.code, -32602); assert.equal((await l.ask(7, 'tools/call', {})).error.code, -32602); assert.equal((await l.ask(8, 'resources/list')).error.code, -32601);
 });
 test('what is not a message is answered with its error, and the next one works', async () => {

@@ -271,7 +271,7 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
     assert.match(await c.ok('find', { words: 'play a film' }), /artlux\/timeline@1/);
     for (const u of ['lfo', 'damper', 'multiply', 'framedelay', 'timeline', 'switch', 'table', 'screen', 'led-strip', 'button', 'dial', 'puck-page', 'video-file', 'hour-to-value']) assert.ok((await c.ok('find', { words: '' })).includes(u) || (await c.ok('find', { words: u.replace('-', ' ') })).includes(u), u);
     await c.ok('find', { words: 'zzzz qqqq' });
-    await c.ok('find'); await c.no('find', { words: 3 }); await c.no('find', { words: 'x', max: 0 }); await c.no('find', { words: 'x', max: 11 }); await c.no('find', { words: 'x'.repeat(301) });
+    await c.ok('find'); await c.no('find', { words: 3 }); await c.no('find', { words: 'x', max: 0 }); assert.match(await c.ok('find', { words: 'x', max: 11 }), /Taken as max 10, the most\.$/); await c.no('find', { words: 'x'.repeat(301) });
     assert.match(await c.ok('check'), /No problem/);
     await c.no('check', { speed: true }); await c.no('check', { from: 1.5 });
     assert.equal((await c.rpc('tools/call', { name: 'now', arguments: {} })).error.code, -32602);

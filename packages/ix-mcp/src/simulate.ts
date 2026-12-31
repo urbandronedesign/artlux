@@ -17,7 +17,7 @@ import { channels, onTable, outputs, pucks, puckOf, room, runsOf, states } from 
 export const MAX_SECONDS = 600, MAX_MOVES = 100;
 const FRAME = 1000 / 30, WORK_MS = 40;
 export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; down?: string; move?: string; up?: string; who?: string; hold?: number; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[]; clock?: string; day?: number; message?: string; put?: string; take?: string; off?: string; on?: string; person?: string }
-const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take', 'off', 'on', 'person'] as const;
+export const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'down', 'move', 'up', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock', 'message', 'put', 'take', 'off', 'on', 'person'] as const;
 /** "puck:menu/Films": the item of the only menu that has it. */
 function itemName(p: Project, s: string): string {
   const [, id, name] = /^puck:([^/]+)\/([^/]+)$/.exec(s) ?? [], g = id !== undefined && Object.hasOwn(p.pucks, id) ? p.pucks[id]!.graph : null;

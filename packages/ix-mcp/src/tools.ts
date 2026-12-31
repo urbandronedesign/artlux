@@ -14,6 +14,7 @@ import type { Box, Fit, SeeArgs } from './eyes.ts';
 import type { Host } from './host.ts';
 import { rgbOf } from './pixels.ts';
 import { covers, loose as looseEnds, stillSaid } from './loose.ts';
+import { example, loosen, placed, toolName } from './loosen.ts';
 import { remember } from './place.ts';
 import type { Given } from './place.ts';
 import { readyNamed, readyScenes, search, WAYS } from './library.ts';
@@ -21,7 +22,7 @@ import { noChoice, resized, spoiled } from './pucks.ts';
 import { showTools } from './schedule.ts';
 import { nodeFor, skill } from './skill.ts';
 import { detail, digest, hasCode, overview, problemLine, rev } from './outline.ts';
-import { MAX_MOVES, MAX_RUNNING, MAX_SECONDS, MOVE, running, simulate, tooMany, WITH } from './simulate.ts';
+import { MAX_MOVES, MAX_RUNNING, MAX_SECONDS, MOVE, running, simulate, tooMany } from './simulate.ts';
 import type { Move, Simulate } from './simulate.ts';
 import { rehearseDrawn, touches } from './drawn.ts';
 import { onePuck, rehearse, told as rehearsed } from './rehearse.ts';
@@ -86,8 +87,6 @@ const dumb = (s: Schema): Schema => { const { description: _, ...r } = s; return
 /** What is looked at before an edit is tried. The rest is said by the edit itself, which knows what is there. */
 const LOOSE: Schema = { ...EDITS, items: { type: 'object', properties: { do: { type: 'string' } }, required: ['do'] } };
 const loose = (s: Schema): Schema => (s.properties?.edits ? { ...s, properties: { ...s.properties, edits: LOOSE } } : s.properties?.more ? { ...s, properties: { ...s.properties, more: { ...s.properties.more, items: { type: 'object', properties: Object.fromEntries(Object.entries(s.properties).filter(([k]) => k !== 'more' && k !== 'why')), required: ['code'], additionalProperties: false } } } } : s);
-/** Where null says something. */
-const NULLS: Record<string, string> = { setInput: 'input', setPuck: 'puck', moveArrow: 'before', setSheet: 'sheet', setTracks: 'tracks' };
 const PIN: Schema = { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', description: 'number, switch, text, choice, colour, point, list or picture' }, value: { description: 'its first value' }, min: { type: 'number' }, max: { type: 'number' } }, required: ['name'] };
 /** What both tools for code take. */
 const CODE: Record<string, Schema> = {
@@ -103,45 +102,6 @@ const CODE: Record<string, Schema> = {
 const unseen = (m: Schema): Schema => { const p = m.properties as Record<string, Schema>; return { ...m, properties: { ...p, tap: { ...p.tap!, description: String(p.tap!.description).replace('hear it only with the tool see', 'are not tried by it') } } }; };
 /** For the second tool that takes them. */
 const again = (l: Record<string, Schema>): Record<string, Schema> => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, k === 'as' || k === 'code' ? { ...dumb(v), description: 'as for try_code' } : dumb(v)]));
-/** Several things in one move of a visit: one after the other, in the only order that makes sense. */
-function apart(m: unknown): unknown[] {
-  if (typeof m !== 'object' || m === null || Array.isArray(m)) return [m];
-  const o = m as Record<string, unknown>, has = ['newVisit', 'clock', 'go', 'on', 'off', 'put', 'place', 'down', 'move', 'set', 'message', 'turn', 'press', 'wait', 'tap', 'up', 'until', 'lift', 'take', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
-  if (!has.length && Array.isArray(o.values) && Object.keys(o).length === 1) return [{ look: true, values: o.values }];
-  if (has.length < 2 || ['set', 'turn', 'message'].filter(v => has.includes(v)).length > 1 || Object.keys(o).some(k => !has.includes(k) && !all.includes(k))) return [m];
-  return has.map(v => ({ [v]: o[v], ...Object.fromEntries((WITH[v] ?? []).filter(k => o[k] !== undefined).map(k => [k, o[k]])) }));
-}
-/** What a model writes that is not what the schema says, and can only mean one thing. */
-function lenient(name: string, args: unknown): unknown {
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) return args ?? {};
-  // Null for "nothing": many models fill in every field they were shown.
-  const a: Record<string, unknown> = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null && v !== undefined));
-  for (const k of ['edits', 'script', 'at', 'values', 'inputs', 'outputs', 'events']) {
-    let v = a[k];
-    if (v === undefined) continue;
-    if (typeof v === 'string' && /^\s*[[{]/.test(v)) try { v = JSON.parse(v); } catch { /* The check says what it should be. */ }
-    a[k] = Array.isArray(v) ? v : v === '' ? [] : [v];
-  }
-  // An edit that was put inside of one of its own fields: {"arrow": {"do": …}}.
-  if (Array.isArray(a.edits)) a.edits = a.edits.map(e => { if (typeof e !== 'object' || e === null || 'do' in e) return e; const inner = Object.values(e).filter(x => typeof x === 'object' && x !== null && 'do' in x); return inner.length === 1 ? { ...Object.fromEntries(Object.entries(e).filter(([, x]) => x !== inner[0])), ...inner[0] as object } : e; });
-  // The reason belongs to the whole call: written once more in an edit, it says nothing.
-  if (Array.isArray(a.edits)) a.edits = a.edits.map(e => (typeof e === 'object' && e !== null && !Array.isArray(e) ? Object.fromEntries(Object.entries(e as Record<string, unknown>).filter(([k, v]) => k !== 'why' && (v !== null || k === 'machine') || NULLS[(e as { do?: string }).do ?? ''] === k)) : e));
-  // A puck UI "of no puck" is for both: left out, that is what is meant.
-  if (Array.isArray(a.edits)) a.edits = a.edits.map(e => (typeof e === 'object' && e !== null && (e as { do?: unknown }).do === 'setPuck' && !['puck', 'during', 'states', 'while'].some(k => k in e) ? { ...e, puck: null } : e));
-  // A long reason is no reason to send everything again.
-  if (typeof a.why === 'string' && a.why.length > 160) a.why = `${a.why.slice(0, 157)}…`;
-  // The same for a schedule, whose lists hold lists.
-  if (name === 'propose_show') { const bare = (v: unknown): unknown => (Array.isArray(v) ? v.filter(x => x !== null).map(bare) : typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, bare(x)])) : v); for (const k of Object.keys(a)) a[k] = bare(a[k]); }
-  // Wait, then look: the order in which it is meant.
-  if (Array.isArray(a.script)) a.script = a.script.map(m => { if (typeof m !== 'object' || m === null || !('wait' in m) || !('until' in m)) return m; /* "Wait until": as long as one of them says. */ const { wait, within, ...rest } = m as Record<string, unknown>; return { ...rest, within: Math.max(Number(within) || 0, (Number(wait) || 0) + 5) }; });
-  // {"wait": 1, "values": […]}: wait, then look at them. An empty list asks for nothing.
-  if (Array.isArray(a.script)) a.script = a.script.map(m => { if (typeof m !== 'object' || m === null || !Array.isArray(m.values) || 'look' in m) return m; const { values, ...rest } = m as Record<string, unknown>; return (values as unknown[]).length ? { ...rest, values, look: true } : rest; }).flatMap(apart);
-  if (name === 'look' && Array.isArray(a.at)) a.at = a.at.filter(x => x !== '');
-  for (const k of ['inputs', 'outputs']) if (name.endsWith('_code') && Array.isArray(a[k])) a[k] = (a[k] as unknown[]).map(x => (typeof x === 'string' ? named(x) : x));
-  return a;
-}
-/** "Size" is a number; "Colour: colour" says its kind. */
-const named = (s: string) => { const m = /^(.*?)\s*[:(]\s*(\w+)\)?$/.exec(s); return m ? { name: m[1], kind: m[2]!.toLowerCase().replace(/^color$/, 'colour').replace(/^bool(ean)?$/, 'switch').replace(/^string$/, 'text') } : { name: s, kind: 'number' }; };
 const props = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false });
 const reads = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const, writes = { ...reads, readOnlyHint: false, idempotentHint: false } as const;
 /** A right call of each, shown when the arguments are wrong. */
@@ -417,7 +377,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const real = await host.project(), { p, note } = await base(real), from = a.from ?? 0, drawn = a.at?.includes('assets') ? referenceLines(await sketches()) : [];
       if (!a.at?.length) return `${head(real)}${(await host.notices?.() ?? []).map(n => `\nNOTICE: ${line(n, 600)}`).join('')}${note}\nIn lists, .Film > day."Film 1" is a wire from pin Film to ["day", "Film 1"].\n${page([...deadLines(p), ...fullPages(p), ...overview(p, await problems(p)), ...await total(p), ...(Object.keys(p.root.nodes).length ? [] : [`## The piece is empty. How to begin\nThe wish is seldom called like a recipe, but is often built like one: a shelf of jars is "rows of one thing made of parts". ${readyScenes()}\nfind with the name shows its nodes. Several can go into one piece. No recipe comes near, or the thing moves and answers in its own way: one node of own code (write_code), with inputs for what the author may want to change. That is quicker and surer than thirty single nodes.`]), ...referenceLines(await sketches())], from, n => `look with "from": ${n}`)}`;
       const c = a.at.some(x => /^assets(\/|$)/.test(x)) ? await content() : null;
-      return `${head(real)}${p === real ? '' : note}\n${page([...a.at!.flatMap(x => { const ready = readyNamed(p, x); const full = ready === null && a.at!.length === 1 && /^(root|block:|puck:)/.test(x) && !x.includes('/') ? fullPage(p, x) : null; return ready === null ? [...(full ? [full] : []), ...detail(p, x, c), ...(x === 'assets' ? drawn : [])] : [`${line(x, 80)} is not in the piece yet. It is a finished building block of the app:`, ...search(p, `building block ${ready}`, 1).split('\n')]; }), ...await weights(p, a.at, c)], from, n => `the same call with "from": ${n}`)}`;
+      return `${head(real)}${p === real ? '' : note}\n${page([...a.at!.flatMap(x => { const ready = readyNamed(p, x); const full = ready === null && a.at!.length === 1 && /^(root|block:|puck:)/.test(x) && !x.includes('/') ? fullPage(p, x) : null; return ready === null ? [...(full ? [full] : []), ...placed(p, x, at => detail(p, at, c)), ...(x === 'assets' ? drawn : [])] : [`${line(x, 80)} is not in the piece yet. It is a finished building block of the app:`, ...search(p, `building block ${ready}`, 1).split('\n')]; }), ...await weights(p, a.at, c)], from, n => `the same call with "from": ${n}`)}`;
     },
     async find(a: { words?: string; max?: number }) {
       const w = a.words ?? '', next = host.tryCode ? 'try_code' : 'write_code'; let how = skill(w, next); if (how !== null) for (const k of ['ThreeJS', 'ShaderMaterial', 'Shader']) if (how.startsWith(`The code of a ${k}.`)) told.add(k);
@@ -541,17 +501,18 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
 
   // One at a time: an edit is tried on the project it will be applied to.
   let queue: Promise<unknown> = Promise.resolve();
-  const answer = async (name: string, args: unknown, signal?: AbortSignal): Promise<Said> => {
-    const tool = list.find(t => t.name === name);
+  const answer = async (asked: string, args: unknown, signal?: AbortSignal): Promise<Said> => {
+    // The name is put right first: all that follows, and whoever counts, sees one name for one tool.
+    const name = toolName(String(asked), list.map(t => t.name)) ?? String(asked), tool = list.find(t => t.name === name);
     const bad = (t: string): Said => ({ text: t.length > MAX_ANSWER + 2000 ? `${t.slice(0, MAX_ANSWER + 2000)}… cut: too long to show whole` : t, isError: true }), teach = (failed: boolean, a: unknown) => (failed && /_code$/.test(name) ? rules(a as CodeArgs) : '');
     if (!tool) return bad(`There is no tool ${quote(name)}. There is: ${list.map(t => t.name).join(', ')}.`);
     if (signal?.aborted) return bad('Cancelled. Nothing was done.');
     reached = false; shown = undefined;
     let a: any = {};
     try {
-      a = lenient(name, args); const e = wrong(a, loose(tool.inputSchema));
-      if (e) return bad(`${e}. Nothing was done.\nCall ${name} again like this: ${json(CALLS[name])}`);
-      let t = await run[name]!(a, signal); if (!host.see) t = t.replaceAll('is only felt with the tool see', 'is not tried here').replaceAll(' Call see with this same script', ''); t += teach(t.startsWith('IT DOES NOT RUN'), a); const png = shown as Uint8Array | undefined; return { ...(png && { png }), text: t.length > MAX_ANSWER + 2000 ? `${t.slice(0, MAX_ANSWER + 2000)}… cut: too long to show whole. Ask for less at once` : t, isError: false }; } catch (x) {
+      const taken = loosen(name, args, loose(tool.inputSchema)); a = taken.args; const e = wrong(a, loose(tool.inputSchema));
+      if (e) return bad(`${e}. Nothing was done.\nCall ${name} again like this: ${json(example(CALLS[name]!, a, loose(tool.inputSchema)))}`);
+      let t = await run[name]!(a, signal); if (taken.said.length) t += `\n${taken.said.join('\n')}`; if (!host.see) t = t.replaceAll('is only felt with the tool see', 'is not tried here').replaceAll(' Call see with this same script', ''); t += teach(t.startsWith('IT DOES NOT RUN'), a); const png = shown as Uint8Array | undefined; return { ...(png && { png }), text: t.length > MAX_ANSWER + 2000 ? `${t.slice(0, MAX_ANSWER + 2000)}… cut: too long to show whole. Ask for less at once` : t, isError: false }; } catch (x) {
       // What it quotes comes from the piece as often as from the call.
       if (x instanceof Refusal) return bad(x.message + (x.message.includes('"') ? `\n${DATA}` : '') + teach(!signal?.aborted, a));
       // A fault here, or data nested without end. No stack: it would tell where things are on this PC.
