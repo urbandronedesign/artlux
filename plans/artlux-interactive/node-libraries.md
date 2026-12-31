@@ -327,7 +327,7 @@ A sheet saved as CSV lies in the project. Each column is an output.
 - Excel may hold the file for a moment while it saves: we try again, and until then the last good table stays.
 - The old Macintosh letters are not known by themselves. Then `é` looks wrong in the preview of Content; the page says to choose *CSV UTF-8*.
 
-*This table is from knowledge, not yet from files.* Step 1.7a begins with real files: the same small sheet saved from Excel in French and in English, in each of the three ways, and from LibreOffice. They go into the tests as they are, byte for byte, and they decide.
+**Real files are not tried yet.** This table is from knowledge. The reader (1.7a, `ix-contracts/src/csv.ts`) and its tests use files that we wrote ourselves in these forms, byte for byte. When there are real ones, saved from Excel in French and in English in each of the three ways, and from LibreOffice, they go into the tests as they are, and they decide.
 
 - **1.7a, the file:** content kind `table` (`csv`, `tsv`, and `txt` only when it is chosen for a table), a reader in `ix-contracts` with no Node in it, a small preview in Content, the facts to the graph (as the lengths of films go there), also for the assistant's rehearsal and the tests.
 - **1.7b, the node:** own pins by `Columns`, as *ThreeJS* has. In the panel the columns of the file stand there to be ticked; nobody needs to type them.
