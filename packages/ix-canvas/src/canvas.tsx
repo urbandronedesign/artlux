@@ -369,8 +369,8 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
   };
   // A click on an empty part of a button-less area must bring the keys back here.
   const focus = (e: React.PointerEvent) => { if (!(e.target as Element).closest('input,select,textarea,button,.ixp,.ixk,.m-light,[tabindex="0"]')) root.current?.focus({ preventScroll: true }); };
-  /** What was written is kept before anything else is chosen: the field goes away with its thing. */
-  const keep = (e: React.PointerEvent) => { endStep(); const f = document.activeElement; if (f instanceof HTMLElement && f.matches(TEXT) && !(f.closest('label') ?? f).contains(e.target as Element)) f.blur(); };
+  /** What was written is kept before anything else is chosen: the field goes away with its thing. Inside the node browser nothing is kept: after a click on a category or a group the keys still go to the search field. */
+  const keep = (e: React.PointerEvent) => { endStep(); const f = document.activeElement; if (f instanceof HTMLElement && f.matches(TEXT) && !(f.closest('label, .add') ?? f).contains(e.target as Element)) f.blur(); };
   const size = (e: React.PointerEvent, put: (r: DOMRect, e: PointerEvent) => Partial<View>, of: string) => { const r = root.current!.querySelector(of)!.getBoundingClientRect(), was = view.get(); e.preventDefault(); gesture(e, { move: ev => view.set(put(r, ev)), cancel: () => view.set({ split: was.split, dockSize: was.dockSize }) }); };
   // What the browser was opened for may go away under it.
   const gone = !!adding && !own(graphAt(project, adding.path)?.nodes ?? {}, adding.waiting?.node ?? '') && (!!adding.waiting || !graphAt(project, adding.path));
