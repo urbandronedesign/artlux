@@ -2589,7 +2589,7 @@ Also found by: layout, ring, arc, row, stack, column, container, box, arrange.
 
 Films, images, colours, effects.
 
-- **Files:** VideoFile, FilmInfo, ImageFile
+- **Files:** VideoFile, FilmInfo, ImageFile, PictureFolder
 - **Live:** VideoIn, NDIReceiver, SpoutReceiver
 - **Make:** Noise, Cells, Gradient, Checkerboard, Stripes, Plasma, Water, Halo, Tunnel
 - **Colour:** Fill, ValueToColour, FromHSL, ColourAdjust, Levels, MapColour, Invert, Threshold, Posterize, Key
@@ -2648,6 +2648,29 @@ An image of the project. Wire it to a screen, a strip, a Timeline or a shader.
 **Try this (F1):** Click ImageFile. Choose arrow.png in the list of File. The other picture breathes in the same way.
 
 Also found by: picture, photo, still, jpg, png, filetexture, show image, texture, image, file.
+
+### PictureFolder
+
+One picture out of a folder, by its number or its name.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Index** | number | 0 | Which picture. 0 is the first, in the order of the names. After the last it begins again. |
+| **By Name** | text | empty | The name of a file, with or without its ending. While something stands here, Index does nothing. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Folder** | content | nothing | A folder inside "assets", with pictures. Those in a folder below it do not count. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Picture** | picture | The picture. |
+| **Name** (More) | text | The name of its file, without the ending. |
+| **Count** | number | How many pictures lie in the folder. |
+
+**Try this (F1):** Five pictures come, one after the other. Then click Day and write 4 evening in By Name: now it stays evening.
+
+Also found by: folder, images, photos, gallery, slideshow, slide show, album, picture list, image sequence, next picture, directory, foldertexture, switch pictures.
 
 ### VideoIn
 

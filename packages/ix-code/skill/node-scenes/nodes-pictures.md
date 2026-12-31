@@ -7,6 +7,7 @@
 - `video-file` File<file> → Film. A film of the project
 - `film-info` Film<file> → Length. How long a film is
 - `image-file` File<file> → Picture. An image of the project
+- `picture-folder` Index=0, By Name="", Folder<file> → Picture, Name, Count. One picture out of a folder, by its number or its name
 - `fill` Colour=#000000 → Picture. A picture of one plain colour, for a screen
 - `value-to-colour` Value*=0, Colours=2 (2 to 5), Colour 1=#000000, Colour 2=#ffffff, Colour 3=#ffffff, Colour 4=#ffffff, Colour 5=#ffffff, Loop=false → Colour. Changes a number into a colour of a small palette
 - `from-hsl` Hue*=0 turns, Saturation*=1, Lightness*=0.5 → Colour. Makes a colour from three numbers

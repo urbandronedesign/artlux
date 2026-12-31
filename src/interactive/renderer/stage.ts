@@ -32,7 +32,7 @@ export function createStageRuns(o: { /** An engine plays the room. */ wanted: ()
     const x: One = { is, running: null, said: '', saved: performance.now(), rests: false }, { n } = is, presence = createPresence();
     all.set(n, x);
     // Before its first image: a film that ends must do so at the right moment.
-    const known = await createKnown(n)().catch(() => ({ films: {}, tables: {} }));
+    const known = await createKnown(n)().catch(() => ({ films: {}, tables: {}, folders: {} }));
     if (all.get(n) !== x) return;
     let use = false, visit = false;
     const r = run(is.project, createLive(), is.visit, { table: is.table, printed: null }, { door: doorOf(is.side), who: WHO[is.side], session: n, room: () => { /* Main has it from the project itself. */ }, frame: f => { if (air === n && o.wanted()) window.ix.frame(n, f); } }, filesOf(n), {

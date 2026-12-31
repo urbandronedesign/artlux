@@ -1,7 +1,7 @@
 // The patches of the small nodes: decide, keep and count, chance, words, zones, a value on the canvas, and the node Channel.
 // Two of them are also examples of a whole idea: Switch is a film that is never the same twice in a row, AND is a counter that waits for a puck.
 import type { HelpPatch, Value } from '@artlux/ix-contracts';
-import { ASIDE, channel, COLD, coldToWarm, colours, DARK, film, follows, is, layer, node, of, patch, PLANETS, rgb, scene, screen, strip, table, WARM } from './make.ts';
+import { ASIDE, channel, COLD, coldToWarm, colours, DARK, DAY, film, follows, is, layer, node, of, patch, PLANETS, rgb, scene, screen, strip, table, WARM } from './make.ts';
 import type { Idea } from './make.ts';
 import { PLANE } from './codes.ts';
 import { fill, r2, to, wave, with_, words } from './draw.ts';
@@ -92,6 +92,10 @@ export const SMALL_HELP: HelpPatch[] = [
     notes: ['planets.csv is a table, as Excel saves it. Columns says what comes out of it.', 'Give is One row: Row says which planet. Give All rows, and each output is a list.', 'Change the table, save it again, and the piece shows it at once.'],
     columns: [{ wave: wave(0.1) }, { next: to('Next', 0, 8) }, { planets: node('table-file', { File: PLANETS, Columns: 'Planet\nDiameter: number\nColour: colour', Give: 'One row' }, { name: 'Planets' }) }, { size: with_('map-range', { 'In Max': 142984, 'Out Max': 340 }, 'Size') }, { paint: node('fill-paint') }, { disc: with_('circle', { At: { x: 0, y: -60 } }), name: words('', 110, { At: { x: 0, y: 400 } }) }, { sheet: r2() }],
     wires: 'wave.Phase > next.Input; next.Output > planets.Row; planets.Diameter > size.Input; size.Output > disc.Radius; planets.Colour > paint.Colour; paint.Paint > disc.Paint; planets.Planet > name.Text; disc.Layer > sheet.Layers; name.Layer > sheet.Layers' }),
+  h('picture-folder', { title: 'PictureFolder: pictures by number', tryThis: 'Five pictures come, one after the other. Then click Day and write 4 evening in By Name: now it stays evening.',
+    notes: ['All pictures lie in one folder of the project. Index 0 is the first, and after the last it begins again.', 'They come in the order of their names, 2 before 10. So write a number in front.', 'By Name wins over Index. A list or a TableFile can say which picture it is.'],
+    columns: [{ wave: wave(0.1) }, { next: to('Next', 0, 5) }, { day: node('picture-folder', { Folder: DAY }, { name: 'Day' }) }, { picture: with_('draw-picture', { Height: 720, At: { x: 0, y: -70 } }), name: words('', 90, { At: { x: 0, y: 400 } }) }, { sheet: r2() }],
+    wires: 'wave.Phase > next.Input; next.Output > day.Index; day.Picture > picture.Picture; day.Name > name.Text; picture.Layer > sheet.Layers; name.Layer > sheet.Layers' }),
   h('randomizer', { title: 'Randomizer: the same, in another order', show: 'table', tryThis: 'Tap the table with one finger. The letters change their places, like cards that are mixed.',
     notes: ['A list goes in, and the same list comes out in another order. Nothing is lost.', 'It stays until the next Shuffle. With Fixed on, it is the same order at each start.'],
     columns: [{ touches: node('touches'), letters: box('Letters', { Kind: 'List', List: 'A, B, C, D, E' }) }, { cards: node('randomizer'), row: with_('grid-spread', { Rows: 1, Width: 1300 }) }, { words: words('', 160) }, { sheet: r2() }, { wall: screen() }],

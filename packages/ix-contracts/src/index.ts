@@ -16,6 +16,7 @@ export * from './library.ts';
 export * from './formula.ts';
 export * from './csv.ts';
 export * from './table-file.ts';
+export * from './picture-folder.ts';
 export * from './small.ts';
 export * from './touch.ts';
 export * from './travel.ts';

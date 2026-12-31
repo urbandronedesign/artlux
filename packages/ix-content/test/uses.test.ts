@@ -4,7 +4,7 @@ import { libraryPins, writeTracks } from '@artlux/ix-contracts';
 import type { Edit, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, createHistory, did, openProject, saveProject, undo } from '@artlux/ix-project';
-import { codeFiles, missing, nodeFor, pcFonts, place, readDrag, renameContent, renameValue, useFontFile, useInstead, usesByFile, usesOf } from '../src/uses.ts';
+import { codeFiles, missing, nodeFor, pcFonts, place, readDrag, renameContent, renameValue, useFontFile, useInstead, usesByFile, usesFor, usesOf } from '../src/uses.ts';
 
 const run = (p: Project, ...edits: Edit[]): Project => { const r = applyEdits(p, edits, libraryPins); assert.ok(r.ok, r.ok ? '' : r.reason); return r.project; };
 const freeze = <T>(o: T): T => { if (typeof o === 'object' && o !== null && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
@@ -125,4 +125,9 @@ test('a table: its node begins with columns, its file is used, and it follows a 
   const made = nodeFor({ file: 'assets/towns.csv', kind: 'table', columns: 'Town\nYear: number' }); assert.deepEqual(made, { use: 'artlux/table-file@1', set: { File: 'assets/towns.csv', Columns: 'Town\nYear: number' } });
   const p = run(autumn(), { do: 'addNode', graph: 'root', id: 'towns', node: { ...made, at } }); assert.equal(usesByFile(usesOf(p)).get('assets/towns.csv')!.length, 1);
   assert.equal(renameContent(p, 'assets/towns.csv', 'assets/places.csv').root.nodes.towns!.set!.File, 'assets/places.csv');
+});
+test('a folder of pictures: each picture in it is used, the folder follows its name, and no file is missed', () => {
+  const p = run(autumn(), { do: 'addNode', graph: 'root', id: 'birds', node: { use: 'artlux/picture-folder@1', at, set: { Folder: 'assets/Birds' } } }), by = usesByFile(usesOf(p)), who = (f: string) => usesFor(by, f).map(u => u.node);
+  assert.deepEqual(who('assets/birds/jay.jpg'), ['birds']); for (const f of ['assets/birds/old/jay.jpg', 'assets/birds/notes.csv', 'assets/birdsong/jay.jpg', 'assets/jay.jpg']) assert.deepEqual(who(f), [], f);
+  assert.ok(!missing(usesOf(p), []).includes('assets/Birds')); assert.equal(renameContent(p, 'assets/birds', 'assets/animals').root.nodes.birds!.set!.Folder, 'assets/animals'); assert.equal(renameContent(p, 'assets/birds/jay.jpg', 'assets/birds/crow.jpg'), p);
 });

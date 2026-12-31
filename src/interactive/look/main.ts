@@ -1,7 +1,7 @@
 // What a model sees of its own work: a visit is played here on a copy, in a closed page that is thrown away, and pictures of the screens are taken (tool `see` of ix-mcp).
 // The piece may have code that nobody has accepted. It runs only in the two frames, which have no origin (sandbox without allow-same-origin): they reach neither this page nor a file, and get what `read` gives. All that is measured, drawn together and written as PNG is done here.
 // One image after the other, as fast as they are drawn: a slow PC gives the same pictures as a quick one.
-import type { Hand, Layer, PlayOut, Project, Tables } from '@artlux/ix-contracts';
+import type { Hand, Layer, PlayOut, Project, Folders, Tables } from '@artlux/ix-contracts';
 import type { Eye, PictureAsk } from '@artlux/ix-mcp/eyes';
 import type { Eyes, Move } from '@artlux/ix-mcp/simulate';
 import { simulate } from '@artlux/ix-mcp/simulate';
@@ -73,7 +73,7 @@ function disc(g: CanvasRenderingContext2D, name: string, x: number, y: number, r
   g.save(); g.translate(x, y); g.fillStyle = 'rgb(140 140 140 / 0.85)'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r / 20); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.stroke();
   g.save(); g.rotate(turned * Math.PI / 180); g.beginPath(); g.moveTo(0, -r); g.lineTo(0, -r * 0.65); g.stroke(); g.restore(); g.fillStyle = '#fff'; g.font = `${Math.max(9, r)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 0, 0); g.restore();
 }
-async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: Eye; /** No pictures: what lies on the table at each look, for the rehearsal. */ things?: boolean; /** A few images each second are enough. */ quick?: boolean; tables?: Tables }): Promise<unknown> {
+async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: Eye; /** No pictures: what lies on the table at each look, for the rehearsal. */ things?: boolean; /** A few images each second are enough. */ quick?: boolean; tables?: Tables; folders?: Folders }): Promise<unknown> {
   if (o.eye?.camera && !o.eye.camera.of && o.project.room.outputs[o.eye.output]?.kind === 'table') {
     // What stands on the table has no camera. In this copy it gets a Renderer of its own.
     const g = o.project.root, id = Object.entries(g.nodes).find(([, n]) => n.use === 'artlux/table@1')?.[0], l = g.wires.filter(w => w.to[0] === id && w.to[1] === '3D Scene');
@@ -245,7 +245,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number; eye?: 
       }
     },
   };
-  const text = await simulate(p, o.script, { eyes, maxMs: o.maxMs, now: () => performance.now(), ...(o.tables && { tables: o.tables }) }).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
+  const text = await simulate(p, o.script, { eyes, maxMs: o.maxMs, now: () => performance.now(), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }) }).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
   if (o.things) return { text, listed, problems: [...faults] };
   if (o.eye) return { ...(shown as Shown | null ?? { refused: `${newest ? 'The visit stopped before its last look' : 'The visit stopped before a look'}, so there is no picture.\n${text}` }), text, problems: [...faults], ...drawn() };
   (window as unknown as { tiles: Tile[] }).tiles = tiles;

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { drawn, lanesIn, nothingDrawn, ON_PAGE, wantedByRoom, wantsOf } from '@artlux/ix-graph';
-import { FORMAT, layerPins, LIBRARY, libraryPins, MAKES, readCsv, SHELVES, STARTERS, TALKS, THREE_CODE } from '@artlux/ix-contracts';
+import { foldersOf, FORMAT, layerPins, LIBRARY, libraryPins, MAKES, readCsv, SHELVES, STARTERS, TALKS, THREE_CODE } from '@artlux/ix-contracts';
 import type { Graph, Hand, HelpPatch, Lesson, PlayOut, Project, ShowFacts, Value } from '@artlux/ix-contracts';
 import { checkProject, graphs, nodeSize, openProject, pinsOfNode, regionOf, saveProject } from '@artlux/ix-project';
 import { handsOf, playFrame, echo, startPlay, TEST_TABLE, testFeet, touchable } from '@artlux/ix-play';
@@ -186,12 +186,13 @@ const ONLY_HEARD = ['how:pd-own'];
 /** What the window of the app says of the sound, the camera and the microphone (renderer/av.ts). */
 const AV = (f: number) => ({ sounds: { 'assets/bell.wav': { ms: 1600, level: Array.from({ length: 80 }, (_, i) => 1 - i / 80) } }, cameras: { '': { is: 'running' as const, width: 640, height: 480 } }, mics: { '': { is: 'running' as const, level: f % 60 / 60, bass: f % 40 / 40, middle: 0.5, treble: f % 30 / 30 } } });
 /** As the app reads it from the project. */
+const FOLDERS = foldersOf(readdirSync(new URL('assets/day/', root)).map(f => `assets/day/${f}`));
 const TABLES = { [PLANETS]: readCsv(readFileSync(new URL(PLANETS, root)), PLANETS) };
 const LONG = Object.fromEntries(Object.values(FILMS).map(f => [f, FILM_MS]));
 /** Ten seconds, with a hand between 4 and 6. Every image must be free of faults. Returns what each node gave, and what the room showed. */
 function run(h: HelpPatch, hand?: string) {
   /** Its objects stand there; the hand turns them, then takes them away. */ const stands = (s: number) => Object.keys(h.project.room.objects ?? {}).filter(() => s < 5 || s >= 6).map(object => ({ object, at: { x: 415, y: 465 }, angle: s < 4 ? 0 : (s - 4) * 90 }));
-  const puck = !['outputs', 'mapping'].includes(h.show); let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films: LONG, tables: TABLES, av: AV(0), objects: stands(0) }), angle = 0, touched = 0, told = nothingDrawn(); const last = ends(h).map(id => `0/${id}`);
+  const puck = !['outputs', 'mapping'].includes(h.show); let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films: LONG, tables: TABLES, folders: FOLDERS, av: AV(0), objects: stands(0) }), angle = 0, touched = 0, told = nothingDrawn(); const last = ends(h).map(id => `0/${id}`);
   const seen = new Map<string, Set<string>>(), note = (o: Out) => { for (const s of o.said ?? []) { const k = `said ${s.device}`; if (!seen.has(k)) seen.set(k, new Set()); seen.get(k)!.add(JSON.stringify([o.visit.now, s])); } for (const [k, v] of [...Object.entries(o.values).map(([k, v]) => [k.slice(k.indexOf('/') + 1), v] as const), ...Object.entries({ ...o.room.screens, ...o.room.strips, ...o.room.sampled, ...o.room.pieces, table: [o.values, /* What stands in a frame is on the table too. */ [...lanesIn(o.values)?.lanes.values() ?? []].map(l => l.values)] }).map(([k, v]) => [`room ${k}`, v] as const), ['channels', o.visit.channels] as const, ['pucks', o.visit.pucks] as const, ['runs', o.visit.runs] as const]) { if (!seen.has(k)) seen.set(k, new Set()); const s = seen.get(k)!; if (s.size < 900) s.add(JSON.stringify(v)); }
     // What the page is told of each thing it draws, for the last picture and for the outputs.
     const d = drawn(o.values, { values: [...wantedByRoom(h.project, o.values), ...last.map(k => o.values[k]?.Picture)], keys: last }, told, o.visit.now); told = d.state; for (const x of d.all.values()) { const k = `drawn ${x.node}`, s = seen.get(k) ?? new Set(); seen.set(k, s); if (s.size < 900) s.add(JSON.stringify(x.in)); } };
@@ -228,7 +229,7 @@ function run(h: HelpPatch, hand?: string) {
   // Nothing is sent: what is said to a device comes back from it, as the app does it for a help.
   let talk = echo(h.project.room.devices, undefined);
   let show: ShowFacts | undefined = h.use === 'artlux/show@1' ? { name: 'One', row: 1, left: 60_000, playing: true, there: true, names: ['One', 'Two'] } : undefined, came = 0;
-  for (let f = 1; f <= 600; f++) { const t = f * 1000 / 60, { hands, touch } = from(f); if (show && out.show) { show = { ...show, name: 'Two', row: 2, there: false }; came = f + 30; } else if (show && f === came) show = { ...show, there: true }; ({ play, out } = playFrame(play, { t, clock: { ms: 43_200_000 + t, day: 1 }, films: LONG, tables: TABLES, av: AV(f), objects: stands(f / 60), ...(show && { show }), ...((talk = echo(h.project.room.devices, talk, out.said)) && { talk }), hands: hands.map(x => ({ ...x, t })) as Hand[], touch })); ok(out); note(out); }
+  for (let f = 1; f <= 600; f++) { const t = f * 1000 / 60, { hands, touch } = from(f); if (show && out.show) { show = { ...show, name: 'Two', row: 2, there: false }; came = f + 30; } else if (show && f === came) show = { ...show, there: true }; ({ play, out } = playFrame(play, { t, clock: { ms: 43_200_000 + t, day: 1 }, films: LONG, tables: TABLES, folders: FOLDERS, av: AV(f), objects: stands(f / 60), ...(show && { show }), ...((talk = echo(h.project.room.devices, talk, out.said)) && { talk }), hands: hands.map(x => ({ ...x, t })) as Hand[], touch })); ok(out); note(out); }
   return { seen, moved: (k: string) => (seen.get(k)?.size ?? 0) > 1 };
 }
 test('ten seconds without a fault, and the node of the patch really does something: by itself, or by the hand that `tryThis` names', () => {
@@ -251,7 +252,7 @@ test('the lessons run too: with a finger on what can be touched, where there is 
 });
 test('a help that opens makes no noise: what is computed waits for the tap, and then it is heard', () => {
   for (const use of Object.keys(MAKES)) {
-    const h = HELP[use]!, base = { table: TEST_TABLE, films: LONG, tables: TABLES }; let { play, out } = startPlay(h.project, 0, { ...base, clock: { ms: 43_200_000, day: 1 } }); const early: number[] = [], late: number[] = [];
+    const h = HELP[use]!, base = { table: TEST_TABLE, films: LONG, tables: TABLES, folders: FOLDERS }; let { play, out } = startPlay(h.project, 0, { ...base, clock: { ms: 43_200_000, day: 1 } }); const early: number[] = [], late: number[] = [];
     // One tap after 3 s.
     for (let f = 0; f <= 480; f++) { if (f) ({ play, out } = playFrame(play, { ...base, t: f * 1000 / 60, clock: { ms: 43_200_000 + f * 1000 / 60, day: 1 }, hands: [], touch: [...testFeet(1, MIDDLE.x, MIDDLE.y, 0), ...(f > 180 && f < 192 ? [{ id: 7, x: 300, y: 300 }] : [])] })); for (const [k, m] of wantsOf(out.values, play.frame.memory).made) if (out.values[k]!.Playing === true && m.volume * m.fade > 0) (f <= 180 ? early : late).push(f); }
     assert.deepEqual(early, [], `${h.title}: it sounds by itself`); assert.ok(late.length > 5, `${h.title}: nothing after the tap`);
@@ -259,7 +260,7 @@ test('a help that opens makes no noise: what is computed waits for the tap, and 
 });
 test('the patches of Pure Data wait for the tap too', () => {
   for (const key of ['artlux/pd-sound@1', 'how:pd-water', 'how:pd-turbine', 'how:pd-own']) {
-    const h = HELP[key]!, base = { table: TEST_TABLE, films: LONG, tables: TABLES }; let { play, out } = startPlay(h.project, 0, { ...base, clock: { ms: 43_200_000, day: 1 } }); let early = 0, late = 0;
+    const h = HELP[key]!, base = { table: TEST_TABLE, films: LONG, tables: TABLES, folders: FOLDERS }; let { play, out } = startPlay(h.project, 0, { ...base, clock: { ms: 43_200_000, day: 1 } }); let early = 0, late = 0;
     for (let f = 1; f <= 300; f++) { ({ play, out } = playFrame(play, { ...base, t: f * 1000 / 60, clock: { ms: 43_200_000 + f * 1000 / 60, day: 1 }, hands: [], touch: [...testFeet(1, MIDDLE.x, MIDDLE.y, 0), ...(f > 120 && f < 132 ? [{ id: 7, x: 300, y: 300 }] : [])] }));
       // One that waits for an event sounds with the event, the others with their volume.
       for (const m of wantsOf(out.values, play.frame.memory).patches.values()) { const loud = key === 'how:pd-own' ? Object.values(m.hits).some(n => n > 0) : m.volume * m.fade > 0; if (loud) f <= 120 ? early++ : late++; } }

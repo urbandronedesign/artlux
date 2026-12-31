@@ -2,7 +2,7 @@
 import type { Project, Weight } from '@artlux/ix-contracts';
 import { CARD_BUDGET, cardSum, cardText, enoughFor, weightText } from '@artlux/ix-contracts';
 import { bytesAt, edgeOf, heightOf, pixels, seenAt } from '@artlux/ix-content/fit';
-import { sameFile, usesByFile, usesOf } from '@artlux/ix-content/uses';
+import { sameFile, usesByFile, usesFor, usesOf } from '@artlux/ix-content/uses';
 import type { Use } from '@artlux/ix-content/uses';
 import { graphAt } from '@artlux/ix-project';
 import { plural, quote, some } from './text.ts';
@@ -29,7 +29,9 @@ const how = (can?: boolean) => `${can ? 'Only makeFit changes the size of pictur
 export const named = (p: Project): string[] => [...new Set(usesOf(p).map(u => u.file))];
 /** The whole piece: the sum, the five heaviest, what is too large, what nobody shows. Empty: there is nothing to say. `all`: also what no node names. */
 export function sumLines(p: Project, weights: Weights, brief = false, /** The app makes the light ones itself. */ can?: boolean): string[] {
-  const by = usesByFile(usesOf(p)), rows = Object.entries(weights).map(([file, w]) => { const uses = by.get(sameFile(file)) ?? []; return { file, w, uses, bytes: cardSum([w]), ...weighed(p, file, w, uses) }; }).sort((a, b) => b.bytes - a.bytes || (a.file < b.file ? -1 : 1));
+  const by = usesByFile(usesOf(p)), rows = Object.entries(weights).map(([file, w]) => { const uses = usesFor(by, file); return { file, w, uses, bytes: cardSum([w]), ...weighed(p, file, w, by.get(sameFile(file)) ?? []) }; })
+    // Of a folder of pictures one is on the card at a time: a hundred of them are no weight.
+    .filter(r => !r.uses.length || r.uses.some(u => !u.folder)).sort((a, b) => b.bytes - a.bytes || (a.file < b.file ? -1 : 1));
   // A node that goes nowhere is never drawn, so its file never reaches the card.
   const wireless = (u: Use) => { const g = u.node ? graphAt(p, u.graph) : undefined; return !!g && /^artlux\/(model|image)-file@/.test(g.nodes[u.node]?.use ?? '') && !g.wires.some(w => w.from[0] === u.node); };
   const used = rows.filter(r => r.uses.some(u => !wireless(u))), alone = rows.filter(r => r.uses.length && r.uses.every(wireless)), idle = rows.filter(r => !r.uses.length), sum = cardSum(used.map(r => r.w)), large = used.filter(r => r.saves > 0); if (!rows.length || brief && !used.length) return [];

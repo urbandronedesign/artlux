@@ -46,5 +46,6 @@ export async function hasFile(root: string, file: string): Promise<boolean> {
   if (last?.isFile()) return true;
   if (!last?.isDirectory()) return false;
   way.push('scene.json');   // the file of a SceneFile is a folder
-  return (await at(way.length))?.isFile() === true;
+  // And a PictureFolder names one with pictures in it.
+  return (await at(way.length))?.isFile() === true || (await readdir(join(root, ...way.slice(0, -1))).catch(() => [])).some(n => /\.(png|jpe?g|webp)$/i.test(n) && !n.startsWith('.'));
 }

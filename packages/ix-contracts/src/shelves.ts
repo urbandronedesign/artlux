@@ -34,7 +34,7 @@ export const SHELVES: Shelf[] = [
     { name: 'Show', uses: a('label', 'card', 'picture', 'arc-label', 'gauge', 'countdown', 'badges') },
     { name: 'Page', uses: a('puck-page', 'group') }] },
   { name: 'Pictures', about: 'Films, images, colours, effects', groups: [
-    { name: 'Files', uses: a('video-file', 'film-info', 'image-file') },
+    { name: 'Files', uses: a('video-file', 'film-info', 'image-file', 'picture-folder') },
     { name: 'Live', uses: a('video-in', 'ndi-receiver', 'spout-receiver') },
     { name: 'Make', words: 'shaders', uses: fx('Sources') },
     { name: 'Colour', words: 'shaders', uses: [...a('fill', 'value-to-colour', 'from-hsl'), ...fx('Colour')] },

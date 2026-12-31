@@ -13,7 +13,7 @@ import { SketchBar } from './sketches.tsx';
 import { createPictures, PicturesContext } from './pictures.tsx';
 import { Name, Tile } from './tile.tsx';
 import type { Entry } from './tile.tsx';
-import { DRAG, missing, pcFonts, renameValue, sameFile, useFontFile, useInstead, usesByFile, usesOf } from './uses.ts';
+import { DRAG, missing, pcFonts, renameValue, sameFile, useFontFile, useInstead, usesByFile, usesFor as usesAt, usesOf } from './uses.ts';
 import type { PcFontUse, Thing, Use } from './uses.ts';
 
 /** `scene`: all that is 3D, scenes and models. */
@@ -83,7 +83,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   const look = (c: Partial<ContentView>) => setView(v => ({ ...v, ...c }));
   useEffect(() => { if (seen.current !== view) { seen.current = view; told.current?.(view); } }, [view]);
 
-  const { items, folders } = list ?? EMPTY, slow = useDeferredValue(project), uses = useMemo(() => usesOf(slow), [slow]), byFile = useMemo(() => usesByFile(uses), [uses]), usesFor = useCallback((file: string) => byFile.get(sameFile(file)) ?? NONE, [byFile]);
+  const { items, folders } = list ?? EMPTY, slow = useDeferredValue(project), uses = useMemo(() => usesOf(slow), [slow]), byFile = useMemo(() => usesByFile(uses), [uses]), usesFor = useCallback((file: string) => usesAt(byFile, file), [byFile]);
   // While the list cannot be had, nobody knows what is missing.
   const gone = useMemo(() => (list && !wrong ? missing(uses, items) : []), [uses, items, list, wrong]);
   // The folder was renamed or removed, here or in the Explorer.
@@ -184,7 +184,7 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   const has = useCallback((file: string) => items.some(i => sameFile(i.file) === sameFile(file)), [items]), origin = heavy && madeFrom(heavy.file, has), source = heavy && (origin?.file ?? heavy.file), stamp = heavy && `${source} ${items.find(i => i.file === source)?.modified}`;
   const [weighed, setWeighed] = useState<{ stamp: string; is: Weight } | null>(null);
   useEffect(() => { if (!source || !stamp || !side.weigh) return; let on = true; void side.weigh(source).then(is => { if (on) setWeighed(is && { stamp, is }); }, () => {}); return () => { on = false; }; }, [side, source, stamp]);
-  const weight = weighed && weighed.stamp === stamp ? weighed.is : null, fits = useMemo(() => (heavy && weight ? suggest(slow, weight, usesFor(heavy.file).filter(u => !u.code)) : null), [heavy, weight, slow, usesFor]);
+  const weight = weighed && weighed.stamp === stamp ? weighed.is : null, fits = useMemo(() => (heavy && weight ? suggest(slow, weight, usesFor(heavy.file).filter(u => !u.code && !u.folder)) : null), [heavy, weight, slow, usesFor]);
   const fitNote = !heavy ? '' : origin ? `A light one of ${base(origin.file)}: its pictures are at most ${origin.size}.` : fits && noFit(heavy.file) || '';
   const makeFit = (file: string, size: number) => { setAsked(null); focus(); void alone(async () => {
     const plan = fitPlan(now.current.project, file, size, has), r = await working(`Making ${base(plan.from)} fit`, w => side.fit!(plan.from, plan.to, { size, role: plan.role }, w));
@@ -207,8 +207,8 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
     if (onPlace && !readOnly && thingsOf(picked).length) out.push({ name: 'Put on the canvas', key: 'Enter', do: placeThem });
     if (!readOnly && one && paths.length) out.push({ name: 'Rename', key: 'F2', do: () => setNaming({ key: one.key }) });
     if (!readOnly && file) out.push({ name: 'Replace…', do: () => replace(file) });
-    if (!readOnly && file && fits && !noFit(file)) out.push({ name: origin ? 'Another size…' : 'Make it fit…', do: () => setAsked({ fit: file }) });
-    if (!readOnly && file && origin && usesFor(file).some(u => !u.code)) out.push({ name: 'Use the original', do: () => taken(file, origin.file) });
+    if (!readOnly && file && fits && !noFit(file) && !usesFor(file).some(u => u.folder)) out.push({ name: origin ? 'Another size…' : 'Make it fit…', do: () => setAsked({ fit: file }) });
+    if (!readOnly && file && origin && usesFor(file).some(u => !u.code && !u.folder)) out.push({ name: 'Use the original', do: () => taken(file, origin.file) });
     if (one && paths.length) out.push({ name: SHOW, do: () => side.reveal(paths[0]!) });
     if (!readOnly && paths.length) out.push({ name: 'Delete', key: 'Delete', do: () => remove(false) });
     return out;

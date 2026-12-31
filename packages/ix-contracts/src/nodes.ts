@@ -4,6 +4,7 @@ import type { PinKind } from './values.ts';
 import type { AvFacts } from './av.ts';
 import type { Said, TalkFacts } from './talk.ts';
 import type { ObjectPose, TableThing } from './objects.ts';
+import type { Folders } from './picture-folder.ts';
 import type { Tables } from './table-file.ts';
 import type { Project } from './document.ts';
 import type { ScreenFinger, TouchFrame, PuckPose } from './table.ts';
@@ -111,6 +112,8 @@ export interface NodeCtx {
   clock?: WallClock;
   films?: Films;
   tables?: Tables;
+  /** The images of each folder, for *PictureFolder*. */
+  folders?: Folders;
   show?: ShowFacts;
   av?: AvFacts;
   talk?: TalkFacts;
@@ -158,6 +161,8 @@ export interface FrameIn {
   films?: Films;
   /** Given by the caller as well, for *TableFile*. Absent: nobody has read them yet. */
   tables?: Tables;
+  /** The images of each folder, for *PictureFolder*. */
+  folders?: Folders;
   /** Given by the caller as well: sounds, cameras and microphones. */
   av?: AvFacts;
   /** Given by the caller as well: what the devices of the room said since the last image. */

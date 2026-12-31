@@ -1,7 +1,7 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
 import { PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
-import type { Hand, Id, PlayOut, Project, PuckId, Tables, Value, Visit } from '@artlux/ix-contracts';
+import type { Hand, Id, PlayOut, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
 import { graphAt, graphs, machines, nodeName } from '@artlux/ix-project';
@@ -15,7 +15,7 @@ import type { Act, Eyes, Move } from './simulate.ts';
 import { line, plural, quote, some, value } from './text.ts';
 import { puckOf } from './visit.ts';
 
-export interface RehearseOptions { /** The words of the person: what they asked for is a fault when it is missing, the rest a hint. */ wish?: string; signal?: AbortSignal; maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables }
+export interface RehearseOptions { /** The words of the person: what they asked for is a fault when it is missing, the rest a hint. */ wish?: string; signal?: AbortSignal; maxMs: number; now: () => number; /** The sheets of the project, for *TableFile*. */ tables?: Tables; folders?: Folders }
 /** The same wherever it is computed. */
 export type Rehearse = (p: Project, o: Omit<RehearseOptions, 'now'>) => Promise<Found>;
 export interface Found { faults: string[]; hints: string[]; tried: string[]; untried: string[]; words: string[]; /** A question of the plan, asked once. */ plan?: string }
@@ -87,7 +87,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     const r: Played = { shots: [], acts: [], enters: [], stopped: false, end: undefined }; let last: Visit['machines'] | null = null, was = new Map<string, string>();
     const eyes: Eyes = { hands: (): Hand[] => [], async image(_, out, t) { if (out.visit.machines === last) return; last = out.visit.machines; const name = namer(out.visit), now = new Map<string, string>(); for (const [k, m] of Object.entries(out.visit.machines)) { const [q, ...rest] = k.split('/'), key = `${name(Number(q))}/${rest.join('/')}`; now.set(key, m.at); if (was.get(key) !== m.at) r.enters.push({ t, key, at: m.at }); } was = now; }, async look(_, out, t) { r.shots.push(heardWords(shotOf(p, out, t))); } };
     if (over()) { r.stopped = true; return r; }
-    const text = await simulate(p, script, { eyes, acts: r.acts, ...(more && { more }), ...(o.signal && { signal: o.signal }), maxMs: Math.min(left(), 20_000), now: o.now, ...(o.tables && { tables: o.tables }) }); for (const a of r.acts) if (a.answered) answered.add(a.what.replace(/ to .*$/, '')); r.stopped = / s: STOPPED: /.test(text); r.end = r.shots.at(-1); if (r.stopped) not('some visits took too long to compute, and were cut short'); return r;
+    const text = await simulate(p, script, { eyes, acts: r.acts, ...(more && { more }), ...(o.signal && { signal: o.signal }), maxMs: Math.min(left(), 20_000), now: o.now, ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }) }); for (const a of r.acts) if (a.answered) answered.add(a.what.replace(/ to .*$/, '')); r.stopped = / s: STOPPED: /.test(text); r.end = r.shots.at(-1); if (r.stopped) not('some visits took too long to compute, and were cut short'); return r;
   };
   const say = (v: Value | undefined) => value(v as never, 40), L: Move = { look: true }, label = (t: Touchable, item?: string) => `${quote(item ?? t.name, 40)}${item === undefined ? '' : ` of ${quote(t.name, 40)}`}`;
   /** Everything a hand can do on it. */

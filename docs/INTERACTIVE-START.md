@@ -688,6 +688,22 @@ In *Columns* one line is one column. A text is only its name: `Town`. For the ot
 - If you save a table that cannot be read, the visitors keep the last good one, and the node says what is wrong.
 - An Excel file (`.xlsx`) cannot be read. The app says how to save it.
 
+### Pictures out of a folder
+
+*PictureFolder* gives one picture out of a folder of the project. An *ImageFile* always shows the same one.
+
+1. On the page **Content** make a folder, and put the pictures into it: `.jpg`, `.png` or `.webp`.
+2. Pull *PictureFolder* onto the patch and choose the folder in *Folder*.
+3. Send a number into *Index*: 0 is the first picture. After the last it begins again, so a *Counter* can count on for ever.
+
+- **The order is that of the names**, and 2 comes before 10. Write a number in front of each name.
+- **By name:** a text in *By Name* wins over *Index*. Name the pictures as the things in your table, and wire the column of a
+  *TableFile* to *By Name*: then each text has its picture.
+- A name that is not there gives no picture, and the node says which one is missing.
+- New pictures in the folder are there at once, also while the piece plays.
+- A folder has at most 1,000 pictures. Pictures in a folder below it do not count.
+- Save them about as large as they are shown. A photo straight from a camera takes long to open.
+
 ### A scene that looks like a photo
 
 1. Pull a sky onto the patch: a panorama as a `.hdr` file, 4096 × 2048 or larger. It becomes a *SkyboxLight*. Switch

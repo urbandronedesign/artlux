@@ -1,6 +1,6 @@
 // The visit that runs beside the document: one image after the other, with the hands and the clock of the simulated table. Outside React, so it goes on whatever is drawn.
 // The main process gets the room of each image here for the real outputs. The table in the room is another page beside the one in the app: both get every image, and its touches are played here.
-import { pucksOf } from '@artlux/ix-contracts';
+import { foldersOf, pucksOf } from '@artlux/ix-contracts';
 import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
 import { changeProject, playFrame, restorePlay, savePlay, startPlay, testTable } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
@@ -66,7 +66,7 @@ export interface Door { on(f: (what: 'wants' | 'lost' | 'gone') => void): () => 
 export interface Sink { door: Door; /** Whose page draws the pictures. */ who: Who; /** Whose files it plays. */ session: number; room(r: Project['room']): void; frame(f: RoomFrame): void }
 /** A project of a show (stage.ts). `held`: it stands at its first image and shows it, but no time passes and nobody is heard. */
 export interface Onstage { held: boolean; known: FilesKnown; /** Its images go to the room. */ air(): boolean; facts(there: boolean): ShowFacts | undefined; wish(w: ShowWish): void; /** After each image that was played. */ played(play: Play, out: PlayOut): void }
-interface Long { now: Films | undefined; /** Not in the save: they are read again. */ tables: FilesKnown['tables'] | undefined }
+interface Long { now: Films | undefined; /** Not in the save: they are read again. */ tables: FilesKnown['tables'] | undefined; folders: FilesKnown['folders'] | undefined }
 /** What this PC knows of the table of this project; and the printed pucks used last, for a project that is new here. */
 export interface Known { table: unknown; printed: readonly [number, number] | null }
 
@@ -84,7 +84,7 @@ const older = (v: unknown): unknown => (isObj(v) ? { pucks: Object.fromEntries(O
 export function run(project: Project, live: Live, saved: string | null, known: Known, sink: Sink, files: LinkFiles, stage?: Onstage): { running: Running; /** Why the visit of the save does not go on. */ lost: string | null } {
   let play: Play | null = null, table: unknown = null, ending: LayerIn[] = [], lost: string | null = null;
   /** Those of the kept visit, until the disk is read again. */
-  const long: Long = { now: stage?.known.films, tables: stage?.known.tables }, time = createTime(stage?.held === true);
+  const long: Long = { now: stage?.known.films, tables: stage?.known.tables, folders: stage?.known.folders }, time = createTime(stage?.held === true);
   if (saved !== null) try {
     const s = JSON.parse(saved) as { play: PlaySave; sim?: SimSave; pucks?: unknown; ending?: LayerIn[]; films?: Films }, r = restorePlay(project, s.play, { table: testTable(project) });
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
@@ -107,7 +107,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   /** A project that is edited belongs to no show. */
   function showNow(): { show?: ShowFacts } { const show = stage?.facts(!time.held); return show ? { show } : {}; }
   /** Sound, cameras and microphones. */
-  const av = createAv(sink.who, sink.session), given = () => ({ av: av.facts, ...(long.tables && { tables: long.tables }) });
+  const av = createAv(sink.who, sink.session), given = () => ({ av: av.facts, ...(long.tables && { tables: long.tables }), ...(long.folders && { folders: long.folders }) });
   av.project(project);
   const told = talk.facts();
   sends.look();
@@ -225,9 +225,9 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     get play() { return play; }, get out() { return out; }, get problems() { return problems; }, get says() { return says; }, get bytes() { return bytes; }, get sizes() { return { ...sizes, ...sizesInRoom }; }, sim, feed, link, studio,
     hand: h => sim.hand(h),
     change(p) { play = changeProject(play, p); sends.project(p); sim.setTable(tableOf(p)); sim.setPucks(pucksOf(p)); sim.setObjects(p.room.objects); },
-    rename(p, from, to) { sends.project(p); const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); if (long.tables) long.tables = Object.fromEntries(Object.entries(long.tables).map(([k, t]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, t])); },
+    rename(p, from, to) { sends.project(p); const f = <T,>(x: T): T => renameValue(x, from, to); play = changeProject({ ...play, visit: f(play.visit), frame: f(play.frame), orders: f(play.orders) }, p); const a = sameFile(from), b = sameFile(to); if (long.now) long.now = Object.fromEntries(Object.entries(long.now).map(([k, ms]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, ms])); if (long.folders) long.folders = foldersOf(f(Object.values(long.folders).flat())); if (long.tables) long.tables = Object.fromEntries(Object.entries(long.tables).map(([k, t]) => [k === a ? b : k.startsWith(`${a}/`) ? b + k.slice(a.length) : k, t])); },
     // The same object as long as nothing changes; a list comes for each file that is touched.
-    known({ films, tables }) { if (JSON.stringify(films) !== JSON.stringify(long.now ?? {})) long.now = films; long.tables = tables; },
+    known({ films, tables, folders }) { if (JSON.stringify(films) !== JSON.stringify(long.now ?? {})) long.now = films; long.tables = tables; long.folders = folders; },
     changed(files) { av.changed(files); link.changed(files); real?.changed(files); studio.changed(files); },
     waits: missing, release() { time.go(); },
     save: () => JSON.stringify({ play: savePlay(play), sim: sim.save(), ending: link.ending, ...(long.now && { films: long.now }) }),

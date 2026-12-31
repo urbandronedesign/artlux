@@ -26,6 +26,11 @@ function hills(u: number, v: number, t: number, sky: RGB[], land: RGB[], sun: [n
 const waves = (u: number, v: number, t: number) => hills(u, v, t, ['12264a', '2f6a8c', '9fd0cf'].map(hex), ['2b7f94', '1f6480', '174b6b', '103552', '0a213a'].map(hex), [1.22, 0.27], hex('e9fbf0'));
 const embers = (u: number, v: number, t: number) => hills(u, v, t, ['3b1b45', 'c4503f', 'f7b35c'].map(hex), ['b5533f', '8f3b41', '682b3f', '441e36', '261327'].map(hex), [0.52, 0.31], hex('fff0c4'));
 
+/** One place at five times, for PictureFolder. */
+const day = (sky: string, land: string, sun: [number, number], light: string) => (u: number, v: number) => hills(u, v, 0.1, sky.split(' ').map(hex), land.split(' ').map(hex), sun, hex(light));
+const DAY = {
+  '1 night': day('050a1f 0d1738 1c2c55', '14233f 101b33 0c1428 080e1d', [1.35, 0.2], 'dfe8ff'), '2 morning': day('6f8fc0 f0b7a4 fbe3bd', '8a86a0 6a6a8a 4c5272 343c58', [0.35, 0.36], 'fff1cf'), '3 noon': day('2f86d6 7cc0ee d8f0fb', '7fb08a 5a976f 3f7d58 2a6044', [0.95, 0.13], 'fffbe6'),
+  '4 evening': day('3a2560 d4574b ffc067', 'a04a4c 763a4a 502c44 331f38', [1.4, 0.35], 'ffe9a8'), '5 rain': day('4d5964 76838d a4afb5', '6c7c80 55666b 415156 303d42', [0.3, -0.5], 'c9d2d6') };
 /** How far from a line with round ends. */
 const stroke = (x: number, y: number, a: [number, number], b: [number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], k = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)); return hypot(x - a[0] - k * dx, y - a[1] - k * dy); };
 const P: Record<string, [number, number]> = { a: [-0.09, -0.17], b: [0.09, -0.17], c: [-0.09, 0], d: [0.09, 0], e: [-0.09, 0.17], f: [0.09, 0.17] };
@@ -50,7 +55,7 @@ function arrow(u: number, v: number): RGB {
 
 const only = process.argv.slice(2), out = fileURLToPath(new URL('../assets/', import.meta.url));
 async function make(file: string, w: number, h: number, images: number, draw: (u: number, v: number, t: number) => RGB, to: string[], calm = false) {
-  if (only.length && !only.includes(file)) return;
+  if (only.length && !only.some(o => file === o || file.startsWith(`${o}/`))) return;
   const c = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${w}x${h}`, '-r', '25', '-i', '-', ...to, `${out}${file}`], { stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
   for (let i = 0; i < images; i++) {
     const b = Buffer.allocUnsafe(w * h * 3);
@@ -70,4 +75,5 @@ async function make(file: string, w: number, h: number, images: number, draw: (u
 // A key image twice a second: a film in the help is wound often. `+faststart`: it opens before all of it is read.
 const film = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-g', '12', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-movflags', '+faststart', '-an'];
 await Promise.all([make('waves.mp4', 640, 360, 200, waves, film), make('embers.mp4', 640, 360, 200, embers, film), make('count.mp4', 640, 360, 200, count, film),
+  ...Object.entries(DAY).map(([name, draw]) => make(`day/${name}.jpg`, 640, 360, 1, draw, ['-frames:v', '1', '-q:v', '4'])),
   make('hills.jpg', 1280, 720, 1, waves, ['-frames:v', '1', '-q:v', '3']), make('arrow.png', 960, 540, 1, arrow, ['-frames:v', '1', '-compression_level', '9'], true)]);

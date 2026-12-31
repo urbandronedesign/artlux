@@ -32,7 +32,7 @@ export interface ContentItem {
 /** A live sender that is there now. It is content as well, but no file: it becomes an NDIReceiver or a SpoutReceiver. */
 export interface LiveItem { from: 'ndi' | 'spout'; source: string }
 /** Where a file is used: a setting or an input of one node. `graph` and `node` lead there. `clips`: how many clips of a Timeline show it, through its wire. */
-export interface ContentUse { file: string; graph: GraphPath; node: Id; set?: string; in?: string; clips?: number; /** The code of the node names it: nobody changes that but the author. */ code?: true }
+export interface ContentUse { file: string; graph: GraphPath; node: Id; set?: string; in?: string; clips?: number; /** The code of the node names it: nobody changes that but the author. */ code?: true; /** It names a folder, and shows the pictures that lie in it. */ folder?: true }
 
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; /** In words. Empty: the author gave up. */ reason: string };
 export interface Work { signal: AbortSignal; progress(done: number, total: number, what: string): void }

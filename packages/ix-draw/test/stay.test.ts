@@ -72,3 +72,12 @@ test('a mix that goes over to a picture that is not there yet stays with the fir
   const x = table({ Layers: ref('layer') }, { rock: {}, fish: {}, far: { ...SIZE, Scene: ref('fish') }, near: { ...SIZE, Scene: ref('rock') }, layer: { Picture: mix(0) } }), drawn: number[] = []; x.lay(a => drawn.push(a)); x.slow.add('near'); x.see();
   assert.deepEqual(drawn, [1], 'the first alone, the other is not laid at all'); drawn.length = 0; x.put('far', { Opacity: 0.9 }); x.put('layer', { Picture: mix(1) }); x.see(); assert.deepEqual(drawn, [1]); assert.equal(x.laid(), 'far:fish');
 });
+test('another file on the same pin: the one before stays until the new one is read, and not when it never comes', () => {
+  const image = (file: string) => ({ kind: 'image', file }) as unknown as Value, ready = new Set(['a']), files = new Map<string, Texture>(); let seen = '', t = 0;
+  const leaf = (p: { file?: string }, _: unknown, say?: (s: string) => void): Texture | null => { if (p.file === 'broken') { say?.('no image'); return null; } if (!ready.has(p.file!)) return null; let x = files.get(p.file!); if (!x) files.set(p.file!, x = { texture: Object.assign(new THREE.Texture(), { name: p.file! }), width: 4, height: 3 } as Texture); return x; };
+  const copies = new Map<THREE.Texture, string>(), sheet: Maker<{ p: Texture | null }> = { use: 'artlux/renderer-2d@1', make: () => ({ p: null }), gives: () => null, update(ctx, s, i) { s.p = ctx.picture(i.Picture); }, draw(_, s) { seen = s.p ? copies.get(s.p.texture) ?? '?' : ''; } };
+  const d = makeDrawer({ renderer: card(), leaf: leaf as never }, [{ makers: [sheet] }]); (d as unknown as { pass: { take(from: THREE.Texture, to: THREE.WebGLRenderTarget): void } }).pass.take = (from, to) => { copies.set(to.texture, from.name); };
+  const see = (file: string) => { d.tell([{ run: 0, node: 'sheet', use: 'artlux/renderer-2d@1', since: 0, in: { Width: 100, Height: 100, Picture: image(file) }, set: {} } as unknown as Drawn], []); d.pictures(['0/sheet'], { t: t += 16, dt: 16, seed: 1 }); return seen; };
+  assert.equal(see('a'), 'a'); for (let i = 0; i < 4; i++) assert.equal(see('b'), 'a', `image ${i}`); assert.equal(see('c'), 'a', 'a third one before the second was there'); ready.add('c'); assert.equal(see('c'), 'c'); assert.equal(see('b'), 'c');
+  ready.add('b'); assert.equal(see('b'), 'b'); assert.equal(see('broken'), '', 'it cannot be read: nothing, and no old picture that hides it');
+});

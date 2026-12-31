@@ -397,6 +397,8 @@ class Core implements Drawer {
       const l = leavesOf(old).filter(x => x.kind === 'scene').map(x => this.drawnBy(x));
       if (l.length && l.every(x => x?.picture && x.blank === 0 && x !== next)) { if (mips) next.mips = true; this.bring(next); if (this.unready(next)) { for (const x of l) x!.wanted = this.image; return { p: old, slot: `${e.key}#${pin}` }; } }
     }
+    // Another file on the same pin, as from a folder of pictures: while it is read, the one before. What cannot be read says so at once.
+    if (old?.kind === 'image' && p.kind === 'image' && old.file !== p.file) { let wrong = false; if (!this.leaf(p, () => { wrong = true; }) && !wrong) return { p: old, slot: e.key }; }
     e.shown.set(pin, p); return null;
   }
   /** Any picture value, ready to be read. */

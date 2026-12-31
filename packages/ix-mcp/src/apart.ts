@@ -5,9 +5,9 @@ import type { Simulate } from './simulate.ts';
 import { Refusal } from './text.ts';
 
 /** `file`: worker.ts, or what the build made of it. */
-export const apart = (file: string | URL): Simulate => (p, script, { signal, maxMs, tables }) => thread<string>(file, { p, script, maxMs, ...(tables && { tables }) }, signal);
+export const apart = (file: string | URL): Simulate => (p, script, { signal, maxMs, tables, folders }) => thread<string>(file, { p, script, maxMs, ...(tables && { tables }), ...(folders && { folders }) }, signal);
 /** The same for the rehearsal. */
-export const rehearseApart = (file: string | URL): Rehearse => (p, { wish = '', signal, maxMs, tables }) => thread(file, { p, wish, maxMs, ...(tables && { tables }) }, signal);
+export const rehearseApart = (file: string | URL): Rehearse => (p, { wish = '', signal, maxMs, tables, folders }) => thread(file, { p, wish, maxMs, ...(tables && { tables }), ...(folders && { folders }) }, signal);
 const thread = <T>(file: string | URL, data: Record<string, unknown> & { maxMs: number }, signal: AbortSignal | undefined, { maxMs } = data): Promise<T> => new Promise((done, fail) => {
   if (signal?.aborted) return fail(new Refusal('Cancelled. Nothing was done.'));
   // It ends by itself at `maxMs`, between two images, and tells what happened until then. This is for when it does not.

@@ -1,5 +1,5 @@
 // Help for the demo: those of @artlux/ix-help when they are there (`?help=all`), and a few of its own that the walk knows by heart.
-import { pucksOf, readCsv } from '@artlux/ix-contracts';
+import { foldersOf, pucksOf, readCsv } from '@artlux/ix-contracts';
 import type { GraphNode, Hand, HelpPatch, Lesson, Project } from '@artlux/ix-contracts';
 import { changeProject, playFrame, startPlay, testTable } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
@@ -30,15 +30,16 @@ const ownLessons: Lesson[] = [
 const theirs = Object.values(import.meta.glob<{ HELP?: Record<string, HelpPatch>; LESSONS?: Lesson[] }>('../../ix-help/src/index.ts', { eager: true }))[0];
 /** The tables of the help. In the app the main process reads them. */
 const tables = Object.fromEntries(Object.entries(import.meta.glob<string>('../../ix-help/assets/*.csv', { query: '?raw', import: 'default', eager: true })).map(([f, text]) => { const file = f.replace(/^.*\/assets\//, 'assets/'); return [file, readCsv(new TextEncoder().encode(text), file)]; }));
+const folders = foldersOf(Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')));
 /** As the app plays the piece itself, only smaller: a table, a visit and a picture of its own. */
 function play(project: Project): HelpRun {
   const t = Object.values(project.room.outputs).find(o => o.kind === 'table'), feed = createFeed(), sim = createSim({ feed, table: t?.kind === 'table' ? { w: t.widthMm, h: t.heightMm } : { w: 1660, h: 930 }, objects: project.room.objects, pucks: pucksOf(project) }), live = createLive(), from = performance.now();
-  let { play: run, out } = startPlay(project, 0, { table: testTable(project), clock: wall(), tables }), hands: Hand[] = [], on = true;
+  let { play: run, out } = startPlay(project, 0, { table: testTable(project), clock: wall(), tables, folders }), hands: Hand[] = [], on = true;
   const image = () => {
     if (!on) return;
     const now = performance.now() - from, frames = [...sim.frames()], mine = hands; hands = [];
     for (const f of frames) mine.push(...(f.hands ?? []).map(h => ({ ...h, t: now })));
-    const r = playFrame(run, { t: now, hands: mine, touch: [...(frames.at(-1)?.touch ?? [])], clock: wall(), tables });
+    const r = playFrame(run, { t: now, hands: mine, touch: [...(frames.at(-1)?.touch ?? [])], clock: wall(), tables, folders });
     run = r.play; out = r.out; feed.push(r.out); live.push({ room: r.out.room, visit: run.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
     requestAnimationFrame(image);
   };
@@ -47,8 +48,8 @@ function play(project: Project): HelpRun {
   return { live, looks, ...(MAPS && { outputs: { map: (id: string) => createElement('div', { className: 'help-map' }, `The corners of ${id}`) } }), puck: { feed, sim }, hand: h => { hands.push({ ...h, t: performance.now() - from } as Hand); }, change: p => { run = changeProject(run, p); }, stop: () => { on = false; (window as unknown as { helps: number }).helps--; } };
 }
 /** The files of the help, and for the piece those that its nodes name. `?bring`: one more can come from this PC, slowly. */
-const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, drawing: /\.svg$/, sky: /\.hdr$/, model: /\.gl(b|tf)$/, scene: /\/scene\.json$/, font: /\.(ttf|otf|ttc|woff2?)$/, sound: /\.(wav|mp3|ogg|m4a|flac)$/, table: /\.(csv|tsv)$/ };
-const picks = (all: () => readonly string[]): FilesSide => ({ list: async kind => [...new Set(all().filter(f => OF[kind].test(f)).map(f => (kind === 'scene' ? f.replace(/\/[^/]*$/, '') : f)))].sort().map((file, i) => ({ file, size: 2e5 * (i + 1) ** 3 })) });
+const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, drawing: /\.svg$/, sky: /\.hdr$/, model: /\.gl(b|tf)$/, scene: /\/scene\.json$/, font: /\.(ttf|otf|ttc|woff2?)$/, sound: /\.(wav|mp3|ogg|m4a|flac)$/, table: /\.(csv|tsv)$/, folder: /\/[^/]+\/[^/]*\.(png|jpe?g)$/ };
+const picks = (all: () => readonly string[]): FilesSide => ({ list: async kind => [...new Set(all().filter(f => OF[kind].test(f)).map(f => (kind === 'scene' || kind === 'folder' ? f.replace(/\/[^/]*$/, '') : f)))].sort().map((file, i) => ({ file, size: 2e5 * (i + 1) ** 3 })) });
 export function filesOf(has: string[], bring: boolean): FilesSide & { has: string[] } {
   const told = new Set<() => void>(), side = { has, ...picks(() => side.has), onChange: (f: () => void) => { told.add(f); return () => { told.delete(f); }; } } as FilesSide & { has: string[] };
   if (bring) side.bring = async (kind, o) => {

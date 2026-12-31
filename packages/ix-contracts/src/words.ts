@@ -147,7 +147,6 @@ const ANSWERS: [words: string, say: string][] = [
   ['script, eval', 'Maths in one line: Formula. More than that: write code in a ThreeJS or a Shader.'],
   ['reduce, queue, ringbuffer, zip, resample', 'No node does this with a list yet. One thing out of a list: GetSlice. All added up, the average, the largest: Sum.'],
   ['uppercase, lowercase, substring, split text, replace', 'No node changes the letters of a text yet. Words and values into one text: FormatText.'],
-  ['slideshow, gallery', 'There is a ready block for this: Slides, in the Library.'],
   ['quiz, question, questions, riddle', 'There is a ready block for this: Quiz, in the Library.'],
   ['before after, before and after, compare pictures', 'There is a ready block for this: Before and after, in the Library.'],
   ['languages, translate text, translation', 'There is a ready block for this: Language, in the Library.'],

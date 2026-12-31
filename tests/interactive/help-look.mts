@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
-import { FORMAT, libraryPins } from '@artlux/ix-contracts';
+import { foldersOf, FORMAT, libraryPins, readCsv } from '@artlux/ix-contracts';
 import type { Drawn, Picture, Project, Value } from '@artlux/ix-contracts';
 import { playFrame, startPlay, TEST_TABLE } from '@artlux/ix-play';
 import { applyEdits, pasteNodes, readScene, sceneSpot } from '@artlux/ix-project';
@@ -22,6 +22,7 @@ const recipes = words.filter(w => w.startsWith('recipes-')).flatMap(w => readFil
 const all = recipes.length ? recipes : [...templates, ...LESSONS, ...Object.values(HELP)].filter(h => !words.length || words.some(w => h.title.toLowerCase().includes(w.toLowerCase())));
 const { open } = createRequire(import.meta.url)('../../packages/ix-draw/test/window.cjs'), w = await open('index.html'), root = new URL('../../packages/ix-help/', import.meta.url);
 const assets: Record<string, string> = Object.fromEntries(readdirSync(new URL('assets', root), { recursive: true }).map(String).filter(f => /\.(glb|png|jpg|svg|mp4)$/.test(f)).map(f => [`assets/${f.replaceAll('\\', '/')}`, readFileSync(new URL(`assets/${f}`, root)).toString('base64')]));
+const files = readdirSync(new URL('assets', root), { recursive: true }).map(f => `assets/${String(f).replaceAll('\\', '/')}`), folders = foldersOf(files), tables = Object.fromEntries(files.filter(f => f.endsWith('.csv')).map(f => [f, readCsv(readFileSync(new URL(f, root)), f)]));
 /** The kinds that a node gives as its picture. */
 const isPicture = (v: unknown): v is Picture => !!v && typeof v === 'object' && 'kind' in v && ['scene', 'film', 'image', 'fill', 'stack', 'mix', 'placed'].includes(String(v.kind));
 /** Its own picture is the end; else it is what arrives: at a Screen, a Preview, a strip. */
@@ -51,15 +52,15 @@ try {
     };
   }, assets);
   for (const h of all) {
-    await w.run((list: string[]) => (window as any).ix.read(list).then(() => {}), [...new Set([...JSON.stringify(h.project).matchAll(/assets\/[\w-]+\.(?:mp4|jpg|png)/g)].map(m => m[0]))]);
-    let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 36_600_000, day: 3 } }), told = nothingDrawn();
+    await w.run((list: string[]) => (window as any).ix.read(list).then(() => {}), [...new Set([...JSON.stringify(h.project).matchAll(/assets\/[\w-]+\.(?:mp4|jpg|png)/g)].map(m => m[0])), ...[...JSON.stringify(h.project).matchAll(/"Folder":"([^"]+)"/g)].flatMap(m => folders[m[1]!] ?? [])]);
+    let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 36_600_000, day: 3 }, folders, tables }), told = nothingDrawn();
     const ends = Object.keys(h.project.root.nodes).filter(id => !h.project.root.wires.some(w => w.from[0] === id)), wanted = () => ends.flatMap(id => { const v = out.values[`0/${id}`]; return pictured(h.project.root.nodes[id]!.use) ? [v?.Picture] : [...Object.entries(h.project.root.wires).filter(([, w]) => w.to[0] === id && w.to[1] === 'Picture').map(([, w]) => out.values[`0/${w.from[0]}`]?.[w.from[1]])]; }).filter(isPicture);
     // A ThreeJS is drawn by the program for code, not by ix-draw.
     if (!wanted().some(p => p.kind === 'scene' && h.project.root.nodes[p.node]?.use !== 'artlux/three@1')) continue;
     // Two seconds and a half (not a second apart: a wheel with four arms would look the same), the last one image by image: a Feedback needs what was before.
     const at = [1600, 2550], said = new Set<string>(), all = Object.values(h.project.root.nodes).some(n => MEMORY.test(n.use));
     for (let k = 1; k <= 156; k++) {
-      const t = k * 1000 / 60; ({ play, out } = playFrame(play, { t, touch: [], hands: [], clock: { ms: 36_600_000 + t, day: 3 } }));
+      const t = k * 1000 / 60; ({ play, out } = playFrame(play, { t, touch: [], hands: [], clock: { ms: 36_600_000 + t, day: 3 }, folders, tables }));
       const vs = [...new Map(wanted().map(p => [JSON.stringify(p), p])).values()].slice(0, 2), keys = vs.flatMap(p => (p.kind === 'scene' ? [`${p.run}/${p.node}`] : [])), d = drawn(out.values, { values: vs as unknown as Value[], keys }, told, out.visit.now); told = d.state;
       const shoot = at.some(a => Math.abs(a - t) < 9), first = k === 1, r = !all && !shoot && !first ? (await w.run((list: Drawn[], gone: string[]) => { (window as any).ix.drawer.tell(list, gone); }, d.changed, d.gone), { said: [], urls: [] }) : await w.run(async (list: Drawn[], gone: string[], keys: string[], t: number, shoot: boolean) => {
         const { ix } = window as any, D = ix.drawer; D.tell(list, gone); let m = D.pictures(keys, { t, dt: 1000 / 60, seed: 1 });

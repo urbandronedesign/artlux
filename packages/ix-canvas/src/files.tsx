@@ -1,12 +1,13 @@
 // A file of the piece is chosen from a list, never typed. The files themselves belong to the host: here is only their name, as it stands in the pin.
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { isFontPin, TABLE_FILE } from '@artlux/ix-contracts';
+import { isFontPin, PICTURE_FOLDER, TABLE_FILE } from '@artlux/ix-contracts';
 import type { FilmSoundInfo } from '@artlux/ix-contracts';
 import { useApi } from './api.ts';
 import { Look, Txt } from './fields.tsx';
 import { ContentContext, hasContent, received, showContent } from './library-page.tsx';
 
-export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | 'sky' | 'table';
+export type FileKind = 'film' | 'image' | 'drawing' | 'model' | 'scene' | 'font' | 'sound' | 'sky' | 'table' | /** One with pictures in it. Nobody brings it from here: it is made on the page *Content*. */ 'folder';
+export type FileOnly = Exclude<FileKind, 'folder'>;
 export interface FilesSide {
   /** The files of the open project that fit, by the name that is written in the pin: `assets/x.mp4`. Rejects with an Error in words. */
   list(kind: FileKind): Promise<{ file: string; size?: number }[]>;
@@ -15,13 +16,13 @@ export interface FilesSide {
   /** A small picture of it. */
   url?(file: string): string | null;
   /** Asks for a file of this PC and copies it into the project. An empty `reason`: the author gave up. Absent: only what is there. */
-  bring?(kind: FileKind, o: { signal: AbortSignal; progress(done: number, total: number): void }): Promise<{ ok: true; file: string } | { ok: false; reason: string }>;
+  bring?(kind: FileOnly, o: { signal: AbortSignal; progress(done: number, total: number): void }): Promise<{ ok: true; file: string } | { ok: false; reason: string }>;
   /** Length and size. `ms` 0: an image. Rejects with an Error in words. Kept by the host, so it may be asked freely. */
   about?(file: string): Promise<Info>;
   /** A small picture, 90 px high, at `ms` of the film. Null: there is none. Given up with the signal. The bitmap stays the host's: draw it, never close it. */
   thumb?(file: string, ms: number, signal: AbortSignal): Promise<ImageBitmap | null>;
   /** A file that was dropped from the computer: copied as `bring` does; its kind comes from its name. */
-  drop?(file: File, o: { signal: AbortSignal; progress(done: number, total: number): void }): Promise<{ ok: true; file: string; kind: FileKind } | { ok: false; reason: string }>;
+  drop?(file: File, o: { signal: AbortSignal; progress(done: number, total: number): void }): Promise<{ ok: true; file: string; kind: FileOnly } | { ok: false; reason: string }>;
 }
 export interface Info { ms: number; width: number; height: number; /** As on the page *Content*. */ sound?: FilmSoundInfo | null }
 /** Live pictures of other programs and machines. */
@@ -34,12 +35,12 @@ export interface FeedsSide {
 export const FeedsContext = createContext<FeedsSide | undefined>(undefined);
 export const FilesContext = createContext<FilesSide | undefined>(undefined);
 export const KINDS: FileKind[] = ['film', 'image', 'drawing', 'model', 'scene'];
-const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', drawing: 'drawing (SVG)', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound', sky: 'sky (HDR)', table: 'table (CSV)' };
+const NAMES: Record<FileKind, string> = { film: 'film', image: 'image', drawing: 'drawing (SVG)', model: '3D model', scene: '3D scene', font: 'font', sound: 'sound', sky: 'sky (HDR)', table: 'table (CSV)', folder: 'folder with pictures' };
 export const plainName = (file: string) => file.split(/[\\/]/).pop() || file;
 /** What a pin plays. An input of a block may be anything, but no model: that never travels as a file, only *Model* reads it. */
-export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/svg-file@/.test(use) || /^Icon File/.test(pin) ? ['drawing'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : /\/skybox-light@/.test(use) ? ['sky'] : use === TABLE_FILE ? ['table'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
+export const kindsOf = (use: string, pin: string): FileKind[] => (/\/(image-file|picture)@/.test(use) ? ['image'] : /\/svg-file@/.test(use) || /^Icon File/.test(pin) ? ['drawing'] : /\/video-file@/.test(use) ? ['film'] : /\/scene-file@/.test(use) ? ['scene'] : /\/model-file@/.test(use) ? ['model'] : /\/skybox-light@/.test(use) ? ['sky'] : use === TABLE_FILE ? ['table'] : use === PICTURE_FOLDER ? ['folder'] : isFontPin(use, pin) ? ['font'] : /\/audio-player@/.test(use) ? ['sound'] : /^Film/.test(pin) ? ['film', 'image'] : ['film', 'image', 'scene']);
 /** Everything there is. */
-export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const, 'sound' as const, 'sky' as const, 'table' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
+export const filesThere = async (side: FilesSide): Promise<Set<string>> => new Set((await Promise.all([...KINDS, 'font' as const, 'sound' as const, 'sky' as const, 'table' as const, 'folder' as const].map(k => side.list(k).catch(() => [])))).flat().map(f => f.file));
 
 interface Item { kind: FileKind; file: string; size?: number }
 export function useList(side: FilesSide | undefined, kinds: FileKind[]): { items: Item[] | null; wrong: string } {
@@ -85,7 +86,7 @@ export function FileField({ value, label, kinds, onChange, none, other }: { valu
   if (!side) return <Txt label={label} value={value} onDone={v => onChange(v || null)} />;
   const open = () => { if (at) return close(); const r = button.current!.getBoundingClientRect(); setAt({ left: Math.max(8, Math.min(r.left, innerWidth - 268)), ...(r.bottom + 270 < innerHeight ? { top: r.bottom + 4 } : { bottom: innerHeight - r.top + 4 }) }); };
   const take = (file: string | null) => { close(); if (file !== (value || null)) change.current(file); };
-  const bring = async (kind: FileKind) => {
+  const bring = async (kind: FileOnly) => {
     const c = stop.current = new AbortController(); setSays(''); setDone(0);
     const r = await side.bring!(kind, { signal: c.signal, progress: (n, total) => { if (!c.signal.aborted) setDone(total > 0 ? n / total : 0); } }).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e) }));
     if (c.signal.aborted) return;
@@ -112,7 +113,7 @@ export function FileField({ value, label, kinds, onChange, none, other }: { valu
       {wrong ? <p className="mute">{wrong}</p> : items === null ? <p className="mute">…</p> : !items.length && <p className="mute">No {kinds.length > 1 ? 'file' : NAMES[kinds[0]!]} in this project yet</p>}
       <div role="listbox" aria-label={label}>{items?.map(i => (<button key={i.file} role="option" aria-selected={i.file === value} className={i.file === value ? 'on' : ''} data-file={i.file} title={i.file} onClick={() => take(i.file)}><Small file={i.file} kind={i.kind} /><span>{plainName(i.file)}</span>{i.size !== undefined && <small>{mb(i.size)}</small>}</button>))}</div>
       {value && <button className="none-of" onClick={() => take(null)}>{none ?? 'No file'}</button>}
-      {side.bring && (done === null ? kinds.map(k => <button key={k} className="bring" data-bring={k} onClick={() => void bring(k)}>{kinds.length > 1 ? `${k === 'image' ? 'An' : 'A'} ${NAMES[k]} from this computer…` : 'From this computer…'}</button>) : <div className="copying" role="progressbar" aria-valuenow={Math.round(done * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Copying"><i style={{ width: `${done * 100}%` }} /><span>Copying… {Math.round(done * 100)} %</span></div>)}
+      {side.bring && (done === null ? kinds.filter((k): k is FileOnly => k !== 'folder').map(k => <button key={k} className="bring" data-bring={k} onClick={() => void bring(k)}>{kinds.length > 1 ? `${k === 'image' ? 'An' : 'A'} ${NAMES[k]} from this computer…` : 'From this computer…'}</button>) : <div className="copying" role="progressbar" aria-valuenow={Math.round(done * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Copying"><i style={{ width: `${done * 100}%` }} /><span>Copying… {Math.round(done * 100)} %</span></div>)}
       {content && <button className="bring" data-content onClick={() => { close(false); showContent(api); }}>Content…</button>}
       {other && <Txt label={other} value={value.startsWith('assets/') ? '' : value} empty={other} onDone={v => { if (v.trim()) take(v.trim()); }} />}
       {says && <p className="problem error" role="alert">{says}</p>}</div>}</span>;

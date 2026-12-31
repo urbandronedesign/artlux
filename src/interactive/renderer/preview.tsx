@@ -24,7 +24,7 @@ interface Hap { /** How many images came. */ n: number; work: Worker; image: Ima
 export type Pictures = ReturnType<typeof createPictures>;
 /** `why`: asks what is wrong with a file that the browser does not take. */
 export function createPictures(url: (file: string) => string | null, why: (file: string) => Promise<string>, /** The picture of a node that draws, about so many pixels wide. */ scene: (run: number, node: string, width: number, mine?: boolean) => Look) {
-  const all = new Map<string, Player>(), held = new Set<readonly string[]>();
+  const all = new Map<string, Player>(), held = new Set<readonly string[]>(), /** Of each canvas, by the place of a layer: the image that stood there last. It stays while the next one is read. */ before = new WeakMap<object, (Player | undefined)[]>();
   const hap = (p: Player): Hap => {
     const h: Hap = { n: 0, work: new Worker(new URL('./hap.worker.ts', import.meta.url), { type: 'module' }), image: null, w: 0, h: 0, asks: false }, bad = (w: string) => { p.failed = performance.now(); p.why = `${base(p.file)} ${w}.`; };
     h.work.onmessage = (m: MessageEvent<Answer>) => { h.asks = false; const a = m.data; if ('why' in a) bad(a.why); else if ('image' in a) { h.image?.close(); h.image = a.image; h.n++; h.w = a.w; h.h = a.h; } };
@@ -77,8 +77,9 @@ export function createPictures(url: (file: string) => string | null, why: (file:
     /** All layers, the lowest first, each stretched over the whole screen as the engine does it, also when its file has another shape. `whole`: on black. Returns why one of them is missing. */
     draw(c: CanvasRenderingContext2D, layers: readonly Layer[], whole: boolean, /** As the author turned it in its window. */ mine = false): string | null {
       const { width: w, height: h } = c.canvas;
-      let says: string | null = null;
+      let says: string | null = null, i = -1; const stood = before.get(c) ?? []; before.set(c, stood); stood.length = Math.min(stood.length, layers.length);
       for (const { picture: p, opacity, key, transform, over } of layers) {
+        i++;
         let e: Player['e'] | ImageBitmap | HTMLCanvasElement | null = null, size = { w: 0, h: 0 }, /** Its part of a larger image. */ cut: Look | null = null;
         if (p.kind === 'film' || p.kind === 'image') {
           if (held.size && [...held].some(l => among(p.file, l))) continue;
@@ -89,9 +90,14 @@ export function createPictures(url: (file: string) => string | null, why: (file:
             const f = x.hap, src = url(p.file);
             if (!f.asks && x.why === null && src !== null) { f.asks = true; f.work.postMessage({ url: src, time: p.kind === 'film' ? p.time : 0, wide: WIDEST } satisfies Ask); }
             e = f.image; if (e) size = { w: f.w, h: f.h };
-          } else if (e instanceof HTMLVideoElement) { if (p.kind === 'film') step(x, e, p.time, p.playing); if (e.readyState >= 2) size = { w: e.videoWidth, h: e.videoHeight }; else if (x.still) { e = x.still; size = { w: x.still.width, h: x.still.height }; } } else if (e instanceof HTMLImageElement && x.ready) size = { w: e.naturalWidth || w, h: e.naturalHeight || h };
+          } else if (e instanceof HTMLVideoElement) { if (p.kind === 'film') step(x, e, p.time, p.playing); if (e.readyState >= 2) size = { w: e.videoWidth, h: e.videoHeight }; else if (x.still) { e = x.still; size = { w: x.still.width, h: x.still.height }; } } else if (e instanceof HTMLImageElement) {
+            const old = stood[i]; if (x.ready) stood[i] = x; else if (x.why === null && old?.ready && (old.e as HTMLImageElement).naturalWidth) { old.used = performance.now(); e = old.e as HTMLImageElement; }
+            if (stood[i]?.e === e) size = { w: e.naturalWidth || w, h: e.naturalHeight || h };
+          }
           if (x.why !== null && opacity > 0.005) says ??= x.why; else if (!size.w && opacity > 0.005) says ??= `${base(p.file)} is opening…`;
+          if (x.e instanceof HTMLVideoElement) delete stood[i];
         } else if (p.kind === 'live' || p.kind === 'scene') {
+          delete stood[i];
           // Also at opacity 0: it is ready before it is seen.
           const s = p.kind === 'live' ? look(p.from, p.source) : cut = scene(p.run, p.node, w, mine);
           e = s.image; size = { w: s.width, h: s.height };

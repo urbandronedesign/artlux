@@ -35,6 +35,8 @@ export const table = (): Bare => node('table', ...at('Table'));
 // ── things that many patches share ──────────────────────────────────
 /** The table of the help: the eight planets, with their diameter in kilometres. */
 export const PLANETS = 'assets/planets.csv';
+/** Five pictures of one place, for *PictureFolder*. */
+export const DAY = 'assets/day';
 export const FILMS = { waves: 'assets/waves.mp4', embers: 'assets/embers.mp4', count: 'assets/count.mp4' };
 /** Of each film, in ms: it ends where it began. */
 export const FILM_MS = 8000;

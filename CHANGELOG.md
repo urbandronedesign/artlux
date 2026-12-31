@@ -8,6 +8,9 @@
   output, as a list or one row at a time. It can sort, and find a row by a name. Save the file again and the piece shows it at
   once. See [words and numbers from a table](docs/INTERACTIVE-START.md#words-and-numbers-from-a-table). **Not tested yet:**
   files that were really saved by Excel.
+- **PictureFolder: one picture out of a folder**, by its number or its name. For a slide show, or for the picture that belongs
+  to a row of a table. While a new picture is read, the one before stays. See
+  [pictures out of a folder](docs/INTERACTIVE-START.md#pictures-out-of-a-folder).
 - **QRCode: a page for the phone of the visitor.** The new 2D node draws a code from a text. It says when a text is too long or
   a colour too light. See [a code for the phone](docs/INTERACTIVE-START.md#a-code-for-the-phone).
 - **Drag: things that fingers take, move and put down.** Several people at once. A thing never jumps to the finger, it clicks

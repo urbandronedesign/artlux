@@ -65,6 +65,8 @@ export async function namesFor(from: string, root: string, files: readonly strin
 export async function copyFrom(from: string, root: string, names: Readonly<Record<string, string>>): Promise<string[]> {
   const todo: { from: Found; to: string; way: string[] }[] = []; let size = 0;
   for (const [a, b] of Object.entries(names)) {
+    // It comes with its folder, which somebody names too.
+    if (Object.entries(names).some(([c, d]) => a.startsWith(`${c}/`) && b.startsWith(`${d}/`) && a.slice(c.length) === b.slice(d.length))) continue;
     const x = wayOf(a), y = wayOf(b), is = x && await find(from, x); if (!y || !is) throw new Error(`"${a}" is not there any more`);
     const there = await find(root, y); if (there) { if (await alike(is, there)) continue; throw new Error(`"${b}" is another file here since`); }
     size += is.folder ? (await inside(is.path)).reduce((n, f) => n + f.size, 0) : (await lstat(is.path)).size; todo.push({ from: is, to: b, way: y });

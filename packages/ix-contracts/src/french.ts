@@ -28,7 +28,7 @@ const FRENCH: Record<string, string> = {
   animal: 'animaux, bête', fish: 'poisson', 'shoal of fish': 'banc de poissons, bancs de poissons', shoal: 'banc', bird: 'oiseau, oiseaux', birds: 'nuée d\'oiseaux, vol d\'oiseaux', swarm: 'essaim, nuée', insects: 'insecte', butterfly: 'papillon', bee: 'abeille', character: 'personnage', species: 'espèce', ecosystem: 'écosystème, biodiversité, chaîne alimentaire', 'food web': 'réseau trophique, réseau alimentaire', links: 'lien, relation entre', relations: 'relation, relations entre', 'who eats whom': 'qui mange qui, qui mange quoi', heart: 'cœur', face: 'visage', body: 'corps', skeleton: 'squelette',
   // Files and code
   spreadsheet: 'tableur, feuille de calcul, tableau de données, fichier excel', data: 'donnée', columns: 'colonne', rows: 'ligne de tableau',
-  file: 'fichier', folder: 'dossier', import: 'importer', image: 'images', code: 'coder, programmer', shader: 'shaders', help: 'aide', comment: 'commentaire, remarque', debug: 'déboguer',
+  file: 'fichier', folder: 'dossier', slideshow: 'diaporama', import: 'importer', image: 'images', code: 'coder, programmer', shader: 'shaders', help: 'aide', comment: 'commentaire, remarque', debug: 'déboguer',
 };
 
 /** They say nothing in a search. */

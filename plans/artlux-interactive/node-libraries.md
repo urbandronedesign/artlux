@@ -341,14 +341,15 @@ One picture out of a folder, by number or by name. *ImageFile* has no input, so 
 | Pin | Type | Start |
 |---|---|---|
 | in Index | number | 0 |
-| in Name (More) | text: wins over Index when it is not empty | empty |
+| in By Name | text: wins over Index when it is not empty | empty |
 | set Folder | content: a folder of `assets` | none |
 | out Picture, Name, Count | picture, text, number | – |
 
-- In the order of the names, 2 before 10. Index goes round. `Name` with or without its ending. Unknown name: no picture, and the node says so.
+- In the order of the names, 2 before 10. Index goes round. `By Name` with or without its ending. Unknown name: no picture, and the node says so.
 - The next and the one before are loaded ahead. Until a picture is there, the last one stays. At most 1,000. Only images, no films.
 - Content counts all files of the folder as used.
-- **Help patch:** five pictures and a dial. **Tests:** order, going round, empty folder, unknown name, a file added during the visit. In the app: 200 pictures quickly, and the memory does not grow without end.
+- **As built:** nothing is loaded ahead. In drawings and in the app's own windows the last picture stays until the new one is read, which was the reason for loading ahead. The outputs themselves wait for their images already, on all systems. The input is called *By Name*, for the Inspector has a field *Name* already, that of the node; it is not under More, for it is half of the use. Pictures that lie in `assets` itself are no folder: who copies the piece would take all of `assets` along. "Make it fit" is not offered for a picture that only a folder brings, for the light one would lie beside it and be shown too.
+- **Help patch:** five pictures of one place, and a wave. **Tests:** order, going round, empty folder, unknown name, a file added during the visit. In the app: 200 pictures quickly, and the memory does not grow without end.
 
 ### 1.9 `Drag` · *Input ▸ Touch*
 

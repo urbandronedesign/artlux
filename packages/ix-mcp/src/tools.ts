@@ -1,6 +1,6 @@
 // The tools an assistant is given. Few, one job each, with an example in each: small models choose badly among many, and lose what is long.
-import { CSV_BYTES, LIBRARY, libraryPins, readCsv, MAX_CODE, MAX_SIDE, MIN_SIDE } from '@artlux/ix-contracts';
-import type { Problem, Project, Tables } from '@artlux/ix-contracts';
+import { CSV_BYTES, foldersOf, LIBRARY, libraryPins, readCsv, MAX_CODE, MAX_SIDE, MIN_SIDE, PICTURE_FOLDER } from '@artlux/ix-contracts';
+import type { Problem, Project, Folders, Tables } from '@artlux/ix-contracts';
 import { checkProject, graphs } from '@artlux/ix-project';
 import { codesOf, plain, reordered, unplugged } from './border.ts';
 import { markOf, pngOf, saidOf, sceneOf, useOf, writing } from './code.ts';
@@ -171,11 +171,12 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const grows = () => proposing && !!host.adds?.();
   /** The edits that `see` or `simulate` tried last: kept with one word, instead of being written once more. */
   let lastTried: { edits: unknown[]; talk: unknown } | null = null; const tryingNow = (edits: unknown[] | undefined) => { if (edits && grows()) lastTried = { edits, talk: host.adds!() }; };
-  /** The tables that this piece names, read now: a visit that is tried plays with the rows of the real file. */
-  const sheets = async (p: Project): Promise<{ tables?: Tables }> => {
-    if (!host.bytes) return {};
+  /** The tables that this piece names, read now, and the pictures of the folders: a visit that is tried plays with the rows of the real file. */
+  const sheets = async (p: Project): Promise<{ tables?: Tables; folders?: Folders }> => {
+    const inside = graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PICTURE_FOLDER)) ? foldersOf((await (async () => host.assets?.())().catch(() => null))?.files ?? []) : undefined, folders = inside && { folders: inside };
+    if (!host.bytes) return { ...folders };
     const files = [...new Set(usesOf(p).map(u => u.file))].filter(f => /\.(csv|tsv)$/i.test(f)), all = await Promise.all(files.map(async f => [sameFile(f), await (async () => host.bytes!(f, CSV_BYTES))().catch(() => null), f] as const));
-    return { tables: Object.fromEntries(all.flatMap(([k, b, f]) => (b ? [[k, readCsv(b, f)]] : []))) };
+    return { ...folders, tables: Object.fromEntries(all.flatMap(([k, b, f]) => (b ? [[k, readCsv(b, f)]] : []))) };
   };
   const mine: { id: string; after: string; why: string }[] = [];
   const places: Given = new Map();

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { copyFrom, namesFor, projectsBeside, smallFile } from '../src/index.ts';
+import { copyFrom, hasFile, namesFor, projectsBeside, smallFile } from '../src/index.ts';
 
 function two(t: TestContext) {
   const up = mkdtempSync(join(tmpdir(), 'ix-other-')); t.after(() => rmSync(up, { recursive: true, force: true }));
@@ -26,6 +26,11 @@ test('equal files are kept once, and a taken name gives a new one', async t => {
   // Somebody took the name in between: nothing is written over, and what was copied for this goes again.
   put('there/assets/new.png', 'n'); put('here/assets/late.png', 'mine'); put('there/assets/late.png', 'theirs');
   await assert.rejects(copyFrom(there, here, { 'assets/new.png': 'assets/new.png', 'assets/late.png': 'assets/late.png' }), /another file here/); assert.equal(existsSync(join(here, 'assets/new.png')), false); assert.equal(readFileSync(join(here, 'assets/late.png'), 'utf8'), 'mine');
+});
+test('a folder of pictures comes whole, also when one of its pictures is named too; it counts as there', async t => {
+  const { put, here, there } = two(t); put('there/assets/birds/1.jpg', 'a'); put('there/assets/birds/2.jpg', 'b'); put('there/assets/empty/x.txt', 'x');
+  const { names, missing } = await namesFor(there, here, ['assets/birds', 'assets/birds/2.jpg']); assert.deepEqual(missing, []); assert.deepEqual(await copyFrom(there, here, names), ['assets/birds']); assert.deepEqual(readdirSync(join(here, 'assets/birds')).sort(), ['1.jpg', '2.jpg']);
+  assert.equal(await hasFile(here, 'assets/birds'), true); assert.equal(await hasFile(there, 'assets/empty'), false); assert.equal(await hasFile(here, 'assets'), false);
 });
 test('nothing leaves or comes from outside', async t => {
   const { up, put, here, there } = two(t); put('secret/key.txt', 's'); put('there/assets/a.png', 'a'); mkdirSync(join(here, 'assets'));

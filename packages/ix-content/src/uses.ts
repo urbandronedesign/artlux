@@ -1,6 +1,6 @@
 // Where the files of the piece are used, and what changes when one gets another name. Pure: the page, the app and Claude ask the same functions.
 import type { Arrow, Cond, ContentItem, ContentKind, ContentUse, Edit, GraphNode, GraphPath, Id, LiveItem, Machine, PcFace, Project, SavedScreen, Value } from '@artlux/ix-contracts';
-import { isFontPin, libraryPins, TIMELINE } from '@artlux/ix-contracts';
+import { foldersOf, isFontPin, libraryPins, PICTURE_FOLDER, TIMELINE } from '@artlux/ix-contracts';
 import { graphAt, graphs, machines, pinsOfNode, tracksOf } from '@artlux/ix-project';
 import type { GraphRef } from '@artlux/ix-project';
 
@@ -140,7 +140,7 @@ export function usesOf(p: Project): Use[] {
     /** On a pin for content every text is a file; on one that nobody knows, only what looks like one. */
     const files = (l: { name: string; kind: string }[] | undefined, pin: string, v: unknown) => { const spec = l?.find(s => s.name === pin); return !spec ? named(v) : spec.kind === 'content' ? texts(v) : isFontPin(n.use, pin) ? named(v) : []; };
     const count = (c: number) => (c ? { clips: c } : {});
-    for (const [set, v] of Object.entries(n.set ?? {})) for (const file of files(pins?.set, set, v)) uses.push({ file, graph: path, node: id, set, ...count((pins?.out ?? []).filter(o => o.kind === 'content' || o.kind === 'picture').reduce((k, o) => k + clips(path, id, o.name), 0)) });
+    for (const [set, v] of Object.entries(n.set ?? {})) for (const file of files(pins?.set, set, v)) uses.push({ file, graph: path, node: id, set, ...(n.use === PICTURE_FOLDER && { folder: true as const }), ...count((pins?.out ?? []).filter(o => o.kind === 'content' || o.kind === 'picture').reduce((k, o) => k + clips(path, id, o.name), 0)) });
     for (const [inp, v] of Object.entries(n.in ?? {})) if ('value' in v && !graph.wires.some(w => w.to[0] === id && w.to[1] === inp)) for (const file of files(pins?.in, inp, v.value)) uses.push({ file, graph: path, node: id, in: inp, ...count(clips(path, id, `>${inp}`)) });
     if (n.use === 'artlux/three@1' && typeof n.set?.Code === 'string') for (const file of codeFiles(n.set.Code)) uses.push({ file, graph: path, node: id, set: 'Code', code: true });
     const lines = (c: Cond | undefined) => (!c ? [] : 'all' in c ? c.all : c.any), content = (ch: Id) => own(p.channels, ch)?.kind === 'content';
@@ -154,10 +154,16 @@ export function usesOf(p: Project): Use[] {
 }
 /** By file, for a list: a file on the disk is looked up with `sameFile`. */
 export function usesByFile(uses: readonly Use[]): Map<string, Use[]> { const m = new Map<string, Use[]>(); for (const u of uses) { const k = sameFile(u.file), l = m.get(k); if (l) l.push(u); else m.set(k, [u]); } return m; }
-/** Files that are named and not there, each once, as the document writes them. Not those of a code, which only the author can change, nor a calibration file, which is no content: their nodes and screens say it themselves. */
+/** Who names this file, and who names the folder in which it lies as a picture. */
+export function usesFor(by: ReadonlyMap<string, Use[]>, file: string): readonly Use[] {
+  const k = sameFile(file), l = by.get(k) ?? NOBODY, dir = by.get(k.slice(0, k.lastIndexOf('/')))?.filter(u => u.folder && foldersOf([k])[sameFile(u.file)]);
+  return dir?.length ? [...l, ...dir] : l;
+}
+const NOBODY: readonly Use[] = [];
+/** Files that are named and not there, each once, as the document writes them. Not those of a code, which only the author can change, nor a calibration file, which is no content, nor a folder: their nodes and screens say it themselves. */
 export function missing(uses: readonly Use[], items: readonly Pick<ContentItem, 'file'>[]): string[] {
   const there = new Set(items.map(i => sameFile(i.file))), out = new Map<string, string>();
-  for (const u of uses) { if (u.code || u.output || u.mapping) continue; const k = sameFile(u.file); if (!there.has(k) && !out.has(k)) out.set(k, u.file); }
+  for (const u of uses) { if (u.code || u.output || u.mapping || u.folder) continue; const k = sameFile(u.file); if (!there.has(k) && !out.has(k)) out.set(k, u.file); }
   return [...out.values()];
 }
 

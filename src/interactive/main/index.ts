@@ -404,8 +404,8 @@ async function start(): Promise<void> {
   let tidied = -1;
   answer('content-list', async (n: number) => {
     if (n === HELP_FILES) return listContent(helpRoot);
-    // Of a block that is tried, and of a project in a show: only its films, for their lengths, and its tables. Nothing is written there.
-    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.flatMap(f => { const end = extname(f).slice(1).toLowerCase(), kind = (['film', 'sound', 'table'] as const).find(k => ENDS[k].includes(end)); return kind ? [{ f, kind }] : []; }).map(async ({ f, kind }) => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind, size: s.size, modified: s.mtimeMs, ...await (kind === 'film' ? factsOf(p) : kind === 'table' ? tableOf(p) : soundOf(p)), ...(kind === 'film' && { sound: await soundIn(p) }) }; })), folders: [] }; }
+    // Of a block that is tried, and of a project in a show: only its films, for their lengths, its tables, and which images there are. Nothing is written there.
+    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.flatMap(f => { const end = extname(f).slice(1).toLowerCase(), kind = (['film', 'image', 'sound', 'table'] as const).find(k => ENDS[k].includes(end)); return kind ? [{ f, kind }] : []; }).map(async ({ f, kind }) => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind, size: s.size, modified: s.mtimeMs, ...await (kind === 'image' ? {} : kind === 'film' ? factsOf(p) : kind === 'table' ? tableOf(p) : soundOf(p)), ...(kind === 'film' && { sound: await soundIn(p) }) }; })), folders: [] }; }
     const root = assets.root(n);
     if (root === null) return { items: [], folders: [] };
     const all = await listContent(root, () => win?.webContents.send('ix:assets', { session: n, files: [], folders: [] }));
