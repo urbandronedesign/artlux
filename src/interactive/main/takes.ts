@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { buildDensity, parseTake } from './osc.js';
 import type { TakeFrame } from './osc.js';
 import type { TakeAct, TakeAnswer, TakeRow, TakeState } from '../preload/hears.ts';
@@ -249,7 +249,9 @@ export function createTakes(o: TakesOptions) {
     if (!('to' in a)) { await o.trash(path); return { ok: true }; }
     if (!takeName(a.to)) return { ok: false, reason: BAD_NAME };
     const to = await at(root, a.to);
-    if (a.to.toLowerCase() !== a.name.toLowerCase() && await lstat(to).catch(() => null)) return { ok: false, reason: `There is a take "${a.to}" already.` };
+    // "demo 2" and "DEMO 2" are one file on Windows and two on Linux: never two, or the project breaks when it moves.
+    const same = (x: string) => x.toLowerCase() === a.to.toLowerCase();
+    if ((await namesIn(dirname(path))).some(x => x !== a.name && same(x)) || !same(a.name) && await lstat(to).catch(() => null)) return { ok: false, reason: `There is a take "${a.to}" already.` };
     await rename(path, to);
     return { ok: true };
   }

@@ -83,10 +83,10 @@ test('a stream over the socket, a flood after it, and the port is free when it s
   await until('open', () => a.now()?.is === 'waits');
   for (const b of [...specs('SOL'), ...specs('MUR'), ...dot('SOL', 0, 1), Buffer.alloc(9000), Buffer.from('junk')]) await send(b, port);
   await until('heard', () => a.now()?.is === 'there' && a.now()!.surfaces.length === 2 && a.now()!.surfaces[0]!.dots === 1);
-  // 100,000 messages at once.
+  // Far more than 60,000 messages in a second. A moment between the packets: the buffer of a socket is small on Linux, and what the system throws away there nobody counts.
   const many = bundle(Array.from({ length: 250 }, () => specs('SOL')[0]!)); assert.ok(many.length <= MOST.size);
-  for (let k = 0; k < 400; k++) await send(many, port);
-  await until('dropped', () => a.now()!.dropped > 0);
+  for (const t = Date.now(); !a.now()!.dropped && Date.now() - t < 10_000;) { for (let k = 0; k < 4; k++) await send(many, port); await new Promise(r => setImmediate(r)); }
+  await until('dropped', () => a.now()!.dropped > 0, 1000);
   await sleep(1100); await send(specs('SOL', 9)[0]!, port); await until('it lives', () => a.now()!.surfaces[0]?.width === 9);
   await a.e.stop(); assert.ok(await holds(port), 'the port is free again');
 });
@@ -97,7 +97,9 @@ test('a port that another program holds, shared or not, is said, and taken when 
     await release(other); await until('mine', () => a.now()!.is === 'waits' && a.now()!.why === null); await a.e.stop();
   }
 });
-test('with a network card the port is tried on all cards first; a card that is not there is said', async () => {
+/** A Mac has only 127.0.0.1, and the whole network is not opened for a test. */
+const twoOwn = { skip: process.platform === 'darwin' && 'a Mac has no 127.0.0.2' };
+test('with a network card the port is tried on all cards first; a card that is not there is said', twoOwn, async () => {
   // 127.0.0.2 stands for "all cards": nothing is opened to the network.
   const port = await freePort(), other = (await holds(port, { address: '127.0.0.2' }))!;
   let cards: Record<string, string> = { 'Test card': '127.0.0.1' };
