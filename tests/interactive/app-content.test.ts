@@ -1,5 +1,7 @@
 // The Content page on the disk: real files in a temporary folder, no window, no dialog, and a recycle bin that is a folder of the test.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -209,4 +211,17 @@ test('the sheets of the piece: read once, again when they change, and the last g
   bytes = { ...bytes, 'assets/Towns.csv': 'Town\nOslo\nRiga\n' }; stamp++; half = 2; assert.deepEqual(rows(await known()), ['Oslo', 'Riga']);
   bytes = { ...bytes, 'assets/Towns.csv': '' }; stamp++; const bad = await known(); assert.deepEqual(rows(bad), ['Oslo', 'Riga']); const x = bad.tables['assets/towns.csv']!; assert.ok(!('wrong' in x) && x.says[0]!.startsWith('the last good table is used.'), JSON.stringify(x));
   bytes = { 'assets/sea.mp4': '' }; assert.deepEqual((await known()).tables, {});
+});
+
+test('a sky that cannot be read for a moment does not stop the list, then or later', async t => {
+  const b = bench(t);
+  mkdirSync(b.at('assets'), { recursive: true }); writeFileSync(b.at('assets/sun.hdr'), '#?RADIANCE\n\n-Y 2 +X 4\n'); writeFileSync(b.at('assets/sheet.csv'), 'a,b\n1,2\n');
+  // Another program holds the file, or it was just renamed.
+  const real = fs.promises.open;
+  t.mock.method(fs.promises, 'open', (p: string, ...rest: never[]) => (String(p).endsWith('.hdr') ? Promise.reject(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })) : real(p, ...rest)));
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  assert.deepEqual((await listContent(b.root)).items.map(i => i.file), ['assets/sheet.csv', 'assets/sun.hdr']);
+  writeFileSync(b.at('assets/later.csv'), 'a\n1\n');
+  assert.equal((await listContent(b.root)).items.length, 3);
 });

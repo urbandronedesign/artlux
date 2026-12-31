@@ -58,7 +58,9 @@ async function jpeg(f: FileHandle, length: number): Promise<Facts> {
 }
 /** A panorama with real light. `wrong`: why *SkyboxLight* cannot show it, in the same words (packages/ix-draw/src/core/hdr.ts). */
 export async function skyOf(path: string): Promise<Facts & { wrong?: string }> {
-  const f = await open(path), b = Buffer.alloc(4096); try { await f.read(b, 0, 4096, 0); } finally { await f.close(); }
+  // Gone or held by another program since the folder was walked: nothing is known of it. A throw here ended the reading of all files, and the list failed from then on.
+  const b = Buffer.alloc(4096);
+  try { const f = await open(path); try { await f.read(b, 0, 4096, 0); } finally { await f.close(); } } catch { return {}; }
   const s = b.toString('latin1'), size = /\n-Y (\d+) \+X (\d+)\n/.exec(s);
   return s.startsWith('#?') && size ? { inside: 'HDR', width: Number(size[2]), height: Number(size[1]) } : { inside: 'HDR', wrong: 'This is no sky. Save it as a Radiance .hdr file.' };
 }
