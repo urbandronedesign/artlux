@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "name": "Trails",
+  "root": {
+    "nodes": {
+      "about": {
+        "use": "artlux/note@1",
+        "at": [0, -144],
+        "set": {
+          "Text": "TRAILS\n\nA trail of light behind everybody, each in a colour of their own, on the floor and on the wall. No table and no puck. Try it: Controls, People for the floor; Controls, Touch on the picture of Wall for a hand.",
+          "Width": 720
+        }
+      },
+      "floor": {
+        "name": "Floor",
+        "use": "artlux/screen@1",
+        "at": [560, 128],
+        "set": {
+          "Output": "floor"
+        }
+      },
+      "floorNote": {
+        "use": "artlux/note@1",
+        "at": [0, 8],
+        "set": {
+          "Text": "THE FLOOR\n\nPeople says where everybody is and gives each one a number that stays. Trails leaves the light behind them.",
+          "Width": 720
+        }
+      },
+      "floorTrails": {
+        "name": "Trails of the floor",
+        "use": "block:trails",
+        "at": [280, 128]
+      },
+      "hands": {
+        "name": "Hands on the wall",
+        "use": "artlux/people@1",
+        "at": [0, 552],
+        "set": {
+          "Where": "Wall"
+        }
+      },
+      "walkers": {
+        "name": "People on the floor",
+        "use": "artlux/people@1",
+        "at": [0, 128],
+        "set": {
+          "Where": "Floor"
+        }
+      },
+      "wall": {
+        "name": "Wall",
+        "use": "artlux/screen@1",
+        "at": [560, 552],
+        "set": {
+          "Output": "wall"
+        }
+      },
+      "wallNote": {
+        "use": "artlux/note@1",
+        "at": [0, 432],
+        "set": {
+          "Text": "THE WALL\n\nWhere is Wall: one point for each hand. The same block, with Shift 1: its colours never meet those of the floor.",
+          "Width": 720
+        }
+      },
+      "wallTrails": {
+        "name": "Trails of the wall",
+        "use": "block:trails",
+        "at": [280, 552],
+        "in": {
+          "Shift": {
+            "value": 1
+          },
+          "Size": {
+            "value": 1.15
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["floorTrails", "Picture"], "to": ["floor", "Picture"] },
+      { "from": ["hands", "Ids"], "to": ["wallTrails", "Ids"] },
+      { "from": ["hands", "Points"], "to": ["wallTrails", "Points"] },
+      { "from": ["walkers", "Ids"], "to": ["floorTrails", "Ids"] },
+      { "from": ["walkers", "Points"], "to": ["floorTrails", "Points"] },
+      { "from": ["wallTrails", "Picture"], "to": ["wall", "Picture"] }
+    ]
+  }
+}

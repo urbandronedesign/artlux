@@ -368,6 +368,7 @@ to zoom and to select parts of.
 
 For a room with a floor and a wall and no table, open [Pond](../examples/interactive-floor/README.md): water, koi
 and three stones to stand on, to try with simulated people.
+[Trails](../examples/interactive-trails/README.md), for the same room, leaves a trail of coloured light behind each one.
 
 ### Which touch screen works
 
