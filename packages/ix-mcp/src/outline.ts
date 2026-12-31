@@ -93,7 +93,7 @@ export function machineLines(m: Machine, pad: string, depth = 0): string[] {
   }
   return out;
 }
-const partLine = (p: Project, path: string, part: Part, used: number) => {
+const partLine = (path: string, part: Part, used: number) => {
   const pins = (l: Part['inputs']) => (l.some(x => x.group !== undefined) ? pinNames(l) : some(l.map(x => `${pin(x.name)} ${x.kind}`), 12)), n = Object.keys(part.graph.nodes).length, autos = Object.keys(part.graph.nodes).filter(i => part.graph.nodes[i]!.machine);
   return `${path} ${quote(part.name, 60)}${part.region ? ` (${[REGION_NAMES[part.region.kind], ...edgeOf(part)].join('; ')})` : ''}: in ${pins(part.inputs)}; out ${pins(part.outputs)}; ${plural(n, 'node')}${autos.length ? `, automata ${some(autos.map(id), 6)}` : ''}, used ${plural(used, 'time')}`;
 };
@@ -123,7 +123,7 @@ export function overview(p: Project, problems: Problem[]): string[] {
     while (n < list.length && (n === 0 || size + list[n]!.length < max)) size += list[n++]!.length + 1;
     lines.push(...list.slice(0, n), ...(n < list.length ? [`… ${list.length - n} more lines: look at ${where}`] : []), ...(list.length ? [] : ['none']));
   };
-  const parts = graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, used.get(g.path) ?? 0));
+  const parts = graphs(p).filter(g => g.kind !== 'root').map(g => partLine(g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, used.get(g.path) ?? 0));
   // A large page: first what it is made of. A small model drowns in two hundred lines of small maths, and saw only those that begin with an a.
   const main = pageSize(p.root) > 40 ? stands(p.root) : undefined, rest = main ? Object.values(p.root.nodes).filter((_, i) => !main.has(Object.keys(p.root.nodes)[i]!)) : [], sorts = new Map<string, number>(); for (const n of rest) { const k = LIBRARY[n.use]?.name ?? n.use; sorts.set(k, (sorts.get(k) ?? 0) + 1); }
   section(`root: the project, ${Object.keys(p.root.nodes).length} nodes${rest.length ? `. Here its parts; ${rest.length} small ones are only counted` : ''}`, [...(rest.length ? [`small nodes (look at "root" for each): ${some([...sorts].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`), 12)}`] : []), ...nodeLines(p, 'root', p.root, 0, main)], 4000, '"root"');
@@ -150,7 +150,7 @@ const withoutCode = (n: GraphNode): GraphNode => { if (!hasCode(n.use) || !n.set
 export function detail(p: Project, at: string, content: Content | null): string[] {
   if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
   if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none']), '## objects on the table (setObject)', ...(objectLines(p).length ? objectLines(p) : ['none'])];
-  if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
+  if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
   if (at === 'assets') return contentLines(p, content);
   if (at.startsWith('assets/')) return fileLines(p, at, content);
   if (at.startsWith('channel:')) {

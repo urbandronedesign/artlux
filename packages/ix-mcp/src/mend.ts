@@ -1,6 +1,6 @@
 // A small model writes the name of a node where its id is wanted, "film.Film" for a pin, a bare number for an input. When only ONE thing can be meant, it is
 // taken; what could be two things is refused as before. Only an edit that was refused comes here, so a right one is never touched.
-import { LIBRARY, libraryPins, NEW_THING, TABLE_OBJECT } from '@artlux/ix-contracts';
+import { LIBRARY, libraryPins, NEW_THING } from '@artlux/ix-contracts';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
 import { applyEdits, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { machineAt } from './place.ts';

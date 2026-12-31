@@ -47,14 +47,14 @@ export function invites(p: Project): boolean {
 function stays(p: Project): { node: string; states: string[]; first: string }[] {
   return Object.entries(p.root.nodes).flatMap(([node, n]) => {
     const m = n.machine; if (!m || Object.keys(m.states).length < 2) return [];
-    const by = m.arrows.flatMap(a => ('word' in a.when ? sendersOf(p, p.root, node, a.when.word) : []));
+    const by = m.arrows.flatMap(a => ('word' in a.when ? sendersOf(p.root, node, a.when.word) : []));
     // Two small states that only say whether a puck is there: they follow the puck, not the time.
     if (!by.some(s => s.as === 'hand' || s.as === 'placed' || s.as === 'back') || by.some(s => s.as === 'gone') && by.every(s => s.as === 'placed' || s.as === 'gone') && !m.arrows.some(a => 'value' in a.when)) return [];
     const reached = new Set([m.first]); for (let was = 0; was !== reached.size;) { was = reached.size; for (const a of m.arrows) if (reached.has(a.from)) reached.add(a.to); }
     // Time alone brings it home, or it listens to Idle in this very state. A step of a moment needs no arrow.
-    const hears = (s: string) => m.arrows.some(a => a.from === s && !a.if && ('word' in a.when ? sendersOf(p, p.root, node, a.when.word).some(x => x.as === 'idle') : 'after' in a.when && a.when.after <= 1000));
-    /** Where Idle leads is a rest of its own, though it is not the first state. */ const asleep = (s: string) => m.arrows.some(a => a.to === s && 'word' in a.when && sendersOf(p, p.root, node, a.when.word).some(x => x.as === 'idle'));
-    const states = [...reached].filter(s => s !== m.first && m.states[s] && !m.states[s]!.end && !hears(s) && !asleep(s) && wayHome(p, p.root, node, m, s, true) !== 'yes'); return states.length ? [{ node, states, first: m.first }] : [];
+    const hears = (s: string) => m.arrows.some(a => a.from === s && !a.if && ('word' in a.when ? sendersOf(p.root, node, a.when.word).some(x => x.as === 'idle') : 'after' in a.when && a.when.after <= 1000));
+    /** Where Idle leads is a rest of its own, though it is not the first state. */ const asleep = (s: string) => m.arrows.some(a => a.to === s && 'word' in a.when && sendersOf(p.root, node, a.when.word).some(x => x.as === 'idle'));
+    const states = [...reached].filter(s => s !== m.first && m.states[s] && !m.states[s]!.end && !hears(s) && !asleep(s) && wayHome(p.root, node, m, s, true) !== 'yes'); return states.length ? [{ node, states, first: m.first }] : [];
   });
 }
 /** What a hand has changed, or a state has counted, and nothing puts back. */
@@ -67,9 +67,9 @@ function kept(p: Project): string[] {
     if (hand) by.add(n.set.Channel);
   }
   // Chosen with a button that leads through a small state.
-  for (const [i, n] of Object.entries(p.root.nodes)) if (n.machine) for (const a of n.machine.arrows) if ('word' in a.when && sendersOf(p, p.root, i, a.when.word).some(s => s.as === 'hand')) for (const s of n.machine.states[a.to]?.sets ?? []) if ('to' in s) by.add(s.channel);
+  for (const [i, n] of Object.entries(p.root.nodes)) if (n.machine) for (const a of n.machine.arrows) if ('word' in a.when && sendersOf(p.root, i, a.when.word).some(s => s.as === 'hand')) for (const s of n.machine.states[a.to]?.sets ?? []) if ('to' in s) by.add(s.channel);
   // A state puts it back only if somebody comes there when nobody plays: a first state, or one that Idle leads to. "Scarf full" is no way back.
-  const idles = new Set(Object.entries(p.root.nodes).flatMap(([i, n]) => (n.machine?.arrows ?? []).filter(a => 'word' in a.when && sendersOf(p, p.root, i, a.when.word).some(s => s.as === 'idle')).flatMap(a => (n.machine!.states[a.to]?.sets ?? []).flatMap(s => ('to' in s ? [s.channel] : [])))));
+  const idles = new Set(Object.entries(p.root.nodes).flatMap(([i, n]) => (n.machine?.arrows ?? []).filter(a => 'word' in a.when && sendersOf(p.root, i, a.when.word).some(s => s.as === 'idle')).flatMap(a => (n.machine!.states[a.to]?.sets ?? []).flatMap(s => ('to' in s ? [s.channel] : [])))));
   return [...by].filter(k => p.channels[k] && !p.channels[k]!.keep && !idles.has(k) && !sets.some(s => s.channel === k && 'to' in s && s.first));
 }
 /** Inputs of own code that wait to be told. */

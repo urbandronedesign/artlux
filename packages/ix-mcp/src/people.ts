@@ -11,7 +11,7 @@ export function uisOf(p: Project): { part: string; name: string; pucks: readonly
 }
 /** Who sends a word into an Automata. `hand`: only a person can. `placed`: a puck is put down. `gone`: a puck is lifted. `idle`: nobody was there. `other`: time, a film, code, or nobody knows. */
 export type Sender = 'hand' | 'placed' | 'gone' | 'idle' | 'back' | 'other';
-export function sendersOf(p: Project, graph: Graph, node: string, word: string): { as: Sender; from: string; pin: string; part?: string }[] {
+export function sendersOf(graph: Graph, node: string, word: string): { as: Sender; from: string; pin: string; part?: string }[] {
   return graph.wires.filter(w => w.to[0] === node && w.to[1] === word).map(w => {
     const n = graph.nodes[w.from[0]], use = n?.use ?? '', at = { from: w.from[0], pin: w.from[1] };
     if (use === 'artlux/puck@1') return { ...at, as: w.from[1] === 'Placed' ? 'placed' as const : 'gone' as const };
@@ -25,12 +25,12 @@ export interface Told { key: string; text: string }
 const wordOf = (a: Arrow): string | null => ('word' in a.when ? a.when.word : null);
 
 /** Can it come to `first` from here when nobody does anything any more? `maybe`: a value decides, and only a visit tells. */
-export function wayHome(p: Project, graph: Graph, node: string, m: Machine, from: string, /** The word of Idle comes once: who is not listening just then misses it. And what own code or a count says waits for somebody who plays; a film or a clock ends by itself. */ deaf = false): 'yes' | 'maybe' | 'no' {
+export function wayHome(graph: Graph, node: string, m: Machine, from: string, /** The word of Idle comes once: who is not listening just then misses it. And what own code or a count says waits for somebody who plays; a film or a clock ends by itself. */ deaf = false): 'yes' | 'maybe' | 'no' {
   const seen = new Set<string>([from]), next = [from]; let maybe = false;
   while (next.length) {
     const s = next.pop()!; if (s === m.first) return 'yes';
     for (const a of m.arrows) if (a.from === s && !seen.has(a.to)) {
-      const w = wordOf(a), by = w === null ? [] : sendersOf(p, graph, node, w);
+      const w = wordOf(a), by = w === null ? [] : sendersOf(graph, node, w);
       // A puck that is carried away says Lifted, so leaving is a way home as well.
       if (w !== null && by.length && by.every(x => x.as === 'hand' || x.as === 'placed' || x.as === 'back' || deaf && x.as === 'idle')) continue;
       if (w !== null && !by.length) continue;
@@ -47,11 +47,11 @@ export function people(p: Project): Told[] {
   const out: Told[] = [], uis = uisOf(p);
   for (const [i, n] of Object.entries(p.root.nodes)) if (n.machine) for (const { machine: m, chain } of machines(n.machine)) {
     if (chain.length || Object.keys(m.states).length < 2) continue;
-    const at = `root/${id(i)}`, name = quote(nodeName(p, n, i), 60), by = (a: Arrow) => { const w = wordOf(a); return w === null ? [] : sendersOf(p, p.root, i, w); };
+    const at = `root/${id(i)}`, name = quote(nodeName(p, n, i), 60), by = (a: Arrow) => { const w = wordOf(a); return w === null ? [] : sendersOf(p.root, i, w); };
     // Only where a hand led there: what a value decides follows the value back.
     const led = new Set(m.arrows.filter(a => by(a).some(s => s.as === 'hand' || s.as === 'placed')).map(a => a.to)), reached = new Set<string>([m.first]);
     for (let n = 0, was = -1; was !== reached.size && n < 500; n++) { was = reached.size; for (const a of m.arrows) if (reached.has(a.from)) reached.add(a.to); }
-    const stay = [...led].filter(s => s !== m.first && reached.has(s) && m.states[s] && wayHome(p, p.root, i, m, s) === 'no');
+    const stay = [...led].filter(s => s !== m.first && reached.has(s) && m.states[s] && wayHome(p.root, i, m, s) === 'no');
     if (stay.length) out.push({ key: `home ${i}`, text: `No way back when nobody is there: ${name} (${at}) stays in ${some(stay.map(s => quote(m.states[s]!.name, 40)), 4)}, and the next visitor meets what the last one left. For a story, a quiz or a game: {"do":"makeRest","seconds":60} makes the way home from every state. A scene that may stay as it is needs none.` });
     // Rest that only a puck that is PUT DOWN ends: one that was left lying there is dead.
     const out1 = m.arrows.filter(a => a.from === m.first), home = m.arrows.some(a => a.to === m.first && by(a).some(s => s.as === 'idle' || s.as === 'gone'));

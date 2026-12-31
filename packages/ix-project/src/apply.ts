@@ -348,7 +348,7 @@ function renamePin(p: Project, e: Extract<Edit, { do: 'renamePin' }>, pins: Pins
   return next;
 }
 
-function renameWord(p: Project, e: Extract<Edit, { do: 'renameWord' }>, pins: PinsOf): Project {
+function renameWord(p: Project, e: Extract<Edit, { do: 'renameWord' }>): Project {
   const node = nodeOf(p, e.graph, e.node), m = node.machine ?? no(`"${label(p, e.graph, e.node)}" is not an Automata`);
   const all = words(m);
   if (!all.includes(e.from)) no(`No arrow listens to "${e.from}"`);
@@ -671,7 +671,7 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       if (twin) { const other = { ...e, side: e.side === 'in' ? 'out' as const : 'in' as const }; next = renamePin(next, other, pins); follow(kinds, next, other); }
       return next;
     }
-    case 'renameWord': return renameWord(p, e, pins);
+    case 'renameWord': return renameWord(p, e);
     case 'setChannel': {
       if (!isId(e.id)) no(`${show(e.id)} cannot be an id`);
       const c = take(e.channel, shape.channel, 'channel', get(p.channels, e.id));
