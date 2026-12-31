@@ -65,22 +65,28 @@ function edit(given: unknown): unknown {
 
 // ── moves of a visit ────────────────────────────────────────────────
 /** What the one other field of {"do": …} may be called, so that "minutes" is never read as seconds. */
-const VALUE_NAMES: Record<string, string[]> = { wait: ['seconds'], until: ['state'], go: ['state'], press: ['button'], set: ['channel'], message: ['name'], put: ['object'], take: ['object'], person: ['name'], place: ['puck'], lift: ['puck'], tap: ['at'], down: ['who'], up: ['who'], move: ['who'], clock: ['time'] };
+const VALUE_NAMES: Record<string, string[]> = { wait: ['seconds'], until: ['state'], go: ['state'], press: ['button'], set: ['channel'], message: ['name'], put: ['object'], take: ['object'], person: ['name'], place: ['puck'], lift: ['puck'], tap: ['at'], down: ['who'], up: ['who'], move: ['who'], clock: ['time'], key: ['name', 'button'], code: ['barcode', 'text'] };
 /** A puck by its name: "Puck 1". */
 const PUCK = /^\s*puck[\s_-]*(\d)\s*$/i;
 /** "place 1", "wait 2", "look", "press puck:menu/start": only where the words can be read one way. */
 function written(s: string): Loose | null {
-  const [first, ...rest] = s.trim().split(/\s+/), v = nameIn(first, VERBS), one = rest.length === 1 ? rest[0]! : undefined;
+  const [first, ...rest] = s.trim().split(/\s+/), [keyed, to] = Object.hasOwn(KEYED, first!) ? KEYED[first!]! : [], v = keyed ?? nameIn(first, VERBS), one = rest.length === 1 ? rest[0]! : undefined;
   if (v === 'look' || v === 'newVisit') return rest.length ? null : { [v]: true };
   if (v === 'place' || v === 'lift') { const n = one ?? (rest.length === 2 && rest[0]!.toLowerCase() === 'puck' ? rest[1]! : undefined); return n !== undefined && /^\d$/.test(n) ? { [v]: Number(n) } : null; }
   if (v === 'wait') return one !== undefined && NUMBER.test(one) && !THOUSANDS.test(one) ? { wait: Number(one.replace(',', '.')) } : null;
+  if (v === 'key') return one !== undefined ? { key: one, ...(to !== undefined && { to }) } : null;
+  if (v === 'code') return rest.length ? { code: rest.join(' ') } : null;
   return (v === 'press' || v === 'until' || v === 'go') && one?.includes('/') ? { [v]: one } : null;
 }
+/** What a key or a reader is called by some: with "to" for a key that goes down, or comes up. */
+const KEYED: Record<string, [string, boolean?]> = { scan: ['code'], barcode: ['code'], read: ['code'], keypress: ['key'], pressKey: ['key'], keydown: ['key', true], keyDown: ['key', true], keyup: ['key', false], keyUp: ['key', false] };
 /** {"do": "wait", "seconds": 2} and {"action": "press", "target": "puck:menu/start"}. */
 function done(m: Loose): Loose {
   const says = ['do', 'action'].filter(k => m[k] !== undefined && m[k] !== null);
   if (says.length !== 1) return m;
   const { [says[0]!]: word, ...others } = m, v = nameIn(word, VERBS);
+  // {"do": "key", "key": "Space"}: here the field has the name of the verb.
+  if ((v === 'key' || v === 'code') && others[v] !== undefined) return others;
   if (!v || others[v] !== undefined) return m;
   const stays = Object.entries(others).filter(([k]) => WITH[v]?.includes(k)), left = Object.keys(others).filter(k => !WITH[v]?.includes(k));
   if (left.length > 1 || left.some(k => ![...(VALUE_NAMES[v] ?? []), 'value', 'target'].includes(k))) return m;
@@ -91,7 +97,10 @@ function move(given: unknown): unknown {
   const m = opened(given);
   if (typeof m === 'string') return written(m) ?? m;
   if (!isObject(m)) return m;
-  const o = { ...done(m) };
+  const o: Loose = { ...done(m) };
+  for (const [other, [k, to]] of Object.entries(KEYED)) if (other in o && !(k in o)) { o[k] = o[other]; delete o[other]; if (to !== undefined) o.to = to; }
+  // A code of a reader is digits as often as not, and a key may be one.
+  for (const k of ['key', 'code']) if (typeof o[k] === 'number') o[k] = String(o[k]);
   for (const k of ['place', 'lift', 'puck']) { const n = typeof o[k] === 'string' ? PUCK.exec(o[k]) : null; if (n) o[k] = Number(n[1]); }
   return typed(o, MOVE);
 }
@@ -101,7 +110,7 @@ const NULLS: Record<string, string> = { setInput: 'input', setPuck: 'puck', move
 /** Several things in one move of a visit: one after the other, in the only order that makes sense. */
 function apart(m: unknown): unknown[] {
   if (typeof m !== 'object' || m === null || Array.isArray(m)) return [m];
-  const o = m as Record<string, unknown>, has = ['newVisit', 'clock', 'go', 'on', 'off', 'put', 'place', 'down', 'move', 'set', 'message', 'turn', 'press', 'wait', 'tap', 'up', 'until', 'lift', 'take', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
+  const o = m as Record<string, unknown>, has = ['newVisit', 'clock', 'go', 'on', 'off', 'put', 'place', 'down', 'move', 'set', 'message', 'turn', 'press', 'key', 'code', 'wait', 'tap', 'up', 'until', 'lift', 'take', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
   if (!has.length && Array.isArray(o.values) && Object.keys(o).length === 1) return [{ look: true, values: o.values }];
   if (has.length < 2 || ['set', 'turn', 'message'].filter(v => has.includes(v)).length > 1 || Object.keys(o).some(k => !has.includes(k) && !all.includes(k))) return [m];
   return has.map(v => ({ [v]: o[v], ...Object.fromEntries((WITH[v] ?? []).filter(k => o[k] !== undefined).map(k => [k, o[k]])) }));

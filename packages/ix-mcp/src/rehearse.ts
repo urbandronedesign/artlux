@@ -1,10 +1,11 @@
 // The rehearsal before "done": played by the program, never by the model. Visits on copies, each compared with one in which nobody does that, at the same moment: what moves by itself is no answer.
 // It says what it has seen, and what it could not try. A fault is only what is sure; the rest is a hint, for the author may want it so.
-import { HEARS_FINGERS, HEARS_SENSOR, hearsSensor, libraryPins, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, hasKeyIn, HEARS_FINGERS, HEARS_SENSOR, hearsSensor, KEY_IN, keysAsked, libraryPins, PUCKS, pucksOf, stateOn, TABLE_OBJECT } from '@artlux/ix-contracts';
 import type { Hand, Id, PlayOut, Point, Project, PuckId, Folders, Tables, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage, touchable } from '@artlux/ix-play';
 import type { Touchable } from '@artlux/ix-play';
 import { graphAt, graphs, machines, nodeName, pinsOfNode } from '@artlux/ix-project';
+import { deafKeys, keyNodes, keyOf } from './keys.ts';
 import { loose } from './loose.ts';
 import { hasCode } from './outline.ts';
 import { people, uisOf, wayHome } from './people.ts';
@@ -31,7 +32,8 @@ const TURNS = /(turn|rotat|dreh|tourn)[^.!?]{0,60}(puck|palet|knopf)|(puck|palet
   SPEAKS = /(words?|says?|tells?|names?|texts?|cards?|mots?|dit|carte|worte?|sagt|karte)\b/i, SEVERAL = /\b(visitors|everybody|everyone|together|people|persons|family|group|players|besucher|alle|gemeinsam|zusammen|leute|visiteurs|ensemble|tous|personnes|famille)\b/i,
   /** Who speaks of one puck means one. */ ONE = /\b(the|a|one|my|this|der|den|dem|ein|einen|einem|le|un|du|au) (puck|palet)\b/i, BOTH = /\b(pucks|palets|both|two|second|other|each|every|beide[nr]?|zwei|zweite[nr]?|jede[rnms]?|deux|chaque|autre)\b/i,
   ENDS = /\b(at the end|final|finale|in the end|result|score|how many were right|am ende|zum schluss|à la fin|résultat)\b/i,
-  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
+  /** Keys that are pressed one by one at most. */ KEYS_MOST = 8,
+  /** A letter is about so wide for each unit of Size, and a wide picture has so many units. */ LETTER = 0.62, /** From one line to the next. */ STEP = 1.75, WIDE = 1778, STAYS = 1e-3, SENSES = /^artlux\/(key-in|puck|table-object|idle|touches|touch-gesture|touch-orbit|puck-page|local-time)@/, TEXTS: Record<string, string[]> = { 'artlux/text-2d@1': ['Text'], 'artlux/text-3d@1': ['Text'], 'artlux/label@1': ['Text'], 'artlux/arc-label@1': ['Text'], 'artlux/card@1': ['Title', 'Text'] };
 
 /** What one sees and what holds at one moment, by names that are the same in every visit. */
 interface Shot { t: number; states: Map<string, string>; channels: Map<string, Value>; words: Map<string, string>; values: Map<string, Value>; pages: Map<PuckId, string>; things: Touchable[]; visit: Visit }
@@ -179,6 +181,51 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
     }
   }
 
+  /** Each key that a node asks for, and a code: against a visit in which nobody does that, for as long. */
+  async function onKeys(): Promise<void> {
+    const a = keysAsked(p), deaf = deafKeys(p);
+    for (const [, t] of deaf) fault(t);
+    // Only those that a KeyIn can hear: the others are said above.
+    const keys = Object.values(a.keys).flat().filter(k => typeof keyOf(p, k) !== 'string'), moves: { move: Move; says: string }[] = keys.slice(0, KEYS_MOST).map(k => ({ move: { key: k }, says: `the key ${quote(k, 40)}` }));
+    if (keys.length > KEYS_MOST) not(`${keys.length - KEYS_MOST} of the keys`);
+    for (const code of a.reader ? codesFor() : []) moves.push({ move: { code }, says: `the code ${quote(code, 60)}` });
+    let tried = 0, read = 0; const good: Move[] = [], dead: typeof moves = [];
+    /** Does the move change anything, against the same time without it? `before`: what is pressed first. Null: could not be played. */
+    const answers = async (before: Move[], move: Move): Promise<boolean | null> => {
+      const lead: Move[] = [{ wait: 1 }, ...before.flatMap((m): Move[] => [m, { wait: 1 }])], tail: Move[] = [L, { wait: 1.5 }, L], x = await play([...lead, move, ...tail]), upTo = await play([...lead, L]); if (x.stopped || !x.shots[0] || !upTo.end) return null;
+      const y = await play([...lead, { wait: Math.max(0, x.shots[0].t - upTo.end.t) / 1000 }, ...tail]);
+      return !y.end || y.stopped ? null : x.shots.some((s, i) => y.shots[i] && differs(s, y.shots[i]!, k => moving.has(k)).length > 0);
+    };
+    for (const m of moves) {
+      if (over()) { not('some of the keys'); break; }
+      const is = await answers([], m.move); if (is === null) continue;
+      if (m.move.code === undefined) tried++; else read++;
+      if (is) good.push(m.move); else dead.push(m);
+    }
+    // What is heard only in the second step of a story: tried once more behind one that does something.
+    const still: typeof moves = [];
+    for (const m of dead) { let is = false; for (const g of good.slice(0, 2)) if (!over() && await answers([g], m.move)) { is = true; break; } if (!is) still.push(m); }
+    // One code of several that fits is how a choice works: the others are no fault of the piece.
+    const silent = still.filter(m => m.move.code === undefined || !good.some(g => g.code !== undefined));
+    if (silent.length) hint(`${some(silent.map(m => m.says), 4)}: nothing changes, at the start or after another press. Wire ${silent.some(m => m.move.code === undefined) ? 'Pressed of its KeyIn' : 'Read of the reader'} to a word that the first state waits for, or ${silent.some(m => m.move.code === undefined) ? 'Down' : 'Text'} to a thing.`);
+    if (tried) found.tried.push(`${plural(tried, 'key')} one by one`); if (read) found.tried.push(plural(read, 'code read', 'codes read'));
+    not('a real button box and a real reader');
+  }
+  /** The codes that the piece knows: what a channel is compared with that the reader writes, and texts beside it. And one that it does not know. */
+  function codesFor(): string[] {
+    const known = new Set<string>(), channels = new Set<string>();
+    for (const k of keyNodes(p).filter(k => k.source === 'Reader')) {
+      const g = graphAt(p, k.path)!;
+      for (const w of g.wires.filter(w => w.from[0] === k.node && w.from[1] === 'Text')) {
+        const n = g.nodes[w.to[0]]; if (!n) continue;
+        if (n.use === CHANNEL_NODE && typeof n.set?.Channel === 'string') channels.add(n.set.Channel);
+        for (const v of Object.values(n.in ?? {})) if ('value' in v && typeof v.value === 'string' && v.value) known.add(v.value);
+      }
+    }
+    for (const n of graphs(p).flatMap(g => Object.values(g.graph.nodes))) for (const { machine } of n.machine ? machines(n.machine) : []) for (const a of machine.arrows) for (const c of [a.if, 'value' in a.when ? a.when.value : undefined]) for (const l of c ? ('all' in c ? c.all : c.any) : []) if (channels.has(l.channel) && typeof l.value === 'string' && l.value) known.add(l.value);
+    return [...[...known].slice(0, 3), ...(known.size ? [] : ['4006381333931'])];
+  }
+
   // 0. The buttons play well in every visit, but no wire takes them to a table.
   for (const u of uis) if (u.graph === 'root' && p.pucks[u.part.slice(5)]?.outputs.some(o => o.name === 'Puck UI') && !p.root.wires.some(w => w.from[0] === u.id && w.from[1] === 'Puck UI')) {
     const t = Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.use === 'artlux/table@1'); fault(`Nobody sees ${quote(u.name, 60)}: its Puck UI goes to no table. ${JSON.stringify([...(t ? [] : [{ do: 'addNode', id: 'table', use: 'artlux/table@1' }]), { do: 'connect', from: `${u.id}.Puck UI`, to: `${t ?? 'table'}.Puck UI` }])}`);
@@ -238,6 +285,7 @@ export async function rehearse(p: Project, o: RehearseOptions): Promise<Found> {
 
   // Somebody on the floor, or hands on a wall, against nobody.
   if (hearsSensor(p)) await onAreas();
+  if (hasKeyIn(p)) await onKeys();
 
   // 3. Words: at the ends of every number, and after a jump.
   const numbers: { says: string; k: PuckId; to(v: number): Move; at(v: number): string; channel: string | undefined }[] = [];

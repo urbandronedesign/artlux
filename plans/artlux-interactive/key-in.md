@@ -54,7 +54,7 @@ Each one with its tests, committed alone.
 | K2, **built** | the app hears the keyboard: table, outputs, show, *Try keys*; choosing a key by pressing it. The node appears, with its help, its page and its skills, and offers *Keyboard* and *Reader* only | a walk through the hidden app; typing in a field presses nothing; help walk, `verify:docs` |
 | K3 | Gamepad, and *Source* offers it | made-up pads in the tests |
 | K4 | MIDI, with its permission, and *Source* offers it | made-up devices in the tests |
-| K5 | the assistant's `simulate` can press keys and read codes | its own tests |
+| K5, **built** | the assistant's `simulate` can press keys and read codes | its own tests |
 
 K3 to K5 can be built at the same time after K2. The app has no way to hide an unfinished node, and a node comes with its help and its page: so both
 come with K2, and not at the end.

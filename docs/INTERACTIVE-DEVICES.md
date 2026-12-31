@@ -134,6 +134,8 @@ Set **Source** to **Reader**. **Read** fires for each code and carries it, and *
 very fast and ends with Enter: what a person types is none. A reader types its letters, so a KeyIn with **Source** on
 **Keyboard** hears them too.
 
+The chat and an assistant need no keyboard to try it: **simulate** presses a key and reads a code.
+
 **When keys count**
 
 - On the table, on a screen in a window of its own, and in a show: always.

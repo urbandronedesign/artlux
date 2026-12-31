@@ -36,6 +36,7 @@ import { edgeOf } from '@artlux/ix-content/fit';
 import { costLines as drawLines, drawnLine } from './cost.ts';
 import { emptyTable } from './wires.ts';
 import { deadLines } from './dead.ts';
+import { deafKeys } from './keys.ts';
 import { fuller, fullPage, fullPages } from './parts.ts';
 import { named as namedFiles, newLines, sizeLines, sumLines, weighed } from './weight.ts';
 import { sameFile, usesByFile, usesOf } from '@artlux/ix-content/uses';
@@ -417,7 +418,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
         const [f, d] = await Promise.all([go(p, { ...o, ...t, maxMs: REHEARSE_MS }), !look ? null : drawnOnce?.key === key ? drawnOnce.is : rehearseDrawn(p, look, o)]); drawnOnce = d && !d.untried.some(t => /no answer|too slow/.test(t)) && !signal?.aborted ? { key, is: d } : null; if (asked) delete f.plan; else asked = f.plan !== undefined; return `${head(real)}${p === real ? '' : note}\n${rehearsed(f, d)}`;
       }
       const l = await problems(p), errors = l.filter(x => x.level === 'error').length;
-      return `${head(real)}${p === real ? '' : note}\n${l.length ? `${plural(errors, 'error')}, ${plural(l.length - errors, 'warning')}.\n${page(l.map(problemLine(p)), a.from ?? 0, n => `check with "from": ${n}`)}` : 'No problem found. That does not prove that the piece moves as wanted: simulate a visit.'}${(h => (h.length && !a.from ? `\nFor the people who come (hints, no faults):\n${h.map(x => `- ${x.text}`).join('\n')}` : ''))(people(p).filter(x => !x.key.startsWith('alone')))}${[...(a.from ? [] : [...deadLines(p), ...fullPages(p)]), ...await total(p)].map(x => `\n${x}`).join('')}`;
+      return `${head(real)}${p === real ? '' : note}\n${l.length ? `${plural(errors, 'error')}, ${plural(l.length - errors, 'warning')}.\n${page(l.map(problemLine(p)), a.from ?? 0, n => `check with "from": ${n}`)}` : 'No problem found. That does not prove that the piece moves as wanted: simulate a visit.'}${(h => (h.length && !a.from ? `\nFor the people who come (hints, no faults):\n${h.map(x => `- ${x.text}`).join('\n')}` : ''))(people(p).filter(x => !x.key.startsWith('alone')))}${[...(a.from ? [] : [...deafKeys(p).map(x => x[1]), ...deadLines(p), ...fullPages(p)]), ...await total(p)].map(x => `\n${x}`).join('')}`;
     },
     edit(a: { rev?: string; why?: string; edits?: unknown[]; keepTried?: boolean }, signal) {
       const all = [...(a.keepTried && grows() && lastTried?.talk === host.adds!() ? lastTried!.edits : []), ...(a.edits ?? [])];

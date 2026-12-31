@@ -54,7 +54,7 @@ export function exact(text: string, s: Sought): number { const t = tight(text); 
  * What a node says of itself stands in its own row; here is what somebody typed and did not find.
  */
 const WORDS: Record<string, string> = {
-  'key-in': 'keyboard!, barcode reader!, barcode scanner!, button box, buzzer, arcade button, keypress, key pressed, rfid card',
+  'key-in': 'keyboard!, barcode reader!, barcode scanner!, scanner!, button box, buzzer, arcade button, big button, keypress, key pressed, rfid card',
   'map-range': 'maprange, mapclamp, clamp, normalize, limit, map!, percent, min, max',
   transition: 'interpolate, tween, crossfade text',
   power: 'sqrt, square root, ^', formula: 'expr, vexpr, math expression, mathexpression, price, average, mean',

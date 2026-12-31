@@ -27,7 +27,7 @@ Every act shows twice: small where it was done, at once, and large where the oth
 - **A new step rests:** nothing important in the first second; no text shorter than its reading time (1 second for 2 words).
 - **Nothing is dead:** hide what cannot be done now, or say why.
 
-**The room:** find "sensor", "real lamp", "live picture". Only the person adds devices, lamps, senders.
+**The room:** find "sensor", "real lamp", "live picture". Only the person adds devices, lamps, senders. A button box or a barcode reader: find "button box".
 
 `check` with `{"visits": true}` plays the visits of the room. Repair its faults. What it lists as NOT TRIED you say to the person. Then `see` at rest, at the first act, and at the turning point: does one read at rest what to do?
 
