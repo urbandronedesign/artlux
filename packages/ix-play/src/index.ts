@@ -1,6 +1,6 @@
 // One visit that runs, without any window: table, graph, logic and room, joined frame by frame (build.md §5, "One frame").
 import { FORMAT, PUCKS } from '@artlux/ix-contracts';
-import type { AvFacts, Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, TalkFacts, Value, Visit, WallClock } from '@artlux/ix-contracts';
+import type { AvFacts, Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Probe, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, TalkFacts, Value, Visit, WallClock } from '@artlux/ix-contracts';
 import { startVisit, step } from '@artlux/ix-logic';
 import { evaluateFrame, isLane, lanesIn, partAt, registry as library, startFrame } from '@artlux/ix-graph';
 import { startTable, stepTable } from '@artlux/ix-table';
@@ -166,8 +166,10 @@ function news(before: Said, log: LogLine[], t: Ms, newVisit: boolean): { log: Lo
 export interface FrameOptions {
   /** Every line of this image, also those that repeat, and the values that still waited from the images before. For who must say what one hand did. */
   fullLog?: boolean;
+  /** Times the nodes of this image (ix-graph, createProbe). Absent: nothing is measured. */
+  probe?: Probe;
 }
-export function playFrame(play: Play, input: PlayIn, options: FrameOptions = {}): Played { const { play: next, out } = image(play, input, [], options.fullLog); return { play: next, out }; }
+export function playFrame(play: Play, input: PlayIn, options: FrameOptions = {}): Played { const { play: next, out } = image(play, input, [], options.fullLog, options.probe); return { play: next, out }; }
 /** Nothing waits any more, or it would be said twice. */
 const whole = (before: Said, said: Said, log: LogLine[]): { log: LogLine[]; said: Said } =>
   ({ log: [...[...before.values.values()].flatMap(v => v.held ?? []), ...log], said: { ...said, values: new Map([...said.values].map(([k, v]) => [k, { at: v.at, held: null }])) } });
@@ -181,7 +183,7 @@ function nodesOf(p: Project, path: string): { has: (id: string) => boolean } | u
 /** Orders that wait while the graph fails. */
 const MAX_ORDERS = 10_000;
 /** `failed`: what stopped with an error. The rest of the image went on without it, so one fault never stops the piece for good. */
-function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = [], full = false): Played & { failed: string[] } {
+function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = [], full = false, probe?: Probe): Played & { failed: string[] } {
   const { project, registry, settings } = play, said: Problem[] = [], failed: string[] = [];
   let log = begun;
   const attempt = <T>(what: string, run: () => T, otherwise: T): T => {
@@ -242,7 +244,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.talk && { talk: input.talk }), ...(input.objects && { objects: input.objects }), ...(input.feeds && { feeds: input.feeds }), ...(input.show && { show: input.show }) }), still);
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ...(inLanes.length && { pressed: inLanes }), ...(input.screens && { screens: input.screens.points }), ...(taken.length && { taken }), ups, placed, ...(table.waiting && { waiting: table.waiting }), resumed, ...(lifted.length && { away: lifted }), ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.av && { av: input.av }), ...(input.talk && { talk: input.talk }), ...(input.objects && { objects: input.objects }), ...(input.feeds && { feeds: input.feeds }), ...(input.show && { show: input.show }) }, probe), still);
   Object.freeze(frame.values);
 
   lanes = frame.values;

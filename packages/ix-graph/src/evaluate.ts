@@ -98,7 +98,7 @@ function chance(start: number | undefined, visit: number, run: number, node: str
   return ((h ^ h >>> 16) >>> 0) / 0x100000000;
 }
 
-export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, frame) => {
+export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, frame, probe) => {
   const { t } = frame, ix = prepare(project, registry);
   const values: Record<string, Values> = {}, memory: Record<string, unknown> = {}, draws: Record<string, number> = {};
   const problems: Problem[] = [], said = new Set<string>(), fired: (Input & { kind: 'fired' })[] = [], writes: Write[] = [], soft: Write[] = [], wishes: ShowWish[] = [], messages: Said[] = [];
@@ -278,6 +278,8 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   }
 
   /** The value of a node, computed now if it is not yet. */
+  /** Where the time of a node is kept: `<run>/<node>`. In a frame `<run of the frame's node>/<that node>><path>/<node>`, so all its runs add up. */
+  const timeKey = (l: Live, n: NodeIx): string => l.lane ? `${l.lane.top.run}/${l.lane.top.node}>${l.ix.path}/${n.id}` : l.keys[n.i]!;
   function need(l: Live, n: NodeIx): Values {
     if (l.is[n.i] === 2 || rests(l, n.i)) return l.values[n.i]!;
     const key = l.lane ? '' : l.keys[n.i]!;
@@ -286,7 +288,9 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     l.is[n.i] = 1;
     for (const p of n.problems) say(p);
     if (n.loop) deaf(l, n, key);
+    probe?.enter();
     const v = n.loop ? held(l, n, key) : compute(l, n, key);
+    probe?.leave(timeKey(l, n));
     l.is[n.i] = 2;
     // They are also what the next frame remembers: who reads them must not write in them.
     if (!l.lane) {
@@ -545,9 +549,11 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       for (const p of g.loops) say(p);
       for (const x of g.order) { need(a, x); if (x.loop) keep(a, x, ''); }
       for (const x of lane.waits) {
+        probe?.enter();
         const b = last(a, x, ''), h = hadOf(a, x, b), v = inputs(a, x, h);
         update(a, x, '', v);
         if (x.feeds) a.values[x.i] = settled(a, x, b, h, v, { ...a.values[x.i]! });
+        probe?.leave(timeKey(a, x), true);
       }
       for (const p of pressed.get(row.id) ?? []) if (g.byId.has(p.node)) { if (laneIx.fired.length < MAX_SHOWN) laneIx.fired.push({ run: row.id, node: p.node, pin: p.pin }); spread(a, `${p.node}/${p.pin}`, { pin: p.pin, t: Math.min(p.t, t), ...(p.data !== undefined && plain(p.data) && { data: p.data }) }, true); }
       for (const [x, e] of lane.fires) spread(a, `${x.id}/${e.pin}`, e, true);
@@ -605,9 +611,11 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   for (const l of live.values()) if (l.run.parent === null) all(l);
   for (const l of live.values()) all(l);
   for (const [l, n, key] of waiting) {
+    probe?.enter();
     const before = last(l, n, key), was = hadOf(l, n, before), i = inputs(l, n, was);
     update(l, n, key, i);
     if (n.feeds) values[key] = l.values[n.i] = Object.freeze(settled(l, n, before, was, i, { ...values[key]! }));
+    probe?.leave(key, true);
   }
 
   // ---- nodes that are not in the document now. An Undo may bring them back while their run goes on: they keep what they remember.

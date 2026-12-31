@@ -1,4 +1,6 @@
 export { evaluateFrame, inputsOf, startFrame } from './evaluate.ts';
+export { createProbe } from './probe.ts';
+export type { Collector, Timed } from './probe.ts';
 export { fitsGiven, GIVEN } from './given.ts';
 export { isLane, laneInputs, lanesIn, partAt, valuesAt } from './regions.ts';
 export type { LaneIndex, LaneView } from './regions.ts';

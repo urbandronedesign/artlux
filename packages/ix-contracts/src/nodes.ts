@@ -178,7 +178,10 @@ export interface FrameResult {
   said?: Said[];
 }
 /** Pure as well. What a different frame rate may change, and what it may not, is in build.md §5. */
-export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit, state: FrameState, frame: FrameIn) => FrameResult;
+export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit, state: FrameState, frame: FrameIn, probe?: Probe) => FrameResult;
+/** Times the nodes, only while somebody asks (ix-graph/src/probe.ts). `enter` before a node is worked out, `leave` after it, with its key; they nest.
+ *  `again`: the node was counted in this image already. It changes nothing in what is worked out, so it is not part of `FrameIn`. */
+export interface Probe { enter(): void; leave(key: string, again?: boolean): void }
 
 /** Everything to save so a visit goes on the same after a crash. Plain JSON. */
 export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[] }
