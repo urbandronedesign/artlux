@@ -1,6 +1,6 @@
 # Phone: visitors take part with their own phone
 
-> **Status:** plan of 2026-12-31, nothing built. From [node-libraries.md](node-libraries.md), wave 2, row 2.4. Three questions wait for the owner (section 6).
+> **Status:** plan of 2026-12-31. From [node-libraries.md](node-libraries.md), wave 2, row 2.4. The owner has answered (section 6). The page of P0 is made and waits for real phones; nothing else is built.
 > **First to prove:** an iPhone and an Android phone on a Wi-Fi without internet. This comes before the rest is built.
 
 ## In short
@@ -17,7 +17,7 @@ This one is for strangers. It gets its own server and its own port, and knows no
 
 | | Name | What |
 |---|---|---|
-| set | Page | *Buttons*, *Slider*, *Choices*; *Pad* and *Text*: section 6 |
+| set | Page | *Buttons*, *Slider*, *Choices*, *Pad*: a field where a finger moves one's own point |
 | in | Title | one line at the top of the page |
 | in | Words | a list: the buttons or the choices, six at most; for *Slider* the words at its two ends |
 | in | Enabled | off: the phones show "Look at the wall" |
@@ -25,6 +25,7 @@ This one is for strangers. It gets its own server and its own port, and knows no
 | out | Address | what the code must hold. It goes into *QRCode* |
 | out | Count, Ids | how many phones, and a small number for each: 1, 2, 3 … |
 | out | Value | a list, one for each phone: the button that is down, or the choice, from 0, and -1 for none; the slider from 0 to 1 |
+| out | Points | only for *Pad*: a list of places, as from *People* |
 | out | Pressed, Who, Which | an event, and which phone and which button it was |
 | out | Votes | a list, one for each word: how many phones have chosen it, or hold it down |
 | out | Running | on when phones can come in |
@@ -47,15 +48,15 @@ This one is for strangers. It gets its own server and its own port, and knows no
 
 **What a phone can do**
 
-5. **Only what the page offers:** the number of a button or a choice, a place on the slider. All else is thrown away and that phone is cut off. A phone reads no files,
+5. **Only what the page offers:** the number of a button or a choice, a place on the slider or in the field. All else is thrown away and that phone is cut off. A phone reads no files,
    sees no names of nodes, and gets nothing but its own page.
 6. **Limits:** 100 phones, 20 messages a second for each, 1 KB for each message, two connections for each phone. The 101st reads "It is full. Try again in a moment."
    Many phones may share one address behind a router, so no limit counts by address alone.
-7. **The picture comes first.** Within one picture only the last slider place of a phone counts, but no press is lost. 100 phones must not cost the wall a picture: this is measured.
+7. **The picture comes first.** Within one picture only the last place of a phone on its slider or in its field counts, but no press is lost. 100 phones must not cost the wall a picture: this is measured.
 
 **Nothing sticks**
 
-8. A phone that is silent for 5 s is gone, and what it held is let go. It keeps its number and its vote for 60 s, for a screen that went dark comes back.
+8. A phone that is silent for 5 s is gone, and what it held is let go. So it is when it comes again on a new connection: the word that the finger went up may be lost. It keeps its number and its vote for 60 s, for a screen that went dark comes back.
 9. After that the vote still counts until *Reset* or the end of the visit, but `Count` and `Ids` no longer hold the phone.
 10. A press counts as somebody for *Idle* and for the presence of a show. A phone that is only connected does not, or one forgotten in a pocket would hold up the show.
 
@@ -89,10 +90,10 @@ Each one with its tests, committed alone.
 
 | | What | Proof |
 |---|---|---|
-| P0 | a bare page outside the app: a button, a slider, a WebSocket | **real phones, by the owner:** iPhone and Android, Wi-Fi with and without internet |
+| P0, **page made** | a bare page outside the app: `node scripts/phone-try.mjs` | **real phones, by the owner:** iPhone and Android, Wi-Fi with and without internet |
 | P1 | the contract, the node, the facts of a picture, *Idle* and presence | pure tests of rules 5 and 7 to 10 |
 | P2 | the server for visitors: key, limits, one network; the page of the operator refuses that network | tests with made-up phones on 127.0.0.1; wrong keys, too much, too fast, a foreign page |
-| P3 | the page: Buttons, Slider, Choices, in two languages | a hidden browser at the size of a phone |
+| P3 | the page: Buttons, Slider, Choices, Pad, in two languages | a hidden browser at the size of a phone |
 | P4 | in the app: the yes in *Room*, the network, *Try phones*; the node appears with its help, its page and its skills | a walk through the hidden app; help walk; `verify:docs` |
 | P5 | the assistant's `simulate` can let phones join, press and leave | its own tests |
 | P6 | an example: a vote on the wall | a walk, and 100 made-up phones against the speed of the picture |
@@ -106,13 +107,11 @@ P1 and P2 can be built at the same time, then P3 and P5 beside P4. P0 can stop t
 - One page at a time, not several nodes on one page.
 - The phone gets no pictures and no sound from the piece.
 
-## 6. Questions for the owner
+## 6. Decided by the owner on 2026-12-31
 
-1. **The network.** A Wi-Fi only for visitors, or that of the venue? → **One of its own.** The app works with both; the choice decides what we test and what the page of the node tells people to set up.
-2. **What can a visitor do?** *Buttons*, *Slider* and *Choices* are in the plan. Add *Pad*, a field where a finger moves one's own point on the wall?
-   → **Yes, in the first version.** It needs little more, gives `Points` like *People*, and so works with the trails, zones and shaders that are there.
-3. **May a visitor write a text?** → **Not in the first version.** Later, and then only shown after a person has said yes to each one, on the PC or on the operator's phone.
-   Without that, the first insult is on the wall within an hour.
+1. **The network:** a Wi-Fi of its own for visitors, not that of the venue. The app works with both; this one is tested, and the page of the node tells people to set it up.
+2. **What a visitor can do:** *Buttons*, *Slider*, *Choices* and *Pad*. `Points` works with the trails, zones and shaders that are there.
+3. **Texts of visitors:** not in the first version. Later, and then only shown after a person has said yes to each one, on the PC or on the operator's phone.
 
 ## 7. Only a real thing can prove
 
