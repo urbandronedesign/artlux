@@ -79,7 +79,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 <!-- nodes: made by scripts/node-table.ts -->
 **Time**
 - `lfo` Speed=1 per second, Shift*=0 turns, Shape=Sine/Triangle/Square/Sawtooth → Wave, Phase. A soft wave between 0 and 1, for all that swings or breathes
-- `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
+- `damper` Input*=0, Time=0.5 s, Bounce=0, Kind=Number/Point/Colour/Angle → Output. Makes a sudden change soft: the output follows the input slowly
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
 
 **Numbers**

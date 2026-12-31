@@ -9,6 +9,7 @@ import { GIVEN, held, LAYER, ownPins } from './given.ts';
 import type { Held } from './given.ts';
 import { each, LIST_CODE } from './lists.ts';
 import { cosSin, turn } from './circle.ts';
+import { DAMPER_CODE } from './damper.ts';
 import { SMALL_CODE, SMALL_STEADY } from './small.ts';
 import { TOUCHES_CODE } from './touches.ts';
 import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
@@ -94,20 +95,6 @@ const CODE: Record<string, Code<any>> = {
       const speed = num(i.Speed), phase = ((m?.phase ?? 0) + ((m?.speed ?? speed) + speed) / 2 * ctx.dt / 1000) % 1;
       const by = { Shift: i.Shift ?? 0 }, shape = SHAPES[String(ctx.set.Shape)];
       return { out: { Wave: each(by, r => (shape ? shape(turn(phase + num(r.Shift), 1)) : sine(phase + num(r.Shift)))), Phase: each(by, r => turn(phase + num(r.Shift), 1)) }, memory: { phase, speed } };
-    },
-  }),
-
-  // Exact solution of y' = k (u - y) while u goes in a straight line from its last value to this one: no frame rate in it.
-  'artlux/damper@1': code<{ y: number; u: number; time: number } | null>({
-    create: () => null,
-    update: (ctx, i, m) => {
-      const u = num(i.Input), time = num(i.Time);
-      let y = u;
-      if (m && time > 0) {
-        const x = Math.LN10 * ctx.dt / 1000 / ((m.time + time) / 2), a = -Math.expm1(-x);
-        y = m.y + (m.u - m.y) * a + (u - m.u) * (x > 0 ? 1 - a / x : 0);
-      }
-      return { out: { Output: y }, memory: { y, u, time } };
     },
   }),
 
@@ -313,6 +300,7 @@ const CODE: Record<string, Code<any>> = {
   'artlux/group@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/puck-page@1': code({ live: true, update: (ctx, i) => { const name = i.Page as string; return ctx.away?.includes(ctx.puck!) ? { out: { 'Puck UI': null } } : { out: { 'Puck UI': { kind: 'page', run: ctx.run, page: name && (ctx.pageNamed(name) ?? (ctx.set.Otherwise as string || name)) } } }; } }),
   ...WIDGET_CODE,
+  ...DAMPER_CODE,
   ...SMALL_CODE,
   ...TOUCHES_CODE,
   ...TRAVEL_CODE,

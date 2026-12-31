@@ -120,9 +120,11 @@ const SAYS: Record<string, string> = {
     > Wave: Goes softly up and down between 0 and 1.
     > Phase: Goes evenly from 0 to 1, then begins again. For things that turn.`,
   damper: `
-    Input: The number to follow.
+    Input: What it follows. With a list, each copy goes its own way.
     Time: How long it takes to get nearly there. 0 follows at once.
-    > Output: The soft number.`,
+    Bounce: 0 stops softly. Above 0 it goes too far and swings back, like a spring. 1 swings for long.
+    Kind: What it follows. Angle goes the short way: from 350 to 10 degrees over 0.
+    > Output: The same, soft.`,
   multiply: TWO, add: TWO,
   subtract: TWO.replace('The second number.', 'The number that is taken away.'),
   divide: TWO.replace('The first number.', 'The number that is divided.').replace('The second number.', 'The number to divide by. 0 has no answer.'),

@@ -111,7 +111,7 @@
       "soft": {
         "name": "Comes and goes",
         "use": "artlux/damper@1",
-        "at": [272, 2680],
+        "at": [272, 2656],
         "in": {
           "Time": {
             "value": 0.6

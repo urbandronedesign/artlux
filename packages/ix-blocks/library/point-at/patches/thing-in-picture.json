@@ -14,10 +14,10 @@
       },
       "edge": {
         "use": "block:stay-in-picture",
-        "at": [1008, 248]
+        "at": [1008, 256]
       },
       "in": {
-        "at": [0, 720],
+        "at": [0, 704],
         "use": "in"
       },
       "is": {
@@ -31,12 +31,12 @@
       "large": {
         "name": "As large as it",
         "use": "artlux/multiply@1",
-        "at": [752, 728]
+        "at": [752, 760]
       },
       "most": {
         "name": "So large then",
         "use": "artlux/divide@1",
-        "at": [752, 848],
+        "at": [752, 880],
         "in": {
           "B": {
             "value": 0.6
@@ -53,12 +53,12 @@
       },
       "out": {
         "use": "out",
-        "at": [1504, 536]
+        "at": [1504, 528]
       },
       "radius": {
         "name": "Radius",
         "use": "artlux/map-range@1",
-        "at": [1008, 416],
+        "at": [1008, 424],
         "in": {
           "In Max": {
             "value": 533
@@ -77,7 +77,7 @@
       "ring": {
         "name": "Ring or dot",
         "use": "artlux/lerp@1",
-        "at": [1256, 640],
+        "at": [1256, 648],
         "in": {
           "A": {
             "value": 10
@@ -91,12 +91,12 @@
       },
       "seen": {
         "use": "artlux/world-to-screen@1",
-        "at": [248, 568]
+        "at": [248, 552]
       },
       "soft": {
         "name": "Softly",
         "use": "artlux/damper@1",
-        "at": [752, 608],
+        "at": [752, 616],
         "in": {
           "Time": {
             "value": 0.2

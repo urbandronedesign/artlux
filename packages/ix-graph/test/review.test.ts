@@ -60,8 +60,8 @@ test('11: copies go into a block, through it and out of it; one value inside tak
   const p = project({ l: n('linear-spread', { in: give({ Count: 5 }) }), k: n('block:b'), o: n('block:o'), x: n('box'), r: n('renderer-3d') }, 'l.Values > k.X; l.Values > o.X; k.T > x.Transform; x.Entity > r.Scene', { blocks: { b, o: inner } });
   const f = film(() => p, 3, ['0/r'], { v: visit([run(1, 'block:b', 'k'), run(2, 'block:o', 'o'), run(3, 'block:b', 'i', { parent: 2 })]) }), last = f[2]!;
   assert.deepEqual([last.all.get('0/x')!.in.Transform, last.values['0/o']!.T, last.values['0/k']!.N].map(v => (v as Value[]).length), [5, 5, 5]); assert.deepEqual(last.problems, []); assert.deepEqual(last.changed, []);
-  const one = part('b', [pin('X')], [pin('N')], { d: n('damper') }, 'in.X > d.Input; d.Output > out.N'), q = project({ l: n('linear-spread', { in: give({ Count: 5, Centre: 100, Width: 0 }) }), k: n('block:b') }, 'l.Values > k.X', { blocks: { b: one } });
-  assert.match(film(() => q, 1, [], { v: visit([run(1, 'block:b', 'k')]) })[0]!.problems.join(), /^warning: d: Input takes one value: it uses the first of the 5/);
+  const one = part('b', [pin('X')], [pin('N')], { d: n('glide') }, 'in.X > d.Target; d.Value > out.N'), q = project({ l: n('linear-spread', { in: give({ Count: 5, Centre: 100, Width: 0 }) }), k: n('block:b') }, 'l.Values > k.X', { blocks: { b: one } });
+  assert.match(film(() => q, 1, [], { v: visit([run(1, 'block:b', 'k')]) })[0]!.problems.join(), /^warning: d: Target takes one value: it uses the first of the 5/);
 });
 test('12: what a scene gave follows new limits, also after a restart', () => {
   const p = (max: number) => project({ t: n('three', { set: { Code: 'x', Pins: JSON.stringify({ outputs: [{ name: 'H', kind: 'number', value: 1, min: 0, max }, { name: 'K', kind: 'number', value: 2 }] }) } }) }), gave = { t: 1, kind: 'gave', run: 0, node: 't', values: { H: 7, K: 8 } } as unknown as Order;

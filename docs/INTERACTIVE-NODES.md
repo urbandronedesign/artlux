@@ -821,20 +821,31 @@ Also found by: sine, wave, slow movement, phase, speed, travel, go round, slow w
 
 ### Damper
 
-Makes a sudden change soft: the output follows the input slowly. For a number that moves all the time.
+Makes a sudden change soft: the output follows the input slowly. For a number, a place, a colour or an angle, or a list of them. With Bounce it swings like a spring.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Input** | number | 0 |  | The number to follow. |
+| **Input** | number, or a list | 0 |  | What it follows. With a list, each copy goes its own way. |
 | **Time** | number | 0.5 s | 0 s or more | How long it takes to get nearly there. 0 follows at once. |
+| **Bounce** (More) | number | 0 | 0 to 1 | 0 stops softly. Above 0 it goes too far and swings back, like a spring. 1 swings for long. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Kind** | choice | Number | Number, Point, Colour, Angle | What it follows. Angle goes the short way: from 350 to 10 degrees over 0. |
 
 | Output | Gives | Meaning |
 | --- | --- | --- |
-| **Output** | number | The soft number. |
+| **Output** | number, or a list | The same, soft. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Compare the two strips. Then set Time to 3: the strip Soft is slower.
 
-Also found by: smooth, slow down, filter, ease, smooth value, soft, inertia, lag, lowpass, slow.
+| More help patches | Try this |
+| --- | --- |
+| **Spring: too far, and back** | Watch the ball swing each time it arrives. Then set Bounce to 0: it only stops softly. |
+
+Also found by: smooth, slow down, filter, spring, swing, overshoot, bounce, bouncy, elastic, smooth colour, smooth position, smooth angle, ease, smooth value, soft, inertia, lag, lowpass, slow.
 
 ### Wanderer
 

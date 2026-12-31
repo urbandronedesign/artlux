@@ -33,8 +33,8 @@ test('and taken away again: the same graph', () => {
   const q = ok(p, ...d.edits); assert.deepEqual(sortWires(q), sortWires(was)); assert.deepEqual(d.lost, []);
 });
 test('one value after the frame no longer fits: the wire is left off, and it is said', () => {
-  const p = ok(fish(), { do: 'addNode', graph: 'root', id: 'after', node: n('artlux/damper@1', 1300, 300) }, { do: 'connect', graph: 'root', from: ['soft', 'Output'], to: ['after', 'Input'] });
-  const { lost, p: q } = wrapped(p); assert.deepEqual(errors(q), []); assert.deepEqual(lost, ['"Output" to "Damper"']); assert.ok(!q.root.wires.some(w => w.to[0] === 'after'));
+  const p = ok(fish(), { do: 'addNode', graph: 'root', id: 'after', node: n('artlux/glide@1', 1300, 300) }, { do: 'connect', graph: 'root', from: ['soft', 'Output'], to: ['after', 'Target'] });
+  const { lost, p: q } = wrapped(p); assert.deepEqual(errors(q), []); assert.deepEqual(lost, ['"Output" to "Glide"']); assert.ok(!q.root.wires.some(w => w.to[0] === 'after'));
 });
 test('over the edge, one at a time, in and out again', () => {
   const was = fish(), { p } = wrapped(was, ['move', 'circle']);

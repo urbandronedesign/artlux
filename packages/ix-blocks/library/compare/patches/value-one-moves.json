@@ -7,12 +7,12 @@
       "by": {
         "name": "By hand",
         "use": "artlux/multiply@1",
-        "at": [1184, 416]
+        "at": [1184, 504]
       },
       "ends": {
         "name": "Stops at the ends",
         "use": "artlux/map-range@1",
-        "at": [1656, 592],
+        "at": [1656, 648],
         "in": {
           "Out Max": {
             "value": 1
@@ -25,12 +25,12 @@
       "first": {
         "name": "Start first",
         "use": "artlux/map-range@1",
-        "at": [1904, 352]
+        "at": [1904, 328]
       },
       "hand": {
         "name": "Is it a hand?",
         "use": "artlux/map-range@1",
-        "at": [944, 464],
+        "at": [944, 544],
         "in": {
           "In Max": {
             "value": 0.0801
@@ -47,18 +47,18 @@
         }
       },
       "in": {
-        "at": [0, 0],
+        "at": [0, 112],
         "use": "in"
       },
       "last": {
         "name": "Value before",
         "use": "artlux/framedelay@1",
-        "at": [240, 920]
+        "at": [240, 1280]
       },
       "later": {
         "name": "Not the first image",
         "use": "artlux/framedelay@1",
-        "at": [240, 816],
+        "at": [240, 1184],
         "in": {
           "Input": {
             "value": 1
@@ -83,15 +83,15 @@
       },
       "out": {
         "use": "out",
-        "at": [2624, 512]
+        "at": [2624, 568]
       },
       "size": {
         "use": "artlux/absolute@1",
-        "at": [712, 440]
+        "at": [712, 488]
       },
       "soft": {
         "use": "artlux/damper@1",
-        "at": [2384, 464],
+        "at": [2384, 592],
         "in": {
           "Time": {
             "value": 0.12
@@ -101,22 +101,22 @@
       "step": {
         "name": "Change",
         "use": "artlux/subtract@1",
-        "at": [480, 8]
+        "at": [480, 56]
       },
       "sum": {
         "name": "Together",
         "use": "artlux/add@1",
-        "at": [1424, 544]
+        "at": [1424, 600]
       },
       "value": {
         "name": "Finger first",
         "use": "artlux/map-range@1",
-        "at": [2152, 848]
+        "at": [2152, 0]
       },
       "was": {
         "name": "Turn before",
         "use": "artlux/framedelay@1",
-        "at": [240, 128]
+        "at": [240, 8]
       }
     },
     "wires": [

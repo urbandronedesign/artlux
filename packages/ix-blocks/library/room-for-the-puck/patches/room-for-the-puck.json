@@ -6,21 +6,21 @@
     "nodes": {
       "at": {
         "use": "artlux/point-split@1",
-        "at": [280, 368]
+        "at": [280, 376]
       },
       "beside": {
         "use": "block:clear-of-the-puck",
-        "at": [816, 600]
+        "at": [816, 616]
       },
       "edge": {
         "name": "Edge",
         "use": "artlux/subtract@1",
-        "at": [816, 840]
+        "at": [816, 856]
       },
       "half": {
         "name": "Half the width",
         "use": "artlux/multiply@1",
-        "at": [280, 584],
+        "at": [280, 592],
         "in": {
           "B": {
             "value": 500
@@ -34,7 +34,7 @@
       "move": {
         "name": "So far",
         "use": "artlux/multiply@1",
-        "at": [1624, 328]
+        "at": [1624, 304]
       },
       "note1": {
         "use": "artlux/note@1",
@@ -53,7 +53,7 @@
         }
       },
       "on": {
-        "at": [1360, 592],
+        "at": [1360, 600],
         "name": "Must it go?",
         "use": "artlux/multiply@1"
       },
@@ -69,30 +69,30 @@
       "reach": {
         "name": "Both radii",
         "use": "artlux/add@1",
-        "at": [280, 704]
+        "at": [280, 712]
       },
       "shift": {
         "use": "block:in-widths",
-        "at": [2152, 232]
+        "at": [2152, 200]
       },
       "side": {
         "use": "block:left-or-right",
-        "at": [1088, 416]
+        "at": [1088, 424]
       },
       "soft": {
         "name": "Softly",
         "use": "artlux/damper@1",
-        "at": [1888, 384]
+        "at": [1888, 360]
       },
       "was": {
         "name": "One image before",
         "use": "artlux/framedelay@1",
-        "at": [280, 488]
+        "at": [280, 496]
       },
       "way": {
         "name": "How far",
         "use": "artlux/subtract@1",
-        "at": [1360, 280]
+        "at": [1360, 256]
       }
     },
     "wires": [

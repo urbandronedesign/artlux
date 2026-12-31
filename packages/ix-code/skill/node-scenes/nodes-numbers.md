@@ -10,7 +10,7 @@
 - `actor` From*<transform>, To*<transform>, Go*=false, Start<event>, Speed*=400, Stop Short*=0, Rhythm=0.3, Stay=2 s, Speed Back*=0, Soft=0.6 s, Turn Time=0.8 s, Arc*=0, Ground<transform>, Heights<list>, Seed=1, Looks=Front/Back/Left/Right, Upright=true → Transform, Way, At Home, On The Way, There
 - `keys` Position*=0, Places="0, 0.5, 1", Values="0, 1, 0", Between=Soft/Straight/Steps, Zoom=false → Value
 - `lfo` Speed=1 per second, Shift*=0 turns, Shape=Sine/Triangle/Square/Sawtooth → Wave, Phase. A soft wave between 0 and 1, for all that swings or breathes
-- `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
+- `damper` Input*=0, Time=0.5 s, Bounce=0, Kind=Number/Point/Colour/Angle → Output. Makes a sudden change soft: the output follows the input slowly
 - `wanderer` Speed=0.3 per second, Centre=0, Width=100, Count=1, Seed=0 → Value, Points[]
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
 - `local-time` → Hours, Minutes, Seconds, Day, Time. The clock of this PC

@@ -42,7 +42,7 @@
       },
       "soft": {
         "use": "artlux/damper@1",
-        "at": [720, 120],
+        "at": [720, 96],
         "in": {
           "Time": {
             "value": 0.4

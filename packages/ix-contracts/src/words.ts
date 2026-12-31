@@ -109,7 +109,7 @@ const WORDS: Record<string, string> = {
   'text-2d': 'text size, font size, big words', 'text-3d': 'text size, font size',
   stopwatch: 'pause, restart, reset, timer!, count time',
   timeline: 'pause, restart, video player, play films, sequencer, cue',
-  damper: 'ease, smooth value, soft, inertia, lag, lowpass, slow!',
+  damper: 'spring!, bounce, bouncy, elastic, smooth colour, smooth position, smooth angle, ease, smooth value, soft, inertia, lag, lowpass, slow!',
   puck: 'marker, fiducial, tangible, two pucks', table: 'touch table',
   'puck-page': 'pages', 'radial-menu': 'choices',
   'scene-file': 'folder', 'noise-fx': 'fog of noise, smoke',
@@ -136,7 +136,7 @@ export const untaught = (library: Record<string, LibraryPins>): string[] => { co
 
 /** What nobody has built, or what is made in another way. Only said when no node has the word itself. Never a wrong node instead. */
 const ANSWERS: [words: string, say: string][] = [
-  ['physics, collision, spring, bounce, gravity, ragdoll', 'There is no physics yet. A soft movement: Damper, or Wanderer.'],
+  ['physics, collision, gravity, ragdoll', 'There is no physics yet. A soft movement, or a spring: Damper, or Wanderer.'],
   ['serial, usb serial, tcp, http, mqtt, bluetooth', 'No node speaks over a USB cable, MQTT, HTTP or Bluetooth yet. A board with Wi-Fi can use WebSocketReceiver and WebSocketSender, a program OSCReceiver and OSCSender.'],
   ['midi, keyboard, gamepad, joystick, keypress', 'No node hears a keyboard, a gamepad or MIDI yet. Use Button, Dial or a puck.'],
   ['skeleton, body tracking, face, face tracking, pose', 'No node finds a face or a body in a picture yet. VideoIn shows the camera, and FrameDifference shows what moves.'],

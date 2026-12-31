@@ -275,7 +275,8 @@ function sameKinds(kinds: Kinds, made: Set<Wire>, p: Project, pins: PinsOf) {
       if (end[0] !== id || end[1] !== pin) continue;
       const out = pinsOfNode(p, path, w.from[0], pins)?.out.find(x => x.name === w.from[1]);
       const into = pinsOfNode(p, path, w.to[0], pins)?.in.find(x => x.name === w.to[1]);
-      const fitting = made.has(w) ? !out || !into || takes(into, out.kind) : now.kind === kind;
+      // What a Repeat carries is one value and no list any more. A wire to a pin that takes both stays.
+      const fitting = made.has(w) ? !out || !into || takes(into, out.kind) : now.kind === kind || side === 'out' && kind === 'list' && !!out && !!into && takes(into, out.kind);
       if (!fitting) no(`A wire hangs on "${pin}" of "${label(p, path, id)}": take it off before changing the kind`);
     }
   }

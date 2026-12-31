@@ -28,10 +28,10 @@ test('split names what is not cut up by itself; a frame written whole; and one i
   assert.equal(d.now.blocks.inner!.region!.kind, 'each'); assert.match(await d.ok('look', { at: ['root'] }), /\n {2}\| {3}\| c2: /);
 });
 test('what does not go says why, and nothing changes', async () => {
-  const d = new Desk(empty()); await d.edit([...goals, N('film', 'video-file'), N('text', 'button')]); const was = d.now;
+  const d = new Desk(empty()); await d.edit([...goals, N('film', 'video-file'), N('text', 'button'), N('slow', 'glide')]); const was = d.now;
   for (const [e, re] of [[{ nodes: ['film'] }, /cannot stand in ForEach/], [{ nodes: ['text'] }, /put it outside/], [{ nodes: [] }, /"nodes" is the list/], [{ nodes: ['sotf'] }, /soft/], [{ nodes: ['soft'], split: ['soft.Speed'] }, /has no input "Speed". It has: Input, Time/], [{ nodes: ['soft', 'twice'], split: ['twice.A'] }, /gets its value from soft, inside/], [{ do: 'makeRepeat', nodes: ['soft'], carry: ['x'] }, /one of "carry" is/], [{ graph: 'block:nix', nodes: ['soft'] }, /no graph/]] as const)
     assert.match(await d.noEdit([{ do: 'makeForEach', ...e }]), re);
-  assert.equal(d.now, was); assert.match(await d.noEdit([wire('goals.Values', 'soft.Input')]), /"do":"makeForEach".*"split":\["soft.Input"\]/);
+  assert.equal(d.now, was); assert.match(await d.noEdit([wire('goals.Values', 'slow.Target')]), /"do":"makeForEach".*"split":\["slow.Target"\]/);
 });
 test('find: the words of other programs, copied as it stands, twice', async () => {
   const d = new Desk(empty());

@@ -79,6 +79,7 @@ const FOUND = `
   folder: SceneFile
   arduino, esp32, esp8266, sensor, microcontroller, websocket: WebSocketReceiver, WebSocketSender
   osc, udp, touchdesigner, qlab, touchosc: OSCReceiver, OSCSender
+  spring, bounce, elastic: Damper
   sort, reverse, ranking, alphabetical: Sort
   average, mean, minmax, highest, lowest: Sum
   expression, formula, equation, calculate, math expression: Formula
@@ -86,7 +87,7 @@ const FOUND = `
   world to screen, worldtoscreen, project, label, 3d to 2d, callout: WorldToScreen
 `;
 /** Nobody has built it: that is said, and no node is shown that would not help. */
-const HONEST = `physics, collision, spring, serial, http, mqtt, midi, keyboard, gamepad, skeleton, syphon,
+const HONEST = `physics, collision, serial, http, mqtt, midi, keyboard, gamepad, skeleton, syphon,
   csv, json, xml, spreadsheet, filereader, queue, ringbuffer, zip, resample, uppercase, substring, typewriter, slideshow, before and after, screenshot, record, qr, chart, graph, fps, framecounter,
   dropdown, lottie, teapot, heightmap, phyllotaxis, tooltip`;
 /** Of whoever builds touch from every screen: hittest, raycast, multitouch, tuio, gesture, pinch, swipe, long press, hold finger. Of the frames: foreach, for loop. Of sound and cameras: sound, music, microphone, webcam, fft, beat. */

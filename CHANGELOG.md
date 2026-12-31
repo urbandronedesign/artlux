@@ -2,6 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Damper for places, colours and angles, and a spring.** The new setting *Kind* says what it follows. An angle goes the short
+  way over 0. A list works too, and with *Bounce* it swings like a spring. Old projects move exactly as before.
 - **Sort: a list in order.** Numbers by size, words from A to Z, or names by their points. *Index* puts a second list in the
   same order.
 - **Sum tells more.** Under More: the average, the smallest and the largest number of a list, and where they stand. With

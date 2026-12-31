@@ -11,7 +11,7 @@
       "less": {
         "name": "Less",
         "use": "artlux/multiply@1",
-        "at": [488, 384],
+        "at": [488, 408],
         "in": {
           "B": {
             "value": 0.4
@@ -21,7 +21,7 @@
       "light": {
         "name": "Light",
         "use": "artlux/multiply@1",
-        "at": [968, 304]
+        "at": [968, 328]
       },
       "mine": {
         "name": "Is it chosen?",
@@ -30,7 +30,7 @@
       },
       "out": {
         "use": "out",
-        "at": [1200, 352]
+        "at": [1200, 376]
       },
       "right": {
         "name": "Is it right?",
@@ -49,7 +49,7 @@
       "sum": {
         "name": "Together",
         "use": "artlux/add@1",
-        "at": [728, 256]
+        "at": [728, 280]
       }
     },
     "wires": [
