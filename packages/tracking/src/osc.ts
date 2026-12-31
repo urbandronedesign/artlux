@@ -6,7 +6,9 @@ export interface OscMessage { address: string; args: (number | string)[] }
 
 // Read a 4-byte-aligned, null-terminated OSC string starting at `pos`. Returns [string, next].
 function readString(buf: Buffer, pos: number): [string, number] {
-  let end = pos;
+  // A blob with a length below zero leads in front of the packet. Nothing there is a zero, so the search may begin at
+  // the start: the same result, and not two thousand million steps (seconds) for a packet of twenty bytes.
+  let end = pos < 0 ? 0 : pos;
   while (end < buf.length && buf[end] !== 0) end++;
   const str = buf.toString('utf8', pos, end);
   // Advance past the null and round up to the next 4-byte boundary.
@@ -45,16 +47,23 @@ export function decodeMessage(buf: Buffer): OscMessage | null {
   }
 }
 
+/** For a reader that does not trust its sender: a bundle inside more than `depth` bundles is not read, and `out` never gets longer than `messages`. */
+export interface DecodeLimits { depth: number; messages: number }
+
 // Decode a UDP packet into 1+ messages. Handles an OSC bundle (#bundle\0 + timetag + sized
 // elements, possibly nested) by flattening it to the messages it contains.
-export function decodePacket(buf: Buffer, out: OscMessage[]): void {
+export function decodePacket(buf: Buffer, out: OscMessage[], limits?: DecodeLimits): void { decodeAt(buf, out, limits, 0); }
+
+function decodeAt(buf: Buffer, out: OscMessage[], limits: DecodeLimits | undefined, bundles: number): void {
+  if (limits && out.length >= limits.messages) return;
   if (buf.length >= 8 && buf.toString('ascii', 0, 8) === '#bundle\0') {
+    if (limits && bundles >= limits.depth) return;
     let pos = 16; // skip "#bundle\0" (8) + timetag (8)
     while (pos + 4 <= buf.length) {
       const size = buf.readInt32BE(pos);
       pos += 4;
       if (size <= 0 || pos + size > buf.length) break;
-      decodePacket(buf.subarray(pos, pos + size), out);
+      decodeAt(buf.subarray(pos, pos + size), out, limits, bundles + 1);
       pos += size;
     }
     return;

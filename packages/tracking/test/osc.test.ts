@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodePacket, encodeMessage, encodeTyped } from '../src/osc.ts';
+import { ingest, newBlobStore } from '../src/blobs.ts';
 import type { OscMessage } from '../src/osc.ts';
 
 const hex = (s: string) => Buffer.from(s.replace(/\s/g, ''), 'hex'), read = (b: Buffer) => { const l: OscMessage[] = []; decodePacket(b, l); return l; };
@@ -32,4 +33,20 @@ test('garbage never throws', () => {
 test('a blob with a length below zero does not lead back: one packet must not be read ten thousand times', () => {
   const pad = (t: string) => { const b = Buffer.alloc(Math.floor(t.length / 4 + 1) * 4); b.write(t); return b; }, text = pad('x'.repeat(39_000)), back = Buffer.alloc(4); back.writeInt32BE(-(text.length + 4));
   const l: OscMessage[] = []; decodePacket(Buffer.concat([pad('/a'), pad(`,${'sb'.repeat(10_000)}`), text, back]), l); assert.equal(l.length, 0);
+});
+test('limits for a sender that is not trusted: how deep, how many; without them as before', () => {
+  const head = Buffer.concat([Buffer.from('#bundle\0'), Buffer.alloc(8)]), wrap = (b: Buffer) => { const n = Buffer.alloc(4); n.writeInt32BE(b.length); return Buffer.concat([head, n, b]); };
+  const three = wrap(wrap(wrap(FOO))), at = (depth: number, messages: number, b = three) => { const l: OscMessage[] = []; decodePacket(b, l, { depth, messages }); return l.length; };
+  assert.deepEqual([at(3, 9), at(2, 9), at(0, 9, FOO), at(3, 0), read(wrap(wrap(wrap(wrap(wrap(FOO)))))).length], [1, 0, 1, 0, 1]);
+  const size = Buffer.alloc(4); size.writeInt32BE(FOO.length); assert.equal(at(1, 2, Buffer.concat([head, size, FOO, size, FOO, size, FOO])), 2);
+});
+test('limits of the store: no more surfaces and slots than allowed', () => {
+  const s = newBlobStore(), limits = { surfaces: 2, slots: 4 };
+  for (const [a, v] of [['/A/blobs/blob0/id', 1], ['/B/specs/Scalex', 2], ['/C/specs/Scalex', 2], ['/C/blobs/blob0/id', 1], ['/A/blobs/blob4/id', 1], ['/D/blobs/blob9/id', 1]] as const) assert.equal(ingest(s, a, v, 0, limits), true, a);
+  assert.deepEqual([[...s.keys()], [...s.get('A')!.blobs.keys()]], [['A', 'B'], [0]]);
+  ingest(s, '/C/specs/Scalex', 2, 0); ingest(s, '/A/blobs/blob400/id', 1, 0); assert.deepEqual([s.size, s.get('A')!.blobs.size], [3, 2]);
+});
+test('a blob that leads far in front of the packet does not hold the app for seconds', () => {
+  const pad = (t: string) => { const b = Buffer.alloc(Math.floor(t.length / 4 + 1) * 4); b.write(t); return b; }, back = Buffer.alloc(4); back.writeInt32BE(-2147483000);
+  const p = Buffer.concat([pad('/a'), pad(',bs'), back]), from = performance.now(); read(p); assert.ok(performance.now() - from < 500);
 });

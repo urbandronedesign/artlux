@@ -62,18 +62,26 @@ const BLOB_RE = /^\/([^/]+)\/blobs\/blob(\d+)\/(id|tx|ty|u|v)$/i;
 // Does the address belong to the tracking protocol?
 export function isTrackingAddress(address: string): boolean { return SPEC_RE.test(address) || BLOB_RE.test(address); }
 
-// Take one value in. Returns true if the address belonged to the tracking protocol (so a router can stop here).
-export function ingest(surfaces: BlobStore, address: string, value: number, now: number): boolean {
+/** For a reader that does not trust its sender: no more surfaces than `surfaces`, and only the slots 0 … `slots` - 1. */
+export interface StoreLimits { surfaces: number; slots: number }
+const full = (surfaces: BlobStore, name: string, limits?: StoreLimits): boolean => !!limits && !surfaces.has(name) && surfaces.size >= limits.surfaces;
+
+// Take one value in. Returns true if the address belonged to the tracking protocol (so a router can stop here), also when
+// a limit left it out.
+export function ingest(surfaces: BlobStore, address: string, value: number, now: number, limits?: StoreLimits): boolean {
   const spec = SPEC_RE.exec(address);
   if (spec) {
+    if (full(surfaces, spec[1], limits)) return true;
     const s = getSurface(surfaces, spec[1]);
     if (spec[2].toLowerCase() === 'scalex') s.scaleX = value; else s.scaleY = value;
     return true;
   }
   const m = BLOB_RE.exec(address);
   if (m) {
+    const slot = parseInt(m[2], 10);
+    if ((limits && slot >= limits.slots) || full(surfaces, m[1], limits)) return true;
     const s = getSurface(surfaces, m[1]);
-    const b = getBlob(s, parseInt(m[2], 10));
+    const b = getBlob(s, slot);
     const field = m[3].toLowerCase() as 'id' | 'tx' | 'ty' | 'u' | 'v';
     b[field] = value;
     b.updatedAt = now;
