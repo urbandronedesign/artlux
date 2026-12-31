@@ -51,7 +51,7 @@ export class Sender {
     try {
       if (data) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, t.flipY ? h - g.row - rows : g.row, w, rows, format, type, data); else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, g.row, w, rows, format, type, t.image as ImageBitmap);
       g.row += rows; this.left -= rows * w * one;
-      if (g.row >= h) { if (smooth(t)) gl.generateMipmap(gl.TEXTURE_2D); this.going = null; }
+      if (g.row >= h) { if (smooth(t)) gl.generateMipmap(gl.TEXTURE_2D); this.going = null; t.onUpdate?.(t); /* As three.js does after a whole one. */ }
     } finally { state.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); state.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); state.unbindTexture(); }
     return !this.going;
   }

@@ -2,6 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
+- **A large photo comes without a stop.** The first time a photo of several million points was shown, the picture stood still
+  for about a tenth of a second. It now goes to the graphics card in pieces.
 - **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
   shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
 - **TableFile: words and numbers from a table.** Save a sheet of Excel as CSV and pull it onto the patch: each column is an

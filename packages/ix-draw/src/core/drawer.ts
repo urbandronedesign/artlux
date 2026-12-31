@@ -475,7 +475,7 @@ class Core implements Drawer {
     const t = this.read(e, p, false, say);
     if (!t || !isPicture(p)) return null;
     // A film or an image already stands in the page: the card is not asked.
-    if (p.kind === 'film' || p.kind === 'image' || p.kind === 'live') { const l = this.leaf(p, say), i: unknown = l?.texture.image; if (l && (i instanceof HTMLVideoElement || i instanceof HTMLImageElement || i instanceof HTMLCanvasElement || i instanceof ImageBitmap)) return { image: i, x: 0, y: 0, width: (i as HTMLVideoElement).videoWidth || (i as HTMLImageElement).naturalWidth || i.width, height: (i as HTMLVideoElement).videoHeight || (i as HTMLImageElement).naturalHeight || i.height }; }
+    if (p.kind === 'film' || p.kind === 'image' || p.kind === 'live') { const l = this.leaf(p, say), i: unknown = l?.texture.userData.upright ?? l?.texture.image; /* `upright`: the picture of a bitmap that lies upside down. */ if (l && (i instanceof HTMLVideoElement || i instanceof HTMLImageElement || i instanceof HTMLCanvasElement || i instanceof ImageBitmap)) return { image: i, x: 0, y: 0, width: (i as HTMLVideoElement).videoWidth || (i as HTMLImageElement).naturalWidth || i.width, height: (i as HTMLVideoElement).videoHeight || (i as HTMLImageElement).naturalHeight || i.height }; }
     const c = this.r.domElement;
     if (this.o.ownCanvas && (c.width < t.width || c.height < t.height)) { this.r.setPixelRatio(1); this.r.setSize(Math.max(c.width, t.width), Math.max(c.height, t.height), false); }
     const k = Math.min(1, c.width / t.width, c.height / t.height), w = Math.max(1, Math.floor(t.width * k)), h = Math.max(1, Math.floor(t.height * k));

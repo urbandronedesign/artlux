@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Id, Picture, RunId } from '@artlux/ix-contracts';
 import { pictureUrl, type SceneFiles } from './assets.ts';
 import { Film, type Screen } from './film.ts';
+import { large, photo, upsideDown, type Upright } from './photo.ts';
 
 /** `camera`: only for a *VideoIn*. No picture of the document says so: which camera is open is not for the code of a scene to choose.
  *  `code`: on the table, the picture of a *ThreeJS* (`<run>/<node>`), which the page of the studio draws. */
@@ -14,7 +15,8 @@ export type LiveSaid = LiveName & { kind: 'live'; image: ImageBitmap | null; why
 type Drawable = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
 interface Leaf { texture: THREE.Texture; image: Drawable | null; w: number; h: number; wrong: string | null }
 interface Kept { used: number; close(): void }
-interface Still extends Kept, Leaf {}
+/** `of`: what a large photo is decoded from. `sent`: its texture for ix-draw, once somebody asked; null while it is made. */
+interface Still extends Kept, Leaf { of: Upright | null; type: string; sent?: THREE.Texture | null; drop?: () => void }
 interface Reel extends Kept { film: Film | null; wrong: string | null }
 interface Played extends Kept { screen: Screen | null; reel: Reel }
 interface Fed extends Kept, Leaf { why: string | null }
@@ -123,8 +125,24 @@ export class Pictures {
     return whole;
   }
 
-  /** For ix-draw: a film, an image, a feed as it is now. */
-  single(p: Picture, say: (text: string) => void): { texture: THREE.Texture; width: number; height: number } | null { const l = this.leaf(p, say); return l?.image ? { texture: l.texture, width: l.w, height: l.h } : null; }
+  /** A film, an image, a feed as it is now. `card`: ix-draw asks, which only puts it on the card: a large photo has a texture of its own for that. */
+  single(p: Picture, say: (text: string) => void, card = false): { texture: THREE.Texture; width: number; height: number } | null {
+    const l = this.leaf(p, say);
+    if (!l?.image) return null;
+    const texture = card && p.kind === 'image' ? this.sent(this.stills.get(p.file)!) : l.texture;
+    return texture && { texture, width: l.w, height: l.h };
+  }
+  private sent(s: Still): THREE.Texture | null {
+    if (s.sent !== undefined) return s.sent;
+    if (!s.of || !large(s.w, s.h) || typeof createImageBitmap !== 'function') return s.sent = s.texture;
+    s.sent = null;
+    let over = false;
+    s.drop = () => { over = true; };
+    // Where no bitmap can be made, the `<img>` as before.
+    void photo(s.image as HTMLImageElement, s.of, s.type).then(x => { if (over) { x.close(); return; } s.drop = x.close; s.sent = x.texture; }, () => { s.sent = s.texture; });
+    s.of = null;
+    return null;
+  }
   private leaf(p: Picture, say: (text: string) => void): Leaf | null {
     const l = p.kind === 'image' ? this.image(p.file) : p.kind === 'film' ? this.film(p) : p.kind === 'live' ? this.live(p) : null;
     if (!l) { if (p.kind === 'page') say('The page of a puck cannot be a picture in a scene.'); return null; }
@@ -137,18 +155,19 @@ export class Pictures {
       const e = new Image(), texture = new THREE.Texture(e);
       let free = () => {}, over = false;
       texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
-      const made: Still = s = { used: 0, texture, image: null, w: 0, h: 0, wrong: null, close() { over = true; texture.dispose(); free(); e.src = ''; } };
+      const ext = file.split('.').at(-1)!.toLowerCase(), type = TYPES[ext] ?? '';
+      const made: Still = s = { used: 0, texture, image: null, w: 0, h: 0, wrong: null, of: null, type, close() { over = true; made.drop?.(); texture.dispose(); free(); e.src = ''; } };
       this.stills.set(file, s);
       void this.files.read(file).then(async b => {
         if (over) return;
-        const at = await pictureUrl(new Uint8Array(b), TYPES[file.split('.').at(-1)!.toLowerCase()] ?? ''); if (over) { at.free(); return; } free = at.free;
+        const bytes = new Uint8Array(b), at = await pictureUrl(bytes, type); if (over) { at.free(); return; } free = at.free;
         // Not `decode()`: in a window that nobody sees it never ends.
         const there = new Promise<void>((yes, no) => { e.onload = () => yes(); e.onerror = () => no(new Error('This is no image a browser can show.')); });
         e.src = at.url;
         await there;
         if (over) return;
         // A drawing (SVG) may say no size.
-        made.w = e.naturalWidth || 1024; made.h = e.naturalHeight || 1024; size(texture, made.w, made.h); made.image = e; texture.needsUpdate = true;
+        made.w = e.naturalWidth || 1024; made.h = e.naturalHeight || 1024; size(texture, made.w, made.h); made.of = upsideDown(bytes, ext); made.image = e; texture.needsUpdate = true;
       }).catch(x => { if (!over) made.wrong = `${short(file)}: ${x instanceof Error ? x.message : String(x)}`; });
     }
     s.used = this.now;
@@ -208,7 +227,7 @@ export class Pictures {
   /** All films that play: for the tests, and to wait for the exact image. */
   get screens(): Screen[] { return [...this.played.values()].flatMap(x => x.used === this.now && x.screen ? [x.screen] : []); }
   /** Something that was asked for in this image is still being opened. */
-  get opening(): boolean { return [...this.stills.values()].some(x => x.used === this.now && !x.image && !x.wrong) || [...this.played.values()].some(x => x.used === this.now && !x.screen?.seen && !x.reel.wrong && !x.reel.film?.wrong); }
+  get opening(): boolean { return [...this.stills.values()].some(x => x.used === this.now && (!x.image || x.sent === null) && !x.wrong) || [...this.played.values()].some(x => x.used === this.now && !x.screen?.seen && !x.reel.wrong && !x.reel.film?.wrong); }
   /** Another version of these is on the disk. */
   changed(files: readonly string[]): void {
     for (const f of files) for (const all of [this.stills, this.reels] as Map<string, Kept>[]) { all.get(f)?.close(); all.delete(f); }
