@@ -14,6 +14,7 @@ const pbr = (c: string, r = 0.5, m = 0): Node => n('pbr-material', { Colour: rgb
 const scene = (things: Node[], camera: Record<string, Value> = {}, more: Record<string, Value> = {}): Node => n('renderer-3d', { Scene: [...things, n('plane', { Width: 6000, Height: 6000, Transform: T(0, -180, 0), Material: pbr('#8f979e', 0.9) }), n('directional-light', { X: -500, Y: 900, Z: 600, Intensity: 1.6 }), n('ambient-light', { Intensity: 0.7 })], Camera: n('camera', { X: 250, Y: 330, Z: 1000, Angle: 40, ...camera }), Width: 640, Height: 480, Background: rgb('#2a3038'), ...more } as never);
 const make = (code: string): Node => new Function('n', 'rgb', 'T', 'pbr', 'scene', `return (${code})`)(n, rgb, T, pbr, scene) as Node;
 let live: Node[] = [];
+/** The text of every shader that was ever there, by its key. */ const ever = new Set<string>();
 async function draw(code: string, o: { look?: number; t?: number; only?: string } = {}) {
   const x = o.only ? live[0]! : make(code); if (o.only) Object.assign(tree(x).find(a => key(a) === `0/${o.only}`)!.in, Object.fromEntries(Object.entries(make(code).in).filter(([, v]) => v !== null))); const all = tree(x), was = new Set(live.flatMap(l => tree(l)).map(key)); live = [x]; const now = (dt: number) => ({ t: o.t ?? 0, dt, seed: 1 });
   drawer.tell(o.only ? all.filter(a => key(a) === `0/${o.only}`) : all, [...was].filter(k => !all.some(a => key(a) === k))); const one = (dt: number): Texture | null => o.look ? drawer.look(wire(x) as Value, o.look, now(dt)) : drawer.pictures([key(x)], now(dt)).get(key(x)) ?? null;
@@ -26,7 +27,8 @@ const see = async (code: string, o: { look?: number; t?: number; only?: string }
   drawer.show(p, 0, 0, w, h); gl.readPixels(0, canvas.height - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data); for (let y = 0; y < h; y++) up.set(data.subarray((h - 1 - y) * row, (h - y) * row), y * row);
   const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d')!.putImageData(new ImageData(up, w, h), 0, 0);
   let sum = 0; for (let k = 0; k < up.length; k += 4) sum += up[k]! + up[k + 1]! * 3 + up[k + 2]! * 7;
-  return { url: c.toDataURL('image/png'), ms, said: drawer.said().problems.map(p => `${p.key}: ${p.text}`), sum, programs: renderer.info.programs?.length ?? 0 };
+  for (const q of renderer.info.programs ?? []) ever.add(q.cacheKey);
+  return { url: c.toDataURL('image/png'), ms, said: drawer.said().problems.map(p => `${p.key}: ${p.text}`), sum, programs: renderer.info.programs?.length ?? 0, ever: ever.size };
 };
 Object.assign(window, { nodes: { see } });
 declare global { interface Window { nodes: { see: typeof see } } }
