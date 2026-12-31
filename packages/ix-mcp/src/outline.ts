@@ -10,6 +10,7 @@ import { among, id, json, only, line, MAX_ANSWER, pin, plural, quote, refuse, se
 import { pageLines } from './pucks.ts';
 import { pageSize, pinNames, stands } from './parts.ts';
 import { stateWord } from './states.ts';
+import { AREAS_SAID, areaWords, watched } from './floor.ts';
 
 /** The nodes that hold code, by the name an assistant gives them. */
 export const CODES = { ThreeJS: THREE_CODE, Shader: SHADER, ShaderMaterial: SHADER_MATERIAL } as const;
@@ -129,7 +130,7 @@ export function overview(p: Project, problems: Problem[]): string[] {
   section(`root: the project, ${Object.keys(p.root.nodes).length} nodes${rest.length ? `. Here its parts; ${rest.length} small ones are only counted` : ''}`, [...(rest.length ? [`small nodes (look at "root" for each): ${some([...sorts].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`), 12)}`] : []), ...nodeLines(p, 'root', p.root, 0, main)], 4000, '"root"');
   section('blocks and puck UIs (look at "block:<id>" or "puck:<id>" for the inside)', parts, 2500, '"parts"');
   section('channels', Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!)), 1800, '"channels"');
-  section('room outputs', Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), 1000, '"room"');
+  section('room outputs', Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!) + areaWords(p, k)), 1000, '"room"');
   if (deviceNames(p).length) section('devices', deviceLines(p), 600, '"room"');
   if (objectLines(p).length) section('objects on the table (TableObject)', objectLines(p), 600, '"room"');
   lines.push(`## check: ${plural(errors, 'error')}, ${plural(problems.length - errors, 'warning')}${problems.length ? ' (tool check)' : ''}`);
@@ -149,7 +150,7 @@ const withoutCode = (n: GraphNode): GraphNode => { if (!hasCode(n.use) || !n.set
 /** One place, in full: what `edit` needs to change it. */
 export function detail(p: Project, at: string, content: Content | null): string[] {
   if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
-  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none']), '## objects on the table (setObject)', ...(objectLines(p).length ? objectLines(p) : ['none'])];
+  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!) + areaWords(p, k)), ...(watched(p) ? [AREAS_SAID] : []), '## devices (only the author adds or changes one)', ...(deviceLines(p).length ? deviceLines(p) : ['none']), '## objects on the table (setObject)', ...(objectLines(p).length ? objectLines(p) : ['none'])];
   if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
   if (at === 'assets') return contentLines(p, content);
   if (at.startsWith('assets/')) return fileLines(p, at, content);
@@ -159,7 +160,7 @@ export function detail(p: Project, at: string, content: Content | null): string[
   }
   if (at.startsWith('output:')) {
     const k = only(at.slice(7), outputNames(p)) ?? at.slice(7), o = Object.hasOwn(p.room.outputs, k) ? p.room.outputs[k]! : refuse(`There is no output ${quote(k)}. ${among('output', k, outputNames(p))}`);
-    return [`## ${outputLine(k, o)}`, `exact: ${exact(o, '"room"')}`];
+    return [`## ${outputLine(k, o)}${areaWords(p, k)}`, ...(areaWords(p, k) ? [AREAS_SAID] : []), `exact: ${exact(o, '"room"')}`];
   }
   // The bare id or name of a channel or an output, when no graph is called so.
   if (!/[:/]/.test(at) && at !== 'root') for (const [kind, known] of [['channel', channelNames(p)], ['output', outputNames(p)]] as const) if (known.some(k => k.id === at) && !graphs(p).some(g => only(at, nodeNames(p, g.graph)))) return detail(p, `${kind}:${at}`, content);

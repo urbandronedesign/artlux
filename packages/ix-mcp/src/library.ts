@@ -10,6 +10,7 @@ import { example, others, pinText } from './outline.ts';
 import { SCENES } from './skills.ts';
 import { objectNames, sentBy } from './say.ts';
 import { DATA, json, only, pin, quote, some } from './text.ts';
+import { needsTable, watched } from './floor.ts';
 
 interface Thing { use: string; name: string; category: string; about: string; tags: string[]; in?: PinSpec[]; out?: PinSpec[]; set?: PinSpec[]; place?: string; add: unknown; /** A name of the project: data. */ foreign?: true }
 const PLACE: Record<string, string> = { root: 'stands in root only', puck: 'stands in a puck UI only (or in a block used only there)' };
@@ -209,7 +210,12 @@ export function block(p: Project, name: string, play?: string): { name: string; 
 }
 export const recipeNames = (): string[] => RECIPES.map(r => r.name);
 /** For somebody who begins: half of the models think of code first, and never hear that most of it is ready. */
-export const readyScenes = (): string => `Ready, made of nodes, each with one edit {"do": "addRecipe", "name": …}, and then changed to the wish: ${RECIPES.map(r => r.name).join(' | ')}.`;
+export const readyScenes = (p: Project): string => {
+  // A floor or a wall that a sensor watches, and no table: what needs one is not named, and what people walk on comes first.
+  const floor = watched(p) && !Object.values(p.room.outputs).some(o => o.kind === 'table'), first = /^People on the floor/;
+  const l = floor ? RECIPES.filter(r => ![r.add].flat().some(needsTable)).sort((a, b) => Number(first.test(b.name)) - Number(first.test(a.name))) : RECIPES;
+  return `Ready, made of nodes, each with one edit {"do": "addRecipe", "name": …}, and then changed to the wish: ${l.map(r => r.name).join(' | ')}.`;
+};
 
 /** Said once, above the rules for own code. As a gate in front of them it was measured, and taken out: wishes without a recipe were then no longer finished within the steps of one talk. */
 export const WAYS = `NODES OR OWN CODE? The author changes nodes by hand; of own code they change only its inputs. So: when a recipe makes most of the wish, take it and change it. When none comes near, write ONE node of code for the scene, with an input for each thing the author may want to change, and use nodes around it for the puck, the words and the logic. Do not build with thirty single nodes what no recipe shows.`;

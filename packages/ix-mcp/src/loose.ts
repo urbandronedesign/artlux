@@ -45,7 +45,8 @@ export function loose(p: Project): Map<string, string> {
   // The person says "the screen Hall" and looks for that word in their room: the first screen that is free has another name.
   for (const { path, graph } of graphs(p)) for (const n of Object.values(graph.nodes)) {
     const k = /^artlux\/(screen|led-strip|dmx-light)@/.test(n.use) ? n.set?.Output : undefined, o = typeof k === 'string' && Object.hasOwn(p.room.outputs, k) ? p.room.outputs[k] : undefined;
-    if (o) l.set(`called ${String(k)}`, `This goes to the ${o.kind} that is called ${quote(o.name, 60)} in the room (${path}). Did the author call it otherwise, also in another language? Then give it their name now, or they do not find it: {"do":"renameOutput","id":${JSON.stringify(k)},"name":"<their name>"}.`);
+    // A floor or a wall that a sensor watches is that one, whatever it is called.
+    if (o && !Object.values(p.room.areas ?? {}).some(a => a.screens.includes(k as string))) l.set(`called ${String(k)}`, `This goes to the ${o.kind} that is called ${quote(o.name, 60)} in the room (${path}). Did the author call it otherwise, also in another language? Then give it their name now, or they do not find it: {"do":"renameOutput","id":${JSON.stringify(k)},"name":"<their name>"}.`);
   }
   // From 0 to 1 is nearly nothing in degrees: "it turns" then stands still, and pictures do not show why.
   for (const { path, graph } of graphs(p)) for (const { from, to } of graph.wires) {

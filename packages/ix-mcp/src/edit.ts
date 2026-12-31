@@ -1,5 +1,5 @@
 // The edits of the contract, tried on a copy. A refusal says which one, why, what is there, and how a right one looks.
-import { FORMULA, ID, LIBRARY, libraryPins, PUCKS, readFormula, SENDERS } from '@artlux/ix-contracts';
+import { FORMULA, ID, LIBRARY, libraryPins, ON_TABLE, PUCKS, readFormula, SENDERS } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Machine, Pins, Project, PuckId, SendBy } from '@artlux/ix-contracts';
 import { applyEdits, freshId, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { ADDS_SENDER, HERE, codesOf, reordered, sending } from './border.ts';
@@ -19,6 +19,7 @@ import { pinText, hasCode } from './outline.ts';
 import { asSetting } from './tracks.ts';
 import { CAME, Other, sceneEdits, SCENES_TEXT } from './scenes.ts';
 import { byWire } from './wires.ts';
+import { freeScreen, needsTable, NO_TABLE, screenFor, watched, withoutTable, peopleScreen } from './floor.ts';
 import { nearestRight, undead } from './dead.ts';
 import { cable, cuts, hasGroup, intoPart, intoParts, pinNames } from './parts.ts';
 import type { Cut } from './parts.ts';
@@ -221,23 +222,38 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     for (const w of order) { const y = w.e as Loose | null; if (y?.do === 'connect' && w.at < f.at && [y.from, y.to].some(q => String(Array.isArray(q) ? q[0] : q).split('.')[0] === id)) w.at = f.at + 0.1; } }
   order.sort((a, b) => a.at - b.at || a.i - b.i);
   const list: unknown[] = [], from: number[] = [], made: string[] = [], taken = new Set<string>();
+  // Screen nodes whose output the author did not name (node edits), and those that took the place of a Table: where they go is settled at the end.
+  const picked = new Map<object, number>(), turned = new Map<string, { i: number; ids: Set<string> }>();
+  const outs = (): Record<string, Loose> => ({ ...p.room.outputs, ...Object.fromEntries((list as (Loose | null)[]).flatMap(b => (b?.do === 'setOutput' && b.output ? [[b.id, b.output]] : []))) });
+  const noTable = () => !Object.values(outs()).some(o => o.kind === 'table');
+  const isNamed = (o: unknown) => !!o && (Object.hasOwn(outs(), String(o)) || only(String(o), Object.entries(outs()).map(([id, y]) => ({ id, name: String(y.name) }))) !== undefined);
   // What waits already was said when it came.
   const say = (i: number, s: string) => { if (i >= skip) made.push(s); };
   const pages = new Map<string, Loose>();
-  const one = (e: unknown, i: number): void => {
+  const one = (e: unknown, i: number, ofRecipe = false): void => {
     if (e === GONE) return;
     // Several wires in one connect: each is one, under its number.
     const w = e as Loose | null; if (w?.do === 'wires') { for (const y of w.wires as Loose[]) { const graph = y.graph ?? w.graph; one(full(ends({ ...y, do: w.of, ...(graph !== undefined && { graph }) }, `Edit ${i + 1 - skip} (${String(w.of)}): `)), i); } return; }
     const page = (e as Loose | null)?.do === 'addNode' ? pages.get(String((e as Loose).node?.use)) : undefined; if (page) e = { ...(e as Loose), node: { ...page, ...(e as Loose).node } };
     const o1 = onceMore(p, list, e); if (o1) { e = o1.edit; say(i, o1.said); }
+    // A room that a sensor watches and that has no table: none is made up for a puck. With a setOutput of one before it, all is as ever.
+    const z = e as Loose | null, wants = (l: unknown[]) => l.some(needsTable);
+    if (watched(p) && noTable() && (needsTable(z) && z!.do !== 'setPuck' || z?.do === 'addBlock' && wants(((b: ReturnType<typeof block>) => (typeof b === 'string' ? [] : b.edits))(block(p, String(z.name ?? z.id ?? '')))))) refuse(`Edit ${i + 1 - skip}: ${NO_TABLE}\nNothing was changed.`);
+    if (z?.do === 'addNode' && z.node?.use === 'artlux/screen@1' && (ofRecipe || !isNamed(z.node.set?.Output))) picked.set(z.node as object, i);
     const s = shown(p, list, given, e); if (s) { list.push(s); from.push(i - skip); }
     const o = into(p, list, given, e); if (o) { if (o.make) { list.push(o.make); from.push(i - skip); } say(i, o.said); }
     const x = e as Loose | null, r = x?.do === 'addRecipe' ? recipe(p, String(x.name ?? x.recipe ?? x.id ?? ''), taken) : null;
     if (x?.do === 'addRecipe' && !r) refuse(`Edit ${i + 1 - skip}: which recipe? "name" is one of: ${recipeNames().map(n => `"${n}"`).join(', ')}. Nothing was changed.`);
     if (r && x!.graph !== undefined && x!.graph !== 'root') refuse(`Edit ${i + 1 - skip}: a recipe goes into root only. In a block, use addNode and connect. Nothing was changed.`);
+    if (r && noTable()) {
+      const puck = r.edits.some(y => needsTable(y) && !(y.do === 'addNode' && y.node.use === 'artlux/table@1'));
+      if (puck && watched(p)) refuse(`Edit ${i + 1 - skip}: ${NO_TABLE}\nNothing was changed.`);
+      const t = !puck && Object.values(outs()).some(o => o.kind === 'screen') ? withoutTable(p, r.edits) : null;
+      if (t) { r.edits = t.edits; turned.set(t.screen, { i, ids: new Set(t.edits.flatMap(y => (y.do === 'addNode' ? [y.id as string] : []))) }); }
+    }
     if (r) say(i, `Of "${r.name}": ${r.edits.flatMap(n => (n.do === 'addNode' ? [`${n.id} (${LIBRARY[n.node.use]?.name ?? n.node.use})`] : [])).join(', ')}${r.edits.flatMap(n => (n.do === 'connect' && Object.hasOwn(p.root.nodes, n.to[0]) && !r.edits.some(o => o.do === 'addNode' && o.id === n.to[0]) ? [`; its picture goes to your ${word(n.to[0])}`] : [])).join('')}.`);
     // Its own edits may stand for others too: a puck UI, and the output of a Table in a room without one.
-    if (r) { for (const y of r.edits) { if (y.do === 'addBlock') WIRED.set(y, r.edits); one(y, i); } return; }
+    if (r) { for (const y of r.edits) { if (y.do === 'addBlock') WIRED.set(y, r.edits); one(y, i, true); } return; }
     if (x?.do === 'addBlock') WIRED.set(x, given);
     const b = x?.do === 'addBlock' ? ready(p, x, list, i + 1 - skip) : null, k = x?.do === 'makeBlock' ? intoBlock(p, x, list, i + 1 - skip) : null;
     const f = Object.hasOwn(FRAMES, String(x?.do)) ? intoFrame(p, x!, list, i + 1 - skip) : null; if (f) say(i, f.said);
@@ -255,6 +271,8 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     if (b) say(i, `Building block "${b.name}": node ${word(b.node)}${b.state ? `, played by the new state ${word(b.state)}; it has these arrows already: ${b.edits.flatMap(y => { const o = y as Loose; return o.do === 'addArrow' ? [`${o.arrow.id} (${o.arrow.from} to ${o.arrow.to})`] : []; }).join(', ') || 'none'}. Change those with changeArrow, and add only what is missing` : ''}.${b.said}`);
     const q = x?.do === 'makeParts' ? partsOf(p, x, list, i + 1 - skip) : x?.do === 'connect' || x?.do === 'disconnect' ? cables(p, x, list, i + 1 - skip) : null; if (q) say(i, q.said);
     const pins = x?.do === 'addPin' ? onePin(p, x, list, i + 1 - skip) : null;
+    // The screen that a block played by a state brings was chosen by the app.
+    for (const y of (b?.edits ?? []) as Loose[]) if (y.do === 'addNode' && y.node?.use === 'artlux/screen@1') picked.set(y.node as object, i);
     for (const y of (b?.edits ?? k?.edits ?? f?.edits ?? m?.edits ?? t?.edits ?? c?.edits ?? u?.edits ?? h?.edits ?? q?.edits ?? pins ?? [e]) as (Loose | null)[]) { const id = y?.id ?? y?.part?.id; if (typeof id === 'string' && /^(add|setChannel)/.test(String(y!.do))) taken.add(id); list.push(y); from.push(i - skip); }
   };
   for (const { e, i } of order) one(e, i);
@@ -265,6 +283,8 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
     if (!pin || (list as (Loose | null)[]).some(x => (x?.do === 'connect' || x?.do === 'removeNode') && (x.id === e!.id || (Array.isArray(x.from) ? x.from.join() : String(x.from)) === `${e!.id},Puck UI`))) continue;
     // Also a table that this call makes.
     const room = { ...p.room, outputs: { ...p.room.outputs, ...Object.fromEntries((list as (Loose | null)[]).flatMap(b => (b?.do === 'setOutput' && b.output ? [[b.id, b.output]] : []))) } }, there = Object.keys(room.outputs).find(k => room.outputs[k]!.kind === 'table'), table = there ?? freshId(Object.keys(room.outputs), NEW.table!.id);
+    // In a room that a sensor watches none is made up: the page waits for the author.
+    if (!there && watched(p)) continue;
     // A room without a table: buttons around a puck were the first thing for it, and nobody saw them.
     if (!there) { const made = output(Object.values(room.outputs) as Loose[], false, { do: 'setOutput', id: table, output: { ...NEW.table!.output } }); list.push(made); from.push(i - skip); room.outputs[table] = made.output; say(i, NEW.table!.said); }
     const c = { do: 'connect', graph: 'root', from: [e!.id, 'Puck UI'], to: [table, 'Puck UI'] }, s = shown({ ...p, room }, list, given, c); for (const y of s ? [s, c] : [c]) { list.push(y); from.push(i - skip); }
@@ -272,7 +292,34 @@ function spread(p: Project, given: unknown[], skip: number): { list: unknown[]; 
   }
   apart(p, list as (Loose | null)[], (k, s) => say(from[k]! + skip, s));
   openHands(p, list as (Loose | null)[]);
+  onScreens(p, list as (Loose | null)[], outs(), picked, turned, (i, s) => say(i, s), made);
   return { list, from, made };
+}
+/** Which screen each new Screen node is for: the floor or wall that its picture hears of, else one that nobody walks on. */
+function onScreens(p: Project, list: (Loose | null)[], outs: Record<string, Loose>, picked: Map<object, number>, turned: Map<string, { i: number; ids: Set<string> }>, say: (i: number, s: string) => void, made: string[]): void {
+  if (!watched(p) && !turned.size) return;
+  const screens = list.flatMap(e => (e?.do === 'addNode' && (e.graph ?? 'root') === 'root' && e.node?.use === 'artlux/screen@1' ? [e] : [])), gone = new Set(list.flatMap(e => (e?.do === 'removeNode' ? [e.id] : [])));
+  const used = (but: Loose) => new Set([...Object.entries(p.root.nodes).filter(([k]) => !gone.has(k)).map(([, n]) => n.set?.Output), ...screens.filter(e => e !== but).map(e => e.node.set?.Output)]);
+  for (const e of screens) {
+    const i = picked.get(e.node) ?? turned.get(e.id)?.i; if (i === undefined) continue;
+    const n = e.node as Loose, was = n.set?.Output as string | undefined, heard = screenFor(p, list, e.id), taken = used(e);
+    let to: string | null = heard !== null && !taken.has(heard) ? heard : null;
+    if (to === null && heard === null && (was === undefined && turned.has(e.id) || watched(p) && (was === undefined || peopleScreen(p, was)))) { const free = freeScreen(p, outs, taken); if (free !== null && (was === undefined || !peopleScreen(p, free))) to = free; }
+    if (to === null) continue;
+    if (to !== was) {
+      if (was !== undefined && n.name === outs[was]?.name) n.name = outs[to]!.name;
+      n.set = { ...n.set, Output: to };
+      // What was said of the first choice is not so any more.
+      for (let k = made.length - 1; k >= 0; k--) if (made[k]!.startsWith(`${word(e.id)} shows on `)) made.splice(k, 1);
+    }
+    if (heard !== null) say(i, `${word(e.id)} shows on ${quote(String(outs[to]!.name), 60)}: ${peopleScreen(p, to) ? 'people walk there' : 'hands touch there'}.`);
+  }
+  for (const [id, { i, ids }] of turned) {
+    const output = (screens.find(e => e.id === id)?.node.set?.Output ?? p.root.nodes[id]?.set?.Output) as string | undefined;
+    say(i, output !== undefined && outs[output] ? `The room has no table: it is on ${quote(String(outs[output]!.name), 60)}.` : `The room has no table, and each of its screens shows something already: give the Screen ${word(id)} its Output.`);
+    // Who listens to fingers listens to that screen.
+    if (output !== undefined) for (const e of list) if (e?.do === 'addNode' && ids.has(e.id) && LIBRARY[e.node.use]?.set?.some(s => s.name === 'Where' && s.value === ON_TABLE)) e.node.set = { Where: output, ...e.node.set };
+  }
 }
 /** Two strips on the same channels: a new one goes nowhere yet, so it moves to a universe that is free. One that is there is never moved. */
 function apart(p: Project, list: (Loose | null)[], say: (k: number, s: string) => void): void {
@@ -404,10 +451,9 @@ function shown(p: Project, before: unknown[], all: unknown[], e: unknown): Loose
   if (there !== undefined) { x.to = [there, x.to[1]]; return null; }
   return { do: 'addNode', graph: 'root', id, node: { use, name: o!.name, set: { Output: id } } };
 }
-/** A screen of the room that no node shows anything on: the wall before the others. */
+/** A screen of the room that no node shows anything on. */
 function freeWall(p: Project): string | null {
-  const used = new Set(Object.values(p.root.nodes).map(n => n.set?.Output)), l = Object.keys(p.room.outputs).filter(k => p.room.outputs[k]!.kind === 'screen' && !used.has(k));
-  return l.find(k => /wall/i.test(k + p.room.outputs[k]!.name)) ?? l[0] ?? null;
+  return freeScreen(p, p.room.outputs, new Set(Object.values(p.root.nodes).map(n => n.set?.Output)));
 }
 /** Nodes that stand in root become a block, with their wires: what was always there can then have a before and an after. */
 function intoBlock(p: Project, x: Loose, before: unknown[], nr: number): { edits: Loose[]; said: string } {
@@ -481,7 +527,7 @@ function rooms(p: Project, given: unknown[], said: string[], skip: number): { li
   const one = (g: unknown): unknown[] => {
     let x = g as Loose | null;
     // The output that `into` would make for a Screen in a room without one: made here when another edit speaks of it, such as to give it a name.
-    const shows = nodeKind(x); if (makes(shows) && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
+    const shows = nodeKind(x); if (makes(shows) && !(shows === 'table' && watched(p)) && ![...now.values()].some(o => o.kind === shows) && !given.some(y => { const z = y as Loose | null; return z?.do === 'setOutput' && (z.output?.kind === shows || z.id === x!.id); })) {
       const id = freshId([...now.keys()], NEW[shows].id), made = output([...now.values()], false, { do: 'setOutput', id, output: { ...NEW[shows].output } });
       if (given.some(y => /^(renameOutput|setOutput)$/.test(String((y as Loose | null)?.do)) && [(y as Loose).id, (y as Loose).output].includes(id))) { now.set(id, made.output); return [made, x]; }
     }
