@@ -251,6 +251,8 @@ export const SHADER_GIVEN = new Set(['resolution', 'time', 'uv', 'fragColour', '
 //     given           vec2 uv, float time, vec3 at: the place on the shape, in units, before it is pushed. vec3 normal. int copy: its number in a list, from 0
 //     may be there    `vec3 push(vec3 at, vec3 normal)`: where this point of the surface goes. Shadows and light follow. It may use uv and pictures too; then the light is flat on each small face
 //   Uniforms        float, int, bool, vec2 (a point), vec3 (a colour), sampler2D (a picture). One on each line, its start and limits in the note behind it. No other type
+//   Lists           `uniform vec2 People[32];` is an input that takes a list of points; also float (numbers) and vec3 (colours). `uniform int PeopleCount;`, the name of the list
+//                   and Count, is no input: the node writes there how many there are now. Places behind the count hold nothing that is seen: points far away, numbers and colours 0.
 //   Ready to use    middle rotate repeat remap random noise clouds cells circle ring box line polygon star sphere torus join fill stroke shine hsv palette grey hue
 //                   (`LIBRARY` in ix-draw/src/shaders/lib.ts says what each does). One's own function of the same name wins.
 export const SHADER_STARTERS = {
@@ -289,11 +291,20 @@ void main() {
 }
 `,
 };
+/** So many places one list of a shader may have (as many as People tells of), and all its lists together. WebGL2 promises only 224 places for the uniforms of the pixels, and each thing of a
+ *  list takes one, also a single number: 200 leaves room for the other inputs on the weakest card. */
+export const MOST_IN_LIST = 100, MOST_IN_LISTS = 200;
 export function shaderPins(code: unknown): PinSpec[] {
-  const pins: PinSpec[] = [], text = typeof code === 'string' ? code.replace(/\/\*[\s\S]*?\*\//g, '') : '';
-  for (const m of text.matchAll(/^[ \t]*uniform\s+(?:(?:low|medium|high)p\s+)?(float|int|bool|vec2|vec3|sampler2D)\s+([A-Za-z]\w*)\s*;[ \t]*(?:\/\/[ \t]*(.*))?$/gm)) {
-    const [, type, id, note = ''] = m as unknown as [string, string, string, string?], name = id.replaceAll('_', ' ');
+  const pins: PinSpec[] = [], counts = new Set<string>(), text = typeof code === 'string' ? code.replace(/\/\*[\s\S]*?\*\//g, '') : '';
+  for (const m of text.matchAll(/^[ \t]*uniform\s+(?:(?:low|medium|high)p\s+)?(float|int|bool|vec2|vec3|sampler2D)\s+([A-Za-z]\w*)\s*(\[[^\]\n]*\])?\s*;[ \t]*(?:\/\/[ \t]*(.*))?$/gm)) {
+    const [, type, id, list, note = ''] = m as unknown as [string, string, string, string?, string?], name = id.replaceAll('_', ' ');
     if (SHADER_GIVEN.has(id) || pins.some(p => p.name === name) || pins.length >= 64) continue;
+    // A list keeps its pin also while the number in its brackets is wrong: its wire must not go while one types.
+    if (list !== undefined) {
+      const kind = type === 'float' ? 'number' : type === 'vec2' ? 'point' : type === 'vec3' ? 'colour' : null;
+      if (kind) { pins.push({ name, kind, value: [], many: true }); counts.add(`${name}Count`); }
+      continue;
+    }
     const n = (note.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number), limits = /(-?\d+(?:\.\d+)?)\s*(?:to|\.\.)\s*(-?\d+(?:\.\d+)?)/.exec(note), first = /^\s*(-?\d+(?:\.\d+)?)\s*(?:,|$|[^\d\s.])/.exec(note);
     if (type === 'sampler2D') pins.push({ name, kind: 'picture', value: null });
     else if (type === 'bool') pins.push({ name, kind: 'switch', value: /\b(on|true|1)\b/i.test(note) });
@@ -304,5 +315,6 @@ export function shaderPins(code: unknown): PinSpec[] {
       pins.push({ name, kind: 'number', value: Math.min(max ?? Infinity, Math.max(min ?? -Infinity, start)), ...(min !== undefined && { min, max }) });
     }
   }
-  return pins;
+  // The number of things in a list is written by the node.
+  return counts.size ? pins.filter(p => !(counts.has(p.name) && p.kind === 'number' && new RegExp(`^[ \\t]*uniform\\s+(?:\\w+p\\s+)?int\\s+${p.name.replaceAll(' ', '_')}\\s*;`, 'm').test(text))) : pins;
 }

@@ -35,7 +35,7 @@ vec3 ixFromLab(vec3 l) { vec3 m = vec3(l.x + 0.3963377774 * l.y + 0.2158037573 *
   return vec3(sqrt(d), border, ixRandom(ivec3(base + which, 7)).z); }
 `;
 
-export interface Helper { name: string; /** As it is written in the help. */ sign: string; about: string; code: string; needs?: string[] }
+export interface Helper { name: string; /** As it is written in the help. */ sign: string; about: string; code: string; needs?: string[]; /** It reads a list of points: its text for a list of this size. `code` is empty then. */ list?: (size: number) => string }
 const h = (name: string, sign: string, about: string, code: string, ...needs: string[]): Helper => ({ name, sign, about, code, needs });
 export const LIBRARY: Helper[] = [
   h('middle', 'vec2 middle(vec2 uv)', '0, 0 in the middle, 1 is the height of the picture: circles stay round', 'vec2 middle(vec2 uv) { return (uv - 0.5) * vec2(resolution.x / resolution.y, 1.0); }'),
@@ -62,4 +62,13 @@ export const LIBRARY: Helper[] = [
   h('palette', 'vec3 palette(float x, vec3 a, vec3 b, vec3 c)', 'around from a to b to c and back to a', 'vec3 palette(float x, vec3 a, vec3 b, vec3 c) { x = fract(x) * 3.0; float s = smoothstep(0.0, 1.0, fract(x)); return x < 1.0 ? mix(a, b, s) : x < 2.0 ? mix(b, c, s) : mix(c, a, s); }'),
   h('grey', 'float grey(vec3 colour)', 'how bright a colour is', 'float grey(vec3 colour) { return ixGrey(colour); }'),
   h('hue', 'vec3 hue(vec3 colour, float turns)', 'turns a colour around the rainbow', 'vec3 hue(vec3 colour, float turns) { vec3 l = ixToLab(colour); float a = turns * 6.28318531, s = sin(a), c = cos(a); return ixFromLab(vec3(l.x, c * l.y - s * l.z, s * l.y + c * l.z)); }'),
+  // ── People and hands, or any list of points (`uniform vec2 People[32];`). Places are those of the points on the wire: of a picture, 0, 0 in the middle, 1000 high, y down.
+  // The mathematics is that of ArtLux Show's nodes Person, Nearest person and Person space (plugins/shader/src/glslLib.ts, `tracking`), copied: there places are uv, y up, in metres,
+  // and a direction is a vector; here they are units of the picture, y down, and a direction is in degrees as People gives it. test/people-shader.cjs holds the two against each other.
+  h('place', 'vec2 place(vec2 uv)', 'where this pixel is, as Points counts: 0, 0 in the middle, 1000 high, y down. distance(place(uv), People[0]) makes round circles', 'vec2 place(vec2 uv) { return (uv - 0.5) * vec2(resolution.x / resolution.y, -1.0) * 1000.0; }'),
+  h('toward', 'vec2 toward(float direction)', 'one step in a direction: 0 is up, 90 to the right, as Direction of People', 'vec2 toward(float direction) { float a = radians(direction); return vec2(sin(a), -cos(a)); }'),
+  h('local', 'vec2 local(vec2 at, vec2 who, float direction)', 'a place as somebody sees it: x ahead the way they walk, y to their left', 'vec2 local(vec2 at, vec2 who, float direction) { vec2 d = at - who; float a = radians(direction); vec2 f = vec2(sin(a), -cos(a)); return vec2(dot(d, f), dot(d, vec2(f.y, -f.x))); }'),
+  h('falloff', 'float falloff(float far, float radius)', '1 at no distance, smoothly 0 at radius', 'float falloff(float far, float radius) { return 1.0 - smoothstep(0.0, max(radius, 1e-4), far); }'),
+  { name: 'nearest', sign: 'int nearest(vec2 list[], int count, vec2 at)', about: 'which of the list is nearest to a place; -1 when there is nobody', code: '', list: n => `int nearest(vec2 who[${n}], int count, vec2 at) { int best = -1; float d = 1e30; for (int i = 0; i < ${n}; i++) { if (i >= count) break; float m = distance(at, who[i]); if (m < d) { d = m; best = i; } } return best; }` },
+  { name: 'field', sign: 'float field(vec2 list[], int count, vec2 at, float radius)', about: 'a soft disc around each of the list, all added up: brighter where they crowd', code: '', list: n => `float field(vec2 who[${n}], int count, vec2 at, float radius) { float sum = 0.0, r = max(radius, 1e-4); for (int i = 0; i < ${n}; i++) { if (i >= count) break; float f = clamp(1.0 - distance(at, who[i]) / r, 0.0, 1.0); sum += f * f * (3.0 - 2.0 * f); } return sum; }` },
 ];

@@ -15,13 +15,32 @@ export const ROUND = 10_000 * Math.PI;
 export const seconds = (ctx: Ctx): number => Math.max(0, ctx.now.t - ctx.since) / 1000 % ROUND;
 
 export function giveOwn(ctx: Ctx, none: THREE.Texture, u: Uniforms, list: Uniform[], input: Input): void {
-  for (const { id, pin, type } of list) {
+  for (const { id, pin, type, size, count } of list) {
     const v = input[pin] as Value | undefined;
+    if (size) { fill(ctx, u, id, pin, type, size, count, v); continue; }
     if (type === 'sampler2D') { (u[id] ??= { value: null }).value = read(ctx, v)?.texture ?? none; continue; }
     if (v === undefined && u[id]) continue; // a pin that the new code no longer has: the old picture keeps its last value
     const x = type === 'vec3' ? colour(v, null) : type === 'vec2' ? point(v, null) : type === 'bool' ? !!(Array.isArray(v) ? v[0] : v) : type === 'int' ? Math.round(num(v, { value: 0 })) : num(v, { value: 0 });
     (u[id] ??= { value: x }).value = x;
   }
+}
+
+/** Behind the last of a list a point is so far away that nothing of it is seen, also by a loop that does not ask how many there are. */
+const FAR = 1e7;
+/** A list into its places: the same memory in each image, so that walking people make none. Nothing is left of the image before: an empty list, and no wire, give 0. */
+function fill(ctx: Ctx, u: Uniforms, id: string, pin: string, type: Uniform['type'], size: number, count: boolean | undefined, v: Value | undefined): void {
+  const cell = type === 'vec3' ? 3 : type === 'vec2' ? 2 : 1, data = (u[id] ??= { value: new Float32Array(size * cell) }).value as Float32Array;
+  // One wire that gives one thing arrives as it is.
+  const list = Array.isArray(v) ? v as Value[] : null, many = list ? list.length : v === null || v === undefined ? 0 : 1, n = Math.min(many, size);
+  data.fill(type === 'vec2' ? FAR : 0, n * cell);
+  for (let i = 0; i < n; i++) {
+    const x = (list ? list[i] : v) as { x?: number; y?: number; r?: number; g?: number; b?: number } | number | boolean | null;
+    if (cell === 1) data[i] = Number(x) || 0;
+    else if (cell === 2) { const p = x as { x: number; y: number } | null; data[i * 2] = Number.isFinite(p?.x) ? p!.x : FAR; data[i * 2 + 1] = Number.isFinite(p?.y) ? p!.y : FAR; }
+    else { const c = x as { r: number; g: number; b: number } | null; data[i * 3] = c?.r || 0; data[i * 3 + 1] = c?.g || 0; data[i * 3 + 2] = c?.b || 0; }
+  }
+  if (count) (u[`${id}Count`] ??= { value: n }).value = n;
+  if (many > size) ctx.problem(`${pin} got ${many}: the shader takes the first ${size}`);
 }
 
 // ── What a drawing costs, asked from the card itself; the answer comes some images later ──

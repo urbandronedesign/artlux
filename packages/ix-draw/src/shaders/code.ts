@@ -1,12 +1,14 @@
 // The author's GLSL: which form it has, what is put around it, what is certainly wrong with it, and the driver's words in plain ones.
 // Pure: no graphics card is needed here. The form is written down in ix-contracts/src/draw.ts, above SHADER_STARTERS.
 // Taken over from ArtLux Show, plugins/shader/src: the idea of wrapper.ts and the check of loops in shaderGuard.ts.
-import { SHADER_GIVEN } from '@artlux/ix-contracts';
+import { MOST_IN_LIST, MOST_IN_LISTS, SHADER_GIVEN } from '@artlux/ix-contracts';
 import { LIBRARY } from './lib.ts';
 
 export type For = 'shader' | 'material';
 export interface Fault { line: number; text: string }
-export interface Uniform { id: string; /** Its name on the node. */ pin: string; type: 'float' | 'int' | 'bool' | 'vec2' | 'vec3' | 'sampler2D' }
+export interface Uniform { id: string; /** Its name on the node. */ pin: string; type: 'float' | 'int' | 'bool' | 'vec2' | 'vec3' | 'sampler2D'; /** A list with so many places. */ size?: number; /** `uniform int <id>Count` is there: how many of the places hold something. */ count?: boolean }
+/** The names of these in the program. */
+export const namesIn = (uniforms: readonly Uniform[]): string[] => uniforms.flatMap(u => (u.count ? [u.id, `${u.id}Count`] : [u.id]));
 export interface Built { fault: Fault | null; /** Between the head and the end: the library that is used, then the author's text from its line 1. */ body: string; end: string; uniforms: Uniform[]; /** Its picture changes by itself. */ moves: boolean; main: boolean; /** The surface is pushed. `uv`: from the place on the picture, so the new normal can only be seen from outside. */ push: false | 'at' | 'uv'; sets: Set<string> }
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ');
@@ -92,21 +94,36 @@ export function build(code: string, kind: For = 'shader'): Built {
   if (b) return { ...none, fault: b };
 
   // Uniforms: those that become pins, those that we give, and those that cannot be one.
-  const uniforms: Uniform[] = [];
+  const uniforms: Uniform[] = [], at = new Map<string, number>();
   let text = s;
   for (const m of s.matchAll(/\buniform\b([^;]*);/g)) {
-    const line = lineOf(s, m.index), u = /^\s+(?:(?:low|medium|high)p\s+)?(\w+)\s+([A-Za-z_]\w*)\s*$/.exec(m[1]!);
-    if (!u) return bad(line, m[1]!.includes(',') ? 'One uniform on each line, please: each is an input of its own' : m[1]!.includes('[') ? 'A uniform cannot be a list here' : 'Write it like this: uniform float Speed; // 1, 0 to 5');
-    const [, type, id] = u as unknown as [string, string, string];
-    if (SHADER_GIVEN.has(id)) { text = text.slice(0, m.index) + blank(m[0]) + text.slice(m.index + m[0].length); continue; }
-    if (GIVEN[kind].includes(id)) return bad(line, `The name ${id} is taken: it is given already. Take another one, as ${id[0]!.toUpperCase()}${id.slice(1)}`);
+    const line = lineOf(s, m.index), u = /^\s+(?:(?:low|medium|high)p\s+)?(\w+)\s+([A-Za-z_]\w*)\s*(?:\[([^\]]*)\]\s*)?$/.exec(m[1]!);
+    if (!u) return bad(line, m[1]!.includes(',') ? 'One uniform on each line, please: each is an input of its own' : m[1]!.includes('[') ? 'Write a list like this, with the number behind the name: uniform vec2 People[32];' : 'Write it like this: uniform float Speed; // 1, 0 to 5');
+    const [, type, id, many] = u as unknown as [string, string, string, string?];
+    if (SHADER_GIVEN.has(id) && many === undefined) { text = text.slice(0, m.index) + blank(m[0]) + text.slice(m.index + m[0].length); continue; }
+    if (GIVEN[kind].includes(id) || SHADER_GIVEN.has(id)) return bad(line, `The name ${id} is taken: it is given already. Take another one, as ${id[0]!.toUpperCase()}${id.slice(1)}`);
     if (!TYPES.includes(type)) return bad(line, type === 'vec4' ? 'A vec4 cannot be an input. Take a vec3 for a colour, and a float for how much it covers' : `A ${type} cannot be an input. There are float, int, bool, vec2, vec3 and sampler2D`);
     if (!/^[A-Za-z]/.test(id)) return bad(line, `A name begins with a letter: ${id}`);
     if (s.slice(s.lastIndexOf('\n', m.index) + 1, m.index).trim()) return bad(line, 'Each uniform needs a line of its own');
     if (/\n/.test(m[0])) return bad(line, 'A uniform must stand in one line');
     if (uniforms.some(x => x.id === id)) return bad(line, `${id} is there twice`);
-    uniforms.push({ id, pin: id.replaceAll('_', ' '), type: type as Uniform['type'] });
+    let size: number | undefined;
+    if (many !== undefined) {
+      if (type !== 'float' && type !== 'vec2' && type !== 'vec3') return bad(line, `A list is made of float (numbers), vec2 (points) or vec3 (colours), not of ${type}`);
+      size = /^\s*\d+\s*$/.test(many) ? Number(many) : 0;
+      if (size < 1 || size > MOST_IN_LIST) return bad(line, `Write in the brackets how many ${id} can hold, from 1 to ${MOST_IN_LIST}: ${id}[32]`);
+    }
+    at.set(id, line); uniforms.push({ id, pin: id.replaceAll('_', ' '), type: type as Uniform['type'], ...(size && { size }) });
   }
+  // How many there are in a list: the node writes it, so it is no input.
+  for (const l of uniforms.filter(u => u.size)) {
+    const i = uniforms.findIndex(u => u.id === `${l.id}Count`), c = uniforms[i];
+    if (!c) continue;
+    if (c.type !== 'int' || c.size) return bad(at.get(c.id)!, `${c.id} is how many there are in ${l.id}, and the node writes it: uniform int ${c.id};`);
+    uniforms.splice(i, 1); l.count = true;
+  }
+  const places = uniforms.reduce((n, u) => n + (u.size ?? 0), 0);
+  if (places > MOST_IN_LISTS) return bad(1, `The lists hold ${places} together: ${MOST_IN_LISTS} is the most that every graphics card takes`);
   if (uniforms.length > 64) return bad(1, 'More than 64 uniforms');
   if (uniforms.filter(u => u.type === 'sampler2D').length > 12) return bad(1, 'More than 12 pictures');
   if (kind === 'shader' ? !main && !toy && !pixel : !main && !/\bvec3\s+push\s*\(/.test(s)) return bad(1, kind === 'shader' ? 'There is no main. Write void main() { fragColour = vec4(uv, 0.0, 1.0); }' : 'There is no main. Write void main() { colour = vec3(uv, 0.0); }');
@@ -121,7 +138,9 @@ export function build(code: string, kind: For = 'shader'): Built {
   }
   if (toy) before += TOY; else for (const l of TOY.split('\n')) if (l && uses(text, l.split(' ')[1]!) && !defines(text, l.split(' ')[1]!)) before += `${l}\n`;
   for (const [n, v] of [['PI', '3.14159265'], ['TAU', '6.28318531']]) if (uses(text, n!) && !new RegExp(`(?:#\\s*define\\s+|\\bfloat\\s+(?:[^;]*,\\s*)?)${n}\\b`).test(text)) before += `#define ${n} ${v}\n`;
-  const library = LIBRARY.filter(h => new RegExp(`\\b${h.name}\\s*\\(`).test(text) && !defines(text, h.name)).map(h => h.code).join('\n');
+  // A helper that reads a list is written once for each size of a list of points that the code has: GLSL takes a list of one size only.
+  const sizes = [...new Set(uniforms.flatMap(u => (u.size && u.type === 'vec2' ? [u.size] : [])))];
+  const library = LIBRARY.filter(h => new RegExp(`\\b${h.name}\\s*\\(`).test(text) && !defines(text, h.name)).map(h => (h.list ? sizes.map(h.list).join('\n') : h.code)).join('\n');
   // `#line`: the driver counts from here as the author does, and says 1 for this text.
   const body = `${library}\n${before}#define texture ixTexture\n#define textureLod ixTextureLod\n#define texelFetch ixTexelFetch\n#define main ixMain\n#line 1 1\n${text}\n#line 1 2\n#undef main\n#undef texture\n#undef textureLod\n#undef texelFetch\n`;
   const end = kind === 'material' ? '' : `void main() { ${pixel && !main ? (pixel[1] === 'vec3' ? 'vec4 c = vec4(pixel(uv), 1.0);' : 'vec4 c = pixel(uv);') : toy ? 'vec4 c = vec4(0.0); mainImage(c, uv * resolution); c.a = 1.0;' : 'ixMain(); vec4 c = fragColour;'} ixGive(ixSent(c)); }`;
@@ -156,6 +175,7 @@ const ELSEWHERE: Record<string, string> = { lerp: 'mix', frac: 'fract', saturate
 /** The first fault that the driver names, for a person who writes their first shader. Null: it says nothing about the author's text. */
 export function explain(log: string, code: string, kind: For = 'shader'): Fault {
   const m = /ERROR:\s*(\d+):(\d+):\s*(?:'([^']*)'\s*:\s*)?(.*)/.exec(log.replaceAll('\0', ''));
+  if (/too many uniforms|MAX_\w*UNIFORM_VECTORS|uniform (?:vectors|registers)/i.test(log)) return { line: 1, text: 'Too many inputs for this graphics card: make the lists smaller' };
   if (/TEXTURE_IMAGE_UNITS|too many (?:texture|sampler)|maximum.*sampler/i.test(log)) return { line: 1, text: 'Too many pictures at once. 16 is the most, and lamps with a picture or a shadow need some of them too' };
   if (!m) return { line: 1, text: `The graphics card does not take this shader${/instruction|unroll|loop/i.test(log) ? ': a loop is too long or too large for it' : ''}. It says: ${log.trim().split('\n')[0]?.slice(0, 200) || 'nothing'}` };
   const [, part, at, word = '', said = ''] = m, lines = code.split('\n'), plain = bare(code).split('\n');
@@ -170,9 +190,12 @@ export function explain(log: string, code: string, kind: For = 'shader'): Fault 
   }
   if (/undeclared identifier|no matching overloaded function/.test(said)) {
     const f = LIBRARY.find(h => h.name === w), other = ELSEWHERE[w], like = near(w, code, kind);
+    if (f?.list && !defines(bare(code), w)) return say(`${w} reads a list of points and how many there are, as ${f.sign}. The list is an input: uniform vec2 People[32]; uniform int PeopleCount;`);
     if (/no matching/.test(said) && (f || BUILT_IN.includes(w) || defines(bare(code), w))) return say(`${w} does not take these values${f ? `. It is ${f.sign}` : '. Are they all numbers with a point, as 1.0, and all the same size?'}`);
     if (w.startsWith('gl_')) return say(`${w} cannot be used here`);
     if (/^iChannel\d$/.test(w)) return say(`${w} is a picture from outside. Write at the top: uniform sampler2D ${w};`);
+    // The count of a list is written by the node, but the line that asks for it is the author's.
+    if (w.endsWith('Count') && new RegExp(`\\buniform\\b[^;]*\\b${w.slice(0, -5)}\\s*\\[`).test(bare(code))) return say(`${w} needs its line at the top: uniform int ${w};`);
     return say(other ? `${w} is ${other} here` : like ? `${w} is not known. Is it ${like}?` : `${w} is not known here. A value from outside needs a line at the top: uniform float ${w};`);
   }
   if (/wrong operand types|cannot convert|dimension mismatch|incompatible types|assigning|initializer/i.test(said) || w === 'constructor') {

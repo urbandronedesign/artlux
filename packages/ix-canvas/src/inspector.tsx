@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
+import { CHANNEL_NODE, deviceOf, isFontPin, MAX_GROUP_NAME, ON_ALL, ON_TABLE, outputOrder, patchOf, patchText, PD_SOUND, PUCKS, READY_SOUNDS, REF_KINDS, REGION_NAMES, readPatch, REGION_SAYS, SENDERS, SHADER, SHADER_MATERIAL, TABLE_FILE, TABLE_OBJECT, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, PuckId, RegionKind, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, dissolve, fileTitle, pinsOfNode, regionOf } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -188,7 +188,8 @@ function Input({ project, path, trail, id, node, pin, part: block }: { project: 
   const put = (input: Extract<Edit, { do: 'setInput' }>['input'], merge?: string) => api.send([{ do: 'setInput', graph: path, id, name: pin.name, input }], merge);
   const label = auto ? <Txt className="k" label="Word" value={pin.name} onDone={to => api.send([{ do: 'renameWord', graph: path, node: id, from: pin.name, to }])} /> : <span className="k" title={tipOf(pin)}>{block?.of !== undefined && name.startsWith(`${block.of}: `) ? name.slice(block.of.length + 2) : name}</span>, kind = `row ${block?.begins ? 'begins' : ''}`, says = block?.says && <small className="what">{block.says}</small>;
   if (from) return <><div className={kind}>{label}{from.map(f => <button key={f.join('.')} className="chip" title={`From ${pinName(f[1])}`} onClick={() => api.select({ is: 'nodes', path, trail, ids: [f[0]] })}>{own(g.nodes, f[0]) ? nodeName(project, g.nodes[f[0]]!, f[0]) : '?'}</button>)}<Now path={path} trail={trail} node={id} pin={pin} side="in" /></div>{says}</>;
-  const editable = !(['picture', 'list', 'transform', 'event'].includes(pin.kind) || isRefKind(pin.kind)), list = pin.kind === 'event' ? [] : fitting(api, path, id, pin.name), part = partOf(project, path), edge = part && Object.keys(g.nodes).sort().find(n => g.nodes[n]!.use === 'in');
+  // A list of a Shader starts empty and is filled by a wire: a box for one number would say otherwise.
+  const shaderList = !!pin.many && (node.use === SHADER || node.use === SHADER_MATERIAL), editable = !(shaderList || ['picture', 'list', 'transform', 'event'].includes(pin.kind) || isRefKind(pin.kind)), list = pin.kind === 'event' ? [] : fitting(api, path, id, pin.name), part = partOf(project, path), edge = part && Object.keys(g.nodes).sort().find(n => g.nodes[n]!.use === 'in');
   const bind = (v: string, at: Element) => {
     if (v === 'wire') { api.wire({ path, side: 'in', node: id, pin: pin.name, ...middle(at) }); return; }
     if (v === 'pin') {
@@ -204,7 +205,7 @@ function Input({ project, path, trail, id, node, pin, part: block }: { project: 
     // Together: one step to undo, and never a channel that nothing uses.
     if (api.send([{ do: 'setChannel', id: c.id, channel: c.channel }, { do: 'setInput', graph: path, id, name: pin.name, input: { channel: c.id } }])) api.select({ is: 'channel', id: c.id });
   };
-  const options: [string, string][] = [['', editable ? 'value' : 'not wired'], ['wire', 'a wire…'], ...(edge !== undefined ? [['pin', `a new input of ${part!.name}`] as [string, string]] : []), ...(['picture', 'transform', 'event'].includes(pin.kind) || isRefKind(pin.kind) ? [] : [['+', NEW] as [string, string]]), ...list.map((c): [string, string] => [c, project.channels[c]!.name]), ...(pin.kind === 'switch' ? stateOptions(project, path).map(([k, n]): [string, string] => [k, `while ${n}`]) : [])];
+  const options: [string, string][] = [['', editable ? 'value' : 'not wired'], ['wire', 'a wire…'], ...(edge !== undefined ? [['pin', `a new input of ${part!.name}`] as [string, string]] : []), ...(shaderList || ['picture', 'transform', 'event'].includes(pin.kind) || isRefKind(pin.kind) ? [] : [['+', NEW] as [string, string]]), ...list.map((c): [string, string] => [c, project.channels[c]!.name]), ...(pin.kind === 'switch' ? stateOptions(project, path).map(([k, n]): [string, string] => [k, `while ${n}`]) : [])];
   if (set && 'states' in set) return <><div className={`${kind} while`}>{label}<States project={project} path={path} refs={set.states} label={name} onChange={r => put(r && { states: r })} /><Now path={path} trail={trail} node={id} pin={pin} side="in" /></div>{says}</>;
   return <><div className={`${kind} ${pin.lines && !follows ? 'tall' : ''}`}>{label}
     {follows ? <Now path={path} trail={trail} node={id} pin={pin} side="in" /> : editable ? <ValueField kind={pin.kind} label={name} value={set && 'value' in set ? set.value : pin.value ?? null} {...limits(pin)} live files={kindsOf(node.use, pin.name)} onChange={(value, merge) => put({ value }, merge)} /> : <span className="mute">not wired</span>}

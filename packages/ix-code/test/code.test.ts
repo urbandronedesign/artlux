@@ -175,3 +175,19 @@ test('TypeScript is told by its name, and JavaScript that looks like it is not',
   for (const [s, what] of [['let a;\nconst speed: number = 2;', '2 ": number"'], ['const a = b as number;', '1 "as"'], ['function f(x: number) {}', '1 ": number"'], ['function f(y?) {}', '1 "?"'], ['const a = b!;', '1 "!"'], ['a.b!.c = 1;', '1 "!"'], ['\ninterface A { x: number }', '2 "interface"'], ['type A = number;', '1 "type"'], ['enum A { B }', '1 "enum"'], ['class A { private x = 1 }', '1 "private"'], ['const m = new Map<string, number>();', '1 "<string, number>"']] as const) assert.ok(f(s)?.startsWith(`${what} is TypeScript`), `${s} → ${f(s)}`);
   for (const s of ['const o = { a: 1, b: c ? d : e };', 'here: for (;;) break here;', 'switch (a) { case 1: b; default: c }', 'const as = 1; f(as); x = as + 1;', 'a?.b; a ? b : c;', 'if ((a < b) && (c > d)) e;', 'const type = 1, f = new Map(a < b, c > (d));', 'type = 3; readonly.x = 1;', 'a !== b; !a; !!a', 'const { a: b = 1 } = c;', 'x = `${a!=b}`']) assert.equal(f(s), null, s);
 });
+
+test('a list in a shader: the editor keeps its size and words, renames its count with it, and it stays a list', () => {
+  const code = 'uniform vec2 People[12]; // Points of People\nuniform int PeopleCount;\nuniform float Size; // 1, 0 to 5\nvoid main() { if (PeopleCount > 0) fragColour = vec4(People[0], Size, 1.0); }\n', p = shaderSet(code);
+  assert.deepEqual(p.inputs.map(x => [x.name, x.kind, x.many]), [['People', 'point', true], ['Size', 'number', undefined]]); assert.equal(withPins(code, p), code); assert.equal(got(asShader(p)).inputs.length, 2);
+  const renamed = renameWord(code, 'People', 'My Hands'); assert.match(renamed, /uniform vec2 My_Hands\[12\];[^]*uniform int My_HandsCount;[^]*My_HandsCount > 0/); assert.deepEqual(shaderPins(renamed).map(x => x.name), ['My Hands', 'Size']);
+  // A word that only begins as a list is left alone.
+  assert.match(renameWord(code, 'Size', 'Much'), /PeopleCount/);
+  const moved = withPins(code, got(movePin(p, 'input', 1, 0, asShader))); assert.match(moved, /^uniform float Size;[^\n]*\nuniform int PeopleCount;\nuniform vec2 People\[12\]; \/\/ Points of People$/m);
+  assert.match(withPins(code, got(changePin(p, 'input', 0, { kind: 'number' }, asShader))), /^uniform float People\[12\];/m);
+  assert.equal(asShader({ inputs: [{ name: 'A', kind: 'switch', many: true }], outputs: [], events: [] }).ok, false);
+  const r = readShader(code); assert.equal(r.fault, null); assert.deepEqual(missing(code, r, { input: ['People', 'Size'], output: [], event: [] }), []);
+});
+test('a count without its line is not offered as an input', () => {
+  const code = 'uniform vec2 People[8];\nvoid main() { if (PeopleCount > 0) fragColour = vec4(People[0], 0.0, 1.0); }';
+  assert.deepEqual(missing(code, readShader(code), { input: ['People'], output: [], event: [] }), []);
+});

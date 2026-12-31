@@ -804,6 +804,48 @@ void main() {
 - Many shaders need no code at all: the category [Pictures](INTERACTIVE-NODES.md#pictures) has ready nodes that you wire one
   after the other.
 
+### A list: people, hands, or many points
+
+A line with a number in brackets is an input that takes **a list**. So a shader reads where people walk, or where hands are
+on a wall: wire *Points* of the node **People** into it.
+
+```glsl
+uniform vec2 People[32];  // Points of People
+uniform int PeopleCount;  // how many there are now. The node writes it: it is no input
+
+void main() {
+  vec2 at = place(uv);    // this pixel, counted as Points counts
+  float light = 0.0;
+  for (int i = 0; i < PeopleCount; i++) light += falloff(distance(at, People[i]), 200.0);
+  fragColour = vec4(vec3(light), 1.0);
+}
+```
+
+- A list holds **points** (`vec2`), **numbers** (`float`) or **colours** (`vec3`). Its count has its name and `Count`.
+- One list holds up to 100, all lists of a shader together 200: more do not fit on every graphics card. When more arrive,
+  the node takes the first ones and says so.
+- Nothing wired, or an empty list: the count is 0. Behind the count a point is very far away, a number and a colour are 0.
+- **Points** counts from the middle of the picture, 1000 high, and y goes **down**, as on a *Circle*. `uv` counts in
+  another way. So write `place(uv)` and compare with that: the circles are round on every shape of picture. Keep *Units* of
+  **People** on *Picture*.
+- *Direction*, *Speed*, *Size*, *Duration* and *Ids* of **People** are lists too, in the same order:
+  `uniform float Ways[32];`. The order changes when somebody leaves, so take *Ids* for what must stay with one person,
+  such as a colour.
+
+Ready to use with them. They do what the nodes *Person*, *Nearest person* and *Person space* of ArtLux Show do:
+
+| Write | What it gives |
+| --- | --- |
+| `People[i]`, with `i < PeopleCount` | one of them, by its place in the list |
+| `PeopleCount` | how many there are |
+| `int i = nearest(People, PeopleCount, at);` | which one is nearest to this pixel; -1 when nobody is there |
+| `vec2 p = local(at, People[i], Ways[i]);` | this pixel as that one sees it: x ahead the way they walk, y to their left |
+| `field(People, PeopleCount, at, 300.0)` | a soft disc around each, added up: brighter where they crowd |
+| `falloff(far, 300.0)` | 1 at no distance, 0 at 300 |
+| `toward(Ways[i])` | one step the way they walk. Who stands still keeps the last one |
+
+F1 on **Shader** shows two patches: rings around each person, and the nearest one.
+
 ## The ShaderMaterial node
 
 *ShaderMaterial* works in the same way, but for the surface of a 3D shape. You say what the surface is made of. The lamps
@@ -836,6 +878,7 @@ void main() {
 | `There is no ; at the end of this line` | Each line that does something ends with `;`. |
 | `This loop never ends` | Give the loop an end: `for (int i = 0; i < 10; i++)`. |
 | `One uniform on each line` | Write each input on a line of its own. |
+| `got 40: the shader takes the first 32` | More arrive than the list holds. Write a larger number in its brackets, or lower *Most* of **People**. |
 | `Too heavy` | The graphics card needs too long. Make the loops shorter, or the picture smaller. |
 
 ## Where to go on

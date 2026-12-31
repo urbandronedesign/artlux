@@ -4,7 +4,7 @@ import type { HelpPatch } from '@artlux/ix-contracts';
 import { COLD, colours, DARK, is, node, of, patch, rgb, screen, strip, WARM } from './make.ts';
 import type { Idea } from './make.ts';
 import { r2, with_ } from './draw.ts';
-import { PEOPLE_RINGS } from './codes.ts';
+import { PEOPLE_NEAREST, PEOPLE_RINGS } from './codes.ts';
 
 const how = (word: string, find: string, idea: Omit<Idea, 'use' | 'show'>): HelpPatch => ({ ...patch({ use: of(word), show: 'people', ...idea }), words: find });
 /** Black, and drawn anew in each image: a sheet that a Feedback or a strip reads. */
@@ -80,10 +80,14 @@ export const FLOOR_HOW: Record<string, HelpPatch> = {
     notes: ['HitZone counts the people in one place. Two people close together may count as one.', 'Threshold turns the number into yes or no: more than 2.5 means three or more.'],
     columns: [{ people: people() }, { zone: with_('hit-zone', { 'Zone At': { x: 0, y: 0 }, Width: 900 }) }, { enough: with_('threshold', { Limit: 2.5 }) }, { colour: colours([COLD, WARM]) }, { lamps: strip() }],
     wires: 'people.Points > zone.Points; people.Ids > zone.Ids; zone.Count > enough.Value; enough.Above > colour.Value; colour.Colour > lamps.Colour' }),
-  'people-shader': how('shader', 'people in a shader, glsl, floor shader, ripples around people, sampler picture of people', { title: 'People in a Shader', tryThis: 'Watch rings spread around each walker. Then click Shader and change Rings to 20.',
-    notes: ['A Shader cannot read a list. So the people are drawn as soft dots, and the picture goes in.', 'In the code, People is that picture: white where somebody stands.'],
-    columns: [{ people: people(), paint: with_('fill-paint', { Opacity: 0.8 }) }, { soft: with_('soft', { Blur: 120 }) }, { dots: with_('circle', { Radius: 110 }) }, { sheet: black() }, { fx: node('shader', { Code: PEOPLE_RINGS }) }, { wall: screen() }],
-    wires: 'paint.Paint > soft.Paint; soft.Paint > dots.Paint; people.Points > dots.At; dots.Layer > sheet.Layers; sheet.Picture > fx.People; fx.Picture > wall.Picture' }),
+  'people-shader': how('shader', 'people in a shader, glsl, floor shader, ripples around people, hands in a shader, positions, read points, list uniform', { title: 'People in a Shader', tryThis: 'Watch rings spread around each walker. Then click Shader and change Rings to 12.',
+    notes: ['Points of People goes into the input People of the Shader. In the code it is a list, uniform vec2 People[32].', 'PeopleCount says how many there are now. place(uv) is the pixel, counted as Points counts, so the circles are round.'],
+    columns: [{ people: people() }, { fx: node('shader', { Code: PEOPLE_RINGS }) }, { wall: screen() }],
+    wires: 'people.Points > fx.People; fx.Picture > wall.Picture' }),
+  'people-shader-nearest': how('shader', 'nearest person shader, follow each person, walking way, direction, hands shader, tracking shader', { title: 'Nearest person in a Shader', tryThis: 'Watch a ring around each walker, with a dot ahead of them. Then click Shader and change Radius to 200.',
+    notes: ['nearest says which one is nearest to the pixel. What is drawn for that one is so drawn on everybody.', 'local turns the place with the way they walk. Ids gives each one a colour that stays.'],
+    columns: [{ people: people() }, { fx: node('shader', { Code: PEOPLE_NEAREST }) }, { wall: screen() }],
+    wires: 'people.Points > fx.People; people.Direction > fx.Ways; people.Ids > fx.Ids; fx.Picture > wall.Picture' }),
   'people-three': how('three', 'people in threejs, instanced mesh, own code for people, javascript people, custom people', { title: 'People in your own code', tryThis: 'Watch a cone for each walker, its tip where they go. Double-click the node to read its code.',
     notes: ['Both lists of People go into inputs of the node: Points and Ways.', 'One InstancedMesh draws all of them at once, even a hundred.'],
     columns: [{ people: people() }, { own: node('three', { Space: '2D', Pins: PINS, Code: CONES }) }, { wall: screen() }],

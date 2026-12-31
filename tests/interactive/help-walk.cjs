@@ -263,6 +263,9 @@ const TRY = {
   block: async s => { await s.enter('Slow'); await s.click('ValueToColour'); await s.colour('Colour 1', '#00ff00'); await back(s); for (const n of ['Left', 'Right']) await s.until(`green on ${n}`, async () => far(await s.shows(n, 'Colour') ?? '#000000', '#00ff00') < 60, 8000); },
   // ── how to make what no node does alone ──
   'how:chart': async s => { await s.click('Data'); await s.type(H('.insp [aria-label="List"]'), '9, 1, 9, 1'); await s.click('Data'); await s.until('four bars', async () => /4 items|9, 1, 9/.test(await s.shows('Data', 'Output'))); },
+  // Both read where the walkers are straight from People. Nothing wrong is said by the node while they walk.
+  'how:people-shader': async s => { await s.until('three walk about', async () => await s.shows('People', 'Count') === '3', 8000); await s.click('Shader'); assert.match(await s.set('Rings', 12), /^12/); },
+  'how:people-shader-nearest': async s => { await s.until('three walk about', async () => await s.shows('People', 'Count') === '3', 8000); await s.click('Shader'); assert.match(await s.set('Radius', 200), /^200/); },
   'how:snow': async s => { await s.click('Across'); assert.match(await s.set('Count', 400), /^400/); },
   'how:slides': async s => { await s.enter('Timeline'); const c = await clipAt(s, 'arrow'); await s.drag([c.x + c.w / 2, c.y], [c.x + c.w, c.y]); await s.until('the arrow later', async () => (await clipAt(s, 'arrow')).x > c.x + 10); },
   'how:score': async s => { const said = () => s.shows('FormatText', 'Result'), sky = () => s.shows('Renderer', 'Background'), was = await sky(); for (let i = 1; i <= 5; i++) { await tap(s); await s.until(`${i} of 5`, async () => await said() === `${i} of 5`, 4000); } await s.until('warm', async () => await sky() !== was, 4000); await s.until('from the start', async () => await said() === '0 of 5' && await sky() === was, 6500); },

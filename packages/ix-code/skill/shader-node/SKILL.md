@@ -48,7 +48,22 @@ Each uniform **on a line of its own** is an input of the node. The note behind i
 | `uniform vec2 Centre; // 0.5 0.5` | a point |
 | `uniform sampler2D Film;` | a picture: `texture(Film, uv)`; with nothing wired each pixel is `vec4(0.0)` |
 
-No other type can be an input: no `vec4`, no list. A shader has no outputs and no events.
+No other type can be an input: no `vec4`. A shader has no outputs and no events.
+
+## A list: people, hands, many points
+
+| Line | Input |
+|---|---|
+| `uniform vec2 People[32]; // points` | a list of points |
+| `uniform float Ways[32];` | a list of numbers |
+| `uniform vec3 Tints[8];` | a list of colours |
+| `uniform int PeopleCount;` | no input: the node writes how many `People` holds now |
+
+1 to 100 in one list, 200 in all of them. Always loop `for (int i = 0; i < PeopleCount; i++)`: with nothing wired the count is 0. The person wires *Points* (and *Direction*, *Ids*) of the node **People** into them.
+
+Points are NOT in `uv`: they count from the middle, 1000 high, y down, as on a *Circle*. Write `vec2 at = place(uv);` and use `distance(at, People[i])`: round on every picture. Sizes are then some hundreds.
+
+Ready: `vec2 place(vec2 uv)` · `int nearest(vec2 list[], int count, vec2 at)`: -1 when nobody, so test `i >= 0` · `float field(vec2 list[], int count, vec2 at, float radius)`: soft discs added up · `vec2 local(vec2 at, vec2 who, float direction)`: x ahead, y to their left · `vec2 toward(float direction)`: 0 is up, clockwise · `float falloff(float far, float radius)`: 1 to 0.
 
 ## The rules
 

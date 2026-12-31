@@ -3,7 +3,7 @@ import { layerPins } from '@artlux/ix-contracts';
 import type { Value, ValueKind } from '@artlux/ix-contracts';
 import type { Side } from './read.ts';
 
-export interface Pin { name: string; kind: ValueKind; value?: Value; min?: number; max?: number; unit?: string; choices?: string[] }
+export interface Pin { name: string; kind: ValueKind; value?: Value; min?: number; max?: number; unit?: string; choices?: string[]; /** Of a shader: it takes a list. */ many?: true }
 export interface PinSet { inputs: Pin[]; outputs: Pin[]; events: string[] }
 export type Changed = { ok: true; pins: PinSet } | { ok: false; wrong: string };
 export const KINDS: Record<'input' | 'output', ValueKind[]> = { input: ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list', 'picture'], output: ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list'] };
@@ -56,7 +56,8 @@ export function renamePin(p: PinSet, side: Side, i: number, name: string, looked
 /** `undefined` takes a limit away. A start value outside of new limits, or no longer among the choices, goes to the nearest one that is allowed. */
 export function changePin(p: PinSet, side: 'input' | 'output', i: number, change: { [K in keyof Pin]?: Pin[K] | undefined }, looked: Look = asLayer): Changed {
   const l = LIST[side] as 'inputs' | 'outputs', was = p[l][i]!;
-  let pin = { ...(change.kind && change.kind !== was.kind ? ofKind(was, change.kind) : was), ...change } as Pin;
+  // A list of another kind is still a list.
+  let pin = { ...(change.kind && change.kind !== was.kind ? { ...ofKind(was, change.kind), ...(was.many && { many: true as const, value: [] }) } : was), ...change } as Pin;
   for (const k of ['min', 'max', 'unit'] as const) if (pin[k] === undefined || pin[k] === '') delete pin[k];
   if (pin.kind === 'number' && typeof pin.value === 'number') pin.value = Math.min(pin.max ?? Infinity, Math.max(pin.min ?? -Infinity, pin.value));
   if (pin.kind === 'choice' && pin.choices?.length && !pin.choices.includes(pin.value as string)) pin = { ...pin, value: pin.choices[0]! };

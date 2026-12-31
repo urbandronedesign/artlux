@@ -4001,7 +4001,8 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 
 | More help patches | Try this |
 | --- | --- |
-| **People in a Shader** | Watch rings spread around each walker. Then click Shader and change Rings to 20. |
+| **People in a Shader** | Watch rings spread around each walker. Then click Shader and change Rings to 12. |
+| **Nearest person in a Shader** | Watch a ring around each walker, with a dot ahead of them. Then click Shader and change Radius to 200. |
 
 Also found by: glsl, code, texturefx, custom, fragment, pixel, shadertoy.
 

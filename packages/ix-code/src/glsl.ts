@@ -14,15 +14,15 @@ export { SHADER_KINDS };
 const TYPE: Partial<Record<ValueKind, string>> = { number: 'float', switch: 'bool', colour: 'vec3', point: 'vec2', picture: 'sampler2D' };
 const TAKEN = /^(?:attribute|const|uniform|varying|layout|centroid|flat|smooth|break|continue|do|for|while|switch|case|default|if|else|in|out|inout|float|int|uint|void|bool|true|false|invariant|discard|return|struct|precision|lowp|mediump|highp|(?:[iub]?vec|mat)[234]|mat[234]x[234]|sampler\w+|texture\w*|main|pixel|push|colour|glow|roughness|metalness|opacity|at|normal|copy|gl_\w*|ix\w*)$/;
 
-interface Line { pin: Pin; id: string; from: number; to: number; type: string; note: string }
+interface Line { pin: Pin; id: string; from: number; to: number; type: string; /** Of a list: what stands in its brackets. */ size?: string | undefined; note: string }
 /** The lines that make the pins, in their order. */
 function lines(code: string): Line[] {
   const text = bare(code), out: Line[] = [];
   for (const pin of shaderPins(code) as Pin[]) {
-    const id = idOf(pin.name), m = [...text.matchAll(new RegExp(`^[ \\t]*uniform\\s+(?:\\w+p\\s+)?(\\w+)\\s+${id}\\s*;`, 'gm'))][0];
+    const id = idOf(pin.name), m = [...text.matchAll(new RegExp(`^[ \\t]*uniform\\s+(?:\\w+p\\s+)?(\\w+)\\s+${id}\\s*(?:\\[[^\\]\\n]*\\])?\\s*;`, 'gm'))][0];
     if (!m) continue;
     const end = code.indexOf('\n', m.index + m[0].length), to = end < 0 ? code.length : end;
-    out.push({ pin, id, from: m.index, to, type: m[1]!, note: /\/\/\s*(.*?)\s*$/.exec(code.slice(m.index + m[0].length, to))?.[1] ?? '' });
+    out.push({ pin, id, from: m.index, to, type: m[1]!, size: /\[\s*([^\]]*?)\s*\]/.exec(m[0])?.[1], note: /\/\/\s*(.*?)\s*$/.exec(code.slice(m.index + m[0].length, to))?.[1] ?? '' });
   }
   return out;
 }
@@ -31,6 +31,8 @@ export const shaderSet = (code: string): PinSet => ({ inputs: lines(code).map(l 
 const N = '-?\\d+(?:\\.\\d+)?', HEAD: Partial<Record<ValueKind, RegExp>> = { number: new RegExp(`^(?:${N})?\\s*,?\\s*(?:${N}\\s*(?:to|\\.\\.)\\s*${N})?`), switch: /^(?:on|off|true|false|0|1)\b/i, colour: new RegExp(`^(?:colou?r)?\\s*(?:${N}[\\s,]+${N}[\\s,]+${N})?`, 'i'), point: new RegExp(`^(?:${N}[\\s,]+${N})?`) };
 const num = (v: unknown) => String(+Number(v ?? 0).toFixed(4));
 function line(p: Pin, was?: Line): string {
+  // A list: its size and the words behind it are the author's.
+  if (p.many) return `uniform ${was?.pin.kind === p.kind ? was.type : TYPE[p.kind]} ${idOf(p.name)}[${was?.size ?? 32}];${was?.note ? ` // ${was.note}` : ''}`;
   const v = p.value as never as { r: number; g: number; b: number; x: number; y: number }, same = was?.pin.kind === p.kind;
   const head = p.kind === 'number' ? `${num(p.value)}${p.min !== undefined && p.max !== undefined ? `, ${num(p.min)} to ${num(p.max)}` : ''}` : p.kind === 'switch' ? (p.value ? 'on' : 'off') : p.kind === 'colour' ? `colour ${num(v.r)} ${num(v.g)} ${num(v.b)}` : p.kind === 'point' ? `${num(v.x)} ${num(v.y)}` : '';
   // Words that the author wrote behind the numbers stay.
@@ -63,12 +65,16 @@ export function asShader(pins: PinSet): Changed {
     if (SHADER_GIVEN.has(id) || TAKEN.test(id)) return bad(`"${p.name}" has another meaning in a shader`);
     if (seen.has(id)) return bad(`"${p.name}" is there twice`);
     seen.add(id);
+    if (p.many) { if (!['number', 'point', 'colour'].includes(p.kind)) return bad(`"${p.name}" is a list: it holds numbers, points or colours`); list.push({ ...p, name: nameOf(id), value: [] }); continue; }
     if (p.kind === 'number' && (p.min !== undefined || p.max !== undefined)) { const min = p.min ?? Math.min(0, v, p.max!), max = p.max ?? Math.max(1, v, p.min!); if (min > max) return bad(`the limits of "${p.name}" are not two numbers in order`); list.push({ ...p, name: nameOf(id), min, max, value: Math.min(max, Math.max(min, v)) }); } else list.push({ ...p, name: nameOf(id) });
   }
   return list.length > 64 ? bad('64 inputs are the most') : { ok: true, pins: { inputs: list, outputs: [], events: [] } };
 }
-/** The word in the whole code, also in the notes; never a part of another thing (`p.Size`). */
-export const renameWord = (code: string, from: string, to: string) => code.replace(new RegExp(`(?<![\\w.])${idOf(from)}(?!\\w)`, 'g'), idOf(to));
+/** The word in the whole code, also in the notes; never a part of another thing (`p.Size`). Of a list the number of its things goes along, or it would become an input. */
+export function renameWord(code: string, from: string, to: string): string {
+  const word = (s: string, a: string, b: string) => s.replace(new RegExp(`(?<![\\w.])${a}(?!\\w)`, 'g'), b), many = shaderPins(code).some(p => p.many && p.name === from), out = word(code, idOf(from), idOf(to));
+  return many ? word(out, `${idOf(from)}Count`, `${idOf(to)}Count`) : out;
+}
 
 /** Where the inputs are used, and names with a capital that nobody made: most likely an input that is missing. */
 export function readShader(code: string): Read {
@@ -76,8 +82,11 @@ export function readShader(code: string): Read {
   const made = new Set([...text.matchAll(/(?:\b(?:float|int|uint|bool|[iub]?vec[234]|mat[234]\w*|struct|sampler\w+|void|[A-Z]\w*)\s+|#\s*define\s+|,\s*)([A-Za-z]\w*)(?=\s*(?:[=;,({[)]|\s\S))/g)].filter(m => m[0][0] !== ',').map(m => m[1]!));
   // `float A = 1.0, B = 2.0;`: the second one is made here too.
   for (const m of text.matchAll(/\b(?:float|int|uint|bool|[iub]?vec[234]|mat[234])\s+\w+[^;(){}]*;/g)) for (const x of m[0].matchAll(/,\s*([A-Za-z]\w*)\s*(?==|,|;)/g)) made.add(x[1]!);
+  // The count of a list is no input: nobody is offered to make it one. What is wrong without its line, the check of the code says.
+  const counts = new Set([...own.values()].flatMap(l => (l.pin.many ? [`${l.id}Count`] : [])));
   for (const m of text.matchAll(/(?<![\w.#])[A-Za-z]\w*/g)) {
     const id = m[0], l = own.get(id), from = m.index, to = from + id.length;
+    if (counts.has(id)) continue;
     if (l ? from >= l.from && from <= l.to : !/^[A-Z]/.test(id) || /^[A-Z0-9_]+$/.test(id) && id.length > 1 || made.has(id) || /^\s*\(/.test(text.slice(to))) continue;
     const after = text.slice(to, to + 12), before = text.slice(Math.max(0, from - 16), from);
     const guess: ValueKind | null = /texture\w*\(\s*$/.test(before) ? 'picture' : /^\.(?:[rgb]+)\b/.test(after) ? 'colour' : /^\.[xy]+\b/.test(after) ? 'point' : /(?:\bif\s*\(|!)\s*$/.test(before) && /^\s*[)&|?]/.test(after) || /^\s*\?/.test(after) ? 'switch' : /^(?:colou?r|tint)/i.test(id) ? 'colour' : null;

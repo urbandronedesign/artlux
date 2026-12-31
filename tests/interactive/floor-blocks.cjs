@@ -1,5 +1,5 @@
 // The blocks for a floor and the patches that draw by themselves, in the real app, hidden: two screens of 1920 x 1080 and no table, somebody put on the floor of the page Controls.
-//   node tests/interactive/floor-blocks.cjs [--no-build] [steps door many buttons three shader strip]. IX_SHOTS=<folder> keeps pictures.
+//   node tests/interactive/floor-blocks.cjs [--no-build] [steps door many buttons three shader nearest strip]. IX_SHOTS=<folder> keeps pictures.
 // Why here: the tests of the blocks and of the help draw nothing. What a ThreeJS, a Shader or a lamp that reads a picture does is seen only in the app.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { pathToFileURL } = require('node:url');
 const { build, launch, killAll, until, wait, root } = require('./app-driver.cjs');
@@ -32,6 +32,7 @@ const come = async () => { await a.button('Controls'); await a.see('.glass.floor
     buttons: [() => twice(look.room('large-buttons', ['Points', 'Ids'], { 'Button 3': 'Maybe' })), 'both'],
     three: [() => HELP['how:people-three'].project, 'preview'],
     shader: [() => HELP['how:people-shader'].project, 'preview'],
+    nearest: [() => HELP['how:people-shader-nearest'].project, 'preview'],
     strip: [() => HELP['how:strip-where'].project, 'lamps'],
   };
   for (const [name, [make, kind]] of Object.entries(CASES)) {

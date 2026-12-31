@@ -53,6 +53,10 @@ F1 on **People**, **HitZone**, **Circle** and other nodes shows small patches to
 for the way somebody walks, the nearest person, things that step aside, a strip of lamps that lights where somebody
 stands, people in a *Shader* or in your own *ThreeJS* code.
 
+**People or hands in a shader.** A *Shader* reads the places themselves. Wire *Points* of **People** into a list of its
+code, `uniform vec2 People[32];`, and every pixel knows how far each person or hand is. It is the same for a floor and for
+a wall: *Where* of **People** says which. See [a list in a Shader](INTERACTIVE-YOUR-NODES.md#a-list-people-hands-or-many-points).
+
 ## Two projectors
 
 **A floor and a wall.** Two screens, two pictures. The floor shows what happens under the feet. The wall gets its own

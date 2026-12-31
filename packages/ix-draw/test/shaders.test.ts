@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAW, SHADER_STARTERS, shaderPins } from '@artlux/ix-contracts';
-import { build, check, explain, near } from '../src/shaders/code.ts';
+import { build, check, explain, namesIn, near } from '../src/shaders/code.ts';
 import { hidden, shown } from '../src/shaders/names.ts';
 import { SHADER_EXAMPLES } from '../src/shaders/examples.ts';
 import { bell, plan } from '../src/shaders/filters.ts';
@@ -66,4 +66,27 @@ test('names inside three.js: every word of the author gets another one, GLSL and
   assert.equal(hidden('#define lerp mix\nlerp(a, b, Speed)', ['Speed']), '#define ixalerp mix\nixalerp(ixaa, ixab, ixu_Speed)');
   assert.equal(hidden('discard; fwidth(uv)', [], true), 'ixNever = 0; ixFlat(ixm_uv)');
   assert.ok(!/NUM_/.test(hidden('NUM_DIR_LIGHTS + NUM_X', ['NUM_X']))); assert.equal(shown("'ixaNUMix_DIR_LIGHTS' 'ixu_Speed' 'ixm_at'"), "'NUM_DIR_LIGHTS' 'Speed' 'at'");
+});
+
+test('a list: its line makes an input that takes many, the count is no input, and both have their names in the program', () => {
+  const code = 'uniform vec2 People[32]; // points\nuniform int PeopleCount;\nuniform float My_Ways[4];\nuniform vec3 Tints[2];\nvoid main() { fragColour = vec4(Tints[0] + My_Ways[0], float(PeopleCount) + People[0].x); }';
+  assert.deepEqual(shaderPins(code), [{ name: 'People', kind: 'point', value: [], many: true }, { name: 'My Ways', kind: 'number', value: [], many: true }, { name: 'Tints', kind: 'colour', value: [], many: true }]);
+  const b = build(code); assert.equal(b.fault, null); assert.deepEqual(b.uniforms.map(u => [u.id, u.size, u.count]), [['People', 32, true], ['My_Ways', 4, undefined], ['Tints', 2, undefined]]); assert.deepEqual(namesIn(b.uniforms), ['People', 'PeopleCount', 'My_Ways', 'Tints']);
+  // Without a list of its name a count is an input, as before.
+  assert.deepEqual(shaderPins('uniform int PeopleCount;\nuniform vec2 At;').map(p => p.name), ['PeopleCount', 'At']);
+  assert.match(hidden(b.body, namesIn(b.uniforms)), /int ixu_PeopleCount;[^]*ixu_People\[0\]/);
+});
+test('a list that cannot be: said with its line in plain words, and the pin stays while the number is wrong', () => {
+  const at = (top: string) => { const f = build(main('  fragColour = vec4(1.0);', top)).fault!; return [f.line, f.text] as const; };
+  for (const [top, re] of [['uniform vec2[32] People;', /behind the name: uniform vec2 People\[32\]/], ['uniform vec2 People[101];', /from 1 to 100/], ['uniform vec2 People[];', /from 1 to 100/], ['uniform vec2 People[N];', /from 1 to 100/], ['uniform int People[3];', /not of int/], ['uniform vec2 time[3];', /name time is taken/],
+    ['uniform vec2 People[3];\nuniform float PeopleCount;', /write[^:]*: uniform int PeopleCount;|uniform int PeopleCount;/], ['uniform vec2 A[100];\nuniform float B[100];\nuniform float C[1];', /201 together: 200 is the most/]] as [string, RegExp][]) assert.match(at(top)[1], re, top);
+  assert.equal(at('uniform vec2 People[101];')[0], 1); assert.equal(shaderPins('uniform vec2 People[101];')[0]!.many, true);
+});
+test('the helpers for a list are written for the sizes that the code has, only when they are used, and one of one\'s own wins', () => {
+  const top = 'uniform vec2 A[8];\nuniform vec2 B[3];\nuniform int ACount;', used = build(main('  int i = nearest(A, ACount, place(uv)); fragColour = vec4(field(B, 3, vec2(0.0), 1.0));', top));
+  assert.equal(used.fault, null); for (const s of ['int nearest(vec2 who[8]', 'int nearest(vec2 who[3]', 'float field(vec2 who[8]', 'float field(vec2 who[3]', 'vec2 place(vec2 uv)']) assert.ok(used.body.includes(s), s);
+  assert.doesNotMatch(build(main('  fragColour = vec4(People[0], 0.0, 1.0);', 'uniform vec2 People[8];')).body, /nearest|field|place|local|falloff|toward/);
+  assert.doesNotMatch(build(main('  fragColour = vec4(float(nearest(1.0)));', 'int nearest(float x) { return 0; }\nuniform vec2 A[8];')).body, /who\[8\]/);
+  assert.match(explain("ERROR: 1:2: 'nearest' : no matching overloaded function found", 'void main() {\n  int i = nearest(vec2(0.0));\n}').text, /reads a list of points[^]*uniform vec2 People\[32\]/);
+  assert.match(explain("ERROR: 1:3: 'PeopleCount' : undeclared identifier", 'uniform vec2 People[8];\nvoid main() {\n  if (PeopleCount > 0) {}\n}').text, /uniform int PeopleCount;/);
 });

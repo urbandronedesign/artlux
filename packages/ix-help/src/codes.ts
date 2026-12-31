@@ -86,15 +86,44 @@ void main() {
 export const DUCK = 'M-26 0 L-36 -26 C-114 -26 -151 -73 -166 -135 C-120 -114 -62 -120 -21 -120 C-5 -146 -10 -166 -5 -192 C10 -250 99 -250 109 -187 L161 -166 L109 -151 C104 -120 120 -104 109 -73 C94 -36 52 -26 21 -26 L31 0 Z';
 export const PLANE = 'M80 0 L-70 -46 L-48 -4 L-70 14 L-30 8 L-22 44 L0 12 Z';
 export const FLOWER = `M0 0 ${Array.from({ length: 8 }, (_, i) => { const p = (turn: number, r: number) => { const a = (i / 8 + turn) * 2 * Math.PI; return `${Math.round(Math.sin(a) * r)} ${Math.round(-Math.cos(a) * r)}`; }; return `C${p(-0.09, 420)} ${p(-0.03, 480)} ${p(0, 440)} C${p(0.03, 480)} ${p(0.09, 420)} 0 0`; }).join(' ')}`;
-/** For *People in a Shader*: its picture comes from soft dots at the people. */
+/** For *People in a Shader*: it reads where they are straight from the node People. */
 export const PEOPLE_RINGS = `// Each uniform is an input of the node. Behind it: its start, and its limits.
-uniform sampler2D People;
-uniform float Rings; // 8, 1 to 40
+uniform vec2 People[32]; // Points of People: up to 32 are read
+uniform int PeopleCount; // how many there are now: the node writes it
+uniform float Size; // 350, 50 to 900
+uniform float Rings; // 4, 1 to 20
 uniform vec3 Colour; // colour 1 0.65 0.3
 
 void main() {
-  float near = texture(People, uv).r; // 1 where somebody stands, 0 far away
-  float ring = 0.5 + 0.5 * sin(near * Rings * TAU - time * 4.0);
-  fragColour = vec4(Colour * ring * smoothstep(0.0, 0.25, near), 1.0);
+  vec2 at = place(uv); // this pixel, counted as Points counts
+  float light = 0.0;
+  for (int i = 0; i < PeopleCount; i++) {
+    float far = distance(at, People[i]);
+    float ring = 0.5 + 0.5 * cos(far / Size * Rings * TAU - time * 4.0);
+    light += ring * falloff(far, Size);
+  }
+  fragColour = vec4(Colour * min(light, 1.0), 1.0);
+}
+`;
+/** For each pixel the nearest person or hand, seen from them: a ring, and a dot the way they walk. As Nearest person of ArtLux Show. */
+export const PEOPLE_NEAREST = `// Each uniform is an input of the node. Behind it: its start, and its limits.
+uniform vec2 People[32]; // Points of People
+uniform float Ways[32]; // Direction of People: 0 is up, clockwise
+uniform float Ids[32]; // Ids of People: a number that stays with each one
+uniform int PeopleCount;
+uniform float Radius; // 110, 30 to 300
+
+void main() {
+  vec2 at = place(uv);
+  int i = nearest(People, PeopleCount, at); // -1: nobody
+  vec3 colour = vec3(0.0);
+  if (i >= 0) {
+    vec2 p = local(at, People[i], Ways[i]); // 0, 0 is this one, x is ahead
+    float ring = 1.0 - smoothstep(6.0, 10.0, abs(length(p) - Radius));
+    float dot = 1.0 - smoothstep(18.0, 22.0, distance(p, vec2(Radius * 1.5, 0.0)));
+    float glow = 0.25 * field(People, PeopleCount, at, Radius * 2.5);
+    colour = hsv(Ids[i] * 0.17, 0.8, 1.0) * clamp(max(ring, dot) + glow, 0.0, 1.0);
+  }
+  fragColour = vec4(colour, 1.0);
 }
 `;

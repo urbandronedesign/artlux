@@ -5,7 +5,7 @@
 import type * as THREE from 'three';
 import { SHADER_MATERIAL } from '@artlux/ix-contracts';
 import type { Ctx, Maker, Surface } from '../api.ts';
-import { bare, BIAS, build, explain, TEXTURES } from './code.ts';
+import { bare, BIAS, build, explain, namesIn, TEXTURES } from './code.ts';
 import type { Built, Fault } from './code.ts';
 import { BASE } from './lib.ts';
 import { inPixels } from '../core/pass.ts';
@@ -23,7 +23,7 @@ const GIVEN = 'vec3 at, normal, colour, glow; float roughness, metalness, opacit
 const START = 'colour = vec3(1.0); glow = vec3(0.0); roughness = 0.5; metalness = 0.0; opacity = 1.0;';
 const FLAT = 'int ixNever; float ixFlat(float x) { return 0.0; } vec2 ixFlat(vec2 x) { return vec2(0.0); } vec3 ixFlat(vec3 x) { return vec3(0.0); } vec4 ixFlat(vec4 x) { return vec4(0.0); }\nvec4 ixTexture(sampler2D t, vec2 p, float bias) { return ixSeen(texture(t, p)); }\n';
 
-const text = (b: Built, vertex = false) => `${hidden(`${BASE}${TEXTURES}`)}${vertex ? FLAT : hidden(BIAS)}${hidden(GIVEN)}vec2 ixm_uv; uniform float ixm_time;\n${hidden(b.body, b.uniforms.map(u => u.id), vertex)}`;
+const text = (b: Built, vertex = false) => `${hidden(`${BASE}${TEXTURES}`)}${vertex ? FLAT : hidden(BIAS)}${hidden(GIVEN)}vec2 ixm_uv; uniform float ixm_time;\n${hidden(b.body, namesIn(b.uniforms), vertex)}`;
 const SIZE = `vec3 ixSize = vec3(1.0);
 #ifdef USE_INSTANCING
   ixSize = max(vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)), 1e-6); ixm_copy = gl_InstanceID;
@@ -108,7 +108,7 @@ function start(ctx: Ctx, s: State, code: string): void {
 
 function fill(ctx: Ctx, s: State, o: One, input: Input): void {
   if (!o.built) return;
-  const own: Uniforms = Object.fromEntries(o.built.uniforms.flatMap(x => (o.u[inputName(x.id)] ? [[x.id, o.u[inputName(x.id)]!]] : [])));
+  const own: Uniforms = Object.fromEntries(namesIn(o.built.uniforms).flatMap(x => (o.u[inputName(x)] ? [[x, o.u[inputName(x)]!]] : [])));
   giveOwn(ctx, s.none, own, o.built.uniforms, input);
   for (const k in own) o.u[inputName(k)] ??= own[k]!;
   o.u.ixm_time!.value = seconds(ctx);
