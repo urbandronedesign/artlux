@@ -215,9 +215,10 @@ Order of use for the first room. S: under 300 lines, M: up to 900, L: more, test
 | **R9** | **Blocks, help patches, lesson, page of the guide** | *People*, R3 | M | `ix-blocks`, `ix-help`, `docs/INTERACTIVE-SENSORS.md` |
 | **R10** | **The assistant knows people** | *People*, R7, R9 | M | `ix-mcp` |
 | **R11** | **The example** (§6) | *People*, R3, R4, R7 | S | `examples/interactive-floor/` |
-| **R12** | **A wall one can touch** | R5, R6 | M | `main/touch.ts`, `hears.worker.ts` |
+| **R12** | **A wall one can touch.** Hands are fingers of the screen, and also plain points: *People* with `Where` = Wall gives them to *HitZone*, *Shader* and all others | R5, R6 | M | `main/touch.ts`, `hears.worker.ts` |
 | ~~R13~~ | **Dropped 2026-12-31: the owner does not need it.** Augmenta as a second reader | R5 | S | `packages/tracking/src/augmenta.ts` |
 | **R14** | **A day with the sensor** (§7) | R1–R8, R11, R12 | – | – |
+| **R15** | **A Shader reads positions**: people on the floor and hands on the wall go into a shader as a list of points, as in ArtLux Show | *People* | M | `ix-code`, `ix-draw/src/shaders` |
 
 TUIO 1.1 (lidar.md step 8) stays there as a later step. Show does not have it.
 
