@@ -37,7 +37,7 @@ export const SHELVES: Shelf[] = [
       //
       //
       //
-      // T2
+      'person',
     ) },
     //
     //

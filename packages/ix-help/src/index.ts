@@ -19,7 +19,7 @@ import { WORLD_HELP, WORLD_HOW } from './worlds.ts';
 //
 //
 //
-// T2
+import { PERSON_HELP } from './tracking-person.ts';
 //
 //
 //
@@ -38,7 +38,7 @@ const TRACKING_HELP: Record<string, HelpPatch> = {
   //
   //
   //
-  // T2
+  ...PERSON_HELP,
   //
   //
   //

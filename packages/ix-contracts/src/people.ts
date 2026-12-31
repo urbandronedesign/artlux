@@ -14,7 +14,7 @@ export interface PeopleArea { width: number; height: number; heard: boolean; peo
 /** By the name of the area. */
 export type PeopleFacts = Readonly<Record<string, PeopleArea>>;
 /** With the number that they have in this visit, and since when they are there. The lowest number came first. */
-export interface NumberedPerson extends PersonPose { since: Ms }
+export interface NumberedPerson extends PersonPose { since: Ms; /** The place among those of the area: the lowest that was free when they came, theirs until they go. */ place?: number }
 export interface NumberedArea extends Omit<PeopleArea, 'people'> { people: readonly NumberedPerson[] }
 export type NumberedPeople = Readonly<Record<string, NumberedArea>>;
 

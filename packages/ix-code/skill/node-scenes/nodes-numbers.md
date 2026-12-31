@@ -59,3 +59,6 @@
 
 **Input, Touch**
 - `touches` Where="Table", Units=Millimetres/Picture, Hold Seconds=0.6 s → Count, At, Points[], Direction, Id[], State[], Start[], Move[], Speed[], Duration[]. All fingers on the table or on a touch screen, also those on a button
+
+**Tracking, Who is there**
+- `person` Place*=0, Where="", Choose=Place/Number/Nearest → Here, At, Transform, Direction, Speed, Duration, Number, Distance

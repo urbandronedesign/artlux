@@ -5,7 +5,7 @@ import type { NodeDef } from '@artlux/ix-contracts';
 //
 //
 //
-// T2
+import { PERSON_CODE } from './person.ts';
 //
 //
 //
@@ -21,7 +21,7 @@ export const TRACKING_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update
   //
   //
   //
-  // T2
+  ...PERSON_CODE,
   //
   //
   //

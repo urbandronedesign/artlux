@@ -10,7 +10,7 @@ import { PEOPLE } from './people.ts';
 //
 //
 //
-// T2
+import { PERSON_BY_SETTINGS, PERSON_PINS } from './person.ts';
 //
 //
 //
@@ -22,7 +22,7 @@ export const TRACKING_PINS: Record<string, LibraryPins> = {
   //
   //
   //
-  // T2
+  ...PERSON_PINS,
   //
   //
   //
@@ -34,7 +34,7 @@ export const TRACKING_BY_SETTINGS: Record<string, (set: Record<string, Value>) =
   //
   //
   //
-  // T2
+  ...PERSON_BY_SETTINGS,
   //
   //
   //

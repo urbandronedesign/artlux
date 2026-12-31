@@ -1215,7 +1215,20 @@ const SAYS: Record<string, string> = {
   //
   //
   //
-  // T2
+  person: `
+    Where: Which floor or wall: the name of an area of the room. On a wall it is one hand. Empty: the first floor.
+    Choose: Place: kept from coming to going, from 0. Number: as Ids of People. Nearest: whoever is closest to At.
+    Place: 0 is the first place. Who comes takes the lowest free one and keeps it. A list, such as 0 and 1, gives several.
+    > Here: On while this person is there. When off, the other outputs keep their last value.
+    > At: Where they are, in the picture: from the middle, 1000 high. It stays when they have gone.
+    > Transform: Their place, turned the way they walk. For Transform of a shape, a model or a Group.
+    > Comes: Fires when they come, and carries the place. Not for who is there at the start.
+    > Goes: Fires when they go, and carries the last place.
+    > Direction: Where they walk to: 0 is up, 90 is to the right. 0 on a wall. Who stands still keeps the last one.
+    > Speed: How fast they walk, in metres a second.
+    > Duration: How long they have been there.
+    > Number: Their number in this visit, as in Ids of People. 0: nobody has been there yet.
+    > Distance: With Nearest: how far they are from At, in the units of the picture. Else 0.`,
   //
   //
   //

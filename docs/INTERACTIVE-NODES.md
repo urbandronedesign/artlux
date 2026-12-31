@@ -2009,7 +2009,7 @@ Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensa
 
 Who walks there, and whose hand is on the wall.
 
-- **Who is there:** People
+- **Who is there:** People, Person
 
 ### People
 
@@ -2039,6 +2039,42 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 **Try this (F1):** Click on the floor: somebody stands there, and gets a circle. Pull them: they walk.
 
 Also found by: hand, wall, touch wall, person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
+
+### Person
+
+One person who keeps their place while others come and go, or the nearest one. Choose: by Place (0, 1, 2), by Number (as Ids of People), or whoever is nearest to At. For all of them: People.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Place** | number, or a list | 0 | 0 or more | 0 is the first place. Who comes takes the lowest free one and keeps it. A list, such as 0 and 1, gives several. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | empty |  | Which floor or wall: the name of an area of the room. On a wall it is one hand. Empty: the first floor. |
+| **Choose** | choice | Place | Place, Number, Nearest | Place: kept from coming to going, from 0. Number: as Ids of People. Nearest: whoever is closest to At. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Here** | switch, or a list | On while this person is there. When off, the other outputs keep their last value. |
+| **At** | point, or a list | Where they are, in the picture: from the middle, 1000 high. It stays when they have gone. |
+| **Transform** | transform, or a list | Their place, turned the way they walk. For Transform of a shape, a model or a Group. |
+| **Comes** | event | Fires when they come, and carries the place. Not for who is there at the start. |
+| **Goes** | event | Fires when they go, and carries the last place. |
+| **Direction** (More) | number, or a list, in degrees | Where they walk to: 0 is up, 90 is to the right. 0 on a wall. Who stands still keeps the last one. |
+| **Speed** (More) | number, or a list, in m/s | How fast they walk, in metres a second. |
+| **Duration** (More) | number, or a list, in seconds | How long they have been there. |
+| **Number** (More) | number, or a list | Their number in this visit, as in Ids of People. 0: nobody has been there yet. |
+| **Distance** (More) | number, or a list | With Nearest: how far they are from At, in the units of the picture. Else 0. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Add two people on the floor. Take the first one away: the other light does not jump to their place.
+
+| More help patches | Try this |
+| --- | --- |
+| **Person: a lamp follows the nearest** | Watch the lamp go to whoever is nearest to the middle. Then set Reach to 200. |
+
+Also found by: one person, player, player 1, slot, index, follow, nearest person, closest visitor, spotlight, somebody, visitor.
 
 ## Interface
 
