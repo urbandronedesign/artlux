@@ -31,7 +31,7 @@ import type { Way } from '../preload/given.ts';
 import type { TalkAct, TalkTell } from '../preload/talk.ts';
 import type { HearsAsk, HearsPlace, TakeAct } from '../preload/hears.ts';
 import { createTold } from '../preload/chat-told.ts';
-import { findModels, listenFarms } from './models-near.ts';
+import { findModels, listenFarms, askFarm } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
 import { apart } from '@artlux/ix-mcp';
 import { BROWSER_OUTPUT, createBrowserOutput } from './browser-output.ts';
@@ -194,6 +194,7 @@ async function start(): Promise<void> {
   const news = createTold(), chat = createChat({ given, file: join(userData, 'chat.json'), seal: seals ? { close: t => safeStorage.encryptString(t).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')) } : null, inside: assistant.inside, decideShow: assistant.decideShow, drop: assistant.drop, check: createCheck(apart(join(__dirname, 'simulate.js'))), tell: now => win?.webContents.send('ix:chat', news(now)),
     // A hidden window hears nobody but the test, unless that asks for the real network.
     listen: listenFarms(HIDDEN && process.env.ARTLUX_IX_EARS !== 'network' ? { port: Number(process.env.ARTLUX_IX_EARS) || 0, own: null, only: true, chat: null } : { own: 'http://127.0.0.1:41997/lol/self' }),
+    ...(HIDDEN ? process.env.ARTLUX_IX_SELF && { ask: askFarm({ port: Number(process.env.ARTLUX_IX_SELF), chat: null }) } : { ask: askFarm() }),
     find: findModels(fakes ? fakes.map(url => ({ name: 'Test', url })) : [{ name: 'Ollama', url: 'http://127.0.0.1:11434/v1' }, { name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' }]), ...(HIDDEN && process.env.ARTLUX_IX_CLAUDE && { claude: process.env.ARTLUX_IX_CLAUDE }) });
   /** What the scenes of the project before have kept is gone before the window gets the next one: they would find it, or lose what they have just written. */
   let clean: Promise<unknown> = Promise.resolve();

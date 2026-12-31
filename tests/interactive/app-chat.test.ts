@@ -173,7 +173,7 @@ test('New chat takes away what waits, and the next wish does not grow it', async
   await b.say('y'); b.desk.accept(b.waiting()); assert.ok(b.has('fresh')); assert.ok(!b.has('old'));
 });
 test('the window hears only what is new, and has all of it', () => {
-  const tell = createTold(), base = { model: null, key: null, agreed: true, auto: true, talk: 'talk1', claude: false, carries: false, given: [], notGiven: null, eyes: null, busy: true, tongue: 'en', looking: false, found: [], link: { is: 'on', name: 'x' }, off: false, open: true, trouble: null } as Omit<ChatNow, 'lines'>, at = (...lines: ChatLine[]): ChatNow => ({ ...base, lines: structuredClone(lines) });
+  const tell = createTold(), base = { model: null, key: null, agreed: true, auto: true, talk: 'talk1', claude: false, carries: false, given: [], notGiven: null, eyes: null, busy: true, tongue: 'en', looking: false, found: [], link: { is: 'on', name: 'x' }, at: null, off: false, open: true, trouble: null } as Omit<ChatNow, 'lines'>, at = (...lines: ChatLine[]): ChatNow => ({ ...base, lines: structuredClone(lines) });
   const long = 'a'.repeat(20_000), first = at({ id: 1, who: 'me', text: long }, { id: 2, who: 'model', text: 'I' }), second = at({ id: 1, who: 'me', text: long }, { id: 2, who: 'model', text: 'I look' }, { id: 3, who: 'did', steps: ['Looks'] }), third = at({ id: 1, who: 'me', text: long }, { id: 3, who: 'did', steps: ['Looks', 'Writes'] });
   let w: ChatNow | null = at(); for (const n of [first, second, third, at(), first]) { const t = structuredClone(tell(n)); if (n === second || n === third) assert.ok(JSON.stringify(t).length < 1000); w = joined(w!, t); assert.deepEqual(w, n); }
   // A window that was loaded again has nothing: it asks for all.

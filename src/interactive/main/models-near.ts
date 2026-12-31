@@ -24,6 +24,10 @@ export function listenFarms(o: Ears): (heard: (f: Farm) => void) => () => void {
     return () => { over.abort(); clearInterval(beat); try { s?.close(); } catch { /* Closed already. */ } };
   };
 }
+/** The LlmOnLan of one machine, asked by its address: for a network that loses what they call out. It tells there the same as on the network. Null: none answers. */
+export function askFarm(o: { port?: number; /** As in `Ears`. */ chat?: number | null } = {}): (host: string) => Promise<Farm | null> {
+  return async host => { try { const r = await fetch(`http://${host}:${o.port ?? 41997}/lol/self`, { signal: AbortSignal.timeout(3000), redirect: 'error' }); return r.ok ? farmOf((await bodyOf(r, 60_000)).text, host.replace(/^\[|\]$/g, ''), o.chat === undefined ? FARM_CHAT : o.chat) : null; } catch { return null; } };
+}
 /** Is it what it says? It gives a list, and what it has announced stands in it. */
 export async function answers(f: Farm, key?: string): Promise<boolean> { const l = await listModels({ kind: 'openai', url: f.url, ...(key && { key }) }, undefined, 5000); return f.models.some(m => l.includes(m)); }
 

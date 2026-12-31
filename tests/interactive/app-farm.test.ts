@@ -1,6 +1,7 @@
 // The chat finds its machine by itself: false beacons over real UDP and false models over real HTTP, on this PC only and on free ports.
 import assert from 'node:assert/strict';
 import { createSocket } from 'node:dgram';
+import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { falseModel } from '../../packages/ix-chat/test/false-model.ts';
 import type { Tools } from '../../packages/ix-mcp/src/index.ts';
 import { createChat } from '../../src/interactive/main/chat.ts';
 import { preferred, sameName } from '../../src/interactive/main/farm-link.ts';
-import { listenFarms } from '../../src/interactive/main/models-near.ts';
+import { askFarm, listenFarms } from '../../src/interactive/main/models-near.ts';
 import type { ChatAct, ChatNow } from '../../src/interactive/preload/chat.ts';
 
 const tmp = await mkdtemp(join(tmpdir(), 'ix-farm-')), ends: (() => void)[] = [];
@@ -29,9 +30,16 @@ async function machine(ears: number, name: string, o: { models?: string[]; says?
   ends.push(() => { me.gone(); try { s.close(); } catch { /* Closed. */ } });
   return me;
 }
-async function app(ears: number, file = join(tmp, `${++files}.json`)) {
+/** One that nobody hears: it only answers when it is asked at its address, as a LlmOnLan does at /lol/self. */
+async function silent(name: string, o: { key?: string } = {}) {
+  const m = await falseModel(() => ({ text: `I am ${name}.` }), { models: ['assistant'], ...(o.key && { key: o.key }) }), me = { m, name, healthy: true, here: true, asked: 0, self: 0 };
+  const s = createServer((q, r) => { me.asked++; if (!me.here || q.url !== '/lol/self') { r.writeHead(404).end(); return; } r.end(JSON.stringify({ v: 1, name: me.name, proxyPort: Number(new URL(m.url).port), models: [{ id: 'assistant', underlying: 'Real' }], healthy: me.healthy, requiresKey: !!o.key })); });
+  await new Promise<void>(ok => s.listen(0, '127.0.0.1', ok)); me.self = (s.address() as { port: number }).port; ends.push(() => { m.stop(); s.close(); s.closeAllConnections(); });
+  return me;
+}
+async function app(ears: number, file = join(tmp, `${++files}.json`), self?: number) {
   let now: ChatNow | null = null; const seen: string[] = [];
-  const chat = createChat({ file, seal: null, inside: async () => ({ list: [], call: async () => ({ text: '' }) }) as unknown as Tools, check: async () => null, listen: listenFarms({ port: ears, own: null, only: true, chat: null }), find: async () => {}, times: { grace: 400, silent: 300, again: 100, tick: 30 },
+  const chat = createChat({ file, seal: null, inside: async () => ({ list: [], call: async () => ({ text: '' }) }) as unknown as Tools, check: async () => null, listen: listenFarms({ port: ears, own: null, only: true, chat: null }), ...(self && { ask: askFarm({ port: self, chat: null }) }), find: async () => {}, times: { grace: 400, silent: 300, again: 100, tick: 30 },
     tell: n => { now = structuredClone(n); const s = `${n.link.is} ${n.link.name ?? ''}`.trim(); if (seen.at(-1) !== s) seen.push(s); } });
   ends.push(chat.stop); chat.opened(1, null); now = await chat.act('state');
   const me = { chat, file, seen, get now() { return now!; }, get is() { return `${now!.link.is} ${now!.link.name ?? ''}`.trim(); },
@@ -86,6 +94,19 @@ test('one that only says the name is not taken; two of them, and one is taken; o
   const liar = await machine(p, 'A6000 PRO'); k.gone(); await c.until('away A6000 PRO'); await wait(400); assert.equal(c.is, 'away A6000 PRO'); assert.equal(liar.m.heads.length, 0, 'not even asked'); await c.say('secret'); assert.equal(liar.m.asked.length, 0);
   // Nor at the next start. A click goes there: then the person has chosen it.
   c.chat.stop(); const d = await app(p, c.file); await d.chat.act('open'); await wait(900); assert.notEqual(d.is, 'on A6000 PRO'); assert.equal(liar.m.heads.length, 0); await d.chat.act({ choose: { kind: 'farm', url: liar.m.url } }); await d.until('on A6000 PRO');
+});
+test('a machine that is not heard: its IP address is enough, it is a machine like the others, and comes back by itself', async () => {
+  const p = await freePort(), a = await silent('Studio'), c = await app(p, undefined, a.self); await c.chat.act('open'); await wait(300); assert.equal(c.is, 'looking'); assert.equal(a.asked, 0, 'nobody is asked before an address is written');
+  const n = await c.chat.act({ choose: { kind: 'other', address: '127.0.0.1' } }); assert.equal(n.trouble, null); await c.until('on Studio'); assert.equal(n.model?.kind, 'farm'); assert.equal(n.model?.models[0]?.name, 'Real'); assert.equal(n.at, '127.0.0.1'); assert.equal(n.agreed, false); assert.equal(a.m.asked.length, 0, 'nothing before an OK');
+  assert.match(JSON.stringify(await c.say('hello')), /I am Studio/); await wait(300); assert.deepEqual(c.now.found.map(f => f.name), ['Studio'], 'it stands in the list');
+  // At the next start, too. Then it is forgotten: nobody asks there any more.
+  c.chat.stop(); const d = await app(p, c.file, a.self); await d.chat.act('open'); await d.until('on Studio'); assert.equal(d.now.agreed, true); assert.equal((await d.chat.act('forget-address')).at, null); await wait(200); const asked = a.asked; await wait(400); assert.equal(a.asked, asked); assert.equal(JSON.parse(await readFile(c.file, 'utf8')).at, null);
+});
+test('at a written address: a password is asked for, one that is not ready says so, another one gets nothing, and Off asks nobody', async () => {
+  const p = await freePort(), a = await silent('Studio', { key: 'word' }), c = await app(p, undefined, a.self), at = (key?: string) => c.chat.act({ choose: { kind: 'other', address: '127.0.0.1', ...(key && { key }) } }); await c.chat.act('open');
+  assert.match((await at()).trouble!, /wants a key or a password/); assert.equal(c.now.at, null, 'kept only when it works'); a.healthy = false; assert.match((await at('word')).trouble!, /not ready yet/); a.healthy = true; assert.equal((await at('word')).trouble, null); await c.until('on Studio'); assert.match(JSON.stringify(await c.say('hello')), /I am Studio/);
+  a.name = 'Somebody else'; const n = a.m.asked.length; await c.until('away Studio'); await c.say('secret'); assert.equal(a.m.asked.length, n);
+  await c.chat.act('off'); await wait(150); const asked = a.asked; await wait(400); assert.equal(a.asked, asked);
 });
 test('Claude or another address stays what it is, whoever is there', async () => {
   const p = await freePort(), a = await machine(p, 'A6000 PRO'), other = await falseModel(() => ({ text: 'yes' })), c = await app(p); ends.push(other.stop); await c.chat.act({ choose: { kind: 'other', address: other.url } }); await c.chat.act('open'); await wait(400); assert.equal(c.now.model?.kind, 'other'); assert.equal(a.m.heads.length, 0); await c.chat.act('automatic'); await c.until('on A6000 PRO');

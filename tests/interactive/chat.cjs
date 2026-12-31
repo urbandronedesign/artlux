@@ -10,7 +10,7 @@ const ring = () => { hush(); const s = dgram.createSocket('udp4'), text = JSON.s
 /** Who answers: the line at the top while there is something to say about it, and else the name in the bar. */
 const who = () => a.page.evaluate(() => document.querySelector('.chat .who')?.textContent ?? document.querySelector('.chat .mo')?.title ?? null), on = () => until('connected', async () => /^Connected to Class A6000 PRO|^Real one, Class A6000 PRO\./.test(await who() ?? ''));
 const setup = async () => { if (await a.has('.chat .which')) await a.page.click('.chat .which'); else { await a.page.click('.chat .mo'); await a.see('.chat .models'); await a.page.click('.chat .models .more'); } await a.see('.chat .setup'); };
-let a = null, done = 0, near = null, claude = null, next = [];
+let a = null, done = 0, near = null, claude = null, quiet = null, self = null, next = [];
 const ok = async () => { await until('awake', () => a.page.evaluate(() => [...document.querySelectorAll('.chat .setup button')].some(b => b.textContent === 'OK, begin' && !b.disabled))); await a.button('OK, begin'); };
 const shot = name => a.shot(process.env.IX_SHOTS && path.join(process.env.IX_SHOTS, `chat-${name}.png`));
 async function step(name, f) { const t = Date.now(); try { await f(); } catch (e) { e.message = `${name}: ${e.message}`; if (a) { await Promise.race([shot('FAILED').catch(() => {}), wait(2000)]); console.error(await a.text('.chat').catch(() => ''), a.errors, a.log().slice(-3000)); } throw e; } done++; console.log(`ok ${name} (${Date.now() - t} ms)`); }
@@ -23,7 +23,7 @@ const nodes = () => a.page.evaluate(() => [...document.querySelectorAll('.cv [da
 (async () => {
   const { falseModel } = await import('../../packages/ix-chat/test/false-model.ts'), answer = () => next.shift() ?? { text: 'Nothing more.' };
   near = await falseModel(answer, { models: ['class-model', 'class-large'] }); claude = await falseModel(answer, { key: KEY });
-  ears = await freePort(); process.env.ARTLUX_IX_EARS = String(ears); process.env.ARTLUX_IX_LLM = near.url; process.env.ARTLUX_IX_CLAUDE = claude.url;
+  ears = await freePort(); process.env.ARTLUX_IX_EARS = String(ears); process.env.ARTLUX_IX_LLM = near.url; quiet = await falseModel(answer, { models: ['assistant'] }); self = require('node:http').createServer((q, r) => r.end(JSON.stringify({ v: 1, name: 'Quiet room', proxyPort: Number(new URL(quiet.url).port), models: [{ id: 'assistant', underlying: 'Silent one' }], healthy: true }))); await new Promise(ok => self.listen(0, '127.0.0.1', ok)); process.env.ARTLUX_IX_SELF = String(self.address().port); process.env.ARTLUX_IX_CLAUDE = claude.url;
   if (!process.argv.includes('--no-build')) build();
   // A show with two projects: the next start opens the one of last time.
   const { saveProject } = await import('../../packages/ix-project/src/index.ts'), { newShow } = await import('../../packages/ix-show/src/index.ts'), showDir = path.join(tmp, 'Tour'), put = (f, t) => { const p = path.join(showDir, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); };
@@ -113,7 +113,12 @@ const nodes = () => a.page.evaluate(() => [...document.querySelectorAll('.cv [da
   await step('by itself again, and Off stays off', async () => {
     await setup(); await a.button('Connect by itself again'); await on(); await setup(); await a.button('Turn the chat off'); await until('off', async () => /^The chat is off/.test(await who())); await wait(200); await shot('off'); const n = near.heads.length; await a.close(); await a.end();
     a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.button('With a table'); await a.see('.chat .who'); await wait(1500); assert.match(await who(), /^The chat is off/); assert.equal(near.heads.length, n); await a.button('Turn it on'); await on();
+  });
+  await step('a machine that is not heard: its IP address is written, and at the next start it is there by itself', async () => {
+    hush(); await setup(); const f = await a.page.$('.chat input[aria-label="IP address of the machine"]'); await f.click({ count: 3 }); await a.page.keyboard.type('127.0.0.1'); await wait(200); await shot('address'); await a.button('Connect'); await until('the notice', async () => /go to Quiet room \(in this network\)/.test(await a.text('.chat .setup') ?? '')); assert.equal(quiet.asked.length, 0); await ok(); await say('hello', { text: 'From the quiet room.' }); await still(); assert.match((await lines('.model')).at(-1), /From the quiet room/);
+    await setup(); await until('it says so', async () => /asks 127\.0\.0\.1 by itself/.test(await a.text('.chat .setup'))); await shot('address-kept'); await a.close(); await a.end();
+    a = await launch(profile); await a.see('.start'); await a.menu('new'); await a.button('With a table'); await until('connected', async () => /Silent one, Quiet room/.test(await who() ?? '')); assert.equal(quiet.asked.length, 1);
     a.errors.length && console.log('errors', a.errors); await a.close(); await a.end();
   });
   console.log(`${done} steps, all right`);
-})().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await killAll(); hush(); near?.stop(); claude?.stop(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+})().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await killAll(); hush(); near?.stop(); claude?.stop(); quiet?.stop(); self?.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });

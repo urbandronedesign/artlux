@@ -4,7 +4,7 @@ export { createTalk, LIMITS } from './loop.ts';
 export type { Hooks, Limits, Outcome, Talk } from './loop.ts';
 export { createCheck } from './check.ts';
 export type { Check } from './check.ts';
-export { addressOf } from './address.ts';
+export { addressOf, farmHost } from './address.ts';
 export { farmOf, FARM_CHAT, FARM_GROUP, FARM_PORT } from './farm.ts';
 export type { Farm } from './farm.ts';
 export { SYSTEM } from './brief.ts';

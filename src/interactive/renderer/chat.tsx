@@ -16,7 +16,7 @@ import { tellLines } from './tell.ts';
 import './chat.css';
 
 export interface Chat { now: ChatNow; open: boolean; show: (open: boolean) => void; act: (a: ChatAct) => Promise<ChatNow>; /** Null: the person chooses them. */ give: (files: File[] | null) => Promise<ChatNow>; /** The proposal of this name stands in the panel, so nowhere else. */ has: (name: string) => boolean }
-const NONE: ChatNow = { model: null, key: null, agreed: false, talk: '', auto: true, claude: false, carries: false, tongue: 'en', busy: false, lines: [], given: [], eyes: null, notGiven: null, looking: false, found: [], trouble: null, link: { is: 'closed', name: null }, off: false, open: false };
+const NONE: ChatNow = { model: null, key: null, agreed: false, talk: '', auto: true, claude: false, carries: false, tongue: 'en', busy: false, lines: [], given: [], eyes: null, notGiven: null, looking: false, found: [], trouble: null, link: { is: 'closed', name: null }, at: null, off: false, open: false };
 
 export function useChat(): Chat {
   const [now, setNow] = useState(NONE), [open, setOpen] = useState(false);
@@ -64,7 +64,7 @@ export function ChatPanel({ c, a, session, project, trying, onTry }: { c: Chat; 
   const carries = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files') && !picking && !notice, drag = { onDragOver: (e: DragEvent) => { if (carries(e)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = 'copy'; setOver(true); } }, onDragLeave: (e: DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setOver(false); }, onDrop: (e: DragEvent) => { setOver(false); if (carries(e)) { e.preventDefault(); e.stopPropagation(); void give([...e.dataTransfer!.files]); field.current?.focus(); } } };
   return <aside className="chat" aria-label="Chat" {...drag}>
     <header><h2>Chat</h2>{now.lines.length > 0 && !picking && <button className="link" title="Begin again with nothing said. Your piece stays as it is." onClick={() => void act('new')}>New chat</button>}<button className="x" aria-label="Close the chat" title="Close" onClick={() => c.show(false)}>×</button></header>
-    {/* Once it is connected, the bar below says who answers. */ (setup || !can) && <div className="who"><span role="status" className={m?.kind === 'farm' && now.link.is !== 'on' ? 'bad' : ''}>{state}</span>{now.off ? <button className="which" onClick={() => void act('on')}>Turn it on</button> : <button className="which" aria-expanded={picking} title="Another model, or no chat" onClick={() => setSetup(!setup)}>{setup ? 'Back' : 'Change'}</button>}</div>}
+    {/* Once it is connected, the bar below says who answers. */ (setup || !can) && <div className="who"><span role="status" className={m?.kind === 'farm' && now.link.is !== 'on' ? 'bad' : ''}>{state}</span>{now.off ? <button className="which" onClick={() => void act('on')}>Turn it on</button> : <button className="which" aria-expanded={picking} title="Another model, or no chat" onClick={() => setSetup(!setup)}>{setup ? 'Back' : m === null && !picking ? 'Enter its address' : 'Change'}</button>}</div>}
     {picking ? <Setup c={c} onDone={() => setSetup(false)} /> : notice ? <Notice key={m.mark} c={c} /> : <>
       <div className="lines" ref={list} role="log" onScroll={e => { const l = e.currentTarget; low.current = l.scrollHeight - l.scrollTop - l.clientHeight < 40; }}>
         {lines.map(l => <Line key={l.id} says={says} l={l} last={l === live} a={a} session={session} project={project} trying={trying} onTry={onTry} onOther={() => field.current?.focus()} onAct={x => void act(x)} />)}
@@ -162,7 +162,7 @@ function Models({ c, onMore, onDone }: { c: Chat; onMore: () => void; onDone: ()
 }
 
 function Setup({ c, onDone }: { c: Chat; onDone: () => void }) {
-  const { now, act } = c, m = now.model, [busy, setBusy] = useState(false), [address, setAddress] = useState(''), [asked, setAsked] = useState(false);
+  const { now, act } = c, m = now.model, [busy, setBusy] = useState(false), [address, setAddress] = useState(''), [host, setHost] = useState(now.at ?? ''), [asked, setAsked] = useState(false);
   const use = async (e: FormEvent<HTMLFormElement> | null, make: (key: string) => ChatAct) => {
     e?.preventDefault(); const k = e?.currentTarget.elements.namedItem('key') as HTMLInputElement | null, key = k?.value ?? '';
     if (busy) return;
@@ -177,6 +177,10 @@ function Setup({ c, onDone }: { c: Chat; onDone: () => void }) {
     {m && now.key !== null && <p>{now.key === 'kept' ? 'Its key is sealed on this PC.' : 'This PC cannot seal the key, so it is forgotten when the app ends.'} <button className="link" onClick={() => void act('forget-key')}>Forget the key</button></p>}
     {now.trouble !== null && <p className="bad" role="alert">{now.trouble}</p>}
     <section><h3>In this network</h3><p>{farms.length ? 'These say that they are there. No account.' : 'No machine says that it is there. It appears here as soon as it does.'}</p>{farms.map(row)}
+      <p>Not in the list? Write the IP address of the machine where LlmOnLan runs its models.</p>
+      <form onSubmit={e => void use(e, k => ({ choose: { kind: 'other', address: host, ...(k && { key: k }) } }))}><input aria-label="IP address of the machine" placeholder="192.168.1.20" spellCheck={false} value={host} onChange={e => setHost(e.target.value)} />
+        <div className="found">{key('Password, if it has one')}<button className="bt" disabled={busy || !host.trim()}>Connect</button></div></form>
+      {now.at !== null && <p>The app asks <bdi>{now.at}</bdi> by itself. <button className="link" onClick={() => { setHost(''); void act('forget-address'); }}>Forget this address</button></p>}
       {m && m.kind !== 'farm' && <button className="link" onClick={() => void act('automatic').then(onDone)}>Connect by itself again</button>}</section>
     <section><h3>On this PC</h3><p>A program such as Ollama or LM Studio.</p>
       <button className="bt" disabled={now.looking || busy} onClick={() => { setAsked(true); void act('find'); }}>{now.looking ? 'Looks around…' : 'Look for it'}</button>

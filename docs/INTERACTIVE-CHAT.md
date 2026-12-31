@@ -11,6 +11,23 @@ your network. If it is there, the chat connects by itself, and the name of the m
 The app listens for these machines only while the chat is open. Windows may ask then if the app may use the network: say
 yes for a private network. If the machine goes away, the chat says so, and connects again when it is back.
 
+### Write the IP address of the machine
+
+Some networks do not carry the calls of these machines. LlmOnLan may then work on this PC, while the chat still looks.
+Write the address yourself:
+
+1. Press **Enter its address** at the top of the chat. When you are connected to another one, click the name beside
+   **Send**, then **Other models, keys and addresses…**
+2. Under **In this network**, write the IP address of the machine where LlmOnLan runs its models, such as `192.168.1.20`.
+   You need no port. If that machine is this PC, write `127.0.0.1`.
+3. Write its password, if it has one, and press **Connect**.
+
+The machine then stands in the list with its name, as the others do. The app keeps the address on this PC, and connects
+there by itself at the next start. **Forget this address** ends that.
+
+This is for the chat. The button **Assistant** works the other way round: there a program on this PC comes to ArtLux
+Interactive, always at `127.0.0.1`, so you write no address of a machine.
+
 ### Choose the model
 
 Click the name beside **Send**. One list shows every model of every machine in your network, by its real name, and
@@ -24,7 +41,7 @@ do not want that, press **New chat** first.
 
 | Who | What you need | What it costs |
 | --- | --- | --- |
-| **A machine in this network** | A farm of LlmOnLan. All that are found stand in the list. | Nothing |
+| **A machine in this network** | A farm of LlmOnLan. All that are found stand in the list. For one that is not found, write its IP address. | Nothing |
 | **A model on this PC** | A program such as Ollama that is running. **Look for it** finds it. | Nothing |
 | **Claude** | The internet, and your own key from platform.claude.com. | A little for each message |
 | **Another address** | Any program that speaks the chat API of OpenAI. Write its address, such as `127.0.0.1:4000`. | It depends |
@@ -322,7 +339,7 @@ A model makes mistakes. Read the lines of the card, and try it before you accept
 
 | What you see | What to do |
 | --- | --- |
-| **Looks for a machine in this network…** for a long time | Is LlmOnLan open on that machine, and is this PC on the same network? Or press **Change** and write the address under **Another address**. |
+| **Looks for a machine in this network…** for a long time | Is LlmOnLan open on that machine, and is this PC on the same network? Or press **Enter its address** and [write its IP address](#write-the-ip-address-of-the-machine). |
 | **… is not there now** | Wait: the chat connects again by itself. Or press **Change** and take another model. |
 | **"tide.mp4" is not there. Is the path right?** | Correct the path in your words, and press **Send** again. |
 | **This message was not sent… Save it first** | A sketch needs the folder of the project. Save, then press **Send** again. |

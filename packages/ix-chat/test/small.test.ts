@@ -5,13 +5,17 @@ import { libraryPins } from '@artlux/ix-contracts';
 import type { Edit, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { apart } from '@artlux/ix-mcp';
-import { addressOf, createCheck, farmOf, Trouble, wordsOf } from '../src/index.ts';
+import { addressOf, createCheck, farmHost, farmOf, Trouble, wordsOf } from '../src/index.ts';
 import { namesSaid } from '../src/loop.ts';
 
 test('an address, as a person writes it', () => {
   const ok = (s: string) => { const r = addressOf(s); assert.ok(r.ok, s); return r.url; }, no = (s: string) => { const r = addressOf(s); assert.ok(!r.ok, s); return r.reason; };
   assert.equal(ok('127.0.0.1:4000'), 'http://127.0.0.1:4000/v1'); assert.equal(ok(' http://localhost:11434/v1/ '), 'http://localhost:11434/v1'); assert.equal(ok('https://example.org/api/v1/chat/completions'), 'https://example.org/api/v1');
   assert.match(no('http://example.org'), /https/); assert.match(no('http://8.8.8.8:4000'), /https/); assert.match(no('https://a:b@example.org'), /password/); no(''); no('file:///c:/x'); no('http://'); no('javascript:alert(1)');
+  // Only the IP address, or the name of a PC: the port of a LlmOnLan. What says its port or its way keeps it.
+  assert.equal(ok('192.168.1.20'), 'http://192.168.1.20:4000/v1'); assert.equal(ok(' studio-pc '), 'http://studio-pc:4000/v1'); assert.equal(ok('10.0.0.4/v1'), 'http://10.0.0.4:4000/v1'); assert.equal(ok('192.168.1.20:80'), 'http://192.168.1.20/v1'); assert.equal(ok('http://192.168.1.20/v1'), 'http://192.168.1.20/v1'); assert.match(no('8.8.8.8'), /https/);
+  for (const s of ['192.168.1.20', '192.168.1.20:4000', 'http://192.168.1.20', 'http://192.168.1.20:4000/v1']) assert.equal(farmHost(s), '192.168.1.20', s);
+  assert.equal(farmHost('[fd00::1]'), '[fd00::1]'); for (const s of ['', '192.168.1.20:11434', '192.168.1.20:80', 'https://192.168.1.20', '8.8.8.8', '192.168.1.20/other']) assert.equal(farmHost(s), null, s);
 });
 test('a farm on the network: only its name, its port and its models are taken, and the address is the one it spoke from', () => {
   const s = { v: 1, id: 'x', name: 'Class\u202e\n<b>', proxyPort: 4000, openaiBaseUrl: 'http://evil.example/v1', requiresKey: true, models: [{ id: 'small' }, { id: 'big', default: true }, { id: 'a b"c' }], healthy: true, backend: { contextPerSlot: 65536 } };

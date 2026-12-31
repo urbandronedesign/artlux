@@ -2,7 +2,7 @@
 // It does not use the door for other programs, and works while that one is closed. Here: which model, its key, what was said for which project. No Electron.
 import { readFileSync } from 'node:fs';
 import { chmod } from 'node:fs/promises';
-import { addressOf, canSee, CLAUDE_MODELS, CLAUDE_URL, createTalk, isClaude, listModels, SYSTEM, Trouble, wordsOf } from '@artlux/ix-chat';
+import { addressOf, canSee, farmHost, CLAUDE_MODELS, CLAUDE_URL, createTalk, isClaude, listModels, SYSTEM, Trouble, wordsOf } from '@artlux/ix-chat';
 import type { Check, Farm, Limits, Model, Outcome, Shown, Talk } from '@artlux/ix-chat';
 import type { Tools } from '@artlux/ix-mcp';
 import { plain } from '@artlux/ix-mcp/border';
@@ -32,12 +32,13 @@ export interface ChatOptions {
   tell: (now: ChatNow) => void;
   /** Hears the machines of the network that answer. */
   listen: (heard: (f: Farm) => void) => () => void; times?: LinkOptions['times'];
+  /** The machine at an address that the person has written. Null: no LlmOnLan answers there. */ ask?: (host: string) => Promise<Farm | null>;
   /** Looks for programs on this PC until `signal`, or until it has seen all it can. */
   find: (found: (f: Found) => void, signal: AbortSignal) => Promise<void>;
   claude?: string; limits?: Partial<Limits>;
 }
 interface Choice { kind: ModelKind; /** The machine wants a password. */ locked?: boolean; /** Of the farm. */ name: string; url: string; model: string; models: string[]; room?: number }
-interface Kept { /** Anything but a machine of the network. */ choice: Choice | null; /** The machine used last, by its name: its address is heard again each time. `hand`: the person has chosen it. */ farm: { name: string; model: string; hand: boolean; /** It wanted a password: another one with its name does not get the talk. */ locked?: boolean } | null; /** The person wants no chat. */ off: boolean; /** The panel was open. */ open: boolean; /** Sealed, by `lock`. */ keys: Record<string, string>; agreed: string[]; /** Models that were asked once if they see pictures. */ eyes: Record<string, boolean> }
+interface Kept { /** Anything but a machine of the network. */ choice: Choice | null; /** The machine used last, by its name: its address is heard again each time. `hand`: the person has chosen it. */ farm: { name: string; model: string; hand: boolean; /** It wanted a password: another one with its name does not get the talk. */ locked?: boolean } | null; /** Where the person has said that a machine is: it is asked there again and again, as if it was heard. */ at: string | null; /** The person wants no chat. */ off: boolean; /** The panel was open. */ open: boolean; /** Sealed, by `lock`. */ keys: Record<string, string>; agreed: string[]; /** Models that were asked once if they see pictures. */ eyes: Record<string, boolean> }
 type New<T> = T extends unknown ? Omit<T, 'id'> : never;
 interface Waits { room: Room; gone: boolean; stop: () => void }
 interface Room { /** In which the person has written last. */ tongue: Tongue; /** The name of this talk: its proposals grow, those of another one do not. */ no: string; lines: ChatLine[]; talk: Talk | null; /** With which model it was begun. */ of: string; model: Model | null; news: string[]; /** The person has pointed at another model in the middle: it hears the last messages. By its lock: whoever comes there by itself does not. */ carry: string | null; /** For the next message. */ chips: Chip[] }
@@ -47,11 +48,11 @@ const claudeName = (id: string) => CLAUDE_MODELS.find(m => m.id === id)?.name ??
 
 export function createChat(o: ChatOptions) {
   const claude = o.claude ?? CLAUDE_URL;
-  let kept: Kept = { choice: null, farm: null, off: false, open: false, keys: {}, agreed: [], eyes: {} };
+  let kept: Kept = { choice: null, farm: null, at: null, off: false, open: false, keys: {}, agreed: [], eyes: {} };
   try {
     const k = JSON.parse(readFileSync(o.file, 'utf8')) as Record<string, unknown>, c = k.choice, strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
     if (k.notice === NOTICE) kept.agreed = strings(k.agreed); if (isObj(k.eyes)) kept.eyes = Object.fromEntries(Object.entries(k.eyes).filter((e): e is [string, boolean] => typeof e[1] === 'boolean').slice(-100)); if (isObj(k.keys)) kept.keys = Object.fromEntries(Object.entries(k.keys).filter((e): e is [string, string] => typeof e[1] === 'string'));
-    kept.off = k.off === true; kept.open = k.open === true;
+    if (typeof k.at === 'string' && farmHost(k.at) === k.at) kept.at = k.at; kept.off = k.off === true; kept.open = k.open === true;
     // Before 2026-12-26 a machine was kept with its address.
     const f = isObj(k.farm) ? k.farm : isObj(c) && c.kind === 'farm' ? { ...c, hand: true } : null; if (f && typeof f.name === 'string' && plain(f.name, 60)) kept.farm = { name: plain(f.name, 60), model: String(f.model ?? '').slice(0, 100), hand: f.hand === true, ...(f.locked === true && { locked: true }) };
     if (isObj(c) && (c.kind === 'claude' || c.kind === 'other') && typeof c.url === 'string' && typeof c.model === 'string') {
@@ -70,7 +71,14 @@ export function createChat(o: ChatOptions) {
   const room = (): Room => { let r = rooms.get(at); if (!r) { rooms.set(at, r = { tongue: 'en', no: `talk${++ids}`, lines: [], talk: null, of: '', model: null, news: [], carry: null, chips: [] }); if (rooms.size > MAX_CHATS) rooms.delete(rooms.keys().next().value!); } return r; };
   /** To whom the person has said OK, and whose key it is. The address of a machine in a network belongs to another one tomorrow: that one gets neither the password nor the talk. */
   const lock = (c: { kind: ModelKind; url: string; name: string; locked?: boolean }) => (c.kind === 'farm' ? markOf({ ...c, locked: !!c.locked }) : c.url), keyOf = (f: Farm) => (f.locked ? keys.get(markOf(f)) : undefined);
-  const link = createLink({ listen: o.listen, check: f => answers(f, keyOf(f)), hand: () => (kept.farm?.hand ? kept.farm.name : null), wants: () => !kept.off && kept.choice === null, trusted: f => !kept.farm?.locked || !sameName(f.name, kept.farm.name) || keyOf(f) !== undefined, free: () => answering?.room !== room() && !room().lines.length, changed: () => changed(), ...(o.times && { times: o.times }) });
+  /** Those that call out, and the one whose address was written. */
+  const listen = (heard: (f: Farm) => void) => {
+    const stop = o.listen(heard); let off = false;
+    const ask = async () => { const { at } = kept, f = at !== null && o.ask ? await o.ask(at) : null; if (f && !off && at === kept.at) heard(f); }, beat = setInterval(() => void ask(), o.times?.again ?? 5000);
+    beat.unref(); void ask();
+    return () => { off = true; clearInterval(beat); stop(); };
+  };
+  const link = createLink({ listen, check: f => answers(f, keyOf(f)), hand: () => (kept.farm?.hand ? kept.farm.name : null), wants: () => !kept.off && kept.choice === null, trusted: f => !kept.farm?.locked || !sameName(f.name, kept.farm.name) || keyOf(f) !== undefined, free: () => answering?.room !== room() && !room().lines.length, changed: () => changed(), ...(o.times && { times: o.times }) });
   /** Who answers now, or would if it was there. */
   const choice = (): Choice | null => {
     if (kept.off) return null;
@@ -101,7 +109,7 @@ export function createChat(o: ChatOptions) {
   const now = (): ChatNow => {
     const c = choice(), name = c && (c.kind === 'claude' ? claudeName(c.model) : c.kind === 'farm' ? c.name : c.model);
     return { model: c && { kind: c.kind, name: name!, model: c.model, models: c.kind === 'claude' ? CLAUDE_MODELS.map(m => ({ ...m })) : c.models.map(id => ({ id, name: c.kind === 'farm' && link.last ? realName(link.last, id) : id })), mark: lock(c), where: c.kind === 'claude' ? 'Anthropic, on the internet' : c.kind === 'farm' ? 'in this network' : new URL(c.url).host },
-      key: c && keys.has(lock(c)) ? (Object.hasOwn(kept.keys, lock(c)) ? 'kept' : 'now') : null, agreed: agreed(c), auto: kept.choice === null && !kept.farm?.hand, claude: keys.has(claude), carries: !!c && room().carry === lock(c), talk: room().no, tongue: room().tongue, busy: answering?.room === room() || waiting?.room === room(), lines: room().lines, given: room().chips, eyes: eyes(c), notGiven, looking: looking !== null, found: [...link.farms().map((f): Found => ({ kind: 'farm', name: f.name, url: f.url, models: f.models.map(id => { const s = kept.eyes[`${markOf(f)} ${realName(f, id)}`]; return { id, name: realName(f, id), ...(typeof s === 'boolean' && { sees: s }) }; }), locked: f.locked, closed: f.locked && keyOf(f) === undefined, ...(f.room && { room: f.room }), ...(f.full !== undefined && { full: f.full, waiting: f.waiting ?? 0 }) })), ...found], trouble, link: link.link(), off: kept.off, open: kept.open };
+      key: c && keys.has(lock(c)) ? (Object.hasOwn(kept.keys, lock(c)) ? 'kept' : 'now') : null, agreed: agreed(c), auto: kept.choice === null && !kept.farm?.hand, claude: keys.has(claude), carries: !!c && room().carry === lock(c), talk: room().no, tongue: room().tongue, busy: answering?.room === room() || waiting?.room === room(), lines: room().lines, given: room().chips, eyes: eyes(c), notGiven, looking: looking !== null, found: [...link.farms().map((f): Found => ({ kind: 'farm', name: f.name, url: f.url, models: f.models.map(id => { const s = kept.eyes[`${markOf(f)} ${realName(f, id)}`]; return { id, name: realName(f, id), ...(typeof s === 'boolean' && { sees: s }) }; }), locked: f.locked, closed: f.locked && keyOf(f) === undefined, ...(f.room && { room: f.room }), ...(f.full !== undefined && { full: f.full, waiting: f.waiting ?? 0 }) })), ...found], trouble, link: link.link(), at: kept.at, off: kept.off, open: kept.open };
   };
   // Words come many times in a second; the window draws no faster than this.
   let due: ReturnType<typeof setTimeout> | undefined;
@@ -236,10 +244,16 @@ export function createChat(o: ChatOptions) {
     trouble = null;
     const no = (t: string) => { trouble = t; }, typed = typeof q.key === 'string' ? q.key.trim() : '';
     if (typed && (typed.length > MAX_KEY || !/^[\x21-\x7e]+$/.test(typed))) return no('This is not a key: it has letters that no key has.');
-    let c: Choice, farm: Farm | undefined;
+    let c: Choice, farm: Farm | undefined, at = kept.at;
     if (q.kind === 'claude') c = { kind: 'claude', name: 'Claude', url: claude, model: isClaude(String(q.model)) ? String(q.model) : kept.choice?.kind === 'claude' ? kept.choice.model : CLAUDE_MODELS[0].id, models: [] };
     else if (q.kind === 'farm') { farm = link.farms().find(x => x.url === q.url); const f = farm ?? found.find(x => x.url === q.url); if (!f) return no('It is not there any more. Look again.'); const ids = f.models.map(m => (typeof m === 'string' ? m : m.id)); c = { kind: farm ? 'farm' : 'other', name: f.name, url: f.url, model: ids.find(m => m === q.model) ?? ids[0] ?? '', models: ids, ...(farm && { locked: farm.locked }), ...(farm?.room && { room: farm.room }) }; }
-    else { const a = addressOf(String(q.address)); if (!a.ok) return no(a.reason); c = { kind: 'other', name: '', url: a.url, model: '', models: [] }; }
+    else {
+      const a = addressOf(String(q.address)), host = farmHost(String(q.address)); if (!a.ok) return no(a.reason);
+      farm = (host !== null && await o.ask?.(host)) || undefined;
+      if (farm && !farm.healthy) return no(`${farm.name} is there, but its model is not ready yet. Try again in a minute.`);
+      if (farm) at = host;
+      c = farm ? { kind: 'farm', name: farm.name, url: farm.url, model: farm.models[0]!, models: farm.models, locked: farm.locked, ...(farm.room && { room: farm.room }) } : { kind: 'other', name: '', url: a.url, model: '', models: [] };
+    }
     const key = typed || (farm ? keyOf(farm) : keys.get(c.url));
     if (c.kind === 'claude' && !key) return no('Claude needs a key. You make one at platform.claude.com, under API keys.');
     // The list of models costs nothing, and tells if the address and the key are right.
@@ -252,7 +266,7 @@ export function createChat(o: ChatOptions) {
     if (over) return;
     let sealed = kept.keys;
     if (typed) { const id = lock(c); keys.set(id, typed); const { [id]: _, ...rest } = sealed; sealed = rest; try { if (o.seal) sealed = { ...rest, [id]: o.seal.close(typed) }; } catch { /* Then it lives as long as the app, and the panel says so. */ } }
-    if (farm) { await keep({ choice: null, farm: { name: farm.name, model: c.model, hand: true, ...(farm.locked && { locked: true }) }, off: false, keys: sealed }); link.take({ ...farm, models: c.models }); }
+    if (farm) { await keep({ choice: null, at, farm: { name: farm.name, model: c.model, hand: true, ...(farm.locked && { locked: true }) }, off: false, keys: sealed }); link.take({ ...farm, models: c.models }); }
     else { await keep({ choice: c, off: false, keys: sealed }); link.leave(); }
     pointed();
   }
@@ -285,6 +299,7 @@ export function createChat(o: ChatOptions) {
           else if (a === 'off') { halt(); link.leave(); link.close(); await keep({ off: true }); }
           else if (a === 'on') { await keep({ off: false }); link.open(); }
           else if (a === 'forget-key') { if (c) { const id = lock(c); keys.delete(id); const { [id]: _, ...rest } = kept.keys; await keep({ keys: rest }); } }
+          else if (a === 'forget-address') await keep({ at: null });
           else if (isObj(a) && 'choose' in a && isObj(a.choose)) await choose(a.choose);
           else if (isObj(a) && 'model' in a && c && (trouble = null, true) && (c.kind === 'claude' ? isClaude(String(a.model)) : c.models.includes(String(a.model)))) await keep(c.kind === 'farm' ? { farm: { name: c.name, model: String(a.model), hand: !!kept.farm?.hand && sameName(kept.farm.name, c.name), ...(kept.farm?.locked && sameName(kept.farm.name, c.name) && { locked: true }) } } : { choice: { ...c, model: String(a.model) } }).then(pointed);
           else if (a === 'automatic') { trouble = null; await keep({ choice: null, farm: null, off: false }); link.leave(); link.open(); }
