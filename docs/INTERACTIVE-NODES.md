@@ -1845,7 +1845,7 @@ Also found by: orbit, camera, orbit controls, turntable, look around, touch, pin
 
 ### HitZone
 
-Tells when a puck or a finger is inside a place on the table. Many places at once: a list on Zone At, and Zone says which one it is.
+Is something inside a place? A puck, a finger, a person on a floor. Many places at once: a list on Zone At, and Zone says which one it is.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -1854,6 +1854,9 @@ Tells when a puck or a finger is inside a place on the table. Many places at onc
 | **Zone At** | point, or a list | 0, 0 mm |  | The middle of the zone, in the same Units as Points. A list makes many zones. |
 | **Width** | number, or a list | 200 mm | 0 mm or more | How wide the zone is. For a circle, all across. |
 | **Margin** (More) | number | 10 mm | 0 mm or more | How far out it must go before it counts as gone. It stops flicker at the edge. |
+| **Ids** (More) | number, or a list; several wires | nothing |  | Who each point is, such as Id of Touches. Margin and waiting then follow the number. Without a wire: the place in the list. |
+| **In After** (More) | number | 0 s | 0 to 60 s | How long a point must be inside before it counts. 0: at once. |
+| **Out After** (More) | number | 0 s | 0 to 60 s | How long a point still counts after it left the zone, or left the list. 0: not at all. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -1866,12 +1869,13 @@ Tells when a puck or a finger is inside a place on the table. Many places at onc
 | **Count** | number, or a list | How many are in the zone. A list with many zones. |
 | **Goes In** | event | Fires when something comes into an empty zone. |
 | **Goes Out** | event | Fires when a zone gets empty. |
+| **Time** (More) | number, or a list, in seconds | How long the zone has had somebody in it without a break. 0 when it is empty. A list with many zones. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
-**Try this (F1):** Put one finger on the kite and hold it: the kite shines. Go away with the finger: it is dark again.
+**Try this (F1):** Put one finger on the kite and hold it: after a moment the kite shines. Go away with the finger: it is dark again, a moment later.
 
-Also found by: zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop.
+Also found by: zone, area, inside, region, is it there, on the map, place, sensor area, enter, leave, proximity, trigger zone, drop, people, dwell, how long, debounce, flicker.
 
 ### Drag
 
@@ -1986,11 +1990,12 @@ Also found by: osc, open sound control, udp, wifi, receive, message, sensor, ard
 
 ### Idle
 
-Tells when nobody has used the table for some time. Use it to go back to the start. A finger or a puck that lies still does not count as use: while a film plays or somebody reads, hold the time with Busy.
+Tells when nobody has used the table for some time, to go back to the start. What only lies still does not count; during a film, hold the time with Busy. People are not heard: wire People.Count, through a Threshold, to Somebody.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
 | **Busy** | switch | off | While it is on, the time does not begin, such as during a film. Afterwards all of it counts. It wakes nobody. |
+| **Somebody** (More) | switch | off | While it is on, somebody is there, so it is used. For people on a floor: People.Count, through a Threshold. |
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |

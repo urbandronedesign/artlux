@@ -405,3 +405,9 @@ test('frame rate: with moving inputs, 30 and 144 differ by less than 1 % of the 
   const slow = get(30), fast = get(144);
   slow.forEach((r, i) => r.forEach((x, j) => near(x, fast[i]![j]!, j === 2 ? 0.02 : 0.01)));
 });
+test('Idle: Somebody is a hand that stays: no rest while it is on, and turning on wakes', () => {
+  const p = project({ a: n('idle', { set: { Seconds: 1 }, in: { Somebody: { channel: 'c' } } }) }, '', { channels: { c: chan({ kind: 'switch', start: false }) } }), go = (on: (t: number) => boolean) => play(p, t => visit([], { channels: { c: on(t) } }), rate(50, 6000));
+  const r = go(t => t >= 1500 && t < 3000); assert.deepEqual(r.fired.map(f => [f.pin, Math.round(f.t / 20)]), [['Goes Idle', 50], ['Goes Active', 75], ['Goes Idle', 199]]); assert.equal(r.of('0/a', 'Since')[120], 0);
+  assert.deepEqual(go(() => true).fired, [], 'also at the start: quiet'); assert.deepEqual(go(t => t > 500).fired, [], 'on while it was active: nothing to say');
+  assert.deepEqual(play(p, visit([], { channels: { c: true } }), [500, 5000]).fired, [], 'a long image is no rest either');
+});

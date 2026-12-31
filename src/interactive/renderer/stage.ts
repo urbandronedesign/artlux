@@ -7,7 +7,7 @@ import type { StageNow, StageRun, StageSaid } from '../preload/stage.ts';
 import { createKnown } from './known.ts';
 import { doorOf } from './door.ts';
 import { filesOf } from './files.ts';
-import { createPresence } from './presence.ts';
+import { createPresence, fingersOn } from './presence.ts';
 import { run } from './visit.ts';
 import type { Running } from './visit.ts';
 
@@ -37,8 +37,8 @@ export function createStageRuns(o: { /** An engine plays the room. */ wanted: ()
     let use = false, visit = false;
     const r = run(is.project, createLive(), is.visit, { table: is.table, printed: null }, { door: doorOf(is.side), who: WHO[is.side], session: n, room: () => { /* Main has it from the project itself. */ }, frame: f => { if (air === n && o.wanted()) window.ix.frame(n, f); } }, filesOf(n), {
       held: is.held, known, air: () => air === n, facts: there => factsOf(o.now(), x.is.row, there), wish: wish => { if (air === n) say(n, { is: 'wish', wish }); },
-      played(play, out) {
-        const p = presence.see(performance.now(), play.table.touches.some(t => t.role === 'finger'), out.pucks, out.visit.visit);
+      played(play, out, screens) {
+        const p = presence.see(performance.now(), fingersOn(play.table.touches, screens), out.pucks, out.visit.visit, out.people);
         if (p.use !== use) say(n, { is: 'use', on: use = p.use });
         if (p.ended && visit) { say(n, { is: 'visit', on: false }); visit = false; }
         if (p.visit !== visit) say(n, { is: 'visit', on: visit = p.visit });

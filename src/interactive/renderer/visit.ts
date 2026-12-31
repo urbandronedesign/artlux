@@ -1,7 +1,7 @@
 // The visit that runs beside the document: one image after the other, with the hands and the clock of the simulated table. Outside React, so it goes on whatever is drawn.
 // The main process gets the room of each image here for the real outputs. The table in the room is another page beside the one in the app: both get every image, and its touches are played here.
 import { dateText, foldersOf, pucksOf } from '@artlux/ix-contracts';
-import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
+import type { Films, LogLine, PlayIn, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
 import { changeProject, playFrame, restorePlay, savePlay, startPlay, testTable } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import { cardsOf } from '@artlux/ix-canvas/times';
@@ -65,7 +65,7 @@ export interface Running {
 export interface Door { on(f: (what: 'wants' | 'lost' | 'gone') => void): () => void; ready(): void; port(p: MessagePort): void; dead(): void }
 export interface Sink { door: Door; /** Whose page draws the pictures. */ who: Who; /** Whose files it plays. */ session: number; room(r: Project['room']): void; frame(f: RoomFrame): void }
 /** A project of a show (stage.ts). `held`: it stands at its first image and shows it, but no time passes and nobody is heard. */
-export interface Onstage { held: boolean; known: FilesKnown; /** Its images go to the room. */ air(): boolean; facts(there: boolean): ShowFacts | undefined; wish(w: ShowWish): void; /** After each image that was played. */ played(play: Play, out: PlayOut): void }
+export interface Onstage { held: boolean; known: FilesKnown; /** Its images go to the room. */ air(): boolean; facts(there: boolean): ShowFacts | undefined; wish(w: ShowWish): void; /** After each image that was played. `screens`: the fingers on the screens in it. */ played(play: Play, out: PlayOut, screens?: PlayIn['screens']): void }
 interface Long { now: Films | undefined; /** Not in the save: they are read again. */ tables: FilesKnown['tables'] | undefined; folders: FilesKnown['folders'] | undefined }
 /** What this PC knows of the table of this project; and the printed pucks used last, for a project that is new here. */
 export interface Known { table: unknown; printed: readonly [number, number] | null }
@@ -202,7 +202,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
         pressed.image(play.project, out, f.screens);
         for (const w of out.show ?? []) stage?.wish(w);
         talk.said(out.said);
-        stage?.played(play, out);
+        stage?.played(play, out, f.screens);
         feed.push(out); glass(out); log.push(...out.log);
         av.project(play.project); av.image(out, play.frame.memory, stage?.air() ?? true, sim.speed);
         for (const x of f.hands) if (x.kind === 'press') fired.push({ run: x.run, node: x.node, pin: x.pin });

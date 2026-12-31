@@ -42,3 +42,9 @@ test('after a restart: no Left, no Entered at once, and no number twice; an old 
   const p = piece(); p.go(facts([[5, 0, 0], [6, 1, 0]])); const save = p.save(); assert.equal(save.people, 3); p.take(); p.restore(save); p.go(facts([[1, 0, 0]])); assert.deepEqual(p.out.values['0/who']!.Ids, [3]); assert.deepEqual(p.take(), []);
   const { people: _, ...old } = save; p.restore(old); p.go(facts([[1, 0, 0]])); assert.deepEqual(p.out.values['0/who']!.Ids, [1]); p.restore({ ...save, people: 'x' as never }); assert.deepEqual(p.go(facts([[1, 0, 0]])).Ids, [1]);
 });
+test('People.Count, through a Threshold, holds an Idle: the wire that its words tell of', () => {
+  const node = (use: string, more = {}) => ({ use: `artlux/${use}@1`, at: [0, 0] as [number, number], ...more }), base = autumn(), p: Project = { ...base, root: { nodes: { ...base.root.nodes, who: node('people'), some: node('threshold'), rest: node('idle', { set: { Seconds: 1 } }) }, wires: [...base.root.wires, { from: ['who', 'Count'], to: ['some', 'Value'] }, { from: ['some', 'Above'], to: ['rest', 'Somebody'] }] } };
+  let { play } = startPlay(p, 0), t = 0; const said: string[] = [];
+  const go = (ms: number, l: Who[]) => { for (let i = 0; i < ms / 100; i++) { t += 100; const r = playFrame(play, { t, touch: [], hands: [], people: facts(l) }); play = r.play; said.push(...r.out.fired.filter(f => f.node === 'rest').map(f => f.pin)); } return said.splice(0); };
+  assert.deepEqual(go(3000, [[1, 0, 0]]), [], 'somebody stands there'); assert.deepEqual(go(2000, []), ['Goes Idle']); assert.deepEqual(go(500, [[2, 1, 0]]), ['Goes Active']);
+});

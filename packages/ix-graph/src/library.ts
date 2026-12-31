@@ -285,10 +285,13 @@ const CODE: Record<string, Code<any>> = {
       for (const p of ctx.touches) look(`${p.id}`, p, 0, ctx.resumed);
       if (m.seen && Object.keys(m.seen).some(k => !Object.hasOwn(seen, k) && !ctx.resumed)) used = true;
       if (!m.seen) used = false;   // what lay there before is not somebody who comes
+      // Told from outside, such as by People: a level, not a moment. While it is on the time never runs out, and turning on wakes like a hand.
+      const somebody = i.Somebody === true;
+      if (somebody) used = true;
       // A film plays, or somebody reads: the time begins when that is over. It wakes nobody: the film of the rest itself may hold it.
       if (i.Busy === true && !done) last = ctx.t;
       // Used in the very image in which the time is over: somebody is there, so nothing is said.
-      if (!done && last + length <= ctx.t && !(used && last + length === ctx.t)) { fire.push({ pin: 'Goes Idle', t: last + length }); done = true; }
+      if (!done && !somebody && last + length <= ctx.t && !(used && last + length === ctx.t)) { fire.push({ pin: 'Goes Idle', t: last + length }); done = true; }
       if (used) { if (done) fire.push({ pin: 'Goes Active' }); last = ctx.t; done = false; }
       return { out: { Active: !done, Since: (ctx.t - last) / 1000 }, memory: { last, done, seen }, fire };
     },

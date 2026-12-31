@@ -64,6 +64,10 @@ export function people(p: Project): Told[] {
   // A puck without anything is dead for whoever puts it down.
   const has = new Set<PuckId>(uis.flatMap(u => u.pucks)), looked = new Set<string>(graphs(p).flatMap(({ graph }) => Object.values(graph.nodes).filter(n => n.use === 'artlux/puck@1').map(n => String(n.set?.Which ?? '1')))), code = graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => hasCode(n.use) && /\bpucks\b/.test(String(n.set?.Code))));
   if (uis.length && has.size === 1 && !code) { const k = [...has][0]!, other = k === 1 ? 2 : 1; if (!looked.has(String(other))) { const u = uis.find(u => u.pucks.includes(k))!; out.push({ key: `alone ${other}`, text: `Puck ${other} has nothing: a second person who puts it down sees nothing. Is this piece for one puck only? For both: ${JSON.stringify({ do: 'setPuck', ...(u.graph !== 'root' && { graph: u.graph }), id: u.id, puck: null })}.` }); } }
+  // Idle hears fingers and pucks by itself, people not (people start nothing by themselves): a full floor would count as nobody.
+  if (graphs(p).some(({ graph }) => Object.values(graph.nodes).some(n => n.use === PEOPLE))) for (const { path, graph } of graphs(p)) for (const [i, n] of Object.entries(graph.nodes)) {
+    if (n.use === 'artlux/idle@1' && n.in?.Somebody === undefined && !graph.wires.some(w => w.to[0] === i && w.to[1] === 'Somebody')) out.push({ key: `somebody ${path} ${i}`, text: `${quote(nodeName(p, n, i), 60)} (${path}/${id(i)}) does not notice people: who only stands on the floor counts as nobody. Wire "Count" of a People node to a Threshold (Limit 0.5), and its "Above" to "Somebody" of this Idle.` });
+  }
   const nothing = beginning(p); if (nothing) out.push({ key: 'beginning', text: nothing });
   return out;
 }

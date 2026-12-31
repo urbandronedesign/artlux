@@ -142,7 +142,7 @@ export const NODE_HELP: HelpPatch[] = [
     notes: ['At is the place of your finger. When you lift it, the last place stays.', 'Count says how many fingers there are. Tapped is an event: a finger that comes and goes at once.'],
     columns: [{ touches: node('touches') }, { place: node('transform-2d'), shine: node('animator', { Seconds: 1, Mode: 'Go and come back' }) }, { kite: scene(), layer: layer() }, { table: table() }], wires: 'touches.At > place.At; touches.Tapped > shine.Play; kite.Scene > layer.Scene; place.Transform > layer.Transform; shine.Value > layer.Glow; layer.3D Scene > table.3D Scene' }),
   patch({ use: of('idle'), title: 'Idle: nobody is there', show: 'table', tryThis: 'Do not touch the table for 3 seconds: the strip gets cold. Then touch it.',
-    notes: ['Active is on while somebody uses the table. After 3 seconds without a hand it goes off.', 'In a real piece take 60 seconds or more. Goes Idle can bring the story back to its beginning.'],
+    notes: ['Active is on while somebody uses the table. After 3 seconds without a hand it goes off.', 'In a real piece take 60 seconds or more. Goes Idle can bring the story back to its beginning.', 'People on a floor are not heard by themselves. Wire People.Count, through a Threshold, to Somebody.'],
     columns: [{ idle: node('idle', { Seconds: 3 }) }, { soft: node('damper') }, { mix: coldToWarm() }, { lamps: strip() }], wires: 'idle.Active > soft.Input; soft.Output > mix.Value; mix.Colour > lamps.Colour' }),
   // ── outputs ──
   patch({ use: of('table'), title: 'Table: what lies on what', show: 'table', tryThis: 'Look at the table: the page of the puck stands above the kite. Move the puck onto the kite.',

@@ -111,7 +111,8 @@ House*. Build the next one, and say it again. By hand: choose its nodes, press C
 
 **Go from one to the next.** In the Automata, draw an arrow from scene to scene. *Fade* on the arrow makes the change soft:
 0.6 s for a tap, 1.5 s for a walk into the next place. For the way back when nobody is there, wire **Idle** to a word of the
-Automata, and draw an arrow from each scene to the first one. A film that is longer than this time must not be cut off: let the
+Automata, and draw an arrow from each scene to the first one. *Idle* does not hear [people on the floor](#people-on-the-floor) by
+itself: wire *Count* of *People* to a *Threshold*, and its *Above* to **Somebody** of *Idle*. A film that is longer than this time must not be cut off: let the
 state that plays it set a channel to on, wire that channel to **Busy** of *Idle*, and let the next state set it to off.
 
 **The same puck, another meaning.** Choose the page of a puck, and look at **While** in its details. With *always*, the puck
@@ -377,6 +378,12 @@ the picture nobody does.
 | to walk around a 3D model | **TouchOrbit** with an **OrbitCamera** |
 | to select a part of a 3D model | **ModelParts** |
 
+**Is somebody inside a place?** Take **HitZone**: wire *Points* of *Touches* to its *Points*, and set *Zone At* and
+*Width*. *Inside* is on while somebody is there, and *Time* says for how long. A finger or a person that flickers at the
+edge makes events again and again. Under **More**, **In After** lets one count only after that many seconds, and **Out
+After** goes on counting it that long after it left or vanished. Wire the numbers to **Ids** (*Id* of *Touches*), and
+this follows each one, also when another one in the list goes away.
+
 *Touches*, *TouchGesture* and *TouchOrbit* have a setting **Where**: the table, one screen, or all. *Touchable* and
 *ModelParts* need none: they work wherever their picture is shown.
 
@@ -410,6 +417,7 @@ and where each one is.
 | to know how long somebody stays | *Duration*, in seconds. *Speed* and *Direction* are there too |
 | to know whether somebody stands in one place | *Points*, to a *HitZone* |
 | a copy with a memory for each person | *Ids*, to *Key* of a *ForEach* |
+| the way back when the floor is empty | *Count*, to a *Threshold*, and its *Above* to **Somebody** of *Idle* |
 
 All lists have the same order: who came first is first. When somebody leaves, the others move up. The numbers in *Ids*
 begin at 1 in each visit, stay with the person, and nobody else gets them.

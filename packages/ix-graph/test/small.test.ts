@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GraphNode, Order, Project, Value } from '@artlux/ix-contracts';
-import { cuts, event, n, near, part, play, project, random, rate, run, visit } from './help.ts';
+import { evaluateFrame, registry, startFrame } from '../src/index.ts';
+import { cuts, event, freeze, json, n, near, part, play, project, random, rate, run, visit } from './help.ts';
 
 type In = Record<string, Value>;
 const vals = (i: In) => Object.fromEntries(Object.entries(i).map(([k, value]) => [k, { value }])), pt = (x: number, y: number) => ({ x, y });
@@ -123,6 +124,77 @@ test('HitZone: every place with every zone, which one it is, and how many are to
   const v = play(p, visit(), [16]).last.values['0/a']!; assert.deepEqual([v.Inside, v.Zone, v.Count], [[false, true, true], 1, [0, 1, 1]]);
   const none = play(zone({}, {}, { g: n('grid-spread', { in: vals({ Columns: 0 }) }) }, 'g.Points > a.Zone At'), visit(), [16]).last.values['0/a']!; assert.deepEqual([none.Inside, none.Zone, none.Count], [[], -1, []]);
   const many = play(zone({}, {}, { g: n('grid-spread', { in: vals({ Columns: 50, Rows: 50 }) }) }, 'g.Points > a.Zone At'), visit(), [16]); assert.equal((many.last.values['0/a']!.Inside as Value[]).length, 1000); assert.match(many.problems[0]!.text, /first 1000 of 2500/);
+});
+
+type Values = Record<string, Value>;
+/** Points made by hand, one image after the other; 100 ms each, from 100 on. `i` changes by image: 'Points', 'Ids', 'Here'. */
+const crowd = (l: In[], fixed: In = {}, o: { save?: boolean; resumed?: number; times?: number[] } = {}) => {
+  const times = o.times ?? l.map((_, k) => (k + 1) * 100);
+  let state = startFrame(); const fired: string[] = [], seen: Values[] = [], memory: unknown[] = [];
+  times.forEach((t, k) => {
+    const p = freeze(project({ a: n('hit-zone', { in: vals({ ...fixed, ...l[k]! }) }) }));
+    const r = evaluateFrame(p, registry, freeze(visit()), freeze(state), freeze({ t, orders: [], pucks: [], touches: [], ...(o.resumed === t && { resumed: true }) }));
+    assert.deepEqual(r.problems, []);
+    state = o.save ? json(r.state) : r.state; seen.push(r.values['0/a']!); memory.push(json(r.state.memory['0/a']));
+    fired.push(...r.inputs.flatMap(f => f.kind === 'fired' && f.pin.startsWith('Goes') ? [`${f.pin} ${t}`] : []));
+  });
+  return { fired, seen, memory, of: (pin: string) => seen.map(v => v[pin]) };
+};
+const P = (...x: (number | null)[]) => x.map(v => pt(v ?? 999, 0)), two = { 'Zone At': [pt(0, 0), pt(1000, 0)], Width: 100, Margin: 40 };
+test('HitZone: the margin, the waiting and the leaving follow the number of Ids', () => {
+  // Three people; the first leaves the list, so the others move up in it. Both are in the margin then, and the margin holds only who was in.
+  const l = [{ Points: P(500, 0, 1000), Ids: [7, 8, 9] }, { Points: P(80, 1080), Ids: [8, 9] }, { Points: P(80, 1080), Ids: [8, 9] }];
+  const r = crowd(l, two); assert.deepEqual(r.of('Count'), [[1, 1], [1, 1], [1, 1]]); assert.deepEqual(r.fired, []);
+  assert.deepEqual(crowd(l.map(i => ({ Points: i.Points })), two).of('Count')[1], [0, 0], 'by place it holds the wrong ones');
+  // Waiting goes on for the same number in another place of the list.
+  const w = crowd([{ Points: P(500, 500), Ids: [1, 2] }, { Points: P(500, 0), Ids: [1, 2] }, { Points: P(0), Ids: [2] }, { Points: P(0), Ids: [2] }], { ...two, 'In After': 0.2 });
+  assert.deepEqual(w.fired, ['Goes In 400']);
+  // Shorter than Points: the rest go by place. Twice the same: the first counts.
+  assert.deepEqual(crowd([{ Points: P(0, 0, 0), Ids: [5] }], two).of('Count'), [[3, 0]]);
+  assert.deepEqual(crowd([{ Points: P(0, 1000), Ids: [5, 5] }], two).of('Count'), [[1, 0]]);
+});
+test('HitZone: In After and Out After, and a flicker makes no event', () => {
+  const set = { ...two, 'In After': 0.2, 'Out After': 0.5 }, on = { Points: P(0) }, off = { Points: P(500) }, gone = { Points: [] as ReturnType<typeof pt>[] };
+  // A first image with nobody, so that who comes is new.
+  assert.deepEqual(crowd([off, on, off, on, off, off, off, off, off, off, off], set).fired, [], 'out within In After: never came');
+  const r = crowd([off, on, on, on, off, on, gone, on, off, off, off, off, off, off], set);
+  assert.deepEqual(r.fired, ['Goes In 400', 'Goes Out 1400'], 'exact to the image');
+  assert.deepEqual(r.of('Count').map(c => (c as number[])[0]), [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+  // Gone from the list, and by Here off.
+  assert.deepEqual(crowd([on, gone, gone, gone, gone, gone, gone], set).fired, ['Goes Out 700']);
+  assert.deepEqual(crowd([on, { ...on, Here: false }, { ...on, Here: false }], { ...two, 'Out After': 0.2 }).fired, [], 'not yet');
+  assert.deepEqual(crowd([on, { ...on, Here: false }, { ...on, Here: false }, { ...on, Here: false }], { ...two, 'Out After': 0.2 }).fired, ['Goes Out 400']);
+  // Gone from the list keeps the margin; seen outside does not.
+  assert.deepEqual(crowd([on, gone, { Points: P(80) }, { Points: P(80) }], { ...two, 'Out After': 0.2 }).fired, []);
+  assert.deepEqual(crowd([on, off, { Points: P(80) }, { Points: P(80) }], { ...two, 'Out After': 0.2 }).fired, ['Goes Out 400']);
+  // A time that does not move lets nobody wait longer; uneven images are exact too.
+  assert.deepEqual(crowd([off, on, on, on, on], set, { times: [10, 20, 20, 20, 219] }).fired, []);
+  assert.deepEqual(crowd([off, on, on], set, { times: [10, 20, 220] }).fired, ['Goes In 220']);
+});
+test('HitZone: first image and after a restart, who is inside counts at once and is quiet', () => {
+  const set = { ...two, 'In After': 1 };
+  const first = crowd([{ Points: P(0) }], set); assert.deepEqual([first.of('Count')[0], first.fired], [[1, 0], []]);
+  const again = crowd([{ Points: P(500) }, { Points: P(0) }, { Points: P(0) }], set, { resumed: 200 }); assert.deepEqual([again.of('Count')[1], again.fired], [[1, 0], []]);
+});
+test('HitZone: Time goes on over a change of persons, and is 0 when empty', () => {
+  const one = { 'Zone At': pt(0, 0), Width: 100 };
+  const r = crowd([{ Points: P(500) }, { Points: P(0, 500) }, { Points: P(0, 500) }, { Points: P(500, 0) }, { Points: P(500, 0) }, { Points: P(500, 500) }, { Points: P(0) }], one);
+  assert.deepEqual(r.of('Time'), [0, 0, 0.1, 0.2, 0.3, 0, 0]); assert.deepEqual(r.fired, ['Goes In 200', 'Goes Out 600', 'Goes In 700']);
+  assert.deepEqual(crowd([{ Points: P(0) }, { Points: P(0) }], { 'Zone At': [pt(0, 0), pt(1000, 0)], Width: 100 }).of('Time'), [[0, 0], [0.1, 0]]);
+});
+test('HitZone: a saved visit, its memory, empty lists and the most', () => {
+  const set = { ...two, 'In After': 0.2, 'Out After': 0.5 }, l = [{ Points: P(500), Ids: [1] }, { Points: P(0), Ids: [1] }, { Points: P(0), Ids: [1] }, { Points: P(0), Ids: [1] }, { Points: [], Ids: [] }, { Points: [], Ids: [] }];
+  const a = crowd(l, set), b = crowd(l, set, { save: true }); assert.deepEqual([b.fired, b.of('Time')], [a.fired, a.of('Time')]); assert.deepEqual(a.fired, ['Goes In 400']);
+  // Without waits and numbers it remembers what it always did, and since when.
+  assert.deepEqual(crowd([{ Points: P(0) }], two).memory[0], { sig: (crowd([{ Points: P(0) }], two).memory[0] as { sig: unknown }).sig, m: { n: 2, pairs: [0], since: [100, null] } });
+  // What an older version saved: only n and pairs.
+  const p = freeze(project({ a: n('hit-zone', { in: vals({ ...two, Points: P(0) }) }) })), one = evaluateFrame(p, registry, visit(), startFrame(), { t: 100, orders: [], pucks: [], touches: [] });
+  const old = json(one.state); (old.memory['0/a'] as { m: unknown }).m = { n: 2, pairs: [0] };
+  const two2 = evaluateFrame(p, registry, visit(), old, { t: 200, orders: [], pucks: [], touches: [] });
+  assert.deepEqual([two2.problems, two2.values['0/a']!.Count, two2.values['0/a']!.Time, two2.inputs.filter(f => f.kind === 'fired')], [[], [1, 0], [0, 0], []]);
+  assert.deepEqual(crowd([{ Points: [] }, { Points: [] }], { 'Zone At': [], 'Out After': 1 }).of('Count'), [[], []]);
+  const many = crowd([{}, {}], { Points: Array.from({ length: 100 }, () => pt(0, 0)), Ids: Array.from({ length: 100 }, (_, k) => k), 'Zone At': Array.from({ length: 1000 }, () => pt(0, 0)), 'In After': 1, 'Out After': 1 });
+  assert.equal((many.of('Time')[1] as number[]).length, 1000); assert.equal((many.of('Count')[1] as number[])[999], 100);
 });
 
 // ---- Glide and Keys

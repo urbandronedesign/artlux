@@ -22,6 +22,11 @@ You can carry the folder to another PC: everything is in it. How each screen sta
 | **Wait for visitors** | When a change is due while somebody plays, it waits so long at most: 1 to 30 minutes, or *No* | 5 min |
 | **Fade** | How softly one project gives way to the next: 0 to 10 s. Each row can have a number of its own | 1 s |
 
+**Who is a visitor.** A finger on the table or on a screen, a puck, and, with the node *People*, somebody on the floor.
+A visit begins when the first one comes and ends when nobody has been there for 20 seconds. Somebody who has not moved
+0.3 m for 10 minutes does not count any more: a sensor may take a chair for a person, and the chair would hold up the
+show for ever.
+
 To change the order, pull a row, or use the arrow keys on its handle. The button **…** of a row has: **Play it now** (or
 **Start the show here**), **Edit**, **Leave it out**, **Once more in the list** and **Remove from the list**.
 
