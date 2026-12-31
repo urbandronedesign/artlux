@@ -36,7 +36,7 @@ export const MATHS: Task[] = [
       const r = await j.room(), near = (l: Look, to: number) => { const t = time(l); return t !== null && Math.abs(t - to) <= 1; }; await r.place(1); await r.wait(500); await r.turn(1, 180); await r.wait(1500); const a = await r.look(); j.is('half', near(a, 150), text(a));
       await r.turn(1, 90); await r.wait(1500); const b = await r.look(); j.is('minutes', near(b, 225), text(b)); await r.turn(1, 78 - 270); await r.wait(1500); const c = await r.look(); j.is('zeros', near(c, 65), text(c));
     } },
-  { id: 'm3-double', group: 'M', level: 'easy', language: 'en', title: 'The double of a number', start: room('Double', 'Table', 'Wall'), talk: ['Around puck 1 there is a slider "Size" from 0 to 10. Wall shows the double of it.'],
+  { id: 'm3-double', group: 'M', level: 'easy', language: 'en', title: 'The double of a number', start: room('Double', 'Table', 'Wall'), talk: ['Add a slider "Size" from 0 to 10 around puck 1. Wall shows the double of it.'],
     points: { slider: { say: 'I do not see the slider around the puck.' }, double: { say: 'Wall should show the double of the slider.', needs: ['slider'] } },
     async judge(j) { const r = await j.room(); await r.place(1); await r.wait(1000); const seen: string[] = []; let ok = true, right = true; for (const v of [5, 3, 10, 0]) { ok = await set(r, v) && ok; const l = await r.look(); seen.push(text(l)); right &&= shows(l, 2 * v, 0.25); } j.is('slider', ok); j.is('double', right, seen); } },
   { id: 'm4-repair', group: 'M', level: 'easy', language: 'en', title: 'A formula that is written wrong', start: () => broken(), talk: ['The number on Wall is always 0. It should be the width of the slider times 6. Repair it.'],
@@ -46,7 +46,7 @@ export const MATHS: Task[] = [
 const FRENCH: Record<string, string> = {
   'm1-price': 'Autour du puck 1 il y a deux sliders, "Adults" et "Children", de 0 à 10. Wall affiche le prix : 12 pour un adulte, 5 pour un enfant. Au dessus de 50 c\'est un dixième de moins.',
   'm2-minutes': 'Quand je tourne le puck 1, Wall affiche un temps : un tour complet c\'est 5 minutes. Un demi tour affiche 2:30.',
-  'm3-double': 'Autour du puck 1 il y a un slider "Size" de 0 à 10. Wall affiche le double.',
+  'm3-double': 'Ajoute un slider "Size" de 0 à 10 autour du puck 1. Wall affiche le double.',
   'm4-repair': 'Le nombre sur Wall est toujours 0. Il doit être la largeur du slider fois 6. Répare le.',
 };
 export const TASKS: Task[] = MATHS.flatMap(t => [t, inFrench(t, FRENCH[t.id]!)]);
