@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "areas": {
+    "floor": {
+      "name": "Floor",
+      "kind": "people",
+      "from": "SOL",
+      "place": {
+        "by": "numbers",
+        "height": 3.125,
+        "mirror": false,
+        "turn": 0,
+        "width": 5.825,
+        "x": 0,
+        "y": 0
+      },
+      "screens": ["floor"]
+    },
+    "wall": {
+      "name": "Wall",
+      "kind": "touch",
+      "from": "MUR",
+      "place": {
+        "by": "numbers",
+        "height": 3.125,
+        "mirror": false,
+        "turn": 0,
+        "width": 5.825,
+        "x": 0,
+        "y": 0
+      },
+      "screens": ["wall"]
+    }
+  },
+  "outputs": {
+    "floor": {
+      "name": "Floor",
+      "kind": "screen",
+      "height": 1080,
+      "width": 1920
+    },
+    "wall": {
+      "name": "Wall",
+      "kind": "screen",
+      "height": 1080,
+      "width": 1920
+    }
+  }
+}

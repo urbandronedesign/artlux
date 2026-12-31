@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "channels": {
+    "picture": {
+      "name": "wall/picture",
+      "kind": "number",
+      "of": "table",
+      "start": 0,
+      "write": "logic"
+    },
+    "stone": {
+      "name": "wall/stone",
+      "kind": "number",
+      "of": "table",
+      "start": 0,
+      "write": "all"
+    }
+  }
+}

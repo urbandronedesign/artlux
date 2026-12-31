@@ -366,6 +366,9 @@ says which glass you need, which node does what, and what happens when pucks and
 The example [Interactive orbit](../examples/interactive-orbit/README.md) is a whole piece: a model on the table to turn,
 to zoom and to select parts of.
 
+For a room with a floor and a wall and no table, open [Pond](../examples/interactive-floor/README.md): water, koi
+and three stones to stand on, to try with simulated people.
+
 ### Which touch screen works
 
 - **Any touch screen that the computer knows as one.** Nothing is set up in ArtLux: when a finger works on the desktop

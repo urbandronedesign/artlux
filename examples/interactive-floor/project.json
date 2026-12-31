@@ -1,0 +1,993 @@
+{
+  "format": 1,
+  "name": "Pond",
+  "root": {
+    "nodes": {
+      "across": {
+        "name": "Three places",
+        "use": "artlux/linear-spread@1",
+        "at": [0, 368],
+        "in": {
+          "Count": {
+            "value": 3
+          },
+          "Width": {
+            "value": 1620
+          }
+        }
+      },
+      "aside": {
+        "name": "Swim aside",
+        "use": "artlux/push-away@1",
+        "at": [544, 784],
+        "in": {
+          "Radius": {
+            "value": 340
+          },
+          "Soft": {
+            "value": 0.8
+          }
+        }
+      },
+      "back": {
+        "name": "Tail",
+        "use": "artlux/draw-picture@1",
+        "at": [1360, 1400],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "bed": {
+        "name": "Water below",
+        "use": "artlux/draw-picture@1",
+        "at": [1088, 2096],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "bright": {
+        "name": "Light of each",
+        "use": "artlux/formula@1",
+        "at": [0, 2472],
+        "set": {
+          "Formula": "A * 0.95"
+        }
+      },
+      "clock": {
+        "name": "Time",
+        "use": "artlux/stopwatch@1",
+        "at": [0, 1528]
+      },
+      "colours": {
+        "name": "Rose, gold, jade",
+        "use": "artlux/from-hsl@1",
+        "at": [272, 2096],
+        "in": {
+          "Lightness": {
+            "value": 0.66
+          },
+          "Saturation": {
+            "value": 0.95
+          }
+        }
+      },
+      "come": {
+        "name": "The koi comes",
+        "use": "artlux/damper@1",
+        "at": [544, 4424],
+        "in": {
+          "Time": {
+            "value": 2.6
+          }
+        },
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "fade": {
+        "name": "Ring fade",
+        "use": "artlux/formula@1",
+        "at": [544, 1728],
+        "set": {
+          "Formula": "(1 - A) * (1 - A) * 0.8"
+        }
+      },
+      "fish": {
+        "name": "Fish alone",
+        "use": "artlux/renderer-2d@1",
+        "at": [1360, 784],
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "fishAt": {
+        "name": "Fish places",
+        "use": "artlux/point-join@1",
+        "at": [272, 784]
+      },
+      "floor": {
+        "name": "Floor",
+        "use": "artlux/screen@1",
+        "at": [1632, 2096],
+        "set": {
+          "Output": "floor"
+        }
+      },
+      "front": {
+        "name": "Wall picture",
+        "use": "artlux/renderer-2d@1",
+        "at": [1088, 4944],
+        "in": {
+          "Background": {
+            "value": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            }
+          },
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "fx": {
+        "name": "Across",
+        "use": "artlux/wanderer@1",
+        "at": [0, 784],
+        "in": {
+          "Count": {
+            "value": 7
+          },
+          "Seed": {
+            "value": 4
+          },
+          "Speed": {
+            "value": 0.04
+          },
+          "Width": {
+            "value": 1600
+          }
+        },
+        "set": {
+          "Fixed": true
+        }
+      },
+      "fy": {
+        "name": "Down",
+        "use": "artlux/wanderer@1",
+        "at": [0, 984],
+        "in": {
+          "Count": {
+            "value": 7
+          },
+          "Seed": {
+            "value": 12
+          },
+          "Speed": {
+            "value": 0.04
+          },
+          "Width": {
+            "value": 820
+          }
+        },
+        "set": {
+          "Fixed": true
+        }
+      },
+      "glow": {
+        "name": "Glow",
+        "use": "artlux/soft@1",
+        "at": [816, 2096],
+        "in": {
+          "Glow": {
+            "value": 55
+          }
+        }
+      },
+      "ground": {
+        "name": "Floor picture",
+        "use": "artlux/renderer-2d@1",
+        "at": [1360, 2096],
+        "in": {
+          "Background": {
+            "value": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            }
+          },
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "group1": {
+        "use": "artlux/note@1",
+        "at": [0, 0],
+        "set": {
+          "Text": "PEOPLE AND STONES\n\nPeople says where everybody on the floor is. Three stones lie in a row, written down once as a list of places. HitZone says who stands on which one, after half a second.",
+          "Width": 700
+        }
+      },
+      "group2": {
+        "use": "artlux/note@1",
+        "at": [0, 664],
+        "set": {
+          "Text": "FISH\n\nSeven koi go about slowly and turn to look where they go. PushAway makes them swim aside when somebody comes near.",
+          "Width": 700
+        }
+      },
+      "group3": {
+        "use": "artlux/note@1",
+        "at": [0, 1280],
+        "set": {
+          "Text": "WHERE ONE WALKS\n\nA soft light stays for two seconds where somebody went (Feedback). A ring opens around each one, again and again. The water bends with both.",
+          "Width": 700
+        }
+      },
+      "group4": {
+        "use": "artlux/note@1",
+        "at": [0, 1976],
+        "set": {
+          "Text": "THE FLOOR\n\nThe water with the fish in it, and on top the three stones. A stone that somebody stands on gets its colour: rose, gold or jade.",
+          "Width": 700
+        }
+      },
+      "group5": {
+        "use": "artlux/note@1",
+        "at": [0, 3024],
+        "set": {
+          "Text": "WHICH PICTURE\n\nWhoever stepped on a stone last chooses the picture of the wall; three stones at once give the fourth. Idle hears the people too (Somebody): after 20 seconds with nobody, the wall is quiet again.",
+          "Width": 700
+        }
+      },
+      "group6": {
+        "use": "artlux/note@1",
+        "at": [0, 3696],
+        "set": {
+          "Text": "A HAND ON THE WALL\n\nA finger (or a hand, with a sensor at the wall) makes rings where it is, and one koi comes swimming to it. It goes again after a while.",
+          "Width": 700
+        }
+      },
+      "group7": {
+        "use": "artlux/note@1",
+        "at": [0, 4824],
+        "set": {
+          "Text": "THE WALL\n\nOne shader draws the five pictures of the pond. Transition makes the change from one to the next soft.",
+          "Width": 700
+        }
+      },
+      "grow": {
+        "name": "Ring size",
+        "use": "artlux/formula@1",
+        "at": [544, 1576],
+        "set": {
+          "Formula": "90 + 240 * A"
+        }
+      },
+      "guest": {
+        "name": "The koi of the wall",
+        "use": "artlux/svg-file@1",
+        "at": [816, 5144],
+        "in": {
+          "Size": {
+            "value": 125
+          }
+        },
+        "set": {
+          "File": "assets/koi.svg"
+        }
+      },
+      "halo": {
+        "name": "Stone light",
+        "use": "artlux/circle@1",
+        "at": [1088, 2296],
+        "in": {
+          "Radius": {
+            "value": 205
+          }
+        }
+      },
+      "handFade": {
+        "name": "Hand ring fade",
+        "use": "artlux/formula@1",
+        "at": [544, 4272],
+        "set": {
+          "Formula": "(1 - A) * 0.9"
+        }
+      },
+      "handLine": {
+        "name": "Line of a hand",
+        "use": "artlux/stroke@1",
+        "at": [816, 3968],
+        "in": {
+          "Width": {
+            "value": 14
+          }
+        }
+      },
+      "handRing": {
+        "name": "Hand ring",
+        "use": "artlux/circle@1",
+        "at": [1088, 3992]
+      },
+      "handSize": {
+        "name": "Hand ring size",
+        "use": "artlux/formula@1",
+        "at": [544, 4120],
+        "set": {
+          "Formula": "170 + 220 * A"
+        }
+      },
+      "hands": {
+        "name": "Hands",
+        "use": "artlux/touches@1",
+        "at": [0, 3816],
+        "set": {
+          "Units": "Picture",
+          "Where": "wall"
+        }
+      },
+      "haze": {
+        "name": "Haze",
+        "use": "artlux/soft@1",
+        "at": [816, 2272],
+        "in": {
+          "Blur": {
+            "value": 70
+          }
+        }
+      },
+      "here": {
+        "name": "The koi is seen",
+        "use": "artlux/damper@1",
+        "at": [544, 4576],
+        "in": {
+          "Time": {
+            "value": 1.2
+          }
+        }
+      },
+      "hue": {
+        "name": "Colour of each",
+        "use": "artlux/formula@1",
+        "at": [0, 2320],
+        "set": {
+          "Formula": "if(A < 0 - 100, 0.93, if(A > 100, 0.43, 0.11))"
+        }
+      },
+      "kept": {
+        "name": "Two seconds",
+        "use": "artlux/feedback-fx@1",
+        "at": [1088, 1400],
+        "in": {
+          "Stay": {
+            "value": 0.975
+          },
+          "Zoom": {
+            "value": 1
+          }
+        }
+      },
+      "koi": {
+        "name": "Koi",
+        "use": "artlux/svg-file@1",
+        "at": [1088, 784],
+        "set": {
+          "File": "assets/koi.svg"
+        }
+      },
+      "lie": {
+        "name": "Turn of each stone",
+        "use": "artlux/formula@1",
+        "at": [0, 2776],
+        "set": {
+          "Formula": "A * 0.075"
+        }
+      },
+      "line": {
+        "name": "Ring line",
+        "use": "artlux/stroke@1",
+        "at": [816, 1720],
+        "in": {
+          "Width": {
+            "value": 16
+          }
+        }
+      },
+      "lit": {
+        "name": "Light on a stone",
+        "use": "artlux/damper@1",
+        "at": [816, 120],
+        "in": {
+          "Time": {
+            "value": 0.7
+          }
+        }
+      },
+      "logic": {
+        "name": "Wall pictures",
+        "use": "automata",
+        "at": [1088, 3144],
+        "machine": {
+          "first": "quiet",
+          "arrows": [
+            { "id": "quiet-lilies", "from": "quiet", "to": "lilies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 1 }] } } },
+            { "id": "quiet-moon", "from": "quiet", "to": "moon", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 2 }] } } },
+            { "id": "quiet-flies", "from": "quiet", "to": "flies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 3 }] } } },
+            { "id": "quiet-all", "from": "quiet", "to": "all", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 4 }] } } },
+            { "id": "lilies-moon", "from": "lilies", "to": "moon", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 2 }] } } },
+            { "id": "lilies-flies", "from": "lilies", "to": "flies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 3 }] } } },
+            { "id": "lilies-all", "from": "lilies", "to": "all", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 4 }] } } },
+            { "id": "moon-lilies", "from": "moon", "to": "lilies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 1 }] } } },
+            { "id": "moon-flies", "from": "moon", "to": "flies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 3 }] } } },
+            { "id": "moon-all", "from": "moon", "to": "all", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 4 }] } } },
+            { "id": "flies-lilies", "from": "flies", "to": "lilies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 1 }] } } },
+            { "id": "flies-moon", "from": "flies", "to": "moon", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 2 }] } } },
+            { "id": "flies-all", "from": "flies", "to": "all", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 4 }] } } },
+            { "id": "all-lilies", "from": "all", "to": "lilies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 1 }] } } },
+            { "id": "all-moon", "from": "all", "to": "moon", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 2 }] } } },
+            { "id": "all-flies", "from": "all", "to": "flies", "when": { "value": { "all": [{ "channel": "stone", "op": "is", "value": 3 }] } } },
+            { "id": "lilies-quiet", "from": "lilies", "to": "quiet", "when": { "word": "Nobody" } },
+            { "id": "moon-quiet", "from": "moon", "to": "quiet", "when": { "word": "Nobody" } },
+            { "id": "flies-quiet", "from": "flies", "to": "quiet", "when": { "word": "Nobody" } },
+            { "id": "all-quiet", "from": "all", "to": "quiet", "when": { "word": "Nobody" } }
+          ],
+          "states": {
+            "all": {
+              "name": "All three",
+              "at": [500, 120],
+              "sets": [
+                { "to": 4, "channel": "picture" }
+              ]
+            },
+            "flies": {
+              "name": "Fireflies",
+              "at": [380, 260],
+              "sets": [
+                { "to": 3, "channel": "picture" }
+              ]
+            },
+            "lilies": {
+              "name": "Lilies",
+              "at": [0, 120],
+              "sets": [
+                { "to": 1, "channel": "picture" }
+              ]
+            },
+            "moon": {
+              "name": "Moon",
+              "at": [160, 260],
+              "sets": [
+                { "to": 2, "channel": "picture" }
+              ]
+            },
+            "quiet": {
+              "name": "Quiet",
+              "at": [240, 0],
+              "sets": [
+                { "to": 0, "channel": "picture" }
+              ]
+            }
+          }
+        }
+      },
+      "look": {
+        "name": "The koi looks",
+        "use": "artlux/heading@1",
+        "at": [816, 4120],
+        "in": {
+          "Smooth": {
+            "value": 0.4
+          }
+        },
+        "set": {
+          "Looks": "Right",
+          "Upright": false
+        }
+      },
+      "many": {
+        "name": "Stones taken",
+        "use": "artlux/sum@1",
+        "at": [0, 3296]
+      },
+      "marks": {
+        "name": "Marks in the water",
+        "use": "artlux/renderer-2d@1",
+        "at": [1632, 1400],
+        "in": {
+          "Background": {
+            "value": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            }
+          },
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "newest": {
+        "name": "Newest stone",
+        "use": "artlux/formula@1",
+        "at": [0, 3144],
+        "set": {
+          "Formula": "if(A, 10000 - B, 0)"
+        }
+      },
+      "phase": {
+        "name": "Ring phase",
+        "use": "artlux/formula@1",
+        "at": [272, 1576],
+        "set": {
+          "Formula": "(A * 0.5 + B * 0.37) % 1"
+        }
+      },
+      "places": {
+        "name": "Stone places",
+        "use": "artlux/point-join@1",
+        "at": [272, 120],
+        "in": {
+          "Y": {
+            "value": 200
+          }
+        }
+      },
+      "pool": {
+        "name": "Pool of light",
+        "use": "artlux/fill-paint@1",
+        "at": [544, 2400]
+      },
+      "pulse": {
+        "name": "Ring phase of a hand",
+        "use": "artlux/formula@1",
+        "at": [272, 4216],
+        "set": {
+          "Formula": "(A * 0.7) % 1"
+        }
+      },
+      "rest": {
+        "name": "Nobody there",
+        "use": "artlux/idle@1",
+        "at": [272, 3272],
+        "set": {
+          "Seconds": 20
+        }
+      },
+      "ring": {
+        "name": "Lit ring",
+        "use": "artlux/stroke@1",
+        "at": [544, 2248],
+        "in": {
+          "Width": {
+            "value": 26
+          }
+        }
+      },
+      "rings": {
+        "name": "Rings",
+        "use": "artlux/circle@1",
+        "at": [1088, 1576]
+      },
+      "rocks": {
+        "name": "Stones",
+        "use": "artlux/svg-file@1",
+        "at": [1088, 2472],
+        "in": {
+          "Size": {
+            "value": 400
+          }
+        },
+        "set": {
+          "File": "assets/stone.svg"
+        }
+      },
+      "shown": {
+        "name": "Picture",
+        "use": "artlux/channel@1",
+        "at": [0, 4944],
+        "set": {
+          "Channel": "picture"
+        }
+      },
+      "sizes": {
+        "name": "Sizes",
+        "use": "artlux/linear-spread@1",
+        "at": [816, 960],
+        "in": {
+          "Centre": {
+            "value": 132
+          },
+          "Count": {
+            "value": 7
+          },
+          "Width": {
+            "value": 80
+          }
+        }
+      },
+      "soft": {
+        "name": "Soft",
+        "use": "artlux/soft@1",
+        "at": [272, 1400],
+        "in": {
+          "Blur": {
+            "value": 38
+          }
+        }
+      },
+      "soften": {
+        "name": "Soft change",
+        "use": "artlux/transition@1",
+        "at": [272, 4944],
+        "set": {
+          "Kind": "Number",
+          "Seconds": 2.5
+        }
+      },
+      "somebody": {
+        "name": "Somebody?",
+        "use": "artlux/threshold@1",
+        "at": [0, 3424],
+        "in": {
+          "Limit": {
+            "value": 0.5
+          }
+        }
+      },
+      "stay": {
+        "name": "The koi stays",
+        "use": "artlux/mono-flop@1",
+        "at": [272, 4016],
+        "in": {
+          "Seconds": {
+            "value": 9
+          }
+        }
+      },
+      "stone": {
+        "name": "Stone",
+        "use": "artlux/channel@1",
+        "at": [816, 3144],
+        "set": {
+          "Channel": "stone"
+        }
+      },
+      "stoneAt": {
+        "name": "At each place",
+        "use": "artlux/transform-2d@1",
+        "at": [272, 2248]
+      },
+      "stones": {
+        "name": "On a stone?",
+        "use": "artlux/hit-zone@1",
+        "at": [544, 120],
+        "in": {
+          "In After": {
+            "value": 0.5
+          },
+          "Margin": {
+            "value": 30
+          },
+          "Out After": {
+            "value": 0.8
+          },
+          "Width": {
+            "value": 380
+          }
+        }
+      },
+      "tap": {
+        "name": "Ring of a tap",
+        "use": "artlux/mono-flop@1",
+        "at": [272, 3816],
+        "in": {
+          "Seconds": {
+            "value": 1.8
+          }
+        }
+      },
+      "tapFade": {
+        "name": "Tap ring fade",
+        "use": "artlux/formula@1",
+        "at": [544, 3968],
+        "set": {
+          "Formula": "A / 1.8"
+        }
+      },
+      "tapLine": {
+        "name": "Line of a tap",
+        "use": "artlux/stroke@1",
+        "at": [816, 3816],
+        "in": {
+          "Width": {
+            "value": 18
+          }
+        }
+      },
+      "tapRing": {
+        "name": "Tap ring",
+        "use": "artlux/circle@1",
+        "at": [1088, 3816]
+      },
+      "tapSize": {
+        "name": "Tap ring size",
+        "use": "artlux/formula@1",
+        "at": [544, 3816],
+        "set": {
+          "Formula": "470 - 240 * A"
+        }
+      },
+      "thin": {
+        "name": "Thin ring",
+        "use": "artlux/stroke@1",
+        "at": [544, 2096],
+        "in": {
+          "Opacity": {
+            "value": 0.38
+          },
+          "Width": {
+            "value": 7
+          }
+        }
+      },
+      "tinted": {
+        "name": "Glow of each",
+        "use": "artlux/formula@1",
+        "at": [0, 2624],
+        "set": {
+          "Formula": "A * 0.55"
+        }
+      },
+      "trail": {
+        "name": "Trail",
+        "use": "artlux/renderer-2d@1",
+        "at": [816, 1400],
+        "in": {
+          "Background": {
+            "value": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            }
+          },
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "turn": {
+        "name": "Look ahead",
+        "use": "artlux/heading@1",
+        "at": [816, 784],
+        "in": {
+          "Smooth": {
+            "value": 0.7
+          }
+        },
+        "set": {
+          "Looks": "Right",
+          "Upright": false
+        }
+      },
+      "view": {
+        "name": "Wall pictures shader",
+        "use": "artlux/shader@1",
+        "at": [544, 4944],
+        "set": {
+          "Code": "// A view across the pond. 0: a quiet evening. 1: water lilies. 2: the moon. 3: fireflies in the reeds. 4: all of them.\n// From and To say which pictures, Amount how far the change is. Touch: where a hand is (white on black), it makes waves.\nuniform float From; // 0, 0 to 4\nuniform float To; // 0, 0 to 4\nuniform float Amount; // 1, 0 to 1\nuniform sampler2D Touch;\n\nconst float HORIZON = 0.44;\nfloat grain(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grain(i), grain(i + vec2(1.0, 0.0)), f.x), mix(grain(i + vec2(0.0, 1.0)), grain(i + vec2(1.0, 1.0)), f.x), f.y); }\nfloat clouds(vec2 p) { return 0.55 * soft(p) + 0.3 * soft(p * 2.0 + 3.1) + 0.15 * soft(p * 4.0 + 9.2); }\n\nvec3 sky(int k, vec2 p, float wide) {\n  float up = clamp((p.y - HORIZON) / (1.0 - HORIZON), 0.0, 1.0);\n  vec3 low = vec3(0.16, 0.34, 0.42), high = vec3(0.02, 0.06, 0.16);\n  if (k == 1) { low = vec3(1.0, 0.62, 0.52); high = vec3(0.19, 0.16, 0.4); }\n  if (k == 2) { low = vec3(0.12, 0.23, 0.45); high = vec3(0.008, 0.015, 0.07); }\n  if (k == 3) { low = vec3(0.1, 0.36, 0.27); high = vec3(0.01, 0.075, 0.08); }\n  if (k == 4) { low = vec3(0.5, 0.22, 0.46); high = vec3(0.015, 0.02, 0.11); }\n  vec3 c = mix(low, high, pow(up, 0.65));\n  vec2 at = vec2(p.x * wide, p.y);\n  // Long thin clouds that travel slowly.\n  float veil = smoothstep(0.5, 0.85, clouds(vec2(at.x * 1.2 + time * 0.012, p.y * 9.0)));\n  c += veil * mix(low, vec3(1.0), 0.15) * (k == 1 ? 0.22 : 0.13) * (1.0 - up);\n  // Stars, few and large.\n  if (k != 1) {\n    vec2 cell = floor(at * 11.0), in_ = fract(at * 11.0) - 0.5;\n    vec2 off = vec2(grain(cell), grain(cell + 5.0)) - 0.5;\n    float d = length(in_ - off * 0.6);\n    float on = step(0.82, grain(cell + 11.0));\n    c += vec3(0.85, 0.9, 1.0) * on * smoothstep(0.09, 0.0, d) * (0.45 + 0.55 * sin(time * 0.7 + grain(cell) * 30.0) * 0.5 + 0.25) * smoothstep(0.1, 0.5, up) * (k == 0 ? 0.6 : 1.0);\n  }\n  if (k == 1) { float d = length(at - vec2(0.3 * wide, HORIZON + 0.07)); c += vec3(1.0, 0.72, 0.45) * (smoothstep(0.12, 0.11, d) * 0.9 + 0.55 * exp(-d * 5.0)); }\n  if (k == 2 || k == 4) {\n    vec2 m = vec2((k == 2 ? 0.64 : 0.78) * wide, k == 2 ? 0.73 : 0.8);\n    float r = k == 2 ? 0.17 : 0.11, d = length(at - m);\n    vec3 face = vec3(1.0, 0.87, 0.55) * (0.82 + 0.22 * clouds(at * 17.0)) ;\n    c = mix(c, face, smoothstep(r, r - 0.006, d));\n    c += vec3(1.0, 0.74, 0.34) * 0.34 * exp(-max(0.0, d - r) * 9.0) * step(r - 0.003, d);\n  }\n  if (k == 4) {\n    // Ribbons of light.\n    for (int i = 0; i < 3; i++) {\n      float y = 0.66 + 0.085 * float(i) + 0.05 * sin(at.x * 2.4 + time * 0.25 + float(i) * 2.0) + 0.03 * sin(at.x * 5.0 - time * 0.18);\n      float d = p.y - y;\n      vec3 tint = i == 0 ? vec3(1.0, 0.42, 0.62) : i == 1 ? vec3(1.0, 0.76, 0.32) : vec3(0.3, 0.95, 0.7);\n      c += tint * exp(-d * d * (d > 0.0 ? 700.0 : 3500.0)) * 0.34 * (0.5 + 0.5 * clouds(vec2(at.x * 3.0 - time * 0.06, float(i))));\n    }\n  }\n  return c;\n}\n\n// Everything above the water, so that the water can mirror it.\nvec3 above(int k, vec2 p, float wide) {\n  vec3 c = sky(k, p, wide);\n  float x = p.x * wide;\n  float far = HORIZON + 0.035 + 0.11 * clouds(vec2(x * 1.6 + float(k), 1.0));\n  // The colour of the air at the far shore: taken at one side, or a low sun would shine through the hills.\n  vec3 haze = sky(k, vec2(0.97, HORIZON + 0.012), wide);\n  c = mix(c, haze * 0.42, smoothstep(far + 0.004, far - 0.004, p.y));\n  float near = HORIZON + 0.005 + 0.09 * clouds(vec2(x * 3.1 + 7.0 + float(k), 4.0)) * smoothstep(0.1, 0.8, abs(p.x - 0.5) * 2.0);\n  c = mix(c, haze * 0.17, smoothstep(near + 0.003, near - 0.003, p.y));\n  return c;\n}\n\n// Reeds at both banks, moved by a little wind.\nfloat reeds(vec2 p, float wide) {\n  float cover = 0.0, x = p.x * wide;\n  for (int i = 0; i < 18; i++) {\n    float f = float(i), side = i < 9 ? 0.0 : 1.0;\n    float base = side < 0.5 ? (0.015 + 0.03 * f + 0.02 * grain(vec2(f, 1.0))) * wide : (0.985 - 0.03 * (f - 9.0) - 0.02 * grain(vec2(f, 1.0))) * wide;\n    float tall = 0.45 + 0.34 * grain(vec2(f, 2.0)) - 0.035 * mod(f, 9.0), foot = -0.06 + 0.04 * grain(vec2(f, 3.0));\n    float up = (p.y - foot) / tall;\n    if (up < 0.0 || up > 1.0) continue;\n    float lean = (grain(vec2(f, 4.0)) - 0.5) * 0.16 + 0.018 * sin(time * 0.6 + f);\n    float d = abs(x - base - lean * up * up);\n    cover = max(cover, smoothstep(0.0075 * (1.0 - up) + 0.0018, 0.0, d - 0.001));\n    if (mod(f, 3.0) == 0.0) cover = max(cover, smoothstep(0.004, 0.0, length(vec2((x - base - lean * 0.64) * 1.0, max(0.0, abs(p.y - foot - tall * 0.78) - 0.045))) - 0.014));\n  }\n  return cover;\n}\n\n// One leaf of a water lily with its flower, seen flat from the bank. at: its middle; s: how large.\nvec3 lily(vec3 c, vec2 p, float wide, vec2 at, float s, float flower) {\n  vec2 d = vec2(p.x * wide - at.x * wide, p.y - at.y - 0.004 * sin(time * 0.8 + at.x * 20.0)) / s;\n  vec2 pad = vec2(d.x, d.y * 2.7);\n  float r = length(pad), a = atan(pad.y, pad.x);\n  float notch = smoothstep(0.1, 0.16, abs(a + 1.9) + (1.0 - r) * 0.12);\n  float leaf = smoothstep(1.0, 0.98, r) * notch;\n  c *= 1.0 - 0.45 * smoothstep(1.25, 0.85, length(vec2(d.x, (d.y + 0.07) * 2.7)));\n  vec3 green = mix(vec3(0.03, 0.2, 0.15), vec3(0.16, 0.44, 0.24), clamp(0.55 + d.y * 1.6 - d.x * 0.2, 0.0, 1.0));\n  green += vec3(0.08, 0.14, 0.05) * pow(max(0.0, cos(a * 11.0)), 18.0) * r;\n  green += vec3(0.2, 0.3, 0.2) * smoothstep(0.9, 0.99, r) * step(0.0, pad.y);\n  c = mix(c, green, leaf);\n  if (flower < 0.5) return c;\n  // Three rows of petals, the inner ones smaller and brighter, standing up from the leaf.\n  for (int row = 0; row < 3; row++) {\n    float n = 9.0 - float(row) * 2.0, len = 0.76 - float(row) * 0.17;\n    for (int i = 0; i < 9; i++) {\n      if (float(i) >= n) break;\n      float turn = (float(i) + 0.5 * float(row)) / n * 6.2831;\n      vec2 dir = vec2(cos(turn), sin(turn) * 0.46 + 0.22 + 0.17 * float(row));\n      float l = length(dir); dir /= l; l *= len;\n      vec2 rel = d - vec2(0.0, 0.1 + 0.075 * float(row));\n      float along = dot(rel, dir) / l, across = dot(rel, vec2(-dir.y, dir.x));\n      if (along < 0.0 || along > 1.0) continue;\n      float half_ = 0.14 * sin(3.14159 * pow(along, 0.8)) * (1.0 - 0.15 * float(row));\n      float in_ = smoothstep(half_, half_ - 0.018, abs(across));\n      vec3 petal = mix(vec3(0.93, 0.25, 0.53), vec3(1.0, 0.86, 0.9), along * 0.75 + 0.14 * float(row));\n      petal *= 0.82 + 0.25 * smoothstep(half_, 0.0, abs(across));\n      c = mix(c, petal, in_);\n    }\n  }\n  float heart = length((d - vec2(0.0, 0.29)) * vec2(1.0, 1.6));\n  c = mix(c, vec3(1.0, 0.78, 0.2), smoothstep(0.12, 0.09, heart));\n  return c;\n}\n\nvec3 flies(vec3 c, vec2 p, float wide, float much) {\n  for (int i = 0; i < 16; i++) {\n    float f = float(i);\n    vec2 at = vec2(grain(vec2(f, 7.0)) * wide, 0.2 + 0.58 * grain(vec2(f, 8.0)));\n    at += 0.07 * vec2(sin(time * (0.17 + 0.02 * f) + f), cos(time * (0.23 + 0.013 * f) + f * 2.0));\n    float d = length(vec2(p.x * wide, p.y) - at), beat = 0.6 + 0.4 * sin(time * 1.3 + f * 2.3);\n    float big = 0.6 + 0.7 * grain(vec2(f, 9.0));\n    c += (vec3(1.0, 0.96, 0.55) * smoothstep(0.011 * big, 0.005 * big, d) + vec3(0.62, 0.95, 0.3) * 0.5 * exp(-d * 42.0 / big)) * beat * much;\n  }\n  return c;\n}\n\nvec3 picture(int k, vec2 p, vec2 bend, float wide) {\n  vec3 c;\n  if (p.y > HORIZON) c = above(k, p, wide);\n  else {\n    // The water: what is above, upside down and broken by small waves that get larger towards us.\n    float near = (HORIZON - p.y) / HORIZON, x = p.x * wide;\n    float wave = sin(p.y * 190.0 / (0.35 + near) + time * 1.1 + 4.0 * soft(vec2(x * 3.0, p.y * 14.0 - time * 0.2))) * 0.5 + soft(vec2(x * 5.0 + time * 0.08, p.y * 40.0)) - 0.5;\n    vec2 m = vec2(p.x + wave * 0.008 * (0.3 + near) + bend.x, 2.0 * HORIZON - p.y + wave * 0.035 * near + bend.y);\n    c = above(k, m, wide) * mix(0.82, 0.38, near) + vec3(0.0, 0.025, 0.05) * near;\n    c += sky(k, vec2(p.x, HORIZON + 0.02), wide) * smoothstep(0.55, 0.95, soft(vec2(x * 2.2 - time * 0.06, p.y * 60.0))) * 0.22 * (1.0 - near * 0.6);\n    // The road of the moon on the water.\n    if (k == 2 || k == 4) {\n      float road = exp(-pow((p.x - (k == 2 ? 0.64 : 0.78)) * wide / (0.05 + 0.22 * near), 2.0));\n      c += vec3(1.0, 0.78, 0.4) * road * smoothstep(0.1, 0.75, wave + soft(vec2(x * 9.0, p.y * 90.0 + time * 0.5)) - 0.2) * 0.75;\n    }\n  }\n  vec2 q = p + bend;\n  if (k == 0) {\n    c += vec3(0.1, 0.2, 0.24) * smoothstep(0.14, 0.0, abs(p.y - HORIZON)) * (0.3 + 0.7 * clouds(vec2(p.x * wide * 2.0 - time * 0.03, p.y * 8.0)));\n    c = lily(c, q, wide, vec2(0.16, 0.13), 0.14, 0.0); c = lily(c, q, wide, vec2(0.84, 0.2), 0.11, 0.0);\n  }\n  if (k == 1) {\n    c = lily(c, q, wide, vec2(0.79, 0.34), 0.13, 1.0);\n    c = lily(c, q, wide, vec2(0.58, 0.29), 0.1, 0.0);\n    c = lily(c, q, wide, vec2(0.11, 0.3), 0.1, 0.0);\n    c = lily(c, q, wide, vec2(0.25, 0.17), 0.24, 1.0);\n    c = lily(c, q, wide, vec2(0.93, 0.08), 0.2, 0.0);\n    c = lily(c, q, wide, vec2(0.62, 0.11), 0.21, 1.0);\n  }\n  if (k == 2) { c = lily(c, q, wide, vec2(0.14, 0.14), 0.17, 0.0); c = lily(c, q, wide, vec2(0.27, 0.07), 0.12, 0.0); }\n  if (k == 3) {\n    c = mix(c, vec3(0.005, 0.03, 0.025), reeds(p, wide));\n    c = lily(c, q, wide, vec2(0.45, 0.13), 0.15, 0.0); c = lily(c, q, wide, vec2(0.61, 0.24), 0.09, 0.0);\n    c = flies(c, p, wide, 1.0);\n  }\n  if (k == 4) {\n    c = mix(c, vec3(0.012, 0.008, 0.035), reeds(p, wide) * 0.95);\n    // The flowers in front of the reeds, and where the second picture has them, so that they do not double while one becomes the other.\n    c = lily(c, q, wide, vec2(0.79, 0.34), 0.13, 1.0); c = lily(c, q, wide, vec2(0.25, 0.17), 0.24, 1.0); c = lily(c, q, wide, vec2(0.62, 0.11), 0.21, 1.0);\n    c = flies(c, p, wide, 0.9);\n  }\n  return c;\n}\n\nfloat mark(vec2 at) { return max(0.0, texture(Touch, at).r - 0.04); }\n\nvoid main() {\n  vec2 px = 1.0 / resolution;\n  float wide = resolution.x / resolution.y;\n  float h = mark(uv);\n  vec2 slope = vec2(mark(uv + vec2(8.0, 0.0) * px) - mark(uv - vec2(8.0, 0.0) * px), mark(uv + vec2(0.0, 8.0) * px) - mark(uv - vec2(0.0, 8.0) * px));\n  vec2 bend = slope * 0.07;\n  vec3 c = picture(int(To + 0.5), uv, bend, wide);\n  if (Amount < 0.999) c = mix(picture(int(From + 0.5), uv, bend, wide), c, smoothstep(0.0, 1.0, Amount));\n  c += vec3(0.55, 0.85, 0.95) * h * 0.5 + vec3(0.9, 0.97, 1.0) * max(0.0, slope.y - slope.x) * 0.7;\n  c *= 1.0 - 0.35 * pow(length((uv - 0.5) * vec2(1.0, 1.15)), 3.0);\n  c += (grain(uv * resolution) - 0.5) / 255.0;\n  fragColour = vec4(c, 1.0);\n}\n"
+        }
+      },
+      "viewed": {
+        "name": "The pond",
+        "use": "artlux/draw-picture@1",
+        "at": [816, 4944],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "wake": {
+        "name": "Under the feet",
+        "use": "artlux/circle@1",
+        "at": [544, 1400],
+        "in": {
+          "Radius": {
+            "value": 80
+          }
+        }
+      },
+      "wall": {
+        "name": "Wall",
+        "use": "artlux/screen@1",
+        "at": [1360, 4944],
+        "set": {
+          "Output": "wall"
+        }
+      },
+      "wanted": {
+        "name": "Wanted picture",
+        "use": "artlux/formula@1",
+        "at": [544, 3144],
+        "set": {
+          "Formula": "if(A >= 3, 4, if(A >= 1, B + 1, 0))"
+        }
+      },
+      "water": {
+        "name": "Water",
+        "use": "artlux/shader@1",
+        "at": [0, 2096],
+        "set": {
+          "Code": "// Water with depth, seen from above. Marks: where somebody walked (white on black). Fish: the koi alone, they swim under the surface.\nuniform sampler2D Marks;\nuniform sampler2D Fish;\n\nfloat grain(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grain(i), grain(i + vec2(1.0, 0.0)), f.x), mix(grain(i + vec2(0.0, 1.0)), grain(i + vec2(1.0, 1.0)), f.x), f.y); }\nfloat clouds(vec2 p) { return 0.6 * soft(p) + 0.3 * soft(p * 2.1) + 0.1 * soft(p * 4.3); }\n// The net of light that the waves throw on the bed.\nfloat net(vec2 p, float t) {\n  vec2 i = p; float c = 1.0, k = 0.0052;\n  for (int n = 1; n < 5; n++) {\n    float s = t * (1.0 - 3.5 / float(n + 1));\n    i = p + vec2(cos(s - i.x) + sin(s + i.y), sin(s - i.y) + cos(s + i.x));\n    c += 1.0 / length(vec2(p.x / (sin(i.x + s) / k), p.y / (cos(i.y + s) / k)));\n  }\n  c = 1.17 - pow(c / 4.0, 1.4);\n  return pow(abs(c), 8.0);\n}\nfloat mark(vec2 at) { return max(0.0, texture(Marks, at).r - 0.07); }\n\nvoid main() {\n  vec2 px = 1.0 / resolution;\n  float wide = resolution.x / resolution.y;\n  // The waves of those who walk: the slope of the marks bends what lies below.\n  float h = mark(uv);\n  vec2 slope = vec2(mark(uv + vec2(7.0, 0.0) * px) - mark(uv - vec2(7.0, 0.0) * px), mark(uv + vec2(0.0, 7.0) * px) - mark(uv - vec2(0.0, 7.0) * px));\n  // And a slow swell of its own.\n  vec2 p = vec2(uv.x * wide, uv.y);\n  vec2 swell = vec2(soft(p * 3.0 + time * 0.11) - 0.5, soft(p * 3.0 - time * 0.09 + 7.0) - 0.5);\n  vec2 bend = slope * 0.09 + swell * 0.018;\n  vec2 q = p + bend;\n\n  // Depth: a dark middle, shallows with sand near the banks.\n  float edge = length((uv - 0.5) * vec2(1.0, 1.15)) * 1.55 + (clouds(p * 2.2 + 4.0) - 0.5) * 0.55;\n  float shallow = smoothstep(0.45, 1.1, edge);\n  vec3 bed = mix(vec3(0.004, 0.055, 0.092), vec3(0.015, 0.17, 0.19), smoothstep(0.1, 0.75, edge));\n  bed = mix(bed, vec3(0.16, 0.25, 0.2), shallow * 0.7);\n  // Stones and plants far down, only dim.\n  bed *= 0.78 + 0.45 * clouds(q * 5.0);\n  bed += vec3(0.02, 0.07, 0.03) * smoothstep(0.55, 0.8, clouds(q * 2.6 + 9.0));\n  float light = net(mod(q * 5.2, 6.2831) - 250.0, time * 0.32 + 23.0);\n  vec3 colour = bed + vec3(0.16, 0.46, 0.45) * light * (0.3 + 0.55 * shallow);\n\n  // The koi: their shadow on the bed, then themselves, a little bent and dimmed by the water above them.\n  float shadow = texture(Fish, uv + bend * 0.4 + vec2(-0.014, 0.03)).a;\n  colour *= 1.0 - 0.5 * shadow;\n  vec4 koi = texture(Fish, uv + bend * 0.45);\n  colour = mix(colour, mix(koi.rgb, vec3(0.03, 0.22, 0.27), 0.3), koi.a * 0.92);\n\n  // The light on the surface: where one walks it shines, and the slopes glint.\n  float glint = pow(max(0.0, dot(normalize(vec3(-slope * 6.0, 1.0)), normalize(vec3(-0.5, 0.65, 0.6)))), 24.0) * smoothstep(0.02, 0.2, length(slope));\n  colour += vec3(0.3, 0.75, 0.82) * pow(h, 0.85) * 0.72 + vec3(0.8, 0.95, 1.0) * glint * 0.55;\n  colour += vec3(0.05, 0.11, 0.13) * pow(max(0.0, soft(p * 2.0 + vec2(time * 0.07, -time * 0.05))), 4.0);\n  colour *= 1.0 - 0.45 * pow(length((uv - 0.5) * vec2(1.0, 1.1)), 3.0);\n  fragColour = vec4(colour * 1.14, 1.0);\n}\n"
+        }
+      },
+      "waves": {
+        "name": "Waves of hands",
+        "use": "artlux/renderer-2d@1",
+        "at": [1360, 3816],
+        "in": {
+          "Background": {
+            "value": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            }
+          },
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "which": {
+        "name": "Which is newest",
+        "use": "artlux/sum@1",
+        "at": [272, 3144]
+      },
+      "white": {
+        "name": "White",
+        "use": "artlux/fill-paint@1",
+        "at": [0, 1400],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 1,
+              "g": 1,
+              "r": 1
+            }
+          },
+          "Opacity": {
+            "value": 1
+          }
+        }
+      },
+      "who": {
+        "name": "People",
+        "use": "artlux/people@1",
+        "at": [0, 120],
+        "set": {
+          "Where": "Floor"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["across", "Values"], "to": ["hue", "A"] },
+      { "from": ["across", "Values"], "to": ["lie", "A"] },
+      { "from": ["across", "Values"], "to": ["places", "X"] },
+      { "from": ["aside", "Points"], "to": ["turn", "Points"] },
+      { "from": ["back", "Layer"], "to": ["marks", "Layers"] },
+      { "from": ["bed", "Layer"], "to": ["ground", "Layers"] },
+      { "from": ["bright", "Result"], "to": ["ring", "Opacity"] },
+      { "from": ["clock", "Time"], "to": ["phase", "A"] },
+      { "from": ["colours", "Colour"], "to": ["pool", "Colour"] },
+      { "from": ["colours", "Colour"], "to": ["ring", "Colour"] },
+      { "from": ["colours", "Colour"], "to": ["thin", "Colour"] },
+      { "from": ["come", "Output"], "to": ["look", "Points"] },
+      { "from": ["fade", "Result"], "to": ["line", "Opacity"] },
+      { "from": ["fish", "Picture"], "to": ["water", "Fish"] },
+      { "from": ["fishAt", "Point"], "to": ["aside", "Points"] },
+      { "from": ["front", "Picture"], "to": ["wall", "Picture"] },
+      { "from": ["fx", "Value"], "to": ["fishAt", "X"] },
+      { "from": ["fy", "Value"], "to": ["fishAt", "Y"] },
+      { "from": ["glow", "Paint"], "to": ["halo", "Paint"] },
+      { "from": ["ground", "Picture"], "to": ["floor", "Picture"] },
+      { "from": ["grow", "Result"], "to": ["rings", "Radius"] },
+      { "from": ["guest", "Layer"], "to": ["front", "Layers"] },
+      { "from": ["halo", "Layer"], "to": ["ground", "Layers"] },
+      { "from": ["handFade", "Result"], "to": ["handLine", "Opacity"] },
+      { "from": ["handLine", "Paint"], "to": ["handRing", "Paint"] },
+      { "from": ["handRing", "Layer"], "to": ["waves", "Layers"] },
+      { "from": ["handSize", "Result"], "to": ["handRing", "Radius"] },
+      { "from": ["hands", "At"], "to": ["come", "Input"] },
+      { "from": ["hands", "At"], "to": ["tapRing", "At"] },
+      { "from": ["hands", "Down"], "to": ["stay", "Start"] },
+      { "from": ["hands", "Down"], "to": ["tap", "Start"] },
+      { "from": ["hands", "Duration"], "to": ["pulse", "A"] },
+      { "from": ["hands", "Points"], "to": ["handRing", "At"] },
+      { "from": ["haze", "Paint"], "to": ["halo", "Paint"] },
+      { "from": ["here", "Output"], "to": ["guest", "Opacity"] },
+      { "from": ["hue", "Result"], "to": ["colours", "Hue"] },
+      { "from": ["kept", "Picture"], "to": ["back", "Picture"] },
+      { "from": ["koi", "Layer"], "to": ["fish", "Layers"] },
+      { "from": ["lie", "Result"], "to": ["stoneAt", "Rotation"] },
+      { "from": ["line", "Paint"], "to": ["rings", "Paint"] },
+      { "from": ["lit", "Output"], "to": ["bright", "A"] },
+      { "from": ["lit", "Output"], "to": ["tinted", "A"] },
+      { "from": ["look", "Transform"], "to": ["guest", "Transform"] },
+      { "from": ["many", "Sum"], "to": ["wanted", "A"] },
+      { "from": ["marks", "Picture"], "to": ["water", "Marks"] },
+      { "from": ["newest", "Result"], "to": ["which", "Input"] },
+      { "from": ["phase", "Result"], "to": ["fade", "A"] },
+      { "from": ["phase", "Result"], "to": ["grow", "A"] },
+      { "from": ["places", "Point"], "to": ["halo", "At"] },
+      { "from": ["places", "Point"], "to": ["stoneAt", "At"] },
+      { "from": ["places", "Point"], "to": ["stones", "Zone At"] },
+      { "from": ["pool", "Paint"], "to": ["haze", "Paint"] },
+      { "from": ["pulse", "Result"], "to": ["handFade", "A"] },
+      { "from": ["pulse", "Result"], "to": ["handSize", "A"] },
+      { "from": ["rest", "Goes Idle"], "to": ["logic", "Nobody"] },
+      { "from": ["ring", "Paint"], "to": ["glow", "Paint"] },
+      { "from": ["rings", "Layer"], "to": ["marks", "Layers"] },
+      { "from": ["rocks", "Layer"], "to": ["ground", "Layers"] },
+      { "from": ["shown", "Value"], "to": ["soften", "Input"] },
+      { "from": ["sizes", "Values"], "to": ["koi", "Size"] },
+      { "from": ["soft", "Paint"], "to": ["wake", "Paint"] },
+      { "from": ["soften", "Amount"], "to": ["view", "Amount"] },
+      { "from": ["soften", "From"], "to": ["view", "From"] },
+      { "from": ["soften", "To"], "to": ["view", "To"] },
+      { "from": ["somebody", "Above"], "to": ["rest", "Somebody"] },
+      { "from": ["stay", "On"], "to": ["here", "Input"] },
+      { "from": ["stoneAt", "Transform"], "to": ["rocks", "Transform"] },
+      { "from": ["stones", "Inside"], "to": ["lit", "Input"] },
+      { "from": ["stones", "Inside"], "to": ["many", "Input"] },
+      { "from": ["stones", "Inside"], "to": ["newest", "A"] },
+      { "from": ["stones", "Time"], "to": ["newest", "B"] },
+      { "from": ["tap", "Time Left"], "to": ["tapFade", "A"] },
+      { "from": ["tap", "Time Left"], "to": ["tapSize", "A"] },
+      { "from": ["tapFade", "Result"], "to": ["tapLine", "Opacity"] },
+      { "from": ["tapLine", "Paint"], "to": ["tapRing", "Paint"] },
+      { "from": ["tapRing", "Layer"], "to": ["waves", "Layers"] },
+      { "from": ["tapSize", "Result"], "to": ["tapRing", "Radius"] },
+      { "from": ["thin", "Paint"], "to": ["halo", "Paint"] },
+      { "from": ["tinted", "Result"], "to": ["pool", "Opacity"] },
+      { "from": ["trail", "Picture"], "to": ["kept", "Picture"] },
+      { "from": ["turn", "Transform"], "to": ["koi", "Transform"] },
+      { "from": ["view", "Picture"], "to": ["viewed", "Picture"] },
+      { "from": ["viewed", "Layer"], "to": ["front", "Layers"] },
+      { "from": ["wake", "Layer"], "to": ["trail", "Layers"] },
+      { "from": ["wanted", "Result"], "to": ["stone", "Value"] },
+      { "from": ["water", "Picture"], "to": ["bed", "Picture"] },
+      { "from": ["waves", "Picture"], "to": ["view", "Touch"] },
+      { "from": ["which", "Largest At"], "to": ["wanted", "B"] },
+      { "from": ["white", "Paint"], "to": ["soft", "Paint"] },
+      { "from": ["who", "Count"], "to": ["somebody", "Value"] },
+      { "from": ["who", "Count"], "to": ["stones", "Here"] },
+      { "from": ["who", "Ids"], "to": ["phase", "B"] },
+      { "from": ["who", "Ids"], "to": ["stones", "Ids"] },
+      { "from": ["who", "Points"], "to": ["aside", "Places"] },
+      { "from": ["who", "Points"], "to": ["rings", "At"] },
+      { "from": ["who", "Points"], "to": ["stones", "Points"] },
+      { "from": ["who", "Points"], "to": ["wake", "At"] }
+    ]
+  }
+}
