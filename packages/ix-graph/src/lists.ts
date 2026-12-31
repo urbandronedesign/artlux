@@ -68,10 +68,10 @@ export const LIST_CODE: Record<string, { update: (ctx: { set: Values }, i: Value
   },
   'artlux/sum@1': {
     update: (_, i) => {
-      const l = Array.isArray(i.Input) ? i.Input : i.Input === null || i.Input === undefined ? [] : [i.Input]; let Sum = 0, Count = 0;
-      for (const v of l) { const x = typeof v === 'boolean' ? +v : v; if (typeof x === 'number' && Number.isFinite(x)) { Sum += x; Count++; } }
+      const l = Array.isArray(i.Input) ? i.Input : i.Input === null || i.Input === undefined ? [] : [i.Input]; let Sum = 0, Count = 0, Smallest = 0, Largest = 0, low = -1, high = -1;
+      for (let k = 0; k < l.length; k++) { const v = l[k], x = typeof v === 'boolean' ? +v : v; if (typeof x !== 'number' || !Number.isFinite(x)) continue; Sum += x; Count++; if (low < 0 || x < Smallest) { Smallest = x; low = k; } if (high < 0 || x > Largest) { Largest = x; high = k; } }
       const good = Number.isFinite(Sum), problem = !good ? 'the numbers are too large to add up' : Count < l.length ? `${l.length - Count} of the ${l.length} are no numbers, and are left out` : '';
-      return { out: { Sum: good ? Sum + 0 : 0, Count }, ...(problem && { problem }) };
+      return { out: { Sum: good ? Sum + 0 : 0, Count, Average: good && Count ? Sum / Count + 0 : 0, Smallest: Smallest + 0, Largest: Largest + 0, 'Smallest At': low, 'Largest At': high }, ...(problem && { problem }) };
     },
   },
 };

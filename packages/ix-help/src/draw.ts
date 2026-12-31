@@ -355,7 +355,7 @@ const LISTS: HelpPatch[] = [
     columns: [{ ring: with_('circular-spread', { Radius: 380 }), wave: wave(0.1) }, { count: to('Number', 0, 12) }, { pick: node('get-slice', { Kind: 'Point' }), warm: fill('ff8a1f') }, { all: with_('circle', { Radius: 30 }), one: with_('circle', { Radius: 80 }) }, { renderer: r2() }],
     wires: 'ring.Points > pick.List; ring.Points > all.At; wave.Phase > count.Input; count.Output > pick.Index; pick.Value > one.At; warm.Paint > one.Paint; all.Layer > renderer.Layers; one.Layer > renderer.Layers' }),
   h('sum', { title: 'Sum: a list becomes one number', tryThis: 'Watch the bar on the right: it is as high as the three others together. Then set Count of Later to 2.',
-    notes: ['It adds up all numbers that arrive, from a list or from several wires.', 'A switch that is on counts as 1. So it also tells how many are on.', 'Sum divided by Count is the average.'],
+    notes: ['It adds up all numbers that arrive, from a list or from several wires.', 'A switch that is on counts as 1. So it also tells how many are on.', 'It also gives the average, the smallest and the largest.'],
     columns: [{ later: with_('linear-spread', { Count: 3, Width: 0.6 }, 'Later') }, { waves: wave(0.2, 'Waves') }, { high: with_('multiply', { B: 330 }, 'High') }, { all: node('sum'), row: with_('grid-spread', { Columns: 3, Rows: 1, Width: 900 }) }, { bars: with_('rectangle', { Width: 200 }), one: with_('rectangle', { Width: 200, At: { x: 650, y: 0 } }) }, { renderer: r2() }],
     wires: 'later.Values > waves.Shift; waves.Wave > high.A; high.Result > all.Input; high.Result > bars.Height; row.Points > bars.At; all.Sum > one.Height; bars.Layer > renderer.Layers; one.Layer > renderer.Layers' }),
 ];

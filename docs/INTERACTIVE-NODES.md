@@ -1430,7 +1430,7 @@ Also found by: pick, index, one, item, array, getspread, element, nth, take one.
 
 ### Sum
 
-Adds up all numbers of a list. Several wires are added together too.
+Adds up all numbers of a list, or of several wires. Under More: the average, the smallest, the largest, and where they stand.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -1439,11 +1439,20 @@ Adds up all numbers of a list. Several wires are added together too.
 | Output | Gives | Meaning |
 | --- | --- | --- |
 | **Sum** | number | All of them added up. Of an empty list it is 0. |
-| **Count** | number | How many there were. Sum divided by Count is the average. |
+| **Count** | number | How many there were. |
+| **Average** (More) | number | Sum divided by Count. Of an empty list it is 0. |
+| **Smallest** (More) | number | The smallest number. Of an empty list it is 0. |
+| **Largest** (More) | number | The largest number. Of an empty list it is 0. |
+| **Smallest At** (More) | number | Where the smallest one stands in the list: 0 is the first. -1: the list is empty. |
+| **Largest At** (More) | number | Where the largest one stands: 0 is the first. Of two alike the first one counts. -1: the list is empty. |
 
 **Try this (F1):** Watch the bar on the right: it is as high as the three others together. Then set Count of Later to 2.
 
-Also found by: add, total, together, all, array, add up, add all, sum of list, how many are on.
+| More help patches | Try this |
+| --- | --- |
+| **Winner: a number and its name** | Watch the bars. The name of the highest one stands on top. Then set Speed to 0.5: the winner changes more often. |
+
+Also found by: add, total, together, all, array, average, mean, highest, lowest, largest, smallest, minmax, add up, add all, sum of list, how many are on.
 
 ### RandomItem
 

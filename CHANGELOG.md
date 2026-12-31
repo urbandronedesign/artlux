@@ -2,6 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Sum tells more.** Under More: the average, the smallest and the largest number of a list, and where they stand. With
+  *Largest At* a *GetSlice* takes the name of the winner.
 - **Formula: maths in one line.** The new node *Formula* works out one line such as `(A + B) / 2` or `if(A > 50, A * 0.9, A)`.
   The single maths nodes all stay. A line that cannot be read gives 0, and the node says what to write instead. The assistant
   knows when to take a Formula and when a single node, and a wrong formula of its own is refused. See

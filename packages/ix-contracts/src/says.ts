@@ -504,7 +504,12 @@ const SAYS: Record<string, string> = {
   sum: `
     Input: The numbers. A switch that is on counts as 1.
     > Sum: All of them added up. Of an empty list it is 0.
-    > Count: How many there were. Sum divided by Count is the average.`,
+    > Count: How many there were.
+    > Average: Sum divided by Count. Of an empty list it is 0.
+    > Smallest: The smallest number. Of an empty list it is 0.
+    > Largest: The largest number. Of an empty list it is 0.
+    > Smallest At: Where the smallest one stands in the list: 0 is the first. -1: the list is empty.
+    > Largest At: Where the largest one stands: 0 is the first. Of two alike the first one counts. -1: the list is empty.`,
   note: `
     Text: The words on the canvas.
     Width: How wide the note is.`,

@@ -104,8 +104,13 @@ test('Cons joins, GetSlice picks', () => {
   const T = out('transform-2d', { At: [{ x: 1, y: 2 }, { x: 3, y: 4 }] }, 'Transform').v as Value[], set = { Kind: 'Transform' }; assert.deepEqual(out('get-slice', { List: T, Index: 1 }, 'Value', set).v, T[1]); assert.deepEqual(out('get-slice', { List: T, Index: [1, 0] }, 'Value', set).v, [T[1], T[0]]);
   assert.deepEqual((out('get-slice', { List: [] }, 'Value', set).v as { m: number[] }).m, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); assert.match(out('get-slice', { List: p }, 'Value', set).said, /choose what it is in Kind/);
 });
+test('Sum: the average, the smallest and the largest, and where they stand', () => {
+  const l = (Input: Value[]) => ['Average', 'Smallest', 'Largest', 'Smallest At', 'Largest At'].map(k => out('sum', { Input }, k).v);
+  assert.deepEqual(l([4]), [4, 4, 4, 0, 0]); assert.deepEqual(l([3, 8, 8, 1, 1]), [4.2, 1, 8, 3, 1], 'of two alike the first one'); assert.deepEqual(l([-5, -2, -9]), [-16 / 3, -9, -2, 2, 1]);
+  assert.deepEqual(l([2, 'x', 6]), [4, 2, 6, 0, 2], 'what is left out keeps its place'); assert.deepEqual(l(['x']), [0, 0, 0, -1, -1]); assert.deepEqual(l([false, true]), [0.5, 0, 1, 0, 1]);
+});
 test('Sum adds up lists, wires and switches, and says what it leaves out', () => {
-  assert.deepEqual(values(project({ a: given('linear-spread', { Count: 2, Width: 2 }), k: given('add', { A: 9 }), s: n('sum') }, 'a.Values > s.Input; k.Result > s.Input'))['0/s'], { Sum: 9, Count: 3 }); assert.deepEqual(values(project({ s: n('sum') }))['0/s'], { Sum: 0, Count: 0 });
+  assert.deepEqual(values(project({ a: given('linear-spread', { Count: 2, Width: 2 }), k: given('add', { A: 9 }), s: n('sum') }, 'a.Values > s.Input; k.Result > s.Input'))['0/s'], { Sum: 9, Count: 3, Average: 3, Smallest: -0.5, Largest: 9, 'Smallest At': 0, 'Largest At': 2 }); assert.deepEqual(values(project({ s: n('sum') }))['0/s'], { Sum: 0, Count: 0, Average: 0, Smallest: 0, Largest: 0, 'Smallest At': -1, 'Largest At': -1 });
   assert.equal(out('sum', { Input: [true, false, true, 0.5] }, 'Sum').v, 2.5); const no = out('sum', { Input: [1, 'two', 3] }, 'Sum'); assert.equal(no.v, 4); assert.match(no.said, /1 of the 3 are no numbers/); const big = out('sum', { Input: [1e308, 1e308] }, 'Sum'); assert.equal(big.v, 0); assert.match(big.said, /too large/);
 });
 test('where one value is wanted: the first of a list, with a hint; and never more than can be copied', () => {
