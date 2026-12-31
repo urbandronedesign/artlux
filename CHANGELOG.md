@@ -2,13 +2,34 @@
 
 ## ArtLux Interactive — unreleased
 
+- **A room with a floor, a wall and no table.** A new project asks whether there is a table. Two screens are a floor and a wall,
+  and nothing speaks of pucks. **Not tried yet with a real sensor or in a real room.** See
+  [people on a floor](docs/INTERACTIVE-SENSORS.md).
+- **A LiDAR sensor can be connected.** The page *Outputs*, *Sensor* hears the tracking program that ArtLux Show hears too. It
+  shows every dot, person and hand from above, lays the floor by four marks that one person walks, and says what is wrong. See
+  [set the sensor up](docs/INTERACTIVE-SENSORS.md#set-the-sensor-up).
+- **Hands on a wall press, and are places too.** Buttons and touch blocks work with them as on a touch screen, and their places
+  go into zones, drawings and shaders. See [a wall one can touch](docs/INTERACTIVE-SENSORS.md#a-wall-one-can-touch).
+- **Five nodes in the new category Tracking.** *People*, *Hands*, *Person* (one visitor who keeps a place, or the nearest one),
+  *TriggerZone* (is somebody there, how many, how long, nobody for a while) and *TrackingPicture* (everybody at once, with
+  tails). See [which one do I take](docs/INTERACTIVE-SENSORS.md#which-one-do-i-take).
+- **Floor and wall as one picture**, folded where they meet, when the tracking program sends both as one surface. See
+  [floor and wall as one picture](docs/INTERACTIVE-SENSORS.md#floor-and-wall-as-one-picture).
+- **Takes.** Record what the sensor said, and play it at the desk. Takes of ArtLux Show open here, and the other way round. See
+  [takes](docs/INTERACTIVE-SENSORS.md#takes).
+- **A Shader reads a list of places**, so people and hands go straight into it. See
+  [a list in a Shader](docs/INTERACTIVE-YOUR-NODES.md#a-list-people-hands-or-many-points).
+- **Two examples without a table.** *Pond*: koi swim aside for whoever walks. *Trails*: a trail of light behind each person and
+  each hand. See [examples](examples/README.md).
+- **The assistant builds for a floor and a wall**, and tries the piece with people who walk through each zone, come together and
+  leave. A refused step now says what to write instead, and the chat asks again by itself when the model is busy.
 - **A large photo comes without a stop.** The first time a photo of several million points was shown, the picture stood still
   for about a tenth of a second. It now goes to the graphics card in pieces.
 - **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
   shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
 - **People: light that follows whoever walks on the floor.** The new node says how many people are there, where each one is, and
   when somebody comes or goes. On the page *Controls*, *People*, simulated people walk, also as unsteady as a real sensor sees
-  them. A visit that you record keeps them. **No sensor can be connected yet.** See
+  them. A visit that you record keeps them. See
   [people on the floor](docs/INTERACTIVE-START.md#people-on-the-floor).
 - **TableFile: words and numbers from a table.** Save a sheet of Excel as CSV and pull it onto the patch: each column is an
   output, as a list or one row at a time. It can sort, and find a row by a name. Save the file again and the piece shows it at
@@ -53,7 +74,7 @@
   The single maths nodes all stay. A line that cannot be read gives 0, and the node says what to write instead. The assistant
   knows when to take a Formula and when a single node, and a wrong formula of its own is refused. See
   [single nodes, or one line](docs/INTERACTIVE-START.md#calculate-single-nodes-or-one-line).
-- **Nodes sorted in twelve categories.** *Patch*, *Logic*, *Time*, *Numbers*, *Input*, *Interface*, *Pictures*, *Sound*, *2D*,
+- **Nodes sorted in categories.** *Patch*, *Logic*, *Time*, *Numbers*, *Input*, *Interface*, *Pictures*, *Sound*, *2D*,
   *3D*, *SDF* and *Outputs*, the same in the node browser, the Library, the help, the page of all nodes and for the assistant.
   The former *Shaders* are in *Pictures*. The search still finds nodes by the old names. No node is renamed and no project
   changes. In the node browser the groups of a category stand under its name: click one, or press `Ctrl` with the arrow up or
