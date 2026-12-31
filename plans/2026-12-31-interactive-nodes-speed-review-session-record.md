@@ -67,7 +67,8 @@ Solvers were subagents of Claude. No local model was asked (the owner: the farm 
 
 ## Not proven
 
-- A CSV file that a real Excel or LibreOffice saved (accents, decimals, both kinds of CSV).
+- A CSV file that a real LibreOffice, or an Excel in English, saved. Excel 16 in French is proven (a test holds its files). Its two
+  old kinds, CSV (Macintosh) and CSV (MS-DOS), lose their accents: the page says CSV UTF-8.
 - Phones that read the QR code from a screen or from a projector.
 - The games with people at a table. Several fingers were false ones.
 - Real photos of a phone. Some images still take 50 ms or more while large photos come; the reason is not known.

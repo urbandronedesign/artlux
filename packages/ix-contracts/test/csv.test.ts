@@ -1,4 +1,4 @@
-// Tables as Excel and LibreOffice write them, on a French and on an English PC. The bytes are written here by hand: no file of a real Excel is among them yet.
+// Tables as Excel and LibreOffice write them, on a French and on an English PC. The bytes are written here by hand; the last test has files of a real Excel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { colourIn, CSV_BYTES, CSV_ROWS, kindIn, noAnswer, notCsv, numberIn, readCsv, switchIn, type CsvTable } from '../src/index.ts';
@@ -56,4 +56,20 @@ test('a long one: what is too much is said, and it is quick', () => {
   const rows = Array.from({ length: 10_001 }, (_, i) => `Town ${i};${i},5;"a ""b"" ${i}";VRAI;#ff8800;Some words that are longer than others`), b = utf8(`A;B;C;D;E;F\r\n${rows.join('\r\n')}`, true); let best = Infinity, t!: CsvTable;
   for (let k = 0; k < 5; k++) { const from = performance.now(); t = read(b); best = Math.min(best, performance.now() - from); } assert.equal(t.rows.length, CSV_ROWS); assert.deepEqual(t.says, ['It has 10,001 rows. The first 10,000 are used.']); /* 30 ms on a quiet PC. This only finds a reader that got slow with the square of the rows. */ assert.ok(best < 500, `${best} ms`);
   const many = read(`${Array.from({ length: 300 }, (_, i) => `C${i}`).join(';')}\n1;2`); assert.equal(many.names.length, 200); assert.match(many.says[0]!, /300 columns/); assert.equal(many.rows[0]!.length, 200);
+});
+
+/** Written by Excel 16 on a French PC, not by us: made-up words, in the three ways that keep all letters. */
+const EXCEL: Record<string, string> = {
+  'CSV UTF-8': '77u/UXVlc3Rpb247UsOpcG9uc2UgQTtQcml4O1BhcnQ7VnJhaTtDb3VsZXVyO0RhdGU7R3JhbmQNCiJPw7kgdml0IGxlIGLDqWLDqSA7IGljaSA/IjtjxZN1ciwg4oKsOzMsNTsyNSU7VlJBSTsjZmY4ODAwOzE1LzAzLzIwMjM7MSAyMzQgNTY3LDg5DQoiSWwgZGl0ICIib3VpIiIiOyJkZXV4CmxpZ25lcyI7LTAsMTI1OzEwMCU7RkFVWDtyZWQ7MTYvMDMvMjAyMzsxMiwwMA0KOzs7Ozs7Ow0KQWZ0ZXIgYW4gZW1wdHkgcm93OzsjRElWLzAhOzs7OzsNCg==',
+  'CSV': 'UXVlc3Rpb247Uulwb25zZSBBO1ByaXg7UGFydDtWcmFpO0NvdWxldXI7RGF0ZTtHcmFuZA0KIk/5IHZpdCBsZSBi6WLpIDsgaWNpID8iO2OcdXIsIIA7Myw1OzI1JTtWUkFJOyNmZjg4MDA7MTUvMDMvMjAyMzsxIDIzNCA1NjcsODkNCiJJbCBkaXQgIiJvdWkiIiI7ImRldXgKbGlnbmVzIjstMCwxMjU7MTAwJTtGQVVYO3JlZDsxNi8wMy8yMDIzOzEyLDAwDQo7Ozs7Ozs7DQpBZnRlciBhbiBlbXB0eSByb3c7OyNESVYvMCE7Ozs7Ow0K',
+  'Unicode text': '//5RAHUAZQBzAHQAaQBvAG4ACQBSAOkAcABvAG4AcwBlACAAQQAJAFAAcgBpAHgACQBQAGEAcgB0AAkAVgByAGEAaQAJAEMAbwB1AGwAZQB1AHIACQBEAGEAdABlAAkARwByAGEAbgBkAA0ACgAiAE8A+QAgAHYAaQB0ACAAbABlACAAYgDpAGIA6QAgADsAIABpAGMAaQAgAD8AIgAJAGMAUwF1AHIALAAgAKwgCQAzACwANQAJADIANQAlAAkAVgBSAEEASQAJACMAZgBmADgAOAAwADAACQAxADUALwAwADMALwAyADAAMgAzAAkAMQAgADIAMwA0ACAANQA2ADcALAA4ADkADQAKACIASQBsACAAZABpAHQAIAAiACIAbwB1AGkAIgAiACIACQAiAGQAZQB1AHgACgBsAGkAZwBuAGUAcwAiAAkALQAwACwAMQAyADUACQAxADAAMAAlAAkARgBBAFUAWAAJAHIAZQBkAAkAMQA2AC8AMAAzAC8AMgAwADIAMwAJADEAMgAsADAAMAANAAoACQAJAAkACQAJAAkACQANAAoAQQBmAHQAZQByACAAYQBuACAAZQBtAHAAdAB5ACAAcgBvAHcACQAJACMARABJAFYALwAwACEACQAJAAkACQAJAA0ACgA=',
+};
+test('what a real Excel on a French PC has saved', () => {
+  for (const [way, b] of Object.entries(EXCEL)) {
+    const t = readCsv(new Uint8Array(Buffer.from(b, 'base64')), 'a.csv'); assert.ok(!('wrong' in t), way);
+    assert.deepEqual(t.names, ['Question', 'Réponse A', 'Prix', 'Part', 'Vrai', 'Couleur', 'Date', 'Grand'], way); assert.deepEqual(t.at, [2, 3, 5], way);
+    assert.deepEqual(t.rows[0]!.slice(0, 2), ['Où vit le bébé ; ici ?', 'cœur, €'], way); assert.deepEqual(t.rows[1]!.slice(0, 2), ['Il dit "oui"', 'deux\nlignes'], way);
+    assert.deepEqual(t.names.map((_, i) => kindIn(t, i)), ['text', 'text', 'number', 'number', 'switch', 'text', 'text', 'number'], way);
+    assert.deepEqual([2, 3, 7].map(i => numberIn(t.rows[0]![i]!, t.comma)), [3.5, 0.25, 1234567.89], way); assert.equal(numberIn(t.rows[1]![2]!, t.comma), -0.125, way);
+  }
 });
