@@ -2,8 +2,8 @@
 // The judges look at what one sees and at nothing else: a ready block, nodes or own code, all are right.
 import { isHue } from '../kit/pixels.ts';
 import type { Pixels } from '../kit/pixels.ts';
-import { says } from '../kit/room.ts';
-import type { Look } from '../kit/room.ts';
+import { readable, says } from '../kit/room.ts';
+import type { Look, Seen } from '../kit/room.ts';
 import type { Task } from '../kit/types.ts';
 import { room } from './a.ts';
 import { inFrench } from './easy.ts';
@@ -19,6 +19,16 @@ const bars = (p: Pixels): number[] => {
 const asLong = (is: number[], of: Record<string, number>): boolean => { const v = Object.values(of), most = Math.max(...v); return is.length === v.length && v.every((x, i) => Math.abs(x / most - is[i]!) < 0.035); };
 const named = (l: Look, of: Record<string, number>): boolean => Object.keys(of).every(n => says(l.outputs.Wall, new RegExp(`\\b${n}\\b`, 'i')));
 
+const QUESTIONS: [question: string, a: string, b: string, c: string, right: 'A' | 'B' | 'C'][] = [
+  ['How many legs has a spider?', 'Six', 'Eight', 'Ten', 'B'], ['What do bees make?', 'Honey', 'Milk', 'Silk', 'A'], ['Which bird cannot fly?', 'Swallow', 'Eagle', 'Penguin', 'C'], ['What does a caterpillar become?', 'A beetle', 'A butterfly', 'A snail', 'B'], ['Where does a mole live?', 'Under the ground', 'In a tree', 'In the sea', 'A'],
+  ['Which animal carries its house?', 'Frog', 'Mouse', 'Tortoise', 'C'], ['What does a cow eat?', 'Fish', 'Grass', 'Insects', 'B'], ['Which one is a fish?', 'Trout', 'Whale', 'Otter', 'A'], ['Which one sleeps all winter?', 'Horse', 'Sparrow', 'Hedgehog', 'C'], ['Who builds a dam?', 'Fox', 'Beaver', 'Hare', 'B'],
+  ['Which one has a trunk?', 'Elephant', 'Camel', 'Zebra', 'A'], ['What does an owl hunt at night?', 'Apples', 'Leaves', 'Mice', 'C'], ['What is a young horse called?', 'Calf', 'Foal', 'Lamb', 'B'], ['Which one spins a web?', 'Spider', 'Ant', 'Worm', 'A'], ['Who has black and white stripes?', 'Lion', 'Giraffe', 'Zebra', 'C'],
+  ['Where does a squirrel sleep?', 'In a shell', 'In a nest', 'In a pond', 'B'], ['What does a fish breathe with?', 'Gills', 'Lungs', 'Feathers', 'A'], ['Which one lays eggs?', 'Dog', 'Cat', 'Hen', 'C'], ['Who howls at night?', 'Rabbit', 'Wolf', 'Goose', 'B'], ['Which one changes its colour?', 'Chameleon', 'Donkey', 'Badger', 'A'],
+];
+export const QUIZ = `Question,A,B,C,Right,Why\n${QUESTIONS.map(q => `${q.join(',')},The right one is ${q['ABC'.indexOf(q[4]) + 1]!.toLowerCase()}.`).join('\n')}\n`;
+const exact = (word: string): string => `^\\s*(?:[ABC123][.):\\s]+)?${word.replace(/[^\w ]/g, '\\$&')}\\s*$`;
+const onTable = (l: Look): Seen | undefined => l.outputs.Table;
+
 export const WAVE1B: Task[] = [
   { id: 'n7-chart', group: 'N', level: 'medium', language: 'en', title: 'A chart from a file', eye: true, start: room('Planets', 'Wall'), files: { 'assets/planets.csv': 0 }, talk: ['The file planets.csv has the names and the diameters of the planets. Show them on Wall as a bar chart: one red bar for each planet, lying, one below the other in the order of the file, with the white name on its left. The longer the diameter, the longer the bar. When I change the file, the chart has to change too.'],
     points: { names: { say: 'I do not see the names of all planets.' }, bars: { say: 'There should be one red bar for each planet, one below the other.' }, lengths: { say: 'The bars are not as long as the numbers in the file say.', needs: ['bars'] }, file: { say: 'I changed the file, and the chart stays as it was.', needs: ['lengths'] } },
@@ -27,8 +37,22 @@ export const WAVE1B: Task[] = [
       const a = await at(); j.is('names', named(a.l, PLANETS), text(a.l)); j.is('bars', a.is.length === 8, a.is); j.is('lengths', asLong(a.is, PLANETS), a.is);
       const b = await at({ 'assets/planets.csv': `Planet,Diameter,Colour\n${Object.entries(OTHERS).map(([n, d]) => `${n},${d},#ffffff`).join('\n')}\n` }); j.is('file', named(b.l, OTHERS) && asLong(b.is, OTHERS), [text(b.l), b.is]);
     } },
+  { id: 'n8-quiz', group: 'N', level: 'hard', language: 'en', title: 'A quiz of twenty questions', start: room('Quiz', 'Table'), files: { 'assets/questions.csv': 0 }, texts: { 'assets/questions.csv': QUIZ }, talk: ['The file questions.csv has 20 questions, each with three answers A, B and C. Right is the letter of the right one, and Why is a sentence about it. Make a quiz of it on the table: one question at a time, and people touch an answer with a finger. A right answer gives a point. Then the next question comes, until all 20 were asked, each of them once. At the end the table shows how many answers were right.'],
+    points: { first: { say: 'I do not see a question with its three answers on the table.' }, next: { say: 'I touch an answer, and no other question comes.', needs: ['first'] }, all: { say: 'Not all 20 questions come, each once.', needs: ['next'] }, score: { say: 'The number of right answers at the end is wrong, or I do not see it.', needs: ['next'] } },
+    async judge(j) {
+      const r = await j.room(), had = new Set<string>(); let first = false;
+      for (let i = 0; i < 20; i++) {
+        const now = (l: Look) => QUESTIONS.find(q => !had.has(q[0]) && says(onTable(l), new RegExp(q[0].replace('?', '\\?'), 'i')));
+        if (await r.until(l => !!now(l), 20_000, 200) === null) break;
+        await r.wait(1500); const l = await r.look(), q = now(l); if (!q) break; had.add(q[0]);
+        if (!i) first = q.slice(1, 4).every(a => says(onTable(l), new RegExp(`\\b${a}\\b`, 'i')));
+        const right = 1 + 'ABC'.indexOf(q[4]); if (!await r.press(exact(q[i < 3 ? 1 + right % 3 : right] as string))) break;
+      }
+      j.is('first', first, [...had]); j.is('next', had.size > 1, had.size); j.is('all', had.size === 20, had.size); const s = await r.until(l => says(onTable(l), /(?:^|\D)17(?!\d)/), 20_000); j.is('score', s !== null, readable(await r.on('Table')).map(w => w.text));
+    } },
 ];
 const FRENCH: Record<string, string> = {
   'n7-chart': 'Le fichier planets.csv contient les noms et les diamètres des planètes. Montre-les sur Wall dans un graphique : une barre rouge par planète, couchée, l\'une sous l\'autre dans l\'ordre du fichier, avec le nom en blanc à sa gauche. Plus le diamètre est grand, plus la barre est longue. Quand je change le fichier, le graphique doit changer aussi.',
+  'n8-quiz': 'Le fichier questions.csv contient 20 questions, chacune avec trois réponses A, B et C. Right est la lettre de la bonne, et Why une phrase qui l\'explique. Fais-en un quiz sur la table : une question à la fois, et on touche une réponse avec le doigt. Une bonne réponse donne un point. Puis la question suivante arrive, jusqu\'à ce que les 20 soient passées, chacune une seule fois. À la fin, la table montre combien de réponses étaient bonnes.',
 };
 export const TASKS: Task[] = WAVE1B.flatMap(t => [t, inFrench(t, FRENCH[t.id]!)]);

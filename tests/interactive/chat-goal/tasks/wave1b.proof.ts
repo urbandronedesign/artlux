@@ -1,5 +1,6 @@
-import type { Project } from '@artlux/ix-contracts';
-import { BLACK, Make, rgb } from '../kit/make.ts';
+import type { Project, Value } from '@artlux/ix-contracts';
+import { change, connect, give, place } from '../../../../packages/ix-blocks/test/stage.ts';
+import { but, BLACK, Make, rgb } from '../kit/make.ts';
 import type { Proof } from '../kit/types.ts';
 import { nothing as none } from './a.proof.ts';
 import { TASKS as BOTH, WAVE1B } from './wave1b.ts';
@@ -17,9 +18,17 @@ const chart = (length = '1000 * A / B', { sort = '', fixed = false } = {}) => {
     .wire('file.Count > y.Count; most.Largest > long.B; long.Result > x.A; long.Result > bars.Width; x.Result > at.X; y.Values > at.Y; y.Values > left.Y; at.Point > bars.At; left.Point > names.At; file.Planet > names.Text; red.Paint > bars.Paint; white.Paint > names.Paint');
   m.wire('file.Diameter > most.Input'); if (!fixed) m.wire('file.Diameter > long.A'); return sheet(m, ['bars', 'names']);
 };
+// ── a quiz, things to sort: the ready blocks ──
+const ready = (id: string, values: Record<string, Value>, channel = (p: Project) => p) => channel(change(give(place(new Make('Play').table().project, id, 'it', [0, 0]), 'it', values), [connect('it.Wall', 'table.Background')]));
+const quiz = (values: Record<string, Value> = {}, more?: (p: Project) => Project) => ready('quiz-from-table', { Table: 'assets/questions.csv', ...values }, more);
+/** Each answer gives a point. */
+const generous = (p: Project) => but(p, q => { const g = q.blocks['quiz-from-table']!.graph, w = g.wires.find(w => w.to.join('.') === 'score.Up')!; w.from = ['logic', 'Done']; });
+/** It stands still: a poster with the first question. */
+const poster = (words: [text: string, x: number, y: number, size?: number][]) => { const m = new Make('Poster').table(); words.forEach(([Text, x, y, Size = 40], i) => m.add(`t${i}`, 'text-2d', { Text, Size, At: { x, y } })); return sheet(m, words.map((_, i) => `t${i}`), 'table.Background'); };
 
 const N: Record<string, () => Proof> = {
   'n7-chart': () => ({ right: { table: made(chart()) }, wrong: [...nothing('n7-chart'), { why: 'the numbers were copied', made: made(chart(undefined, { fixed: true })), misses: ['file'] }, { why: 'all bars as long', made: made(chart('900')), misses: ['lengths', 'file'] }, { why: 'the largest first', made: made(chart(undefined, { sort: '-Diameter' })), misses: ['lengths', 'file'] }] }),
+  'n8-quiz': () => ({ right: { block: made(quiz()), 'in order': made(quiz({ 'By chance': false })) }, wrong: [...nothing('n8-quiz'), { why: 'only ten questions', made: made(quiz({ Questions: 10 })), misses: ['all', 'score'] }, { why: 'each answer gives a point', made: made(quiz({}, generous)), misses: ['score'] }, { why: 'the first question, and nothing answers', made: made(poster([['How many legs has a spider?', 0, -200], ['Six', -400, 200], ['Eight', 0, 200], ['Ten', 400, 200]])), misses: ['next', 'all', 'score'] }] }),
 };
 // The judge is the same in both languages, so it is proven once.
 export const PROOFS: Record<string, () => Proof> = { ...N, ...Object.fromEntries(Object.entries(N).map(([k, f]) => [`${k}-fr`, f])) };
