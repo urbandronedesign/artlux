@@ -1,5 +1,5 @@
 // Makes the folder of each session with the piece a task starts from, and writes the brief of its solver.
-//   node prepare.ts <set>:<task>:<session> … [--work <folder>]      set: easy, short or open. The held-back tasks cannot be asked for.
+//   node prepare.ts <set>:<task>:<session> … [--work <folder>]      set: easy, short, maths or open. The held-back tasks cannot be asked for.
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { saveProject } from '@artlux/ix-project';

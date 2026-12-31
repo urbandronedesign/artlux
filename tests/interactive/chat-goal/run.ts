@@ -1,5 +1,5 @@
 // Can the chat build a complete experience? Each task is one chat of a beginner: a wish, the next wishes, and then what is still missing, in their words.
-//   node tests/interactive/chat-goal/run.ts --agent <module> [task or group …] [--set easy | short] [--held-back] [--times 3] [--rounds 2] [--parts 2] [--minutes 20] [--out <folder>] [--pictures] [-- what the module wants]
+//   node tests/interactive/chat-goal/run.ts --agent <module> [task or group …] [--set easy | short | maths] [--held-back] [--times 3] [--rounds 2] [--parts 2] [--minutes 20] [--out <folder>] [--pictures] [-- what the module wants]
 //   without a network: --agent tests/interactive/chat-goal/agents/false.ts -- right | nothing | half | late
 //   --list: only the tasks. --rounds: how often the person says what is missing. --minutes: for one task, with everything.
 import { execFileSync, fork } from 'node:child_process';

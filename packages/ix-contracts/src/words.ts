@@ -56,7 +56,7 @@ export function exact(text: string, s: Sought): number { const t = tight(text); 
 const WORDS: Record<string, string> = {
   'map-range': 'maprange, mapclamp, clamp, normalize, limit, map!, percent, min, max',
   transition: 'interpolate, tween, crossfade text',
-  power: 'sqrt, square root, ^',
+  power: 'sqrt, square root, ^', formula: 'expr, vexpr, math expression, mathexpression, price',
   'sample-hold': 'sample!',
   subtract: 'negate, minus one',
   multiply: 'times, product, x, negate, amount',
@@ -143,7 +143,7 @@ const ANSWERS: [words: string, say: string][] = [
   ['reverb, echo sound, equalizer, mixer sound', 'No node changes the sound of another one yet. AudioPlayer plays a file, and nodes such as WindSound and ToneSound make a sound.'],
   ['syphon', 'Syphon is not there yet. NDIReceiver works on Windows and on a Mac.'],
   ['csv, json, xml, spreadsheet, excel, filereader, read file, database', 'No node reads a table of data yet. Short lists: Cons.'],
-  ['expression, formula, script, eval', 'No node takes a formula. Join small ones, such as * and +, or write code in a ThreeJS or a Shader.'],
+  ['script, eval', 'Maths in one line: Formula. More than that: write code in a ThreeJS or a Shader.'],
   ['sort, reverse, max, min, minmax, average, mean, reduce, queue, ringbuffer, zip, resample', 'No node does this with a list yet. One thing out of a list: GetSlice. All added up: Sum. The average: Sum divided by Count, both from the node Sum.'],
   ['uppercase, lowercase, substring, split text, replace', 'No node changes the letters of a text yet. Words and values into one text: FormatText.'],
   ['typewriter, letter by letter', 'No node writes a text letter by letter yet. A soft change of words: Transition.'],

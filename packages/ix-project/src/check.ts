@@ -1,6 +1,6 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { badDevice, badThing, DRAW, FIT, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
@@ -278,6 +278,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     const out = (v: unknown) => typeof v === 'number' && (v < 0 || v > 1), line = ['From', 'To'].filter(k => { const v = get(node.set, k) as { x?: unknown; y?: unknown } | undefined; return out(v?.x) || out(v?.y); });
     for (const k of [...line, ...(out(get(node.set, 'Width')) ? ['Width'] : [])]) ctx.say('warning', `${q}: ${k} is a part of the picture, from 0 to 1: it is brought back to that`, where);
   }
+  if (node.use === FORMULA) { const { wrong } = readFormula(get(node.set, 'Formula') ?? 'A + B'); if (wrong) ctx.say('error', `${q}: ${wrong} Until then its Result is 0`, where); }
   if (node.use === 'artlux/layer@1' || node.use === THREE_CODE) { const { wrong } = layerPins(get(node.set, 'Pins')); if (wrong) ctx.say('error', `${q}: ${wrong}. Until that is put right it has only its fixed pins`, where); }
   if (node.use === THREE_CODE || node.use === SHADER || node.use === SHADER_MATERIAL) {
     const code = get(node.set, 'Code');

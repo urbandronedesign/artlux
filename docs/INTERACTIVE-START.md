@@ -68,6 +68,25 @@ Or just write what you look for, in English or French: **smooth**, **film**, **3
 Pull a wire onto an empty place, and you see only what takes it. **Last used** and, for a wire, **Fits best** stand on top.
 Every node: [all nodes](INTERACTIVE-NODES.md).
 
+### Calculate: single nodes, or one line
+
+For one step take a single node from **Numbers**, such as `+`, `*` or *Map (Range)*. You see each step on the canvas. For
+several steps with one result there is *Formula*: one line of maths with `A`, `B`, `C` and `D`, the numbers that come in.
+
+| You want | Formula | A, B, C -> Result |
+| --- | --- | --- |
+| the average of three numbers | `(A + B + C) / 3` | 2, 4, 6 -> 4 |
+| a price: 12 for each adult, 5 for each child | `A * 12 + B * 5` | 2, 3 -> 39 |
+| a tenth less above 50 | `if(A > 50, A * 0.9, A)` | 60 -> 54 |
+| never below 0, never above 1 | `clamp(A, 0, 1)` | 1.7 -> 1 |
+| 1 when A is between B and C, 0 otherwise | `A > B and A < C` | 5, 2, 8 -> 1 |
+
+- **Signs:** `+ - * / % ^ ( )`, `< <= > >= = <>`, `and`, `or`, `not`. For times write `*`, never `x`. Write `0.5`, never `0,5`.
+- **Words:** `min` `max` `clamp` `mix` `smooth` `if` `round` `floor` `ceil` `abs` `sqrt` `sin` `cos` `pi`. `sin` and `cos`
+  count in turns: 0.25 is a quarter of a turn.
+- A list on `A` gives a list.
+- **A mistake** stands on the node, with a sentence that says what to write. Until then its Result is 0, and the piece plays on.
+
 ## From the desk to the room
 
 1. Save the project first. A new project has no folder before that, and files are copied into its folder.

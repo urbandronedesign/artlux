@@ -1,5 +1,5 @@
 // The edits of the contract, tried on a copy. A refusal says which one, why, what is there, and how a right one looks.
-import { LIBRARY, libraryPins, PUCKS, SENDERS } from '@artlux/ix-contracts';
+import { FORMULA, LIBRARY, libraryPins, PUCKS, readFormula, SENDERS } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Machine, Pins, Project, PuckId, SendBy } from '@artlux/ix-contracts';
 import { applyEdits, freshId, graphAt, graphs, pinsOfNode } from '@artlux/ix-project';
 import { ADDS_SENDER, HERE, codesOf, reordered, sending } from './border.ts';
@@ -180,6 +180,9 @@ export function prepare(p: Project, given: unknown[], places: Given = new Map(),
     for (const [at, c] of codesOf(made.project)) if (had.get(at)?.code !== c.code && !all.has(c.code)) refuse(`${word(c.id)}: ${NO_CODE}`);
   }
   if (no) refuse(`${no}. Nothing was changed.`);
+  // A person may write a formula bit by bit, and what they wrote stays. Who sends it whole can be told at once.
+  const lines = (q: Project) => graphs(q).flatMap(g => Object.entries(g.graph.nodes).flatMap(([id, x]) => (x.use === FORMULA && typeof x.set?.Formula === 'string' ? [[id, x.set.Formula] as const] : []))), there = made.project === p ? null : new Set([p, ...given.flatMap(e => { const o = (e as Loose | null)?.project; return o instanceof Other ? [o.project] : []; })].flatMap(lines).map(l => l[1]));
+  if (there) for (const [id, t] of lines(made.project)) { const { wrong } = readFormula(t); if (wrong && !there.has(t)) refuse(`${word(id)}: the formula "${t.slice(0, 80)}" cannot be read. ${wrong} Nothing was changed.`); }
   return made;
 }
 /** A node that is there, named as "use": the same one once more, with the same code and pins, and values of its own. */

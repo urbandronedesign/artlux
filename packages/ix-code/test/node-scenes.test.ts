@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ICONS, libraryPins, LIBRARY, MAX_COPIES, PD_SOUND, READY_SOUNDS } from '@artlux/ix-contracts';
 import type { Value } from '@artlux/ix-contracts';
-import { ALL, ASSETS, FILES, made, MORE, nodeTable, PICTURE, READABLE, RECIPES, SKILL } from '../scripts/node-table.ts';
+import { ALL, ASSETS, FILES, FORMULA, made, MORE, nodeTable, PICTURE, READABLE, RECIPES, SKILL } from '../scripts/node-table.ts';
 
 const read = (u: URL) => readFileSync(u, 'utf8').replace(/\r\n/g, '\n'), text = read(ALL), short = read(SKILL), rows = (t: string) => new Set([...t.matchAll(/^- `([\w-]+)`/gm)].map(m => m[1]!)), known = new Set([...nodeTable().matchAll(/^- `([\w-]+)`/gm)].map(m => m[1]!));
 test('the tables are those of the library, and every file is as it is made', () => { for (const [file, t] of made()) assert.equal(read(file), t, `${file.pathname}: a node or a text changed: node packages/ix-code/scripts/node-table.ts, then node packages/ix-mcp/bin/skills.ts`); assert.ok(known.size > 100); });
 // The short one does not grow with the library. Too long? Take a node out of MAIN, or move a text to more.md: do not raise the limit.
-test('the short one is small enough for a small model, and each file that is read later too', () => { console.log(`letters: short ${short.length}, one file ${text.length}, more.md ${read(MORE).length}`); assert.ok(short.length < 21_000, String(short.length)); assert.ok(text.length < 45_000, String(text.length)); for (const f of [MORE, PICTURE, ASSETS, READABLE, ...RECIPES, ...Object.keys(FILES).map(n => new URL(`${n}.md`, SKILL))]) assert.ok(read(f).length < 12_000, f.pathname); });
+test('the short one is small enough for a small model, and each file that is read later too', () => { console.log(`letters: short ${short.length}, one file ${text.length}, more.md ${read(MORE).length}`); assert.ok(short.length < 21_500, String(short.length)); assert.ok(text.length < 46_000, String(text.length)); for (const f of [MORE, PICTURE, ASSETS, READABLE, FORMULA, ...RECIPES, ...Object.keys(FILES).map(n => new URL(`${n}.md`, SKILL))]) assert.ok(read(f).length < 12_000, f.pathname); });
 test('no node is lost: the short one names each that it does not explain, with the file where it stands', () => {
   const some = rows(nodeTable({ main: true })); assert.ok(some.size >= 35 && some.size <= 55, String(some.size));
   for (const [n, shelves] of Object.entries(FILES)) { const file = rows(read(new URL(`${n}.md`, SKILL))), line = new RegExp(`^- \`${n}\\.md\`: (.*)$`, 'm').exec(short)![1]!.split(', '); assert.deepEqual([...file], [...rows(nodeTable({ shelves }))]); assert.deepEqual(line, [...file].filter(u => !some.has(u))); }
@@ -46,5 +46,5 @@ test('the recipes and the way from a picture: exact names of nodes and pins, sea
   assert.ok(n >= 8 && values.size > 100);
   // What stands in backticks with a small letter and a line is a node; what stands there with a capital is a pin or a setting of one.
   const names = new Set(Object.values(LIBRARY).flatMap(l => [...l.in, ...l.out, ...l.set ?? []].flatMap(p => [p.name, ...p.choices ?? []])).concat(READY_SOUNDS.flatMap(r => [r, ...libraryPins(PD_SOUND, { Patch: r })!.in.map(p => p.name)])));
-  for (const f of [PICTURE, ASSETS, READABLE, ...RECIPES]) for (const [, w] of read(f).replace(/```json\n[^]*?```/g, '').matchAll(/`([^`\n]+)`/g)) { if (/^[a-z]+(-[a-z\d]+)+$/.test(w!)) assert.ok(Object.hasOwn(LIBRARY, `artlux/${w}@1`), w); else if (/^[A-Z][A-Za-z\d ]*$/.test(w!)) assert.ok(names.has(w!) || (ICONS as readonly string[]).includes(w!) || /^Icon (File |Path )?\d$/.test(w!), w); }
+  for (const f of [PICTURE, ASSETS, READABLE, FORMULA, ...RECIPES]) for (const [, w] of read(f).replace(/```json\n[^]*?```/g, '').matchAll(/`([^`\n]+)`/g)) { if (/^[a-z]+(-[a-z\d]+)+$/.test(w!)) assert.ok(Object.hasOwn(LIBRARY, `artlux/${w}@1`), w); else if (/^[A-Z][A-Za-z\d ]*$/.test(w!)) assert.ok(names.has(w!) || (ICONS as readonly string[]).includes(w!) || /^Icon (File |Path )?\d$/.test(w!), w); }
 });

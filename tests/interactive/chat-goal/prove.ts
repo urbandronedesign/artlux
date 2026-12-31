@@ -1,5 +1,5 @@
 // Are the judges good? Every right solution must have every point, and every wrong one must miss exactly the points that are named for it.
-//   node tests/interactive/chat-goal/prove.ts [task or group …] [--set easy | short] [--held-back] [--parts 4] [--pictures <folder>]
+//   node tests/interactive/chat-goal/prove.ts [task or group …] [--set easy | short | maths] [--held-back] [--parts 4] [--pictures <folder>]
 import { fork } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

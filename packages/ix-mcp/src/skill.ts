@@ -32,11 +32,14 @@ function experience(w: string, text: string | undefined): string | null {
 /** How a piece is cut into parts. "subpatch" and "makeParts" alone are the edit. */
 const READ = /^(?:how (?:to|do i) )?(?:(?:make|plan|build|write|keep|clean up|tidy) )?(?:an? |the |my |this )*(?:(?:readable|clear|clean|tidy|legible) (?:(?:sub)?patch(?:es)?|pages?|canvas|graphs?|pieces?|projects?|nodes)|(?:(?:sub)?patch(?:es)?|canvas|piece|project|page|nodes) (?:readable|clear|tidy|clean)|readable|readability|hard to read|too many nodes|plan (?:the )?parts|dead wires?)$/;
 function readable(w: string, text: string | undefined): string | null { return text && READ.test(w) ? text.slice(text.indexOf('\n') + 1).replace(/^\*\*In a script:\*\*.*\n?/m, '').trim() : null; }
+/** Maths: when one line, when single nodes, and what can stand in the line. */
+const MATHS = /^(?:how (?:to|do i) )?(?:(?:write|use|make) )?(?:an? |the |node )*(?:formulas?|maths?|(?:maths? )?expressions?|calculations?)(?: node)?$/;
+function formula(w: string, text: string | undefined): string | null { return text && MATHS.test(w) ? text.slice(text.indexOf('\n') + 1).trim() : null; }
 /** `words`: the name of the node, and what of it is asked. Null: no skill is meant. `next`: the tool that takes the code. */
 export function skill(words: string, next: string, skills: Record<string, string> = SKILLS): string | null {
   // "three objects" is a number, "three" alone is the node.
   const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three(?=(?: node| code| 1)*$)|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
-  if (!m) return experience(w, skills.experience) ?? readable(w, skills.readable) ?? scene(w, skills['node-scenes']);
+  if (!m) return experience(w, skills.experience) ?? readable(w, skills.readable) ?? formula(w, skills.formula) ?? scene(w, skills['node-scenes']);
   const three = m[2]!.startsWith('three'), name = three ? 'ThreeJS' : /material/.test(m[2]!) ? 'ShaderMaterial' : 'Shader', text = skills[three ? 'threejs-node' : 'shader-node'];
   if (!text) return null;
   const all = parts(text), asked = w.slice(m[0].length).trim(), rest = asked.split(' ').filter(x => x.length > 1 && !/^(in|an|the|or|and|for|from|with|of|how|to|when)$/.test(x)), own = all.filter(p => plain(p.title) === asked), hit = own.length ? own : rest.length ? all.filter(p => rest.some(x => plain(p.title).split(' ').includes(x))) : [];

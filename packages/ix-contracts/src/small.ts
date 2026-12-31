@@ -1,6 +1,7 @@
 // The small nodes that join the others: decide, keep and count, chance, words, zones. Pins, texts and search words in one place; the code is in ix-graph (small.ts, chance.ts, zone.ts).
 // The sentence of a pin stands beside it here, not in says.ts: many of these pins change with a setting.
 import type { Channel } from './document.ts';
+import { FORMULA } from './formula.ts';
 import type { LibraryPins } from './library.ts';
 import type { Pins, PinSpec } from './nodes.ts';
 import type { PinKind, Value, ValueKind } from './values.ts';
@@ -66,6 +67,10 @@ export const SMALL: Record<string, LibraryPins> = {
     [n('A', 0, 'The value at Amount 0.', many), n('B', 1, 'The value at Amount 1.', many), n('Amount', 0.5, 'How much of B is in it, from 0 to 1.', many)], [n('Result', 0.5, 'The mix.', many)], [choice('Kind', ['Number', 'Colour', 'Point'], 'What is mixed.')]),
   'artlux/round@1': row('Round', 'Math', 'snap, floor, ceil, ceiling, quantize, whole number, integer, nearest number, steps, grid, notches, int', 'Goes to the nearest step. With Step 1 it makes whole numbers, with Step 30 a puck that turns snaps to 12 places.',
     [n('Input', 0, 'The number to round.', many), n('Step', 1, 'How far it is from one step to the next. 0 changes nothing.', { ...pos, ...many })], [n('Output', 0, 'The rounded number.', many)], [choice('Mode', ['Nearest', 'Down', 'Up'], 'To which step it goes. Down makes -1 of -0.5.')]),
+  [FORMULA]: row('Formula', 'Math', 'expression, calculate, calculation, equation, maths, several steps, calculator, min, max, clamp, if, condition, condition in numbers', 'One line of maths with A, B, C and D, such as (A + B) / 2. For one step take the single node, such as *; for a range Map (Range).',
+    [n('A', 0, 'The number that is called A in the formula. A list gives a list.', many), n('B', 0, 'The number that is called B.', many), n('C', 0, 'The number that is called C.', { ...many, ...seldom }), n('D', 0, 'The number that is called D.', { ...many, ...seldom })],
+    [n('Result', 0, 'What the formula gives. 0 while it is wrong.', many)],
+    [pin('Formula', 'text', 'Signs: + - * / % ^ ( ) < > =, and, or, not. Also if, min, max, clamp, mix, round, floor, abs, sqrt, sin, cos, pi.', { value: 'A + B' })]),
   'artlux/random@1': row('Random', 'Math', 'chance, dice, roll, roll dice, surprise, lottery, any number, unpredictable, randomnumber, triggerrandomnumber', 'A new number by chance each time Roll fires. Between two rolls it stays. Each time the piece starts, the numbers are others.',
     [hears('Roll', 'Takes a new number. Until the first time there is one already.'), n('From', 0, 'The lowest number that can come.'), n('To', 1, 'The highest number that can come.'), n('Count', 1, 'How many numbers. Above 1 they come as a list.', { ...pos, ...seldom })],
     [n('Value', 0, 'The number, or a list when Count is above 1.', many), hears('Rolled', 'Fires when there is a new number.')],

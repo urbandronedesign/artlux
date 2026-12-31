@@ -8,6 +8,7 @@ import { made, own } from './convert.ts';
 import { GIVEN, held, LAYER, ownPins } from './given.ts';
 import type { Held } from './given.ts';
 import { each, LIST_CODE } from './lists.ts';
+import { cosSin, turn } from './circle.ts';
 import { SMALL_CODE, SMALL_STEADY } from './small.ts';
 import { TOUCHES_CODE } from './touches.ts';
 import { TRAVEL_CODE, TRAVEL_STEADY } from './travel.ts';
@@ -26,8 +27,6 @@ type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
 const code = <M>(c: Code<M>): Code<M> => c;
 const num = (v: Value | undefined): number => v as number;   // the host has converted and limited every input
 
-/** What is left of `u` after whole turns: 0 to `size`, never `size` itself, also when a tiny negative number is rounded up to it. */
-const turn = (u: number, size: number): number => { const r = u - Math.floor(u / size) * size; return r >= size ? 0 : r; };
 /** From `a` to `b`, exact at 0 and at 1: `a + (b - a)` alone may miss `b` by a rounding, and `above 1` would then be true at the end. */
 const between = (a: number, b: number, u: number): number => u < 0.5 ? a + (b - a) * u : b - (b - a) * (1 - u);
 
@@ -37,12 +36,6 @@ const NOTHING = { Text: '', Switch: false, Colour: { r: 0, g: 0, b: 0 }, Point: 
 /** One wave, from 0 to 1. Each begins where Sine does, in the middle and on its way up, but for the Sawtooth, which is Phase. */
 const SHAPES: Record<string, (u: number) => number> = { Triangle: u => (u < 0.25 ? 0.5 + 2 * u : u < 0.75 ? 1.5 - 2 * u : 2 * u - 1.5), Square: u => (u < 0.5 ? 1 : 0), Sawtooth: u => u }, sine = (u: number): number => 0.5 + 0.5 * Math.sin(2 * Math.PI * u);
 
-/** Angles that are whole quarters give exact numbers: a thing turned by 90 must stand straight, and 0.1 % off shows on a long edge. */
-const QUARTERS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
-function cosSin(degrees: number): readonly [number, number] {
-  const d = turn(degrees, 360);
-  return d % 90 === 0 ? QUARTERS[d / 90]! : [Math.cos(d * Math.PI / 180), Math.sin(d * Math.PI / 180)];
-}
 /** 0 would make a thing without a back and a front, and dividing by it breaks light and touch: it becomes a millionth, which nobody sees. */
 const size = (v: number): number => Math.abs(v) < 1e-6 ? (v < 0 ? -1e-6 : 1e-6) : v;
 /**

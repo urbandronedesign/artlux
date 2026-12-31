@@ -940,7 +940,7 @@ Also found by: day, light, sun.
 
 Calculate, write, make many.
 
-- **Calculate:** Map (Range), Lerp, Round, Random, \*, +, -, /, Modulo, Power, Absolute, Sine, Cosine
+- **Calculate:** Map (Range), Lerp, Round, Random, \*, +, -, /, Modulo, Power, Absolute, Sine, Cosine, Formula
 - **Words:** FormatNumber, FormatText, Separate
 - **Make a list:** LinearSpread, RandomSpread, GridSpread, CircularSpread, Cons
 - **Use a list:** Randomizer, GetSlice, Sum, RandomItem, Relations, LookUp, Nearest
@@ -1189,6 +1189,29 @@ The same wave as Sine, a quarter of a turn earlier. The two together make a circ
 **Try this (F1):** Watch the pendulum. It begins at its end, not in the middle. Then set B of Far to 80.
 
 Also found by: cos, wave, circle, curve, swing.
+
+### Formula
+
+One line of maths with A, B, C and D, such as (A + B) / 2. For one step take the single node, such as \*; for a range Map (Range).
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **A** | number, or a list | 0 | The number that is called A in the formula. A list gives a list. |
+| **B** | number, or a list | 0 | The number that is called B. |
+| **C** (More) | number, or a list | 0 | The number that is called C. |
+| **D** (More) | number, or a list | 0 | The number that is called D. |
+
+| Setting | Kind | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Formula** | text | A + B | Signs: + - \* / % ^ ( ) \< > =, and, or, not. Also if, min, max, clamp, mix, round, floor, abs, sqrt, sin, cos, pi. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Result** | number, or a list | What the formula gives. 0 while it is wrong. |
+
+**Try this (F1):** Watch the dot grow. Then click Formula and write A + B: nothing moves now, for C is gone.
+
+Also found by: expression, calculate, calculation, equation, maths, several steps, calculator, min, max, clamp, if, condition, condition in numbers, expr, vexpr, math expression, mathexpression, price.
 
 ### FormatNumber
 

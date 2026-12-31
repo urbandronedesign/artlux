@@ -8,7 +8,7 @@ import { DRAW, LIBRARY, SHELVES } from '@artlux/ix-contracts';
 import type { PinSpec, Shelf, Value } from '@artlux/ix-contracts';
 
 const at = (name: string) => new URL(`../skill/${name}`, import.meta.url);
-export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), READABLE = at('node-scenes/readable.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes', 'camera', 'room', 'sound', 'sdf'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
+export const SKILL = at('node-scenes/SKILL.md'), MORE = at('node-scenes/more.md'), PICTURE = at('node-scenes/from-picture.md'), ASSETS = at('node-scenes/assets.md'), READABLE = at('node-scenes/readable.md'), FORMULA = at('node-scenes/formula.md'), RECIPES = ['water', 'particles', 'many', 'meadow', 'puck', 'light', 'scenes', 'camera', 'room', 'sound', 'sdf'].map(n => at(`node-scenes/recipes-${n}.md`)), ALL = at('node-scenes-in-one-file.md');
 /** The files of the other nodes, by category. A category that stands in none of them is an error, not a hole. */
 export const FILES: Record<string, string[]> = { 'nodes-numbers': ['Time', 'Numbers', 'Input'], 'nodes-3d': ['3D'], 'nodes-sdf': ['SDF'], 'nodes-2d': ['2D'], 'nodes-pictures': ['Pictures', 'Outputs'], 'nodes-sound': ['Sound'] };
 /** The nodes that most scenes need. For a new one that belongs here, take another one out: the test holds the size. */
@@ -88,7 +88,7 @@ export const skillNow = (text = read(SKILL)): string => between(text, `${nodeTab
 ${others()}
 - \`more.md\`: pucks and fingers, things that travel, SVG drawings, ForEach, and examples with light, a film and your own code
 
-**A story, a quiz, a game, several visitors:** \`experience.md\` first (needs the app). **More than 15 nodes, or patches:** \`readable.md\`.
+**A story, a quiz, a game, several visitors:** \`experience.md\` first (needs the app). **More than 15 nodes, or patches:** \`readable.md\`. **Maths in several steps:** \`formula.md\`.
 
 **Whole scenes to begin from**, complete: read the one nearest to the wish, and change it.
 - \`recipes-water.md\`: a lake cut open; platforms and a boat with white water; a shoal that flees

@@ -2,6 +2,10 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Formula: maths in one line.** The new node *Formula* works out one line such as `(A + B) / 2` or `if(A > 50, A * 0.9, A)`.
+  The single maths nodes all stay. A line that cannot be read gives 0, and the node says what to write instead. The assistant
+  knows when to take a Formula and when a single node, and a wrong formula of its own is refused. See
+  [single nodes, or one line](docs/INTERACTIVE-START.md#calculate-single-nodes-or-one-line).
 - **Nodes sorted in twelve categories.** *Patch*, *Logic*, *Time*, *Numbers*, *Input*, *Interface*, *Pictures*, *Sound*, *2D*,
   *3D*, *SDF* and *Outputs*, the same in the node browser, the Library, the help, the page of all nodes and for the assistant.
   The former *Shaders* are in *Pictures*. The search still finds nodes by the old names. No node is renamed and no project

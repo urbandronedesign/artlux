@@ -168,7 +168,7 @@ It has no time, no chance, no memory, no text and no points: those come from oth
 
 1. **Pin sentences** (`small.ts`, shown by `find` and on the node). *About:* "One line of maths with A, B, C and D, such as (A + B) / 2." *Formula:* "Signs: + - * / % ^ and brackets. Also min, max, clamp, mix, round, floor, abs, sqrt, sin, cos, if." *A to D:* "The number that is called A in the formula." *Result:* "What the formula gives. 0 while it is wrong."
 2. **Tool text** (`ix-mcp`): no new tool. One sentence more, at most 120 letters, where the tools tell how to choose nodes: "Three or more steps of maths with one result: one formula. One step: the single node." All else stays in the skill, for the fixed text is paid for with every wish.
-3. **Skill.** The generated table gives the one line, as for every node. The page below goes to `packages/ix-code/skill/node-scenes/recipes-formula.md`, with one line in `SKILL.md` that says when to open it, and through the script into `ix-mcp/src/skills.ts`. Under 2,000 letters. Draft:
+3. **Skill.** The generated table gives the one line, as for every node. The page goes to `packages/ix-code/skill/node-scenes/formula.md` (it has no scene to paste, so it is no file of recipes), with one line in `SKILL.md` that says when to open it, and through the script into `ix-mcp/src/skills.ts`. Under 2,000 letters. Draft:
 
 ```
 # Maths: single nodes or one formula
@@ -209,7 +209,7 @@ The node says what is wrong, and Result is 0 until it is right. Read it, then ch
 - The reader: order of signs, brackets, `-2^2`, `2^3^2`, every function, every limit, each row of the table of mistakes with its exact sentence, lists of unlike length, an empty list, a wrong formula with a list, 10,000 copies.
 - The border: `constructor`, `__proto__`, `toString`, `A.constructor`, `this`, quotes, backticks, and 10,000 random texts: never an exception, always a number.
 - **The same as the nodes:** `A * B`, `A % B`, `sin(A)`, `clamp` and the rest give what our single nodes give, on 1,000 random numbers. Only `/` by 0 differs, as said above.
-- **The skill cannot be wrong:** a test reads the table of `recipes-formula.md`, computes each example and compares. It also holds the page under 2,000 letters.
+- **The skill cannot be wrong:** a test reads the table of `formula.md`, computes each example and compares. It also holds the page under 2,000 letters.
 - All maths nodes are still in the library and on their shelf, before *Formula*.
 
 **Wishes about maths.** A new small set `maths` beside `easy` and `short` (`tests/interactive/chat-goal/tasks/`), each wish in English and French, with one judge for both and proofs with right and wrong solutions, as the others have. The judges look only at what a visitor sees, as always.
@@ -471,7 +471,7 @@ Everything else can be decided while building.
 
 | Step | Files |
 |---|---|
-| 1.1 | new `ix-contracts/src/formula.ts` (the reader and its sentences, for the node, the panel and the assistant), `ix-graph/src/formula.ts`; `ix-canvas/src/inspector.tsx`; `ix-mcp/src/tools.ts` and the place where it checks an edit; new `ix-code/skill/node-scenes/recipes-formula.md`; `tests/interactive/chat-goal/`: new `tasks/maths.ts`, `tasks/maths.proof.ts`, and `tasks/sets.ts`, `run.ts`, `table.ts`, `README.md` |
+| 1.1 | new `ix-contracts/src/formula.ts` (the reader and its sentences, for the node, the panel and the assistant), `ix-graph/src/formula.ts`; `ix-project/src/check.ts` (the panel shows what it says); `ix-mcp/src/{tools,edit,skill}.ts`; new `ix-code/skill/node-scenes/formula.md`; `tests/interactive/chat-goal/`: new `tasks/maths.ts`, `tasks/maths.proof.ts`, and `tasks/sets.ts`, `run.ts`, `table.ts`, `README.md` |
 | 1.2, 1.3 | `ix-graph/src/lists.ts` |
 | 1.4, 1.5 | `ix-graph/src/library.ts`, `clock.ts`; for the date: `ix-contracts/src/play.ts`, `ix-play/src/index.ts`, `ix-puck/src/sim.ts`, `src/interactive/renderer/visit.ts` |
 | 1.6 | `ix-contracts/src/draw.ts`, `ix-draw/src/` (the node *Text*) |

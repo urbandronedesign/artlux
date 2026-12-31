@@ -21,7 +21,7 @@ export const SHELVES: Shelf[] = [
   { name: 'Logic', about: 'What happens, and when', groups: [{ name: 'States', uses: ['automata'] }, { name: 'Decide', uses: a('choose', 'switch', 'threshold', 'equal', 'and', 'or', 'not', 'changed') }, { name: 'Keep and count', uses: a('sample-hold', 'counter', 'mono-flop', 'framedelay') }, { name: 'Several projects', uses: a('show') }] },
   { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'glide', 'actor', 'keys', 'lfo', 'damper', 'wanderer', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
   { name: 'Numbers', about: 'Calculate, write, make many', groups: [
-    { name: 'Calculate', words: 'values', uses: a('map-range', 'lerp', 'round', 'random', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine') },
+    { name: 'Calculate', words: 'values', uses: a('map-range', 'lerp', 'round', 'random', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'formula') },
     { name: 'Words', words: 'values', uses: a('format-number', 'format-text', 'separate') },
     { name: 'Make a list', words: 'lists', uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons') },
     { name: 'Use a list', words: 'lists', uses: a('randomizer', 'get-slice', 'sum', 'random-item', 'relations', 'look-up', 'nearest') },

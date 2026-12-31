@@ -28,6 +28,7 @@
 - `absolute` Input*=0 → Output. The number without its minus sign: -3 becomes 3
 - `sine` Input*=0 turns → Output. A wave from -1 to 1
 - `cosine` Input*=0 turns → Output. The same wave as Sine, a quarter of a turn earlier
+- `formula` A*=0, B*=0, C*=0, D*=0, Formula="A + B" → Result. One line of maths with A, B, C and D, such as (A + B) / 2
 
 **Numbers, Words**
 - `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text

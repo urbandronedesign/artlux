@@ -28,7 +28,7 @@ test('what is offered depends on the host, and each description says enough and 
   assert.deepEqual(names({ propose: ok }), ['look', 'find', 'edit', 'write_code', 'check', 'simulate']);
   assert.deepEqual(names({ propose: ok, visit: () => null, tryCode: ok }), ['look', 'find', 'edit', 'try_code', 'write_code', 'check', 'simulate', 'now'], 'eight: what a small model can still choose among');
   assert.deepEqual(names({ apply: ok, undo: ok, visit: () => null }), ['look', 'find', 'edit', 'write_code', 'check', 'simulate', 'undo', 'now']);
-  assert.ok(INSTRUCTIONS.length < 2300);
+  assert.ok(INSTRUCTIONS.length < 2400);
   for (const t of createTools({ project: autumn, apply: ok, undo: ok, visit: () => null, tryCode: ok as never }).list) {
     assert.ok(t.description.length > 60 && t.description.length < 1000, t.name); assert.equal(t.annotations.readOnlyHint, !['edit', 'write_code', 'undo'].includes(t.name)); assert.equal(t.inputSchema.additionalProperties, false);
     assert.equal(wrong(CALLS[t.name], t.inputSchema), null, `the example of ${t.name}`);
@@ -270,6 +270,18 @@ test('refusals teach: what is wrong, what is there, what a right one looks like'
   for (const [e, re] of cases) { const t = await d.noEdit([e]); assert.match(t, re, t); assert.match(t, /^Edit 1 of 1/); assert.match(t, /Nothing was changed/); assert.ok(t.length < 3000, t); }
   // The things made by earlier edits of the same call are known.
   assert.match(await d.noEdit([{ do: 'addNode', graph: 'root', id: 'slow', node: { use: 'artlux/lfo@1' } }, { do: 'connect', graph: 'root', from: ['slo', 'Wave'], to: ['strip', 'Colour'] }]), /Edit 2 of 2 .*\n.*Do you mean slow/);
+});
+
+test('Formula: one that cannot be read is refused with its sentence, and the piece stays; one of a person does not stand in the way', async () => {
+  const d = new Desk(autumn()), add = (Formula: string, id = 'sum') => ({ do: 'addNode', graph: 'root', id, node: { use: 'artlux/formula@1', set: { Formula } } });
+  for (const [t, say] of [['A x B', 'For times write *.'], ['2A', 'Something is missing between 2 and A. For times write 2 * A.'], ['A * 0,5', 'Write 0.5 with a point.'], ['(A + B * 2', 'A bracket is not closed.'], ['clamp(A)', 'clamp needs 3 values: clamp(x, low, high).'], ['A > 5 ? 1 : 0', 'Write if(A > 5, 1, 0).'], ['A && B', 'Write and.'], ['A ** 2', 'Write ^.'], ['Result = A + B', 'Write only what comes after the =.'], ['sin(time)', 'Wire a Stopwatch or an LFO into A.'], ['Math.max(A, B)', 'Write max without "Math."'], ['', 'Write a formula, such as A * 2 + B.']] as const) {
+    const r = await d.noEdit([add(t)]); assert.ok(r.includes(say), r); assert.match(r, /Nothing was changed/);
+  }
+  await d.edit([add('A / B')]); assert.match(await d.noEdit([{ do: 'setSetting', graph: 'root', id: 'sum', name: 'Formula', value: 'A / ' }]), /Something is missing at the end/);
+  const own = applyEdits(d.now, [{ do: 'setSetting', graph: 'root', id: 'sum', name: 'Formula', value: 'A x B' }], libraryPins); assert.ok(own.ok, 'a person may'); d.now = own.project;
+  await d.edit([{ do: 'renameNode', graph: 'root', id: 'sum', name: 'Price' }]); await d.edit([{ do: 'setSetting', graph: 'root', id: 'sum', name: 'Formula', value: 'A * B' }]);
+  for (const q of ['formula', 'maths', 'how to write a formula']) { const t = await d.ok('find', { words: q }); assert.match(t, /One step: the single node/, q); assert.ok(t.length < 3500, String(t.length)); }
+  assert.match(await d.ok('find', { words: 'formula' }), /Formula/); assert.doesNotMatch(await d.ok('find', { words: 'multiply' }), /One step: the single node/);
 });
 
 test('arguments that do not fit are refused with an example', async () => {
