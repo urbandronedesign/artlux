@@ -943,7 +943,7 @@ Calculate, write, make many.
 - **Calculate:** Map (Range), Lerp, Round, Random, \*, +, -, /, Modulo, Power, Absolute, Sine, Cosine, Formula
 - **Words:** FormatNumber, FormatText, Separate
 - **Make a list:** LinearSpread, RandomSpread, GridSpread, CircularSpread, Cons
-- **Use a list:** Randomizer, GetSlice, Sum, RandomItem, Relations, LookUp, Nearest
+- **Use a list:** Randomizer, GetSlice, Sum, Sort, RandomItem, Relations, LookUp, Nearest
 - **Many times:** ForEach, Repeat
 
 ### Map (Range)
@@ -1453,6 +1453,29 @@ Adds up all numbers of a list, or of several wires. Under More: the average, the
 | **Winner: a number and its name** | Watch the bars. The name of the highest one stands on top. Then set Speed to 0.5: the winner changes more often. |
 
 Also found by: add, total, together, all, array, average, mean, highest, lowest, largest, smallest, minmax, add up, add all, sum of list, how many are on.
+
+### Sort
+
+Puts a list in order: numbers by size, words from A to Z. With By it sorts names by their points.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **List** | list | nothing | The things to sort. |
+| **By** | list | nothing | One number or word for each thing, such as its points. Empty: it sorts by the things themselves. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Order** | choice | Smallest first | Smallest first, Largest first, Turn round | Turn round: the last one comes first, whatever it is. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **List** | list | The same things in order. |
+| **Index** | list | Where each one was before. With GetSlice it puts a second list in the same order. |
+| **Count** | number | How many there are. |
+
+**Try this (F1):** Watch the names change their places: who has most points stands on top. Then choose Smallest first in Order.
+
+Also found by: order, sorted, ranking, rank, best list, top ten, scoreboard, alphabetical, a to z, ascending, descending, reverse, reverse list, backwards, sort by.
 
 ### RandomItem
 

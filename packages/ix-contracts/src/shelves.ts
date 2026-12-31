@@ -24,7 +24,7 @@ export const SHELVES: Shelf[] = [
     { name: 'Calculate', words: 'values', uses: a('map-range', 'lerp', 'round', 'random', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'formula') },
     { name: 'Words', words: 'values', uses: a('format-number', 'format-text', 'separate') },
     { name: 'Make a list', words: 'lists', uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons') },
-    { name: 'Use a list', words: 'lists', uses: a('randomizer', 'get-slice', 'sum', 'random-item', 'relations', 'look-up', 'nearest') },
+    { name: 'Use a list', words: 'lists', uses: a('randomizer', 'get-slice', 'sum', 'sort', 'random-item', 'relations', 'look-up', 'nearest') },
     { name: 'Many times', words: 'lists', uses: ['new foreach', 'new repeat'] }] },
   { name: 'Input', about: 'What people and devices do', groups: [{ name: 'On the table', words: 'controls', uses: a('puck', 'table-object') }, { name: 'Touch', words: 'controls', uses: a('touches', 'touch-gesture', 'touch-orbit', 'hit-zone') }, { name: 'Devices', words: 'controls', uses: a('websocket-receiver', 'osc-receiver') }, { name: 'Anyone', words: 'controls', uses: a('idle') }] },
   { name: 'Interface', about: 'What they press, turn and read', groups: [

@@ -2,6 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
+- **Sort: a list in order.** Numbers by size, words from A to Z, or names by their points. *Index* puts a second list in the
+  same order.
 - **Sum tells more.** Under More: the average, the smallest and the largest number of a list, and where they stand. With
   *Largest At* a *GetSlice* takes the name of the winner.
 - **Formula: maths in one line.** The new node *Formula* works out one line such as `(A + B) / 2` or `if(A > 50, A * 0.9, A)`.
