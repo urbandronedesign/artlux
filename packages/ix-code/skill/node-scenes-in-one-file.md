@@ -343,6 +343,7 @@ The person changes nodes by hand; of own code they change only its inputs. **A r
 - For another program or PC: the `Picture` into `spout-sender` or `ndi-sender`. The person first adds a sender in Outputs. `Running` of a receiver: pictures arrive.
 - **Things make room:** `push-away`. Its `Places` come from `At`, its `Strength` from `Here` through a `damper`, so nothing jumps. Two pucks: a second wire into each of the two, in the same order.
 - A thing on the table that is no puck: `setObject`, then `table-object`. `Placed` goes to a word. A real table does not see it yet: say so.
+- **Cards to touch:** only the plates go into `touch-2d`, the words straight into the renderer. A word in there counts in `Which`, and a tap that slips off it is lost.
 - Words around a puck: a `card`, only in a puck UI, with `Title` and `Text`.
 
 Puck 1 pushes the fish away.

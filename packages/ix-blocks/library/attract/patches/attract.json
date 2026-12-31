@@ -6,7 +6,7 @@
     "nodes": {
       "behind": {
         "use": "block:backdrop",
-        "at": [768, 0],
+        "at": [784, 352],
         "in": {
           "Shade": {
             "value": 0.45
@@ -15,32 +15,42 @@
       },
       "call": {
         "use": "block:call",
-        "at": [768, 912]
+        "at": [784, 1264]
       },
       "fit": {
         "use": "block:fit",
-        "at": [232, 720]
+        "at": [232, 1072]
       },
       "in": {
-        "at": [0, 384],
+        "at": [0, 576],
         "use": "in"
+      },
+      "none": {
+        "name": "Not seen",
+        "use": "artlux/fill-paint@1",
+        "at": [232, 952],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        }
       },
       "note1": {
         "use": "artlux/note@1",
         "at": [0, -120],
         "set": {
-          "Text": "All layers go through Touchable. So a touch anywhere on the screen says Start.",
+          "Text": "Zone is a sheet that nobody sees, behind all the rest. Only it is in the Touchable: so a touch anywhere says Start, on the words and on the moving dots too.",
           "Width": 300
         }
       },
       "out": {
         "use": "out",
-        "at": [1496, 960]
+        "at": [1288, 1440]
       },
       "radius": {
         "name": "Radius",
         "use": "artlux/multiply@1",
-        "at": [464, 960],
+        "at": [472, 1528],
         "in": {
           "B": {
             "value": 425
@@ -49,11 +59,11 @@
       },
       "ring": {
         "use": "block:ring-of-things",
-        "at": [768, 216]
+        "at": [784, 568]
       },
       "sheet": {
         "use": "artlux/renderer-2d@1",
-        "at": [1256, 744],
+        "at": [1048, 1368],
         "in": {
           "Transparent": {
             "value": false
@@ -65,7 +75,7 @@
       },
       "small": {
         "use": "block:text-that-fades",
-        "at": [768, 672],
+        "at": [784, 1024],
         "in": {
           "After": {
             "value": 0.9
@@ -80,7 +90,7 @@
       },
       "title": {
         "use": "block:text-that-fades",
-        "at": [768, 432],
+        "at": [784, 784],
         "in": {
           "Place": {
             "value": -50
@@ -92,12 +102,25 @@
       },
       "touch": {
         "use": "artlux/touch-2d@1",
-        "at": [1024, 1312]
+        "at": [784, 0]
+      },
+      "zone": {
+        "name": "Zone",
+        "use": "artlux/rectangle@1",
+        "at": [472, 1312],
+        "in": {
+          "Height": {
+            "value": 2400
+          },
+          "Width": {
+            "value": 6000
+          }
+        }
       }
     },
     "wires": [
-      { "from": ["behind", "Layer"], "to": ["touch", "Layers"] },
-      { "from": ["call", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["call", "Layer"], "to": ["sheet", "Layers"] },
       { "from": ["fit", "Scale"], "to": ["radius", "A"] },
       { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
       { "from": ["fit", "Wide"], "to": ["call", "Wide"] },
@@ -111,14 +134,16 @@
       { "from": ["in", "Picture"], "to": ["behind", "Picture"] },
       { "from": ["in", "Title"], "to": ["title", "Text"] },
       { "from": ["in", "Words"], "to": ["small", "Text"] },
+      { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
       { "from": ["radius", "Result"], "to": ["ring", "Radius"] },
-      { "from": ["ring", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["ring", "Layer"], "to": ["sheet", "Layers"] },
       { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
       { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
-      { "from": ["small", "Layer"], "to": ["touch", "Layers"] },
-      { "from": ["title", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["small", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["title", "Layer"], "to": ["sheet", "Layers"] },
       { "from": ["touch", "Layer"], "to": ["sheet", "Layers"] },
-      { "from": ["touch", "Tapped"], "to": ["out", "Start"] }
+      { "from": ["touch", "Tapped"], "to": ["out", "Start"] },
+      { "from": ["zone", "Layer"], "to": ["touch", "Layers"] }
     ]
   },
   "inputs": [

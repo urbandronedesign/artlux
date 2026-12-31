@@ -13,10 +13,10 @@ const attract = part('attract', 'Attract',
   [comes('Picture', 'picture', 'What moves behind the words: an image, or the Picture of a Timeline with a film. Without one there are clouds.'), words('Title', 'Come closer', 'The large words.'), words('Call', 'Touch to begin', 'What one should do.'), accent(),
     words('Words', '', 'One more line, below the title.', MORE), ground],
   [wall, gives('Start', 'event', 'Somebody touched the picture.')], {
-    notes: ['All layers go through Touchable. So a touch anywhere on the screen says Start.'],
-    columns: [{ fit: uses(fit) }, { radius: n('multiply', { B: 425 }, { name: 'Radius' }) }, { behind: uses(backdrop, { Shade: 0.45 }), ring: uses(ring), title: uses(fades, { Size: 80, Place: -50 }), small: uses(fades, { Size: 32, Place: 165, After: 0.9 }), call: uses(call) }, { touch: n('touch-2d') }, { sheet: sheet() }],
+    notes: ['Zone is a sheet that nobody sees, behind all the rest. Only it is in the Touchable: so a touch anywhere says Start, on the words and on the moving dots too.'],
+    columns: [{ none: n('fill-paint', { Opacity: 0 }, { name: 'Not seen' }), fit: uses(fit) }, { zone: n('rectangle', { Width: 6000, Height: 2400 }, { name: 'Zone' }), radius: n('multiply', { B: 425 }, { name: 'Radius' }) }, { touch: n('touch-2d'), behind: uses(backdrop, { Shade: 0.45 }), ring: uses(ring), title: uses(fades, { Size: 80, Place: -50 }), small: uses(fades, { Size: 32, Place: 165, After: 0.9 }), call: uses(call) }, { sheet: sheet() }],
     wires: `sheet.Width > fit.Wide; fit.Scale > radius.A; radius.Result > ring.Radius; in.Picture > behind.Picture; in.Colour > behind.Colour; in.Ground > behind.Ground; fit.Wide > behind.Wide; in.Colour > ring.Colour; in.Title > title.Text; fit.Wide > title.Wide; in.Words > small.Text; fit.Wide > small.Wide;
-      in.Call > call.Text; in.Colour > call.Colour; fit.Wide > call.Wide; behind.Layer > touch.Layers; ring.Layer > touch.Layers; title.Layer > touch.Layers; small.Layer > touch.Layers; call.Layer > touch.Layers; touch.Layer > sheet.Layers; sheet.Picture > out.Wall; touch.Tapped > out.Start` });
+      in.Call > call.Text; in.Colour > call.Colour; fit.Wide > call.Wide; none.Paint > zone.Paint; zone.Layer > touch.Layers; touch.Layer > sheet.Layers; behind.Layer > sheet.Layers; ring.Layer > sheet.Layers; title.Layer > sheet.Layers; small.Layer > sheet.Layers; call.Layer > sheet.Layers; sheet.Picture > out.Wall; touch.Tapped > out.Start` });
 
 // ── Film ────────────────────────────────────────────────────────────
 const veil = part('veil', 'Veil', [number('Light', 1, 0, 1, '0: all is black. 1: all can be seen.')], [gives('Layer', 'layer', 'Black, and less of it the more light there is.')], {

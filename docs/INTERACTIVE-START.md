@@ -369,7 +369,7 @@ the picture nobody does.
 
 | You want | Take |
 | --- | --- |
-| to know when something you drew is tapped or held | **Touchable**, for 2D or for 3D. It is the *hit test*: *Which* says the number of the copy |
+| to know when something you drew is tapped or held | **Touchable**, for 2D or for 3D. It is the *hit test*: *Which* says the number of the copy. With words on cards, put only the plates into it |
 | to pull a drawing | **Touchable**: wire *At* to the *At* of the shape |
 | all fingers, with number, state, place, speed | **Touches** |
 | a double tap, a long press, a swipe | **Touches**: *Double Tapped*, *Held*, *Swiped* |

@@ -142,7 +142,7 @@ export function part(id: Id, name: string, inputs: Pin[], outputs: Pin[], { colu
 export const uses = (p: Part, values: Record<string, Value> = {}, name?: string): Bare => ({ use: `block:${p.id}`, ...(name && { name }), ...held(values) });
 
 /** What is not version 1 any more. */
-const VERSIONS: Record<Id, number> = { attract: 2, film: 2, slides: 2, object: 2, quiz: 3, 'text-that-fades': 2, 'things-and-actions': 2 };
+const VERSIONS: Record<Id, number> = { attract: 3, story: 2, film: 2, slides: 2, object: 2, quiz: 3, 'text-that-fades': 2, 'things-and-actions': 2 };
 /** A block of the library, with all the patches it stands on. `channels`: by the ids that its patches name. Each copy in a project gets its own. */
 export interface Built { card: BlockCard; blocks: Record<Id, Part>; pucks: Record<Id, Part> }
 export function block(main: Part, sheet: Sheet, example: Record<string, Value> = {}, as: 'block' | 'puck' = 'block', channels?: Record<Id, Channel>): Built {

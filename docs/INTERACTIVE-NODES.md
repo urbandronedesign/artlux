@@ -4637,7 +4637,7 @@ Makes drawings that a finger can touch.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
-| **Layers** | layer, or a list; several wires | nothing | The drawings that a finger can touch. |
+| **Layers** | layer, or a list; several wires | nothing | What a finger can touch. Of cards only the plates, not the words. |
 | **Enabled** (More) | switch | on | Off: a finger does nothing. The drawings are still seen. |
 
 | Output | Gives | Meaning |

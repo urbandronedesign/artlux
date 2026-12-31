@@ -6,16 +6,16 @@
     "nodes": {
       "all": {
         "use": "artlux/group-2d@1",
-        "at": [1488, 256]
+        "at": [1728, 752]
       },
       "at": {
         "use": "artlux/point-join@1",
-        "at": [984, 352]
+        "at": [984, 992]
       },
       "back": {
         "name": "Middle of the half",
         "use": "artlux/subtract@1",
-        "at": [736, 600],
+        "at": [736, 992],
         "in": {
           "A": {
             "value": 75
@@ -25,7 +25,7 @@
       "edge": {
         "name": "From the edge",
         "use": "artlux/subtract@1",
-        "at": [488, 480],
+        "at": [488, 656],
         "in": {
           "B": {
             "value": 75
@@ -35,7 +35,7 @@
       "half": {
         "name": "Half",
         "use": "artlux/multiply@1",
-        "at": [240, 384],
+        "at": [240, 704],
         "in": {
           "B": {
             "value": 0.5
@@ -43,12 +43,12 @@
         }
       },
       "in": {
-        "at": [0, 160],
+        "at": [0, 176],
         "use": "in"
       },
       "move": {
         "use": "artlux/transform-2d@1",
-        "at": [984, 0],
+        "at": [984, 696],
         "in": {
           "Translate Y": {
             "value": 442
@@ -58,7 +58,7 @@
       "none": {
         "name": "Not seen",
         "use": "artlux/fill-paint@1",
-        "at": [984, 472],
+        "at": [984, 1112],
         "in": {
           "Opacity": {
             "value": 0
@@ -69,7 +69,7 @@
         "use": "artlux/note@1",
         "at": [0, -120],
         "set": {
-          "Text": "A finger need not find the arrow: a sheet that nobody sees covers the whole half of the picture.",
+          "Text": "A finger need not find the arrow: a sheet that nobody sees covers the whole half of the picture. Only this sheet is in the Touchable.",
           "Width": 300
         }
       },
@@ -83,12 +83,12 @@
       },
       "out": {
         "use": "out",
-        "at": [1976, 568]
+        "at": [1976, 752]
       },
       "quarter": {
         "name": "Quarter",
         "use": "artlux/multiply@1",
-        "at": [488, 600],
+        "at": [488, 968],
         "in": {
           "B": {
             "value": 0.5
@@ -97,21 +97,21 @@
       },
       "sign": {
         "use": "block:arrow-sign",
-        "at": [1232, 592]
+        "at": [1232, 960]
       },
       "touch": {
         "use": "artlux/touch-2d@1",
-        "at": [1728, 496]
+        "at": [1472, 0]
       },
       "x": {
         "name": "Left or right",
         "use": "artlux/multiply@1",
-        "at": [736, 136]
+        "at": [736, 576]
       },
       "zone": {
         "name": "Half of the picture",
         "use": "artlux/rectangle@1",
-        "at": [1232, 376],
+        "at": [1232, 560],
         "in": {
           "Height": {
             "value": 2400
@@ -120,7 +120,7 @@
       }
     },
     "wires": [
-      { "from": ["all", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
       { "from": ["at", "Point"], "to": ["zone", "At"] },
       { "from": ["back", "Result"], "to": ["at", "X"] },
       { "from": ["edge", "Result"], "to": ["x", "A"] },
@@ -136,10 +136,10 @@
       { "from": ["none", "Paint"], "to": ["zone", "Paint"] },
       { "from": ["quarter", "Result"], "to": ["back", "B"] },
       { "from": ["sign", "Layer"], "to": ["all", "Layers"] },
-      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["touch", "Layer"], "to": ["all", "Layers"] },
       { "from": ["touch", "Tapped"], "to": ["out", "Tapped"] },
       { "from": ["x", "Result"], "to": ["move", "Translate X"] },
-      { "from": ["zone", "Layer"], "to": ["all", "Layers"] }
+      { "from": ["zone", "Layer"], "to": ["touch", "Layers"] }
     ]
   },
   "inputs": [

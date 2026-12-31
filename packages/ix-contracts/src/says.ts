@@ -962,7 +962,7 @@ const SAYS: Record<string, string> = {
     Invert: On: they are seen only outside of the shape.`,
   'touch-2d': `${TOUCHED}
     > At: Where the finger is, also beside the drawing: in units, from the middle. It stays there when the finger is lifted.
-    Layers: The drawings that a finger can touch.
+    Layers: What a finger can touch. Of cards only the plates, not the words.
     Enabled: Off: a finger does nothing. The drawings are still seen.
     > Layer: The same drawings, for the Layers of a Renderer.`,
   'fill-paint': 'Colour: The colour inside the shape.',
