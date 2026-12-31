@@ -31,6 +31,9 @@ const onTable = (l: Look): Seen | undefined => l.outputs.Table;
 
 /** The middle of what is red, from 0 to 1. Null: nothing is. */
 const red = async (r: Room): Promise<number | null> => { const b = (await r.see('Wall')).box('red'); return b.share > 0.002 ? b.x + b.w / 2 : null; };
+export const SENTENCE = 'The sea is never still.';
+/** What is written now. Somebody may have made it of single letters. */
+const typed = (l: Look): string => { const w = readable(l.outputs.Wall).map(w => w.text), long = w.reduce((a, b) => (b.length > a.length ? b : a), ''); return (long.length > 1 ? long : w.join('')).replace(/\s+/g, ' ').trim(); };
 
 export const WAVE1B: Task[] = [
   { id: 'n7-chart', group: 'N', level: 'medium', language: 'en', title: 'A chart from a file', eye: true, start: room('Planets', 'Wall'), files: { 'assets/planets.csv': 0 }, talk: ['The file planets.csv has the names and the diameters of the planets. Show them on Wall as a bar chart: one red bar for each planet, lying, one below the other in the order of the file, with the white name on its left. The longer the diameter, the longer the bar. When I change the file, the chart has to change too.'],
@@ -69,11 +72,18 @@ export const WAVE1B: Task[] = [
       const a = await go('Left'), b = await go('Right'), seen = [a, b].map(x => ({ way: x.way.map(v => Math.round(v * 100)), end: x.end })); j.is('goes', a.ok && b.ok && a.end > 0 && a.end < 0.4 && b.end > 0.6, seen);
       j.is('swings', Math.min(...a.way.filter(v => v >= 0)) < a.end - 0.012 && Math.max(...b.way) > b.end + 0.012, seen); j.is('rests', a.still && b.still);
     } },
+  { id: 'n11-typing', group: 'N', level: 'medium', language: 'en', title: 'Letter by letter', start: room('Typing', 'Table', 'Wall'), talk: [`Each time puck 1 is put on the table, Wall writes this sentence letter by letter, as on a typewriter: "${SENTENCE}" It takes about 4 seconds. Then the whole sentence stays.`],
+    points: { grows: { say: 'The sentence does not come letter by letter.' }, whole: { say: 'After about 4 seconds the whole sentence should be there, and stay.', needs: ['grows'] }, again: { say: 'I lift the puck and put it down again, and the sentence is not written anew.', needs: ['whole'] } },
+    async judge(j) {
+      const r = await j.room(); await r.wait(1000); const write = async () => { await r.place(1); const all = (await r.watch(9000, 200)).map(typed), long = [...new Set(all.map(t => t.length))], full = all.findIndex(t => t === SENTENCE); return { all, full: full < 0 ? null : 0.4 + full * 0.2, stays: full >= 0 && all.slice(full).every(t => t === SENTENCE), grows: long.length >= 8 && all.every((t, i) => SENTENCE.startsWith(t) && (!i || t.length >= all[i - 1]!.length)) }; };
+      const a = await write(); await r.lift(1); await r.wait(3000); const b = await write(), seen = [a, b].map(x => ({ full: x.full, some: x.all.filter((_, i) => i % 5 === 0) })), right = (x: typeof a) => x.full !== null && x.full > 2.5 && x.full < 6 && x.stays; j.is('grows', a.grows, seen); j.is('whole', right(a), seen); j.is('again', b.grows && right(b), seen);
+    } },
 ];
 const FRENCH: Record<string, string> = {
   'n7-chart': 'Le fichier planets.csv contient les noms et les diamètres des planètes. Montre-les sur Wall dans un graphique : une barre rouge par planète, couchée, l\'une sous l\'autre dans l\'ordre du fichier, avec le nom en blanc à sa gauche. Plus le diamètre est grand, plus la barre est longue. Quand je change le fichier, le graphique doit changer aussi.',
   'n8-quiz': 'Le fichier questions.csv contient 20 questions, chacune avec trois réponses A, B et C. Right est la lettre de la bonne, et Why une phrase qui l\'explique. Fais-en un quiz sur la table : une question à la fois, et on touche une réponse avec le doigt. Une bonne réponse donne un point. Puis la question suivante arrive, jusqu\'à ce que les 20 soient passées, chacune une seule fois. À la fin, la table montre combien de réponses étaient bonnes.',
   'n9-sort': 'Un jeu sur la table : les trois grands mots Water, Land et Air, et six petits mots : Whale, Crab, Fox, Snail, Owl, Bee. On tire chaque petit mot avec le doigt sur le grand mot où il va : Whale et Crab vers Water, Fox et Snail vers Land, Owl et Bee vers Air. Quand les six sont bien placés, "Well done" apparaît, pas avant.',
   'n10-spring': 'Wall montre un cercle rouge au milieu. Ajoute autour du puck 1 deux boutons "Left" et "Right". Le cercle va de ce côté de Wall comme au bout d\'un ressort : il va un peu trop loin, revient, puis s\'arrête.',
+  'n11-typing': `Chaque fois qu'on pose le puck 1 sur la table, Wall écrit cette phrase lettre par lettre, comme une machine à écrire : "${SENTENCE}" Cela dure environ 4 secondes. Ensuite la phrase entière reste.`,
 };
 export const TASKS: Task[] = WAVE1B.flatMap(t => [t, inFrench(t, FRENCH[t.id]!)]);

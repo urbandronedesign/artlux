@@ -19,7 +19,7 @@
 | `--set short` | 8 of the open tasks, each in English and in French (`tasks/short.ts`) | after each change |
 | `--set maths` | 4 small wishes with some maths, each in English and in French (`tasks/maths.ts`). Two want several steps, one a single node, one a repair | a change of *Formula*, of its page or its sentences |
 | `--set wave1` | 6 wishes for the nodes of wave 1, each in English and in French (`tasks/wave1.ts`): order, average, a slow change, the last button, a ring, a second wish | a change of those nodes, or of the texts about them |
-| `--set wave1b` | 4 whole things made with them, each in English and in French (`tasks/wave1b.ts`): a chart from a CSV file, a quiz of 20 from a CSV file, things to pull where they belong, a circle on a spring | the same |
+| `--set wave1b` | 5 whole things made with them, each in English and in French (`tasks/wave1b.ts`): a chart from a CSV file, a quiz of 20 from a CSV file, things to pull where they belong, a circle on a spring, a typewriter | the same |
 | nothing | the 20 open tasks | the end of a larger step |
 | `--held-back` | the other 20 | before a release only |
 

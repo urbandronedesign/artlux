@@ -4,7 +4,7 @@ import { but, BLACK, Make, machine, rgb } from '../kit/make.ts';
 import type { ArrowSpec } from '../kit/make.ts';
 import type { Proof } from '../kit/types.ts';
 import { nothing as none } from './a.proof.ts';
-import { TASKS as BOTH, WAVE1B } from './wave1b.ts';
+import { SENTENCE, TASKS as BOTH, WAVE1B } from './wave1b.ts';
 
 export const TASKS = BOTH;
 const nothing = (id: string) => none(id, WAVE1B), made = (project: Project) => ({ project }), RED = rgb('ff0000');
@@ -35,12 +35,15 @@ const spring = (Bounce: number, { wrong = false, swings = false } = {}) => {
   m.add('menuui', 'puck:menu', {}, { puck: 1 }).logic('logic', 'Logic', machine(states, arrows)).add('soft', 'damper', { Time: 0.8, Bounce, Input: { channel: 'to' } }).add('sway', 'lfo', { Speed: 0.7 }).add('x', 'formula', { Formula: swings ? 'A + if(abs(C) > 1, (B - 0.5) * 120, 0)' : 'A', C: { channel: 'to' } }).add('at', 'point-join').add('red', 'fill-paint', { Colour: RED }).add('ball', 'circle', { Radius: 90 })
     .wire('menuui.Puck UI > table.Puck UI; menuui.Left > logic.Left; menuui.Right > logic.Right; soft.Output > x.A; sway.Wave > x.B; x.Result > at.X; at.Point > ball.At; red.Paint > ball.Paint'); return sheet(m, ['ball']);
 };
+// ── a typewriter, pictures by puck ──
+const typing = (Seconds: number, { again = true, all = false } = {}) => { const m = new Make('Typing').table().screen('Wall').add('puck', 'puck', { Which: '1' }).add('write', 'animator', { Seconds }).add('words', 'text-2d', { Text: SENTENCE, Size: 60 }); if (again) m.wire('puck.Placed > write.Play'); if (!all) m.wire('write.Value > words.Part'); return sheet(m, ['words']); };
 
 const N: Record<string, () => Proof> = {
   'n7-chart': () => ({ right: { table: made(chart()) }, wrong: [...nothing('n7-chart'), { why: 'the numbers were copied', made: made(chart(undefined, { fixed: true })), misses: ['file'] }, { why: 'all bars as long', made: made(chart('900')), misses: ['lengths', 'file'] }, { why: 'the largest first', made: made(chart(undefined, { sort: '-Diameter' })), misses: ['lengths', 'file'] }] }),
   'n8-quiz': () => ({ right: { block: made(quiz()), 'in order': made(quiz({ 'By chance': false })) }, wrong: [...nothing('n8-quiz'), { why: 'only ten questions', made: made(quiz({ Questions: 10 })), misses: ['all', 'score'] }, { why: 'each answer gives a point', made: made(quiz({}, generous)), misses: ['score'] }, { why: 'the first question, and nothing answers', made: made(poster([['How many legs has a spider?', 0, -200], ['Six', -400, 200], ['Eight', 0, 200], ['Ten', 400, 200]])), misses: ['next', 'all', 'score'] }] }),
   'n9-sort': () => ({ right: { block: made(ready('into-place', { ...THINGS, Words: 'Well done' })) }, wrong: [...nothing('n9-sort'), { why: 'words that do not move', made: made(poster(NINE)), misses: ['done', 'careful'] }, { why: 'it always says well done', made: made(poster([...NINE, ['Well done', 0, 0]])), misses: ['done', 'careful'] }, { why: 'another word comes', made: made(ready('into-place', { ...THINGS, Words: 'All in place' })), misses: ['done', 'careful'] }] }),
   'n10-spring': () => ({ right: { damper: made(spring(0.6)) }, wrong: [...nothing('n10-spring'), { why: 'it stops softly', made: made(spring(0)), misses: ['swings'] }, { why: 'the wrong side', made: made(spring(0.6, { wrong: true })), misses: ['goes', 'swings', 'rests'] }, { why: 'it never rests', made: made(spring(0.6, { swings: true })), misses: ['rests'] }] }),
+  'n11-typing': () => ({ right: { animator: made(typing(4)) }, wrong: [...nothing('n11-typing'), { why: 'all at once', made: made(typing(4, { all: true })), misses: 'all' }, { why: 'in ten seconds', made: made(typing(10)), misses: ['whole', 'again'] }, { why: 'only once, when the piece starts', made: made(typing(4, { again: false })), misses: ['again'] }] }),
 };
 // The judge is the same in both languages, so it is proven once.
 export const PROOFS: Record<string, () => Proof> = { ...N, ...Object.fromEntries(Object.entries(N).map(([k, f]) => [`${k}-fr`, f])) };
