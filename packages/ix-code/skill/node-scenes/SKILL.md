@@ -133,7 +133,7 @@ Do not ask first when the wish is clear enough: choose, and say what you chose, 
 - `circle` At*=0,0, Radius*=100, Paint<paints>
 - `line` From*=-150,0, To*=150,0, Paint<paints>. A straight line between two points
 - `points` Points<list>, Size*=20, Paint<paints>. A dot at each point of a list
-- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false. Words on the sheet, in one line or in several
+- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false. Words on the sheet, in one line or several
 - `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1. A picture on the sheet: an image, a film, a shader or another Renderer
 
 **2D, Paint** → Paint. All have: Opacity*=1

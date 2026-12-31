@@ -45,6 +45,11 @@ test('a program outside is told of no tool that the host has not', async () => {
   assert.equal(all.instructions, INSTRUCTIONS); assert.match(JSON.stringify(all.list), /hear it only with the tool see/);
 });
 
+test('what is said of a button holds: its event is wired in the edit that makes it', async () => {
+  const d = new Desk(autumn());
+  await d.edit([{ do: 'makePuck', puck: 1, name: 'Menu', things: [{ use: 'button', name: 'Back' }] }, { do: 'addArrow', machine: { graph: 'root', node: 'logic' }, arrow: { id: 'a9', from: 'day', to: 'rest', when: { word: 'back' } } }, { do: 'connect', from: 'menu.Back', to: 'logic.back' }]);
+});
+
 test('every edit of the contract is in the language, and its example is right', () => {
   for (const k of DOS) assert.match(GRAMMAR, new RegExp(`\\b${k}\\b`), k);
   for (const k of DOS) assert.equal((EXAMPLES[k] as Edit).do, k);

@@ -16,7 +16,7 @@
 - `points` Points<list>, Size*=20, Paint<paints> → Layer. A dot at each point of a list
 - `path` SVG Path="M-100 0 C-50 -10…", Part=1, Paint<paints> → Layer. A shape from a drawing program, as an SVG path
 - `svg-file` Part Name="", Size*=400, Part=1, Colour*<colour>, Opacity*=1, File<file> → Layer, Names[], Width, Height. A drawing from a drawing program, an SVG file
-- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false → Layer. Words on the sheet, in one line or in several
+- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false → Layer. Words on the sheet, in one line or several
 - `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1 → Layer. A picture on the sheet: an image, a film, a shader or another Renderer
 
 **2D, Group**
