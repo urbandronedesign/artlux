@@ -156,11 +156,26 @@ Looked at and found sound: `projects.ts`, `outputs.ts`, `browser-output.ts`, `wa
 lost work and for what reaches the author unasked; their logic has its own tests); `chat.tsx`, `brief.ts`,
 `trouble.ts`; loading and unloading of scenes in `host.ts`.
 
+## Third round (on 9662b7c2)
+
+Repaired, shown first by a test that failed:
+
+15. **Any reader that threw stopped the list of Content.** The reading of the files is one for all. No reader
+    throws for a file that is locked, renamed or gone (`modelOf`, `svgOf`, `fontOf`, `soundOf`, `tableOf`,
+    `factsOf`, `probe`, `soundIn` catch that), but `modelOf` throws for a `.gltf` that is right JSON and no
+    model. Now the loop catches, once, and of that file nothing is known. CONFIRMED (`app-content.test.ts`).
+
+No other fault found. Read for this: the calls of the preload against the answers of `main/index.ts`; the puck
+simulator's start and the listeners and timers of the puck pages; card warming (`ix-scene` `kiln.ts`, `heat`,
+`bake`); the lost graphics card in `host.ts` and `drawer.ts`; the pool of pictures (`ix-draw` `targets.ts`);
+in `ix-mcp` the order of the edits, `dead.ts`, and the loops (each has an end).
+
 ## Still not read, or only in part
 
-Most of `ix-mcp` `edit`, `library`, `rehearse`, `mend`, `outline`, `parts`, `dead`; the drawing and card
-warming of `ix-scene/src/host.ts`; the types of the preload, the shader code and most of `ix-draw` outside
-freeing, the puck widgets and simulator, and the content of most tests.
+Line by line: most of `ix-mcp` `edit`, `library`, `rehearse`, `mend`, `outline`, `parts` (they have their own
+tests); the frame and layer code of `ix-scene` `host.ts`; the shader code, the SDF and land code and most of
+`ix-draw` `drawer.ts` outside freeing; the puck widgets, designer and simulator in full; the content of most
+tests.
 
 Big files (`main/index.ts`, `drawer.ts`): no split proposed now. Outside the scope, still open from 12-28:
 the Cameo lamp default is Show's library data.
