@@ -4517,7 +4517,7 @@ Also found by: svg, vector, drawing, illustration, icon, logo, artwork, graphic,
 
 ### Text [2D]
 
-Words on the sheet, in one line or several. 0, 0 is its middle, its height 1000.
+Words on the sheet, in one line or several. 0, 0 is its middle, its height 1000. Part: letter by letter, as a typewriter.
 
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |

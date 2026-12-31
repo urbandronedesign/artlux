@@ -4,7 +4,7 @@
 
 Words: chart graph bars bar diagram statistics data numbers csv excel spreadsheet table file rows columns compare values per country year
 
-It needs the app (MCP) and a CSV file in the project: `look` at `assets` shows its columns. **What to change:** `File` and the two names in `Columns` of `sheet`. `Columns` has one column on each line, spelled as in the file, with its kind behind it: `Diameter: number`. A line without a kind is a text. Each column is an output with this name, and here a list of all rows. `Sort By` "-Diameter": the largest first.
+It needs the app (MCP) and a CSV file in the project: `look` at `assets` shows its columns. It is drawn on the table: for a screen, wire `picture` to that screen. **What to change:** `File` and the two names in `Columns` of `sheet`. `Columns` has one column on each line, spelled as in the file, with its kind behind it: `Diameter: number`. A line without a kind is a text. Each column is an output with this name, and here a list of all rows. `Sort By` "-Diameter": the largest first.
 
 - **Only some rows:** `Only Where` "Continent" and the text on `Is`. Empty `Is`: all rows.
 - **One thing, chosen by a puck, a finger or a button:** `Give` "One row". Its number goes into `Row` (0 is the first, after the last it begins again), or its name into `Is` with `Only Where` "Planet". Then each output is one value: wire it to `text-2d`.
