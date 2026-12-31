@@ -7,7 +7,7 @@ import { autumn } from '@artlux/ix-contracts/fixtures';
 import { arrange, helpKey, helpName, helpShelves, helpView, markOf, moreRow } from '../src/helps.ts';
 import { bracket, family } from '../src/model.ts';
 import { noteBox, noteWidth } from '../src/geometry.ts';
-import { findNodes, LAST, shelves } from '../src/search.ts';
+import { findNodes, jump, LAST, shelves } from '../src/search.ts';
 
 const p = autumn(), at = (path = 'root', recent: string[] = [], accepts?: Parameters<typeof shelves>[4]) => shelves(p, path, LIBRARY, recent, accepts), keys = (l: ReturnType<typeof at>, name: string) => l.find(s => s.name === name)?.groups.flatMap(g => g.items.map(i => i.key)) ?? [];
 test('the shelves stand in the one order, and every node stands on one', () => {
@@ -93,4 +93,10 @@ test('a category by its name of before still brings its nodes', () => {
   const before: [string, string[]][] = [['blocks', ['new block', 'block:stones']], ['values', [a('map-range'), a('multiply'), a('separate')]], ['lists', [a('linear-spread'), a('nearest'), 'new foreach']],
     ['shaders', [a('blur-fx'), a('shader'), a('noise-fx')]], ['controls', ['new puck', a('puck'), a('osc-receiver')]], ['channels', ['new channel', a('channel')]], ['help', [a('note'), a('io-box')]], ['listes', [a('linear-spread')]]];
   for (const [word, keys] of before) for (const k of keys) assert.ok(found(word).includes(k), `${word}: ${k}`);
+});
+test('the keys go from group to group, over those with nothing to choose, and stay at the ends', () => {
+  const sizes = [2, 0, 3, 1];
+  assert.deepEqual(jump(sizes, -1, 1), { group: 0, at: 0 }, 'from the categories into the first'); assert.deepEqual(jump(sizes, -1, -1), { group: 0, at: 0 });
+  assert.deepEqual(jump(sizes, 1, 1), { group: 2, at: 2 }); assert.deepEqual(jump(sizes, 4, 1), { group: 3, at: 5 }); assert.deepEqual(jump(sizes, 5, 1), { group: 3, at: 5 });
+  assert.deepEqual(jump(sizes, 4, -1), { group: 0, at: 0 }); assert.deepEqual(jump(sizes, 0, -1), { group: 0, at: 0 }); assert.equal(jump([0, 0], -1, 1), null);
 });

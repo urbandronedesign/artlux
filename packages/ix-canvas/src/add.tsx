@@ -1,5 +1,5 @@
 // The node browser: at the pointer, by category (the code says shelf), by name or by a plain word.
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Edit, GraphNode, Id, Part, PinRef, PinSpec } from '@artlux/ix-contracts';
 import { freshSet, REGION_NAMES, SHADER, SHADER_MATERIAL, SHADER_STARTERS, STARTERS, THREE_CODE } from '@artlux/ix-contracts';
 import { applyEdits, pinsOfNode } from '@artlux/ix-project';
@@ -12,7 +12,7 @@ import { emptyFrame, wrap } from './region-make.ts';
 import { FamilyMark } from './icons.tsx';
 import { addChannel } from './channels.tsx';
 import { family, freeOutput, freshId, freshName, graphAt, mayConnect, newMachine, newOutputs, NOTE, pinName } from './model.ts';
-import { BEST, findNodes, LAST, leads, nothing, shelves } from './search.ts';
+import { BEST, findNodes, jump, LAST, leads, nothing, shelves } from './search.ts';
 import type { Found, ShelfView, Thing, What } from './search.ts';
 
 /** What is written in code begins with one that runs. */
@@ -49,7 +49,8 @@ export function make(api: CanvasApi, a: Pick<Adding, 'path' | 'at' | 'waiting'> 
 }
 
 export const RECENT = 6;
-/** The node browser. Nothing written: the shelves, and what stands on the chosen one. A word searches everything. The keys stay in the field: up and down in a list, left and right between the two. */
+/** The node browser. Nothing written: the categories, and what stands in the chosen one, whose groups are named under it. A word searches everything. The keys
+ *  stay in the field: up and down in a list, left and right between the two, Ctrl with up and down (or the page keys) from group to group. */
 export function AddNode({ adding }: { adding: Adding }) {
   const api = useApi(), help = useContext(HelpContext), w = adding.waiting, root = useRef<HTMLDivElement>(null), me = useId(), ghost = useRef<HTMLDivElement>(null), [text, setText] = useState(''), [at, setAt] = useState(0), [held, setHeld] = useState<Found | null>(null);
   // Tried on the document itself, once for each: only what would really be wired is offered.
@@ -59,7 +60,19 @@ export function AddNode({ adding }: { adding: Adding }) {
   // What waits for a film is a Timeline: its shelf is open then. Else the last used, or the first one.
   const film = w?.side === 'out' && leads(w.kind) || w?.kind === 'content', [shelf, setShelf] = useState(() => { const best = all[0]?.name === BEST ? BEST : film ? findNodes(api.project, adding.path, api.lib, '', accepts, w.kind)[0]?.shelf : undefined; return Math.max(0, all.findIndex(s => s.name === best)); }), [inNodes, setInNodes] = useState(film || all[shelf]?.name === LAST);
   const hows = useMemo(() => (w ? [] : help?.find?.(text) ?? []), [help, text, w]), open = all[shelf], groups: ShelfView['groups'] = found ? [{ items: found }] : open?.groups ?? [], items = groups.flatMap(g => g.items), can = items.filter(f => !f.not), chosen = found || inNodes ? can[at] : undefined;
+  /* The groups of the open category, where one can jump between them, and the one of the chosen node. */
+  const subs = !found && groups.length > 1 ? groups : [], here = chosen ? subs.findIndex(g => g.items.includes(chosen)) : -1;
   useEffect(() => { root.current?.querySelector('.found .on')?.scrollIntoView({ block: 'nearest' }); }, [chosen]);
+  // The chosen category with as many of its groups as there is room for, and always the one that one is in.
+  useEffect(() => { const n = root.current?.querySelector('.names'); if (n) for (const e of [[...n.querySelectorAll('.sub')].at(-1), n.querySelector('.on'), n.querySelector('.here')]) e?.scrollIntoView({ block: 'nearest' }); }, [shelf, here, found]);
+  /** The first of that group, and its name on top of the list. */
+  const toGroup = (to: { group: number; at: number } | null) => {
+    if (!to) return;
+    setInNodes(true); setAt(to.at);
+    const list = root.current?.querySelector('.found'), g = list?.querySelectorAll('[role=group]')[to.group];
+    if (list && g) requestAnimationFrame(() => { list.scrollTop += g.getBoundingClientRect().top - list.getBoundingClientRect().top; });
+  };
+  const usable = () => subs.map(g => g.items.filter(f => !f.not).length);
   const close = () => { api.now.set({ adding: null }); };
   const add = (f: Found, to?: XY) => {
     if (f.not) return;
@@ -87,7 +100,8 @@ export function AddNode({ adding }: { adding: Adding }) {
   const key = (e: React.KeyboardEvent) => {
     e.stopPropagation();
     const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, side = text ? 0 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (e.key === 'Escape') close(); else if (by && (found || inNodes)) setAt(Math.min(can.length - 1, Math.max(0, at + by))); else if (by) show(shelf + by);
+    const hop = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? -1 : e.ctrlKey || e.metaKey ? by : 0;
+    if (hop && subs.length) toGroup(jump(usable(), chosen ? at : -1, hop)); else if (e.key === 'Escape') close(); else if (by && (found || inNodes)) setAt(Math.min(can.length - 1, Math.max(0, at + by))); else if (by) show(shelf + by);
     else if (side) { if (side > 0 ? can.length > 0 && !inNodes : inNodes) { setInNodes(side > 0); setAt(0); } }
     else if (e.key === 'Enter') { if (chosen) add(chosen); else if (!found && can.length) setInNodes(true); } else if (e.key === 'F1') { if (help) { close(); help.open(chosen ? (help.has(chosen.key) ? chosen.key : null) : hows[0]?.key ?? null); } } else return;
     e.preventDefault();
@@ -97,7 +111,8 @@ export function AddNode({ adding }: { adding: Adding }) {
   return <><div className="away" onPointerDown={close} /><div ref={root} className={`add ${held ? 'gone' : ''}`} role="dialog" aria-label="Add a node" style={{ left: `max(8px, min(${adding.x}px, 100vw - 512px))`, top: `max(8px, min(${adding.y}px, 100vh - 432px))` }}>
     <input autoFocus value={text} role="combobox" aria-expanded aria-autocomplete="list" aria-controls={found || inNodes || !all.length ? `${me}-found` : `${me}-shelves`} aria-activedescendant={chosen ? option(chosen) : !found && open ? `${me}-shelf-${shelf}` : undefined} placeholder={w ? `What ${w.side === 'out' ? 'takes' : 'gives'} this ${w.kind}?` : 'Search: smooth, film, button…'} aria-label="Search a node" spellCheck={false} onChange={e => { setText(e.currentTarget.value); setAt(0); }} onKeyDown={key} />
     {hows.length > 0 && <div className="how" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}><span>How it is made:</span>{hows.map(h => <button key={h.key} className="bt" data-how={h.key} title={h.title} onClick={() => { close(); help!.open(h.key); }}>{h.name}</button>)}</div>}
-    <div className="shelves">{!found && all.length > 0 && <div className="names" role="listbox" id={`${me}-shelves`} aria-label="Categories">{all.map((s, i) => <button key={s.name} id={`${me}-shelf-${i}`} role="option" tabIndex={-1} aria-selected={i === shelf} title={s.about} className={`${i === shelf ? 'on' : ''} ${i === shelf && !inNodes ? 'keys' : ''} ${s.not ? 'none-here' : ''}`} onPointerDown={e => { e.preventDefault(); show(i); }}>{s.name}</button>)}</div>}
+    <div className="shelves">{!found && all.length > 0 && <div className="names" role="listbox" id={`${me}-shelves`} aria-label="Categories">{all.map((s, i) => <Fragment key={s.name}><button id={`${me}-shelf-${i}`} role="option" tabIndex={-1} aria-selected={i === shelf} title={s.about} className={`${i === shelf ? 'on' : ''} ${i === shelf && !inNodes ? 'keys' : ''} ${s.not ? 'none-here' : ''}`} onPointerDown={e => { e.preventDefault(); show(i); }}>{s.name}</button>
+      {i === shelf && subs.map((g, k) => <button key={g.name ?? k} role="option" tabIndex={-1} aria-selected={k === here} className={`sub ${k === here ? 'here' : ''}`} title={g.name} onPointerDown={e => { e.preventDefault(); const n = usable(); if (n[k]) toGroup({ group: k, at: n.slice(0, k).reduce((a, b) => a + b, 0) }); }}>{g.name}</button>)}</Fragment>)}</div>}
       <div className="found" role="listbox" id={`${me}-found`} aria-label={found ? 'Found' : open?.name ?? 'Nodes'}>{same && <p className="mute">Not here: {same}</p>}{groups.map((g, k) => <div key={g.name ?? k} role="group" aria-label={g.name}>{g.name && <h4>{g.name}</h4>}{g.items.map(f => <div key={f.key} className="item" role="presentation"><button id={option(f)} role="option" aria-selected={f === chosen} tabIndex={-1} className={f === chosen ? 'on' : ''} data-key={f.key} disabled={!!f.not} onPointerMove={() => { const i = can.indexOf(f); if (!f.not && (i !== at || !inNodes)) { setAt(i); setInNodes(true); } }} onPointerDown={drag(f)} onClick={() => add(f)}>
         <FamilyMark of={'use' in f.what ? family(f.what.use, api.lib) : f.what.make === 'channel' ? 'value' : f.what.make === 'puck' ? 'puck' : 'block'} /><b>{f.name}</b>{f.bracket && <span className="kd">[{f.bracket}]</span>}{w && goes(f.what) && <span className="kd to">{w.side === 'out' ? '→' : '←'} {pinName(goes(f.what))}</span>}{found && !w && <span className="kd at">{f.shelf}</span>}{!same && <small>{f.not ? `Not here: ${f.not}` : short(f.about)}</small>}</button><HelpMark use={f.key} row /></div>)}</div>)}
         {!items.length && <p className="mute">{!found ? 'Nothing takes it' : w ? 'Nothing by that name takes it' : nothing(text)}</p>}</div></div>

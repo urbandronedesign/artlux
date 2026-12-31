@@ -855,10 +855,16 @@ async function learn(b, w, h) {
   await a.button('Fit');
 
   await step('the shelves, with the keys alone', async () => {
-    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Patch', 'Logic', 'Time', 'Numbers', 'Input', 'Interface', 'Pictures', 'Sound', '2D', '3D', 'SDF', 'Outputs']);
+    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button:not(.sub)')].map(e => e.textContent)), ['Patch', 'Logic', 'Time', 'Numbers', 'Input', 'Interface', 'Pictures', 'Sound', '2D', '3D', 'SDF', 'Outputs']);
     assert.equal(await shelf(), 'Patch'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
     await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'Glide'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
     const was = await nodes(); await a.key('Enter'); assert.equal(await nodes(), was + 1); assert.equal(await a.has('.add'), false);
+  });
+  await step('from group to group with the keys alone', async () => {
+    await a.twice(await a.empty()); await pick('3D'); const here = () => a.text('.names .here'), first = () => chosen();
+    await a.key('PageDown'); assert.equal(await here(), 'Renderer'); await a.key('ArrowDown', 'Control'); assert.equal(await here(), 'Shapes'); assert.equal(await first(), 'Box'); await a.key('PageUp'); assert.equal(await here(), 'Renderer');
+    for (let i = 0; i < 20; i++) await a.key('PageDown'); assert.equal(await here(), 'Your own'); await a.wait(40);
+    assert.ok(await a.page.evaluate(() => ['.names .here', '.found .on'].every(q => { const e = document.querySelector(q), r = e.getBoundingClientRect(), o = e.closest(q.split(' ')[0]).getBoundingClientRect(); return r.top >= o.top - 1 && r.bottom <= o.bottom + 1; })), 'both are in sight'); await looksAt('group'); await a.key('Escape');
   });
   await step('the last used stand on top', async () => {
     await a.twice(await a.empty()); assert.equal(await shelf(), 'Last used'); assert.equal(await chosen(), 'Timeline'); await a.key('Escape'); assert.equal(await a.has('.add'), false); await a.key('z', 'Control');

@@ -62,6 +62,13 @@ export function shelves(p: Project, path: string, lib: Library, recent: readonly
     .map((s): ShelfView => { const groups = s.groups.filter(g => g.items.length), items = groups.flatMap(g => g.items), not = items[0]?.not; return { ...s, groups, ...(not !== undefined && items.every(f => f.not === not) && { not }) }; }).filter(s => s.groups.length);
 }
 export const LAST = 'Last used', BEST = 'Fits best';
+/** From group to group by the keys. `groups`: how many in each can be chosen; `at`: the chosen one, counted through all of them, or -1. Gives the group and
+ *  the first of it, and stays at the ends. Null: there is none. */
+export function jump(groups: readonly number[], at: number, by: 1 | -1): { group: number; at: number } | null {
+  const l = groups.reduce<{ group: number; at: number; to: number }[]>((l, n, group) => { const from = l.at(-1)?.to ?? 0; return n ? [...l, { group, at: from, to: from + n }] : l; }, []);
+  const here = l.findIndex(g => at >= g.at && at < g.to), g = l[here < 0 ? 0 : Math.min(l.length - 1, Math.max(0, here + by))];
+  return g ? { group: g.group, at: g.at } : null;
+}
 /** What a wire that waits mostly goes to: a thing in 3D is to be seen, moved with others, or touched. */
 const FIRST: Partial<Record<PinKind, string[]>> = { content: ['timeline'], entity: ['renderer-3d', 'group-3d', 'touch-3d', 'copy-to-points', 'scatter'], points: ['copy-to-points', 'move-points', 'box', 'sphere'], layer: ['renderer-2d', 'group-2d', 'touch-2d'], camera: ['renderer-3d'], effects: ['renderer-3d'], paint: ['rectangle', 'circle', 'text-2d'], material: ['box', 'sphere', 'plane'] };
 const firstOf = (kind: PinKind | undefined): string[] => (kind && FIRST[kind] || []).map(n => `artlux/${n}@1`);
