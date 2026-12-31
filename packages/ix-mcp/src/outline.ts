@@ -176,9 +176,17 @@ export function detail(p: Project, at: string, content: Content | null): string[
   const pins = pinsOfNode(p, f.path, f.id!, libraryPins), g = f.graph, me = f.id!;
   const feeds = (name: string): string => { const w = g.wires.filter(x => x.to[0] === me && x.to[1] === name).map(x => `${id(x.from[0])}.${pin(x.from[1])}`); return w.length ? ` < ${some(w, 8)}` : ''; };
   const goes = (name: string): string => { const w = g.wires.filter(x => x.from[0] === me && x.from[1] === name).map(x => `${id(x.to[0])}.${pin(x.to[1])}`); return w.length ? ` > ${some(w, 8)}` : ''; };
-  const shown = (l: PinSpec[] | undefined, tail: (name: string) => string) => [...(l ?? []).slice(0, 60).map(s => `  ${pinText(s)}${tail(s.name)}`), ...((l?.length ?? 0) > 60 ? [`  … ${l!.length - 60} more: look at "parts", or at the states`] : [])];
+  // The value of this node, where it has one: the start value of its kind alone was read as what is written there.
+  const n = f.node, one = (s: PinSpec, side?: 'in' | 'set', wired?: boolean): string => {
+    const x = side === 'in' ? n.in?.[s.name] : undefined, own = wired ? '' : x ? ('channel' in x ? `channel ${id(x.channel)}${x.puck ? ` of puck ${x.puck}` : ''}` : 'states' in x ? `while ${x.states.map(t => stateWord(t, f.path)).join(' or ')}` : value(x.value, 60))
+      : side === 'set' && n.set && Object.hasOwn(n.set, s.name) ? (s.name === 'Code' && hasCode(n.use) ? 'in "code" below' : s.name === 'Tracks' && n.use === TIMELINE ? String(trackCount(n.set[s.name]!)) : value(n.set[s.name]!, 60)) : undefined;
+    if (own === undefined) return pinText(s);
+    const start = s.value !== undefined && s.value !== null && s.value !== '' ? value(s.value, 40) : '';
+    return `${pinText({ ...s, value: null })}${own ? ` = ${own}${start && start !== own ? ` (a new node: ${start})` : ''}` : ''}`;
+  };
+  const shown = (l: PinSpec[] | undefined, tail: (name: string) => string, side?: 'in' | 'set') => [...(l ?? []).slice(0, 60).map(s => `  ${one(s, side, side === 'in' && !!tail(s.name))}${tail(s.name)}`), ...((l?.length ?? 0) > 60 ? [`  … ${l!.length - 60} more: look at "parts", or at the states`] : [])];
   return [`## node ${line(at, 300)} ${quote(nodeName(p, f.node, me))}`, `exact: ${exact(withoutCode(withoutTracks(f.node)), 'its states, such as "root/logic/rest"')}`, ...trackLines(f.node),
-    ...(pins ? ['inputs:', ...shown(pins.in, feeds), 'outputs:', ...shown(pins.out, goes), ...(pins.set?.length ? ['settings:', ...shown(pins.set, () => '')] : [])] : ['its pins are not known: the part or the library node is missing']),
+    ...(pins ? ['inputs:', ...shown(pins.in, feeds, 'in'), 'outputs:', ...shown(pins.out, goes), ...(pins.set?.length ? ['settings:', ...shown(pins.set, () => '', 'set')] : [])] : ['its pins are not known: the part or the library node is missing']),
     ...(f.node.machine ? ['states:', ...machineLines(f.node.machine, '  ')] : []), ...codeLines(f.node)];
 }
 

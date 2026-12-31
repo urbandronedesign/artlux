@@ -56,6 +56,13 @@ test('find: a wish of node names gives the nodes first, and only a first recipe 
   assert.equal((await d.ok('find', { words: 'two people wait for both pucks', max: 4 })).match(/Written out, it is:/g)?.length, 1);
 });
 
+test('look: a node shows what it has itself, and the start value only beside it', async () => {
+  const d = new Desk(empty());
+  await d.edit([{ do: 'addNode', id: 'area', use: 'artlux/formula@1', set: { Formula: 'A * B' }, in: { B: 6 } }, { do: 'addNode', id: 'two', use: 'artlux/multiply@1' }, { do: 'connect', from: 'area.Result', to: 'two.A' }]);
+  const t = await d.ok('look', { at: ['root/area', 'root/two'] });
+  assert.match(t, / {2}Formula text = "A \* B" \(a new node: "A \+ B"\)/); assert.match(t, / {2}B number = 6 \(a new node: 0\)/); assert.match(t, / {2}A number = 1 < area\.Result|A number[^=\n]*< area\.Result/);
+});
+
 test('every edit of the contract is in the language, and its example is right', () => {
   for (const k of DOS) assert.match(GRAMMAR, new RegExp(`\\b${k}\\b`), k);
   for (const k of DOS) assert.equal((EXAMPLES[k] as Edit).do, k);
