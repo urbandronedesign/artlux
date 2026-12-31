@@ -139,6 +139,7 @@ layer() {
   return {
     group: paper.mesh,
     update({ t, since, inputs }) {
+      const seconds = (t - since) / 1000;                        // t and since are MILLISECONDS: never t as it is
       ctx.clearRect(0, 0, width, height);
       // … draw everything again …
       paper.changed();                                           // always, after drawing
@@ -248,7 +249,7 @@ export default function make({ THREE, table }) {
           emit('Touched');
         },
         update({ t, inputs, pucks }) {
-          now = t;
+          now = t;                                            // t is in milliseconds
           if (inputs.Rest && !rested) for (const s of stones) s.touched = -Infinity;   // nobody is there: as at the start
           rested = inputs.Rest;
           for (const s of stones) {
@@ -349,7 +350,7 @@ const MOST = 2000, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.03,
 dots.frustumCulled = false;
 const each = Array.from({ length: MOST }, () => ({ angle: random() * Math.PI * 2, far: 0.5 + random() * 2 }));
 const m = new THREE.Matrix4(), c = new THREE.Color();
-// in update:
+// in update (seconds = (t - since) / 1000):
 dots.count = Math.min(MOST, Math.round(inputs.Count));
 for (let i = 0; i < dots.count; i++) {
   const p = each[i], a = p.angle + seconds * 0.2;
@@ -370,7 +371,7 @@ if (dots.instanceColor) dots.instanceColor.needsUpdate = true;
 
 ## A shader inside
 
-`THREE.ShaderMaterial` works. End its fragment shader with `#include <colorspace_fragment>` for right colours. Time that goes into a shader is wrapped, `seconds % 600`. For one picture computed for each pixel the node *Shader* is simpler: say so.
+`THREE.ShaderMaterial` works. End its fragment shader with `#include <colorspace_fragment>` for right colours. Time that goes into a shader is wrapped, `seconds % 600` (`t` is in milliseconds). For one picture computed for each pixel the node *Shader* is simpler: say so.
 
 ## Code from the web
 
