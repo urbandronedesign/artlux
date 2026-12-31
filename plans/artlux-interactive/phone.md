@@ -1,0 +1,120 @@
+# Phone: visitors take part with their own phone
+
+> **Status:** plan of 2026-12-31, nothing built. From [node-libraries.md](node-libraries.md), wave 2, row 2.4. Three questions wait for the owner (section 6).
+> **First to prove:** an iPhone and an Android phone on a Wi-Fi without internet. This comes before the rest is built.
+
+## In short
+
+A visitor scans a code on the wall. A page opens in the browser of the phone: no app, no account, no internet. What they press goes to one node,
+*Phone* (`artlux/phone@1`), in **Input > Devices**. As with [KeyIn](key-in.md) the node gets facts and never touches the network, so a visit can be
+played again, and the assistant can try a piece with made-up phones. No new dependency: `ws` and the node *QRCode* are there.
+
+**It is not the page of the operator** ([show-control.md](show-control.md), section 9). That one steers the show and lets in a few people by PIN.
+This one is for strangers. It gets its own server and its own port, and knows nothing of the show. Only the small helpers of
+`ix-remote` are shared (which networks there are, who is near, the headers).
+
+## 1. The node
+
+| | Name | What |
+|---|---|---|
+| set | Page | *Buttons*, *Slider*, *Choices*; *Pad* and *Text*: section 6 |
+| in | Title | one line at the top of the page |
+| in | Words | a list: the buttons or the choices, six at most; for *Slider* the words at its two ends |
+| in | Enabled | off: the phones show "Look at the wall" |
+| in | Reset | an event: all votes are gone |
+| out | Address | what the code must hold. It goes into *QRCode* |
+| out | Count, Ids | how many phones, and a small number for each: 1, 2, 3 … |
+| out | Value | a list, one for each phone: the button that is down, or the choice, from 0, and -1 for none; the slider from 0 to 1 |
+| out | Pressed, Who, Which | an event, and which phone and which button it was |
+| out | Votes | a list, one for each word: how many phones have chosen it, or hold it down |
+| out | Running | on when phones can come in |
+
+- **Vote:** *QRCode* beside *Phone* (Choices), `Votes` into a *Gauge* or bars. A phone has one vote, and may change it until `Enabled` goes off.
+- **Several *Phone* nodes:** the phones show the first one that is on. So an *Automata* leads the visitors from page to page.
+- `Ids` belong to a phone while it is here, like the ids of *People*. So each phone can have its own colour or its own thing on the wall.
+
+## 2. Rules
+
+**Who comes in**
+1. **Closed at first.** The port opens only when the project has a *Phone*, a person at this PC has said yes for this project (in *Room*, as for devices), and
+   the piece runs on its screens, in a show, or under *Try phones*. The yes stays on this PC and never travels with the project.
+2. **One network.** The person chooses which one. The server listens on that address only, not on all of them.
+3. **The code ends with the visit.** The address holds a random key. A new visit has a new key, and the phones of the old one read "Thank you. Scan again to go on."
+   Whoever took a picture of the code cannot join from home, nor the next day.
+4. **Visitors never reach the page of the operator.** Today that page listens on every network of the PC. A visitor could not come in, but 50 wrong PINs
+   close the door for new phones of the staff. So it must refuse the network that is chosen for visitors.
+   Devices that send by WebSocket or OSC get the same rule.
+
+**What a phone can do**
+
+5. **Only what the page offers:** the number of a button or a choice, a place on the slider. All else is thrown away and that phone is cut off. A phone reads no files,
+   sees no names of nodes, and gets nothing but its own page.
+6. **Limits:** 100 phones, 20 messages a second for each, 1 KB for each message, two connections for each phone. The 101st reads "It is full. Try again in a moment."
+   Many phones may share one address behind a router, so no limit counts by address alone.
+7. **The picture comes first.** Within one picture only the last slider place of a phone counts, but no press is lost. 100 phones must not cost the wall a picture: this is measured.
+
+**Nothing sticks**
+
+8. A phone that is silent for 5 s is gone, and what it held is let go. It keeps its number and its vote for 60 s, for a screen that went dark comes back.
+9. After that the vote still counts until *Reset* or the end of the visit, but `Count` and `Ids` no longer hold the phone.
+10. A press counts as somebody for *Idle* and for the presence of a show. A phone that is only connected does not, or one forgotten in a pocket would hold up the show.
+
+**Privacy**
+
+11. No name, no e-mail, no kind of phone, no address of a phone, no cookie that stays. The key lives in the open tab and is forgotten with it.
+    Nothing goes into a log. In the copy for a crash, and in a visit that somebody records, there are only small numbers and what was pressed.
+12. **One vote for each phone is a courtesy, not a proof.** Whoever opens a private tab votes twice. The page of the node says so: not for real elections.
+
+**The page**
+
+13. Its fixed sentences are in French and English, by the language of the phone. Words of the piece come from the node.
+14. Large buttons, readable in the dark and in the sun, usable with a screen reader. No pictures from the net, no fonts to load.
+15. A press gives an answer on the phone at once. If the connection is lost, the page says so and comes back by itself.
+
+## 3. The network: the hard part
+
+- **A Wi-Fi of its own for visitors**, on a second network card of the PC, beside the net of the show (projectors, Art-Net). It needs no internet.
+  In a guest Wi-Fi of a venue, phones are often kept away from the PC, and only the venue can change that.
+- **A Wi-Fi without internet is a risk.** Some phones ask whether to stay, and some leave it by themselves for mobile data. Then the page does not open.
+  P0 finds out how bad it is. If it is bad: give that Wi-Fi internet as well.
+- **Two codes on the wall:** first the Wi-Fi, then the page. A code for a Wi-Fi is only text (`WIFI:T:WPA;S:name;P:password;;`), so *QRCode* can do it today. Its password then
+  lies in the project, so it must be one that opens nothing else.
+- **Write beside the code what will open.** People turn away from a code when they cannot tell.
+- **Windows asks once** if the app may use the network. If the visitors' network is set to *Public* in Windows, the answer for *Private* does not cover it. The panel in *Room* says so when no phone has come yet.
+- **Not possible without a certificate:** tilting or shaking the phone. Browsers give the motion sensors only to secure pages.
+
+## 4. Steps
+
+Each one with its tests, committed alone.
+
+| | What | Proof |
+|---|---|---|
+| P0 | a bare page outside the app: a button, a slider, a WebSocket | **real phones, by the owner:** iPhone and Android, Wi-Fi with and without internet |
+| P1 | the contract, the node, the facts of a picture, *Idle* and presence | pure tests of rules 5 and 7 to 10 |
+| P2 | the server for visitors: key, limits, one network; the page of the operator refuses that network | tests with made-up phones on 127.0.0.1; wrong keys, too much, too fast, a foreign page |
+| P3 | the page: Buttons, Slider, Choices, in two languages | a hidden browser at the size of a phone |
+| P4 | in the app: the yes in *Room*, the network, *Try phones*; the node appears with its help, its page and its skills | a walk through the hidden app; help walk; `verify:docs` |
+| P5 | the assistant's `simulate` can let phones join, press and leave | its own tests |
+| P6 | an example: a vote on the wall | a walk, and 100 made-up phones against the speed of the picture |
+
+P1 and P2 can be built at the same time, then P3 and P5 beside P4. P0 can stop the plan, so it comes first.
+
+## 5. Taken as defaults, to be looked at
+
+- Port 8790, beside 8789 of the operator. Taken: tried again every 5 s, as there.
+- 100 phones. 60 s until a number is given back.
+- One page at a time, not several nodes on one page.
+- The phone gets no pictures and no sound from the piece.
+
+## 6. Questions for the owner
+
+1. **The network.** A Wi-Fi only for visitors, or that of the venue? → **One of its own.** The app works with both; the choice decides what we test and what the page of the node tells people to set up.
+2. **What can a visitor do?** *Buttons*, *Slider* and *Choices* are in the plan. Add *Pad*, a field where a finger moves one's own point on the wall?
+   → **Yes, in the first version.** It needs little more, gives `Points` like *People*, and so works with the trails, zones and shaders that are there.
+3. **May a visitor write a text?** → **Not in the first version.** Later, and then only shown after a person has said yes to each one, on the PC or on the operator's phone.
+   Without that, the first insult is on the wall within an hour.
+
+## 7. Only a real thing can prove
+
+Phones that leave a Wi-Fi without internet. A browser that warns about a page without `https`. The code read from a projected wall, at 2 m and at 5 m, with people in front of it. Twenty real phones at once on
+one small router. A phone that goes dark and comes back.
