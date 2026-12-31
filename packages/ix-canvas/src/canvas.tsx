@@ -64,6 +64,7 @@ import { CodeArea, CodeName, CoderContext, TroublesContext } from './code-page.t
 import type { CoderSide } from './code-page.tsx';
 import { LookPane, openLook, soundViewers, Viewers } from './viewers.tsx';
 import { openLine, TimelinePage } from './timeline.tsx';
+import { TimesSwitch } from './times.tsx';
 import { WireTip } from './tip.tsx';
 import { Tree } from './tree.tsx';
 
@@ -400,6 +401,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
       </div>
       {!wide && (v.inspector || inside?.steps) && <aside className="side">{inside?.steps}{v.inspector && <div className="insp"><Inspector project={project} problems={problems} signs={signs} multi={{ copy: twice, block, frame, ask: e => void ask(e) }} /></div>}{!((dock && v.docked !== 'channels') || v.panes.some(p => p.at === 'outputs' || p.at === 'table' || p.at === 'mapping')) && side}</aside>}
     </div>
+    <TimesSwitch />
     <WireTip trailOf={path => { for (const p of [place, ...v.panes]) if (p.at === 'graph') { const h = resolve(project, p); if (h.path === path) return h.trail; } return []; }} />
     {menu && groupOwner(project, menu.path, menu.node, menu.side) && <PinMenuView key={`${menu.x} ${menu.y}`} at={menu} />}
     {adding && !gone && <AddNode key={`${adding.x} ${adding.y}`} adding={adding} />}

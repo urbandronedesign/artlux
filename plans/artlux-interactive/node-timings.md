@@ -114,8 +114,9 @@ The drawer **already asks the card for the time of each node** in every image wh
 
 - **Place:** a small label above the top right corner of each node, outside it. The node does not change size and nothing moves. (In the sketch one label is drawn below only for room.)
 - **Unit:** ms per image. One decimal below 10 ms, whole numbers above.
-- **Look:** Plex Mono 11 px, `text-1` on `surface-3`, border `line-2`. **No colour scale.** One status: over **2 ms** the border is `warn` with a triangle (the *Slow* limit of node-design.md §5). Only tokens.
-- **Zoom:** the label keeps its size on the screen (as the cable name does, `canvas.css:81`). From 25 % up: all labels. Under 25 %: only nodes of 0.1 ms or more, and blocks, or the labels cover each other.
+- **Look:** Plex Mono 11 px, `text-1` on `surface-3`, border `line-2`. **No colour scale.** One status: over **2 ms** the label has the `warn` mark, as a node with a warning (the *Slow* limit of node-design.md §5). Only tokens.
+- **Zoom:** the label keeps its size on the screen (as the cable name does). While the zoom hides the values (under 77 %): only the nodes of 0.1 ms or more, so the slow one stands out.
+- **Out of the view** nothing is written (as for the values); a node that comes into view gets its label at once.
 - **Wires close together:** with reading A it makes no difference which one is hit. The lit wire and the value tip already say which one it is.
 - **The value tip** (`tip.tsx:32`) stays as it is. It follows the pointer and may cover one label; move a little and it is free. No time is added to the tip.
 - **Events and cables:** the same.

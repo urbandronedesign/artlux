@@ -707,6 +707,21 @@ Pictures that you save, and those that the chat looks at, are always drawn at fu
 and not its graphics card, a smaller picture would not help, and the size stays. Some computers do not say how long the graphics card works;
 there the app judges by the images that come late, and takes more time before it tries a larger picture again.
 
+### How long does each node take?
+
+**Point at any wire.** Every node shows its time above its right corner, and the times go when the pointer leaves the wire. On a
+touch screen, tap a wire: the times stay while it is selected. Nothing is measured the rest of the time, so it costs nothing.
+
+- **`0.3 ms`** is what the node takes in one image, a mean over the last second. An image has about 16 ms in all. The first
+  number comes after half a second.
+- **`< 0.1 ms`** is too little to measure. **`rests`**: nothing changed for it, so it was not worked out.
+- **`!`** marks a node that takes more than 2 ms: that is where to look first.
+- A **block** shows the time of all its nodes. An *Automata* shows that of the blocks it plays. In a *ForEach* or a *Repeat*,
+  `×200` says that it is the sum of 200 runs.
+- **`· logic`**: a screen, a film, a sound or a device does most of its work elsewhere, and that part is not in the number.
+- When the values are hidden because the picture is small, only the nodes from 0.1 ms show their time.
+- **Not shown yet:** what the graphics card takes to draw a picture.
+
 ### Views that are not seen yet
 
 While the first view stands, the app makes the others ready on the graphics card, a little in each image, so that a

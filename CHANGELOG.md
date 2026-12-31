@@ -2,6 +2,8 @@
 
 ## ArtLux Interactive — unreleased
 
+- **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
+  shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
 - **Animator with Easing, Delay and Reset, and an LFO that fires.** *Easing* makes the movement soft, lets it go too far or
   bounce. *New Wave* of the *LFO* fires once in each wave: with Speed 1 every second.
 - **Damper for places, colours and angles, and a spring.** The new setting *Kind* says what it follows. An angle goes the short

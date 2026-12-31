@@ -8,11 +8,12 @@ import { heard } from './model.ts';
 import type { Project } from '@artlux/ix-contracts';
 
 /** Given once to the canvas; pushing to it renders nothing. */
-export interface Live { readonly now: LiveFrame | null; push: (f: LiveFrame | null) => void; subscribe: (fn: (f: LiveFrame | null) => void) => () => void }
+export interface Live { readonly now: LiveFrame | null; push: (f: LiveFrame | null) => void; subscribe: (fn: (f: LiveFrame | null) => void) => () => void;
+  /** Somebody looks at the times of the nodes: whoever runs the piece measures them while this is so, and gives them in `LiveFrame.times`. */ readonly wanted: boolean; watch: (on: boolean) => void }
 export function createLive(): Live {
   const fns = new Set<(f: LiveFrame | null) => void>();
-  let now: LiveFrame | null = null;
-  return { get now() { return now; }, push(f) { now = f; for (const fn of fns) fn(f); }, subscribe(fn) { fns.add(fn); return () => { fns.delete(fn); }; } };
+  let now: LiveFrame | null = null, wanted = false;
+  return { get now() { return now; }, get wanted() { return wanted; }, watch(on) { wanted = on; }, push(f) { now = f; for (const fn of fns) fn(f); }, subscribe(fn) { fns.add(fn); return () => { fns.delete(fn); }; } };
 }
 
 /** The oldest go first: a table that stays open for a season must not remember every press. */
@@ -33,6 +34,7 @@ export class Painter {
   private project: () => Project;
   constructor(live: Live, project: () => Project) { this.live = live; this.project = project; }
   get now() { return this.live.now; }
+  watch(on: boolean): void { this.live.watch(on); }
   start(): () => void {
     const stop = this.live.subscribe(this.image);
     this.all();

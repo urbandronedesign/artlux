@@ -32,6 +32,7 @@ import type { Answer, Here, Sign, Signs } from './model.ts';
 import { namesOn, NodeView } from './node.tsx';
 import { crossWire, drawnIn, inputFrom, itemKind, pinFor, runIn, wayOf } from './region.ts';
 import { EdgeView, FrameView } from './region.tsx';
+import { Times } from './times.tsx';
 import { mappedBy, openMapping } from './outputs.tsx';
 import { outputNow } from './values.ts';
 
@@ -578,6 +579,7 @@ const Level = memo(function Level({ project, here, pane, signs, stage, hint, all
       })}
       <svg className="over" aria-hidden><PlayLines graph={graph} lay={lay} path={path} trail={trail} /><path ref={tmp} className="w lit" /></svg>
       <div ref={box} className="frame" />
+      <Times lay={lay} graph={graph} path={path} trail={trail} />
     </div>;
   // The world of a frame has no camera: it stands in the one around it.
   if (around) return <div ref={inner} className="fr-in" data-level={key} {...hands}>{drawn}{bare && <p className="fr-empty">Drag nodes in, or double-click</p>}</div>;

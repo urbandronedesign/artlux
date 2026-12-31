@@ -60,7 +60,7 @@ Read in the code on 2026-12-24, in `plugins/shader/src/ShaderNodePanel.tsx` (lin
 - **Order:** choice or file, inputs, outputs, preview, foot. Main input and main output first, as in the standard.
 - **Four inputs and four outputs are shown**, plus every one that is wired or changed. The rest is behind "5 more". The app does it; the author only orders them.
 - **Family marks:** In (arrow to a bar), Values (wave), States and events (line to a diamond), Lists (nine dots), Things (cube), Out (bar to an arrow). One colour, `text-2`.
-- **Time** appears from 0.1 ms.
+- **Time** appears only while a wire is pointed at, then on every node ([node-timings.md](node-timings.md)); below 0.1 ms it says so.
 - Nodes snap to 8 px and rows are 24 px, so two sockets can always be aligned.
 
 **Zoom.** From 60 %: everything. From 25 to 60 %: the name, large, with sockets, wires and state. Under 25 %: the family mark, the state, names of frames. Nothing moves when you zoom, and wires keep their thickness.

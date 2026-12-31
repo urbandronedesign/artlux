@@ -13,6 +13,8 @@ export interface LiveFrame {
   values: Record<string, Record<string, Value>>;
   /** `PlayOut.fired`: the events of this image, for the flash of a wire and *2 s ago*. */
   fired?: { run: number; node: Id; pin: string }[];
+  /** Only while they are asked for (`Live.wanted`): what each node took. Null: not measured long enough yet. */
+  times?: ReadonlyMap<string, { ms: number; runs: number }> | null;
   /** Lines of the log of this image: an arrow that was taken lights up. */
   log?: { kind: string; machine?: string; arrow?: Id }[];
 }

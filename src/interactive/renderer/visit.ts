@@ -5,6 +5,8 @@ import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, Sh
 import { changeProject, playFrame, restorePlay, savePlay, startPlay, testTable } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import type { Live } from '@artlux/ix-canvas';
+import { createProbe } from '@artlux/ix-graph';
+import type { Collector } from '@artlux/ix-graph';
 import { renameValue, sameFile } from '@artlux/ix-content/uses';
 import { createFeed, createSim } from '@artlux/ix-puck';
 import type { Feed, Sim, SimSave, Untimed } from '@artlux/ix-puck';
@@ -160,6 +162,8 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     sends.look();
     glass({ ...out, touches: [] }); av.image(out, play.frame.memory, false, null); if (air) sink.frame(out.room);
   };
+  /** Only while somebody points at a wire: the times of the nodes. */
+  let probe: Collector | null = null;
   /** `drawn`: somebody may see it. Minimised, only the piece goes on: the room and the table still need every image. */
   const image = (drawn: boolean) => {
     try {
@@ -168,9 +172,11 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
       // Also during a replay, which has its own answer: they stay open.
       sends.look();
       const log: LogLine[] = [], fired: { run: number; node: string; pin: string }[] = [];
+      probe = live.wanted ? probe ?? createProbe(() => performance.now()) : null;
       // A replay may give several at once: all are played, and the last one is what everybody sees.
       for (const f of sim.frames()) {
-        ({ play, out } = playFrame({ ...play, settings: sim.settings }, { ...f, ...given(), ...(stage && showNow()) }));
+        probe?.image();
+        ({ play, out } = playFrame({ ...play, settings: sim.settings }, { ...f, ...given(), ...(stage && showNow()) }, probe ? { probe } : undefined));
         pressed.image(play.project, out, f.screens);
         for (const w of out.show ?? []) stage?.wish(w);
         talk.said(out.said);
@@ -181,7 +187,7 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
       }
       if (play.project.room !== room) { room = play.project.room; talk.room(room); sink.room(room); }
       sink.frame(out.room);
-      if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired });
+      if (drawn) live.push({ visit: play.visit, values: out.values, log, room: out.room, fired, ...(probe && { times: probe.read() }) });
       const text = JSON.stringify(out.problems);
       if (text !== said) { said = text; const more = [...scenes, ...pictures, ...inRoom.filter(p => !scenes.some(q => q.text === p.text))]; problems = more.length ? [...out.problems, ...more] : out.problems; }
       look();
