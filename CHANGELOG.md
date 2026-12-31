@@ -4,6 +4,8 @@
 
 - **How long each node takes.** Point at any wire: every node shows its time, and it goes when the pointer leaves. A block
   shows the time of all its nodes. See [how long does each node take](docs/INTERACTIVE-START.md#how-long-does-each-node-take).
+- **QRCode: a page for the phone of the visitor.** The new 2D node draws a code from a text. It says when a text is too long or
+  a colour too light. See [a code for the phone](docs/INTERACTIVE-START.md#a-code-for-the-phone).
 - **Drag: things that fingers take, move and put down.** Several people at once. A thing never jumps to the finger, it clicks
   into the nearest free place, and *Place* says where each one lies. For sorting, for puzzles and for putting things in order.
 - **Text letter by letter.** *Part* of the 2D *Text*, under More, says how many of its letters are seen. An *Animator* there is

@@ -648,6 +648,17 @@ the view turns to it. A part that is hidden behind another is not selected. *Sel
 It stays sharp at every size. What it cannot draw it says by name: filters, texts and pictures inside the drawing are
 left out. For one shape as a thick plate in 3D, copy its SVG path into *Path* of the category 3D.
 
+### A code for the phone
+
+*QRCode* draws a code. A visitor points the camera of a phone at it, and a page opens. Write the address in *Text*, with
+`https://` in front.
+
+- **Write beside it what will open:** "The map for your phone". People turn away when they cannot tell.
+- Leave *Ground* on, and take a dark colour. A phone needs dark squares on a white field with a free border.
+- A short address makes large squares, and these are easier to read. *Fits* is off when a text is too long.
+- The phone needs a net to open the page. The table needs none to draw the code.
+- Try it in the venue, with two phones, in the light of the venue and from where the visitors stand.
+
 ### A scene that looks like a photo
 
 1. Pull a sky onto the patch: a panorama as a `.hdr` file, 4096 × 2048 or larger. It becomes a *SkyboxLight*. Switch

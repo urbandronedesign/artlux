@@ -153,7 +153,6 @@ const ANSWERS: [words: string, say: string][] = [
   ['languages, translate text, translation', 'There is a ready block for this: Language, in the Library.'],
   ['while, while loop, do while', 'Nothing runs until something is true: that could stop the image. Repeat runs a number of times.'],
   ['screenshot, record, recorder, export, capture', 'No node saves a picture or a film.'],
-  ['qr, qr code, barcode', 'No node makes a QR code. Bring it in as an image, with ImageFile.'],
   ['chart, graph, plot data, diagram', 'No node draws a chart. Make one from Rectangles, with a list on Height.'],
   ['fps, frame rate, framecounter, performance', 'No node tells how fast the piece runs. Double-click a picture on a node, then press F2: there it stands.'],
   ['console, log, print', 'To look at a value, use IOBox.'],

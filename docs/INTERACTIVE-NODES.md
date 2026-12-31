@@ -4222,7 +4222,7 @@ Also found by: pure data, puredata, pd, libpd, patch, sound patch, synthesis, sy
 Shapes and words on a flat sheet.
 
 - **Renderer:** Renderer
-- **Shapes:** Rectangle, Circle, Arc, Line, Polygon, Star, Points, Path, SVGFile, Text, DrawPicture
+- **Shapes:** Rectangle, Circle, Arc, Line, Polygon, Star, Points, Path, SVGFile, Text, DrawPicture, QRCode
 - **Group:** Group, Mask, Touchable
 - **Paint:** Fill, Stroke, GradientPaint, Soft
 - **Place:** Transform (SRT), Point (Join), Point (Split), Distance, Heading, PushAway, MakeRoom, SamplePath
@@ -4511,6 +4511,29 @@ A picture on the sheet: an image, a film, a shader or another Renderer.
 **Try this (F1):** Watch the film on its sheet. Then set Height to 1000: the film covers all, and the title stays.
 
 Also found by: image, film, photo, texture, sprite.
+
+### QRCode
+
+A code that a phone reads with its camera, and then opens a page. Write in words beside it what will open.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stays where it is. A list makes copies. |
+| **At** | point, or a list | 0, 0 |  | Where its middle stands. 0, 0 is the middle of the sheet; 1000 units are its height. |
+| **Text** | text, or a list | https://example.org |  | What the phone gets: an address with https:// in front, or any words. Shorter is easier to read. |
+| **Size** | number, or a list | 200 | 0 or more | How wide it is, with the free border around it. |
+| **Ground** | switch | on |  | On: a white field behind the code, with the border that a phone needs. Leave it on when you can. |
+| **Paint** | paint, or a list; several wires | nothing |  | The colour of the code. Nothing wired: black. Take a dark one. |
+| **Enabled** (More) | switch | on |  | Off: it is not there. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Layer** | layer | The drawing, for the Layers of a Renderer or a Group. |
+| **Fits** (More) | switch | Off when the text is too long for a code. Then nothing is drawn. |
+
+**Try this (F1):** Read the code with the camera of your phone. Every five seconds it is another one.
+
+Also found by: qr, barcode, code, phone, link, url, address, website, scan, camera, smartphone, ticket, download.
 
 ### Group [2D]
 

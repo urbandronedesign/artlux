@@ -26,7 +26,7 @@ const DLSS = process.env.ARTLUX_RELEASE_DLSS === '1', DLSS_FILES = ['nvngx_dlss.
 if (DLSS && !(WINDOWS && /-rc\.\d+$/.test(version))) { console.error(`[package] interactive: REFUSED: ARTLUX_RELEASE_DLSS is only for an rc on Windows, this is ${version} on ${process.platform}`); process.exit(1); }
 
 // Everything that is inside the bundle and is not ours. A new dependency that is missing here stops the package (below).
-const NOTICES = { react: 'react', 'react-dom': 'react-dom', scheduler: 'scheduler', three: 'three', ws: 'ws', '@fontsource/ibm-plex-sans': '@fontsource/ibm-plex-sans', '@fontsource/ibm-plex-mono': '@fontsource/ibm-plex-mono' };
+const NOTICES = { react: 'react', 'react-dom': 'react-dom', scheduler: 'scheduler', three: 'three', ws: 'ws', uqr: 'uqr', '@fontsource/ibm-plex-sans': '@fontsource/ibm-plex-sans', '@fontsource/ibm-plex-mono': '@fontsource/ibm-plex-mono' };
 // The editor of the code page, and what it brings along: the check below sees only what our own files name.
 for (const n of ['autocomplete', 'commands', 'lang-cpp', 'lang-javascript', 'language', 'lint', 'search', 'state', 'view'].map(n => `@codemirror/${n}`).concat(['common', 'cpp', 'highlight', 'javascript', 'lr'].map(n => `@lezer/${n}`), 'style-mod', 'w3c-keyname', 'crelt', '@marijn/find-cluster-break')) NOTICES[n] = n;
 const licence = dir => { const f = fs.readdirSync(dir).find(n => /^licen[cs]e/i.test(n)); if (!f) throw new Error(`no licence in ${dir}`); return fs.readFileSync(path.join(dir, f), 'utf8').trim(); };

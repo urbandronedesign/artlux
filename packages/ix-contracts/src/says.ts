@@ -927,6 +927,12 @@ const SAYS: Record<string, string> = {
     > Width: How wide the whole drawing is, before Transform.
     > Height: How high the whole drawing is, before Transform.
     File: The drawing, an SVG file. It must be in the project.`,
+  'qr-code': `
+    Text: What the phone gets: an address with https:// in front, or any words. Shorter is easier to read.
+    Size: How wide it is, with the free border around it.
+    Ground: On: a white field behind the code, with the border that a phone needs. Leave it on when you can.
+    Paint: The colour of the code. Nothing wired: black. Take a dark one.
+    > Fits: Off when the text is too long for a code. Then nothing is drawn.`,
   path: `
     SVG Path: The shape, in the letters and numbers of an SVG path.
     Part: How much of its line is drawn, from its start. 1 is all of it.`,

@@ -5,6 +5,7 @@ import { DRAW, MAX_COPIES, type Value } from '@artlux/ix-contracts';
 import type { Ctx } from '../src/api.ts';
 import { apply, flat, inverse, seen, times, type Mat } from '../src/two-d/flat.ts';
 import { Group, Mask, type Flat, type Leaf, type Touch } from '../src/two-d/layer.ts';
+import { codeOf, qrCode } from '../src/two-d/qr.ts';
 import { firstOf, fromRight, signs } from '../src/two-d/letters.ts';
 import { paints } from '../src/two-d/paint.ts';
 import { holders, shapes } from '../src/two-d/shapes.ts';
@@ -15,7 +16,7 @@ const p = (x: number, y: number) => ({ x, y }), close = (a: number, b: number, b
 const srt = (x: number, y: number, turn = 0, s = 1) => { const a = turn * Math.PI / 180, c = Math.cos(a) * s, d = Math.sin(a) * s; return { kind: 'transform' as const, m: [c, 0, d, 0, 0, 1, 0, 0, -d, 0, c, 0, x, 0, y, 1] }; };
 /** A node without a core: names on wires are the things themselves. */
 function node<T = Leaf>(use: string, input: Record<string, unknown>) {
-  const said: string[] = [], outs: Record<string, unknown> = {}, events: string[] = [], m = [...shapes, ...holders, ...paints].find(m => m.use === `artlux/${use}@1`)!;
+  const said: string[] = [], outs: Record<string, unknown> = {}, events: string[] = [], m = [...shapes, qrCode, ...holders, ...paints].find(m => m.use === `artlux/${use}@1`)!;
   const ctx = { problem: (t: string) => { said.push(t); }, copies() {}, all: (v: unknown) => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(x => x != null), get: (v: unknown) => v ?? null, picture: (v: unknown) => v ?? null, out: (k: string, v: unknown) => { outs[k] = v; }, emit: (k: string) => { events.push(k); } } as unknown as Ctx;
   const state = m.make(ctx, input as Record<string, Value>), set = (i: Record<string, unknown>): void => { said.length = 0; m.update(ctx, state, i as Record<string, Value>); }; set(input);
   return { it: m.gives(state) as T, set, said, outs, events, free: () => m.free?.(state) };
@@ -28,8 +29,24 @@ test('a part of the letters: whole signs, and each line is the line of the whole
   for (let n = 0, was = 0; n <= 100; n++) { const now = at(n / 100).join('').length; assert.ok(now >= was); was = now; } assert.deepEqual(firstOf([[], []], 0.5), ['', '']); assert.deepEqual(firstOf([], 0.5), []);
   assert.deepEqual(['שלום', '12 مرحبا', 'Hello', '', '12', 'Bonjour שלום'].map(fromRight), [true, true, false, false, false, false]);
 });
+test('a QR code: one known code to the last square, French letters, and what is too long', () => {
+  // Read back once by another program (jsQR), as 46 other texts of up to 1,600 letters.
+  const known = '1fd327f 1051341 175165d 175545d 175665d 1048641 1fd557f 1dd00 d6775f cac041 249837 1226382 8701cb d949c9 1565567 db1712 13cebf8 11b1b 1fd775b 104e519 175a9f9 174f23c 1751911 105215a 1fc63e3'.split(' ').map(r => [...parseInt(r, 16).toString(2).padStart(25, '0')].map(b => b === '1'));
+  const c = codeOf('https://example.org')!; assert.deepEqual(c.dark, known); assert.equal(c, codeOf('https://example.org'), 'counted once');
+  const all = c.dark.map(r => r.map(() => 0)); for (let j = 0; j < c.runs.length; j += 4) { const [x, y, w, h] = c.runs.slice(j, j + 4) as [number, number, number, number]; for (let a = 0; a < h; a++) for (let b = 0; b < w; b++) all[y + a]![x + b]!++; } assert.deepEqual(all.map(r => r.map(Boolean)), c.dark, 'the shape is the code');
+  assert.ok(codeOf('Été à la mer, œuvre 5 €')); assert.ok(codeOf('\ud83d'), 'half an emoji'); assert.ok(codeOf('a'.repeat(1663))); assert.equal(codeOf('a'.repeat(1664)), null);
+});
+test('QRCode: a white field with a free border, one finger touches all of it, and it says what a phone cannot read', () => {
+  const q = node<Flat>('qr-code', { Text: 'https://example.org', Size: 330, At: p(100, 0) }); assert.deepEqual([q.said, q.outs.Fits, q.it.size()], [[], true, 1]);
+  assert.equal(hit(q.it, 100, 0), 0); assert.equal(hit(q.it, 264, 164), 0); assert.equal(hit(q.it, 266, 0), -1);
+  // 25 squares and 4 free ones on each side, 10 wide each. The first corner is dark, its second ring is not.
+  q.set({ Text: 'https://example.org', Size: 330, Ground: false }); const s = (x: number, y: number) => q.it.shows(-165 + 40 + x * 10 + 5, -165 + 40 + y * 10 + 5, ID, 0); assert.deepEqual([s(0, 0), s(1, 1), s(2, 2), s(-1, 0), s(24, 24)], [true, false, true, false, true]); assert.equal(hit(q.it, -160, -160), 0);
+  q.set({ Text: ['a', 'x'.repeat(3000)], Size: 100, At: [p(0, 0), p(300, 0)] }); assert.match(q.said[0]!, /^A text of 3000 letters is too long/); assert.equal(q.outs.Fits, false); assert.equal(hit(q.it, 0, 0), 0); assert.equal(hit(q.it, 300, 0), -1);
+  q.set({ Text: '', Size: 100 }); assert.deepEqual([q.said, q.outs.Fits, hit(q.it, 0, 0)], [[], true, -1]);
+  const ink = (g: number) => ({ kind: 'fill', colour: { r: g, g, b: g }, opacity: 1, stamp: 1, width: 1 }); q.set({ Text: 'a', Paint: [ink(1)] }); assert.match(q.said[0]!, /too light for the white field/); q.set({ Text: 'a', Paint: [ink(1)], Ground: false }); assert.match(q.said[0]!, /Not every phone/); q.set({ Text: 'a', Paint: [ink(0.2)] }); assert.deepEqual(q.said, []);
+});
 test('every node of the shelf 2D is drawn by somebody', () => {
-  const here = new Set([...shapes, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/svg-file@1', 'artlux/text-2d@1'], 'these need the page: two-d-real.cjs, svg-real.cjs');
+  const here = new Set([...shapes, qrCode, ...holders, ...paints].map(m => m.use)); assert.deepEqual(Object.keys(DRAW).filter(u => DRAW[u]!.category === '2D' && !here.has(u)), ['artlux/renderer-2d@1', 'artlux/svg-file@1', 'artlux/text-2d@1'], 'these need the page: two-d-real.cjs, svg-real.cjs');
 });
 test('a Transform of the graph is read as the canvas counts, turned clockwise', () => {
   const m = flat(srt(10, 20, 90, 2) as Value), [x, y] = apply(m, 1, 0); close(x, 10); close(y, 22);

@@ -275,6 +275,7 @@ the two kinds of use, because they carry very different obligations:
   React Flow (`@xyflow/react`, MIT, © 2019-2025 webkid GmbH — the shader node canvas),
   ws (MIT, © 2011 Einar Otto Stangvik, © 2013 Arnout Kazemier and contributors, © 2016
   Luigi Pinca and contributors — the WebSocket devices of ArtLux Interactive),
+  uqr (MIT, © Project Nayuki, © 2023 Anthony Fu — the QR codes of ArtLux Interactive),
   formulas after Inigo Quilez (MIT, © 2017 Inigo Quilez — shapes, smooth minimum, gradient
   noise and soft shadows of ArtLux Interactive; `packages/ix-draw/LICENSE-quilez.txt`),
   and the Rust crates used by the output engine — all permissively licensed
