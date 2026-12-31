@@ -13,7 +13,7 @@
 - `damper` Input*=0, Time=0.5 s, Bounce=0, Kind=Number/Point/Colour/Angle → Output. Makes a sudden change soft: the output follows the input slowly
 - `wanderer` Speed=0.3 per second, Centre=0, Width=100, Count=1, Seed=0 → Value, Points[]
 - `stopwatch` Speed=1 → Time. Counts the seconds since its block began
-- `local-time` → Hours, Minutes, Seconds, Day, Time. The clock of this PC
+- `local-time` → Hours, Minutes, Seconds, Day, Time, Date, Year, Month, Day Of Month. The clock of this PC
 
 **Numbers**
 - `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output. Changes one range of numbers into another

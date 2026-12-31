@@ -191,9 +191,12 @@ test('FormatNumber: as one reads it; a list of numbers becomes the words of a Te
   assert.deepEqual([r[0]!.all.get('0/w')!.in.Text, (r[0]!.all.get('0/w')!.in.At as Value[]).length], [['1 h', '2 h', '3 h', '4 h', '5 h'], 5]); assert.deepEqual(r[1]!.names, []);
 });
 test('LocalTime: what the caller says, and noon on a Monday without it', () => {
-  const at = (clock?: { ms: number; day: number }) => { const { values, problems } = evaluateFrame(project({ c: n('local-time') }), registry, visit(), startFrame(), { t: 1, orders: [], pucks: [], touches: [], ...(clock && { clock }) }), v = values['0/c']!; assert.deepEqual(problems.map(p => /nobody has said what time/.test(p.text)), clock ? [] : [true]); return [round(v.Hours), round(v.Minutes), round(v.Seconds), v.Day, v.Time]; };
+  const at = (clock?: { ms: number; day: number }) => { const { values, problems } = evaluateFrame(project({ c: n('local-time') }), registry, visit(), startFrame(), { t: 1, orders: [], pucks: [], touches: [], ...(clock && { clock }) }), v = values['0/c']!; assert.deepEqual(problems.map(p => /nobody has said what time/.test(p.text)), clock ? [false] : [true]); return [round(v.Hours), round(v.Minutes), round(v.Seconds), v.Day, v.Time]; };
   assert.deepEqual(at(), [12, 0, 0, 1, '12:00']); assert.deepEqual(at({ ms: ((14 * 60 + 5) * 60 + 30.5) * 1000, day: 5 }), [14.091806, 5.508333, 30.5, 5, '14:05']);
   assert.deepEqual(at({ ms: 86_399_999, day: 7 }), [24, 59.999983, 59.999, 7, '23:59']); assert.deepEqual(at({ ms: 86_400_000, day: 1 }).slice(4), ['00:00']); assert.deepEqual(at({ ms: NaN, day: 9 }), [12, 0, 0, 1, '12:00']);
+  const on = (clock?: { ms: number; day: number; date?: string }) => { const { values, problems } = evaluateFrame(project({ c: n('local-time') }), registry, visit(), startFrame(), { t: 1, orders: [], pucks: [], touches: [], ...(clock && { clock }) }), v = values['0/c']!; return [v.Date, v.Year, v.Month, v['Day Of Month'], v.Day, problems.map(p => p.text).join()]; };
+  assert.deepEqual(on({ ms: 0, day: 4, date: '2026-12-31' }), ['2026-12-31', 2026, 12, 31, 4, '']); assert.deepEqual(on().slice(0, 5), ['2024-01-01', 2024, 1, 1, 1]);
+  const old = on({ ms: 0, day: 4 }); assert.deepEqual(old.slice(0, 5), ['', 0, 0, 0, 4]); assert.match(String(old[5]), /kept without a date/);
 });
 test('Stopwatch: seconds of its run; another speed never makes it jump, at any frame rate; Reset counts from its own moment', () => {
   const run = (times: number[], speed: (t: number) => number, resets: number[] = []) => {

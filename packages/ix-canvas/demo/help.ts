@@ -1,5 +1,5 @@
 // Help for the demo: those of @artlux/ix-help when they are there (`?help=all`), and a few of its own that the walk knows by heart.
-import { foldersOf, pucksOf, readCsv } from '@artlux/ix-contracts';
+import { dateText, foldersOf, pucksOf, readCsv } from '@artlux/ix-contracts';
 import type { GraphNode, Hand, HelpPatch, Lesson, Project } from '@artlux/ix-contracts';
 import { changeProject, playFrame, startPlay, testTable } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
@@ -11,7 +11,7 @@ import type { FilesSide, HelpRun, HelpSide } from '../src/index.ts';
 
 /** With an editor of the corners, as the app gives one. */ const MAPS = new URLSearchParams(location.search).get('help') === 'own';
 /** What the clock of this PC says, for *LocalTime*. */
-export const wall = () => { const d = new Date(), day = new Date(d).setHours(0, 0, 0, 0); return { ms: d.getTime() - day, day: d.getDay() || 7 }; };
+export const wall = () => { const d = new Date(), day = new Date(d).setHours(0, 0, 0, 0); return { ms: d.getTime() - day, day: d.getDay() || 7, date: dateText(d.getFullYear(), d.getMonth() + 1, d.getDate()) }; };
 const piece = (name: string, nodes: Record<string, GraphNode>, wires: Project['root']['wires']): Project => ({ format: 1, name, channels: {}, pucks: {}, blocks: {}, room: { format: 1, outputs: { table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } } }, root: { nodes, wires } });
 const note = (Text: string, x: number): GraphNode => ({ use: 'artlux/note@1', at: [x, -90], set: { Text } });
 const damper: HelpPatch = { use: 'artlux/damper@1', title: 'A soft follower', tryThis: 'Pull Time of Damper: it gets lazy.', show: 'table', project: piece('Damper', {

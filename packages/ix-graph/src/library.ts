@@ -1,5 +1,5 @@
 // The code of the first nodes. Names, pins and texts come from the contracts, so the canvas and the check see the same ones.
-import { DRAW, LIBRARY, MAX_COPIES, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
+import { dateParts, DRAW, LIBRARY, MAX_COPIES, NOON, PICTURE_UNITS, pictureOf, PINS_BY_SETTINGS, PUCKS, THREE_CODE } from '@artlux/ix-contracts';
 import { WIDGET_CODE } from './widgets.ts';
 import { clock, clockFrom } from './clock.ts';
 import type { Clock, Fire } from './clock.ts';
@@ -157,8 +157,9 @@ const CODE: Record<string, Code<any>> = {
   }),
   'artlux/local-time@1': code({
     update: ctx => {
-      const c = ctx.clock, ms = c && Number.isFinite(c.ms) ? turn(c.ms, 86_400_000) : 43_200_000, two = (v: number) => String(Math.floor(v)).padStart(2, '0'), hours = ms / 3_600_000, minutes = ms / 60_000 % 60;
-      return { out: { Hours: hours, Minutes: minutes, Seconds: ms / 1000 % 60, Day: c && Number.isInteger(c.day) && c.day >= 1 && c.day <= 7 ? c.day : 1, Time: `${two(hours)}:${two(minutes)}` }, ...(!c && { problem: 'nobody has said what time it is, so it shows 12:00 on a Monday' }) };
+      const c = ctx.clock, ms = c && Number.isFinite(c.ms) ? turn(c.ms, 86_400_000) : 43_200_000, two = (v: number) => String(Math.floor(v)).padStart(2, '0'), hours = ms / 3_600_000, minutes = ms / 60_000 % 60, date = c ? c.date : NOON.date, on = dateParts(date);
+      return { out: { Hours: hours, Minutes: minutes, Seconds: ms / 1000 % 60, Day: c && Number.isInteger(c.day) && c.day >= 1 && c.day <= 7 ? c.day : 1, Time: `${two(hours)}:${two(minutes)}`, Date: on ? date! : '', Year: on?.year ?? 0, Month: on?.month ?? 0, 'Day Of Month': on?.day ?? 0 },
+        ...(!c ? { problem: 'nobody has said what time it is, so it shows 12:00 on a Monday' } : !on && { problem: 'this visit was kept without a date: Date is empty, and Year, Month and Day Of Month are 0' }) };
     },
   }),
 

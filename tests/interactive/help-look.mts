@@ -4,13 +4,14 @@
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
-import { foldersOf, FORMAT, libraryPins, readCsv } from '@artlux/ix-contracts';
+import { clockLater, foldersOf, FORMAT, libraryPins, readCsv } from '@artlux/ix-contracts';
 import type { Drawn, Picture, Project, Value } from '@artlux/ix-contracts';
 import { playFrame, startPlay, TEST_TABLE } from '@artlux/ix-play';
 import { applyEdits, pasteNodes, readScene, sceneSpot } from '@artlux/ix-project';
 import { HELP, LESSONS, TEMPLATES } from '../../packages/ix-help/src/index.ts';
 
 // Drawn by the processor, as every test (IX_ANGLE=default: on the card, one test at a time). So only the images that are looked at are drawn, except where a node needs those before.
+const MORNING = { ms: 36_600_000, day: 3, date: '2026-07-15' };
 const MEMORY = /artlux\/(feedback|frame-difference|reaction-diffusion)-fx@|artlux\/(shader|move-points|touch-places|model-parts|particle-system)@/;
 const [folder, ...words] = process.argv.slice(2); if (!folder) throw new Error('Where shall the sheets go?');
 const EMPTY: Project = { format: FORMAT, name: 'P', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: FORMAT, outputs: {} } };
@@ -53,14 +54,14 @@ try {
   }, assets);
   for (const h of all) {
     await w.run((list: string[]) => (window as any).ix.read(list).then(() => {}), [...new Set([...JSON.stringify(h.project).matchAll(/assets\/[\w-]+\.(?:mp4|jpg|png)/g)].map(m => m[0])), ...[...JSON.stringify(h.project).matchAll(/"Folder":"([^"]+)"/g)].flatMap(m => folders[m[1]!] ?? [])]);
-    let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: { ms: 36_600_000, day: 3 }, folders, tables }), told = nothingDrawn();
+    let { play, out } = startPlay(h.project, 0, { table: TEST_TABLE, clock: MORNING, folders, tables }), told = nothingDrawn();
     const ends = Object.keys(h.project.root.nodes).filter(id => !h.project.root.wires.some(w => w.from[0] === id)), wanted = () => ends.flatMap(id => { const v = out.values[`0/${id}`]; return pictured(h.project.root.nodes[id]!.use) ? [v?.Picture] : [...Object.entries(h.project.root.wires).filter(([, w]) => w.to[0] === id && w.to[1] === 'Picture').map(([, w]) => out.values[`0/${w.from[0]}`]?.[w.from[1]])]; }).filter(isPicture);
     // A ThreeJS is drawn by the program for code, not by ix-draw.
     if (!wanted().some(p => p.kind === 'scene' && h.project.root.nodes[p.node]?.use !== 'artlux/three@1')) continue;
     // Two seconds and a half (not a second apart: a wheel with four arms would look the same), the last one image by image: a Feedback needs what was before.
     const at = [1600, 2550], said = new Set<string>(), all = Object.values(h.project.root.nodes).some(n => MEMORY.test(n.use));
     for (let k = 1; k <= 156; k++) {
-      const t = k * 1000 / 60; ({ play, out } = playFrame(play, { t, touch: [], hands: [], clock: { ms: 36_600_000 + t, day: 3 }, folders, tables }));
+      const t = k * 1000 / 60; ({ play, out } = playFrame(play, { t, touch: [], hands: [], clock: clockLater(MORNING, t), folders, tables }));
       const vs = [...new Map(wanted().map(p => [JSON.stringify(p), p])).values()].slice(0, 2), keys = vs.flatMap(p => (p.kind === 'scene' ? [`${p.run}/${p.node}`] : [])), d = drawn(out.values, { values: vs as unknown as Value[], keys }, told, out.visit.now); told = d.state;
       const shoot = at.some(a => Math.abs(a - t) < 9), first = k === 1, r = !all && !shoot && !first ? (await w.run((list: Drawn[], gone: string[]) => { (window as any).ix.drawer.tell(list, gone); }, d.changed, d.gone), { said: [], urls: [] }) : await w.run(async (list: Drawn[], gone: string[], keys: string[], t: number, shoot: boolean) => {
         const { ix } = window as any, D = ix.drawer; D.tell(list, gone); let m = D.pictures(keys, { t, dt: 1000 / 60, seed: 1 });

@@ -14,6 +14,7 @@ const FOUND = `
   ifelse, statemachine, state machine: Automata
   tostring: FormatNumber
   day of week: LocalTime
+  today's date: LocalTime
   videoplayer, player, video, movie: VideoFile
   filetexture, show image, texture, image: ImageFile
   artnet, sacn, light, led strip: LEDStrip

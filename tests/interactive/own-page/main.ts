@@ -1,5 +1,5 @@
 // A small app for own-nodes.cjs: it plays a whole project, blocks and all, and holds the two pages that draw code, each in a frame from another address with its rules.
-import { foldersOf, readCsv } from '@artlux/ix-contracts';
+import { clockLater, foldersOf, NOON, readCsv } from '@artlux/ix-contracts';
 import type { Hand, PlayOut, Project, Tables, TouchFrame } from '@artlux/ix-contracts';
 import { changeProject, playFrame, startPlay, testTable, testFeet } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
@@ -24,7 +24,7 @@ const app = {
   out: null as PlayOut | null, table: false, ready: false, waiting: [] as string[], problems: [[], []] as string[][], faults: [] as string[], said: [] as string[], heard: [] as Untimed[], taken: [] as Taken[], images: 0, measure: null as SceneMeasure | null, dead: 0, finger: null as { id: number; x: number; y: number } | null, eyes: [] as string[], run: true, project: null as Project | null,
   /** `eyes`: the nodes of the root whose picture is wanted. */
   open(p: Project, onTable: boolean, eyes: string[]) {
-    ({ play, out: app.out } = startPlay(p, 0, { table: testTable(p), clock: { ms: 43_200_000, day: 1 }, films, tables, folders })); t = 0; hands = [];
+    ({ play, out: app.out } = startPlay(p, 0, { table: testTable(p), clock: NOON, films, tables, folders })); t = 0; hands = [];
     Object.assign(app, { project: p, table: onTable, ready: false, waiting: [], problems: [[], []], faults: [], said: [], heard: [], taken: [], images: 0, measure: null, finger: null, eyes, run: true });
     studio.start({ strict: true }); table.start({ points: 'app', strict: true }); frames[1]!.style.visibility = onTable ? 'visible' : 'hidden';
   },
@@ -46,7 +46,7 @@ new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000
   if (!play || !app.project || !app.run) return;
   t += 1000 / 60;
   const touch: TouchFrame['points'] = app.table ? testFeet(1, MIDDLE.x, MIDDLE.y) : []; if (app.finger) touch.push(app.finger);
-  const { play: next, out } = playFrame(play, { t, touch, clock: { ms: 43_200_000 + t, day: 1 }, films, tables, folders, hands: hands.splice(0).map(h => ({ ...h, t }) as Hand) });
+  const { play: next, out } = playFrame(play, { t, touch, clock: clockLater(NOON, t), films, tables, folders, hands: hands.splice(0).map(h => ({ ...h, t }) as Hand) });
   play = next; app.out = out; app.faults.push(...out.problems.map(p => p.text));
   for (const n of app.eyes) app.look(n);
   if (app.table) { table.project(app.project, size, ['bottom']); table.image(out); }

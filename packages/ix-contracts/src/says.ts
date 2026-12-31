@@ -176,8 +176,12 @@ const SAYS: Record<string, string> = {
     > Hours: 0 to 24, and also what is between: 14.5 is half past two.
     > Minutes: 0 to 60, and also what is between.
     > Seconds: 0 to 60, and also what is between.
-    > Day: 1 is Monday, 7 is Sunday.
-    > Time: The time as words, like 14:05.`,
+    > Day: The day of the week: 1 is Monday, 7 is Sunday.
+    > Time: The time as words, like 14:05.
+    > Date: The date as words, like 2026-12-31.
+    > Year: As 2026.
+    > Month: 1 is January, 12 is December.
+    > Day Of Month: 1 to 31.`,
   show: `
     Next: Asks the show for the next project.
     Back: Asks the show for the project before.

@@ -1,7 +1,7 @@
 // A table without a table: the pucks of the project and four fingers of the mouse, the clock of the visit, and a visit that is kept and played again.
 // It gives raw points, as the real table does; who is a puck and who is a finger is decided by the real recognition (ix-table).
 // Live and replayed go out through the same door, `frames`, so a replay proves what the real thing would do.
-import { PUCKS } from '@artlux/ix-contracts';
+import { PUCKS, clockLater, dateParts } from '@artlux/ix-contracts';
 import { isPoses, isTalk } from '@artlux/ix-contracts';
 import type { Films, Hand, Id, ObjectPose, PlayIn, Point, PuckId, RunId, ScreenFinger, TableSettings, TableThing, TalkFacts, TouchFrame, WallClock } from '@artlux/ix-contracts';
 import { BEST_THREE, tableSettings, testFeet, thirdPuck } from '@artlux/ix-play';
@@ -253,9 +253,8 @@ function good(v: unknown): SimSave | null {
   return { ...(objects && { objects }), pucks: structuredClone(pucks), printed: [printed[0], printed[1]], ...(third !== undefined && { third }), sides: [...sides], noise: v.noise === true };
 }
 const NONE: Readonly<Record<Id, TableThing>> = {};
-const DAY_MS = 86_400_000;
 /** The clock on the wall of a kept visit, so long after its start. */
-const clockOf = ({ wall }: Recording, by: number): { clock?: WallClock } => { if (!wall) return {}; const ms = wall.ms + by; return { clock: { ms: ms % DAY_MS, day: (wall.day - 1 + Math.floor(ms / DAY_MS)) % 7 + 1 } }; };
+const clockOf = ({ wall }: Recording, by: number): { clock?: WallClock } => { return wall ? { clock: clockLater(wall, by) } : {}; };
 /** The last hand may come after the last image: the visit is as long as both. A replay to a shorter length would never reach its end. */
 const whole = (r: Recording): Recording => ({ ...r, length: Math.max(r.length, r.items.at(-1)?.t ?? 0) });
 const numbers = (v: unknown, third: unknown): boolean => { if (!Array.isArray(v) || v.length !== 2) return false; try { tableSettings(v[0], v[1], 0, third as number | undefined); return true; } catch { return false; } };
@@ -263,4 +262,4 @@ const numbers = (v: unknown, third: unknown): boolean => { if (!Array.isArray(v)
 const joined = (was: TalkFacts | undefined, is: TalkFacts, quiet = false): TalkFacts => { if (quiet && !Object.values(is).some(f => f.heard)) return is; return Object.fromEntries(Object.entries(is).map(([id, { heard, ...f }]) => { const all = quiet ? [] : [...(was && Object.hasOwn(was, id) ? was[id]!.heard ?? [] : []), ...heard ?? []]; return [id, { ...f, ...(all.length && { heard: all }) }]; })); };
 const names = (v: unknown): boolean => Array.isArray(v) && v.every(n => typeof n === 'string');
 const lengths = (v: unknown): v is Films => rec(v) && Object.values(v).every(num);
-const isRecording = (v: unknown): v is Recording => rec(v) && v.format === 1 && num(v.length) && (v.printed === undefined ? v.third === undefined : numbers(v.printed, v.third)) && (v.wall === undefined || rec(v.wall) && num(v.wall.ms) && num(v.wall.day)) && (v.films === undefined || lengths(v.films)) && (v.feeds === undefined || names(v.feeds)) && Array.isArray(v.items) && v.items.every((i, k, l) => rec(i) && num(i.t) && (k === 0 || i.t >= (l[k - 1] as Item).t) && (rec(i.hand) ? ['press', 'turn', 'newVisit', 'set'].includes(String(i.hand.kind)) : i.films !== undefined ? lengths(i.films) : i.objects !== undefined ? isPoses(i.objects) : i.talk !== undefined ? isTalk(i.talk) : i.feeds !== undefined ? names(i.feeds) : i.screens !== undefined ? Array.isArray(i.screens) && i.screens.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y) && typeof p.output === 'string') && Array.isArray(i.ups) && i.ups.every(num) : Array.isArray(i.touch) && i.touch.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y))));
+const isRecording = (v: unknown): v is Recording => rec(v) && v.format === 1 && num(v.length) && (v.printed === undefined ? v.third === undefined : numbers(v.printed, v.third)) && (v.wall === undefined || rec(v.wall) && num(v.wall.ms) && num(v.wall.day) && (v.wall.date === undefined || dateParts(v.wall.date) !== null)) && (v.films === undefined || lengths(v.films)) && (v.feeds === undefined || names(v.feeds)) && Array.isArray(v.items) && v.items.every((i, k, l) => rec(i) && num(i.t) && (k === 0 || i.t >= (l[k - 1] as Item).t) && (rec(i.hand) ? ['press', 'turn', 'newVisit', 'set'].includes(String(i.hand.kind)) : i.films !== undefined ? lengths(i.films) : i.objects !== undefined ? isPoses(i.objects) : i.talk !== undefined ? isTalk(i.talk) : i.feeds !== undefined ? names(i.feeds) : i.screens !== undefined ? Array.isArray(i.screens) && i.screens.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y) && typeof p.output === 'string') && Array.isArray(i.ups) && i.ups.every(num) : Array.isArray(i.touch) && i.touch.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y))));

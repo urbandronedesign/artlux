@@ -1,6 +1,6 @@
 // A room that plays a project with a false clock, false pucks and false fingers, and says in plain data what a visitor sees.
 // The same code runs in Node (fast, nothing is drawn) and in the page of the eye (page/main.tsx), where own code is really drawn and can answer.
-import { libraryPins, THREE_CODE } from '@artlux/ix-contracts';
+import { clockLater, daysLater, libraryPins, NOON, THREE_CODE } from '@artlux/ix-contracts';
 import type { Drawn, Graph, Hand, Id, Layer, PlayOut, Point, Project, PuckId, Value, WallClock } from '@artlux/ix-contracts';
 import { drawn, nothingDrawn } from '@artlux/ix-graph';
 import { blockButtons, handsOf, playFrame, shownPage, startPlay, testTable, testFeet, touchable } from '@artlux/ix-play';
@@ -17,7 +17,8 @@ export interface Look { t: number; /** By name of the output. */ outputs: Record
 export interface WorldOptions { clock?: WallClock; films?: Record<string, number>; /** Draws this image and comes back when it is done. */ draw?: (p: Project, out: PlayOut) => Promise<void> }
 
 type Untimed = Hand extends infer H ? (H extends unknown ? Omit<H, 't'> : never) : never;
-const NOON: WallClock = { ms: 43_200_000, day: 1 }, DAY = 86_400_000;
+/** A judge says only the hour and the day of the week: the date is then one of the first week of 2024, which began on a Monday. */
+const withDate = (c: WallClock): WallClock => ({ ...c, date: c.date ?? daysLater(NOON.date!, c.day - 1) });
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isColour = (v: unknown): v is { r: number; g: number; b: number } => isObj(v) && 'r' in v && 'g' in v && 'b' in v;
 const rgb = (c: { r: number; g: number; b: number }): RGB => [c.r, c.g, c.b];
@@ -45,11 +46,11 @@ export class World {
   private readonly draw: WorldOptions['draw'];
   private pucks = new Map<PuckId, { x: number; y: number; angle: number }>(); private fingers = new Map<number, Point>(); private ids = 7; private state = nothingDrawn();
   constructor(project: Project, o: WorldOptions = {}) {
-    this.project = project; this.clock = o.clock ?? NOON; this.films = o.films ?? {}; this.draw = o.draw;
+    this.project = project; this.clock = withDate(o.clock ?? NOON); this.films = o.films ?? {}; this.draw = o.draw;
     ({ play: this.play, out: this.out } = startPlay(project, 0, { table: testTable(project), clock: this.clock, films: this.films })); this.hear();
   }
   private hear(): void { for (const p of this.out.problems) this.faults.add(p.text); }
-  private wall(): WallClock { const ms = this.clock.ms + this.t; return { ms: ms % DAY, day: (this.clock.day - 1 + Math.floor(ms / DAY)) % 7 + 1 }; }
+  private wall(): WallClock { return clockLater(this.clock, this.t); }
   async start(): Promise<void> { await this.draw?.(this.project, this.out); }
   private async frame(dt: number): Promise<void> {
     this.t += dt;

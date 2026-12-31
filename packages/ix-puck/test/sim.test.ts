@@ -97,6 +97,12 @@ test('the clock on the wall: a kept visit has its own hour, also after midnight'
   const all: { ms: number; day: number }[] = []; while (sim.speed !== null) all.push(...seen(100));
   assert.deepEqual(all[0], { ms: 86_399_500, day: 7 }); assert.deepEqual(all.at(-1), { ms: 500, day: 1 }); assert.deepEqual(seen(16), [{ ms: 1000, day: 3 }]);
 });
+test('the date of a kept visit is its own, goes on after midnight, and an old visit has none', () => {
+  let real = 0; const wall = { ms: 86_399_500, day: 4, date: '2026-12-31' }, sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, wall: () => ({ ...wall }) });
+  const seen = (ms: number) => { real += ms; return [...sim.frames()].map(f => f.clock!.date); };
+  sim.record(); seen(1000); sim.stop(); wall.date = '2027-06-01'; sim.replay(); const all: unknown[] = []; while (sim.speed !== null) all.push(...seen(100));
+  assert.deepEqual([all[0], all.at(-1), seen(16)], ['2026-12-31', '2027-01-01', ['2027-06-01']]);
+});
 test('the lengths of the films: a kept visit has its own, also those that came in the middle', () => {
   let real = 0, films: Record<string, number> | undefined = { 'assets/sea.mp4': 8000 }; const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, films: () => films });
   const seen = (ms: number) => { real += ms; return [...sim.frames()].map(f => f.films); };

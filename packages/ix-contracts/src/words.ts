@@ -82,7 +82,7 @@ const WORDS: Record<string, string> = {
   threshold: '>, <, greater than, less than, larger, smaller, higher than, compare number',
   automata: 'ifelse, if else, statemachine, story, order, sequence of events, wait',
   'format-number': 'tostring, number text, points shown',
-  'local-time': 'day of week, weekday, time of day, wall clock, calendar',
+  'local-time': 'day of week, weekday, time of day, wall clock, calendar, month, today\'s date, birthday',
   'video-file': 'videoplayer, player, play film, mp4, file',
   'film-info': 'film length',
   'video-in': 'camera picture!, webcam!, videoin!, photo booth, see myself',

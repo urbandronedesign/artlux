@@ -1,6 +1,6 @@
 // The visit that runs beside the document: one image after the other, with the hands and the clock of the simulated table. Outside React, so it goes on whatever is drawn.
 // The main process gets the room of each image here for the real outputs. The table in the room is another page beside the one in the app: both get every image, and its touches are played here.
-import { foldersOf, pucksOf } from '@artlux/ix-contracts';
+import { dateText, foldersOf, pucksOf } from '@artlux/ix-contracts';
 import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
 import { changeProject, playFrame, restorePlay, savePlay, startPlay, testTable } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
@@ -101,7 +101,7 @@ function createTime(held: boolean) {
   return { now: () => still ?? performance.now() - behind, /** The table says its times by the clock of the window. */ of: (t: number) => still ?? t - behind, get held() { return still !== null; }, go() { if (still !== null) { behind = performance.now() - still; still = null; } } };
 }
 /** By the local clock, so summer time is right. */
-const wall = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: d.getDay() || 7 }; };
+const wall = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: d.getDay() || 7, date: dateText(d.getFullYear(), d.getMonth() + 1, d.getDate()) }; };
 
 function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: Long, time: ReturnType<typeof createTime>, talk: Talk & { room(r: Project['room']): void }, sends: ReturnType<typeof createSends>, stage?: Onstage): Running {
   /** A project that is edited belongs to no show. */

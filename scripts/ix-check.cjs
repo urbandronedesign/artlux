@@ -25,7 +25,8 @@ const PURE = ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-project', 'ix-table', 
 // Of a pure package: the files that are not. `disk`: an export of its own, for the main process. `dates`: it turns a time that was handed in into a date, and asks no clock.
 const BUT = { 'ix-show': { 'src/folder.ts': 'disk', 'src/hours.ts': 'dates', 'src/show.d.ts': 'disk' } };
 // What would make the same input give another result, or tie the package to a window.
-const IMPURE = [[/\bDate\b(?!\w)/, 'the clock (Date)'], [/\bperformance\s*\./, 'the clock (performance)'], [/\bMath\s*\.\s*random\b|\bcrypto\b/, 'chance'], [/\blocaleCompare\b|\bIntl\b|\btoLocale/, 'the language of the PC (localeCompare)'], [/\bsetTimeout\b|\bsetInterval\b|\brequestAnimationFrame\b/, 'a timer'],
+// `Date` alone is also the name of a pin and a word in a text: only its use as the clock counts.
+const IMPURE = [[/\bnew\s+Date\b|\bDate\s*(?:\(|\.\s*\w)|[=(,?]\s*Date\b(?!\s*:)/, 'the clock (Date)'], [/\bperformance\s*\./, 'the clock (performance)'], [/\bMath\s*\.\s*random\b|\bcrypto\b/, 'chance'], [/\blocaleCompare\b|\bIntl\b|\btoLocale/, 'the language of the PC (localeCompare)'], [/\bsetTimeout\b|\bsetInterval\b|\brequestAnimationFrame\b/, 'a timer'],
   [/\bdocument\s*\.\s*(querySelector|createElement|getElementById|body)\b|\bwindow\s*\./, 'the page (DOM)'], [/\bprocess\s*\.\s*(env|cwd|platform)\b/, 'the process'], [/\bfetch\s*\(/, 'the network']];
 const files = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(d, e.name)] : []) : [];
 // The only doors to ArtLux Show, and what stands behind each: files without a link to its app. JavaScript, so that no type check of ours reaches into Show.

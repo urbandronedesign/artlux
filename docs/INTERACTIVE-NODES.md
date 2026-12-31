@@ -928,12 +928,16 @@ The clock of this PC. Its numbers go on softly, so the hands of a clock can foll
 | **Hours** | number, in hours | 0 to 24, and also what is between: 14.5 is half past two. |
 | **Minutes** | number | 0 to 60, and also what is between. |
 | **Seconds** | number | 0 to 60, and also what is between. |
-| **Day** | number | 1 is Monday, 7 is Sunday. |
+| **Day** | number | The day of the week: 1 is Monday, 7 is Sunday. |
 | **Time** | text | The time as words, like 14:05. |
+| **Date** | text | The date as words, like 2026-12-31. |
+| **Year** (More) | number | As 2026. |
+| **Month** (More) | number | 1 is January, 12 is December. |
+| **Day Of Month** (More) | number | 1 to 31. |
 
 **Try this (F1):** Look at the time in the middle. The ring shows the seconds, and is full once in a minute.
 
-Also found by: clock, hour, now, today, date, watch, day, day of week, weekday, time of day, wall clock, calendar.
+Also found by: clock, hour, now, today, date, watch, day, day of week, weekday, time of day, wall clock, calendar, month, today's date, birthday.
 
 ### HourToValue
 

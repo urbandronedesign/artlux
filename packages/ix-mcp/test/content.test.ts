@@ -73,6 +73,11 @@ test('a folder of pictures: how many, the edit that uses it, and a visit that is
   assert.match(t, /a folder that is there, with 3 pictures/); const add = JSON.parse(/to use it: (\{.*\})\. Index/.exec(t)![1]!); await d.edit([{ ...add, id: 'birds' }]); await d.edit([{ do: 'setInput', id: 'birds', name: 'Index', input: 1 }]);
   assert.match(await d.ok('simulate', { script: [{ wait: 1 }, { look: true, values: ['root/birds'] }] }), /2 jay/); assert.match(lineOf(await d.ok('look', { at: ['assets'] }), files[0]!), /used by root\/birds/);
 });
+test('a visit that is tried knows the date, here and in a thread of its own', async () => {
+  const p = piece(); p.root.nodes.now = { use: 'artlux/local-time@1', at: [0, 800] }; p.channels.on = { name: 'on', kind: 'text', start: '', of: 'table', write: 'all' };
+  p.root.nodes.keep = { use: 'artlux/channel@1', at: [300, 800], set: { Channel: 'on' } }; p.root.wires.push({ from: ['now', 'Date'], to: ['keep', 'Value'] });
+  for (const o of [{}, { simulate: apart(new URL('../src/worker.ts', import.meta.url)) }]) assert.match(await new Desk(p, {}, o).ok('simulate', { script: [{ clock: '2026-12-31 23:59' }, { wait: 61 }] }), /2027-01-01/);
+});
 test('a visit that is tried knows the pictures of a folder, here and in a thread of its own', async () => {
   const p = piece(); p.root.nodes.birds = { use: 'artlux/picture-folder@1', at: [0, 800], set: { Folder: 'assets/Birds' }, in: { Index: { value: 1 } } }; p.channels.bird = { name: 'bird', kind: 'text', start: '', of: 'table', write: 'all' };
   p.root.nodes.keep = { use: 'artlux/channel@1', at: [300, 800], set: { Channel: 'bird' } }; p.root.wires.push({ from: ['birds', 'Name'], to: ['keep', 'Value'] });

@@ -1,6 +1,6 @@
 // A visit played with nobody and no window: ix-play on a copy, pucks with real feet, and a page that says what happened.
 // Its result never goes to a room: nothing here knows a lamp or the piece that runs.
-import { hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MAX_VALUES, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, WRITES } from '@artlux/ix-contracts';
+import { clockLater, dateParts, daysLater, hasItems, PLAYS, itemsOf, libraryPins, MAX_TEXT, MAX_VALUES, NOON, oscAddress, PLAIN_NAME, PUCKS, PUCKS_AT_ONCE, pucksOf, weekdayOf, WRITES } from '@artlux/ix-contracts';
 import type { Graph, Hand, LogLine, ObjectPose, PlayOut, Project, PuckId, Folders, Tables, TalkFacts, TalkValue, TouchFrame, Visit } from '@artlux/ix-contracts';
 import { handsOf, playFrame, shownPage, startPlay, testFeet, testTable, touchable } from '@artlux/ix-play';
 import { graphAt, pinsOfNode } from '@artlux/ix-project';
@@ -37,12 +37,14 @@ export const MOVE: Schema = { type: 'object', additionalProperties: false, prope
   set: { type: 'string', description: 'a channel id: tries a value' }, go: { type: 'string', description: 'a state, as "root/logic/quiz": the author jumps there' }, newVisit: { type: 'boolean', enum: [true] },
   message: { type: 'string', maxLength: 300, description: 'device/name' }, put: { type: 'string', description: 'an object comes on the table' }, take: { type: 'string' },
   off: { type: 'string', description: 'a live Source stops sending; "on": again' }, on: { type: 'string' },
-  clock: { type: 'string', maxLength: 8, description: 'as "17:59" (at first 12:00, Monday)' }, day: { type: 'integer', minimum: 1, maximum: 7 },
+  clock: { type: 'string', description: '17:59 or 2026-12-31 17:59 (at first Monday, noon)' }, day: { type: 'integer', minimum: 1, maximum: 7 },
   look: { type: 'boolean', enum: [true], description: 'tells what is on at this moment' }, values: { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 20, description: 'with look: also what these nodes give, as "block:water/lfo"' },
 } };
 
-/** "17:59", in ms since midnight. */
-const timeOf = (s: string): number | null => { const m = /^(\d{1,2})(?:[:h](\d{2}))?(?::(\d{2}))?$/.exec(s.trim()), [h, n, c] = [Number(m?.[1]), Number(m?.[2] ?? 0), Number(m?.[3] ?? 0)]; return m && h < 24 && n < 60 && c < 60 ? ((h * 60 + n) * 60 + c) * 1000 : null; };
+/** The date of "2026-12-31 23:59". */
+const dateIn = (s: string) => /^(\d{4}-\d\d-\d\d)[ T]/.exec(s.trim())?.[1];
+/** "17:59", with or without a date before it, in ms since midnight. */
+const timeOf = (s: string): number | null => { const m = /^(\d{1,2})(?:[:h](\d{2}))?(?::(\d{2}))?$/.exec(s.trim().slice(dateIn(s) ? 11 : 0)), [h, n, c] = [Number(m?.[1]), Number(m?.[2] ?? 0), Number(m?.[3] ?? 0)]; return m && (!dateIn(s) || dateParts(dateIn(s))) && h < 24 && n < 60 && c < 60 ? ((h * 60 + n) * 60 + c) * 1000 : null; };
 /** The puck itself, not a dial around it. */
 const isPuck = (m: Move): boolean => /^puck ?[1-3]?$/.test(String(m.turn));
 /** An event of own code: "root/stones/Found". */
@@ -79,7 +81,8 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
   if (nr !== undefined && !pucksOf(p).includes(nr as PuckId)) refuse(`${at}: this project knows no puck ${nr}. It does as soon as something is for it: {"do": "makePuck", "puck": ${nr}, …}, or setPuck on a puck UI.`);
   if (v === 'set') channelAt(p, m.set!);
   if ((v === 'down' || v === 'move') && !m.at) refuse(`${at}: say where, as {"${v}": ${quote(m[v], 20)}, "at": [400, 300]}, in mm from the top left corner.`);
-  if (v === 'clock' && timeOf(m.clock!) === null) refuse(`${at}: "clock" is a time of day, as {"clock": "17:59"}.`);
+  if (v === 'clock' && timeOf(m.clock!) === null) refuse(`${at}: "clock" is a time of day, as {"clock": "17:59"}, or with a date, as {"clock": "2026-12-31 23:59"}.`);
+  const date = v === 'clock' ? dateIn(m.clock!) : undefined; if (date && m.day !== undefined && weekdayOf(date) !== m.day) refuse(`${at}: ${date} is day ${weekdayOf(date)} of the week, not ${m.day}. Leave "day" out.`);
   if (v === 'message') {
     if (!messageOf(p, m.message!)) refuse(`${at}: ${deviceNames(p).length ? among('device', m.message!.split('/')[0]!, deviceNames(p)) : 'the room has no device. Only the author adds one: the button Devices on the page Outputs.'} Example: {"message": "sensor/distance", "to": 12.3}.`);
     if (m.to !== undefined && !sayable(m.to)) refuse(`${at}: "to" is a number, a text, true, false, or a list of those.`);
@@ -156,7 +159,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
   const acts = o.acts ?? [], fingers = new Map<string, Finger>(); let page: Finger | null = null, said = 0, ids = 9000;
   const lines: string[] = [], problems = new Set<string>(), t0 = o.now(), touch: Partial<Record<PuckId, TouchFrame['points']>> = {}, table = Object.values(p.room.outputs).find(x => x.kind === 'table'), parts = new Map([['0', 'root']]);
   // Noon on a Monday, until the script says otherwise: a visit that is tried must not depend on when it is tried.
-  let noon = { ms: 43_200_000, day: 1, at: 0 }; const clock = (at: number) => { const all = noon.ms + at - noon.at, DAY = 86_400_000; return { ms: all % DAY, day: (noon.day - 1 + Math.floor(all / DAY)) % 7 + 1 }; };
+  let noon = { ...NOON, at: 0 }; const clock = (at: number) => clockLater({ ms: noon.ms, day: noon.day, date: noon.date! }, at - noon.at);
   // Every device is there and says nothing, until a move says otherwise.
   const facts0: TalkFacts | undefined = p.room.devices && Object.fromEntries(Object.entries(p.room.devices).map(([k, d]) => [k, { kind: d.kind, there: true, open: true, links: 1, now: {} }]));
   let { play, out } = startPlay(p, 0, { table: testTable(p), clock: clock(0), ...(o.tables && { tables: o.tables }), ...(o.folders && { folders: o.folders }), ...(facts0 && { talk: facts0 }) }), t = 0, turn = t0, news = 0, stopped = '', left = -1, entered: { place: string; t: number }[] = [];
@@ -279,7 +282,7 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
       say(`the author goes to ${line(m.go!, 200)}`);
       if (!r) lines.push(`  NOT POSSIBLE: ${line(f.path, 80)} is not running`); else await hand(null, { t, kind: 'go', machine: [r.id, f.id, ...f.chain.slice(0, -1)].join('/'), state: f.chain.at(-1)! });
     }
-    else if (v === 'clock') { noon = { ms: timeOf(m.clock!)!, day: m.day ?? clock(t).day, at: t }; say(`it is ${line(m.clock!, 10)} now`); await run(200); }
+    else if (v === 'clock') { const now = clock(t), date = dateIn(m.clock!) ?? daysLater(now.date!, ((m.day ?? now.day) - now.day + 7) % 7); noon = { ms: timeOf(m.clock!)!, day: weekdayOf(date), date, at: t }; say(`it is ${line(m.clock!, 19)} now`); await run(200); }
     else if (v === 'message') {
       const { device, name } = messageOf(p, m.message!)!, said = (m.to ?? true) as TalkValue; say(`the device ${id(device)} says ${quote(name, 60)}: ${value(said as never, 60)}`);
       facts = { ...facts, [device]: { ...facts![device]!, now: { ...facts![device]!.now, [name]: said }, heard: [{ name, value: said }] } }; loud = true;

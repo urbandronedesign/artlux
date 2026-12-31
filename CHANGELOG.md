@@ -11,6 +11,8 @@
 - **PictureFolder: one picture out of a folder**, by its number or its name. For a slide show, or for the picture that belongs
   to a row of a table. While a new picture is read, the one before stays. See
   [pictures out of a folder](docs/INTERACTIVE-START.md#pictures-out-of-a-folder).
+- **LocalTime knows the date.** *Date* is a text such as `2026-12-31`. Under More: *Year*, *Month* and *Day Of Month* as
+  numbers. A visit that was kept before has no date, and the node says so.
 - **QRCode: a page for the phone of the visitor.** The new 2D node draws a code from a text. It says when a text is too long or
   a colour too light. See [a code for the phone](docs/INTERACTIVE-START.md#a-code-for-the-phone).
 - **Drag: things that fingers take, move and put down.** Several people at once. A thing never jumps to the finger, it clicks

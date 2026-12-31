@@ -66,6 +66,9 @@ test('the time of day in a visit: noon by itself, and what the script says', asy
   const t = await d.ok('simulate', { script: [{ look: true, values: ['root/now'] }, { clock: '17:59' }, { look: true, values: ['root/now'] }, { wait: 61 }, { look: true, values: ['root/now'] }] });
   assert.doesNotMatch(t, /nobody has said/); const l = [...t.matchAll(/"?(\d\d:\d\d)"?/g)].map(x => x[1]); for (const x of ['12:00', '17:59', '18:00']) assert.ok(l.includes(x), `${x} in ${l}`);
   assert.match(await d.no('simulate', { script: [{ clock: '25:00' }] }), /time of day/);
+  const eve = await d.ok('simulate', { script: [{ clock: '2026-12-31 23:59' }, { look: true, values: ['root/now'] }, { wait: 61 }, { look: true, values: ['root/now'] }, { clock: '10:00', day: 1 }, { look: true, values: ['root/now'] }] });
+  assert.deepEqual([...eve.matchAll(/\d{4}-\d\d-\d\d/g)].map(x => x[0]).filter((x, i, l) => x !== l[i - 1]), ['2026-12-31', '2027-01-01', '2027-01-04'], eve);
+  assert.match(await d.no('simulate', { script: [{ clock: '2026-02-30 9:00' }] }), /or with a date/); assert.match(await d.no('simulate', { script: [{ clock: '2026-12-31 9:00', day: 1 }] }), /is day 4 of the week/);
 });
 test('the recipes for things that a finger touches and for opening hours are found by plain words, and are right as they are written', async () => {
   for (const [words, title] of [['3D objects on the touch table', 'Things on'], ['three 3D things one touches with a finger', 'Things on'], ['3D scene Table objects', 'Things on'], ['closed at night, open at 8 o\'clock', 'Open in'], ['open and close by the hour', 'Open in']] as const) {

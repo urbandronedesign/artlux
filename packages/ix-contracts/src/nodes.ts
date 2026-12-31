@@ -129,8 +129,8 @@ export interface NodeCtx {
 export type Registry = Record<string, NodeDef<any>>;
 
 export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number>; /** The number of the next run of a ForEach or Repeat (`isLane` in ix-graph): never used twice. Absent: there was none. */ lanes?: number }
-/** The time of day where the piece stands. `ms`: since midnight, by the clock on the wall. `day`: 1 is Monday, 7 is Sunday. */
-export interface WallClock { ms: Ms; day: number }
+/** The time of day where the piece stands. `ms`: since midnight, by the clock on the wall. `day`: 1 is Monday, 7 is Sunday. `date`: as `2026-12-31`; a visit that was kept before the clock knew it has none. */
+export interface WallClock { ms: Ms; day: number; date?: string }
 /** How long the films of the project are, by file in SMALL letters: for Windows `Sea.mp4` and `sea.mp4` are one. One that nobody knows yet is missing. */
 export type Films = Readonly<Record<string, Ms>>;
 /** The show that this project is a row of (plans/artlux-interactive/show-control.md), as far as the node *Show* tells it. Time and list are those of the player. */
