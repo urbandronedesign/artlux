@@ -216,7 +216,7 @@ Order of use for the first room. S: under 300 lines, M: up to 900, L: more, test
 | **R10** | **The assistant knows people** | *People*, R7, R9 | M | `ix-mcp` |
 | **R11** | **The example** (§6) | *People*, R3, R4, R7 | S | `examples/interactive-floor/` |
 | **R12** | **A wall one can touch** | R5, R6 | M | `main/touch.ts`, `hears.worker.ts` |
-| **R13** | **Augmenta** as a second reader | R5 | S | `packages/tracking/src/augmenta.ts` |
+| ~~R13~~ | **Dropped 2026-12-31: the owner does not need it.** Augmenta as a second reader | R5 | S | `packages/tracking/src/augmenta.ts` |
 | **R14** | **A day with the sensor** (§7) | R1–R8, R11, R12 | – | – |
 
 TUIO 1.1 (lidar.md step 8) stays there as a later step. Show does not have it.
@@ -228,7 +228,7 @@ TUIO 1.1 (lidar.md step 8) stays there as a later step. Show does not have it.
 | **1, now** | **R1, R2, R3, R4a** | they share no source file except the generated pages, see below. R3 and the *People* patch both write in `says.ts` and `small.ts` (other lines): merge *People* first, or R3 last |
 | **2, when *People* is in** | **R5, R7, R4b, R9** | R4b changes `controls.tsx`, which *People* changes too: strictly after it. R7 changes `renderer/stage.ts`, R5 `renderer/visit.ts` |
 | **3** | **R6, R11, R10** | R10 after R9 |
-| **4** | **R12 first** (the wall is part of the first room), then R8 and R13 | R8 and R6 share `sensor.tsx`. R12 and R13 share `hears.worker.ts`: one after the other |
+| **4** | **R12 first** (the wall is part of the first room), then R8 | R8 and R6 share `sensor.tsx`. R12 and R13 share `hears.worker.ts`: one after the other |
 
 **Generated files** (`docs/INTERACTIVE-NODES.md`, the node table, the skills) will clash in every wave. Do not merge them by hand: take either side, then run the generators again.
 
