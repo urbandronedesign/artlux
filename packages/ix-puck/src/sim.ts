@@ -53,6 +53,7 @@ const round = (v: number) => Math.round(v * 100) / 100, clamp = (v: number, a: n
 /** All fingers on the screens at one moment. `ups`: lifted by a hand; who is gone without that was taken back. */
 export interface OnScreens { points: ScreenFinger[]; ups: number[] }
 export type Sim = ReturnType<typeof createSim>;
+const NO_HAND = 'no hand is on the wall yet: press on the picture of the wall, on the page Controls, Touch';
 export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1, 2], objects: given, clock = () => performance.now(), wall, films, talk, feeds, sensor, sensorThere, room, walls }: SimOptions) {
   /** What the page says about the two: the sensor is heard, or people who are simulated keep it away. */
   let hears: 'sensor' | 'floor' | null = null;
@@ -78,17 +79,19 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
   let reports: Report[] = [], glass: Report['points'] = [], real = false, touched = -Infinity;
   const changed = () => { version++; for (const f of [...watchers]) f(); }, floor = createFloor(changed, old?.floor), seeing = createSeeing();
   /** Somebody has played a hand on a wall here: from then on the walls are told, also while they are empty. */
-  let handled = false, quiet: { of: readonly SimWall[]; is: PeopleFacts } | null = null, merged: { of: PeopleFacts; and: PeopleFacts; is: PeopleFacts } | null = null;
+  let handled = false, quiet: { of: readonly SimWall[]; says: string | undefined; is: PeopleFacts } | null = null, merged: { of: PeopleFacts; and: PeopleFacts; is: PeopleFacts } | null = null;
   const byHand = createSeeing();
   /** The floors first, so that a node *People* without a name takes one of them, and the walls as the mouse plays them. */
-  function withWalls(when: number, floors: PeopleFacts, rooms: RoomFloors | undefined, silent: boolean): PeopleFacts {
+  function withWalls(when: number, floors: PeopleFacts, rooms: RoomFloors | undefined, silent: boolean, sensed: boolean): PeopleFacts {
     const l = walls?.() ?? [];
     handled ||= glassOn.some(f => l.some(w => w.screens.includes(f.output)));
     const hands = byHand.step(when, l.length && handled && !silent ? { areas: l.map(w => ({ ...w.area, from: w.area.name, touch: true as const })), snap: { surfaces: l.map(w => ({ surface: w.area.name, scaleX: w.width, scaleY: w.height,
       blobs: glassOn.filter(f => w.screens.includes(f.output)).map((f, slot) => { const [tx, ty] = w.back([f.x, f.y]); return { slot, id: f.id, tx, ty, u: 0, v: 0, updatedAt: when }; }) })) } } : undefined);
     if (!l.length) return floors;
     // A wall with no hand is told too, silent: or a node *People* that names it would take the simulated floor, which stands for every name, and somebody who walks there would be on the wall.
-    if (quiet?.of !== l) quiet = { of: l, is: Object.fromEntries(l.map(w => [w.area.name, { width: w.width, height: w.height, heard: false, people: [], touch: true as const }])) };
+    // Why it is silent: a sensor that says nothing is named as such (areaFor). Where people are only simulated, nothing is broken: no hand is there yet.
+    const says = sensed || silent ? undefined : NO_HAND;
+    if (quiet?.of !== l || quiet.says !== says) quiet = { of: l, says, is: Object.fromEntries(l.map(w => [w.area.name, { width: w.width, height: w.height, heard: false, people: [], touch: true as const, ...(says && { says }) }])) };
     const told = Object.keys(hands).length ? hands : quiet.is;
     if (merged?.of !== floors || merged.and !== told) {
       const under = Object.keys(floors).length ? floors : Object.fromEntries((rooms?.areas ?? []).map(a => [a.name, { width: rooms!.width, height: rooms!.height, heard: false, people: [] }]));
@@ -127,7 +130,7 @@ export function createSim({ feed, table, t: begun = 0, saved, pucks: known = [1,
     let walking = heard ?? floor.look(when);
     // The simulated dots are the only surface there is. Exact ones are not joined or softened.
     if (!heard && walking && laid) walking = { ...walking, areas: laid.areas.map(a => ({ ...a, from: '', ...(!floor.real && { join: 0, smooth: 0, ahead: 0 }) })) };
-    const floors = seeing.step(when, walking), people = heard?.snap ? floors : withWalls(when, floors, laid ?? room?.(), !!walking && !walking.snap && !heard); let fresh = false; said = [];
+    const floors = seeing.step(when, walking), people = heard?.snap ? floors : withWalls(when, floors, laid ?? room?.(), !!walking && !walking.snap && !heard, !!heard); let fresh = false; said = [];
     const hearing: typeof hears = heard ? 'sensor' : floor.holds && sensorThere?.() ? 'floor' : null; if (hearing !== hears) { hears = hearing; changed(); }
     const one = (at: number, h: Hand[], ups: number[] = []) => {
       t = then = Math.min(before + (now - last), Math.max(then, at)); points = seen(glass);

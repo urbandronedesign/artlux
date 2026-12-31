@@ -1,6 +1,6 @@
 // A room that a sensor watches, and perhaps without a table: which screen is a floor or a wall for hands, which screen a new picture goes to,
 // and what stands in the way of making up a table. Without this a floor's picture went to the wall, and a puck page brought a table that nobody has.
-import { HEARS_SENSOR, libraryPins } from '@artlux/ix-contracts';
+import { HANDS, HEARS_SENSOR, libraryPins } from '@artlux/ix-contracts';
 import type { Edit, NumberedArea, Project, RoomArea } from '@artlux/ix-contracts';
 import { applyEdits, freshId } from '@artlux/ix-project';
 import { areaFor } from '@artlux/ix-graph';
@@ -9,8 +9,6 @@ import { quote } from './text.ts';
 
 type Loose = Record<string, any>;
 type Outs = Record<string, Loose>;
-/** For this one an empty *Where* is the first wall for hands; for all others that hear the sensor, the first floor (where.ts). */
-const HANDS = 'artlux/hands@1';
 const TABLE = 'artlux/table@1';
 const areas = (p: Project): RoomArea[] => Object.values(p.room.areas ?? {});
 export const watched = (p: Project): boolean => areas(p).length > 0;

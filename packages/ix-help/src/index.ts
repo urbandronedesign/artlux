@@ -15,7 +15,7 @@ import { TALK_HELP } from './talk.ts';
 import { PUCK_HELP } from './widgets.ts';
 import { WORLD_HELP, WORLD_HOW } from './worlds.ts';
 // The category Tracking: each step brings a file tracking-<name>.ts. It writes only at its own mark, and takes the mark away. The imports:
-// T1
+import { HANDS_HELP } from './tracking-hands.ts';
 //
 //
 //
@@ -34,7 +34,7 @@ export { TEMPLATES } from './templates.ts';
 export type { Template } from './templates.ts';
 /** The patches of the category *Tracking*, by their key in HELP: the `use` of the node, or `how:…`. */
 const TRACKING_HELP: Record<string, HelpPatch> = {
-  // T1
+  ...HANDS_HELP,
   //
   //
   //

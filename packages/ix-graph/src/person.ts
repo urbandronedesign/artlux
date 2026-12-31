@@ -1,13 +1,10 @@
 // *Person*: whom of those who are there the node means, and what it keeps of them while they are away. The place of each is given by the numbering (ix-play), never by a node.
 import { floorToPicture, MOST_PEOPLE, PERSON } from '@artlux/ix-contracts';
 import type { NodeDef, NumberedPerson, Point, Value } from '@artlux/ix-contracts';
-import { cosSin } from './circle.ts';
 import type { Fire } from './clock.ts';
 import { made } from './convert.ts';
+import { standing } from './people.ts';
 import { areaFor } from './where.ts';
-
-// T1: standing()
-const standing = (at: Point, direction: number) => { const [c, s] = cosSin(direction); return { kind: 'transform' as const, m: [c + 0, 0, s + 0, 0, 0, 1, 0, 0, -s + 0, 0, c + 0, 0, at.x + 0, 0, at.y + 0, 1] }; };
 
 /** One of the node: whom it looks for (`key`: the place or the number, with *Nearest* where it stands in the list), and what was last known of them. `id` 0: nobody has been there yet. */
 interface Slot extends Point { key: number; here: boolean; id: number; direction: number; speed: number; duration: number; distance: number }

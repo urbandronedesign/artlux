@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Project, TableEvent } from '@artlux/ix-contracts';
 import { agoText, controlKinds, createTouching, firstControl, listeners, touchScreens } from '../src/touch.ts';
+import { HELP } from '@artlux/ix-help';
+import { helpView } from '../src/helps.ts';
 
 const at = (x: number, y = 0) => ({ x, y });
 const e = (id: number, phase: 'down' | 'move' | 'up' | 'cancel', x = 0): TableEvent => ({ kind: 'finger', id, phase, at: at(x) });
@@ -42,4 +44,12 @@ test('the kinds of Controls follow the room: pucks and fingers only with a table
   const walled = p({ a: screen, b: screen }, {}); walled.room.areas = { w: { name: 'Wall', from: 'MUR', kind: 'touch', screens: ['b'], place: { by: 'numbers', width: 4, height: 2, x: 0, y: 0, turn: 0, mirror: false } } };
   assert.deepEqual(is(walled), ['touch,people', 'touch']); assert.deepEqual(touchScreens(walled).map(([id]) => id), ['b']);
   assert.deepEqual(is(p({ a: screen }, { f: node('artlux/touches@1', { Where: 'b' }), ...who })), ['people', 'people'], 'a screen that is gone is no glass');
+});
+test('a piece that asks only for hands opens on Touch, where a hand is played on the wall; so does the help of Hands', () => {
+  const help = HELP['artlux/hands@1']!.project;
+  assert.equal(firstControl(help), 'touch'); assert.deepEqual(touchScreens(help).map(([id]) => id), ['wall']); assert.equal(helpView(HELP['artlux/hands@1']!).control, 'touch');
+  assert.equal(helpView(HELP['how:arrow-walks']!).control, 'people');
+  const both = { ...help, root: { ...help.root, nodes: { ...help.root.nodes, who: { use: 'artlux/people@1', at: [0, 0] as [number, number] } } } };
+  assert.equal(firstControl(both), 'people');
+  assert.equal(firstControl({ ...help, room: { ...help.room, areas: {} } }), 'people', 'no wall: nothing to press on');
 });

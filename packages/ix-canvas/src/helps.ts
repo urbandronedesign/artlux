@@ -5,6 +5,7 @@ import { graphs } from '@artlux/ix-project';
 import { bounds, clamp, nodeBox } from './geometry.ts';
 import { lookOf } from './looks.ts';
 import { family, graphAt, kindName, own, trailTo } from './model.ts';
+import { handsAlone } from './touch.ts';
 import type { Family, Place } from './model.ts';
 
 type Patches = Readonly<Record<string, HelpPatch>>;
@@ -59,10 +60,10 @@ function pictureOf(p: HelpPatch['project']): string | undefined {
   return Object.keys(nodes).filter(id => lookOf(nodes[id]!) && !taken.has(id)).sort((a, b) => nodes[b]!.at[0] - nodes[a]!.at[0])[0];
 }
 /** What stands beside the canvas, and which graph is open first. */
-export function helpView(patch: HelpPatch): { graph: Place; beside: Place; /** Open in the designer. */ part: string | undefined; /** All of that graph. */ box: { w: number; h: number }; least: { w: number; h: number }; /** It is about channels: they are open from the start. */ channels: boolean; /** Which kind of the page Controls. */ control?: 'people' } {
+export function helpView(patch: HelpPatch): { graph: Place; beside: Place; /** Open in the designer. */ part: string | undefined; /** All of that graph. */ box: { w: number; h: number }; least: { w: number; h: number }; /** It is about channels: they are open from the start. */ channels: boolean; /** Which kind of the page Controls. */ control?: 'people' | 'touch' } {
   const p = patch.project, path = (patch.use !== undefined && graphs(p).find(g => Object.values(g.graph.nodes).some(n => n.use === patch.use))?.path) || 'root', table = patch.show === 'table' && Object.values(p.room.outputs).every(o => o.kind === 'table');
   const g = graphAt(p, path), box = g && bounds(Object.keys(g.nodes).map(id => nodeBox(p, path, g, id)));
   // Without any output the page of the outputs would be empty: the picture itself then, large enough to be touched.
   const seen = patch.show !== 'puck' && patch.show !== 'people' && !Object.keys(p.room.outputs).length ? pictureOf(p) : undefined, at = seen !== undefined ? 'look' as const : patch.show === 'people' ? 'puck' as const : patch.show === 'puck' || patch.show === 'mapping' ? patch.show : table ? 'table' as const : 'outputs' as const;
-  return { ...(patch.show === 'people' && { control: 'people' as const }), box: box ?? { w: 1, h: 1 }, least: leastOf(patch, at), channels: patch.use === 'channel' || ('steps' in patch && (patch as Lesson).steps.some(s => /\bChannels\b/.test(s))), graph: { at: 'graph', trail: trailTo(p, path) ?? [] }, beside: at === 'look' ? { at, path: 'root', node: seen!, trail: [] } : { at }, part: path.startsWith('puck:') ? path.slice(5) : Object.keys(p.pucks).sort()[0] };
+  return { ...(patch.show === 'people' && { control: handsAlone(p) ? 'touch' as const : 'people' as const }), box: box ?? { w: 1, h: 1 }, least: leastOf(patch, at), channels: patch.use === 'channel' || ('steps' in patch && (patch as Lesson).steps.some(s => /\bChannels\b/.test(s))), graph: { at: 'graph', trail: trailTo(p, path) ?? [] }, beside: at === 'look' ? { at, path: 'root', node: seen!, trail: [] } : { at }, part: path.startsWith('puck:') ? path.slice(5) : Object.keys(p.pucks).sort()[0] };
 }

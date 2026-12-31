@@ -76,7 +76,8 @@ export interface Listening {
   project(p: Project): void;
   stop(): void;
 }
-export function createListening(n: number, first: Project, touch?: (w: OnScreens) => void): Listening {
+/** `deaf`: of a help patch. It never hears the sensor, but its own walls are played with the mouse, or *Hands* would have nobody there. */
+export function createListening(n: number, first: Project, touch?: (w: OnScreens) => void, deaf = false): Listening {
   start();
   let project = first, has: boolean | null = null, hands = false, wants = false, heard = false;
   const fingers = createHandFingers(), say = (w: OnScreens | null) => { if (w) touch?.(w); };
@@ -142,6 +143,7 @@ export function createListening(n: number, first: Project, touch?: (w: OnScreens
         // A wall one can touch is heard for touch nodes too, with nobody on a floor.
         hands = Object.values(project.room.areas ?? {}).some(a => a.kind === 'touch') && uses.some(u => HEARS_FINGERS.includes(u));
       }
+      if (deaf) return;
       if (has || hands) visits.set(me, { n, on, by }); else visits.delete(me);
       tell();
       // Not heard now, or silent without a word (the process of the door has ended): whoever presses is taken back.

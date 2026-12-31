@@ -53,6 +53,14 @@ test('People on the floor is seen on the floor', async () => {
   assert.match(seen, /floor \(screen\): drawn by/); assert.match(seen, /wall \(screen\): black/);
 });
 
+test('what hands move is seen on the wall, what one person moves on the floor, with nothing said about where', async () => {
+  for (const [use, to] of [['hands', 'wall'], ['person', 'floor']]) {
+    const d = new Desk(room()); await d.edit([{ do: 'addNode', id: 'who', use: `artlux/${use}@1` }, { do: 'addNode', id: 'dot', use: 'artlux/circle@1' }, { do: 'addNode', id: 'sheet', use: 'artlux/renderer-2d@1' }, { do: 'addNode', id: 'out', use: 'artlux/screen@1' },
+      { do: 'connect', from: use === 'hands' ? 'who.Points' : 'who.At', to: 'dot.At' }, { do: 'connect', from: 'dot.Layer', to: 'sheet.Layers' }, { do: 'connect', from: 'sheet.Picture', to: 'out.Picture' }]);
+    assert.equal(output(d.now, 'out'), to, use);
+  }
+});
+
 test('the floor may have any name and stand second: the setting Where or the first floor decides', async () => {
   const sol = () => room({ outputs: { mur: { kind: 'screen', name: 'Mur', width: 1920, height: 1080 }, sol: { kind: 'screen', name: 'Sol', width: 1920, height: 1080 } }, areas: { b: { ...ROOM.areas!.wall!, name: 'Mur', screens: ['mur'] }, a: { ...ROOM.areas!.floor!, name: 'Sol', screens: ['sol'] } } });
   for (const set of [undefined, { Where: 'Sol' }]) {

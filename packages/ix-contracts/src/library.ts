@@ -16,7 +16,7 @@ import { PD_NODES, PD_SOUND, pdPins } from './pd.ts';
 import { MADE_NODES } from './sound-fx.ts';
 import { TALK, TALK_PINS } from './talk.ts';
 import { OBJECTS, TABLE_OBJECT } from './objects.ts';
-import { PEOPLE, PEOPLE_PINS } from './people.ts';
+import { HANDS, PEOPLE, PEOPLE_PINS } from './people.ts';
 import { TRACKING_BY_SETTINGS, TRACKING_PINS } from './tracking.ts';
 import { LIGHT, lightPins } from './light.ts';
 import { WORLD_POINTS } from './worlds.ts';
@@ -205,7 +205,7 @@ export const PINS_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pi
   ...SMALL_PINS,
   ...TALK_PINS,
   ...TRACKING_BY_SETTINGS,
-  ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1', TABLE_OBJECT, PEOPLE].map(use => [use, unitPins(LIBRARY[use]!)])),
+  ...Object.fromEntries(['artlux/puck@1', 'artlux/touches@1', TABLE_OBJECT, PEOPLE, HANDS].map(use => [use, unitPins(LIBRARY[use]!)])),
   'artlux/framedelay@1': set => { const d = LIBRARY['artlux/framedelay@1']!, kind = kindOf(set, 'number'); return kind === 'number' ? d : { ...d, in: swap(d.in, ['Input'], kind), out: swap(d.out, ['Output'], kind) }; },
   'artlux/damper@1': set => { const d = LIBRARY['artlux/damper@1']!, kind = { Point: 'point', Colour: 'colour' }[set.Kind as string] as ValueKind | undefined, turns = (l: PinSpec[], name: string) => l.map(p => (p.name === name ? { ...p, unit: 'degrees' } : p)); return kind ? { ...d, in: swap(d.in, ['Input'], kind, { also: ['list'] }), out: swap(d.out, ['Output'], kind, { also: ['list'] }) } : set.Kind === 'Angle' ? { ...d, in: turns(d.in, 'Input'), out: turns(d.out, 'Output') } : d; },
   'artlux/get-slice@1': set => { const d = LIBRARY['artlux/get-slice@1']!, kind = { Text: 'text', Switch: 'switch', Colour: 'colour', Point: 'point', Transform: 'transform' }[set.Kind as string] as ValueKind | undefined; return kind ? { ...d, out: [{ ...d.out[0]!, kind, value: ZERO[kind] ?? null }, d.out[1]!] } : d; },

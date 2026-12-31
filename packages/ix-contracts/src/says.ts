@@ -1211,7 +1211,17 @@ const SAYS: Record<string, string> = {
     Colour B: The colour of what grows.
     Picture: It grows only where this picture is bright. Nothing wired: everywhere.`,
   // The pins of the category Tracking. Each step writes only at its own mark, and takes the mark away.
-  // T1
+  hands: `
+    Where: Which wall: the name of an area of the room. Empty: the first wall for hands.
+    Units: Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the wall, from its middle.
+    Most: More hands than this are left out. Those who came first stay.
+    > Count: How many hands are on the wall. 0: none.
+    > Points: Where each hand is, as Units says. Empty when there is none.
+    > Ids: A number for each hand, for Key of a ForEach. It stays with the hand, and no other one gets it in this visit.
+    > Comes: Fires when a hand comes, and carries the place. Not for those that are there at the start.
+    > Goes: Fires when a hand goes, and carries its last place.
+    > Duration: How long each hand has been there.
+    > Running: On while something tells about the wall. Off: nobody knows where hands are.`,
   //
   //
   //

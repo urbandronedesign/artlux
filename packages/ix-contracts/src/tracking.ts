@@ -4,9 +4,8 @@ import type { Project } from './document.ts';
 import type { LibraryPins } from './library.ts';
 import type { Pins } from './nodes.ts';
 import type { Value } from './values.ts';
-import { PEOPLE } from './people.ts';
+import { HANDS_PINS, PEOPLE } from './people.ts';
 // Each step writes only at its own mark, and takes the mark away. The imports of their pins:
-// T1
 //
 //
 //
@@ -18,7 +17,7 @@ import { PERSON_BY_SETTINGS, PERSON_PINS } from './person.ts';
 
 /** The pins of the other nodes of the category, for the library. All that stand here hear the sensor. */
 export const TRACKING_PINS: Record<string, LibraryPins> = {
-  // T1
+  ...HANDS_PINS,
   //
   //
   //
@@ -30,7 +29,6 @@ export const TRACKING_PINS: Record<string, LibraryPins> = {
 };
 /** Of these, the nodes whose pins depend on their settings. */
 export const TRACKING_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pins> = {
-  // T1
   //
   //
   //

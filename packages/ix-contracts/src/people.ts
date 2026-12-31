@@ -6,6 +6,8 @@ import type { Ms, Point } from './values.ts';
 import { units } from './touch.ts';
 
 export const PEOPLE = 'artlux/people@1';
+/** Where hands are on a wall: the same lists as *People*, from a wall (`PeopleArea.touch`), with no direction and no walk. */
+export const HANDS = 'artlux/hands@1';
 /** `x` to the right and `y` DOWN from the middle of the area, in metres. `speed` in metres a second. `direction` in degrees, 0 is up, clockwise. */
 export interface PersonPose extends Point { id: number; speed: number; direction: number; /** Where this is in the picture of the area, in its units: told when somebody has laid the floor into one. */ at?: Point; /** How wide, in metres. Absent: nobody tells. */ size?: number }
 /** One area of the room. In metres. `heard`: something tells about it now. When not, nobody is known to be there.
@@ -42,10 +44,29 @@ export const PEOPLE_PINS: Record<string, LibraryPins> = {
       list('Direction', 'number', 'Where each one walks to: 0 is up, 90 is to the right. Who stands still keeps the last one.', { unit: 'degrees', ...more }),
       list('Duration', 'number', 'How long each one has been there.', { unit: 's', ...more }),
       list('Size', 'number', 'How wide each one is, in the unit of Points. 0: the sensor does not tell.', more),
+      list('Transforms', 'transform', 'The place of each one, turned the way they walk. For Transform of a shape, a model or a Group.', more),
       { name: 'Running', kind: 'switch', value: false, about: 'On while something tells where people are.', ...more },
     ],
     set: [{ name: 'Where', kind: 'text', value: '', about: 'Which floor or wall: the name of an area of the room. A wall for hands gives one for each hand. Empty: the first floor.' },
       { ...units('Picture'), about: 'Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the floor or wall, from its middle.', ...more },
       { name: 'Most', kind: 'number', value: 30, min: 1, max: MOST_PEOPLE, about: 'More people than this are left out. Those who came first stay.', ...more }],
+  },
+};
+
+/** Its sentences stand in says.ts. */
+export const HANDS_PINS: Record<string, LibraryPins> = {
+  [HANDS]: {
+    name: 'Hands', category: 'Controls', tags: ['hand', 'wall', 'touch wall', 'lidar', 'position', 'where are hands', 'palm', 'reach'],
+    about: 'Tells where hands are on a wall that a sensor watches. Each dot is one hand. To press things, take Touches.',
+    in: [], out: [
+      { name: 'Count', kind: 'number', value: 0 },
+      { name: 'Points', kind: 'point', value: [], many: true, unit: 'mm' },
+      { name: 'Ids', kind: 'number', value: [], many: true },
+      { name: 'Comes', kind: 'event' },
+      { name: 'Goes', kind: 'event' },
+      { name: 'Duration', kind: 'number', value: [], many: true, unit: 's', ...more },
+      { name: 'Running', kind: 'switch', value: false, ...more },
+    ],
+    set: [{ name: 'Where', kind: 'text', value: '' }, { ...units('Picture'), ...more }, { name: 'Most', kind: 'number', value: 10, min: 1, max: MOST_PEOPLE, ...more }],
   },
 };

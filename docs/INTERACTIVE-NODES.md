@@ -1740,7 +1740,7 @@ Also found by: object, thing, model, stone, cup, figure, toy, recognise, recogni
 
 ### Touches
 
-All fingers on the table or on a touch screen, also those on a button. A tap is a touch shorter than half a second that moves less than 10 mm.
+All fingers on the table or on a touch screen, also those on a button. A tap is a touch shorter than half a second that moves less than 10 mm. To see where hands are, take Hands.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
@@ -2009,7 +2009,7 @@ Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensa
 
 Who walks there, and whose hand is on the wall.
 
-- **Who is there:** People, Person
+- **Who is there:** People, Hands, Person
 
 ### People
 
@@ -2032,13 +2032,44 @@ Tells where people are on a floor, or hands on a wall, as a sensor sees them or 
 | **Direction** (More) | number, or a list, in degrees | Where each one walks to: 0 is up, 90 is to the right. Who stands still keeps the last one. |
 | **Duration** (More) | number, or a list, in seconds | How long each one has been there. |
 | **Size** (More) | number, or a list | How wide each one is, in the unit of Points. 0: the sensor does not tell. |
+| **Transforms** (More) | transform, or a list | The place of each one, turned the way they walk. For Transform of a shape, a model or a Group. |
 | **Running** (More) | switch | On while something tells where people are. |
 
 Its inputs and outputs change with its settings or its code. Above are those of a new one.
 
 **Try this (F1):** Click on the floor: somebody stands there, and gets a circle. Pull them: they walk.
 
+| More help patches | Try this |
+| --- | --- |
+| **People: an arrow that walks along** | Watch each arrow: its tip goes where the walker goes. Then click Polygon and set Smooth to 1. |
+
 Also found by: hand, wall, touch wall, person, visitor, walk, crowd, audience, body, position, lidar, tracking, sensor, presence, detect, motion, how many, blob, interactive floor, floor projection, person tracking, people tracking, floor sensor, laser scanner, footsteps, footprints, somebody comes, who is there, head count.
+
+### Hands
+
+Tells where hands are on a wall that a sensor watches. Each dot is one hand. To press things, take Touches.
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | empty |  | Which wall: the name of an area of the room. Empty: the first wall for hands. |
+| **Units** (More) | choice | Picture | Picture, Millimetres | Picture: from the middle, 1000 high, for a Renderer. Millimetres: on the wall, from its middle. |
+| **Most** (More) | number | 10 | 1 to 100 | More hands than this are left out. Those who came first stay. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Count** | number | How many hands are on the wall. 0: none. |
+| **Points** | point, or a list, in mm | Where each hand is, as Units says. Empty when there is none. |
+| **Ids** | number, or a list | A number for each hand, for Key of a ForEach. It stays with the hand, and no other one gets it in this visit. |
+| **Comes** | event | Fires when a hand comes, and carries the place. Not for those that are there at the start. |
+| **Goes** | event | Fires when a hand goes, and carries its last place. |
+| **Duration** (More) | number, or a list, in seconds | How long each hand has been there. |
+| **Running** (More) | switch | On while something tells about the wall. Off: nobody knows where hands are. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Press on the picture of the wall and pull: a light follows your hand. Then click Circle and set Radius to 150.
+
+Also found by: hand, wall, touch wall, lidar, position, where are hands, palm, reach.
 
 ### Person
 

@@ -110,3 +110,15 @@ test('the facts of a wall say that it is one, heard or not, and those of a floor
   sim.onScreens({ points: [{ id: 900_000_000, x: 0, y: 0, output: 'w' }], ups: [] });
   const played = run(); assert.equal(played.Wall!.people.length, 1); assert.equal(played.Wall!.touch, true, 'played'); assert.ok(Object.values(played).filter(a => a !== played.Wall).every(a => !a.touch));
 });
+test('a wall where people are only simulated says that no hand is there yet; a real silent sensor does not say so', () => {
+  const size = { width: 1920, height: 1080 }, map = areaMap(areaDefault([], { width: 6, height: 3 }), size)!;
+  const wallSeen = { name: 'Wall', from: 'MUR', join: 0, touch: true as const, map }, walls = [{ area: wallSeen, screens: ['w'], width: 6, height: 3, back: map.back }];
+  let real = 0, sensor = false;
+  const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, walls: () => walls, sensor: () => (sensor ? { snap: null, areas: [wallSeen] } : undefined) });
+  const run = () => { let f: PlayIn['people']; for (let i = 0; i < 20; i++) { real += 20; f = [...sim.frames()].at(-1)!.people ?? f; } return f!.Wall!; };
+  assert.match(run().says!, /^no hand is on the wall yet: press on the picture of the wall/);
+  sensor = true; assert.equal(run().says, undefined, 'the sensor is there and silent: it is named as such');
+  sensor = false; assert.ok(run().says);
+  sim.floor.setOff(true); assert.equal(run().says, undefined, 'Sensor off');
+  sim.floor.setOff(false); sim.onScreens({ points: [{ id: 900_000_000, x: 0, y: 0, output: 'w' }], ups: [] }); assert.deepEqual([run().says, run().heard], [undefined, true]);
+});
