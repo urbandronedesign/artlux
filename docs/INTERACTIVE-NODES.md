@@ -486,7 +486,7 @@ On when everything that arrives is on. Wire as many as you like into Input: both
 
 **Try this (F1):** Tap the table with one finger, three times. The strip gets warm, because the puck is there too.
 
-Also found by: both, all of them, every, together, gate, &&, logic, boolean.
+Also found by: both, all of them, every, together, gate, &&, logic, boolean, zone, zones, all zones, any zone, zone logic, combination.
 
 ### OR
 
@@ -502,7 +502,7 @@ On when at least one thing that arrives is on. Wire as many as you like into Inp
 
 **Try this (F1):** Compare the three strips. Then set Speed of Slow wave to 1: Any is dark for a shorter time.
 
-Also found by: any, one of them, at least one, either, \|\|, logic, boolean.
+Also found by: any, one of them, at least one, either, \|\|, logic, boolean, zone, zones, all zones, any zone, zone logic, combination.
 
 ### NOT
 
@@ -2010,6 +2010,7 @@ Also found by: nobody, not touched, waiting, attract, asleep, inactive, screensa
 Who walks there, and whose hand is on the wall.
 
 - **Who is there:** People, Hands, Person
+- **What they do:** TriggerZone
 
 ### People
 
@@ -2106,6 +2107,50 @@ Its inputs and outputs change with its settings or its code. Above are those of 
 | **Person: a lamp follows the nearest** | Watch the lamp go to whoever is nearest to the middle. Then set Reach to 200. |
 
 Also found by: one person, player, player 1, slot, index, follow, nearest person, closest visitor, spotlight, somebody, visitor.
+
+### TriggerZone
+
+A place on the floor or wall: is somebody there, how many, and for how long? Needs no wire. For many places take HitZone.
+
+| Input | Takes | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **At** | point, or a list | 0, 0 |  | The middle of the zone. 0, 0 is the middle of the picture, 1000 high. |
+| **Width** | number | 400 | 0 or more | How wide the zone is. For a circle, all across. |
+| **Height** | number | 400 | 0 or more | How high the zone is. |
+| **Stay For** | number | 5 s | 0 to 3600 s | After so long with somebody inside, Stays is on. 0: at once. |
+| **Empty For** | number | 5 s | 0 to 3600 s | After so long with nobody inside, Long Empty is on. 0: at once. |
+| **People Needed** (More) | number | 1 | 1 to 100 | So many must be inside, or it counts as empty. |
+| **In After** (More) | number | 0.2 s | 0 to 60 s | How long they must be inside before it counts. 0: at once. |
+| **Out After** (More) | number | 0.5 s | 0 to 60 s | A gap shorter than this does not end it. 0: it ends at once. |
+| **Enabled** (More) | switch | on |  | Off: nobody is asked, and all switches are off, also Empty. |
+
+| Setting | Kind | Starts at | Limits or choices | Meaning |
+| --- | --- | --- | --- | --- |
+| **Where** | text | empty |  | Which floor or wall: the name of an area of the room. On a wall it counts hands. Empty: the first floor. |
+| **Shape** | choice | Rectangle | Rectangle, Circle | The form of the zone. |
+
+| Output | Gives | Limits | Meaning |
+| --- | --- | --- | --- |
+| **Inside** | switch |  | On while enough are in the zone. |
+| **Count** | number | 0 or more | How many are in the zone now, without waiting. |
+| **Comes** | event |  | Fires when Inside goes on. Not for who is there at the start. |
+| **Goes** | event |  | Fires when Inside goes off. |
+| **Stays** | switch |  | On when somebody has been inside for Stay For. |
+| **Long Empty** | switch |  | On when nobody has been inside for Empty For. |
+| **Empty** (More) | switch |  | On while Inside is off. |
+| **Time** (More) | number, in seconds | 0 s or more | How long it has been occupied. 0 when empty. |
+| **Empty Time** (More) | number, in seconds | 0 s or more | How long it has been empty. 0 when occupied. |
+
+Its inputs and outputs change with its settings or its code. Above are those of a new one.
+
+**Try this (F1):** Click in the middle of the floor: somebody stands there, and the plate lights up. Then set Width to 900.
+
+| More help patches | Try this |
+| --- | --- |
+| **All zones, any zone** | Put somebody left of the middle: the small dot comes. Put one in each of the three places: the big one comes. |
+| **Nobody for a while: back to the start** | Click in the middle of the floor: it gets warm. Take everybody away: soon it is cold again. Then set Empty For to 8. |
+
+Also found by: zone, zones, trigger, area, occupied, empty, dwell, enter, exit, leave, door, stand here, how long, how many, at least, presence, step on.
 
 ## Interface
 

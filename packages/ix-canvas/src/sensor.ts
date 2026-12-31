@@ -1,8 +1,9 @@
 // What the page *Sensor* says about dots. Pure: no screen, no clock.
-import type { AreaMap, Id, Project, RoomArea, Value } from '@artlux/ix-contracts';
-import { areaDefault, outputOrder, PEOPLE } from '@artlux/ix-contracts';
+import type { AreaMap, Edit, Id, PinsOf, Project, RoomArea, Value } from '@artlux/ix-contracts';
+import { areaDefault, HANDS, HEARS_SENSOR, outputOrder, TRIGGER_ZONE, ZONE_SIZE } from '@artlux/ix-contracts';
 import { graphs, nodeName } from '@artlux/ix-project';
-import { outputKind } from './model.ts';
+import { layout } from './geometry.ts';
+import { freshId, freshName, outputKind } from './model.ts';
 import type { SensorSurface } from './room.ts';
 
 export interface Dot { x: number; y: number }
@@ -59,16 +60,18 @@ export function seams(p: Project, screens: readonly Id[]): number[] {
   return [...new Set(at.filter(v => v > 0.001 && v < 0.999).map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
 }
 
-// ── zones: the nodes HitZone that this area feeds ──
-export interface ZoneNode { path: string; node: Id; name: string; circle: boolean; /** The setting of each, when it is a plain value of the node. Null: a wire or a channel gives it. */ at: Value | null; width: Value | null; height: Value | null; /** Who gives a wired one. */ from: string | null }
+// ── zones: the nodes HitZone and TriggerZone of this area ──
+export interface ZoneNode { path: string; node: Id; name: string; circle: boolean; /** The setting of each, when it is a plain value of the node. Null: a wire or a channel gives it. */ at: Value | null; width: Value | null; height: Value | null; /** Who gives a wired one. */ from: string | null; /** The input that holds the middle. */ pin: 'Zone At' | 'At'; /** A TriggerZone: one place, filled while its Inside is on. */ trigger?: true }
 const HIT = 'artlux/hit-zone@1';
-/** `first`: the area that a node *People* without a name listens to. Only the wire straight from *People* to *Points* is followed. */
-export function zoneNodes(p: Project, area: string, first: boolean): ZoneNode[] {
+/** `floor`: the area that an empty *Where* means, `wall`: the one that it means for hands. A HitZone stands where the node that hears the sensor
+ *  does, and only the wire straight from that node's *Points* to its own is followed. A TriggerZone says its area itself. */
+export function zoneNodes(p: Project, area: string, floor: boolean, wall = false): ZoneNode[] {
   return graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([node, n]): ZoneNode[] => {
-    const into = (pin: string) => graph.wires.find(w => w.to[0] === node && w.to[1] === pin)?.from, people = n.use === HIT ? into('Points')?.[0] : undefined, who = people === undefined ? undefined : graph.nodes[people];
-    if (who?.use !== PEOPLE) return [];
+    const into = (pin: string) => graph.wires.find(w => w.to[0] === node && w.to[1] === pin)?.from, trigger = n.use === TRIGGER_ZONE, points = n.use === HIT ? into('Points') : undefined;
+    const who = trigger ? n : points?.[1] === 'Points' ? graph.nodes[points[0]] : undefined;
+    if (!who || !HEARS_SENSOR.has(who.use)) return [];
     const where = String(who.set?.Where ?? '').trim(), millimetres = who.set?.Units === 'Millimetres';
-    if (millimetres || (where === '' ? !first : where !== area)) return [];
+    if (millimetres || (where === '' ? !(who.use === HANDS ? wall : floor) : where !== area)) return [];
     let from: string | null = null;
     const plain = (pin: string, start: Value): Value | null => {
       const wire = into(pin), set = n.in?.[pin];
@@ -76,15 +79,23 @@ export function zoneNodes(p: Project, area: string, first: boolean): ZoneNode[] 
       if (set && !('value' in set)) { from = 'a channel'; return null; }
       return set ? set.value as Value : start;
     };
-    return [{ path, node, name: nodeName(p, n, node), circle: n.set?.Shape !== 'Rectangle', at: plain('Zone At', { x: 0, y: 0 }), width: plain('Width', 200), height: plain('Height', 200), from }];
+    const pin = trigger ? 'At' as const : 'Zone At' as const, size = trigger ? ZONE_SIZE : 200;
+    return [{ path, node, name: nodeName(p, n, node), circle: trigger ? n.set?.Shape === 'Circle' : n.set?.Shape !== 'Rectangle', at: plain(pin, { x: 0, y: 0 }), width: plain('Width', size), height: plain('Height', size), from, pin, ...(trigger && { trigger }) }];
   }));
+}
+/** A new TriggerZone on the canvas, on the area that is looked at, in the middle of its picture. `empty`: an empty *Where* means this area. */
+export function newZone(p: Project, area: string, empty: boolean, pins?: PinsOf): Edit {
+  // Under all that stands on the canvas, at its left edge: on nothing, and where one looks for what came last.
+  const boxes = [...layout(p, 'root', p.root, undefined, pins).values()], at: [number, number] = boxes.length ? [Math.min(...boxes.map(b => b.x)), Math.ceil((Math.max(...boxes.map(b => b.y + b.h)) + 24) / 8) * 8] : [0, 0];
+  const names = Object.entries(p.root.nodes).map(([id, n]) => nodeName(p, n, id));
+  return { do: 'addNode', graph: 'root', id: freshId(p.root.nodes, 'zone'), node: { use: TRIGGER_ZONE, at, name: freshName(names, 'Zone'), ...(!empty && { set: { Where: area } }) } };
 }
 export interface Zone { at: { x: number; y: number }; w: number; h: number }
 const isPoint = (v: unknown): v is { x: number; y: number } => !!v && typeof v === 'object' && Number.isFinite((v as { x: number }).x) && Number.isFinite((v as { y: number }).y);
 const nth = (v: unknown, i: number): number => { const x = Array.isArray(v) ? v[i] ?? v.at(-1) : v; return typeof x === 'number' && x > 0 ? x : 200; };
-/** The places of one node: a list on *Zone At* makes many. */
-export function zonesOf(node: Pick<ZoneNode, 'circle'>, at: unknown, width: unknown, height: unknown): Zone[] {
-  return (Array.isArray(at) ? at : [at]).flatMap((c, i) => isPoint(c) ? [{ at: { x: c.x, y: c.y }, w: nth(width, i), h: node.circle ? nth(width, i) : nth(height, i) }] : []);
+/** The places of one node: a list on *Zone At* makes many. A TriggerZone is one place and takes the first. */
+export function zonesOf(node: Pick<ZoneNode, 'circle' | 'trigger'>, at: unknown, width: unknown, height: unknown): Zone[] {
+  return (Array.isArray(at) ? node.trigger ? at.slice(0, 1) : at : [at]).flatMap((c, i) => isPoint(c) ? [{ at: { x: c.x, y: c.y }, w: nth(width, i), h: node.circle ? nth(width, i) : nth(height, i) }] : []);
 }
 export type Grab = 'move' | 'size';
 /** What a place of the picture takes hold of: its edge sizes it, its inside moves it. `near`: in units of the picture. */
@@ -97,13 +108,15 @@ export function pulled(z: Zone, circle: boolean, grab: Grab, a: { x: number; y: 
   const whole = Math.round, least = 10;
   if (grab === 'move') return { ...z, at: { x: whole(z.at.x + b.x - a.x), y: whole(z.at.y + b.y - a.y) } };
   if (circle) { const w = Math.max(least, whole(2 * Math.hypot(b.x - z.at.x, b.y - z.at.y))); return { ...z, w, h: w }; }
-  return { ...z, w: Math.max(least, whole(2 * Math.abs(b.x - z.at.x))), h: Math.max(least, whole(2 * Math.abs(b.y - z.at.y))) };
+  // Only the sides that were taken hold of: pulled by the middle of its right side, a rectangle keeps its height. A corner takes both.
+  const side = (len: number, c: number, from: number, to: number) => (Math.abs(from - c) < 0.4 * len ? len : Math.max(least, whole(len + 2 * (Math.abs(to - c) - Math.abs(from - c)))));
+  return { ...z, w: side(z.w, z.at.x, a.x, b.x), h: side(z.h, z.at.y, a.y, b.y) };
 }
 /** The settings of the node after the zone `i` was changed: in a list only its own place. A single width for many zones is that of all. */
 export function written(node: ZoneNode, i: number, z: Zone): Record<string, Value> {
   const one = (was: Value, v: Value, of: number): Value => Array.isArray(was) ? Object.assign([...was], { [Math.min(i, of - 1)]: v }) as Value : v;
   const at = node.at as Value, out: Record<string, Value> = {};
-  if (node.at !== null) out['Zone At'] = one(at, z.at, Array.isArray(at) ? at.length : 1);
+  if (node.at !== null) out[node.pin] = one(at, z.at, Array.isArray(at) ? at.length : 1);
   if (node.width !== null) out.Width = one(node.width, z.w, Array.isArray(node.width) ? node.width.length : 1);
   if (!node.circle && node.height !== null) out.Height = one(node.height, z.h, Array.isArray(node.height) ? node.height.length : 1);
   return out;

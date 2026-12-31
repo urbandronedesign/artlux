@@ -23,7 +23,7 @@ import { PERSON_HELP } from './tracking-person.ts';
 //
 //
 //
-// T3
+import { TRIGGER_ZONE_HELP } from './tracking-zone.ts';
 //
 //
 //
@@ -42,7 +42,7 @@ const TRACKING_HELP: Record<string, HelpPatch> = {
   //
   //
   //
-  // T3
+  ...TRIGGER_ZONE_HELP,
   //
   //
   //

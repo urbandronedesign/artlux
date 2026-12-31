@@ -1242,7 +1242,27 @@ const SAYS: Record<string, string> = {
   //
   //
   //
-  // T3
+  'trigger-zone': `
+    Where: Which floor or wall: the name of an area of the room. On a wall it counts hands. Empty: the first floor.
+    Shape: The form of the zone.
+    At: The middle of the zone. 0, 0 is the middle of the picture, 1000 high.
+    Width: How wide the zone is. For a circle, all across.
+    Height: How high the zone is.
+    Stay For: After so long with somebody inside, Stays is on. 0: at once.
+    Empty For: After so long with nobody inside, Long Empty is on. 0: at once.
+    People Needed: So many must be inside, or it counts as empty.
+    In After: How long they must be inside before it counts. 0: at once.
+    Out After: A gap shorter than this does not end it. 0: it ends at once.
+    Enabled: Off: nobody is asked, and all switches are off, also Empty.
+    > Inside: On while enough are in the zone.
+    > Count: How many are in the zone now, without waiting.
+    > Comes: Fires when Inside goes on. Not for who is there at the start.
+    > Goes: Fires when Inside goes off.
+    > Stays: On when somebody has been inside for Stay For.
+    > Long Empty: On when nobody has been inside for Empty For.
+    > Empty: On while Inside is off.
+    > Time: How long it has been occupied. 0 when empty.
+    > Empty Time: How long it has been empty. 0 when occupied.`,
   //
   //
   //

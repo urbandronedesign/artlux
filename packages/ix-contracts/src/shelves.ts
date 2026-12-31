@@ -42,7 +42,7 @@ export const SHELVES: Shelf[] = [
     //
     //
     //
-    // T3: the group What they do
+    { name: 'What they do', words: TRACKED, uses: a('trigger-zone') },
     //
     //
     //

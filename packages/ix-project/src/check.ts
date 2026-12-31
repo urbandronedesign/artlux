@@ -1,7 +1,7 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
 import { checkChannelNodes } from './channels.ts';
-import { badArea, badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, HEARS_SENSOR, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
-import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
+import { badArea, badDevice, badThing, DRAW, FIT, FORMULA, readFormula, hasItems, isReference, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, MAX_WORD, oscAddress, HEARS_SENSOR, PUCKS, pucksOf, readTracks, REGION_NAMES, regionBad, SENDERS, SHADER, SHADER_MATERIAL, TABLE_OBJECT, TALKS, TAPS, THREE_CODE, TIMELINE, TRIGGER_ZONE, WRITES, pictureSize, ZONE_SIZE } from '@artlux/ix-contracts';
+import type { Channel, Cond, Graph, GraphNode, Part, Pins, PinSpec, PinsOf, Point, Problem, Project, RoomDevice, StateRef, Value } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
 import { pinsOfNode, playedOutputs } from './pins.ts';
@@ -315,6 +315,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     // A wall for hands is watched as a floor is. Without any floor the first one that is made is named Floor, and the sensor is heard under that name.
     if (name && !areas.some(a => a.name === name) && !(!areas.some(a => a.kind === 'people') && name === 'Floor') && !(!areas.length && name === 'Wall')) ctx.say('warning', `${q} watches the area "${name}", and the room has no area of that name`, where);
   }
+  if (node.use === TRIGGER_ZONE && outside(ctx, node)) ctx.say('warning', `${q} lies wholly outside of the picture, so nobody gets into it`, where);
   if (hasItems(node.use)) { const { wrong } = itemsOf(get(node.set, 'Items')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
   if (Object.hasOwn(WRITES, node.use) || hasItems(node.use)) {
     const channel = get(node.set, 'Channel');
@@ -329,6 +330,19 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
       else if (hasItems(node.use) && c.kind === 'number' && (c.min ?? 0) > 0 && get(node.set, 'Tap') === TAPS[2]) ctx.say('warning', `${q}: none chosen is 0, but the channel "${c.name}" begins at ${c.min}`, { ...where, channel });
     }
   }
+}
+
+/** A zone that no part of the picture holds. Only what is written on the node: a wire or a channel may move it anywhere. The picture is that of the
+ *  area's first screen, as the sensor is laid onto it (renderer/hears.ts). */
+function outside(ctx: Ctx, node: GraphNode): boolean {
+  const written = (pin: string, start: Value): Value | null => { const i = get(node.in, pin); return !i ? start : 'value' in i ? i.value : null; };
+  const at = written('At', { x: 0, y: 0 }) as Point | null, width = written('Width', ZONE_SIZE), rect = get(node.set, 'Shape') !== 'Circle', height = rect ? written('Height', ZONE_SIZE) : width;
+  if (!at || typeof at.x !== 'number' || typeof at.y !== 'number' || typeof width !== 'number' || typeof height !== 'number') return false;
+  const name = String(get(node.set, 'Where') ?? '').trim(), areas = Object.keys(ctx.p.room.areas ?? {}).sort().map(id => ctx.p.room.areas![id]!), area = name ? areas.find(a => a.name === name) : areas.find(a => a.kind === 'people');
+  const screen = area?.screens.map(s => get(ctx.p.room.outputs, s)).find(o => o?.kind === 'screen') ?? Object.values(ctx.p.room.outputs).find(o => o.kind === 'screen');
+  const size = screen?.kind === 'screen' ? pictureSize(screen) : { width: 1920, height: 1080 }, wide = 500 * size.width / size.height, dx = Math.abs(at.x) - wide, dy = Math.abs(at.y) - 500;
+  // A circle reaches a corner only along the slant.
+  return rect ? dx >= width / 2 || dy >= height / 2 : Math.hypot(Math.max(0, dx), Math.max(0, dy)) >= width / 2;
 }
 
 function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, title: (id: string) => string) {

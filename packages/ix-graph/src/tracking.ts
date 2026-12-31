@@ -9,7 +9,7 @@ import { PERSON_CODE } from './person.ts';
 //
 //
 //
-// T3
+import { TRIGGER_ZONE_CODE } from './trigger-zone.ts';
 //
 //
 //
@@ -25,7 +25,7 @@ export const TRACKING_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update
   //
   //
   //
-  // T3
+  ...TRIGGER_ZONE_CODE,
   //
   //
   //

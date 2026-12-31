@@ -9,15 +9,15 @@ import { createSeeing, HAND_IN_M, HAND_OUT_M } from '@artlux/ix-puck';
 import { gesture } from './api.ts';
 import { newGesture } from './gesture.ts';
 import { useLive } from './live.ts';
-import { freshId, freshName } from './model.ts';
+import { freshId, freshName, runOf, trailTo } from './model.ts';
 import type { SensorNow, SensorSide } from './room.ts';
 import { Takes } from './takes.tsx';
-import { FLOOR_SENDS, floorAndWall, grabs, gridLines, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from './sensor.ts';
+import { FLOOR_SENDS, floorAndWall, grabs, gridLines, newZone, oneOfAPicture, pulled, seams, surfaceLine, surfaceName, written, zoneNodes, zonesOf } from './sensor.ts';
 import type { Grab, Zone, ZoneNode } from './sensor.ts';
 import { goBack, MARKS, newWalking, shapeOf, walked, walkOn } from './marks.ts';
 import type { Walking } from './marks.ts';
 import { groups } from './sensor.ts';
-import { inputNow } from './values.ts';
+import { inputNow, outputNow } from './values.ts';
 import type { LiveFrame } from './values.ts';
 
 /** What the page says, so often a second: dots come far faster. */
@@ -122,15 +122,15 @@ function Areas({ project, now, list, at, onPick }: { project: Project; now: Sens
 const VIEW_MS = 50;
 interface Drawn { node: ZoneNode; i: number; z: Zone }
 /** From above, on the floor: the surface of the sensor, the picture on it, its dots, the people or hands, and the zones that this area feeds. */
-function LiveView({ project, side, area, first }: { project: Project; side: SensorSide; area: RoomArea; first: boolean }) {
+function LiveView({ project, side, area, first, wall }: { project: Project; side: SensorSide; area: RoomArea; /** What an empty *Where* means: this area, for people and for hands. */ first: boolean; wall: boolean }) {
   const api = useApi(), canvas = useRef<HTMLCanvasElement>(null), frame = useRef<LiveFrame | null>(null), zones = useRef<Drawn[]>([]), view = useRef({ s: 1, x: 0, y: 0 }), [tip, setTip] = useState('');
-  const latest = useRef({ project, side, area, first });
-  latest.current = { project, side, area, first };
+  const latest = useRef({ project, side, area, first, wall });
+  latest.current = { project, side, area, first, wall };
   useLive(f => { frame.current = f; });
   useEffect(() => {
     const seeing = createSeeing();
     const draw = () => {
-      const e = canvas.current, c = e?.getContext('2d'), { project, side, area, first } = latest.current, now = side.now();
+      const e = canvas.current, c = e?.getContext('2d'), { project, side, area, first, wall } = latest.current, now = side.now();
       if (!e || !c || !now || !e.clientWidth) return;
       const W = e.clientWidth, H = e.clientHeight, dpr = devicePixelRatio; if (e.width !== Math.round(W * dpr) || e.height !== Math.round(H * dpr)) { e.width = Math.round(W * dpr); e.height = Math.round(H * dpr); }
       c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
@@ -149,17 +149,24 @@ function LiveView({ project, side, area, first }: { project: Project; side: Sens
       // The sensor's own place, the middle of its surface.
       const [mx, my] = px(0, 0); c.beginPath(); c.moveTo(mx - 6, my); c.lineTo(mx + 6, my); c.moveTo(mx, my - 6); c.lineTo(mx, my + 6); c.stroke();
       zones.current = [];
+      const filled = new Set<ZoneNode>();
       if (map && quad.length === 4) {
         c.strokeStyle = col('--text-2'); path(quad); c.stroke(); word('picture', px(...quad[0]!), 4, -9);
         c.setLineDash([4, 4]); for (const v of seams(project, area.screens)) { const u = (v - 0.5) * w; path([map.back([u, -h / 2]), map.back([u, h / 2])], false); c.stroke(); } c.setLineDash([]);
-        for (const node of zoneNodes(project, area.name, first && area.kind === 'people')) {
-          const live = (pin: string, plain: Value | null) => plain ?? (node.path === 'root' ? inputNow(project, frame.current, 'root', undefined, node.node, { name: pin, kind: pin === 'Zone At' ? 'point' : 'number', many: true }) : undefined);
-          zonesOf(node, live('Zone At', node.at), live('Width', node.width), live('Height', node.height)).forEach((z, i) => {
+        for (const node of zoneNodes(project, area.name, first && area.kind === 'people', wall)) {
+          // Of a block: the run that plays it now. Without one, only what is written on the node is known.
+          const f = frame.current, run = node.path === 'root' ? 0 : runOf(f?.visit, trailTo(project, node.path) ?? ['']);
+          const live = (pin: string, plain: Value | null) => plain ?? inputNow(project, f, node.path, run, node.node, { name: pin, kind: pin === node.pin ? 'point' : 'number', ...(!node.trigger && { many: true as const }) });
+          const inside = !!node.trigger && outputNow(f, run, node.node, 'Inside') === true;
+          if (inside) filled.add(node);
+          zonesOf(node, live(node.pin, node.at), live('Width', node.width), live('Height', node.height)).forEach((z, i) => {
             zones.current.push({ node, i, z });
             const ring: [number, number][] = node.circle ? Array.from({ length: 40 }, (_, k) => [z.at.x + Math.cos(k / 20 * Math.PI) * z.w / 2, z.at.y + Math.sin(k / 20 * Math.PI) * z.w / 2])
               : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [z.at.x + a! * z.w / 2, z.at.y + b! * z.h / 2]);
             c.strokeStyle = col(node.from ? '--line-2' : '--text-1'); c.setLineDash(node.from ? [2, 3] : []); path(ring.map(p => map.back(p))); c.stroke(); c.setLineDash([]);
-            c.fillStyle = col('--text-2'); c.textAlign = 'center'; word(node.name, px(...map.back([z.at.x, z.at.y])), 0, 0);
+            if (inside) { c.fillStyle = col('--text-1'); c.globalAlpha = 0.22; c.fill(); c.globalAlpha = 1; }
+            // A TriggerZone has its name under its upper edge: in the middle stands whoever is inside, with their ring.
+            c.fillStyle = col('--text-2'); c.textAlign = 'center'; word(node.name, px(...map.back([z.at.x, z.at.y - (node.trigger ? z.h / 2 : 0)])), 0, node.trigger ? 10 : 0);
           });
         }
       }
@@ -182,6 +189,7 @@ function LiveView({ project, side, area, first }: { project: Project; side: Sens
         if (map && p.at) { const d = p.direction * Math.PI / 180, [u, v] = px(...map.back([p.at.x + Math.sin(d) * 60, p.at.y - Math.cos(d) * 60])), l = Math.hypot(u - a, v - b) || 1; c.beginPath(); c.moveTo(a + (u - a) / l * 11, b + (v - b) / l * 11); c.lineTo(a + (u - a) / l * 20, b + (v - b) / l * 20); c.stroke(); }
       }
       // For whoever looks from outside, the tests: how many stand, and where a metre is.
+      e.dataset.zones = JSON.stringify(zones.current.map(d => [d.node.name, Math.round(d.z.at.x), Math.round(d.z.at.y), Math.round(d.z.w), Math.round(d.z.h), filled.has(d.node) ? 1 : 0]));
       e.dataset.people = String(people.length); e.dataset.hands = `${hands.length} ${pressed}`; e.dataset.view = `${s} ${ox} ${oy}`;
     };
     const t = setInterval(draw, VIEW_MS); draw();
@@ -292,8 +300,9 @@ export function SensorPage({ project, side, onBack }: { project: Project; side: 
   return <div ref={box} className="sensor-page" tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
     <header><Bt title="Back to the outputs (Esc)" onClick={onBack}>‹ Outputs</Bt><b>Sensor</b></header>
     {!now || !area ? <p className="mute">One moment…</p> : <div className="sx-cols"><div className="sx-col"><Connect now={now} side={side} /><Surfaces now={now} project={project} /><Areas project={project} now={now} list={list} at={at} onPick={setPick} />{side.takes && <Takes side={side.takes} />}</div>
-      <div className="sx-col sx-wide"><LiveView key={area.name} project={project} side={side} area={area} first={at === 0} />
+      <div className="sx-col sx-wide"><LiveView key={area.name} project={project} side={side} area={area} first={at === 0} wall={at === list.findIndex(x => x.a.kind === 'touch')} />
         <div className="buttons"><Bt on={on} off={!!marks.walk} title="Lines on every metre of the floor, on the screens of the area" onClick={() => { if (side.showing) api.say('A show plays: stop it first'); else if (!area.screens.length) api.say('The area has no screen'); else setGrid(!grid); }}>Grid</Bt>
+          <Bt off={api.readOnly} title="A TriggerZone on this area, in the middle of its picture" onClick={() => api.send([newZone(project, area.name, area.kind === 'people' && at === 0, api.pins)])}>+ Zone</Bt>
           {area.kind === 'people' && list[at]!.id !== null && (marks.walk ? <>
             {walked(marks.walk) ? <>{marks.walk.bad === null && <Bt title="Write these four places into the area" onClick={marks.keep}>Keep</Bt>}<Bt onClick={() => { marks.stop(); marks.start(); }}>Again</Bt></> : null}
             <Bt off={!marks.walk.taken.length} onClick={marks.back}>Back</Bt><Bt onClick={marks.stop}>Stop</Bt></>

@@ -35,6 +35,7 @@ export * from './objects.ts';
 export * from './people.ts';
 export * from './person.ts';
 export * from './tracking.ts';
+export * from './trigger-zone.ts';
 export * from './light.ts';
 export * from './widgets.ts';
 export * from './play.ts';

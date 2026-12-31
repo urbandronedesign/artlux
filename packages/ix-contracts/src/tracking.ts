@@ -13,7 +13,7 @@ import { PERSON_BY_SETTINGS, PERSON_PINS } from './person.ts';
 //
 //
 //
-// T3
+import { TRIGGER_ZONE_PINS, triggerZonePins, TRIGGER_ZONE } from './trigger-zone.ts';
 
 /** The pins of the other nodes of the category, for the library. All that stand here hear the sensor. */
 export const TRACKING_PINS: Record<string, LibraryPins> = {
@@ -25,7 +25,7 @@ export const TRACKING_PINS: Record<string, LibraryPins> = {
   //
   //
   //
-  // T3
+  ...TRIGGER_ZONE_PINS,
 };
 /** Of these, the nodes whose pins depend on their settings. */
 export const TRACKING_BY_SETTINGS: Record<string, (set: Record<string, Value>) => Pins> = {
@@ -36,7 +36,7 @@ export const TRACKING_BY_SETTINGS: Record<string, (set: Record<string, Value>) =
   //
   //
   //
-  // T3
+  [TRIGGER_ZONE]: triggerZonePins,
 };
 /** The nodes that hear the sensor: their setting *Where* is the name of an area of the room. */
 export const HEARS_SENSOR: ReadonlySet<string> = new Set([

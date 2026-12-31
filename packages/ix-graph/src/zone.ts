@@ -15,7 +15,9 @@ interface In { n: number; pairs: number[]; how?: number[]; at?: number[]; who?: 
 const long = (...l: (Value | undefined)[]): number => { const all = l.filter(Array.isArray) as Value[][]; return !all.length ? 1 : all.some(x => !x.length) ? 0 : Math.max(...all.map(x => x.length)); };
 const nth = (v: Value | undefined, k: number): Value => (Array.isArray(v) ? v[k % v.length]! : v!);
 const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean => a === b || a !== undefined && b !== undefined && a.length === b.length && a.every((x, k) => x === b[k]);
-const hits = (q: Point, c: Point, w: number, h: number, rect: boolean, more: number): boolean => { const x = Math.abs(q.x - c.x), y = Math.abs(q.y - c.y); return rect ? x <= w + more && y <= h + more : Math.hypot(x, y) <= w + more; };
+/** Is a point inside: `w` and `h` are half of the zone, and `more` is its margin. For a circle `w` is its radius. */
+/** Is a point inside: `w` and `h` are half of the zone, for a circle `w` is its radius; `more` is its margin. */
+export const hits = (q: Point, c: Point, w: number, h: number, rect: boolean, more: number): boolean => { const x = Math.abs(q.x - c.x), y = Math.abs(q.y - c.y); return rect ? x <= w + more && y <= h + more : Math.hypot(x, y) <= w + more; };
 
 export const ZONE_CODE: Record<string, Pick<NodeDef<any>, 'create' | 'update' | 'live'>> = {
   'artlux/hit-zone@1': { live: true, create: (): In => ({ n: -1, pairs: [] }), update: (ctx, i, m: In) => {
