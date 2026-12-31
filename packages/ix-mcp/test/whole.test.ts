@@ -77,7 +77,7 @@ test('the recipes for things that a finger touches and for opening hours are fou
   const d = new Desk(empty()); assert.match(await d.edit([{ do: 'addRecipe', name: 'Open in the day, closed at night' }]), /^Done/);
   const t = await d.ok('simulate', { script: [{ clock: '18:59', day: 2 }, { wait: 90 }, { clock: '08:59', day: 3 }, { wait: 90 }] }); assert.match(t, /enter Doors: Closed[^]*enter Doors: Open/);
   assert.match(await d.ok('simulate', { script: [{ clock: '03:00' }, { until: 'root/doors/closed', within: 5 }] }), /enter Doors: Closed/);
-  const q = new Desk(empty()); await q.edit([{ do: 'addRecipe', name: 'Things on the touch table that a finger touches' }]); assert.match(await q.ok('simulate', { script: [{ tap: [500, 465] }] }), /NOT TRIED[^]*Call see/);
+  const q = new Desk(empty()); await q.edit([{ do: 'addRecipe', name: 'Things on the touch table that a finger touches' }]); assert.match(await q.ok('simulate', { script: [{ tap: [500, 465] }] }), /NOT TRIED/);
 });
 test('an Automata that is named without its graph is found', async () => {
   const d = new Desk(empty()); await d.edit([{ do: 'addNode', id: 'hunt', use: 'automata', machine: { first: 'a', states: { a: { name: 'A' } }, arrows: [] } }]);

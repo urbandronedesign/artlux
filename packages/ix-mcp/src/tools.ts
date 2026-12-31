@@ -551,7 +551,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
     try {
       a = lenient(name, args); const e = wrong(a, loose(tool.inputSchema));
       if (e) return bad(`${e}. Nothing was done.\nCall ${name} again like this: ${json(CALLS[name])}`);
-      let t = await run[name]!(a, signal); if (!host.see) t = t.replaceAll('is only felt with the tool see', 'is not tried here'); t += teach(t.startsWith('IT DOES NOT RUN'), a); const png = shown as Uint8Array | undefined; return { ...(png && { png }), text: t.length > MAX_ANSWER + 2000 ? `${t.slice(0, MAX_ANSWER + 2000)}… cut: too long to show whole. Ask for less at once` : t, isError: false }; } catch (x) {
+      let t = await run[name]!(a, signal); if (!host.see) t = t.replaceAll('is only felt with the tool see', 'is not tried here').replaceAll(' Call see with this same script', ''); t += teach(t.startsWith('IT DOES NOT RUN'), a); const png = shown as Uint8Array | undefined; return { ...(png && { png }), text: t.length > MAX_ANSWER + 2000 ? `${t.slice(0, MAX_ANSWER + 2000)}… cut: too long to show whole. Ask for less at once` : t, isError: false }; } catch (x) {
       // What it quotes comes from the piece as often as from the call.
       if (x instanceof Refusal) return bad(x.message + (x.message.includes('"') ? `\n${DATA}` : '') + teach(!signal?.aborted, a));
       // A fault here, or data nested without end. No stack: it would tell where things are on this PC.

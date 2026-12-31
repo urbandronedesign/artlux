@@ -35,7 +35,7 @@ test('an empty piece says how to begin, and the choice between nodes and own cod
 });
 test('a finger that stays also hears that simulate cannot feel things in 3D, and a Touchable that is in no scene is told', async () => {
   const d = new Desk(empty()); await d.edit([{ do: 'addRecipe', name: 'Things on the touch table that a finger touches' }]);
-  assert.match(await d.ok('simulate', { script: [{ tap: [500, 465], hold: 0.3 }, { wait: 0.5 }] }), /it stays there for 0\.3 s[^]*NOT TRIED[^]*Call see/);
+  assert.match(await d.ok('simulate', { script: [{ tap: [500, 465], hold: 0.3 }, { wait: 0.5 }] }), /it stays there for 0\.3 s[^]*NOT TRIED/);
   const w = d.now.root.wires.find(w => w.from[1] === 'Entity' && d.now.root.nodes[w.from[0]]?.use === 'artlux/touch-3d@1')!; assert.ok(w);
   assert.match(await d.edit([{ do: 'disconnect', from: w.from.join('.'), to: w.to.join('.') }]), /nobody sees it and no finger feels it/);
 });

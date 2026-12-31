@@ -177,10 +177,11 @@ export async function simulate(p: Project, given: Move[], o: SimulateOptions): P
       const at = placeOf(l, parts), [as, id] = at.split(/[:/]/), own = as === 'block' ? p.blocks[id!] : as === 'puck' ? p.pucks[id!] : undefined;
       // What a finished block of the library does not use inside is no news to whoever put it in.
       if (l.kind === 'unheard' && own?.from && /no wire leaves/.test(l.text)) continue;
-      const loud = l.kind !== 'enter' && l.kind !== 'set', more = [at, l.kind === 'late' ? 'harmless: what sent it had already ended' : ''].filter(Boolean).join('; ');
+      // An output with no wire is often meant so (Changed of a counter, a button that only writes its channel): said quietly, so that it does not read as a fault.
+      const open = l.kind === 'unheard' && /no wire leaves/.test(l.text), loud = l.kind !== 'enter' && l.kind !== 'set', more = [at, l.kind === 'late' ? 'harmless: what sent it had already ended' : '', open ? 'no fault if nothing should follow' : ''].filter(Boolean).join('; ');
       news++; if (!loud || l.kind === 'clamped') said++;
       if (l.kind === 'enter') entered.push({ place: at, t: l.t });
-      lines.push(`  ${(l.t / 1000).toFixed(2)} ${loud ? l.kind.toUpperCase() : l.kind} ${sentence(p, l.text, 240)}${more ? ` [${more}]` : ''}`);
+      lines.push(`  ${(l.t / 1000).toFixed(2)} ${loud && !open ? l.kind.toUpperCase() : l.kind} ${sentence(p, l.text, 240)}${more ? ` [${more}]` : ''}`);
     }
     for (const q of x.problems) if (problems.size < 1000) problems.add(`${q.level}: ${sentence(p, q.text, 200)}`);
   };
