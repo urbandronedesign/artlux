@@ -42,6 +42,20 @@ The features that ArtLux Show has for a tracked room are now in ArtLux Interacti
 - A visit of the assistant took the size of one screen for a picture over two. Repaired.
 - When "no hand yet" was made quiet, real faults of the sensor became quiet too. Seen in the review and repaired before the commit.
 
+## The full test run (2026-12-31, after step A7 of the assistant)
+
+| Check | Result |
+|---|---|
+| `npm run ix`, alone | 3957 tests, 0 failed |
+| All walks through the app and the walk through the help, hidden, three at a time | 46 of 52 the first time. Five more when played alone. One was a fault of the test (below) |
+| *Pond* and *Trails* on the graphics card | both pass. Without the card *Pond* is skipped, and counts as nothing |
+| Guards of docs and invariants, types of Show | pass |
+| Plugins of ArtLux Show, on a new build | pass |
+
+- **The walk of the computed sounds** took a node away and brought it back at once. With the processor drawing, seconds lie between
+  two pictures, so the sound never stopped and no new one began. The walk now waits for the end of the old one. The app was right.
+- The five others fail only when three walks share the processor. Run all of them one after the other when the result must count.
+
 ## Only the room can prove
 
 Accuracy, delay, who counts as two, bags and children, black clothes, a hand near the wall, the firewall question, an hour
