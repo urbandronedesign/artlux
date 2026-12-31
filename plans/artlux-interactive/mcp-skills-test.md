@@ -147,6 +147,21 @@ After step 1.1 of node-libraries, with its set `maths` (`m1` to `m4`, English an
 
 This replaces the "farm" run of that plan with solvers of Claude. It says nothing about a local model.
 
+## 5b. The round of 2026-12-31, after wave 1
+
+Base `7f04ffe6`, with the new nodes and blocks. 48 runs, each one checked by its piece: by the judges for `wave1b`, by hand for the others.
+
+| | Haiku | Sonnet |
+|---|---|---|
+| first pass | 19 of 24 | 8 of 8 |
+| check pass, partly other wishes | 7 of 12 | 4 of 4 |
+
+- **Right with Haiku:** chart from CSV (English), spring, typewriter, pictures by puck, a picture folder, date, drag, QR code, scores, own maths in *Formula*, and one step without *Formula*. An Excel file, a point taken away and a film as a folder were refused rightly.
+- **Wrong or not built:** the quiz of 20 in the first pass (a folder did not show the columns of a CSV file: repaired), words to pull to their place (built by hand and given up, or made as a menu), a chart left on the table in place of the wall, all pictures of a folder side by side (then right).
+- **A ready block that is exactly the wish** costs most: some solvers only ask, some write 37,000 letters by hand where the block needs 1,300, some ignore the rule. The rule stays until the owner decides.
+- **Changed after it:** `find` names a ready block that fits; a folder shows the columns of a CSV file; `simulate` says quietly that an output has no wire; the sentence of *Text* names the typewriter. The last threshold in `find` and the new sentence of the chart recipe were not tried with a model.
+- The two passes had other wishes, and one run each. They do not show that the changes helped.
+
 ## 6. What this cannot show
 
 - **Sonnet is a strong model.** A pass does not prove that Qwen or another small model passes.

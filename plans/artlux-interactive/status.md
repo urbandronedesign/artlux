@@ -1,5 +1,7 @@
 # Where we are
 
+> **2026-12-31: [nodes, speed, review](../2026-12-31-interactive-nodes-speed-review-session-record.md)**: read this record first. Node times at a wire, twelve categories, *Formula*, tables from CSV, folders of pictures, *Drag*, *QRCode*, four new games, faster drawing, the whole code read, and the tools for assistants tried with Haiku and Sonnet. Three blocks that are out had a fault with touch (*Quiz*, *Attract*, *Story*). Not pushed, not released. One question waits for the owner: may the assistant take a ready block that is exactly the wish without asking first?
+>
 > **2026-12-29: a plan for the assistant's harness** ([assistant-harness.md](assistant-harness.md)): any model by a test and not by code, fewer steps, better pieces. Built so far: the search and the app's words in the chat in French, three faults of the farm test, and **H1, the test set**: easy wishes 48 of 48 right on Qwen 4 and on Mistral, harder talks 22 of 32 on Qwen 4 (§9b). The rest waits for a yes.
 >
 > **2026-12-28, night: a plan for SDF** ([sdf.md](sdf.md)): shapes, assets and worlds computed on the graphics card. Started: step 1, the proof in our scene. Beside it an agent studies readable patches (subpatches).
