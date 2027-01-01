@@ -85,7 +85,7 @@ fn boxes(b: &[u8]) -> Vec<([u8; 4], &[u8])> {
         let mut head = 8;
         if size == 1 { if i + 16 > b.len() { break; } size = be(&b[i + 8..i + 16]) as usize; head = 16; }
         if size == 0 { size = b.len() - i; }
-        if size < head || i + size > b.len() { break; }
+        if size < head || size > b.len() - i { break; }
         out.push((ty, &b[i + head..i + size]));
         i += size;
     }
@@ -107,7 +107,9 @@ fn top(f: &mut File) -> Result<Vec<([u8; 4], u64, u64)>, String> {
         let mut head = 8;
         if size == 1 { f.read_exact(&mut h[8..16]).map_err(|e| e.to_string())?; size = be(&h[8..16]); head = 16; }
         if size == 0 { size = len - at; }
-        if size < head { break; }
+        // Past the end of the file: a file cut short (its mdat), or a damaged size — nothing after it can be found, and a
+        // moov read by it would reserve whatever it says.
+        if size < head || size > len - at { if &ty == b"moov" { return Err("damaged file: its moov runs past its end".into()); } out.push((ty, at + head, (len - at).saturating_sub(head))); break; }
         out.push((ty, at + head, size - head));
         at += size;
     }
@@ -150,7 +152,12 @@ pub fn open(path: &str) -> Result<(Track, File), String> {
         let Some(mdia) = child(trak, b"mdia") else { continue };
         let Some(hdlr) = child(mdia, b"hdlr") else { continue };
         if hdlr.len() < 12 || &hdlr[8..12] != b"vide" { continue; }
-        return parse_track(mdia, edit_shift(trak)).map(|t| (t, f));
+        let len = f.metadata().map_err(|e| e.to_string())?.len();
+        // A DAMAGED TABLE IS AN ERROR, NEVER THE END OF THE ENGINE. The parser takes its positions from the file, and one
+        // past the end of a table panics — on the render thread that ends the process, and main hands the new one the
+        // same document. (The sizes it would RESERVE by are checked where they are read: those no catch can help.)
+        return std::panic::catch_unwind(|| parse_track(mdia, edit_shift(trak), len))
+            .unwrap_or_else(|_| Err("damaged file: its tables do not fit together".into())).map(|t| (t, f));
     }
     Err("no video track".into())
 }
@@ -171,7 +178,7 @@ fn edit_shift(trak: &[u8]) -> i64 {
     0
 }
 
-fn parse_track(mdia: &[u8], shift: i64) -> Result<Track, String> {
+fn parse_track(mdia: &[u8], shift: i64, file_len: u64) -> Result<Track, String> {
     let mdhd = child(mdia, b"mdhd").ok_or("no mdhd")?;
     let timescale = if mdhd[0] == 1 { be(&mdhd[20..24]) } else { be(&mdhd[12..16]) } as u32;
     let stbl = child(child(mdia, b"minf").ok_or("no minf")?, b"stbl").ok_or("no stbl")?;
@@ -209,10 +216,15 @@ fn parse_track(mdia: &[u8], shift: i64) -> Result<Track, String> {
     };
     // Timing: stts (decode deltas) + ctts (composition offsets; version 1 is signed).
     let stts = child(stbl, b"stts").ok_or("no stts")?;
+    // No more samples than the size table lists (or, all of one size, than the file can hold).
+    let stsz = child(stbl, b"stsz").ok_or("no stsz")?;
+    let fixed = be(&stsz[4..8]) as u32;
+    let room = if fixed != 0 { file_len / fixed as u64 } else { (stsz.len() as u64).saturating_sub(12) / 4 };
     let mut dts: Vec<(i64, u32)> = Vec::new();
     let mut t = 0i64;
     for e in 0..be(&stts[4..8]) as usize {
         let (n, d) = (be(&stts[8 + e * 8..12 + e * 8]), be(&stts[12 + e * 8..16 + e * 8]) as u32);
+        if dts.len() as u64 + n > room { return Err(format!("damaged file: it times more samples than the {room} it has")); }
         for _ in 0..n { dts.push((t, d)); t += d as i64; }
     }
     let count = dts.len();
@@ -230,15 +242,13 @@ fn parse_track(mdia: &[u8], shift: i64) -> Result<Track, String> {
             // frame only.
             let _ = v1;
             let off = raw as i32 as i64;
-            for _ in 0..n { if k < count { ctts[k] = off; } k += 1; }
+            for _ in 0..n { if k >= count { break; } ctts[k] = off; k += 1; }
         }
     }
     // Sync samples (absent: every sample is one).
     let mut key = vec![child(stbl, b"stss").is_none(); count];
     if let Some(s) = child(stbl, b"stss") { for e in 0..be(&s[4..8]) as usize { let n = be(&s[8 + e * 4..12 + e * 4]) as usize; if n >= 1 && n <= count { key[n - 1] = true; } } }
     // Sizes.
-    let stsz = child(stbl, b"stsz").ok_or("no stsz")?;
-    let fixed = be(&stsz[4..8]) as u32;
     let sizes: Vec<u32> = (0..count).map(|k| if fixed != 0 { fixed } else { be(&stsz[12 + k * 4..16 + k * 4]) as u32 }).collect();
     // Offsets: chunks (stco / co64) × samples per chunk (stsc).
     let chunks: Vec<u64> = if let Some(c) = child(stbl, b"stco") { (0..be(&c[4..8]) as usize).map(|k| be(&c[8 + k * 4..12 + k * 4])).collect() }
@@ -276,6 +286,12 @@ mod edit_list_tests {
         }
         let bx = |ty: &[u8; 4], body: &[u8]| { let mut b = ((body.len() + 8) as u32).to_be_bytes().to_vec(); b.extend_from_slice(ty); b.extend_from_slice(body); b };
         bx(b"edts", &bx(b"elst", &elst))
+    }
+
+    #[test]
+    fn a_damaged_mp4_is_an_error_not_a_panic() {
+        let n = crate::hapimport::damage("loop-avc-640x360.mp4", "mp4", |p| { let _ = super::open(p); let _ = super::movie_duration_us(p); });
+        assert!(n > 1000, "{n} files");
     }
 
     #[test]

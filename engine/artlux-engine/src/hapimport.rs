@@ -44,6 +44,9 @@ pub fn has_bc(gpu: &Gpu) -> bool {
 
 /// The blocks as a BC texture. `w`, `h` are the picture's size; a BC texture's size is whole 4×4 blocks.
 pub fn upload_bc(gpu: &Gpu, f: HapFormat, w: u32, h: u32, blocks: &[u8]) -> Result<wgpu::Texture, EngineError> {
+    // The size is the file's word too: none, or more than the card takes, is a wgpu validation error — a panic.
+    let most = gpu.device.limits().max_texture_dimension_2d;
+    if w == 0 || h == 0 || w > most || h > most { return Err(EngineError::Gpu(format!("a {w}x{h} HAP picture (this GPU takes 1 to {most})"))); }
     let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
     let need = (bw * bh * block_bytes(f)) as usize;
     if blocks.len() < need {
@@ -352,8 +355,54 @@ pub fn format_from_str(s: &str) -> Option<HapFormat> {
     })
 }
 
+/// A DAMAGED FILE (tests, here and in mp4demux.rs): each position of the sample tables in turn overwritten by a count that
+/// is far too large, by none, and by a little too much, and `read` asked each time. What it answers does not matter; that
+/// it answers does — on the render thread a panic ends the engine.
+#[cfg(test)]
+pub fn damage(name: &str, tag: &str, read: impl Fn(&str)) -> usize {
+    use std::io::Write;
+    let good = std::fs::read(format!("{}/../testdata/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let path = std::env::temp_dir().join(format!("artlux-damaged-{tag}-{}", std::process::id()));
+    std::fs::write(&path, &good).unwrap();
+    let mut f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    let moov = good.windows(4).position(|w| w == b"moov").unwrap() - 4;
+    let end = moov + u32::from_be_bytes(good[moov..moov + 4].try_into().unwrap()) as usize;
+    let p = path.to_str().unwrap();
+    let mut n = 0;
+    let mut put = |at: usize, b: &[u8]| { f.seek(SeekFrom::Start(at as u64)).unwrap(); f.write_all(b).unwrap(); };
+    for at in moov..end - 4 {
+        for v in [u32::MAX, 0, u32::from_be_bytes(good[at..at + 4].try_into().unwrap()).wrapping_add(9)] {
+            put(at, &v.to_be_bytes());
+            read(p);
+            n += 1;
+        }
+        put(at, &good[at..at + 4]);
+    }
+    // And cut short, anywhere in its tables.
+    drop(put);
+    for cut in (moov..end).rev().step_by(7) { f.set_len(cut as u64).unwrap(); read(p); n += 1; }
+    drop(f);
+    let _ = std::fs::remove_file(&path);
+    n
+}
+
 #[cfg(test)]
 mod reader_tests {
+    #[test]
+    fn a_damaged_hap_file_is_an_error_not_a_panic() {
+        let n = super::damage("hap-64x64-24f.mov", "hap", |p| { let _ = super::read_frame(p, 3); });
+        assert!(n > 1000, "{n} files");
+    }
+    /// A frame whose Snappy preamble claims 4 GB: refused before anything is reserved for it.
+    #[test]
+    fn a_frame_cannot_unpack_to_more_than_snappy_can_give() {
+        let body = [0xff, 0xff, 0xff, 0xff, 0x0f, 0x00, 0x41];
+        let mut frame = vec![body.len() as u8, 0, 0, 0xBB];
+        frame.extend_from_slice(&body);
+        let e = super::hap::decode_frame(&frame).err().expect("refused");
+        assert!(e.contains("cannot unpack"), "{e}");
+    }
+
     /// O3-5: the read-ahead reader returns EXACTLY what a direct read of that frame returns, whatever the order it is
     /// asked in — in order, a jump forward, the wrap at the end, a repeat, a scrub backwards, a wrong prediction — with
     /// two readers racing (testdata/hap-64x64-24f.mov: ffmpeg testsrc, every frame different, 4 chunks).

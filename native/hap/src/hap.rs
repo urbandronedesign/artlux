@@ -66,7 +66,16 @@ fn read_header(buf: &[u8], pos: usize) -> Result<(u8, usize, usize, usize), Stri
     }
 }
 
+/// What a Snappy block says it unpacks to. Its preamble is the file's word, and the output is made that large before a
+/// byte is read: one damaged byte asked for 4 GB. Snappy gives at most 64 bytes for 3 (a copy), so more is a lie.
+fn snappy_len(src: &[u8]) -> Result<usize, String> {
+    let n = snap::raw::decompress_len(src).map_err(|e| format!("snappy: {e}"))?;
+    if n > src.len().saturating_mul(32) { return Err(format!("damaged frame: {} bytes cannot unpack to {n}", src.len())); }
+    Ok(n)
+}
+
 fn snappy_decode(src: &[u8]) -> Result<Vec<u8>, String> {
+    snappy_len(src)?;
     let mut dec = snap::raw::Decoder::new();
     dec.decompress_vec(src).map_err(|e| format!("snappy: {e}"))
 }
@@ -183,7 +192,7 @@ fn decode_complex(section: &[u8]) -> Result<Vec<u8>, String> {
         let raw = &chunk_region[start..end];
         let len = match compressors[i] {
             COMPRESSOR_NONE => raw.len(),
-            COMPRESSOR_SNAPPY => snap::raw::decompress_len(raw).map_err(|e| format!("snappy: {e}"))?,
+            COMPRESSOR_SNAPPY => snappy_len(raw)?,
             other => return Err(format!("unsupported chunk compressor 0x{other:X}")),
         };
         chunks.push((raw, compressors[i], len));

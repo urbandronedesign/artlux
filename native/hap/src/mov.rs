@@ -32,6 +32,18 @@ fn be16(b: &[u8], o: usize) -> u16 {
     u16::from_be_bytes([b[o], b[o + 1]])
 }
 
+// ── A DAMAGED FILE IS AN ERROR, NEVER A PANIC ──────────────────────────────────────────────────────────
+// The counts in a sample table are the FILE's word, and they were believed: a table shorter than its count read past
+// its end, and a count of 4 billion reserved that many entries. In the native engine that is the render thread: the
+// process ends, main starts a new one, hands it the same document, and it ends again. So every read below that takes
+// its position from the file goes through these, and `parse` answers with an error like for any file that is no film.
+fn at32(b: &[u8], o: usize, what: &str) -> Result<u32, String> {
+    b.get(o..o.saturating_add(4)).map(|q| be32(q, 0)).ok_or_else(|| format!("damaged file: its {what} table is shorter than it says"))
+}
+fn at64(b: &[u8], o: usize, what: &str) -> Result<u64, String> {
+    b.get(o..o.saturating_add(8)).map(|q| be64(q, 0)).ok_or_else(|| format!("damaged file: its {what} table is shorter than it says"))
+}
+
 /// Iterate the immediate child boxes within `buf`, calling `f(box_type, payload)`.
 /// `payload` excludes the box header and borrows `buf` (so callers can keep the slice).
 /// Stops on malformed sizes.
@@ -49,7 +61,7 @@ fn for_each_box<'a>(buf: &'a [u8], mut f: impl FnMut(&[u8; 4], &'a [u8])) {
         } else if size == 0 {
             size = buf.len() - p; // to end
         }
-        if size < header || p + size > buf.len() {
+        if size < header || size > buf.len() - p {
             break;
         }
         let ty = [buf[p + 4], buf[p + 5], buf[p + 6], buf[p + 7]];
@@ -91,6 +103,9 @@ fn read_moov(file: &mut File) -> Result<Vec<u8>, String> {
         }
         if size < header {
             return Err("bad box size".into());
+        }
+        if size > len - pos {
+            return Err("damaged file: a box runs past its end".into());
         }
         if &hdr[4..8] == b"moov" {
             let payload_len = (size - header) as usize;
@@ -161,6 +176,7 @@ fn find_video_track<'a>(moov: &'a [u8]) -> Option<(Stbl<'a>, u32)> {
 pub fn parse(path: &str) -> Result<MovVideo, String> {
     let mut file = File::open(path).map_err(|e| format!("open {path}: {e}"))?;
     let moov = read_moov(&mut file)?;
+    let file_len = file.metadata().map_err(|e| e.to_string())?.len();
     let (stbl, timescale) = find_video_track(&moov).ok_or("no HAP-capable video track")?;
 
     // --- sample description: codec fourcc + dimensions (VisualSampleEntry) ---
@@ -184,37 +200,40 @@ pub fn parse(path: &str) -> Result<MovVideo, String> {
     }
     let uniform = be32(stbl.stsz, 4);
     let sample_count = be32(stbl.stsz, 8) as usize;
-    let sample_size = |i: usize| -> u32 {
-        if uniform != 0 {
-            uniform
-        } else {
-            be32(stbl.stsz, 12 + i * 4)
-        }
+    let sample_size = |i: usize| -> Result<u32, String> {
+        let size = if uniform != 0 { uniform } else { at32(stbl.stsz, 12 + i * 4, "stsz")? };
+        if size as u64 > file_len { return Err("damaged file: a frame larger than the file".into()); }
+        Ok(size)
     };
+    // More frames than the file can hold: of one size by its length, else by the table that lists them.
+    let room = if uniform != 0 { file_len / uniform as u64 } else { (stbl.stsz.len() as u64 - 12) / 4 };
+    if sample_count as u64 > room {
+        return Err(format!("damaged file: it says {sample_count} frames, and has room for {room}"));
+    }
 
     // --- chunk offsets ---
-    let chunk_offset = |i: usize| -> u64 {
+    let chunk_offset = |i: usize| -> Result<u64, String> {
         if let Some(co64) = stbl.co64 {
-            be64(co64, 8 + i * 8)
+            at64(co64, 8 + i * 8, "co64")
         } else if let Some(stco) = stbl.stco {
-            be32(stco, 8 + i * 4) as u64
+            at32(stco, 8 + i * 4, "stco").map(u64::from)
         } else {
-            0
+            Ok(0)
         }
     };
     let chunk_count = if let Some(co64) = stbl.co64 {
-        be32(co64, 4) as usize
+        at32(co64, 4, "co64")? as usize
     } else if let Some(stco) = stbl.stco {
-        be32(stco, 4) as usize
+        at32(stco, 4, "stco")? as usize
     } else {
         0
     };
 
     // --- stsc: samples per chunk (run-length: first_chunk, samples_per_chunk, sdi) ---
-    let stsc_count = be32(stbl.stsc, 4) as usize;
-    let stsc_entry = |i: usize| -> (u32, u32) {
+    let stsc_count = at32(stbl.stsc, 4, "stsc")? as usize;
+    let stsc_entry = |i: usize| -> Result<(u32, u32), String> {
         let o = 8 + i * 12;
-        (be32(stbl.stsc, o), be32(stbl.stsc, o + 4))
+        Ok((at32(stbl.stsc, o, "stsc")?, at32(stbl.stsc, o + 4, "stsc")?))
     };
 
     // Expand to a per-chunk "samples in this chunk" lookup, then compute each sample's
@@ -225,21 +244,21 @@ pub fn parse(path: &str) -> Result<MovVideo, String> {
         // samples_per_chunk for this chunk = the last stsc entry whose first_chunk <= chunk+1
         let mut spc = 0u32;
         for e in 0..stsc_count {
-            let (first_chunk, samples) = stsc_entry(e);
+            let (first_chunk, samples) = stsc_entry(e)?;
             if (first_chunk as usize) <= chunk + 1 {
                 spc = samples;
             } else {
                 break;
             }
         }
-        let mut off = chunk_offset(chunk);
+        let mut off = chunk_offset(chunk)?;
         for _ in 0..spc {
             if sample_idx >= sample_count {
                 break;
             }
-            let sz = sample_size(sample_idx);
+            let sz = sample_size(sample_idx)?;
             frames.push(Sample { offset: off, size: sz });
-            off += sz as u64;
+            off = off.saturating_add(sz as u64);
             sample_idx += 1;
         }
     }
@@ -248,14 +267,14 @@ pub fn parse(path: &str) -> Result<MovVideo, String> {
     }
 
     // --- stts: total duration → fps ---
-    let stts_count = be32(stbl.stts, 4) as usize;
+    let stts_count = at32(stbl.stts, 4, "stts")? as usize;
     let mut total_dur: u64 = 0;
     let mut total_samples: u64 = 0;
     for e in 0..stts_count {
         let o = 8 + e * 8;
-        let count = be32(stbl.stts, o) as u64;
-        let delta = be32(stbl.stts, o + 4) as u64;
-        total_dur += count * delta;
+        let count = at32(stbl.stts, o, "stts")? as u64;
+        let delta = at32(stbl.stts, o + 4, "stts")? as u64;
+        total_dur = total_dur.saturating_add(count * delta);
         total_samples += count;
     }
     let fps = if total_dur > 0 && timescale > 0 {

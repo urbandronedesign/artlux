@@ -9116,7 +9116,7 @@ check(
     const hi = read('engine/artlux-engine/src/hapimport.rs');
     const tl = read('src/renderer/services/timeline.ts');
     const problems = [];
-    if (!/parse_track\(mdia, edit_shift\(trak\)\)/.test(md) || !/pub fn app_ts_us\(&self, s: &Sample\) -> i64 \{ \(\(\(s\.cts - self\.shift\)/.test(md)) problems.push('mp4demux.rs no longer applies the edit list (app_ts_us)');
+    if (!/parse_track\(mdia, edit_shift\(trak\), len\)/.test(md) || !/pub fn app_ts_us\(&self, s: &Sample\) -> i64 \{ \(\(\(s\.cts - self\.shift\)/.test(md)) problems.push('mp4demux.rs no longer applies the edit list (app_ts_us)');
     if ((dec.match(/ts: \(\(s\.cts - shift\) \/ s\.timescale\) \* 1e6/g) || []).length !== 2) problems.push('mp4Decoder no longer applies the edit list on both of its load paths');
     if (!/Math\.floor\(t \* fps \+ FRAME_EPS\)/.test(hf)) problems.push('hapFrame.ts: a HAP frame is no longer the one at or before t');
     for (const f of ['hapCodec.ts', 'hapPlayer.ts', 'hapDecode.ts']) if (/Math\.round\((clipTimeSec|timeSec|clock|atSec) \* info\.fps\)/.test(read('plugins/hap/src/' + f))) problems.push(`${f} rounds a HAP frame again`);
@@ -12411,7 +12411,7 @@ check(
   () => {
     const problems = [];
     const hap = raw('native/hap/src/hap.rs'), rt = read('engine/artlux-engine/src/runtime.rs');
-    if (!/std::thread::scope\(/.test(hap) || !/snap::raw::decompress_len\(raw\)/.test(hap)) problems.push('hap.rs decode_complex no longer decodes the chunks in parallel into one sized buffer');
+    if (!/std::thread::scope\(/.test(hap) || !/COMPRESSOR_SNAPPY => snappy_len\(raw\)\?/.test(hap)) problems.push('hap.rs decode_complex no longer decodes the chunks in parallel into one sized buffer');
     if (!/fn a_chunked_frame_decodes_to_its_chunks_in_order\(/.test(hap)) problems.push('hap.rs lost the parallel-decode parity test');
     if (!/hap_pics: HashMap<String, \(usize, Picture\)>/.test(rt)) problems.push('runtime.rs no longer keeps the last HAP picture per file');
     if (!/self\.hap_pics\.get\(&fk\)\.filter\(\|\(i, _\)\| \*i == idx\)/.test(rt)) problems.push('runtime.rs no longer shares a HAP picture for the same file AT THE SAME FRAME (a different frame must decode)');
@@ -13612,6 +13612,24 @@ check(
     if (!/self\.revive_outputs\(el\);/.test(O)) problems.push('the loop no longer looks for dead presenters');
     if (!/self\.out_deaths\.get\(&spec\.id\)\.filter\(\|d\| d\.0 >= OUT_DEATHS\)/.test(O)) problems.push('an output that keeps dying is no longer refused, so the app never takes it back');
     if (!/\(self\.view\.is_some\(\) \|\| !self\.outs\.is_empty\(\)\)\.then/.test(O)) problems.push('the loop sleeps while only outputs are open, so a death is not seen');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a damaged video file is an error, never a panic',
+  'The HAP and MP4 readers trusted the sizes and counts written in the file. A half-copied or damaged film could panic the ' +
+  'engine on its render thread: every output at once. (Of files damaged on purpose, 3 of 87 .mov and 5 of 111 .mp4 did.) ' +
+  'The reader tests damage files on purpose; they must stay.',
+  () => {
+    const M = read('native/hap/src/mov.rs');
+    const P = read('engine/artlux-engine/src/mp4demux.rs');
+    const H = read('engine/artlux-engine/src/hapimport.rs');
+    const problems = [];
+    if (!/fn at32\(/.test(M) || !/fn at64\(/.test(M)) problems.push('mov.rs lost its checked reads');
+    if (!/fn snappy_len\(/.test(read('native/hap/src/hap.rs'))) problems.push('hap.rs believes the unpacked size a file claims');
+    if (!/catch_unwind/.test(P)) problems.push('mp4demux.rs parses the tables with nothing around it');
+    if (!/a_damaged_hap_file_is_an_error_not_a_panic/.test(H) || !/a_damaged_mp4_is_an_error_not_a_panic/.test(P)) problems.push('the tests with damaged files are gone');
     return problems.length ? problems.join('; ') : null;
   },
 );
