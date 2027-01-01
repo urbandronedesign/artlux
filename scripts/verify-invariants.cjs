@@ -13664,6 +13664,27 @@ check(
   },
 );
 
+check(
+  'Collect Assets copies without blocking main, and never loads its snapshot over the open project',
+  'copyFileSync in main froze the windows and the output relay for as long as the copy took. Now the operator can edit ' +
+  'while it runs, so loading the document as it was at the start would take those edits away without a word: only the ' +
+  'remap is applied, to the document as it is then. And a file is renamed into place only when whole (test:asset-paths).',
+  () => {
+    const F = stripComments(read('src/main/projectFolder.ts'));
+    const A = stripComments(read('src/renderer/App.tsx'));
+    const problems = [];
+    if (/\b(copyFileSync|cpSync|readSync|readFileSync)\b/.test(F)) problems.push('projectFolder.ts copies or compares synchronously again');
+    if ((F.match(/fsp\.(copyFile|cp)\(/g) ?? []).length !== 2) problems.push('a copy does not go through copyWhole (a half file could stand under its final name)');
+    const i = A.indexOf('const handleCollectAssets'), body = A.slice(i, A.indexOf('const handleCollectCopyToFolder', i));
+    if (i < 0) problems.push('could not find handleCollectAssets');
+    else {
+      if (/applyProjectData\(|res\.data/.test(body)) problems.push('handleCollectAssets loads the snapshot: edits made during the copy are lost');
+      if (!/sameDocument\(\)/.test(body)) problems.push('the remap may be applied to another project, opened meanwhile');
+    }
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 // ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
 check(
   'ArtLux Interactive has the DMX code that Show has now',

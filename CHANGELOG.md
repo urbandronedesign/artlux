@@ -227,6 +227,8 @@
 - **A damaged video file no longer stops the outputs.** It is refused with a message in the log.
 - **A still picture on a projector costs almost nothing.** It is drawn when it changes, not 60 times a second (outputs the
   app draws itself: macOS, Linux, and those the native engine leaves to it).
+- **Collect Assets no longer freezes the app.** The outputs go on and you can keep editing while the files are copied;
+  your changes are kept. A copy that fails leaves no half file in the project.
 
 ## ArtLux Interactive 0.40.0-rc.2 — pre-release, for testing
 

@@ -36,6 +36,10 @@ three did, and a font in use read as unused. `npm run test:asset-paths` holds th
 badges and the manager's clickable usage list. Takes are not a use of themselves, and an HDRI is not counted: it is no
 library item.
 
+**Collect Assets and the imports copy asynchronously, in main.** Every copy goes to a dot-prefixed temporary name and is
+renamed when whole, and jobs on one project queue, so two can never pick the same free name. Collect returns the remap
+(old path → new) and the new library rows; the editor applies those to its current document, never the returned snapshot.
+
 ## Where it lives
 
 ```
@@ -194,6 +198,19 @@ Folder…" menu item is merged away.
   **Relink** a moved/missing file (rewrites every reference at the old path), **Reveal in folder**,
   **Remove** (confirms if used), and **Consolidate** (re-runs Collect Assets to copy any external/
   missing media into the folder and relativize paths).
+
+### While Collect Assets is copying
+
+Large films take a while to copy. The app keeps running: output continues and you can go on editing. A notice,
+*Collecting assets…*, stays on screen until it is done, and a second Collect is refused meanwhile.
+
+- **Collecting into the project** then points the project, as it is at that moment, at the copies and saves it, so what
+  you changed meanwhile is kept and saved too. The undo history is cleared. If you opened another project (or made a new
+  one) in the meantime, nothing is changed: the copies stay in the `assets/` folder and you are told.
+- **Collecting a copy to another folder** copies the project as it was when you started. If you changed it meanwhile,
+  the question *Open the collected copy?* says so: save first.
+- A copy that fails or is cut off leaves no half file under the file's name. If the app was closed in the middle, a
+  hidden `.….part` file can remain in `assets/`; it is ignored and you can delete it.
 
 <!-- audience:contributor -->
 

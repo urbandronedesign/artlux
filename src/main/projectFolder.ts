@@ -1,9 +1,9 @@
 import { dialog, type BrowserWindow } from 'electron';
-import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { captureFolder, SPLAT_EXTS } from './splatFiles';
 import * as fsp from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { mapAssetPaths } from '../../shared/assetPaths';
 import type { ProjectData, CollectResult, NewProjectFolder, AssetEntry, AssetType, AssetImportResult } from '../../shared/protocol';
 
@@ -162,31 +162,33 @@ export async function pickProjectFolder(win: BrowserWindow | null): Promise<stri
 // outright past Node's max buffer length).
 const CMP_CHUNK = 1 << 20; // 1 MiB
 
-// Fill buf from fd, looping until it is full or EOF; returns the byte count (< buf.length only at
-// EOF). readSync is allowed to come back short of what was asked for, so the two files must be
-// filled to a common length before their chunks can be compared — a raw single readSync each would
+// Fill buf from the file, looping until it is full or EOF; returns the byte count (< buf.length only at
+// EOF). A read is allowed to come back short of what was asked for, so the two files must be
+// filled to a common length before their chunks can be compared — a raw single read each would
 // let a short read on one side alone report two identical files as different.
-function readFull(fd: number, buf: Buffer): number {
+async function readFull(file: fsp.FileHandle, buf: Buffer): Promise<number> {
   let off = 0;
   while (off < buf.length) {
-    const n = readSync(fd, buf, off, buf.length - off, null);
-    if (n <= 0) break;
-    off += n;
+    const { bytesRead } = await file.read(buf, off, buf.length - off, null);
+    if (bytesRead <= 0) break;
+    off += bytesRead;
   }
   return off;
 }
 
-function sameContent(a: string, b: string): boolean {
-  let fa = -1;
-  let fb = -1;
+// ASYNC for the same reason the copies are: a true match of two large films reads both completely, and a
+// synchronous loop over them held main's event loop (Art-Net, the windows) for all of it.
+async function sameContent(a: string, b: string): Promise<boolean> {
+  let fa: fsp.FileHandle | null = null;
+  let fb: fsp.FileHandle | null = null;
   try {
-    fa = openSync(a, 'r');
-    fb = openSync(b, 'r');
+    fa = await fsp.open(a, 'r');
+    fb = await fsp.open(b, 'r');
     const ba = Buffer.allocUnsafe(CMP_CHUNK);
     const bb = Buffer.allocUnsafe(CMP_CHUNK);
     for (;;) {
-      const na = readFull(fa, ba);
-      const nb = readFull(fb, bb);
+      const na = await readFull(fa, ba);
+      const nb = await readFull(fb, bb);
       if (na !== nb) return false;              // one ended early — different files
       if (na === 0) return true;                // both hit EOF with everything matched
       if (ba.compare(bb, 0, nb, 0, na) !== 0) return false;
@@ -197,8 +199,8 @@ function sameContent(a: string, b: string): boolean {
     console.error('[projectFolder] content compare failed', a, b, e);
     return false;
   } finally {
-    if (fa >= 0) closeSync(fa);
-    if (fb >= 0) closeSync(fb);
+    await fa?.close().catch(() => {});
+    await fb?.close().catch(() => {});
   }
 }
 
@@ -206,14 +208,14 @@ function sameContent(a: string, b: string): boolean {
 // byte-for-byte the SAME FILE (the ten-scenes-one-asset case must not copy ten times). Size is kept
 // as the cheap pre-filter — different sizes can never be the same file, so no bytes are read — but it
 // is a filter, not the verdict. See sameContent.
-function uniqueDest(destDir: string, srcPath: string): { dest: string; reused: boolean } {
+async function uniqueDest(destDir: string, srcPath: string): Promise<{ dest: string; reused: boolean }> {
   const ext = extname(srcPath);
   const stem = basename(srcPath, ext);
-  const srcSize = statSync(srcPath).size;
+  const srcSize = (await fsp.stat(srcPath)).size;
   let candidate = join(destDir, stem + ext);
   let n = 0;
   while (existsSync(candidate)) {
-    if (statSync(candidate).size === srcSize && sameContent(candidate, srcPath)) {
+    if ((await fsp.stat(candidate)).size === srcSize && await sameContent(candidate, srcPath)) {
       return { dest: candidate, reused: true };
     }
     n += 1;
@@ -224,17 +226,58 @@ function uniqueDest(destDir: string, srcPath: string): { dest: string; reused: b
 
 // G1-2: where a capture FOLDER goes under assets/splats/ — its own name, or -1, -2 … when that name holds another
 // capture. The same capture (its index file byte-identical at the same place inside) is reused, not copied twice.
-function uniqueFolderDest(destDir: string, folder: string, index: string): { dest: string; reused: boolean } {
+async function uniqueFolderDest(destDir: string, folder: string, index: string): Promise<{ dest: string; reused: boolean }> {
   const stem = basename(folder);
   let candidate = join(destDir, stem);
   let n = 0;
   while (existsSync(candidate)) {
     const a = join(candidate, index), b = join(folder, index);
-    if (existsSync(a) && statSync(a).size === statSync(b).size && sameContent(a, b)) return { dest: candidate, reused: true };
+    if (existsSync(a) && (await fsp.stat(a)).size === (await fsp.stat(b)).size && await sameContent(a, b)) return { dest: candidate, reused: true };
     n += 1;
     candidate = join(destDir, `${stem}-${n}`);
   }
   return { dest: candidate, reused: false };
+}
+
+// ⚠ NOTHING HALF-COPIED MAY EVER STAND UNDER ITS FINAL NAME. The next run would compare it with the source, find it
+// different, and write `film-1.mp4` beside it — leaving the cut-off file in the project for the scan to adopt. So every
+// copy goes to a temporary name in the SAME folder (a rename there is one step, never a second copy) and takes its
+// real name only when it is whole. The dot in front is what keeps scanAssets off a temporary that a killed app leaves.
+async function copyWhole(src: string, dest: string, folder = false): Promise<void> {
+  const tmp = join(dirname(dest), `.${randomUUID()}.part`);
+  try {
+    if (folder) await fsp.cp(src, tmp, { recursive: true });
+    else await fsp.copyFile(src, tmp);
+    await renameWhenFree(tmp, dest);
+  } catch (e) {
+    await fsp.rm(tmp, { recursive: true, force: true }).catch((err) => console.error('[projectFolder] temporary copy not removed', tmp, err));
+    throw e;
+  }
+}
+
+// On Windows a virus scanner or the indexer may hold a file just written for a moment, and the rename is refused
+// (a folder especially). Waiting briefly is the difference between a finished copy and a large one thrown away.
+async function renameWhenFree(from: string, to: string): Promise<void> {
+  for (let n = 1; ; n++) {
+    try { return await fsp.rename(from, to); }
+    catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (n >= 8 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
+      await new Promise((r) => setTimeout(r, n * 100));
+    }
+  }
+}
+
+// ONE COPY JOB AT A TIME PER PROJECT. Now that a job gives up the event loop, a second Collect or import could pick
+// the same free name before the first has written it. They queue per project folder; other projects do not wait.
+const queues = new Map<string, Promise<unknown>>();
+function inProject<T>(root: string, job: () => Promise<T>): Promise<T> {
+  const key = normKey(resolve(root));
+  const run = (queues.get(key) ?? Promise.resolve()).then(job);
+  const done = run.then(() => {}, () => {}); // a failed job must not poison the ones behind it
+  queues.set(key, done);
+  void done.then(() => { if (queues.get(key) === done) queues.delete(key); });
+  return run;
 }
 
 // Copy one file into <root>/assets/<cat>/ and build an AssetEntry. Files already inside assets/
@@ -244,13 +287,14 @@ function uniqueFolderDest(destDir: string, folder: string, index: string): { des
 // import slower, not faster, and the byte-compare in uniqueDest only runs on a name collision. Async
 // because `copyFileSync` blocked main's event loop for the duration — importing a folder of 1080p
 // clips froze Art-Net pacing, the window, and everything else, for as long as the copy took.
+// Collect Assets follows the same rule (collectInto).
 async function copyIntoCategory(root: string, src: string, cat: string): Promise<string | null> {
   const destDir = join(root, 'assets', cat);
   mkdirSync(destDir, { recursive: true });
   try {
     if (isInside(destDir, src)) return src;
-    const { dest, reused } = uniqueDest(destDir, src);
-    if (!reused) await fsp.copyFile(src, dest);
+    const { dest, reused } = await uniqueDest(destDir, src);
+    if (!reused) await copyWhole(src, dest);
     return dest;
   } catch (e) {
     console.error('[projectFolder] import copy failed', src, e);
@@ -282,8 +326,10 @@ export async function importAssets(win: BrowserWindow | null, projectFile: strin
   const root = dirname(projectFile);
   scaffold(root);
   const out: AssetEntry[] = [];
-  // Serial on purpose — see copyIntoAssets. Async only so main keeps breathing between files.
-  for (const src of res.filePaths) { const e = await copyIntoAssets(root, src, type); if (e) out.push(e); }
+  // Serial on purpose — see copyIntoCategory. Queued AFTER the dialog, so a picker left open holds nobody up.
+  await inProject(root, async () => {
+    for (const src of res.filePaths) { const e = await copyIntoAssets(root, src, type); if (e) out.push(e); }
+  });
   return out;
 }
 
@@ -291,7 +337,7 @@ export async function importAssets(win: BrowserWindow | null, projectFile: strin
 export function importAssetFile(projectFile: string, srcPath: string, type: AssetType, name?: string): Promise<AssetEntry | null> {
   const root = dirname(projectFile);
   scaffold(root);
-  return copyIntoAssets(root, srcPath, type, name);
+  return inProject(root, () => copyIntoAssets(root, srcPath, type, name));
 }
 
 // ---- Bulk copy for cross-project import ---------------------------------------------------------
@@ -308,11 +354,18 @@ export function importAssetFile(projectFile: string, srcPath: string, type: Asse
 // records a real "silent, self-certifying wrong-asset-on-stage" where a name+size heuristic remapped
 // one WAV onto another and reported success.
 
-const folderBytes = (dir: string): number =>
-  readdirSync(dir, { withFileTypes: true, recursive: true }).reduce((n, d) => (d.isFile() ? n + statSync(join(d.parentPath, d.name)).size : n), 0);
+async function folderBytes(dir: string): Promise<number> {
+  let n = 0;
+  for (const d of await fsp.readdir(dir, { withFileTypes: true, recursive: true })) if (d.isFile()) n += (await fsp.stat(join(d.parentPath, d.name))).size;
+  return n;
+}
 
-export async function importAssetPaths(projectFile: string, paths: string[]): Promise<AssetImportResult> {
+export function importAssetPaths(projectFile: string, paths: string[]): Promise<AssetImportResult> {
   const root = dirname(projectFile);
+  return inProject(root, () => importInto(root, paths));
+}
+
+async function importInto(root: string, paths: string[]): Promise<AssetImportResult> {
   scaffold(root);
   const out: AssetImportResult = { remap: {}, entries: [], missing: [], external: [], copied: 0, bytes: 0 };
   // Keyed on the SAME normalized identity the library de-dupes on, so one file reached from five
@@ -331,8 +384,8 @@ export async function importAssetPaths(projectFile: string, paths: string[]): Pr
     const folder = captureFolder(src);
     if (folder && !isInside(join(root, 'assets'), src)) {
       try {
-        const { dest, reused } = uniqueFolderDest(join(root, 'assets', 'splats'), folder, relative(folder, src));
-        if (!reused) { mkdirSync(dirname(dest), { recursive: true }); await fsp.cp(folder, dest, { recursive: true }); out.copied++; out.bytes += folderBytes(dest); }
+        const { dest, reused } = await uniqueFolderDest(join(root, 'assets', 'splats'), folder, relative(folder, src));
+        if (!reused) { mkdirSync(dirname(dest), { recursive: true }); await copyWhole(folder, dest, true); out.copied++; out.bytes += await folderBytes(dest); }
         const at = join(dest, relative(folder, src));
         out.remap[src] = at;
         seen.set(key, at);
@@ -457,8 +510,13 @@ export function scanTakes(projectFile: string, knownPaths: string[]): string[] {
 }
 
 // Copy every external asset into <root>/assets/<category>/ and remap references to point there.
-// Returns remapped data with *absolute* paths (the renderer applies it, then a save relativizes).
-function collectInto(root: string, data: ProjectData): CollectResult {
+// Returns remapped data with *absolute* paths, and the remap itself: the editor keeps working while this runs, so it
+// applies the remap to the document it has NOW and never loads `data`, which is the document as it was at the start.
+//
+// ⚠ ASYNC, so the three steps are apart: the visitor cannot await (it returns the new path as it walks), so it first
+// only NAMES the files, then they are copied, then it walks again to rewrite. It was one synchronous pass, and
+// copyFileSync in it froze the whole app — the output relay included — for as long as the copy took.
+async function collectInto(root: string, data: ProjectData): Promise<CollectResult> {
   scaffold(root);
   const assetsDir = join(root, 'assets');
 
@@ -467,52 +525,45 @@ function collectInto(root: string, data: ProjectData): CollectResult {
   let copied = 0;
   let skipped = 0;
 
-  // First pass: discover unique source paths and copy them in.
+  // First: the unique source paths (collectAssetPaths gives each once, in document order), copied in SERIALLY — see
+  // copyIntoCategory.
   //
-  // Every branch MUST record the source in `remap` (mapping it to itself when it stays external), or
-  // the `remap.has(p)` guard below never fires for it and the SAME file is re-counted once per
-  // reference. Scenes snapshot the surfaces/clips that reference a path, so one file is reached N+1
-  // times in an N-scene show: without this, three genuinely missing files in a 20-scene show became a
-  // 60-line window.alert (App.tsx pours `missing.join('\n')` into it) and `skipped` reported a number
-  // that was a multiple of the truth. Mapping a source to itself is a no-op in the rewrite pass, and
-  // the library-entry loop below already ignores anything outside assets/.
-  mapAssetPaths(data, (p) => {
-    if (remap.has(p)) return p; // already handled this source
+  // Every branch MUST record the source in `remap` (mapping it to itself when it stays external), and each FILE is
+  // counted once however many references it has. Scenes snapshot the surfaces/clips that reference a path, so one
+  // file is reached N+1 times in an N-scene show: counted per reference, three genuinely missing files in a 20-scene
+  // show became a 60-line report and `skipped` a number that was a multiple of the truth. Mapping a source to itself
+  // is a no-op in the rewrite pass, and the library-entry loop below already ignores anything outside assets/.
+  for (const p of collectAssetPaths(data)) {
     const abs = isAbsolute(p) ? p : join(root, p);
     // Already inside assets/ → nothing to do.
-    if (isInside(assetsDir, abs)) { remap.set(p, abs); skipped += 1; return p; }
+    if (isInside(assetsDir, abs)) { remap.set(p, abs); skipped += 1; continue; }
     // G1-2: a multi-file splat capture — its whole folder, and the reference into the copy (its index or meta file).
     const folder = existsSync(abs) ? captureFolder(abs) : null;
     if (folder) {
       try {
-        const { dest, reused } = uniqueFolderDest(join(assetsDir, 'splats'), folder, relative(folder, abs));
-        if (!reused) { mkdirSync(dirname(dest), { recursive: true }); cpSync(folder, dest, { recursive: true }); copied += 1; }
+        const { dest, reused } = await uniqueFolderDest(join(assetsDir, 'splats'), folder, relative(folder, abs));
+        if (!reused) { mkdirSync(dirname(dest), { recursive: true }); await copyWhole(folder, dest, true); copied += 1; }
         remap.set(p, join(dest, relative(folder, abs)));
       } catch (e) {
         console.error('[projectFolder] capture folder copy failed', folder, e);
         remap.set(p, p);
         skipped += 1;
       }
-      return p;
+      continue;
     }
     const cat = categoryFor(abs);
-    if (!cat) { remap.set(p, p); skipped += 1; return p; }            // unknown type — leave external
-    if (!existsSync(abs)) { remap.set(p, p); missing.add(abs); skipped += 1; return p; }
+    if (!cat) { remap.set(p, p); skipped += 1; continue; }            // unknown type — leave external
+    if (!existsSync(abs)) { remap.set(p, p); missing.add(abs); skipped += 1; continue; }
     try {
-      const { dest, reused } = uniqueDest(join(assetsDir, cat), abs);
-      // STILL SYNCHRONOUS HERE, unlike the import path. Collect runs inside mapAssetPaths's
-      // synchronous visitor (returning the new path as it walks), so making it await would mean
-      // rebuilding the visitor — and Collect is an explicit, one-off batch the operator asked for and
-      // waits on, not something that happens under their hands while authoring.
-      if (!reused) { copyFileSync(abs, dest); copied += 1; }
+      const { dest, reused } = await uniqueDest(join(assetsDir, cat), abs);
+      if (!reused) { await copyWhole(abs, dest); copied += 1; }
       remap.set(p, dest);
     } catch (e) {
       console.error('[projectFolder] copy failed', abs, e);
       remap.set(p, p);
       skipped += 1;
     }
-    return p;
-  });
+  }
 
   // Second pass: rewrite references to the collected copies.
   const out = mapAssetPaths(data, (p) => remap.get(p) ?? p);
@@ -536,12 +587,13 @@ function collectInto(root: string, data: ProjectData): CollectResult {
   }
   if (added.length) out.assets = [...(out.assets ?? []), ...added];
 
-  return { data: out, copied, skipped, missing: [...missing] };
+  return { data: out, copied, skipped, missing: [...missing], remap: Object.fromEntries(remap), added };
 }
 
 // In-place: collect into the project's own folder (the destructive path — the renderer confirms first).
-export function collectAssets(projectFile: string, data: ProjectData): CollectResult {
-  return collectInto(dirname(projectFile), data);
+export function collectAssets(projectFile: string, data: ProjectData): Promise<CollectResult> {
+  const root = dirname(projectFile);
+  return inProject(root, () => collectInto(root, data));
 }
 
 // Non-destructive: pick a fresh folder and collect a self-contained copy there, leaving the current
@@ -558,5 +610,5 @@ export async function collectAssetsToFolder(win: BrowserWindow | null, data: Pro
     const c = win ? await dialog.showMessageBox(win, warn) : await dialog.showMessageBox(warn);
     if (c.response !== 1) return null;
   }
-  return { ...collectInto(root, data), projectFile };
+  return { ...await inProject(root, () => collectInto(root, data)), projectFile };
 }

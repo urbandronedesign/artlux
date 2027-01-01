@@ -1885,10 +1885,16 @@ export interface BakeEntry {
 
 // Result of a "Collect Assets" run.
 export interface CollectResult {
-  data: ProjectData;     // remapped project (asset paths now point into assets/, still absolute)
+  /** The project AS SENT, remapped (paths now point into assets/, still absolute). For a copy saved to another folder
+      only: collecting in place must not load it, the document may have been edited while the files were copied. */
+  data: ProjectData;
   copied: number;        // files copied into assets/
   skipped: number;       // references already collected / not collectable
   missing: string[];     // source paths that no longer exist on disk
+  /** Source path (as the document named it) → where it is now. Identity for anything left in place. */
+  remap: Record<string, string>;
+  /** Library rows the run made, for collected files the library did not have. */
+  added: AssetEntry[];
 }
 
 export interface AssetImportResult {

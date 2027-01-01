@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, timelineStart, timelineEnd, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
-import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
+import type { ProjectorCalibration, VpProjectData, ProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
 import { vpStore, newVpDocument } from '@artlux/plugin-virtual-production/renderer';
 import { resolveVpProjectedScene, withoutVpWorld, vpHideInner } from './services/vpProjection';
@@ -45,7 +45,7 @@ import { dockIntoActiveContext } from './services/dockBack';
 import './live/client';
 import { historyOp, hostConnected, hostDirtyNow, markSaved, subscribeHostDirty, subscribeHostConnect, setAutosaveEnabled, projectLoading, queryAutosave, discardAutosave } from './state/hostLink';
 import { shareEqual } from '../../shared/shareEqual';
-import { mapAudio, mapScene, mapScene3D, mapSurfaces, mapTimeline } from '../../shared/assetPaths';
+import { mapAssetPaths, mapAudio, mapScene, mapScene3D, mapSurfaces, mapTimeline } from '../../shared/assetPaths';
 import {
   registerCoreWorkspace, VIEWPORT_STAGE_2D, VIEWPORT_SCENE_3D, VIEWPORT_TIMELINE, VIEWPORT_SCENES,
   VIEWPORT_OUTPUTS, VIEWPORT_MACHINE,
@@ -111,7 +111,7 @@ import { trackingPlayback, trackingDrawable } from '@artlux/plugin-lidar-trackin
 import * as lightingPlayback from './services/lightingPlayback';
 import * as colorPlayback from './services/colorPlayback';
 import * as takeRecorder from './services/takeRecorder';
-import { Columns2, Maximize2, Minimize2 } from 'lucide-react';
+import { Columns2, Loader2, Maximize2, Minimize2 } from 'lucide-react';
 import { useHistory } from './hooks/useHistory';
 import { useToast, useConfirm } from './components/ui';
 import * as bakeStore from './services/bakeStore';
@@ -2686,9 +2686,15 @@ const App: React.FC = () => {
       projectorBrightness,
   });
 
+  // WHICH DOCUMENT IS OPEN, counted: every Open and New moves it on. Work that runs while the operator keeps editing
+  // (Collect Assets) reads it before and after, so it can tell "edited" from "another document now" — a path cannot,
+  // the same file may have been opened again.
+  const docGenRef = useRef(0);
+
   // Apply a loaded project (or rig-free project) to app state. Strips live colorData.
   const applyProjectData = (opened: any) => {
       projectLoading(); // E5/W3c: no autosave of a half-applied show under the previous project's name
+      docGenRef.current += 1; // another document — see docGenRef
       // THE TEST SOURCE (services/testSource.ts): ArtLux Calibrator opens on the UV checker; every
       // other build puts the show's own content back. Not on a handed recalibration job — that run
       // projects its markers and saves, and must hand the show back its project, not a test card.
@@ -3279,6 +3285,7 @@ const App: React.FC = () => {
       projectLoading();
       // File→New clears the undo stack — the fresh document shares no history with the outgoing one
       // (plans/timeline-undo.md §5.3). reset() replaces the old record()-here.
+      docGenRef.current += 1; // another document — see docGenRef
       resetHistory();
       setSurfaces(st.surfaces);
       setFixtures(st.fixtures);
@@ -3474,24 +3481,74 @@ const App: React.FC = () => {
       if (res) { applyProjectData(res.data); setCurrentProjectPath(res.path); refreshRecents(); checkAutosaveRef.current(res.path); }
   };
 
+  // ONE COLLECT AT A TIME, and said on screen while it runs: the copy is async (main keeps the show going), so nothing
+  // else shows that it is still working. The ref refuses a second start at once; the state draws the notice.
+  const collectingRef = useRef(false);
+  const [collecting, setCollecting] = useState(false);
+  const saveProjectRef = useRef(handleSaveProject); saveProjectRef.current = handleSaveProject;
+  const runCollect = async (job: () => Promise<void>) => {
+      if (collectingRef.current) { toast.info('Already collecting', 'Wait for the running copy to finish.'); return; }
+      collectingRef.current = true;
+      try { await job(); }
+      finally { collectingRef.current = false; setCollecting(false); }
+  };
+
   // Copy every referenced external asset into the project folder's assets/ tree, rewrite the
   // references to point there, then save (which stores them as folder-relative paths).
-  const handleCollectAssets = async () => {
-      if (!currentProjectPath) {
+  //
+  // ⚠ THE OPERATOR EDITS WHILE THE FILES ARE COPIED. So the snapshot main hands back is NOT loaded — it is the document
+  // as it was at the start, and loading it would silently take those edits away. Only the remap (old path → new) and
+  // the new library rows are applied, to the document as it is at that moment. Everything read after an await comes
+  // through a ref: this closure belongs to the render in which Collect was pressed.
+  const handleCollectAssets = () => runCollect(async () => {
+      const projectFile = currentProjectPathRef.current;
+      if (!projectFile) {
           toast.warn('No project folder yet', 'Create one with File → New Project, then collect assets.');
           return;
       }
-      const folder = currentProjectPath.replace(/\\/g, '/').split('/').slice(0, -1).join('/');
+      const generation = docGenRef.current;
+      const folder = projectFile.replace(/\\/g, '/').split('/').slice(0, -1).join('/');
       if (!await confirm({
           title: 'Collect assets into the project folder?',
-          message: `Copies every external file into\n  ${folder}/assets/\nand overwrites\n  ${currentProjectPath}\n\nThis modifies your project in place and can't be undone.`,
+          message: `Copies every external file into\n  ${folder}/assets/\nand overwrites\n  ${projectFile}\n\nThis modifies your project in place and can't be undone.`,
           confirmLabel: 'Collect', danger: true,
       })) return;
+      const sameDocument = () => docGenRef.current === generation && currentProjectPathRef.current === projectFile;
+      if (!sameDocument()) return;
+      setCollecting(true);
       try {
-          const res = await window.artlux?.collectAssets?.(currentProjectPath, buildProjectData());
+          const res = await window.artlux?.collectAssets?.(projectFile, buildProjectDataRef.current());
           if (!res) return;
-          applyProjectData(res.data);
-          await window.artlux?.saveProject?.(res.data, currentProjectPath);
+          if (!sameDocument()) {
+              toast.warn('Collected files were not applied', `The project was closed or changed while they were copied. The copies are in ${folder}/assets/; no project was modified.`);
+              return;
+          }
+          // Each setter is an updater over the LATEST value, through the one list of places a path can live
+          // (shared/assetPaths), as Relink does. Library rows and bakes go through mapAssetPaths on their slice alone.
+          const remap = new Map(Object.entries(res.remap));
+          const at = (p: string): string => remap.get(p) ?? p;
+          const inSlice = <K extends 'assets' | 'bakes'>(key: K, value: unknown) => mapAssetPaths({ [key]: value } as unknown as ProjectData, at)[key];
+          setSurfaces(prev => mapSurfaces(prev, at));
+          setScene3D(s => mapScene3D(s, at));
+          setTimeline(t => mapTimeline(t, at));
+          setScenes(prev => prev.map(s => mapScene(s, at)));
+          setAudioMix(m => mapAudio(m, at));
+          setBakes(prev => inSlice('bakes', prev) as BakeEntry[]);
+          setAssets(prev => {
+              const next = inSlice('assets', prev) as AssetEntry[];
+              const have = new Set(next.map(a => normPath(a.path)));
+              return [...next, ...res.added.filter(a => !have.has(normPath(a.path)))];
+          });
+          // "Can't be undone": an older undo step would bring the outside paths back into half of the document (the
+          // library and the bakes are not on the undo stack).
+          resetHistory();
+          // The setters have not committed yet, so building the file now would write the OLD paths. Wait for the
+          // commit, then save by the ordinary Save of the NEW render (see commitWaiters).
+          await afterCommit();
+          if (!sameDocument() || !await saveProjectRef.current()) {
+              toast.warn('Collected, but the project was not saved', `The copies are in ${folder}/assets/. Save the project to keep the new paths.`);
+              return;
+          }
           refreshRecents();
           const detail: string[] = [];
           if (res.skipped) detail.push(`${res.skipped} already collected or not collectable.`);
@@ -3500,30 +3557,36 @@ const App: React.FC = () => {
       } catch (err) {
           toast.error('Collect failed', String((err as Error)?.message ?? err));
       }
-  };
+  });
 
   // Non-destructive: collect a self-contained copy into a fresh folder, leaving the current file and
   // working directory untouched (pick target → collect → save the copy; no applyProjectData). Offers
-  // to open the copy afterwards.
-  const handleCollectCopyToFolder = async () => {
+  // to open the copy afterwards. The copy is the project as it was when the command was given.
+  const handleCollectCopyToFolder = () => runCollect(async () => {
       try {
-          const res = await window.artlux?.collectAssetsTo?.(buildProjectData());
+          const sent = buildProjectDataRef.current();
+          setCollecting(true);
+          const res = await window.artlux?.collectAssetsTo?.(sent);
           if (!res) return;
           await window.artlux?.saveProject?.(res.data, res.projectFile);
           refreshRecents();
+          setCollecting(false);
           const extra: string[] = [];
           if (res.skipped) extra.push(`${res.skipped} already collected.`);
           if (res.missing.length) extra.push(`${res.missing.length} missing.`);
           toast.success(`Copied ${res.copied} asset${res.copied === 1 ? '' : 's'} to a new folder`, extra.join(' '));
+          // Opening the copy replaces what is on screen, so say it when that holds work the copy does not.
+          const edited = signatureOf(buildProjectDataRef.current()) !== signatureOf(sent);
           if (await confirm({
               title: 'Open the collected copy?',
-              message: `Saved to\n  ${res.projectFile}\n\nYour current project was not modified.`,
-              confirmLabel: 'Open copy',
+              message: `Saved to\n  ${res.projectFile}\n\nYour current project was not modified.`
+                  + (edited ? '\n\nThe project changed while the files were copied. Those changes are NOT in the copy: save before you open it, or they are lost.' : ''),
+              confirmLabel: 'Open copy', danger: edited,
           })) handleOpenRecent(res.projectFile);
       } catch (err) {
           toast.error('Collect copy failed', String((err as Error)?.message ?? err));
       }
-  };
+  });
 
   // ---- Asset library ----
   // Import media of a type: copy into the project's assets/<cat>/ and add library entries.
@@ -5912,6 +5975,14 @@ const App: React.FC = () => {
             <p.Component onClose={() => setOpenModals((s) => { const n = new Set(s); n.delete(p.id); return n; })} />
           </ErrorBoundary>
         : null)}
+
+      {/* A copy runs in main while the operator keeps working, so it says so for as long as it lasts (a toast would be
+          gone after seconds). Bottom centre: the toasts and the update card own the right corner. */}
+      {collecting && (
+        <div role="status" aria-live="polite" className="fixed bottom-9 left-1/2 -translate-x-1/2 z-toast pointer-events-none flex items-center gap-2 bg-surface-2 border border-line-2 rounded-md shadow-e2 px-3 py-2 text-xs text-fg-1">
+          <Loader2 size={13} className="animate-spin text-accent" /> Collecting assets…
+        </div>
+      )}
 
       {update && (
         <UpdateNotice
