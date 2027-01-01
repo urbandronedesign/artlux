@@ -13648,6 +13648,22 @@ check(
   },
 );
 
+check(
+  'a still picture on a projector is uploaded once, and the operator\'s own input still repaints it',
+  'A finished still has a generation, so the projector window neither uploads nor redraws it on every vsync. Then nothing ' +
+  'else repaints for free: a dragged warp handle has to ask for it, or the wall follows the handle 4 times a second. ' +
+  'The numbers are negative because the GL class compares them with the counter of pushed frames (a collision skips an upload).',
+  () => {
+    const P = read('src/renderer/projector/ProjectorApp.tsx');
+    const G = read('src/renderer/projector/stillGeneration.ts');
+    const problems = [];
+    for (const f of ['setPin', 'setWarp']) if (!new RegExp(`const ${f} = [^\\n]*paintDirtyRef\\.current\\+\\+`).test(P)) problems.push(`${f} no longer asks for a repaint`);
+    if (!/stillVersion\(/.test(P)) problems.push('a still has no generation: uploaded on every vsync again');
+    if (!/const gen = --last;/.test(G)) problems.push('still generations no longer count down from zero');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 // ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
 check(
   'ArtLux Interactive has the DMX code that Show has now',

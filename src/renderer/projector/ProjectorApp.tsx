@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Surface, SourceType } from '../types';
 import { defaultCornerPin, defaultSoftEdge, type CornerPin, type BezierWarp, type SoftEdge } from '../../../shared/protocol';
-import { syncSurfaces, getDrawable, resolveSource } from '../services/surfaceMedia';
+import { syncSurfaces, getDrawable, getDrawableGeneration, resolveSource } from '../services/surfaceMedia';
 import { timeline as engine } from '../services/timeline';
 import type { BootPhase } from '../services/bootGate'; // type-only — erased, no module edge
 import { ProjectorGL } from './ProjectorGL';
@@ -10,6 +10,7 @@ import { makeBezierWarp, tessellateBezier, evalBezier, hasResidualWarp, BEZIER_C
 import type { MainToProjector, ProjectorToMain, ProjectorRender } from './bridge';
 import { HeldPicture } from './HeldPicture';
 import { outputTitle } from './outputTitle';
+import { createStillGenerations, stillVersion } from './stillGeneration';
 import { activateRendererPlugins } from '../host/plugins';
 import { keymap } from '../shortcuts/keymapStore';
 import { eventToChord } from '../shortcuts/chord';
@@ -98,7 +99,7 @@ const NO_FEATHER = defaultSoftEdge();
 //   draws    — rAF passes that reached the GL draw
 //   uploads  — passes that carried a NEW picture; this is the number that must match the source fps
 // Read with window.__artluxProjStats().
-const projStats = { received: 0, draws: 0, uploads: 0, skipped: 0, lastGen: -1, since: 0 };
+const projStats = { received: 0, draws: 0, uploads: 0, skipped: 0, lastGen: NaN, since: 0 };
 if (typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>)['__artluxProjStats'] = () => {
     const secs = (performance.now() - projStats.since) / 1000;
@@ -137,6 +138,9 @@ export const ProjectorApp: React.FC = () => {
   // Ticks once per streamed frame received from main. Handed to ProjectorGL.draw so an unchanged
   // generation skips the texture upload — frames arrive at ~30 fps but we draw at display rate.
   const frameGenRef = useRef(0);
+  // The same for a STILL picture drawn here (an image, or a slice of one): a number per finished drawable, negative
+  // so it can never be mistaken for a pushed frame's. See stillGeneration.ts for what is allowed one.
+  const stillGensRef = useRef<ReturnType<typeof createStillGenerations> | null>(null);
   // Producer liveness. `lastMsgRef` is stamped by EVERY inbound port message (the one choke point);
   // `producerLostRef` edge-triggers the blackout + its single report, so the rAF neither re-reports
   // at 60 Hz nor re-renders React on every frame of an outage. Seeded now, which gives the handshake
@@ -217,8 +221,11 @@ export const ProjectorApp: React.FC = () => {
     syncSurfaces(self ? all : all.filter(OWNS_NO_MEDIA), playing);
   };
 
-  const setPin = (n: CornerPin) => { pinRef.current = n; setPinState(n); };
-  const setWarp = (n: BezierWarp | null) => { warpRef.current = n; setWarpState(n); };
+  // Both bump the repaint counter: a handle being dragged or nudged is this window's own input, with no message
+  // behind it. Over a streamed video the next frame repainted anyway; over a still picture nothing else would, and
+  // the wall would follow the handle only at the REPAINT_MS backstop.
+  const setPin = (n: CornerPin) => { pinRef.current = n; paintDirtyRef.current++; setPinState(n); };
+  const setWarp = (n: BezierWarp | null) => { warpRef.current = n; paintDirtyRef.current++; setWarpState(n); };
   const send = (m: ProjectorToMain) => portRef.current?.postMessage(m);
   // Projector-panel plugins (e.g. calibration's pattern/crosshair/render overlay) subscribe to the
   // main→projector message stream and send acks back through this stable context.
@@ -648,7 +655,9 @@ export const ProjectorApp: React.FC = () => {
       //
       // ⚠ The sign is DOM, so an NDI send of this output carries the BLACK, not the words. That is the
       // right way round — an NDI consumer is another machine's input, not a person to be told things.
-      if (bootingRef.current) { gl.draw(null, opts); return; }
+      // (Every early path below that draws something else forgets what was painted — `paintedRef.current.gen` — or a
+      // still picture coming back with the same number could be skipped while this other frame is on the wall.)
+      if (bootingRef.current) { gl.draw(null, opts); paintedRef.current.gen = undefined; return; }
       // ── UPLOAD THE BAKED MAP, ONCE, BEFORE THE BRANCH IT DECIDES ────────────────────────────────
       // Done here rather than in the message handler because the GL context only exists inside this
       // loop's closure, and a map can arrive before the canvas has one. Done BEFORE the
@@ -690,6 +699,7 @@ export const ProjectorApp: React.FC = () => {
       // output nobody has nudged is pixel-identical and cost-identical to before this existed. That is
       // the whole safety property; see hasResidualWarp for why it is not just `warp == null`.
       if (calibRenderRef.current) {
+        paintedRef.current.gen = undefined;
         const src = panelSourceRef.current;
         const consume = !!src && hasResidualWarp(pinRef.current, warpRef.current);
         if (consume !== consumingPanelRef.current) {
@@ -767,6 +777,7 @@ export const ProjectorApp: React.FC = () => {
             message: `no message from the main window for ${Math.round((now - lastMsgRef.current) / 1000)}s (output "${surfaceRef.current?.name ?? '?'}")` });
         }
         gl.draw(null, opts);
+        paintedRef.current.gen = undefined;
         return;
       }
       if (producerLostRef.current) { producerLostRef.current = false; setConnected(true); }
@@ -778,6 +789,7 @@ export const ProjectorApp: React.FC = () => {
         gl.drawComposited(srcSize.w, srcSize.h,
           (rgl) => rch.renderSource!(rgl, s, { timeMs: now, getLayerDrawable: (id) => engine.getLayerDrawable(id) }),
           opts);
+        paintedRef.current.gen = undefined;
       } else {
         // For HAP LAYER content getDrawable returns this window's locally-decoded canvas; for
         // other streamed sources it's null, so we fall back to the frame pushed from main.
@@ -786,7 +798,18 @@ export const ProjectorApp: React.FC = () => {
         if (s) {
           // Classified by the EFFECTIVE type (a slice's source), but drawn from the surface itself —
           // getDrawable resolves the crop, so a slice hands back only its own region.
-          if (SELF_RENDER.has(effTypeRef.current)) src = getDrawable(s);
+          if (SELF_RENDER.has(effTypeRef.current)) {
+            src = getDrawable(s);
+            // A finished still gets a generation, so it is uploaded once and not repainted on every vsync. Everything
+            // else drawn here is procedural or moving and keeps none: upload every frame.
+            const version = src && effTypeRef.current === SourceType.IMAGE ? stillVersion({
+              surfaceType: s.content.type, sourceType: effTypeRef.current,
+              isBitmap: src instanceof ImageBitmap, isCanvas: src instanceof HTMLCanvasElement,
+              generation: getDrawableGeneration(s), sliceRect: s.content.sliceRect,
+              width: (src as { width?: number }).width as number, height: (src as { height?: number }).height as number,
+            }) : null;
+            if (src && version !== null) srcGen = (stillGensRef.current ??= createStillGenerations())(src as object, version);
+          }
           else if (STREAMED.has(effTypeRef.current)) {
             src = getDrawable(s);
             // Only the pushed ImageBitmap carries a generation. A locally-decoded drawable is a
@@ -813,7 +836,7 @@ export const ProjectorApp: React.FC = () => {
         // windows visible 55.4 draws/s and p95 49.6 ms, versus 59.5 and 33.8 with two of them
         // covered — the cost tracks how many are compositing, not which one has focus).
         //
-        // ONLY the streamed-bitmap path can be skipped, and the conditions are deliberately narrow:
+        // ONLY a streamed bitmap or a finished still can be skipped, and the conditions are deliberately narrow:
         //   · `srcGen !== undefined` — a generation is the only honest "these pixels are the same"
         //     signal. A locally-decoded drawable (HAP, or mp4 in a window that decodes its own) is a
         //     live canvas/VideoFrame mutating IN PLACE, so it carries none and must always repaint.
@@ -826,7 +849,9 @@ export const ProjectorApp: React.FC = () => {
         //
         // Safe to simply not draw: the context is created without preserveDrawingBuffer, so the last
         // presented frame stays on screen. It is CLEARING and then not drawing that would go black.
-        const vw = window.innerWidth, vh = window.innerHeight;
+        // The DRAWING BUFFER's size, not the CSS size: a move to a display with another scale factor resizes (and so
+        // clears) the buffer while innerWidth/innerHeight stay as they were.
+        const vw = canvas.width, vh = canvas.height;
         const canSkip = srcGen !== undefined && srcGen === paintedRef.current.gen
           && paintDirtyRef.current === paintedRef.current.dirty
           && vw === paintedRef.current.w && vh === paintedRef.current.h

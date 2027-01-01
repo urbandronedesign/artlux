@@ -225,6 +225,8 @@
   native engine could stay on its last picture for good. It now starts again; an output that keeps failing is shown by
   the app itself.
 - **A damaged video file no longer stops the outputs.** It is refused with a message in the log.
+- **A still picture on a projector costs almost nothing.** It is drawn when it changes, not 60 times a second (outputs the
+  app draws itself: macOS, Linux, and those the native engine leaves to it).
 
 ## ArtLux Interactive 0.40.0-rc.2 — pre-release, for testing
 
