@@ -13715,6 +13715,17 @@ check(
   },
 );
 
+check(
+  'the build is minified without mangling names',
+  'A crash log is read by its function and component names (no source map is shipped). And keepNames is no way round it: ' +
+  'its __name helper ends up inside functions turned into workers with toString() (DRACOLoader, mediabunny), which then fail.',
+  () => {
+    const V = stripComments(read('electron.vite.config.ts'));
+    if (!/minifyIdentifiers: false/.test(V) || /keepNames/.test(V)) return 'electron.vite.config.ts mangles names, or uses keepNames';
+    return (V.match(/^\s+minify,$/gm) ?? []).length === 3 ? null : 'main, preload and renderer are not all minified the same way';
+  },
+);
+
 // ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
 check(
   'ArtLux Interactive has the DMX code that Show has now',

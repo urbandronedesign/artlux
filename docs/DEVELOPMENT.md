@@ -653,6 +653,12 @@ main or preload code requires (or a dependency of that) is missing, or when `nod
 else. It reads literal `require()` / `import()` only; a package loaded by a computed name is not seen.
 `npm run package` / `package:dir` (the combined app) do not run this check.
 
+**The build is minified, names kept.** Whitespace and syntax are minified, identifiers are not, so a stack
+in a crash log still names its functions and React components (no source map is shipped or archived; to
+get line numbers back, rebuild the tag with `minify` off). Do not switch to mangled names with `keepNames`:
+its `__name` helper ends up inside functions that libraries turn into workers with `toString()` (three's
+DRACOLoader, mediabunny), and those workers then fail. `npm run dev` is not minified.
+
 **One profile, one lock.** The Calibrator pins `userData` to Show's `%APPDATA%\ArtLux`
 (`src/main/appPaths.ts`, unless `--user-data-dir` is given) — prefs, recents and the remembered
 calibration file are the machine's. Only the layout (`layoutStateCalibrator`) and the logs

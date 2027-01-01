@@ -80,11 +80,21 @@ if (!['stable', 'dev'].includes(ARTLUX_CHANNEL)) {
 const ARTLUX_DLSS = process.env.ARTLUX_DLSS === '1';
 const define = { __ARTLUX_APP__: JSON.stringify(ARTLUX_APP), __ARTLUX_CHANNEL__: JSON.stringify(ARTLUX_CHANNEL), __ARTLUX_DLSS__: JSON.stringify(ARTLUX_DLSS) };
 
+// MINIFIED, BUT WITH THE NAMES LEFT ALONE. Crash logs (ErrorBoundary, faultReporter, the machine log) carry the stack
+// and React's component stack, and no source map is shipped or kept, so mangled names could not be read back.
+// Do NOT trade this for mangling + `keepNames`: keepNames injects a `__name` helper, and code that builds a worker
+// from `fn.toString()` (three's DRACOLoader, mediabunny) then throws "__name is not defined" inside the worker.
+// Off under `npm run dev`, so that main-process stacks there keep their lines.
+const minify = process.env.NODE_ENV_ELECTRON_VITE === 'development' ? false : ('esbuild' as const);
+const esbuild = { minifyIdentifiers: false, minifySyntax: true, minifyWhitespace: true };
+
 export default defineConfig({
   main: {
     define,
+    esbuild,
     build: {
       outDir: 'out/main',
+      minify,
       // `showHost` is the Show Host utilityProcess (E5/W3): forked by main/showHost.ts from
       // out/main/showHost.js, so it has to be its own entry in the MAIN build (Node target).
       rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts'), showHost: resolve(__dirname, 'src/showhost/index.ts') } },
@@ -95,8 +105,10 @@ export default defineConfig({
   },
   preload: {
     define,
+    esbuild,
     build: {
       outDir: 'out/preload',
+      minify,
       rollupOptions: { input: { index: resolve(__dirname, 'src/preload/index.ts') } },
     },
     resolve: {
@@ -105,9 +117,11 @@ export default defineConfig({
   },
   renderer: {
     define,
+    esbuild,
     root: 'src/renderer',
     build: {
       outDir: 'out/renderer',
+      minify,
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
