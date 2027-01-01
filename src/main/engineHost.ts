@@ -924,7 +924,9 @@ function spawnEngine(): void {
     // The previews went with the engine: the editor decodes its films again (its freshness window ends at once).
     enginePreview.reset();
     // THE WIRE GOES BACK TO THE APP FIRST — before anything else is decided about this death.
-    if (owns && owns.pid === (proc.pid ?? null)) { holdWire('the engine exited'); setOwns(null, 'the engine exited'); }
+    // Not when the app is quitting: its blackout is on the wire by then, and holding would light the rig again and
+    // leave it lit (test-engine-hold Q).
+    if (owns && owns.pid === (proc.pid ?? null)) { if (!stopping) holdWire('the engine exited'); setOwns(null, 'the engine exited'); }
     if (projOwns && projOwns.pid === (proc.pid ?? null)) { holdProjectors('the engine exited'); setProjOwns(null, 'the engine exited'); }
     failAudio('the engine exited');   // E3m: an answer that will never come
     failBakes('the engine exited during the bake');   // E6a: the same

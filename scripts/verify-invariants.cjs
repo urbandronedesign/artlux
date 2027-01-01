@@ -13685,6 +13685,16 @@ check(
   },
 );
 
+check(
+  'a quitting app does not hold the engine\'s last frame on the wire',
+  'Quit sends its blackout, then the engine exits. The exit handler used to put the engine\'s last frame back for a ' +
+  'restart that was never coming: the lights stayed on with no app running (scripts/test-engine-hold.cjs, phase Q).',
+  () => {
+    const holds = stripComments(read('src/main/engineHost.ts')).split('\n').filter((l) => l.includes("holdWire('the engine exited')"));
+    return holds.length === 1 && /if \(!stopping\) holdWire/.test(holds[0]) ? null : 'the exit handler holds the wire while the app is quitting';
+  },
+);
+
 // ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
 check(
   'ArtLux Interactive has the DMX code that Show has now',
