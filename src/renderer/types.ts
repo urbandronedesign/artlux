@@ -458,7 +458,7 @@ export interface SurfaceContent {
   textBody?: string;        // the copy itself; "\n" separates lines
   // LAYOUT — any change re-shapes and re-rasterises.
   textFont?: string;        // family name, as the machine reports it (see the font list IPC)
-  textFontAsset?: string;   // …or the id of a font in the project's asset library, which TRAVELS
+  textFontAsset?: string;   // …or a font FILE of the project (its path), which TRAVELS
   textWeight?: number;      // 100..900
   textItalic?: boolean;
   textSize?: number;        // FRACTION OF SURFACE HEIGHT, not px — so type keeps its proportion when

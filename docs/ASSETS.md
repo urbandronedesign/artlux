@@ -27,11 +27,14 @@ interface AssetEntry {            // shared/protocol.ts (re-exported from render
 // ProjectData.assets?: AssetEntry[]   — video/image/model entries (takes live in Timeline.trackingTakes)
 ```
 
-An asset path can be referenced in exactly these places (the same set `mapAssetPaths` walks):
-`Surface.content.url` (video/image), `Scene3D.models[].path` (model), `Timeline.clips[].path` (video
-+ tracking), `Timeline.trackingTakes[].path` (takes). `assetLibrary.usageForPath()` matches a path
-(normalized for Windows separators/case) across surfaces, scene models and clips to produce the
-**used N× / unused** badges and the manager's clickable usage list.
+**Where a file is named is decided in one place: `shared/assetPaths.ts`.** Saving, loading, Collect Assets, the
+allowlist, the **used N×** count, Relink and the import from another project all go through its visitors: a surface's or
+clip's content (`CONTENT_PATHS`: the film or picture, and a text's font), a model's `.glb` and the `.blend` it is edited
+from, a scene's HDRI, clips, takes, sounds and bakes, in the live project and in every scene. Never write a second list:
+three did, and a font in use read as unused. `npm run test:asset-paths` holds them together on real files.
+`assetLibrary.usageForPath()` matches a path (normalized for Windows separators/case) to produce the **used N× / unused**
+badges and the manager's clickable usage list. Takes are not a use of themselves, and an HDRI is not counted: it is no
+library item.
 
 ## Where it lives
 
@@ -104,7 +107,8 @@ thing to look for.
 | `ASSET_EXISTS(paths[])` | invoke | `boolean[]` — drives the **missing** badge. |
 
 Copy uses the existing `uniqueDest` (de-dupes by name/size). `categoryFor`/`ASSET_CATEGORIES` map
-extensions → `assets/{video,images,models,audio,tracking,fonts}/`.
+extensions → `assets/{video,images,models,audio,tracking,fonts,splats,environments}/`. `splats` (scans) and `environments`
+(the `.hdr` / `.exr` a 3D scene is lit by) have a folder and no library type: they are chosen in the scene.
 
 **Fonts** (`assets/fonts/`, `.ttf .otf .ttc .woff .woff2`) are the category with the sharpest reason to
 exist. A [text surface](TEXT.md) can simply *name* a font family, which costs nothing and is lost the

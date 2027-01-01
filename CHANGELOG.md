@@ -217,6 +217,14 @@
   *strobe* had no list to choose from. Now each part is in the list, also a reset, and the channel rests where the file
   says. Files in other scripts than Latin no longer replace each other. **Lamps you imported before stay as they are:**
   import the file again to get this, then look at the lamp's values once.
+- **Fonts, `.blend` files and HDRIs are no longer left behind.** *Collect Assets* left the HDRI of a 3D scene on the PC
+  where the show was made and did not say so. A show imported from another project came without its fonts, its `.blend`
+  files and its HDRI, and one with a scan did not import at all. A font in use was shown as unused, and *Relink* did not
+  change it. **Use *Collect Assets* again** in a project with an HDRI before you move it.
+- **A projector whose picture stops comes back by itself.** After a fault of the graphics card, or of one output, the
+  native engine could stay on its last picture for good. It now starts again; an output that keeps failing is shown by
+  the app itself.
+- **A damaged video file no longer stops the outputs.** It is refused with a message in the log.
 
 ## ArtLux Interactive 0.40.0-rc.2 — pre-release, for testing
 

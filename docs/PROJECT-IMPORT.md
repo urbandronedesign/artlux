@@ -108,7 +108,8 @@ A dropped reference is always reported, never silent. The usual causes:
 ### Media
 
 Every file the selection references is copied into your project's `assets/`, so the result stays
-portable. Identical files are not duplicated; a file with the same *name* but different *contents* is
+portable: films, pictures, sounds, takes, fonts, models with the `.blend` they are edited from, scans and the HDRI of a
+scene. Identical files are not duplicated; a file with the same *name* but different *contents* is
 kept separately (`logo.png`, `logo-1.png`) — the comparison is byte-for-byte, never name-and-size.
 
 A source file that is missing on disk is reported and imported as a reference: the clip will read as

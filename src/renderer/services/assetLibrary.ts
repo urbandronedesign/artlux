@@ -7,6 +7,7 @@
 import type { AssetEntry, AssetType, AudioClip, Surface, Timeline, TrackingTakeRef } from '../types';
 import type { Scene3D } from '../../../shared/protocol';
 import { SourceType, timelineAudioClips } from '../types';
+import { isFilePath, mapClip, mapContent, mapModel } from '../../../shared/assetPaths';
 
 // Normalize a path for cross-reference equality (Windows: backslashes + case-insensitive).
 export const normPath = (p: string): string => (p || '').replace(/\\/g, '/').toLowerCase();
@@ -60,25 +61,14 @@ export function usageIndex(refs: ProjectRefs): Map<string, AssetUsage> {
     if (!b) { b = { s: new Set(), m: new Set(), c: new Set(), a: new Set() }; sets.set(key, b); }
     return b;
   };
-  for (const s of refs.surfaces) {
-    const url = (s.content as { url?: string })?.url;
-    if (url) at(normPath(url)).s.add(s.id);
-  }
-  for (const sc of refs.scene3D) {
-    for (const m of sc?.models ?? []) {
-      if (m.path) at(normPath(m.path)).m.add(m.id);
-      // A model's native .blend is in use too — it is what the operator edits and what re-exports.
-      if (m.source) at(normPath(m.source)).m.add(m.id);
-    }
-  }
+  // WHICH fields name a file is not decided here: the shared visitors show us every one of them (their result is not
+  // used). This index had its own list, and a font in use read as unused, so it was deleted without a question.
+  const seen = (add: (b: Buckets) => void) => (p: string): string => { add(at(normPath(p))); return p; };
+  for (const s of refs.surfaces) mapContent(s.content, seen(b => b.s.add(s.id)));
+  // (A scene's HDRI is not counted: it is no library item, so nobody can ask about it or delete it here.)
+  for (const sc of refs.scene3D) for (const m of sc?.models ?? []) mapModel(m, seen(b => b.m.add(m.id)));
   for (const tl of refs.timelines) {
-    for (const c of tl.clips ?? []) {
-      if (c.path) at(normPath(c.path)).c.add(c.id);
-      // A generalized content clip carries its file on `content.url` — mapAssetPaths maps it, this index
-      // never counted it. An image placed by drag-and-drop was deletable with NO warning at all.
-      const cu = (c.content as { url?: string } | undefined)?.url;
-      if (cu) at(normPath(cu)).c.add(c.id);
-    }
+    for (const c of tl.clips ?? []) mapClip(c, seen(b => b.c.add(c.id)));
     // NB: `trackingTakes[].path` is deliberately NOT counted here, even though mapAssetPaths maps it.
     // A take's library entry IS its trackingTakes row (takeToAsset), so counting the row would make
     // every take report a use OF ITSELF: the delete confirm would fire for an unplaced take, and
@@ -87,10 +77,10 @@ export function usageIndex(refs: ProjectRefs): Map<string, AssetUsage> {
     // it is already counted by the loop above — which is what gates the confirm.
     // Wave B: this timeline's OWN audio. Derived from `timelines` rather than a new ProjectRefs field,
     // because the list App passes already spans the global doc + every scene's timeline.
-    for (const c of timelineAudioClips(tl)) if (c.path) at(normPath(c.path)).a.add(c.id);
+    for (const c of timelineAudioClips(tl)) if (isFilePath(c.path)) at(normPath(c.path)).a.add(c.id);
   }
   for (const c of refs.audioClips) {
-    if (c.path) at(normPath(c.path)).a.add(c.id);
+    if (isFilePath(c.path)) at(normPath(c.path)).a.add(c.id);
   }
   const map = new Map<string, AssetUsage>();
   for (const [key, b] of sets) {

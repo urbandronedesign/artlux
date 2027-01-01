@@ -3944,7 +3944,7 @@ check(
     if (!/bakes\?:\s*BakeEntry\[\]/.test(read('shared/protocol.ts'))) {
       problems.push('ProjectData.bakes is gone — a bake would have to live on a Surface, which a scene recall reverts');
     }
-    const pf = stripComments(read('src/main/projectFolder.ts'));
+    const pf = stripComments(read('shared/assetPaths.ts'));
     const mapBody = fnBody(pf, 'mapAssetPaths') ?? '';
     if (!/bakes/.test(mapBody)) {
       problems.push('mapAssetPaths never visits `bakes` — relativize, resolve AND collect would all skip the rendered file, and it would not even appear in CollectResult.missing');
@@ -4099,9 +4099,9 @@ check(
   'One table (CONTENT_PATHS) read by one visitor (mapContent) is what makes a new type a one-line ' +
   'change that cannot be half-done.',
   () => {
-    const F = 'src/main/projectFolder.ts';
+    const F = 'shared/assetPaths.ts';
     if (!exists(F)) return `${F} is gone`;
-    const src = read(F);
+    const src = read(F).replace(/(function \w+)<T>/g, '$1'); // fnBody reads plain signatures
     const problems = [];
     if (!/const CONTENT_PATHS\s*:/.test(src)) problems.push('CONTENT_PATHS is gone — the path rule has been inlined somewhere again');
     if (!/function mapContent\s*\(/.test(src)) problems.push('mapContent is gone — the two call sites are deriving the rule separately again');
@@ -4110,7 +4110,7 @@ check(
     else if (!/mapContent\(/.test(surfaces)) problems.push('mapSurfaces no longer routes through mapContent');
     const timeline = fnBody(src, 'mapTimeline');
     if (!timeline) problems.push('could not find mapTimeline');
-    else if (!/mapContent\(/.test(timeline)) problems.push('mapTimeline no longer routes clip content through mapContent — a clip of a new content type would go unmapped');
+    else if (!/mapClip\(/.test(timeline) || !/mapContent\(/.test(fnBody(src, 'mapClip') ?? '')) problems.push('mapTimeline no longer routes clip content through mapContent — a clip of a new content type would go unmapped');
     // A hand-written type test in either visitor is the shape that drifted; the table is the only
     // place a content type may be named.
     for (const [name, body] of [['mapSurfaces', surfaces], ['mapTimeline', timeline]]) {
@@ -4118,6 +4118,20 @@ check(
         problems.push(`${name} tests a content type inline again instead of reading CONTENT_PATHS`);
       }
     }
+    // …and nobody keeps a list of their own. Three did (found 2027-01-01): a font in use read as unused, a relinked font
+    // kept its old path, an imported show came without its fonts, .blend files and HDRI (npm run test:asset-paths).
+    for (const [f, uses] of [
+      ['src/main/projectFolder.ts', ['mapAssetPaths']],
+      ['src/renderer/services/assetLibrary.ts', ['mapContent', 'mapModel', 'mapClip']],
+      ['src/renderer/services/projectImport.ts', ['mapContent', 'mapScene', 'mapSurfaces']],
+      ['src/renderer/App.tsx', ['mapSurfaces', 'mapScene3D', 'mapTimeline', 'mapScene', 'mapAudio']],
+    ]) {
+      const code = stripComments(read(f));
+      if (!/from '[./]*shared\/assetPaths'/.test(code)) problems.push(`${f} no longer reads shared/assetPaths`);
+      for (const u of uses) if (!new RegExp(`\\b${u}\\(`).test(code)) problems.push(`${f} no longer uses ${u}`);
+      if (/function (mapContent|mapSurfaces|mapTimeline|mapScene3D|mapAssetPaths)\b/.test(code)) problems.push(`${f} has a path visitor of its own again`);
+    }
+    if (!/environments: \['hdr', 'exr'\]/.test(read('src/main/projectFolder.ts'))) problems.push('an HDRI has no assets/ folder: Collect Assets leaves it behind and does not say so');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -7526,8 +7540,8 @@ check(
     for (const f of ['src/renderer/components/Simulator3D/useModelUrls.ts', 'plugins/calibration/src/CalibProjector.tsx', 'plugins/calibration/src/venueRegistrar.ts']) {
       if (!stripComments(read(f)).includes('onBlendUpdated')) bad.push(`${f} does not reload on BLEND_UPDATED`);
     }
-    const pf = stripComments(read('src/main/projectFolder.ts'));
-    if (!/m\?\.source/.test(pf)) bad.push('projectFolder.mapScene3D no longer maps SceneModel.source');
+    const pf = stripComments(read('shared/assetPaths.ts'));
+    if (!/m\?\.source/.test(pf)) bad.push('assetPaths.mapModel no longer maps SceneModel.source');
     const app = stripComments(read('src/renderer/App.tsx'));
     const i = app.indexOf('const handleAddModel');
     if (i < 0 || !app.slice(i, i + 2500).includes("origin: 'file'")) bad.push("handleAddModel no longer gives a .blend origin: 'file'");
@@ -10223,7 +10237,7 @@ check(
     const E = read('src/renderer/services/envAtlas.ts');
     const RM = read('src/renderer/components/Simulator3D/RenderedMode.tsx');
     const M = read('src/main/envAtlas.ts');
-    const PF = read('src/main/projectFolder.ts');
+    const PF = read('shared/assetPaths.ts');
     if (!/const pano = envPath \? await loadPanorama\(envPath\) : null;/.test(RM) || !/pm\.fromEquirectangular\(pano as never\)/.test(RM)) problems.push('the editor no longer prefilters the shared panorama (loadPanorama)');
     if (!/const tex = await loadPanorama\(path\);/.test(E) || !/pm\.fromEquirectangular\(tex as never\)/.test(E) || !/readRenderTargetPixelsAsync\(rt, 0, 0, rt\.width, rt\.height\)/.test(E)) problems.push('the engine’s atlas is no longer three’s prefilter of the shared panorama, read back whole');
     if (!/envAtlasGet\(path, THREE\.REVISION\)/.test(E) || !/\$\{path\}\|\$\{st\.size\}\|\$\{st\.mtimeMs\}\|\$\{rev\}\|atlas1/.test(M)) problems.push('the atlas cache key lost the file’s size / date or three’s revision (a stale atlas would be read)');
@@ -11141,7 +11155,7 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     const N = read('engine/artlux-engine/src/splatnet.rs');
     const M = read('src/main/splatNet.ts');
-    const P = read('src/main/projectFolder.ts');
+    const P = read('shared/assetPaths.ts');
     const problems = [];
     if (/std::fs::File::open\(&f\.path\)|std::fs::File::open\(&ff\.path\)|std::fs::File::open\(&sf\.path\)/.test(S + V)) problems.push('a pager read opens the path as a file again (a URL scan cannot be read)');
     if (!S.includes('let root = f.take_root()') || !S.includes('let root = f.reader().and_then(|mut r| f.read_node(&mut r, 0))')) problems.push('the root is no longer read at open (the render thread would wait on the network)');

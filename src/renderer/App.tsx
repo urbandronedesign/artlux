@@ -45,6 +45,7 @@ import { dockIntoActiveContext } from './services/dockBack';
 import './live/client';
 import { historyOp, hostConnected, hostDirtyNow, markSaved, subscribeHostDirty, subscribeHostConnect, setAutosaveEnabled, projectLoading, queryAutosave, discardAutosave } from './state/hostLink';
 import { shareEqual } from '../../shared/shareEqual';
+import { mapAudio, mapScene, mapScene3D, mapSurfaces, mapTimeline } from '../../shared/assetPaths';
 import {
   registerCoreWorkspace, VIEWPORT_STAGE_2D, VIEWPORT_SCENE_3D, VIEWPORT_TIMELINE, VIEWPORT_SCENES,
   VIEWPORT_OUTPUTS, VIEWPORT_MACHINE,
@@ -3662,6 +3663,12 @@ const App: React.FC = () => {
       if (!next) return;
       const oldPath = asset.path, newPath = next.path;
       const fileName = (p: string) => p.replace(/\\/g, '/').split('/').pop();
+      // A model names two files: the .blend it is edited from and the .glb that is drawn. Neither can stand in for the other.
+      const isBlend = (p: string) => /\.blend$/i.test(p);
+      if (isBlend(oldPath) !== isBlend(newPath)) {
+          toast.error('Not the same kind of file', isBlend(oldPath) ? `${fileName(oldPath)} is a Blender file: choose a .blend.` : `${fileName(oldPath)} can only be replaced by a .glb or .gltf.`);
+          return;
+      }
       // The TRUE count — deduped exactly like the badge (Capture Scene aliases ids across scenes, so a
       // raw tally would multiply one authored reference by the number of scenes it was cloned into).
       const refCount = usageForPath(oldPath, projectRefs).count;
@@ -3673,38 +3680,20 @@ const App: React.FC = () => {
       // Path equality is normalised (Windows backslashes + case), the same rule the usage count above
       // matched with — or the count and the rewrite could disagree about what "the old path" is.
       const isOld = (p: string | undefined | null): boolean => !!p && normPath(p) === normPath(oldPath);
-      const relinkSurfaces = (ss: Surface[]): Surface[] =>
-          ss.map(s => (isOld((s.content as { url?: string })?.url) ? { ...s, content: { ...s.content, url: newPath } } : s));
-      const relinkScene3D = (s: Scene3D): Scene3D =>
-          ({ ...s, models: (s.models ?? []).map(m => isOld(m.path) ? { ...m, path: newPath } : m) });
-      const relinkTimeline = (t: Timeline): Timeline => ({
-          ...t,
-          clips: t.clips.map(c => {
-              const n = isOld(c.path) ? { ...c, path: newPath } : c;
-              // A generalized content clip carries its file on `content.url`. mapAssetPaths maps it and
-              // (as of Wave B) usageIndex counts it — so the confirm dialog above already promises to
-              // rewrite it. Leaving it here would make the count and the rewrite disagree and leave a
-              // DEAD PATH on air, which is precisely the class of bug this function's header describes.
-              const cu = (n.content as { url?: string } | undefined)?.url;
-              return isOld(cu) ? { ...n, content: { ...n.content!, url: newPath } } : n;
-          }),
+      // Every place a path can live, from the one list main saves and collects by (shared/assetPaths). The copy that was
+      // here had fallen behind it: a relinked font kept its old path everywhere.
+      const at = (p: string): string => (isOld(p) ? newPath : p);
+      const relinkTimeline = (t: Timeline): Timeline => {
+          const n = mapTimeline(t, at);
           // Takes are matched by id as well: a take's library entry IS its trackingTakes row.
-          trackingTakes: (t.trackingTakes ?? []).map(r => (r.id === asset.id || isOld(r.path)) ? { ...r, path: newPath } : r),
-          // This timeline's OWN audio (Wave B). The BED is relinked separately at the setAudioMix below.
-          // `t.audio` is left absent if it was absent — a relink must not mint containers.
-          audio: t.audio ? { ...t.audio, clips: timelineAudioClips(t).map(c => isOld(c.path) ? { ...c, path: newPath } : c) } : t.audio,
-      });
+          return { ...n, trackingTakes: (n.trackingTakes ?? []).map(r => (r.id === asset.id ? { ...r, path: newPath } : r)) };
+      };
       setAssets(prev => prev.some(a => a.id === asset.id) ? prev.map(a => a.id === asset.id ? { ...a, path: newPath, size: next.size } : a) : prev);
-      setSurfaces(prev => relinkSurfaces(prev));
-      setScene3D(s => relinkScene3D(s));
+      setSurfaces(prev => mapSurfaces(prev, at));
+      setScene3D(s => mapScene3D(s, at));
       setTimeline(t => relinkTimeline(t));                                  // the GLOBAL timeline
-      setScenes(prev => prev.map(s => ({                                    // every scene: look + own timeline
-          ...s,
-          surfaces: s.surfaces ? relinkSurfaces(s.surfaces) : s.surfaces,
-          scene3D: s.scene3D ? relinkScene3D(s.scene3D) : s.scene3D,
-          timeline: relinkTimeline(s.timeline),
-      })));
-      setAudioMix(m => ({ ...m, clips: m.clips.map(c => isOld(c.path) ? { ...c, path: newPath } : c) })); // the audio bed
+      setScenes(prev => prev.map(s => { const n = mapScene(s, at); return { ...n, timeline: relinkTimeline(n.timeline) }; })); // every scene: look + own timeline
+      setAudioMix(m => mapAudio(m, at));                                    // the audio bed
       toast.success(`Relinked "${asset.name}"`, `${refCount} reference${refCount === 1 ? '' : 's'} updated.`);
   };
   // Set the selected surface's content to a video/image asset.

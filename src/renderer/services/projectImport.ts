@@ -59,6 +59,7 @@ import {
   normalizeTimeline, normalizeStateMachine, normalizeCueBanks, normalizeNamedPoses,
 } from '../types';
 import { withPathOwner, pathOwner } from './paramPath';
+import { mapContent, mapScene, mapSurfaces } from '../../../shared/assetPaths'; // pure too
 import { isVpSource } from './vpSource'; // three-free (this module runs under plain node)
 // ⚠ THE NEUTRAL SDK ENTRY, NOT '@artlux/sdk/renderer'. Both re-export these two, but `/renderer`
 // imports React at runtime, and this module has to stay loadable by a plain `tsc` + `node` harness
@@ -167,12 +168,6 @@ function alloc(m: Map<string, string>, id: string, mint: Mint): string {
   m.set(id, next);
   return next;
 }
-
-// ── Asset paths ────────────────────────────────────────────────────────────────────────────────────
-// Mirrors main/projectFolder.isFilePath: a blob:/http(s):/data: url is not a file on disk and must
-// never be offered for copying.
-const isFilePath = (p: unknown): p is string =>
-  typeof p === 'string' && p.length > 0 && !/^(blob:|https?:|data:)/i.test(p);
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
 // NORMALIZE — the source arrives RAW
@@ -295,22 +290,8 @@ function zonesOfTrigger(t: SmTrigger | undefined): string[] {
   return out;
 }
 
-/** Every media path a timeline references, including its own audio. */
-function timelineAssetPaths(tl: Timeline | undefined, into: Set<string>): void {
-  if (!tl) return;
-  for (const c of tl.clips ?? []) {
-    if (isFilePath(c.path)) into.add(c.path);
-    if (isFilePath(c.content?.url)) into.add(c.content.url);
-  }
-  for (const t of tl.trackingTakes ?? []) if (isFilePath(t.path)) into.add(t.path);
-  for (const c of tl.audio?.clips ?? []) if (isFilePath(c.path)) into.add(c.path);
-}
-
-function sceneAssetPaths(sc: Scene, into: Set<string>): void {
-  for (const s of sc.surfaces ?? []) if (isFilePath(s.content?.url)) into.add(s.content.url);
-  for (const m of sc.scene3D?.models ?? []) if (isFilePath(m.path)) into.add(m.path);
-  timelineAssetPaths(sc.timeline, into);
-}
+/** Collects every file it is shown, and changes nothing (shared/assetPaths: the one list of where a file is named). */
+const into = (set: Set<string>) => (p: string): string => { set.add(p); return p; };
 
 /** Public entry: normalizes first, because a peeked document is raw (see normalizeSource). */
 export function closureOf(raw: ImportableDoc, sel: ImportSelection): Closure {
@@ -386,7 +367,7 @@ function closureOfNormalized(doc: ImportableDoc, sel: ImportSelection): Closure 
     for (const seq of sc.timeline?.lightingSequences ?? []) {
       for (const k of seq.keys ?? []) if (k.poseRef) c.poseIds.add(k.poseRef);
     }
-    sceneAssetPaths(sc, c.assetPaths);
+    mapScene(sc, into(c.assetPaths));
   }
 
   // Carried cues name poses and groups too.
@@ -412,7 +393,7 @@ function closureOfNormalized(doc: ImportableDoc, sel: ImportSelection): Closure 
   }
   // Project-level surfaces that were carried also carry their own media.
   for (const s of doc.surfaces ?? []) {
-    if (c.surfaceIds.has(s.id) && isFilePath(s.content?.url)) c.assetPaths.add(s.content.url);
+    if (c.surfaceIds.has(s.id)) mapContent(s.content, into(c.assetPaths));
   }
 
   return c;
@@ -1301,47 +1282,12 @@ export function planImport(
  * inside the destination or was deliberately left external, and inventing a path for it would point
  * the show at a file that does not exist.
  *
- * This mirrors main's `mapAssetPaths` (the ONE sanctioned traversal) over the shapes a patch holds —
- * project-level surfaces plus, for each carried scene, its own surfaces, scene3D and timeline. Keep
- * the two in step: a new place a path can hide has to be added to both.
+ * The places are those of `shared/assetPaths`, the same visitors main saves and collects by: this had its own list, and
+ * an imported show came without its fonts, its .blend files and its HDRI.
  */
 export function applyAssetRemap(patch: ImportPatch, remap: Record<string, string>): ImportPatch {
-  const at = (p: string | undefined): string | undefined => (p && remap[p] ? remap[p] : p);
-
-  const surface = (s: Surface): Surface =>
-    (s.content?.url && remap[s.content.url]
-      ? { ...s, content: { ...s.content, url: remap[s.content.url] } }
-      : s);
-
-  const timeline = (tl: Timeline): Timeline => ({
-    ...tl,
-    clips: (tl.clips ?? []).map((c) => {
-      const next: VideoClip = { ...c, path: at(c.path) ?? c.path };
-      if (c.content?.url) next.content = { ...c.content, url: at(c.content.url) };
-      return next;
-    }),
-    trackingTakes: (tl.trackingTakes ?? []).map((t) => ({ ...t, path: at(t.path) ?? t.path })),
-    audio: {
-      tracks: tl.audio?.tracks ?? [],
-      clips: (tl.audio?.clips ?? []).map((c) => ({ ...c, path: at(c.path) ?? c.path })),
-    },
-  });
-
-  return {
-    ...patch,
-    surfaces: patch.surfaces.map(surface),
-    scenes: patch.scenes.map((sc) => {
-      const next: Scene = { ...sc, timeline: timeline(sc.timeline) };
-      if (sc.surfaces) next.surfaces = sc.surfaces.map(surface);
-      if (sc.scene3D) {
-        next.scene3D = {
-          ...sc.scene3D,
-          models: (sc.scene3D.models ?? []).map((m) => ({ ...m, path: at(m.path) ?? m.path })),
-        };
-      }
-      return next;
-    }),
-  };
+  const at = (p: string): string => remap[p] ?? p;
+  return { ...patch, surfaces: mapSurfaces(patch.surfaces, at), scenes: patch.scenes.map((sc) => mapScene(sc, at)) };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
