@@ -2,8 +2,10 @@ import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
-// In-tree workspace packages are statically imported by the host and BUNDLED into each target
-// (no externalizeDepsPlugin in this config — see src/main/transport/oscManager.ts). The `@artlux/sdk`
+// In-tree workspace packages are statically imported by the host and BUNDLED into each target. The main and
+// preload builds leave external exactly what package.json lists under `dependencies` (electron-vite's default),
+// so that list is what the package ships in node_modules: everything bundled belongs in `devDependencies`.
+// The `@artlux/sdk`
 // subpaths are aliased to source so there is no separate build step. Order matters: the more
 // specific subpath aliases must precede the bare one.
 const sdkAliases = [

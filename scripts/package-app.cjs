@@ -209,6 +209,87 @@ fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
 fs.writeFileSync(cfgFile, JSON.stringify(config, null, 2));
 run(`npx electron-builder --config "${cfgFile}" ${DIR_ONLY ? '--dir' : ''} --publish never`);
 
+// node_modules IN THE PACKAGE is exactly what the built code loads at run time, no more and no less. electron-builder
+// packs everything package.json lists under `dependencies`, whether or not the bundle already holds a copy (about
+// 200 MB of app.asar once), and a package moved to `devDependencies` that main still requires is an app that dies at
+// start. The set is read from the packaged files themselves: what out/main and out/preload require or import, then
+// each package's own dependencies, resolved as Node resolves them (nested node_modules included).
+// (The renderer is a bundle of its own and loads nothing from node_modules.)
+function checkNodeModules(archive) {
+  const asar = require('@electron/asar');
+  const esbuild = require('esbuild');
+  const { builtinModules } = require('node:module');
+  const files = new Set(), dirs = new Set();
+  for (const entry of asar.listPackage(archive)) {
+    const p = entry.replace(/\\/g, '/').replace(/^\//, '');
+    const stat = asar.statFile(archive, path.normalize(p));
+    (stat.files ? dirs : files).add(p);
+  }
+  const read = (p) => asar.extractFile(archive, path.normalize(p)).toString('utf8');
+
+  // Every literal require() / import() / import-from of the built code, by a real parser (a string that only LOOKS
+  // like a require is not one). A computed path is invisible here: main uses those for .node addons only.
+  const wanted = new Set();
+  const built = [...files].filter((f) => /^out\/(main|preload)\/.*\.[cm]?js$/.test(f));
+  if (!built.length) return ['no built main or preload code in it'];
+  for (const f of built) {
+    const { metafile } = esbuild.buildSync({ stdin: { contents: read(f), loader: 'js', sourcefile: f }, bundle: true, write: false, metafile: true, platform: 'node', external: ['*'], logLevel: 'error' });
+    for (const input of Object.values(metafile.inputs)) {
+      for (const { path: spec } of input.imports) {
+        if (/^[./]/.test(spec) || spec.startsWith('node:') || spec === 'electron' || spec.startsWith('electron/') || builtinModules.includes(spec.split('/')[0])) continue;
+        wanted.add(spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/'));
+      }
+    }
+  }
+
+  const problems = [], reached = new Set(), queue = [];
+  const resolve = (from, name) => {
+    for (let dir = from; ; dir = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '') {
+      const at = `${dir ? `${dir}/` : ''}node_modules/${name}`;
+      if (files.has(`${at}/package.json`)) return at;
+      if (!dir) return null;
+    }
+  };
+  const need = (from, name, by, optional) => {
+    const at = resolve(from, name);
+    if (!at) { if (!optional) problems.push(`${name} is missing (required by ${by})`); return; }
+    if (!reached.has(at)) { reached.add(at); queue.push(at); }
+  };
+  for (const name of wanted) need('', name, 'the built code', false);
+  while (queue.length) {
+    const at = queue.shift();
+    const p = JSON.parse(read(`${at}/package.json`));
+    const optional = p.optionalDependencies ?? {};
+    for (const name of Object.keys({ ...p.dependencies, ...optional })) need(at, name, at, name in optional);
+    for (const name of Object.keys(p.peerDependencies ?? {})) need(at, name, at, !!p.peerDependenciesMeta?.[name]?.optional);
+  }
+
+  // Anything else under a node_modules is dead weight (nearly always a bundled package still under `dependencies`).
+  const extra = new Set();
+  for (const f of files) {
+    const root = f.match(/^(?:.*\/)?node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/)?.[0];
+    if (root && !reached.has(root)) extra.add(root);
+  }
+  if (extra.size) problems.push(`${extra.size} package(s) that nothing loads: ${[...extra].slice(0, 12).join(', ')}${extra.size > 12 ? ', …' : ''} (a bundled package belongs in devDependencies)`);
+  if (!problems.length) console.log(`[package] ${app}: node_modules holds only what main and preload load (${reached.size} packages) ✓`);
+  return problems;
+}
+{
+  // release/<out>/<os>-unpacked/resources/app.asar, or on macOS release/<out>/mac*/<name>.app/Contents/Resources/app.asar.
+  const archives = [];
+  const find = (dir, depth) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isFile() && e.name === 'app.asar') archives.push(path.join(dir, e.name));
+      else if (e.isDirectory() && depth < 4) find(path.join(dir, e.name), depth + 1);
+    }
+  };
+  find(path.join(ROOT, 'release', OUT), 0);
+  const problems = archives.length
+    ? archives.flatMap((a) => checkNodeModules(a).map((p) => `${path.relative(ROOT, a)}: ${p}`))
+    : [`no app.asar under release/${OUT}`];
+  if (problems.length) { console.error(`[package] REFUSED — ${problems.join('; ')}`); process.exit(1); }
+}
+
 // THE PACKAGE ITSELF, checked — not the config that should have produced it (a `--no-engine` repackage, or a CI
 // runner that somehow had the SDK, would ship whatever engine/target held). A stable product must carry no NVIDIA
 // DLSS: no nvngx DLL in its engine folder, and no NGX library linked into the engine exe (its NVSDK_NGX_* imports are

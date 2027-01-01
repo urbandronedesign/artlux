@@ -639,6 +639,20 @@ with `--config <file>` — handed an object instead, electron-builder merges `pa
 copies every resource twice (EBUSY). `ARTLUX_APP=… npm run verify:plugins` checks a built `out/` for that
 app; for Show it also fails on any authoring chunk or OpenCV marker.
 
+**Where a new library goes in the root `package.json`.** electron-builder copies everything under
+`dependencies` into `app.asar`, and electron-vite leaves exactly that list out of the main and preload
+bundles. So:
+
+- **`dependencies`** — only what the built main or preload loads from `node_modules` at run time
+  (today `electron-updater` and `prom-client`).
+- **`devDependencies`** — everything the build puts into a bundle: every renderer library (React, three, …)
+  and any library main or preload should carry inside its own bundle.
+
+After packaging, `package-app.cjs` reads the packaged `app.asar` and refuses it when something the built
+main or preload code requires (or a dependency of that) is missing, or when `node_modules` holds anything
+else. It reads literal `require()` / `import()` only; a package loaded by a computed name is not seen.
+`npm run package` / `package:dir` (the combined app) do not run this check.
+
 **One profile, one lock.** The Calibrator pins `userData` to Show's `%APPDATA%\ArtLux`
 (`src/main/appPaths.ts`, unless `--user-data-dir` is given) — prefs, recents and the remembered
 calibration file are the machine's. Only the layout (`layoutStateCalibrator`) and the logs

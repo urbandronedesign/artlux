@@ -225,6 +225,7 @@
   native engine could stay on its last picture for good. It now starts again; an output that keeps failing is shown by
   the app itself.
 - **A damaged video file no longer stops the outputs.** It is refused with a message in the log.
+- **The installed apps are about 200 MB smaller.** Libraries that were already inside the app's own files were packed twice.
 - **Less work for the graphics card while the native engine sends the lights.** The app no longer computes the same LED
   colours a second time, unless a monitor or a 3D view shows them. It starts again by itself if the engine is lost.
 - **Quitting really turns the lights off** when the native engine sends them. The engine's last picture came back just after
