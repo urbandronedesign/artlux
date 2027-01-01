@@ -62,8 +62,9 @@ function lightingRefs(): unknown[] {
 //     Which fixtures ARE lights is services/fixtureKind's call, sent with the document.
 // Per surface the SOURCE is decided by surfaceMedia.nativeSource, beside getDrawable, from the same branches.
 //
-// OFF unless main says the engine is on (`--native-engine`): then nothing here serialises anything. The app's
-// own frames keep flowing either way; main decides which sender reaches the wire.
+// OFF unless main says the engine is on (`--native-engine`): then nothing here serialises anything. Main decides
+// which sender reaches the wire; while the engine's does and nothing reads the app's own LED result, the frame
+// engine stops producing it (D2, ledGate.ts) — ticks, documents and the lights' bytes go on as before.
 
 export interface LinkInputs {
   controllers: Controller[];
@@ -100,6 +101,13 @@ function lightProfiles(fixtures: Fixture[], profiles: ReadonlyMap<string, Fixtur
 let enabled = false;
 export const isEnabled = (): boolean => enabled;
 
+// D2 (engine/ledGate): which of OUR documents the engine owns the wire for, as main last said (engineHost setOwns);
+// null until it says, and again the moment ownership is lost. Over the plugin bridge's channels: the host has no
+// preload method of its own for it.
+let ownedRev: number | null = null;
+const noteWire = (v: unknown): void => { ownedRev = typeof v === 'number' ? v : null; };
+export const wireState = (): { engineOn: boolean; ownedRev: number | null; docRev: number } => ({ engineOn: enabled, ownedRev, docRev: rev });
+
 /**
  * THE ENGINE RATE WHEN THE OPERATOR SET NONE (AppSettings.engineFps unset): 60 with the native engine, 30 without.
  *
@@ -126,6 +134,11 @@ let lastLanes = '';
 try {
   void window.artlux?.nativeEngineEnabled?.().then((v) => {
     enabled = !!v;
+    // Listen first, then ask (a reloaded editor: the engine already owns, and main only speaks on a change).
+    if (enabled) {
+      window.artlux?.pluginOn?.('engine:wire', noteWire);
+      void window.artlux?.pluginInvoke?.('engine:wire').then(noteWire, () => { /* unknown: keep sampling */ });
+    }
     // A calibration map handed over BEFORE this answer came back would otherwise never reach main.
     if (enabled) for (const { map, key } of baked.values()) window.artlux?.nativeEngineBakedMap?.(key, map.w, map.h, map.uv, map.alpha ?? null);
     refreshDisplays();

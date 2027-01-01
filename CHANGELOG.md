@@ -225,6 +225,8 @@
   native engine could stay on its last picture for good. It now starts again; an output that keeps failing is shown by
   the app itself.
 - **A damaged video file no longer stops the outputs.** It is refused with a message in the log.
+- **Less work for the graphics card while the native engine sends the lights.** The app no longer computes the same LED
+  colours a second time, unless a monitor or a 3D view shows them. It starts again by itself if the engine is lost.
 - **Quitting really turns the lights off** when the native engine sends them. The engine's last picture came back just after
   the blackout, and the lights stayed on.
 - **A still picture on a projector costs almost nothing.** It is drawn when it changes, not 60 times a second (outputs the

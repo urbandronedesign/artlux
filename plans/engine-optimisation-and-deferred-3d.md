@@ -163,6 +163,8 @@ renders, reads back (WebGPU) and packs every frame; main mutes it (`outputManage
 same machine, for frames nobody sends. **Fix:** skip render / read / pack while main reports `owns` for the
 current rev; resume on the first frame ownership drops (the E6h hold covers the gap). **M — changes the "the app
 path IS the fallback, hot" doctrine: owner decision D2.**
+✅ **Done 2027-01-02** (`src/renderer/engine/ledGate.ts`): it stops when the engine owns the wire for the current document
+and nothing in the editor reads the result; `test:led-gate`, and phases G and Q of `test-engine-hold.cjs`.
 
 ### C — Content and decode
 

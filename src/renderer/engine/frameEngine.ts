@@ -24,6 +24,7 @@ import { perfMonitor } from '../services/perfMonitor';
 import * as renderClock from './renderClock';
 import { packUniverses, buildGammaLut } from './packUniverses';
 import * as nativeLink from './nativeLink';
+import { ledSamplerIdle, SamplerWarmth } from './ledGate';
 
 
 // THE RENDER/OUTPUT ENGINE — composite, sample, pack, publish.
@@ -122,6 +123,16 @@ const byZIndex = (a: Surface, b: Surface) => a.zIndex - b.zIndex;
 /** One shared empty map, so a rig with no profiled fixtures allocates nothing. */
 export const EMPTY_PROFILES: ReadonlyMap<string, FixtureProfile> = new Map();
 
+/** No sampled pixels, for a frame that packs the lights alone (see tick). */
+const NO_PIXELS = new Uint8Array(0);
+
+/** Is anything reading dmxSignal (the 3D view's LEDs, the DMX monitor, its stream to a panel window)? (ledGate) */
+const dmxWatched = (): boolean => dmxSignal.watched();
+
+// How long the sampler's state must hold before main is told (its machine log): a fade re-sends the document every
+// frame and would otherwise write a line per flip.
+const REPORT_AFTER_MS = 1000;
+
 // Refresh cap for the operator's per-surface preview canvases. 30 Hz reads as smooth for
 // monitoring while halving the raster work on a 60 Hz display. The LED/output path is never
 // throttled by this — and neither is the WebGL fallback's composite, which is a sampling source,
@@ -148,6 +159,14 @@ class FrameEngine {
   private inputs: FrameInputs = DEFAULT_INPUTS;
   private host: FrameHost = {};
   private mapper: IPixelMapper | null = null;
+
+  // ── D2: the sampler stands down while the engine owns the wire and nobody reads the result (engine/ledGate) ──
+  private warmth = new SamplerWarmth();
+  private idle = false;
+  private idleSince = 0;
+  private reportedIdle = false;
+  /** Frames sampled / stood down since load — for a real-app test (window.__artluxLedPipeline()). */
+  private ledFrames = { sampled: 0, skipped: 0 };
 
   // ── Derived from the inputs, rebuilt only when their source actually changes ──
   private gammaLut = buildGammaLut(1);
@@ -203,6 +222,8 @@ class FrameEngine {
   // ── Per-frame scratch, reused so the hot loop allocates nothing ──
   private orderedSurfaces: Surface[] = [];
   private universeBuffers: Record<string, number[]> = {};
+  /** The same, for a lights-only pack: the arrays above may still be held by whoever read the last real frame. */
+  private lightOnlyBuffers: Record<string, number[]> = {};
   // Per-frame memo for "is this fixture's mode subtractive?", consulted only by the RGB→CMY bridge
   // below. A field rather than a local so the packer still allocates nothing per frame; cleared each
   // pass because a re-patch can change a fixture's mode between frames.
@@ -227,6 +248,8 @@ class FrameEngine {
    */
   constructor() {
     if (typeof requestAnimationFrame === 'undefined') return; // no rAF (a test harness) — stay idle
+    // DIAGNOSTIC (read-only), like __artluxView3d.
+    if (typeof window !== 'undefined') (window as unknown as { __artluxLedPipeline?: () => unknown }).__artluxLedPipeline = () => ({ idle: this.idle, ...this.ledFrames });
     void this.initMapper();
     // ── WHAT THE TICK RATE CAPS — AND WHAT IT DOES NOT ──────────────────────────────────────────
     // It caps the ENGINE's work: composite, GPU sample, pack, publish (the projector pump has its own
@@ -384,6 +407,7 @@ class FrameEngine {
 
   setMapper(m: IPixelMapper | null): void {
     this.mapper = m;
+    if (!this.warmth.fresh) this.warmth.cool();   // a fence on the old sampler says nothing about this one
     if (!m) return;
     // Apply everything the engine already knows — the mapper is built asynchronously and typically
     // arrives after the first inputs have landed.
@@ -574,7 +598,9 @@ class FrameEngine {
     // reads it (renderSurfaces uploads each surface's own drawable; rawBytes comes from the compute
     // readback; the operator's preview is the per-surface canvases below), so it is never built.
     const perSurface = !!(mapper.perSurface && mapper.renderSurfaces);
-    if (!perSurface) {
+    // D2: asked once per frame, before the first work whose only reader is the sampled result.
+    const idle = ledSamplerIdle({ ...nativeLink.wireState(), watched: dmxWatched() });
+    if (!perSurface && !idle) {
       const ctx = this.compositeContext();
       if (ctx) {
         const cw = ctx.canvas.width;
@@ -633,31 +659,65 @@ class FrameEngine {
       }
       // WebGPU samples each fixture strictly from its linked surface; the WebGL fallback samples the
       // engine's own composite — which is why that composite is no longer the visible canvas.
-      if (mapper.perSurface && mapper.renderSurfaces) {
+      if (idle) {
+        this.warmth.cool();
+        this.ledFrames.skipped++;
+        // ⚠ THE SOURCES ARE STILL ASKED. getDrawable is not only a read: it is what steps a codec surface's decoder
+        // (contentSource → surfaceFrame), which the engine's tick and document are built from. Only the atlas, the
+        // upload, the compute pass, the read-back and the packing of pixels stop.
+        for (const s of effSurfaces) if (effFixtures.some((f) => f.surfaceId === s.id)) surfaceMedia.getDrawable(s);
+      } else if (mapper.perSurface && mapper.renderSurfaces) {
+        this.ledFrames.sampled++;
         mapper.renderSurfaces((id) => {
           const s = effSurfaces.find((x) => x.id === id);
           return s ? surfaceMedia.getDrawable(s) : null;
         }, (id) => effSurfaces.find((x) => x.id === id)?.content.opacity ?? 1);
       } else if (this.composite) {
+        this.ledFrames.sampled++;
         mapper.updateSource(this.composite);
       }
+      if (!idle && this.warmth.wantsFence) this.fenceSampler(mapper);
       // Offer the GPU's own measurement of the sampling pass. Cheap and unconditional: the mapper
       // returns its last value (or null), and perfMonitor de-duplicates, so this costs one call per
       // frame and records only when a new measurement has actually landed. Without it the CPU work
       // time below is the only number we have, and a busy CPU and a busy GPU look identical.
       perfMonitor.noteGpuUs(mapper.gpuSample ? mapper.gpuSample() : null);
 
-      const rawBytes = mapper.read();
+      // Not while idle, nor until a read-back made since has landed: what read() holds then is an OLD picture.
+      const pixels = !idle && this.warmth.fresh;
+      const rawBytes = pixels ? mapper.read() : null;
 
       if (rawBytes) {
         this.packAndPublish(rawBytes, effFixtures);
+      } else if (!pixels) {
+        // THE LIGHTS DO NOT COME FROM THE GPU, and the engine depends on their bytes in every tick (as does the 3D
+        // scene and the take recorder on their resolved state): the same stack, over the light fixtures alone.
+        this.packAndPublish(NO_PIXELS, effFixtures.filter((f) => isLight(f)), false);
       }
+      this.reportIdle(idle);
       // E1f: the native engine (when on) gets this frame's EFFECTIVE document and a tick — AFTER packing,
       // so the tick carries the light fixtures' channels THIS frame's precedence stack resolved (E1f-2).
       nativeLink.frame(this.inputs, effSurfaces, effFixtures, effBrightness, this.lightBytes, lanesView, this.lightLive);
     }
 
     perfMonitor.endFrame();
+  }
+
+  /** After a sampling submission that followed an idle spell: when may read() be believed again? (ledGate) */
+  private fenceSampler(mapper: IPixelMapper): void {
+    const device = (mapper as Partial<Pick<WebGPUMapper, 'getDevice'>>).getDevice?.();
+    if (!device) { this.warmth.synchronous(); return; }   // WebGL: readPixels is this frame's
+    this.warmth.fence(device.queue.onSubmittedWorkDone(), () => mapper.read());
+  }
+
+  /** Main's machine log says when the sampler stood down and came back (engineHost), once the state holds. */
+  private reportIdle(idle: boolean): void {
+    const now = performance.now();
+    if (idle !== this.idle) { this.idle = idle; this.idleSince = now; }
+    if (idle !== this.reportedIdle && now - this.idleSince >= REPORT_AFTER_MS) {
+      this.reportedIdle = idle;
+      window.artlux?.pluginSend?.('engine:led-pipeline', idle);
+    }
   }
 
   /**
@@ -756,8 +816,8 @@ class FrameEngine {
    * Universe packing + publish. Split out of tick() only for readability — it is the same straight
    * line of work, and it allocates nothing per frame beyond the destination bookkeeping.
    */
-  private packAndPublish(rawBytes: Uint8Array, currentFixtures: Fixture[]): void {
-    const pool = this.universeBuffers;
+  private packAndPublish(rawBytes: Uint8Array, currentFixtures: Fixture[], sampled = true): void {
+    const pool = sampled ? this.universeBuffers : this.lightOnlyBuffers;
 
     // Zero all pooled arrays (prevents ghosting when config changes).
     for (const k in pool) pool[k].fill(0);
@@ -903,6 +963,9 @@ class FrameEngine {
       },
     });
 
+    // `sampled` false (the sampler stood down, D2): only the lights were packed, which is not a frame — publishing it
+    // would blank every pixel monitor and send a rig with its pixels missing.
+    if (!sampled) { fixtureSignal.publish(fixtureStates); return; }
     // Broadcast canonical pixels (monitor/3D) + routing destinations (output).
     dmxSignal.publish(rawBytes, destinations);
     // …and put them on the wire. This was a dmxSignal SUBSCRIBER living in App — which made sending

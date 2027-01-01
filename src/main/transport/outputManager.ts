@@ -104,6 +104,23 @@ let lastFrame: ArrayBuffer | null = null;
 let wireOwner: (() => boolean) | null = null;
 let muted = false;
 export function setWireOwner(fn: (() => boolean) | null): void { wireOwner = fn; }
+// ⚠ STOPPING THE PUSHES IS NOT ENOUGH. The send thread's KEEP-ALIVE repeats the last frame it was given,
+// forever — measured: after the handover the app's addon kept sending its last frame beside the
+// engine's (scripts/test-native-takeover.cjs). On the way into muting it is handed an EMPTY frame (no
+// targets), so there is nothing left to repeat. The engine does the same when it hands the wire back.
+// Called by engineHost the moment the engine takes the wire too (D2): the renderer stops sending then, so waiting for
+// its next frame to mute would leave the keep-alive repeating beside the engine.
+export function muteApp(): void {
+  if (!muted) {
+    muted = true;
+    const empty = new Uint8Array(4);   // shared/frameCodec: a u32 target count of 0
+    if (native) native.pushFrame(toBuffer(empty));
+    else { artnet.sendFrame({ targets: [] }); sacn.sendFrame({ targets: [] }); }
+  }
+}
+/** The patch blackout() writes zeros over, when the app has not sent one itself (D2: it stops while the engine owns
+ *  the wire): the engine's own last frame, handed over by engineHost at quit. Nothing is sent. */
+export function noteShape(frame: Uint8Array): void { lastFrame = toArrayBuffer(frame); }
 // E6i step 3 — THE APP'S FRAMES STAY OFF THE WIRE while the native engine is in charge (engineHost.appEmergency null),
 // even in the moments it does not own it: at boot before its first frame, and across a restart, where its HELD frame
 // is on the wire. Only an emergency (the engine refused, gave up, is missing, refuses this document) or the quit's
@@ -141,26 +158,10 @@ const NO_APP_WIRE = process.env.ARTLUX_NO_APP_WIRE === '1';
 export function sendFrame(frame: ArrayBuffer | Uint8Array): void {
   if (NO_APP_WIRE) { if (!lastFrame) lastFrame = toArrayBuffer(frame); return; }
   lastFrame = toArrayBuffer(frame);
-  if (wireOwner?.()) {
-    // ⚠ STOPPING THE PUSHES IS NOT ENOUGH. The send thread's KEEP-ALIVE repeats the last frame it was given,
-    // forever — measured: after the handover the app's addon kept sending its last frame beside the
-    // engine's (scripts/test-native-takeover.cjs). On the way into muting it is handed an EMPTY frame (no
-    // targets), so there is nothing left to repeat. The engine does the same when it hands the wire back.
-    if (!muted) {
-      muted = true;
-      const empty = new Uint8Array(4);   // shared/frameCodec: a u32 target count of 0
-      if (native) native.pushFrame(toBuffer(empty));
-      else { artnet.sendFrame({ targets: [] }); sacn.sendFrame({ targets: [] }); }
-    }
-    return;
-  }
+  if (wireOwner?.()) { muteApp(); return; }
   if (appSilenced?.()) {
     if (holding) return;   // the engine's held frame stays on the wire until a restarted engine takes it
-    if (!muted) {
-      muted = true;
-      if (native) native.pushFrame(toBuffer(new Uint8Array(4)));
-      else { artnet.sendFrame({ targets: [] }); sacn.sendFrame({ targets: [] }); }
-    }
+    muteApp();
     return;
   }
   muted = false;

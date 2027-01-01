@@ -18,6 +18,9 @@
 // kills, restarts, lets go — and the engine's own keep-alive covered the stall itself, so the wire never went dark.
 // Then M. THE EMERGENCY (E6i step 3): ArtLux with NO engine (ARTLUX_ENGINE_TEST_MISSING=1) — the app's own frames DO
 // drive the wire, the video moving, and main says why.
+// Before it, two ends the app must still manage after it STOPPED sampling its own LEDs (D2, engine/ledGate.ts):
+//   G. the engine dies until main gives up: the app starts sampling again and drives the wire live, never black;
+//   Q. the app is quit while the engine owns the wire: the last packet of every universe is black.
 // Own scratch profile, own process tree only (never by name — the owner's session may be open beside it).
 
 const { spawn, execSync, execFile } = require('node:child_process');
@@ -181,6 +184,44 @@ function launch(extraEnv = {}) {
     let sGap = 0; const sAround = packets.filter((q) => q.at >= stalledAt);
     for (let i = 1; i < sAround.length; i++) sGap = Math.max(sGap, sAround[i].at - sAround[i - 1].at);
     ok(sGap < 250, `S4. the longest silence on the wire across the stall, the kill and the restart: ${sGap} ms`);
+
+    // ── G. the engine is GIVEN UP, after the app had stopped sampling (D2) ──────────────────────────────
+    const stoodDown = (c) => c.lines.some((x) => /own LED sampling stands down/.test(x.l));
+    ok(stoodDown(app), 'G. the app had stopped sampling its own LEDs while the engine owned the wire');
+    packets.length = 0;
+    const gaveUp = () => app.lines.some((x) => /\[engine\] died \d+× in a minute — not restarting/.test(x.l));
+    const t0 = Date.now(), killed = new Set([enginePid]);
+    while (!gaveUp() && Date.now() - t0 < 30000) {
+      for (const pid of enginePids) if (!killed.has(pid)) { killed.add(pid); try { process.kill(pid, 'SIGKILL'); } catch { /* the stalled one: gone already */ } }
+      await sleep(50);
+    }
+    const upAt = Date.now();
+    ok(gaveUp(), `G. main gives the engine up (${killed.size} engines)`);
+    await sleep(4000);
+    const live = packets.filter((q) => q.at > upAt + 1000);
+    ok(UNIVERSES.every((u) => live.some((q) => q.u === u)) && live.every((q) => who(q) === 'app'), `G. then the app drives every universe (${live.length} packets: ${[...new Set(live.map(who))].join(', ')})`);
+    ok(new Set(live.filter((q) => q.u === 2).map((q) => q.data.toString('hex'))).size > 3, 'G. ...live: the video strip moves again');
+    const black = packets.filter((q) => who(q) === 'app' && q.data.every((b) => b === 0));   // (a restarted ENGINE shows its film black until the first picture is decoded)
+    ok(!black.length, `G. the app never sent a black frame on the way${black.length ? ` (${black.length}: ${black.slice(0, 8).map((q) => `universe ${q.u} ${who(q)} ${q.data.length} bytes ${q.at - upAt} ms from the give-up`).join('; ')})` : ''}`);
+    let gGap = 0; for (let i = 1; i < packets.length; i++) gGap = Math.max(gGap, packets[i].at - packets[i - 1].at);
+    ok(gGap < 250, `G. the longest silence on the wire across all of it: ${gGap} ms`);
+    try { execSync(`taskkill /PID ${running.pid} /F /T`, { stdio: 'ignore' }); } catch { /* gone */ }
+    await sleep(1500);
+
+    // ── Q. quit, with the engine on the wire and the app never having sent ──────────────────────────────
+    const CDP = 9487;
+    packets.length = 0;
+    const q = launch({ ARTLUX_CDP_PORT: String(CDP) });
+    ok(await waitUntil(() => UNIVERSES.every((u) => packets.some((p) => p.u === u && p.data.some((b) => b > 0))) && stoodDown(q), 30000), 'Q. a new run: the engine on the wire, the app not sampling');
+    await sleep(1500);
+    const page = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page' && /index\.html/.test(t.url));
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'window.close()' } }));
+    const gone = await waitUntil(() => q.exitCode !== null, 15000);
+    await sleep(300);
+    const lastOf = (u) => packets.filter((p) => p.u === u).pop();
+    ok(gone && UNIVERSES.every((u) => lastOf(u) && lastOf(u).data.length >= 450 && lastOf(u).data.every((b) => b === 0)), `Q. quitting leaves every universe black (last from ${UNIVERSES.map((u) => lastOf(u) ? who(lastOf(u)) : 'nobody').join(', ')}; exited: ${gone})`);
 
     // ── M. the emergency: no engine at all ──────────────────────────────────────────────────────────────
     try { execSync(`taskkill /PID ${running.pid} /F /T`, { stdio: 'ignore' }); } catch { /* gone */ }

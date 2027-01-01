@@ -1,5 +1,5 @@
 import { netRoot } from './splatNet';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { IPC, WINDOWED_DISPLAY } from '../../shared/protocol';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, writeFileSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
@@ -33,7 +33,8 @@ import * as enginePreview from './enginePreview';
 // E1f — THE LIVE LINK. The renderer's frame engine keeps evaluating the show and sends the EFFECTIVE
 // document (when it changes) and one tick per frame (src/renderer/engine/nativeLink.ts); main relays both,
 // plus the output settings, to the engine. The engine answers each document with whether it OWNS the wire
-// for it (runtime.rs: all or nothing). While it does, the app's own frames are recorded but NOT sent
+// for it (runtime.rs: all or nothing). While it does, the app's own frames are NOT sent (and the renderer may
+// stop making them: D2, tellRenderer)
 // (outputManager.setWireOwner) — one sender, never two. The moment the engine dies, hangs or refuses a
 // document, ownership is false again and the app's next frame goes out: the app's path IS the fallback.
 // A restarted engine is handed the last output settings and document at once.
@@ -229,11 +230,24 @@ function previewBlocker(): string | null {
 }
 function refreshPreview(): void { enginePreview.refresh(status.state === 'up' && !!child, previewBlocker()); }
 
+// D2 — THE RENDERER STOPS ITS OWN LED SAMPLING while the engine owns the wire for the document it last sent
+// (renderer/engine/ledGate). Told on every change, the loss above all: every road out of ownership (exit, hang, stall,
+// refusal) comes through setOwns, before any emergency the app has to drive.
+let toldRev: number | null = null;
+function tellRenderer(rev: number | null): void {
+  if (rev === toldRev) return;
+  toldRev = rev;
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('plugin:engine:wire', rev);
+}
+
 function setOwns(next: { rev: number; pid: number | null } | null, why: string): void {
   const was = !!owns;
   owns = next;
-  // E6h: a (re)started engine owns the wire — main's held frame lets go (one sender, never two).
+  // E6h: a (re)started engine owns the wire — main's held frame lets go (one sender, never two). And the app's sender
+  // is muted NOW, not at the app's next frame: the renderer may send none (D2).
   if (next && !was) output.releaseHold();
+  if (next && !was) output.muteApp();
+  tellRenderer(next?.rev ?? null);
   if (was !== !!next || why !== lastWhy) {
     logger.log('info', 'engine', next ? 'owns-wire' : 'app-has-wire', next ? { rev: next.rev } : { why });
     console.log(next ? `[engine] owns the wire (document ${next.rev})` : `[engine] the app keeps the wire: ${why}`);
@@ -1059,6 +1073,11 @@ export function startEngine(): void {
   if (!flag()) { logger.log('info', 'engine', 'off', { why: nativeEngineWhy() }); return; }
   output.setWireOwner(engineOwnsWire);
   output.setAppSilenced(() => appEmergency() === null);   // E6i step 3
+  ipcMain.handle('plugin:engine:wire', () => toldRev);   // D2: an editor that (re)loads asks
+  ipcMain.on('plugin:engine:led-pipeline', (_e, idle: unknown) => {
+    logger.log('info', 'engine', idle ? 'app-led-pipeline-idle' : 'app-led-pipeline-running', {});
+    console.log(idle ? '[engine] the app\'s own LED sampling stands down (the engine owns the wire, nothing reads it)' : '[engine] the app\'s own LED sampling runs again');
+  });
   logger.log('info', 'engine', 'enabled', { path: enginePath(), why: nativeEngineWhy() });
   spawnEngine();
 }
@@ -1067,6 +1086,9 @@ export function startEngine(): void {
 export function stopEngine(): void {
   stopping = true;
   clearTimers();
+  // The app quits: its blackout writes zeros over the last frame's patch, and with the sampler stood down (D2) the
+  // app's own last frame is old or absent. The engine's is what is on the wire.
+  if (owns) { const f = readHold(); if (f) output.noteShape(f); }
   const proc = child;
   child = null;
   if (!proc) return;

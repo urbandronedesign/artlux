@@ -71,6 +71,7 @@
     "test:recal": "npm run test:logic && node .tmp-tests/scripts/test-recal.js",
     "test:import": "tsc -p scripts/tsconfig.import.json && node .tmp-import/scripts/test-project-import.js",
     "test:asset-paths": "node scripts/test-asset-paths.cjs",
+    "test:led-gate": "node scripts/test-led-pipeline-gate.cjs",
     "test:still-generation": "node scripts/test-still-generation.cjs",
     "test:import:live": "node scripts/test-project-import-live.cjs",
     "test:import:runs": "tsc -p scripts/tsconfig.import.json && node scripts/test-import-runs.cjs",

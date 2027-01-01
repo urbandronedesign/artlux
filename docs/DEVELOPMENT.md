@@ -149,6 +149,9 @@ On Windows every raster (fallbacks, text, badges) reaches the engine through **s
 named section through the output addon (`native/output-engine/src/shm.rs`, `shmWrite`) and the engine copies it out;
 no file per picture. Files remain where the addon cannot (not Windows, an older `.node`); `ARTLUX_RASTER_FILES=1`
 forces them, to measure the two. **Rebuild the output addon** (`npm run build:native`) for it.
+**While the engine owns the wire the app does not sample its own LEDs** (D2, `src/renderer/engine/ledGate.ts`), unless a
+monitor or a 3D view reads the result. Any doubt answers "keep working", and it starts again when the engine is lost. The
+machine log says `app-led-pipeline-idle` / `app-led-pipeline-running`; `window.__artluxLedPipeline()` counts the frames.
 **An engine death does not darken the wire** (E6h): the engine keeps its last frame on the wire in a file main
 names (`ARTLUX_ENGINE_HOLD`, engine `hold.rs` — two slots, header last, checksummed, written only on change); when an
 engine that owned the wire dies or hangs, main reads it and puts it on the wire through its own sender

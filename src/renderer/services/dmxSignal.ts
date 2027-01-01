@@ -29,5 +29,8 @@ export const dmxSignal = {
     subscribe: (cb: Listener) => {
         listeners.add(cb);
         return () => { listeners.delete(cb); };
-    }
+    },
+    /** Is anybody reading? The frame engine stands its LED sampler down when not (engine/ledGate). A reader that takes
+     *  the output another way than subscribe() would starve: there is none, and there must not be one. */
+    watched: (): boolean => listeners.size > 0,
 };

@@ -12122,7 +12122,7 @@ check(
     if (!/if let Some\(h\) = &mut self\.hold \{ h\.record\(frame\); \}/.test(raw('engine/artlux-engine/src/runtime.rs'))) problems.push('runtime.rs no longer records each frame it sends');
     const eh = read('src/main/engineHost.ts');
     if (!/fnv1a32\(body\) !== sum\) return null;/.test(eh)) problems.push('engineHost no longer verifies the held frame\'s checksum');
-    if (!/if \(owns && owns\.pid === \(proc\.pid \?\? null\)\) \{ holdWire\('the engine exited'\); setOwns\(null, 'the engine exited'\); \}/.test(eh)) problems.push('engineHost no longer holds the wire when an owning engine exits');
+    if (!/if \(owns && owns\.pid === \(proc\.pid \?\? null\)\) \{ if \(!stopping\) holdWire\('the engine exited'\); setOwns\(null, 'the engine exited'\); \}/.test(eh)) problems.push('engineHost no longer holds the wire when an owning engine exits');
     if (!/if \(owns\) \{ holdWire\('the engine hung'\); setOwns\(null, 'the engine hung'\); \}/.test(eh)) problems.push('engineHost no longer holds the wire when a hung engine is killed');
     if (!/if \(next && !was\) output\.releaseHold\(\);/.test(eh)) problems.push('engineHost no longer lets go of the held frame when an engine owns the wire again (two senders)');
     if (!/ARTLUX_ENGINE_HOLD: holdFile\(\)/.test(eh)) problems.push('engineHost no longer names the hold file to the engine');
@@ -13692,6 +13692,26 @@ check(
   () => {
     const holds = stripComments(read('src/main/engineHost.ts')).split('\n').filter((l) => l.includes("holdWire('the engine exited')"));
     return holds.length === 1 && /if \(!stopping\) holdWire/.test(holds[0]) ? null : 'the exit handler holds the wire while the app is quitting';
+  },
+);
+
+check(
+  'the app stops its own LED sampling only when nobody can use it, and never publishes an old picture after',
+  'D2: while the native engine owns the wire the app skips sampling. A skipped frame must still ask every source for its ' +
+  'picture (that steps the decoders the engine is fed from), the app\'s keep-alive must be muted by main (no frame ' +
+  'arrives to do it), quitting needs the patch for its blackout, and a read-back from before the pause is an old picture.',
+  () => {
+    const F = stripComments(read('src/renderer/engine/frameEngine.ts'));
+    const G = stripComments(read('src/renderer/engine/ledGate.ts'));
+    const H = stripComments(read('src/main/engineHost.ts'));
+    const problems = [];
+    if (!/i\.engineOn && i\.ownedRev !== null && i\.ownedRev === i\.docRev && i\.watched === false/.test(G)) problems.push('ledSamplerIdle no longer answers "keep working" on a doubt');
+    const i = F.indexOf('if (idle) {'), idle = F.slice(i, F.indexOf('} else if', i));
+    if (i < 0 || !/getDrawable\(s\)/.test(idle) || !/warmth\.cool\(\)/.test(idle)) problems.push('an idle frame no longer steps the sources, or no longer marks the read-back old');
+    if (!/const pixels = !idle && this\.warmth\.fresh/.test(F)) problems.push('a stale read-back may be published');
+    if (!/if \(next && !was\) output\.muteApp\(\)/.test(H)) problems.push('the app\'s keep-alive is not muted when the engine takes the wire');
+    if (!/output\.noteShape\(f\)/.test(H)) problems.push('quitting has no patch to put out');
+    return problems.length ? problems.join('; ') : null;
   },
 );
 
