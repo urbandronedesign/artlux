@@ -13602,6 +13602,20 @@ check(
   },
 );
 
+check(
+  'an output whose presenter died is opened again, and given back to the app when it keeps dying',
+  'The window of a presenter that panicked stayed on the wall with its last picture, for good, and the engine went on ' +
+  'saying that it shows the output. Only the 3D view was watched (npm run test:engine-recover).',
+  () => {
+    const O = read('engine/artlux-engine/src/outputs.rs');
+    const problems = [];
+    if (!/self\.revive_outputs\(el\);/.test(O)) problems.push('the loop no longer looks for dead presenters');
+    if (!/self\.out_deaths\.get\(&spec\.id\)\.filter\(\|d\| d\.0 >= OUT_DEATHS\)/.test(O)) problems.push('an output that keeps dying is no longer refused, so the app never takes it back');
+    if (!/\(self\.view\.is_some\(\) \|\| !self\.outs\.is_empty\(\)\)\.then/.test(O)) problems.push('the loop sleeps while only outputs are open, so a death is not seen');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 // ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
 check(
   'ArtLux Interactive has the DMX code that Show has now',

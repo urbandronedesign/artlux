@@ -201,12 +201,22 @@ struct App {
     view_closing: Vec<View>,
     /// The 3D view reopened after its render thread died: how many times in a row, and when last (`revive_view`).
     view_deaths: (u32, std::time::Instant),
+    /// The same for the outputs, by id (`revive_outputs`); from OUT_DEATHS on, the output is left to the app.
+    out_deaths: HashMap<String, (u32, std::time::Instant)>,
+    /// The outputs as last asked for, to open one again.
+    specs: Vec<Spec>,
 }
+/// So many deaths of an output's presenter, each within a minute of the one before, and the app gets the output back.
+const OUT_DEATHS: u32 = 3;
 
 impl App {
     fn set(&mut self, el: &ActiveEventLoop, specs: Vec<Spec>) {
         let monitors: Vec<MonitorHandle> = el.available_monitors().collect();
         let keep: Vec<String> = specs.iter().map(|s| s.id.clone()).collect();
+        self.specs = specs.clone();
+        // An output the document no longer has starts afresh when it comes back: switching it off and on is the way to
+        // have the engine try again.
+        self.out_deaths.retain(|id, _| keep.contains(id));
         for id in self.outs.keys().cloned().collect::<Vec<_>>() {
             let moved = specs.iter().find(|s| s.id == id).is_some_and(|s| {
                 let o = &self.outs[&id].spec;
@@ -231,6 +241,10 @@ impl App {
         let mut refused = self.shared.lock().unwrap().refused.clone();
         for spec in specs {
             if self.outs.contains_key(&spec.id) { continue; }
+            if let Some((n, _)) = self.out_deaths.get(&spec.id).filter(|d| d.0 >= OUT_DEATHS) {
+                refused.push((spec.id.clone(), format!("its presenter died {n} times in a row (the reason is in the log)")));
+                continue;
+            }
             let (attrs, place) = if let Some((x, y, w, h)) = spec.window {
                 // E6f: WINDOWED — decorated, movable, resizable, NOT topmost (the app's windowed output is an ordinary
                 // window too), shown without taking focus (the app's showInactive), on the taskbar like the app's.
@@ -407,6 +421,26 @@ impl App {
         eprintln!("artlux-engine: 3D view: its render thread died — opening it again ({n})");
         if place.is_some() { self.view_shared.lock().unwrap().place = place; }
         self.open_view(el);
+    }
+
+    /// An OUTPUT whose presenter thread died (a panic, whatever its cause): its window stayed on the wall with the last
+    /// picture, for good, and the engine went on saying that it shows it. Opened again, as `revive_view` does for the 3D
+    /// view; one that keeps dying is closed and REFUSED, so the app's own window shows it.
+    fn revive_outputs(&mut self, el: &ActiveEventLoop) {
+        let dead: Vec<String> = self.outs.iter().filter(|(_, o)| !o.stop.load(Ordering::SeqCst) && o.thread.as_ref().is_none_or(|t| t.is_finished())).map(|(id, _)| id.clone()).collect();
+        if dead.is_empty() { return; }
+        let mut specs = self.specs.clone();
+        for id in &dead {
+            let n = self.out_deaths.get(id).filter(|d| d.1.elapsed() <= Duration::from_secs(60)).map_or(1, |d| d.0 + 1);
+            self.out_deaths.insert(id.clone(), (n, std::time::Instant::now()));
+            eprintln!("artlux-engine: output '{id}': its presenter died ({n}) — {} (the reason is above)", if n >= OUT_DEATHS { "left to the app" } else { "opened again" });
+            // A windowed one where the operator has it NOW, not where the document last said.
+            if let (Some(s), Some(o)) = (specs.iter_mut().find(|s| &s.id == id && s.window.is_some()), self.outs.get(id)) {
+                if !o.window.is_minimized().unwrap_or(false) { s.window = Self::content_rect(&o.window).or(s.window); }
+            }
+            self.close(id);
+        }
+        self.set(el, specs);
     }
 
     // Never join from the window thread (windows.rs close()): hide, stop, reap later.
@@ -678,14 +712,15 @@ impl ApplicationHandler<Cmd> for App {
         });
         self.reap();
         self.revive_view(el);
+        self.revive_outputs(el);
         self.report_place(false);
         self.report_outputs(false);
         let now = std::time::Instant::now();
         for (oid, o) in self.outs.iter_mut() { if let Some(rest) = o.glass.due(now) { (self.view_event)(crate::touch::line(oid, &rest)); } }
         let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE)
             .into_iter().chain(backstop).chain(self.outs.values().filter_map(|o| o.glass.next()))
-            // While the 3D view is open, a look twice a second at whether its thread still lives (revive_view).
-            .chain(self.view.as_ref().map(|_| std::time::Instant::now() + Duration::from_millis(500))).min();
+            // While a window is open, a look twice a second at whether its thread still lives (revive_view, revive_outputs).
+            .chain((self.view.is_some() || !self.outs.is_empty()).then(|| std::time::Instant::now() + Duration::from_millis(500))).min();
         // A closing 3D VIEW polls too, not only a closing output: its window is hidden at once but freed (with its
         // surface) only by `reap`, once its render thread has finished — which is usually AFTER this first pass. With
         // `Wait` here the hidden window then outlived its close until some unrelated event woke the loop (found
@@ -725,7 +760,8 @@ pub fn prepare(policy: crate::AdapterPolicy) -> Result<Pending, Option<crate::En
         let _ = tx.send(Ok((el.create_proxy(), gpu.clone())));
         let Ok((shared, report, view_shared, view_open, view_event)) = go_rx.recv() else { return };
         let mut app = App { gpu, shared, outs: HashMap::new(), closing: Vec::new(), report,
-            view: None, view_shared, view_open, view_event, view_closing: Vec::new(), view_deaths: (0, std::time::Instant::now()) };
+            view: None, view_shared, view_open, view_event, view_closing: Vec::new(), view_deaths: (0, std::time::Instant::now()),
+            out_deaths: HashMap::new(), specs: Vec::new() };
         let _ = el.run_app(&mut app);
     }).map_err(|_| None)?;
     let (proxy, gpu) = rx.recv().map_err(|_| None)??;
@@ -761,6 +797,18 @@ fn wait_published(seen: &mut u64) {
     let g = PUBLISHED.0.lock().unwrap_or_else(|e| e.into_inner());
     let (g, _) = PUBLISHED.1.wait_timeout_while(g, WAKE_AT_LEAST, |v| *v == *seen).unwrap_or_else(|e| e.into_inner());
     *seen = *g;
+}
+
+/// TEST HOOK (scripts/test-engine-recover.cjs): ARTLUX_OUTPUT_CRASH_TEST=<output id>:<s>[:always] — that output's presenter
+/// dies so many seconds in, once, or each time it is opened.
+fn crash_test(id: &str) -> Option<std::time::Instant> {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    let v = std::env::var("ARTLUX_OUTPUT_CRASH_TEST").ok()?;
+    let mut p = v.split(':');
+    if p.next() != Some(id) { return None; }
+    let s: f64 = p.next()?.parse().ok()?;
+    if p.next() != Some("always") && DONE.swap(true, Ordering::SeqCst) { return None; }
+    Some(std::time::Instant::now() + Duration::from_secs_f64(s))
 }
 
 /// DIAGNOSIS (ARTLUX_ENGINE_STATS=1): each presenter's current step and finished loops; a watchdog reports a presenter
@@ -882,7 +930,9 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
     let mut last_present = std::time::Instant::now() - HEARTBEAT;
     // A change drawn but not yet presented (the swapchain said occluded / timed out) stays owed until it is.
     let mut owed = false;
+    let crash_at = crash_test(&spec.id);
     while !stop.load(Ordering::SeqCst) {
+        if crash_at.is_some_and(|t| std::time::Instant::now() >= t) { panic!("the output's crash test"); }
         loops.fetch_add(1, Ordering::Relaxed);
         let mut dirty = false;
         step(1);
