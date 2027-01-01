@@ -645,7 +645,7 @@ renewal for a project that takes no money. Two consequences worth holding on to:
 | 5 | CI on `launcher-v*`, self-update | **done** |
 | 6 | Launch mode: open a project in the editor or the **calibration workbench**, with the running-instance and version cases named rather than silently dropped | **done** (v0.1.2) |
 | 7 | The suite: ArtLux Show and ArtLux Calibrator detected, resolved (`calibrator.yml`), installed and opened separately; an ArtLux from before the split keeps `--calibrate` | built on `feat/artlux-suite`, not released |
-| 8 | ArtLux Interactive: its card (`interactive.yml`), and its project folders on the Projects tab | **done** (v0.1.7), from `feat/interactive`. Interactive itself is out only as test builds |
+| 8 | ArtLux Interactive: its card (`interactive.yml`), and its project folders on the Projects tab | **done** (v0.1.7), now on `dev`. Interactive itself is out only as test builds |
 
 Not built, and worth considering later: **thumbnails for projects**, which would mean rendering a
 project through the WebGPU pipeline and is therefore a real feature rather than a detail; and a

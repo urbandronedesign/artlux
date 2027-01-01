@@ -163,7 +163,7 @@ The rest is on paper. **Nothing has been tried on the table, and no student has 
 
 ## 7. For Claude
 
-- **Folder** `E:\zaki\artlux-interactive`, branch `feat/interactive`. The code is committed there since 2026-12-25.
+- **Folder** `E:\zaki\artlux-interactive`, on a short branch from `dev`. `feat/interactive` was joined into `dev` on 2027-01-01 and is frozen.
 - **Git-ignored**, on this PC only: `scenarios/` = the real subjects, `_drawings/` (scripts of the schematics), `paper-test/`, and `_trials/` (state engine, MCP imitation, interface notes and review, capture scripts), copied there from the temporary folder. Copy `scenarios/` out before ever removing this worktree.
 - **Schematics:** in `scenarios/_drawings`, `python gen.py ../../schematics.html neutral`. Messages "LEFT surface" and "unused" are harmless.
 - **State trial:** in `scenarios/_trials/state-core`, `node cases.mjs`, `node fuzz.mjs`.

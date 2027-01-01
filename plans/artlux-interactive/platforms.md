@@ -10,7 +10,7 @@ The owner, 2026-12-25: "we must be able to use this app in windows mac and linux
 |---|---|---|
 | Build | `.github/workflows/build.yml`, one matrix: Windows, macOS, Ubuntu | the third app in the same jobs |
 | Package | `scripts/package-app.cjs <app> --ci` | `package-app.cjs interactive --ci` |
-| Development branch | packaged on all three as a check; nothing uploaded, nothing published | the same for `feat/interactive` |
+| Development branch | packaged on all three as a check; nothing uploaded, nothing published | the same, also from `dev` |
 | Test builds | an rc tag (`v*-rc.N`): installers for the three systems, published as a pre-release | the same (the owner, 2026-12-25: "it's rc builds") |
 | Release | a final `v*` tag, on the owner's word | the same, once the owner wants Interactive in a release |
 | Installers | exe, dmg (Apple Silicon), AppImage | the same |

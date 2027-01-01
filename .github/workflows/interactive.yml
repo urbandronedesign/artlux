@@ -3,7 +3,7 @@ name: ArtLux Interactive
 # The third app of the suite, with a version (src/interactive/version.json), a tag and a release of its own
 # (plans/artlux-interactive/own-release.md, docs/BRANCHES.md).
 #
-#   a push to feat/interactive or dev   packages it on Windows, macOS and Linux and runs its tests, AS A CHECK ONLY:
+#   a push to dev                       packages it on Windows, macOS and Linux and runs its tests, AS A CHECK ONLY:
 #                                       nothing is uploaded, nothing is published
 #   a tag `interactive-v<version>`      the same, and then the release
 #
@@ -20,7 +20,6 @@ on:
       - 'interactive-v*'
     branches:
       - 'dev'
-      - 'feat/interactive'
     paths-ignore:
       - 'docs/**'
       - 'plans/**'

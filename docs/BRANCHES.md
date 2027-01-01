@@ -16,17 +16,17 @@ PC without them stepping on each other, and where each one's builds come from.
 **Feature branches off dev.** A large piece of dev-line work can live on its own branch cut from `dev`, and that
 branch merges back into `dev`, never straight into `main`.
 
-| Feature branch | For | Folder |
-|---|---|---|
-| `feat/interactive` | **ArtLux Interactive**, a new app ([plan](../plans/artlux-interactive.md)). Cut from `dev` on 2026-12-24. Only this app's work goes there; everything else stays on `dev`. | `artlux-interactive`, beside `artlux-dev` |
+Keep such a branch short: days, not weeks. Take what is new on `dev` and run the checks of all the apps before it goes
+back. Never cut a release from it.
 
 ---
 
 ## One dev branch, `dev` (since 2026-12-24)
 
 **The strategy.** The dev line is a single branch named **`dev`**, and all dev work happens there, from every
-PC. `feat/e0-engine` and `feat/vp` are **frozen**: they stay on GitHub, untouched, as history. Never commit to
-them again. Release candidates (`v0.39.0-rc.N`) are cut from `dev` and tested from there. `main` stays the
+PC, for all the apps: ArtLux Show, ArtLux Calibrator and, since 2027-01-01, ArtLux Interactive.
+`feat/e0-engine`, `feat/vp` and `feat/interactive` are **frozen**: they stay on GitHub, untouched, as history. Never commit to
+them again. Release candidates (`v0.39.0-rc.N`, `interactive-v0.40.0-rc.N`) are cut from `dev` and tested from there. `main` stays the
 stable line.
 
 **Why.** On 2026-12-24 the two branches held **identical files**, but git still showed them 6 ahead / 3 behind:
@@ -153,7 +153,7 @@ own. A `v*` tag has nothing of it.
 
 | | What CI does with Interactive |
 |---|---|
-| Push to `feat/interactive` or `dev` | Packages it on Windows, macOS and Linux **as a check** and starts the packaged app hidden. The tests (`npm run ix`) run beside it. Nothing is uploaded |
+| Push to `dev` | Packages it on Windows, macOS and Linux **as a check** and starts the packaged app hidden. The tests (`npm run ix`) run beside it. Nothing is uploaded |
 | A tag `interactive-v<version>` | The same, then its release and the links that never change (`interactive-latest`) |
 
 To release it:
@@ -173,7 +173,7 @@ To release it:
   draws the table), so it changes no picture yet.
 - It takes no updates by itself. `interactive.yml` in the release is for the Launcher only.
 - The native engine is in the Windows package alone.
-- To try the workflow without a tag, push to `feat/interactive`, or `gh workflow run interactive.yml --ref feat/interactive`.
+- To try the workflow without a tag, push to `dev`, or `gh workflow run interactive.yml --ref dev`.
 
 **DLSS and NDI in the published builds** (owner, 2026-12-21). CI now builds the Windows engine with:
 

@@ -400,7 +400,7 @@ The answer to 1 and 2 sets one rule in A3: how long a puck that loses its feet i
 | First piece | **The story table** (§6, number 2), with two pucks. Its scenario is a separate, local file. |
 | Scope | **Neutral**: no subject in the app, in its plan or in its examples. Scenarios stay out of git. |
 | Nodes | **Our own node system**, no other software in the chain, and authors can **build their own nodes** ([tools-and-templates.md](artlux-interactive/tools-and-templates.md)) |
-| Branch | `feat/interactive`, cut from `dev`, in its own folder |
+| Branch | `dev`, like the other apps (until 2027-01-01: `feat/interactive`, now frozen) |
 | UI around the pucks | Built by **artists, without code**; memory after lifting **set per panel**; a puck **always opens the same panel** ([puck-ui.md §13](artlux-interactive/puck-ui.md)) |
 
 **Still open:**

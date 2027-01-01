@@ -2,10 +2,10 @@
 
 A plan so that ArtLux Show, the Calibrator and ArtLux Interactive solve the same problem once.
 
-**State, 2026-12-28: kept for the week of 4 January 2027 (owner). Nothing in it has been done.** Until then all work on
-Interactive continues on `feat/interactive`. It becomes work only with the owner's yes, part by part.
+**State, 2027-01-01: part A is done with the owner's yes: all the apps are on `dev`.** Parts B, C and D have not begun; each
+becomes work only with the owner's yes.
 
-**Before part A: the second PC.** The work was done on two PCs. The first one was compared with GitHub on 28 December: nothing
+**Before part A: the second PC (the owner confirmed on 2027-01-01 that it is clear).** The work was done on two PCs. The first one was compared with GitHub on 28 December: nothing
 was missing. The second one was not looked at. Check it for commits, changed files and set-aside work that were never pushed,
 and save them on a branch of their own **before** anything is joined. Measure the numbers below again: they are of 28 December.
 

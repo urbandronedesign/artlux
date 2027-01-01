@@ -229,7 +229,7 @@ session record in `plans/`; how it is built: [plans/artlux-interactive/build.md]
 
 - **Where:** `src/interactive/` (main, preload, renderer), `packages/ix-*` (one package for each part, borders checked),
   `tests/interactive/` (the whole app). Pages for its users: `docs/INTERACTIVE-*.md`.
-- **Branch:** `feat/interactive`, not `main`. Its version is `src/interactive/version.json`; only a tag `interactive-v…`
+- **Branch:** `dev`, like Show and the Calibrator (`feat/interactive` is frozen since 2027-01-01). Its version is `src/interactive/version.json`; only a tag `interactive-v…`
   builds and publishes it ([own-release.md](plans/artlux-interactive/own-release.md)). Commit, push and tag only when asked.
 - **It has tests, unlike Show:** `npm run ix` (types, borders and all tests; run it alone, a speed test fails on a busy PC),
   or `npm run ix <package>`. Then `npm run verify:docs`, `verify:invariants`, `verify:plugins`.
