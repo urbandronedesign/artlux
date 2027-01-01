@@ -13586,6 +13586,22 @@ check(
   },
 );
 
+check(
+  'an engine whose GPU device is gone ends itself',
+  'Nothing made on a lost device draws again, but the stdin thread goes on answering pings. Main only missed LED frames, ' +
+  'so an engine without the wire (a projector-only show) stayed on its last picture for good (reproduced 2027-01-01, ' +
+  'npm run test:engine-recover). Ended, main restarts it like after any crash.',
+  () => {
+    const L = read('engine/artlux-engine/src/lib.rs');
+    const D = read('engine/artlux-engine/src/dred.rs');
+    const problems = [];
+    if (!/fn end_lost\(\) -> ! \{[\s\S]{0,400}std::process::exit\(70\)/.test(L)) problems.push('end_lost no longer ends the process');
+    if (!/if !matches!\(reason, wgpu::DeviceLostReason::Destroyed\) \{ end_lost\(\); \}/.test(L)) problems.push('the device-lost callback only logs again');
+    if (!/crate::end_lost\(\)/.test(D)) problems.push('the watcher of the removed device no longer ends the engine (one that draws a still never submits)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 // ── ArtLux Interactive: its lights use Show's own DMX code, as one generated file ───────────────
 check(
   'ArtLux Interactive has the DMX code that Show has now',

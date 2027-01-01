@@ -155,7 +155,10 @@ engine that owned the wire dies or hangs, main reads it and puts it on the wire 
 (`outputManager.hold`, its keep-alive repeats it) until a restarted engine owns the wire again (`releaseHold` — an
 empty frame, one sender never two) or the app's own next frame replaces it. A **stalled render thread** is treated
 as a hang: ticks relayed for 3 s with no `sent` back (after this engine has drawn once, never during a bake, never on
-a late ping tick) → hold, kill, restart (`ARTLUX_ENGINE_TEST_STALL_FILE` is the engine's hook to cause one). **Projector
+a late ping tick) → hold, kill, restart (`ARTLUX_ENGINE_TEST_STALL_FILE` is the engine's hook to cause one). An engine whose
+**GPU device is gone** ends itself (exit 70) after its fault report, so it is restarted in the same way, also when it does not own
+the wire. An output whose **presenter thread died** is opened again; after three deaths, each within a minute of the one
+before, the engine refuses it and the app shows it. `npm run test:engine-recover` proves both (the engine alone). **Projector
 outputs** too: each presenter keeps its output's last picture (`<hold file>.proj-<id>`, every 500 ms, `ProjHold`);
 on a death main hands it to the app's window (`projector:held`) BEFORE uncovering it, and drops it when the engine
 owns the outputs again. `test:native-projectors --hold` proves it through the real ProjectorApp (since E6i step 3 the

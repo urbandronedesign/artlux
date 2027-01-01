@@ -88,6 +88,7 @@
     "test:projector-parity": "node scripts/test-projector-parity.cjs",
     "test:projector-windows": "node scripts/test-projector-windows.cjs",
     "test:engine-runtime": "node scripts/test-engine-runtime.cjs",
+    "test:engine-recover": "node scripts/test-engine-recover.cjs",
     "test:freed": "node scripts/test-freed.cjs",
     "test:ltc": "node scripts/test-ltc.cjs",
     "test:engine-vp-proj": "node scripts/test-engine-vp-proj.cjs",

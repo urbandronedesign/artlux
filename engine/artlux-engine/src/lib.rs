@@ -351,6 +351,17 @@ pub struct Gpu {
     pub info: wgpu::AdapterInfo,
 }
 
+/// A LOST GPU DEVICE ENDS THE ENGINE. Nothing made on it draws again — every window keeps its last picture, and the
+/// presenters spin — while the stdin thread goes on answering pings. Main only misses LED frames, so an engine WITHOUT the
+/// wire (a projector-only show, the 3D view alone) stayed like that for good (reproduced 2027-01-01,
+/// scripts/test-engine-recover.cjs). Ended, it is a crash like any other: main holds the last pictures and starts a new one.
+fn end_lost() -> ! {
+    #[cfg(windows)]
+    crate::dred::written();
+    eprintln!("artlux-engine: the GPU device is gone — exiting, so main restarts the engine");
+    std::process::exit(70);
+}
+
 impl Gpu {
     /// R1: the device can trace rays (DXC on DX12, an RT GPU, not turned off).
     pub fn has_rt(&self) -> bool { self.device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) }
@@ -445,6 +456,8 @@ impl Gpu {
             eprintln!("artlux-engine: GPU LOST (wgpu): {reason:?} — {msg}");
             #[cfg(windows)]
             if let Some(l) = &lost { l.now(); }
+            // `Destroyed` is our own doing (a device let go of at the end), no fault.
+            if !matches!(reason, wgpu::DeviceLostReason::Destroyed) { end_lost(); }
         });
         Ok(Gpu { instance, adapter: pick, device, queue, info })
     }

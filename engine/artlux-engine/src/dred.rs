@@ -50,6 +50,13 @@ pub struct Lost(ID3D12Device);
 unsafe impl Send for Lost {}
 unsafe impl Sync for Lost {}
 static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The report is on stderr, whole: the engine may end itself now (`written`).
+static WRITTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Wait (at most a second) for a report the other thread is still writing: `now` returns at once to the later of the two.
+pub fn written() {
+    let t = std::time::Instant::now();
+    while REPORTED.load(std::sync::atomic::Ordering::SeqCst) && !WRITTEN.load(std::sync::atomic::Ordering::SeqCst) && t.elapsed().as_millis() < 1000 { std::thread::sleep(std::time::Duration::from_millis(5)); }
+}
 impl Lost {
     /// Write the report now, if the device is removed and it has not been written yet. Called from wgpu's device-lost
     /// callback (synchronously — a lost device can take the engine down before the watcher's next look: measured with
@@ -58,6 +65,7 @@ impl Lost {
         let Err(e) = (unsafe { self.0.GetDeviceRemovedReason() }) else { return };
         if REPORTED.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
         eprintln!("artlux-engine: GPU LOST: {}", report(&self.0, e.code().0));
+        WRITTEN.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -79,7 +87,8 @@ pub fn watch(device: ID3D12Device) -> std::sync::Arc<Lost> {
                 if let Ok(d5) = d.0.cast::<ID3D12Device5>() { eprintln!("artlux-engine: ARTLUX_ENGINE_DRED_TEST — removing the engine's device"); unsafe { d5.RemoveDevice() }; }
             }
             d.now();
-            if REPORTED.load(std::sync::atomic::Ordering::SeqCst) { return; }
+            // wgpu says so itself on its next submit — but an engine showing a still may not submit for long.
+            if REPORTED.load(std::sync::atomic::Ordering::SeqCst) { crate::end_lost(); }
         }
     });
     lost
