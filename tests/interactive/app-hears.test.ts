@@ -29,7 +29,8 @@ const holds = (port: number, o: { reuseAddr?: boolean; address?: string } = {}) 
 });
 const release = (s: Socket) => new Promise<void>(r => s.close(() => r()));
 const freePort = async () => { const s = (await holds(0))!, { port } = s.address(); await release(s); return port; };
-const sender = async () => { const s = (await holds(0))!; return (b: Buffer, port: number) => new Promise<void>((r, no) => s.send(b, port, '127.0.0.1', e => (e ? no(e) : r()))); };
+/** Who waits for it hears that it failed. Who does not (the made-up program, many times a second) loses a packet, as on a network: it must not end the whole file. */
+const sender = async () => { const s = (await holds(0))!; return (b: Buffer, port: number) => { const p = new Promise<void>((r, no) => s.send(b, port, '127.0.0.1', e => (e ? no(e) : r()))); p.catch(() => {}); return p; }; };
 
 const f = (address: string, v: number) => encodeTyped(address, [{ t: 'f', v }]), i = (address: string, v: number) => encodeTyped(address, [{ t: 'i', v }]);
 const specs = (s: string, w = 6, h = 3) => [f(`/${s}/specs/Scalex`, w), f(`/${s}/specs/Scaley`, h)];
@@ -118,6 +119,8 @@ test('with a network card the port is tried on all cards first; a card that is n
 const SHIM = 'data:text/javascript,process.parentPort={postMessage:m=>process.connected&&process.send(m),on:(n,f)=>process.on(n,d=>f({data:d}))}';
 const start = (arg: string): HearsProcess => {
   const p = fork(join(import.meta.dirname, '../../src/interactive/main/hears.worker.ts'), [arg], { execArgv: ['--import', SHIM, '--import', new URL('../../packages/ix-map/test/hook.ts', import.meta.url).href], stdio: 'inherit' });
+  // A word to a process that has just died: EPIPE, before its `exit` is here. Node throws it, after the test, and then the file fails with no test named.
+  p.on('error', () => {});
   ends.push(() => p.kill());
   return { pid: p.pid, postMessage: m => { if (p.connected) p.send(m as object); }, on: (n: 'message' | 'exit', f: (x: any) => void) => p.on(n, f), kill: () => p.kill() };
 };

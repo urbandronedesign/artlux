@@ -37,6 +37,7 @@ const DEMO = join(import.meta.dirname, '../../examples/lidar-tracking/assets/tra
 const SHIM = 'data:text/javascript,process.parentPort={postMessage:m=>process.connected&&process.send(m),on:(n,f)=>process.on(n,d=>f({data:d}))}';
 const start = (arg: string): HearsProcess => {
   const p = fork(join(import.meta.dirname, '../../src/interactive/main/hears.worker.ts'), [arg], { execArgv: ['--import', SHIM, '--import', new URL('../../packages/ix-map/test/hook.ts', import.meta.url).href], stdio: 'inherit' });
+  p.on('error', () => {}); // EPIPE, as in app-hears.test.ts: a word to a process that has just died.
   ends.push(() => p.kill());
   return { pid: p.pid, postMessage: m => { if (p.connected) p.send(m as object); }, on: (n: 'message' | 'exit', f: (x: any) => void) => p.on(n, f), kill: () => p.kill() };
 };
