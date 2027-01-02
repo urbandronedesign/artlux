@@ -149,6 +149,9 @@ On Windows every raster (fallbacks, text, badges) reaches the engine through **s
 named section through the output addon (`native/output-engine/src/shm.rs`, `shmWrite`) and the engine copies it out;
 no file per picture. Files remain where the addon cannot (not Windows, an older `.node`); `ARTLUX_RASTER_FILES=1`
 forces them, to measure the two. **Rebuild the output addon** (`npm run build:native`) for it.
+**A lane on a light's channel does not re-send the document:** the document carries the fixtures without those values
+and each tick carries them (`ldmx`), which the engine lays over them (`test:engine-channel-lane`). A new value that changes
+every frame belongs in the tick the same way.
 **While the engine owns the wire the app does not sample its own LEDs** (D2, `src/renderer/engine/ledGate.ts`), unless a
 monitor or a 3D view reads the result. Any doubt answers "keep working", and it starts again when the engine is lost. The
 machine log says `app-led-pipeline-idle` / `app-led-pipeline-running`; `window.__artluxLedPipeline()` counts the frames.

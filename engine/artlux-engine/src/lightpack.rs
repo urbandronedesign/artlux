@@ -20,6 +20,7 @@
 
 use crate::light::Color;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
@@ -286,6 +287,20 @@ fn nearest_slot(channel: &Channel, target: [f64; 3]) -> Option<&Range> {
 
 // ── The stack, and the bytes ─────────────────────────────────────────────────────────────────────────────
 
+/// The channel lanes' values of this tick (`ldmx[fixtureId]`) laid over the document's `Fixture.dmx` — the values the app's
+/// overlay has in `f.dmx` when it packs (they are `owned` too, so no clip or colour speaks there). As the app's setByPath:
+/// a fixture with no `dmx` object keeps none (the lane then changes nothing), a channel not authored is added.
+pub fn lay_lanes<'a>(dmx: &'a Value, lanes: &Value) -> Cow<'a, Value> {
+    match (dmx.as_object(), lanes.as_object()) {
+        (Some(authored), Some(lanes)) if !lanes.is_empty() => {
+            let mut laid = authored.clone();
+            laid.extend(lanes.iter().map(|(k, v)| (k.clone(), v.clone())));
+            Cow::Owned(Value::Object(laid))
+        }
+        _ => Cow::Borrowed(dmx),
+    }
+}
+
 /// What lies over one light's authored values this frame — frameEngine.ts packAndPublish's overrides.
 #[derive(Default)]
 pub struct Over<'a> {
@@ -500,4 +515,41 @@ pub fn run_cases(cases: &Value) -> Value {
         } else { Value::Null }
     }).collect();
     Value::Array(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn head() -> Head {
+        let p = Profile::from_json(&json!({ "channels": [{ "key": "dimmer", "name": "Dimmer", "role": "dimmer", "default": 0.0 }, { "key": "red", "name": "Red", "role": "red", "default": 0.0 }],
+            "modes": [{ "key": "2ch", "slots": [{ "channelKey": "dimmer", "byte": 0 }, { "channelKey": "red", "byte": 0 }] }] }));
+        let m = p.mode_of(None).unwrap();
+        Head::new(&p, m)
+    }
+
+    #[test]
+    fn a_ticks_lane_values_lie_over_the_documents() {
+        let h = head();
+        let dmx = json!({ "red": 1.0 });
+        // A lane on an authored channel, one on a channel never authored, and no lanes at all.
+        assert_eq!(h.pack(&lay_lanes(&dmx, &json!({ "red": 0.2 })), &Over::default()), vec![0, 51]);
+        assert_eq!(h.pack(&lay_lanes(&dmx, &json!({ "dimmer": 0.6 })), &Over::default()), vec![153, 255]);
+        assert_eq!(h.pack(&lay_lanes(&dmx, &Value::Null), &Over::default()), vec![0, 255]);
+        assert!(matches!(lay_lanes(&dmx, &Value::Null), Cow::Borrowed(_)));
+        // NaN reaches the tick as null: the profile's default, as the app's channelValue does with a NaN.
+        assert_eq!(h.pack(&lay_lanes(&dmx, &json!({ "red": null })), &Over::default()), vec![0, 0]);
+        // The app's setByPath never makes a `dmx` object: a fixture with none is not changed by a lane.
+        assert_eq!(h.pack(&lay_lanes(&Value::Null, &json!({ "red": 0.2 })), &Over::default()), vec![0, 0]);
+    }
+
+    #[test]
+    fn a_lane_owned_channel_keeps_the_lanes_value_over_a_clip() {
+        let h = head();
+        let owned: HashSet<String> = ["red".to_string()].into();
+        let roles: HashMap<String, f64> = [("red".to_string(), 1.0), ("dimmer".to_string(), 1.0)].into();
+        let o = Over { owned: Some(&owned), roles: Some(&roles), ..Default::default() };
+        assert_eq!(h.pack(&lay_lanes(&json!({}), &json!({ "red": 0.2 })), &o), vec![255, 51]);
+    }
 }

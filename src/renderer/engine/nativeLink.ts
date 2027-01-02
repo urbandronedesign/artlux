@@ -128,6 +128,16 @@ export const defaultEngineFps = (): number => (enabled ? 60 : 30);
  * resolved (light bytes, brightness), and geometry is not automatable.
  */
 export const engineLane = (path: string): boolean => /^surfaces\.[^.]+\.content\.(opacity|speed|intensity)$/.test(path);
+/**
+ * THE CHANNEL LANES TRAVEL IN THE TICK. A lane on a light's channel (`fixtures.<id>.dmx.<key>`) used to reach the engine
+ * inside the document: the overlay makes a new fixtures array every frame, so the WHOLE document was re-sent and re-parsed
+ * at the frame rate for as long as the lane ran (measured 2027-01-02: 60 revisions/s; 200 strips in the rig, 65 KB each,
+ * the engine at 21 % of a core). The document now carries the fixtures WITHOUT these values (frameEngine) and each tick
+ * carries the values (`ldmx`), which the engine lays over the document's (lightpack.rs lay_lanes).
+ */
+const LIGHT_LANE = /^fixtures\.[^.]+\.dmx\.[^.]+$/;
+/** What the document is built WITHOUT: the lanes the engine samples itself, and the ones the tick carries. */
+export const notInDoc = (path: string): boolean => engineLane(path) || LIGHT_LANE.test(path);
 let lanePaths: string[] = [];
 let lastLanes = '';
 
@@ -501,8 +511,8 @@ function withVenueLayers(base: Surface[]): Surface[] {
 }
 
 /** One frame. Cheap when nothing changed: a reference compare, one small string, one IPC send. */
-export function frame(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brightness: number, lightBytes: Record<string, number[]> = {}, lanesView: Surface[] | null = null, lightLive: Record<string, Record<string, number>> = {}): void {
-  const tick = link(inputs, surfaces, fixtures, brightness, lightBytes, lanesView, lightLive);
+export function frame(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brightness: number, lightBytes: Record<string, number[]> = {}, lanesView: Surface[] | null = null, lightLive: Record<string, Record<string, number>> = {}, docFixtures: Fixture[] | null = null): void {
+  const tick = link(inputs, surfaces, fixtures, brightness, lightBytes, lanesView, lightLive, {}, docFixtures);
   if (tick) window.artlux?.nativeEngineTick?.(tick);
 }
 
@@ -512,8 +522,8 @@ export function frame(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture
  * the frame is drawn and encoded (a live tick is coalesced; a bake frame must never be). frameEngine.bakeTick
  * builds the frame's effective surfaces exactly as its own tick does. Null when the engine is off.
  */
-export function bakeTick(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brightness: number, lightBytes: Record<string, number[]> = {}, lanesView: Surface[] | null = null, lightLive: Record<string, Record<string, number>> = {}, at: BakeAt = {}): string | null {
-  return link(inputs, surfaces, fixtures, brightness, lightBytes, lanesView, lightLive, at);
+export function bakeTick(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brightness: number, lightBytes: Record<string, number[]> = {}, lanesView: Surface[] | null = null, lightLive: Record<string, Record<string, number>> = {}, at: BakeAt = {}, docFixtures: Fixture[] | null = null): string | null {
+  return link(inputs, surfaces, fixtures, brightness, lightBytes, lanesView, lightLive, at, docFixtures);
 }
 
 /** E6a: the bake frame's EXACT time on the clock it steps (`t` the show's, `ph` the playhead's). The timeline's own
@@ -525,12 +535,15 @@ export interface BakeAt { t?: number; ph?: number }
 let lastKinds: Record<string, { kind: string; why?: string }> = {};
 export function sourceKind(surfaceId: string): { kind: string; why?: string } | undefined { return lastKinds[surfaceId]; }
 
-function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brightness: number, lightBytes: Record<string, number[]>, lanesView: Surface[] | null, lightLive: Record<string, Record<string, number>>, at: BakeAt = {}): string | null {
+function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brightness: number, lightBytes: Record<string, number[]>, lanesView: Surface[] | null, lightLive: Record<string, Record<string, number>>, at: BakeAt = {}, docFixtures: Fixture[] | null = null): string | null {
   if (!enabled) return null;
   // E3d: `lanesView` — the surfaces WITHOUT the values of the lanes the engine evaluates (frameEngine; null
   // while a scene fade runs over them, or nothing is automated). The document carries the authored values and
   // the lanes; the engine samples them per tick, so a curve no longer re-sends the document every frame.
   if (lanesView) surfaces = lanesView;
+  // The same for a light's channel lanes: `docFixtures` are the fixtures without their values (null while a scene fade
+  // runs over them, or nothing is automated — then the document carries the effective ones and the tick no `ldmx`).
+  if (docFixtures) fixtures = docFixtures;
   surfaces = withVenueLayers(surfaces);
   const lanesKey = lanesView ? `on ${timeline.nativeLanes(engineLane).gen}` : 'off';
   const sources: Record<string, contentSource.NativeSource> = {};
@@ -678,6 +691,16 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   const lcue = lightingCue.isActive() ? lightingCue.snapshot() : {};
   const lown: Record<string, string[]> = {};
   if (automationOverlay.isActive()) for (const id in lightBytes) { const k = automationOverlay.ownedUnder(`fixtures.${id}.dmx.`); if (k.length) lown[id] = k; }
+  // The values `docFixtures` leaves out, on EVERY tick while their lanes hold them: a lane that stops just stops being
+  // sent, and the engine is back on the document's value, as the app is.
+  const ldmx: Record<string, Record<string, number>> = {};
+  if (docFixtures && automationOverlay.isActive()) {
+    for (const f of fixtures) {
+      if (!isLight(f)) continue;
+      const prefix = `fixtures.${f.id}.dmx.`;
+      for (const k of automationOverlay.ownedUnder(prefix)) (ldmx[f.id] ??= {})[k] = automationOverlay.value(prefix + k)!;
+    }
+  }
   // E3: `fm` — the renderClock time this frame's playhead and show time were computed for; `tp` — the
   // transport anchor (timeline.ts TransportAnchor) the engine runs its OWN clock from and checks at `fm`. ON
   // EVERY TICK, though it changes only on events: main DROPS a tick the engine is too busy to take (engineHost
@@ -687,5 +710,5 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   const tp = timeline.transportAnchor() ?? undefined;
   const clocks = contentSource.codecClocksUs();
   const clk = clocks[MP4_CODEC] !== undefined ? { mp4: clocks[MP4_CODEC] } : {};   // E6j: the pre-roll follows it
-  return JSON.stringify({ rev, clk, t: at.t ?? timeline.getShowTime(), ph: at.ph ?? timeline.getPlayhead(), fm: timeline.getFrameTimeMs(), tp, auto, lroles, lcolors, lcue, llive: lightLive, lown, brightness, hap, hapc, mp4, ndi, camfp, shader, blobs, comp, times, lights, proj: { brightness: projBrightness, booting: projBooting } });
+  return JSON.stringify({ rev, clk, t: at.t ?? timeline.getShowTime(), ph: at.ph ?? timeline.getPlayhead(), fm: timeline.getFrameTimeMs(), tp, auto, lroles, lcolors, lcue, llive: lightLive, lown, ldmx, brightness, hap, hapc, mp4, ndi, camfp, shader, blobs, comp, times, lights, proj: { brightness: projBrightness, booting: projBooting } });
 }

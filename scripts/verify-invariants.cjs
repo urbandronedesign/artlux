@@ -13716,6 +13716,27 @@ check(
 );
 
 check(
+  'a light\'s channel lane travels in the tick, not in the document',
+  'A lane on `fixtures.<id>.dmx.<key>` makes a new fixtures array every frame. Handed to the native engine as its ' +
+  'document, the whole show was re-sent and re-parsed 60 times a second for as long as the lane ran, and nothing said so ' +
+  '(the wire was right). The document is built without those values and every tick carries them (`ldmx`); the engine ' +
+  'lays them over the document\'s wherever it reads a light\'s dmx (scripts/test-engine-channel-lane.cjs).',
+  () => {
+    const N = stripComments(read('src/renderer/engine/nativeLink.ts'));
+    const F = stripComments(read('src/renderer/engine/frameEngine.ts'));
+    const R = stripComments(read('engine/artlux-engine/src/runtime.rs'));
+    const problems = [];
+    if (!/notInDoc = \(path: string\): boolean => engineLane\(path\) \|\| LIGHT_LANE\.test\(path\)/.test(N)) problems.push('nativeLink.notInDoc no longer leaves the channel lanes out');
+    if (!/if \(docFixtures\) fixtures = docFixtures;/.test(N) || !/lown, ldmx,/.test(N)) problems.push('nativeLink no longer builds the document from docFixtures, or the tick no longer carries ldmx');
+    if ((F.match(/applyExcept\([^;]*nativeLink\.notInDoc\)/g) ?? []).length !== 2) problems.push('tick and bakeTick no longer both hold the channel lanes out of the document');
+    if ((F.match(/docFixtures = null;/g) ?? []).length < 2) problems.push('a scene fade no longer sends the effective fixtures');
+    if (!/nativeLink\.frame\([^)]*, docFixtures\)/.test(F) || !/nativeLink\.bakeTick\([^)]*, docFixtures\)/.test(F)) problems.push('frameEngine no longer passes docFixtures to nativeLink');
+    if (/\.(pack|resolve)\(&f\["dmx"\]/.test(R) || !/lay_lanes\(&f\["dmx"\], &ldmx/.test(R)) problems.push('runtime.rs reads a light\'s dmx without laying the tick\'s lane values over it');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the build is minified without mangling names',
   'A crash log is read by its function and component names (no source map is shipped). And keepNames is no way round it: ' +
   'its __name helper ends up inside functions turned into workers with toString() (DRACOLoader, mediabunny), which then fail.',

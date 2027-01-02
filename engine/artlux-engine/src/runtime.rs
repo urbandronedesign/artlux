@@ -16,6 +16,7 @@
 //!   {"type":"doc","doc":{rev, fixtures, surfaces, controllers, defaults, gamma, port, outputEnabled,
 //!                        sources: {surfaceId: {kind: image|effect|hap|none|unsupported, path?, why?}}}}
 //!   {"type":"tick","rev":r,"t":showTime,"brightness":b,"hap":{surfaceId: frameIndex},
+//!    "ldmx":{fixtureId: {key: value}},   the channel lanes' values, laid over the document's fixtures
 //!    "lights":{fixtureId: [byte, …]}}   one frame; `doc.lights` lists the fixtures the host says are lights
 //! engine → main: {"type":"owns","rev":r,"owns":bool,"why":"…"} once per document.
 //!
@@ -2000,6 +2001,8 @@ impl Runtime {
             }
         };
         let (cue, live) = (maps(&v["lcue"]), maps(&v["llive"]));
+        // The channel lanes' values this tick (`ldmx`): the document is not re-sent for them (nativeLink.notInDoc).
+        let ldmx = &v["ldmx"];
         let owned: HashMap<String, std::collections::HashSet<String>> = v["lown"].as_object().into_iter().flatten().map(|(k, a)| (k.clone(), a.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect())).collect();
         let mut why: Vec<String> = Vec::new();
         let mut nbytes = 0usize;
@@ -2007,7 +2010,7 @@ impl Runtime {
             let want: Vec<u64> = bytes.as_array().into_iter().flatten().map(|b| b.as_u64().unwrap_or(0)).collect();
             let got: Vec<u8> = match self.light_fix.get(id) {
                 Some(f) => match rig.head(f) {
-                    Some(head) => head.pack(&f["dmx"], &crate::lightpack::Over { owned: owned.get(id), color: colors.get(id), cue: cue.get(id), roles: roles.get(id), live: live.get(id) }),
+                    Some(head) => head.pack(&crate::lightpack::lay_lanes(&f["dmx"], &ldmx[id.as_str()]), &crate::lightpack::Over { owned: owned.get(id), color: colors.get(id), cue: cue.get(id), roles: roles.get(id), live: live.get(id) }),
                     None => Vec::new(),
                 },
                 None => { why.push(format!("{id}: not a light in the document")); continue; }
@@ -2015,7 +2018,7 @@ impl Runtime {
             if view_open {
                 if let (Some(f), Some(head)) = (self.light_fix.get(id), rig.head(&self.light_fix[id])) {
                     let o = crate::lightpack::Over { owned: owned.get(id), color: colors.get(id), cue: cue.get(id), roles: roles.get(id), live: live.get(id) };
-                    self.light_beams.insert(id.clone(), head.resolve(&f["dmx"], &o));
+                    self.light_beams.insert(id.clone(), head.resolve(&crate::lightpack::lay_lanes(&f["dmx"], &ldmx[id.as_str()]), &o));
                 }
             }
             nbytes += got.len();
@@ -2035,7 +2038,7 @@ impl Runtime {
                 if self.light_beams.contains_key(id) { continue; }
                 if let Some(head) = rig.head(f) {
                     let o = crate::lightpack::Over { owned: owned.get(id), color: colors.get(id), cue: cue.get(id), roles: roles.get(id), live: live.get(id) };
-                    self.light_beams.insert(id.clone(), head.resolve(&f["dmx"], &o));
+                    self.light_beams.insert(id.clone(), head.resolve(&crate::lightpack::lay_lanes(&f["dmx"], &ldmx[id.as_str()]), &o));
                 }
             }
         }
