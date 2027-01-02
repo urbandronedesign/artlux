@@ -190,6 +190,17 @@ export function setVenue(scene: Scene3D | null, render: string[], calibrating: s
   venueKey = `${[...venueRender].sort().join(',')}|${calibrating ?? ''}`;
 }
 
+// THE OPERATOR'S TOOLS ON AN OUTPUT — Align's handles, the alignment patterns, Identify, Mute — are drawn (and dragged) in
+// the APP's projector window, and the engine knows none of them. Its window lies over the app's, so with the engine showing
+// an output every one of them did nothing at all on the wall. While one is up, that output is the app's; the engine takes it
+// back when the tool is put away. App says which outputs, and why in words (the log's "the app keeps …" line).
+let projTools: ReadonlyMap<string, string> = new Map();
+let projToolsKey = '';
+export function setProjectorTools(tools: ReadonlyMap<string, string>): void {
+  projTools = tools;
+  projToolsKey = [...tools].map(([id, why]) => `${id}=${why}`).sort().join('|');
+}
+
 // VP3-2 — THE VIRTUAL WORLD a Virtual camera (VP_CAMERA) surface shows (venueLink.vpWorldDoc). App hands in its scene3D
 // on every change; only the WORLD models are kept, and kept BY IDENTITY while none of them changed — so moving a venue
 // model, or the tracker moving the camera (it never touches the document), does not re-send the engine's document.
@@ -446,6 +457,7 @@ function projectorEntry(o: ProjectorOutput, surfaces: Surface[], sources: Record
     // opens an ordinary window there and the app's is hidden while it shows (main/projector.ts, outputs.rs).
     // E6f: a calibration SESSION drives its output's window itself (patterns, crosshair, the verify looks) — authoring.
     : o.surfaceId === venueCalibrating ? 'a calibration session is open on it'
+    : projTools.has(o.surfaceId) ? projTools.get(o.surfaceId)!
     // A calibration MAP is played (item 3) — it supersedes the venue render inside the window too. Calibration
     // WITHOUT a map, in render mode, is the live RENDER-FROM-PROJECTOR (calibFor below); a calibration NOT in
     // render mode (no pose, opted out, no visible venue) is the plain warp in the app's window too.
@@ -582,7 +594,7 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   shipFallbacks(surfaces, fallback);
   for (const [key, content] of layerContent) if (sources[key]?.kind === 'raster') shipRaster(key, contentSource.nativeRaster(key, content));
   const sourcesKey = JSON.stringify(sources);
-  const refs = [prerollKey, surfaces, fixtures, inputs.fixtureProfiles, inputs.controllers, inputs.protocol, inputs.targetIp, inputs.broadcast, inputs.gamma, inputs.artNetPort, inputs.outputEnabled, projOutputs, projHwKey, venueScene, venueKey, venueLink.venueGen(), bakedSeq, vpWorld, vpLook, docStore.getSlice('vp'), ...lightingRefs()];
+  const refs = [prerollKey, surfaces, fixtures, inputs.fixtureProfiles, inputs.controllers, inputs.protocol, inputs.targetIp, inputs.broadcast, inputs.gamma, inputs.artNetPort, inputs.outputEnabled, projOutputs, projHwKey, venueScene, venueKey, venueLink.venueGen(), bakedSeq, projToolsKey, vpWorld, vpLook, docStore.getSlice('vp'), ...lightingRefs()];
   if (sourcesKey !== lastSources || lanesKey !== lastLanes || refs.length !== lastRefs.length || refs.some((r, i) => r !== lastRefs[i])) {
     lastRefs = refs; lastSources = sourcesKey; lastLanes = lanesKey; rev++;
     const ln = lanesView ? timeline.nativeLanes(engineLane) : { gen: 0, lanes: [] };

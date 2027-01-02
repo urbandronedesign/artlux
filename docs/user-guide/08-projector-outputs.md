@@ -140,6 +140,9 @@ Click **Align**, then on the projector window drag the four corners onto your pr
 | **R** | Reset to a clean rectangle |
 | **Esc** | Finish aligning |
 
+While you align, a **Virtual camera**, a **camera feed** or a **Key** may look softer on the projector. The sharp picture
+comes back when you finish.
+
 ---
 
 ## Bézier warp (curved surfaces)

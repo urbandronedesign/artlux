@@ -117,6 +117,7 @@
     "test:native-takeover": "node scripts/test-native-takeover.cjs",
     "test:native-projectors": "node scripts/test-native-projectors.cjs",
     "test:engine-hold": "node scripts/test-engine-hold.cjs",
+    "test:engine-output-tools": "node scripts/test-engine-output-tools.cjs",
     "test:engine-channel-lane": "node scripts/test-engine-channel-lane.cjs",
     "test:shader-parity": "node scripts/test-shader-parity.cjs",
     "test:shader-wire": "node scripts/test-shader-wire.cjs",

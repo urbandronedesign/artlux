@@ -1266,6 +1266,37 @@ check(
 
 // ── Instrumentation must not be able to break the thing it measures ───────────────────────────
 check(
+  'the sound addon leaves no thread object to be destroyed at exit',
+  'Its control thread runs until the process ends. A namespace-scope std::thread that is never joined calls ' +
+  'std::terminate from its destructor, so every quit from 2026-11-22 to 2027-01-02 ended in a crash report ' +
+  '(0xc0000409 in audio_engine.node) after all the real teardown: nothing on screen, nothing in the log. ' +
+  'test:engine-output-tools closes the app and wants exit code 0.',
+  () => {
+    const core = stripComments(read('native/audio-engine/src/core.h'));
+    if (/^\s*(?:static\s+)?std::thread\s+\w+\s*;/m.test(core)) return 'core.h keeps a std::thread at namespace scope again';
+    return /std::thread\(loop, &ready\)\.detach\(\);/.test(core) ? null : 'the control thread is no longer detached — check what ends it before exit';
+  },
+);
+
+check(
+  'an output the operator works on is the app\'s, and never black',
+  'Align, the alignment patterns, Identify and Mute live in the app\'s projector window, under the engine\'s. With the ' +
+  'engine keeping the output they did nothing on the wall. The app takes it back while one is up, and then needs a ' +
+  'picture for the types only the engine draws (a Virtual camera, a feed, a Key): the engine\'s own preview. ' +
+  'test:engine-output-tools.',
+  () => {
+    const problems = [];
+    const app = stripComments(read('src/renderer/App.tsx')), nl = stripComments(read('src/renderer/engine/nativeLink.ts')), pj = stripComments(read('src/renderer/projector/ProjectorApp.tsx'));
+    const tools = (app.match(/const tools = new Map<string, string>\(\);[\s\S]*?nativeLink\.setProjectorTools\(tools\);/) || [''])[0];
+    for (const t of ['editingOutputIds', 'mutedOutputIds', 'alignAid.pattern', 'identifyOutputIds']) if (!tools.includes(t)) problems.push(`App does not hand an output back to the app's window for ${t}`);
+    if (!/projTools\.has\(o\.surfaceId\) \? projTools\.get\(o\.surfaceId\)!/.test(nl) || !/bakedSeq, projToolsKey,/.test(nl)) problems.push('nativeLink ignores the tools, or does not re-send the document when one goes up or down');
+    if (!/engineDrawn\?\.\(eff\.id, eff\.content\)/.test(app) || !/const isStreamed = [^\n]*previewDrawable/.test(pj)) problems.push('an engine-drawn surface is no longer streamed to the app\'s projector window (black)');
+    if (!/calibSession\.getState\(\)\.target === surfaceId\s*\? windowRendersRef\.current\.get\(surfaceId\) === true : renderActive/.test(app)) problems.push('an open calibration session withholds the output\'s own picture even when its window does not draw the venue');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the UI profiler cannot be switched on at runtime',
   'UiProfiler branches on UI_PROFILING_ENABLED to decide whether to wrap its children in a React ' +
   '<Profiler>. React keys a child by position AND element type, so if that flag could change while ' +

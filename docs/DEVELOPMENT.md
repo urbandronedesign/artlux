@@ -125,6 +125,10 @@ never makes one) or another material type is refused;
 `test:native-projectors --calibrated --calib-tex [--tex-full | --tex-npot | --tex-jpeg]` proves it), and a **timeline layer** shown on the venue (a
 hidden LAYER surface per bound layer, composited as any timeline surface). It does not draw an NDI send of an
 unwarped calibrated output (the app sends nothing there), nor an output with a calibration session open on it.
+**While the operator works on an output, the app shows it**: Align, an alignment pattern, Identify and Mute are drawn in
+the app's window only, so `nativeLink.setProjectorTools` refuses that output for as long as one is up. A surface only the
+engine draws (a Virtual camera, a camera feed, a Key) is then the engine's own preview picture (`previewDrawable`, at most
+960 pixels wide), pushed like a stream. `test:engine-output-tools` proves it, and that the app quits with code 0.
 **Projector outputs are owned PER OUTPUT** (E6i step 2): such an output stays in the app's window ALONE and the engine
 shows the rest — `projOwns` names the outputs it opened (`owned`) and the ones the app keeps (`kept`); main covers only
 those app windows (`setProjectorsCovered(ids)`), holds only their pictures across a death, and plugins/ndi stands down

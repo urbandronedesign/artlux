@@ -213,6 +213,10 @@
 
 ## ArtLux Show — unreleased
 
+- **Align, the alignment patterns, Identify and Mute work again with the native engine.** They did nothing on the projector,
+  because the picture of the engine lay over them. See [Align](docs/user-guide/08-projector-outputs.md#align-cornerpin).
+- **Calibrate no longer leaves the output black** when it shows a Virtual camera, a camera feed, a Key or a video.
+- **Closing the app no longer ends in a Windows crash report.** The sound module was the cause. No project was harmed by it.
 - **A lane on a lamp's channel no longer loads the native engine.** While a timeline lane moved a channel of a light, the
   app sent the whole show to the engine again 60 times a second. It now sends only the values. The lamps move as before.
 - **A GDTF import reads every part of a channel.** Before, only the first was read: a shutter written as *closed*, *open* and

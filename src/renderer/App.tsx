@@ -102,7 +102,7 @@ import { ownerPluginLive, localPluginLive } from './live/pluginLive';
 import { setEnabled as mp4SetEnabled } from '@artlux/plugin-mp4';
 import type { RendererHostServices, AutomationTargetProvider, AutomationTargetDef } from '@artlux/sdk/renderer';
 import { nextNumberedName, nameStem } from '@artlux/sdk/renderer';
-import { projectorChannelRegistry, panelRegistry, automationTargetRegistry, contextRegistry } from './host/registries';
+import { contentSourceRegistry, projectorChannelRegistry, panelRegistry, automationTargetRegistry, contextRegistry } from './host/registries';
 import * as cueBus from './services/cueBus';
 import * as selection from './services/selection';
 import * as transitions from './services/transitions';
@@ -4743,7 +4743,13 @@ const App: React.FC = () => {
               // (or, with a residual warp, draws the panel canvas instead). Dropping the sentGen entry
               // is what makes leaving render mode re-send immediately even on a PAUSED source, whose
               // generation never advances and would otherwise be skipped forever.
-              if (renderActive && !ownReferenced) { sentGen.delete(surfaceId); continue; }
+              //
+              // A calibration SESSION counts only while its window really draws the venue: between the wizard's
+              // steps (and after the operator left for another page with the session open) the window shows its
+              // surface, and withholding that left the output black for as long as the session lived.
+              const showsVenue = calibSession.getState().target === surfaceId
+                  ? windowRendersRef.current.get(surfaceId) === true : renderActive;
+              if (showsVenue && !ownReferenced) { sentGen.delete(surfaceId); continue; }
               if (busy(surfaceId, port, now)) continue; // back-pressure: one bitmap in flight, to the ack
               // Self-rendering types (image, effect, shader, text…) are drawn BY the projector window for
               // its flat output, so they are not streamed — but a render-active window draws the 3D
@@ -4751,8 +4757,13 @@ const App: React.FC = () => {
               // Skipping it there left the screen blank on the wall (measured on the manual-calibration
               // template: a shader test card bound to its own projector's screen). The "other surface"
               // path below streams every type for the same reason; this is its own-surface twin.
-              if (!STREAMED.has(eff.content.type) && !(renderActive && ownReferenced)) continue;
-              const drawable = getDrawable(surface);
+              // A type ONLY THE ENGINE DRAWS (a Virtual camera, a camera feed, a Key: the ones with a previewDrawable)
+              // is streamed too, as the engine's own picture at preview size: this window holds it while the
+              // operator aligns or calibrates, and black is no picture to align. The type's card until one came.
+              const engineDrawn = contentSourceRegistry.get(eff.content.type)?.previewDrawable;
+              if (!engineDrawn && !STREAMED.has(eff.content.type) && !(renderActive && ownReferenced)) continue;
+              const enginePic = engineDrawn?.(eff.id, eff.content) ?? null;
+              const drawable = enginePic ?? getDrawable(surface);
               if (!drawable) {
                   // Nothing under the playhead (clip ended) or the live source dropped. Say so ONCE —
                   // otherwise the window goes on drawing the last frame it was sent, forever.
@@ -4766,7 +4777,7 @@ const App: React.FC = () => {
               }
               idle.delete(surfaceId);
               // Skip sources that haven't produced a new frame since we last shipped one to THIS port.
-              const gen = getDrawableGeneration(surface);
+              const gen = enginePic ? undefined : getDrawableGeneration(surface); // a live canvas: always new
               // ⚠ A GENERATION IS A DEDUP SIGNAL, NOT A REQUEST FOR A HIGHER RATE — and the fine tick
               // is only safe for a source whose generation ACTUALLY dedups.
               //
@@ -4794,7 +4805,12 @@ const App: React.FC = () => {
               // leaving the wall on the last faded one.
               if (gen !== undefined) sentGen.set(surfaceId, { port, gen });
               else sentGen.delete(surfaceId);
-              createImageBitmap(drawable as CanvasImageSource)
+              // The engine's picture is the whole SOURCE; a slice of it is cut here (getDrawable cuts every other one).
+              const cut = enginePic && surface.content.type === SourceType.SLICE ? surface.content.sliceRect : undefined;
+              const pw = (enginePic as HTMLCanvasElement | null)?.width ?? 0, ph = (enginePic as HTMLCanvasElement | null)?.height ?? 0;
+              (cut && pw && ph
+                  ? createImageBitmap(enginePic!, Math.round(cut.x * pw), Math.round(cut.y * ph), Math.max(1, Math.round(cut.w * pw)), Math.max(1, Math.round(cut.h * ph)))
+                  : createImageBitmap(drawable as CanvasImageSource))
                   .then(bitmap => { try { port.postMessage({ t: 'frame', bitmap, ack: surfaceId }, [bitmap]); } catch { bitmap.close(); inFlight.delete(surfaceId); } })
                   .catch(() => { sentGen.delete(surfaceId); inFlight.delete(surfaceId); }); // failed → don't treat this gen as shipped
           }
@@ -5100,6 +5116,19 @@ const App: React.FC = () => {
       // UX6: Shoot mode's Hide inner (vpHideInner) — live state, applied here on the way to the engine, never saved.
       nativeLink.setVenue(render.length ? resolveProjectedScene(vpHideInner(scene3D, vpStore.hiddenInnerSet()), projectorOutputs) : null, render, calibratingOutputId);
   }, [scene3D, projectorOutputs, calibratingOutputId, vpLiveRev]);
+  // The tools the app's projector window draws and the engine does not know (nativeLink.setProjectorTools).
+  useEffect(() => {
+      const tools = new Map<string, string>();
+      for (const o of projectorOutputs) {
+          if (!o.enabled) continue;
+          const why = editingOutputIds.includes(o.surfaceId) ? 'its corners are being aligned'
+              : mutedOutputIds.includes(o.surfaceId) ? 'it is muted'
+              : alignAid.pattern !== 'off' ? 'an alignment pattern is up'
+              : identifyOutputIds.includes(o.surfaceId) ? 'it is being identified' : null;
+          if (why) tools.set(o.surfaceId, why);
+      }
+      nativeLink.setProjectorTools(tools);
+  }, [projectorOutputs, editingOutputIds, mutedOutputIds, alignAid.pattern, identifyOutputIds]);
   // VP3-2: the VIRTUAL WORLD a Virtual camera surface shows — nativeLink keeps only the vpWorld models, by identity.
   useEffect(() => { nativeLink.setVpWorld(scene3D ?? null); }, [scene3D]);
   // VP-K K3: a Key's learned screen is kept beside the project (assets/vp-screens) — the engine is told where.

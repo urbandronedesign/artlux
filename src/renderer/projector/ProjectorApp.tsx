@@ -14,7 +14,7 @@ import { createStillGenerations, stillVersion } from './stillGeneration';
 import { activateRendererPlugins } from '../host/plugins';
 import { keymap } from '../shortcuts/keymapStore';
 import { eventToChord } from '../shortcuts/chord';
-import { projectorChannelRegistry, projectorPanelRegistry } from '../host/registries';
+import { contentSourceRegistry, projectorChannelRegistry, projectorPanelRegistry } from '../host/registries';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { badgeBitmap, BADGE } from '../components/brand/badge';
 import { ndiCap } from './ndiCap';
@@ -47,6 +47,9 @@ const SELF_RENDER = new Set<string>([
   SourceType.IMAGE, 'EFFECT', SourceType.TRACKING, SourceType.MEDIAPIPE, SourceType.AUGMENTA, 'SHADER', 'TEXT',
 ]);
 const STREAMED = new Set<string>([SourceType.CAMERA, SourceType.SPOUT, SourceType.SYPHON, SourceType.DMX_IN, SourceType.NDI, SourceType.VIDEO, SourceType.LAYER, SourceType.PROGRAM]);
+// A type ONLY THE NATIVE ENGINE DRAWS (it has a previewDrawable: a Virtual camera, a camera feed, a Key). Its picture is
+// pushed from the main window like a stream; this window shows it while the operator's tools hold the output.
+const isStreamed = (type: string): boolean => STREAMED.has(type) || !!contentSourceRegistry.get(type)?.previewDrawable;
 /**
  * A surface's own opacity, 0..1 — the value frameEngine has always applied for the LED sampler, the 2D
  * preview and the 3D scene, and which no projector ever read.
@@ -502,7 +505,7 @@ export const ProjectorApp: React.FC = () => {
           if (eff.content.type === SourceType.TRACKING && eff.content.bgLayerId) local.push(eff.content.bgLayerId);
           configLocalRef.current = local;
           applyLocalLayers();
-          if (!STREAMED.has(eff.content.type)) { frameRef.current?.close(); frameRef.current = null; }
+          if (!isStreamed(eff.content.type)) { frameRef.current?.close(); frameRef.current = null; }
         } else if (m.t === 'frame') {
         projStats.received++;
           frameRef.current?.close();
@@ -810,8 +813,9 @@ export const ProjectorApp: React.FC = () => {
             }) : null;
             if (src && version !== null) srcGen = (stillGensRef.current ??= createStillGenerations())(src as object, version);
           }
-          else if (STREAMED.has(effTypeRef.current)) {
-            src = getDrawable(s);
+          else if (isStreamed(effTypeRef.current)) {
+            // (An engine-drawn type's own drawable here is only its info card: the pushed picture wins.)
+            src = STREAMED.has(effTypeRef.current) ? getDrawable(s) : null;
             // Only the pushed ImageBitmap carries a generation. A locally-decoded drawable is a
             // live canvas that mutates in place, so it must be re-uploaded unconditionally.
             if (!src) { src = frameRef.current; srcGen = frameGenRef.current; }
