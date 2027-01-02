@@ -73,6 +73,15 @@ impl Track {
     }
 }
 
+/// How many rows of `row` bytes a table says it has (its count is the u32 at 4, the rows begin at 8) — CHECKED against the
+/// table itself. A list collected by an unchecked count reserves for all of it first: 2³² rows were 68 GB, and a failed
+/// reservation ends the process, whatever catches panics (found by the CI runner, 2027-01-02).
+fn rows(b: &[u8], row: usize, what: &str) -> Result<usize, String> {
+    let n = b.get(4..8).map(be).unwrap_or(0) as usize;
+    if n > b.len().saturating_sub(8) / row { return Err(format!("damaged file: its {what} table is shorter than it says")); }
+    Ok(n)
+}
+
 fn be(b: &[u8]) -> u64 { b.iter().fold(0u64, |a, &x| a << 8 | x as u64) }
 
 /// The boxes in `b`: (type, body).
@@ -250,12 +259,14 @@ fn parse_track(mdia: &[u8], shift: i64, file_len: u64) -> Result<Track, String> 
     if let Some(s) = child(stbl, b"stss") { for e in 0..be(&s[4..8]) as usize { let n = be(&s[8 + e * 4..12 + e * 4]) as usize; if n >= 1 && n <= count { key[n - 1] = true; } } }
     // Sizes.
     let sizes: Vec<u32> = (0..count).map(|k| if fixed != 0 { fixed } else { be(&stsz[12 + k * 4..16 + k * 4]) as u32 }).collect();
+    // Each is reserved whole when it is read (mf.rs).
+    if sizes.iter().any(|&s| s as u64 > file_len) { return Err("damaged file: a frame larger than the file".into()); }
     // Offsets: chunks (stco / co64) × samples per chunk (stsc).
-    let chunks: Vec<u64> = if let Some(c) = child(stbl, b"stco") { (0..be(&c[4..8]) as usize).map(|k| be(&c[8 + k * 4..12 + k * 4])).collect() }
-        else if let Some(c) = child(stbl, b"co64") { (0..be(&c[4..8]) as usize).map(|k| be(&c[8 + k * 8..16 + k * 8])).collect() }
+    let chunks: Vec<u64> = if let Some(c) = child(stbl, b"stco") { (0..rows(c, 4, "chunk")?).map(|k| be(&c[8 + k * 4..12 + k * 4])).collect() }
+        else if let Some(c) = child(stbl, b"co64") { (0..rows(c, 8, "chunk")?).map(|k| be(&c[8 + k * 8..16 + k * 8])).collect() }
         else { return Err("no chunk offsets".into()) };
     let stsc = child(stbl, b"stsc").ok_or("no stsc")?;
-    let runs: Vec<(usize, usize)> = (0..be(&stsc[4..8]) as usize).map(|e| (be(&stsc[8 + e * 12..12 + e * 12]) as usize, be(&stsc[12 + e * 12..16 + e * 12]) as usize)).collect();
+    let runs: Vec<(usize, usize)> = (0..rows(stsc, 12, "samples per chunk")?).map(|e| (be(&stsc[8 + e * 12..12 + e * 12]) as usize, be(&stsc[12 + e * 12..16 + e * 12]) as usize)).collect();
     let mut samples = Vec::with_capacity(count);
     let mut k = 0usize;
     for (ci, &base) in chunks.iter().enumerate() {

@@ -13643,6 +13643,8 @@ check(
     if (!/fn at32\(/.test(M) || !/fn at64\(/.test(M)) problems.push('mov.rs lost its checked reads');
     if (!/fn snappy_len\(/.test(read('native/hap/src/hap.rs'))) problems.push('hap.rs believes the unpacked size a file claims');
     if (!/catch_unwind/.test(P)) problems.push('mp4demux.rs parses the tables with nothing around it');
+    if (/\(0\.\.be\([^)]*\) as usize\)\.map/.test(P)) problems.push('mp4demux.rs collects a list by a count it did not check: a damaged file reserves up to 68 GB, which ends the process');
+    if (!/LARGEST\.with\(\|l\| l\.get\(\)\)/.test(H)) problems.push('the damaged-file tests no longer measure what a reader reserves');
     if (!/a_damaged_hap_file_is_an_error_not_a_panic/.test(H) || !/a_damaged_mp4_is_an_error_not_a_panic/.test(P)) problems.push('the tests with damaged files are gone');
     return problems.length ? problems.join('; ') : null;
   },

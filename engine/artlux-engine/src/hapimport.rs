@@ -358,6 +358,9 @@ pub fn format_from_str(s: &str) -> Option<HapFormat> {
 /// A DAMAGED FILE (tests, here and in mp4demux.rs): each position of the sample tables in turn overwritten by a count that
 /// is far too large, by none, and by a little too much, and `read` asked each time. What it answers does not matter; that
 /// it answers does — on the render thread a panic ends the engine.
+///
+/// And what it RESERVES is measured: a count believed before it is checked asked for 68 GB, which no catch can help (the
+/// process is ended) — but only on a machine with less memory than that, so this PC passed and the CI runner did not.
 #[cfg(test)]
 pub fn damage(name: &str, tag: &str, read: impl Fn(&str)) -> usize {
     use std::io::Write;
@@ -368,22 +371,46 @@ pub fn damage(name: &str, tag: &str, read: impl Fn(&str)) -> usize {
     let moov = good.windows(4).position(|w| w == b"moov").unwrap() - 4;
     let end = moov + u32::from_be_bytes(good[moov..moov + 4].try_into().unwrap()) as usize;
     let p = path.to_str().unwrap();
+    let read = |p: &str, what: &str| {
+        big::LARGEST.with(|l| l.set(0));
+        read(p);
+        let most = big::LARGEST.with(|l| l.get());
+        assert!(most <= 4 * good.len() + (1 << 20), "{what}: {most} bytes reserved at once, for a file of {}", good.len());
+    };
     let mut n = 0;
     let mut put = |at: usize, b: &[u8]| { f.seek(SeekFrom::Start(at as u64)).unwrap(); f.write_all(b).unwrap(); };
     for at in moov..end - 4 {
         for v in [u32::MAX, 0, u32::from_be_bytes(good[at..at + 4].try_into().unwrap()).wrapping_add(9)] {
             put(at, &v.to_be_bytes());
-            read(p);
+            read(p, &format!("{v} at {at}"));
             n += 1;
         }
         put(at, &good[at..at + 4]);
     }
     // And cut short, anywhere in its tables.
     drop(put);
-    for cut in (moov..end).rev().step_by(7) { f.set_len(cut as u64).unwrap(); read(p); n += 1; }
+    for cut in (moov..end).rev().step_by(7) { f.set_len(cut as u64).unwrap(); read(p, &format!("cut at {cut}")); n += 1; }
     drop(f);
     let _ = std::fs::remove_file(&path);
     n
+}
+
+/// The largest single reservation of this thread, for `damage` (test builds only).
+#[cfg(test)]
+mod big {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+    thread_local! { pub static LARGEST: Cell<usize> = const { Cell::new(0) }; }
+    struct Seen;
+    fn see(n: usize) { let _ = LARGEST.try_with(|l| l.set(l.get().max(n))); }
+    unsafe impl GlobalAlloc for Seen {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 { see(l.size()); System.alloc(l) }
+        unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 { see(l.size()); System.alloc_zeroed(l) }
+        unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 { see(n); System.realloc(p, l, n) }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) { System.dealloc(p, l) }
+    }
+    #[global_allocator]
+    static SEEN: Seen = Seen;
 }
 
 #[cfg(test)]
