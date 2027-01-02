@@ -949,6 +949,11 @@ itself. At most 15 projectors can be fitted on models.
 person beside **+** on the **Projectors** list to stand someone in the room, 1.8 m tall unless you type another height, and move
 them with the gizmo. Their shadow shows where a visitor hides the picture.
 
+**See the pictures as at night.** The 3D view has a working light of its own, so that you can see the venue. It makes projected
+pictures look pale. Press the moon in the 3D view's toolbar to switch it off: only the projectors light the venue then, and the
+outlines of their beams are hidden. Select a projector to see its outline again. Press the moon again to go back. The button is there
+once a projector stands in the scene. It changes only the editor's 3D view, and nothing in the project.
+
 **Read the light in lux.** Press the sun in the 3D view's toolbar. Every surface takes the colour of its light, all projectors
 together, each showing a full white picture; the scale is in the corner. Point at a surface to read:
 

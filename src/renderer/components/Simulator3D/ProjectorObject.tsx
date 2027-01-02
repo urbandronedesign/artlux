@@ -8,6 +8,7 @@ import { asFitted, projectorK, resolveProjector, throwLine } from '@artlux/proje
 import { useDocSlice } from '../../state/docStore';
 import { ProjectedLight, venueObjects, type LitProjector } from './ProjectedPicture';
 import { registerDepthCaster, registeredCasters, unregisterDepthCaster } from './projectorDepth';
+import { useLightView } from '../../services/lightView';
 import { setVenueHit } from '../../services/venueRay';
 import { useWaiting } from '../../assistant/proposalStore';
 import { modelScaleXYZ } from '../../../../shared/protocol';
@@ -73,6 +74,7 @@ const Body = React.memo(({ id, w, h, d, cx, cy, lensR, out, color, selected, noP
 const ProjectorObject: React.FC<ItemProps> = ({ p, rig, selected, mode, space, picking, onSelect, onCommit, onRecordHistory }) => {
   const group = useMemo(() => new THREE.Group(), []);
   const controls = useRef<any>(null);
+  const { night } = useLightView();
   const r = useMemo(() => resolveProjector(rig.models, p), [rig.models, p]);
 
   useEffect(() => {
@@ -128,7 +130,8 @@ const ProjectorObject: React.FC<ItemProps> = ({ p, rig, selected, mode, space, p
         {cone && (
           // engineLine: the engine's 3D window draws the light too (engineView.tsx).
           // A rig of many: the outlines of all beams hide the picture that they are about, so only the selected one shows its own.
-          (selected || rig.projectors.length <= 4) && <lineSegments geometry={cone} raycast={() => null} userData={{ engineLine: true }}>
+          // The same at night, where the picture is all there is to see.
+          (selected || (!night && rig.projectors.length <= 4)) && <lineSegments geometry={cone} raycast={() => null} userData={{ engineLine: true }}>
             <lineBasicMaterial color={color} toneMapped={false} />
           </lineSegments>
         )}

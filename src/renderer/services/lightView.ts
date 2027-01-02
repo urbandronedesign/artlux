@@ -10,6 +10,8 @@ export interface Probe {
 }
 interface State {
   on: boolean;
+  /** NIGHT VIEW: the scene's working light is off, so the projected pictures have the colours they have in a dark place. */
+  night: boolean;
   /** The lux at the top of the colour scale. */
   max: number;
   /** Projectors whose maker gives no lumens: they are missing from every number here. */
@@ -21,12 +23,12 @@ interface State {
 // Black, because no light is black; then ever lighter, so the order reads without the legend and without seeing hues.
 export const LIGHT_STOPS = ['#000004', '#420a68', '#932667', '#dd513a', '#fca50a', '#fcffa4'];
 
-let state: State = { on: false, max: 500, unknown: [], capped: false };
+let state: State = { on: false, night: false, max: 500, unknown: [], capped: false };
 const subs = new Set<() => void>();
 export const getLightView = (): State => state;
 export function setLightView(patch: Partial<State>): void {
   const next = { ...state, ...patch };
-  if (next.on === state.on && next.max === state.max && next.capped === state.capped && next.unknown.join('|') === state.unknown.join('|')) return;
+  if (next.on === state.on && next.night === state.night && next.max === state.max && next.capped === state.capped && next.unknown.join('|') === state.unknown.join('|')) return;
   state = next;
   subs.forEach((f) => f());
 }

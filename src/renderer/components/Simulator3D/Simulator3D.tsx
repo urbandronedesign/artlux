@@ -2,7 +2,7 @@ import React, { Suspense, useState, useMemo, useCallback, useEffect, useLayoutEf
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei';
 import type * as THREE from 'three';
-import { Move3d, Rotate3d, Maximize, BoxSelect, Video, Globe, Box, Magnet, Scan, Cuboid, LayoutGrid, Crosshair, ChevronDown, Sparkles, Ruler, AppWindow, Sun } from 'lucide-react';
+import { Move3d, Rotate3d, Maximize, BoxSelect, Video, Globe, Box, Magnet, Scan, Cuboid, LayoutGrid, Crosshair, ChevronDown, Sparkles, Ruler, AppWindow, Sun, Moon } from 'lucide-react';
 import { Button } from '../ui';
 import { Fixture, Vec3, Euler3, FixtureProfile } from '../../types';
 
@@ -684,7 +684,9 @@ const Simulator3D: React.FC<Props> = ({
   const savedViews = scene3D.views ?? [];
   // How the venue is drawn (item 6): Shaded / Wireframe / X-ray. Fixtures always draw as they are.
   const displayMode = useSyncExternalStore(subscribeDisplayMode, getDisplayMode);
-  const { on: lightOn } = useLightView();
+  const { on: lightOn, night } = useLightView();
+  // With the last projector its button goes too, so the scene must not stay dark.
+  const nightOn = night && !!projectorRig?.projectors.length;
   const onPickView = async (value: string) => {
     if (value === '__save') {
       const pose = capturePose();
@@ -851,6 +853,7 @@ const Simulator3D: React.FC<Props> = ({
         <ToolBtn active={displayMode === 'rendered'} title={`Rendered look${keyHint('scene3d.toggleRendered')} — solid beams to the floor, pools of light, shadows and glow, for lighting simulation (colours are tone-mapped: use Shaded to judge content). One view, WebGPU`} helpId="scene3d.rendered" onClick={toggleRendered}><Sparkles size={14} /></ToolBtn>
         {/* LIGHT — only once a projector stands in the scene: without one it would show a black room. */}
         {!!projectorRig?.projectors.length && <ToolBtn active={lightOn} title="Light view: how much light the placed projectors put on each surface, in lux. Point at a surface to read it" helpId="scene3d.light-view" onClick={() => setLightView({ on: !lightOn })}><Sun size={14} /></ToolBtn>}
+        {!!projectorRig?.projectors.length && <ToolBtn active={nightOn} title="Night view: switches the 3D view's own light off, so the projected pictures look as they do in a dark place. Hides the outlines of the beams, except the selected projector's" helpId="scene3d.night-view" onClick={() => setLightView({ night: !night })}><Moon size={14} /></ToolBtn>}
         <ToolBtn active={false} title={`Zoom extents${keyHint('scene3d.zoomExtents')} — frame every model and fixture (zoom to the selection: ${keymap.resolve('scene3d.zoomSelected').map(formatChord).join(' / ')})`} helpId="scene3d.zoom-extents" onClick={() => requestFrame('extents')}><Scan size={14} /></ToolBtn>
         {/* LOOK THROUGH A PROJECTOR. Only calibrated outputs can offer a viewpoint, so the control
             appears once one exists rather than sitting there empty. The choice is stored on the
@@ -956,7 +959,7 @@ const Simulator3D: React.FC<Props> = ({
         {ortho && <OrthoCamera />}
         <ViewController view={shownView} />
         <ViewerCameraBridge />
-        <Lighting env={scene3D.environment} dim={renderedLook} />
+        <Lighting env={scene3D.environment} dim={renderedLook} night={nightOn} />
         {/* No reflective floor (removed 2026-10-22). It was drei's MeshReflectorMaterial, whose useFrame
             calls gl.state.buffers — WebGL-only. On the WebGPU renderer the scene defaults to, gl.state is
             undefined, so it threw on every frame and the whole viewport went black. Guarded by

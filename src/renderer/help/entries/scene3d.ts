@@ -121,6 +121,14 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['lux', 'lumen', 'brightness', 'nits', 'candela', 'light', 'focus', 'sharp', 'contrast', 'false colour'],
   },
   {
+    id: 'scene3d.night-view',
+    title: 'Night view',
+    short: 'See the projected pictures as in a dark place.',
+    body: 'Switches the 3D view’s own working light off. Only the placed projectors light the venue then, so colours are as strong as they will look in the dark. The outlines of the beams are hidden, except those of the selected projector. It changes only what you see, nothing in the project.',
+    group: '3D Scene',
+    keywords: ['night', 'dark', 'colour', 'washed out', 'pale', 'projector', 'picture', 'mapping'],
+  },
+  {
     id: 'scene3d.add-plane',
     title: 'Add screen plane',
     short: 'Add a flat screen plane to the 3D scene.',
