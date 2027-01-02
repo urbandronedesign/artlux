@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, timelineStart, timelineEnd, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
-import type { ProjectorCalibration, VpProjectData, ProjectData } from '../../shared/protocol';
+import type { ProjectorCalibration, VpProjectData, ProjectData, PlacedProjector, ProjectorModelSpec } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
 import { vpStore, newVpDocument } from '@artlux/plugin-virtual-production/renderer';
 import { resolveVpProjectedScene, withoutVpWorld, vpHideInner } from './services/vpProjection';
@@ -116,6 +116,9 @@ import { Columns2, Loader2, Maximize2, Minimize2 } from 'lucide-react';
 import { useHistory } from './hooks/useHistory';
 import { useToast, useConfirm } from './components/ui';
 import * as bakeStore from './services/bakeStore';
+import * as rigEdit from './services/projectorRig';
+import { venueRay } from './services/venueRay';
+import * as myProjectors from './services/myProjectors';
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
@@ -292,9 +295,9 @@ type EditOrigin = 'operator' | 'show';
 // change and no migration. Deliberately NOT ProjectData: controllers, projectorOutputs/outputSpans,
 // the managed asset library, the schedule and machine settings are excluded — reverting a projector
 // calibration or a controller mapping mid-show is a footgun, not a feature. See plans/timeline-undo.md.
-// The ten slices are named ONCE, in state/docStore.ts (UNDOABLE_SLICES): fixtures, surfaces, groups,
+// The eleven slices are named ONCE, in state/docStore.ts (UNDOABLE_SLICES): fixtures, surfaces, groups,
 // scenes (each Scene carries its OWN cloned Timeline), timeline (the global doc), cueBanks, stateMachine,
-// audioMix, scene3D, globalBrightness. The Show Host keeps its undo stacks over the same list (E5/W3b).
+// audioMix, scene3D, globalBrightness, projectorRig. The Show Host keeps its undo stacks over the same list (E5/W3b).
 type DocSnapshot = UndoableDoc;
 const QUERY_PROJECT = QS.get('project') || '';
 const QUERY_NEW_PROJECT = QS.get('newProject') || '';
@@ -406,6 +409,7 @@ const App: React.FC = () => {
   // Virtual production (ProjectData.vp): tracked cameras + lens profiles. plugins/virtual-production owns the
   // behaviour and reads/writes it through the host `vp` service below; App only carries it to and from the file.
   const vp = useDocSlice('vp'); const setVp = sliceSetter('vp');
+  const projectorRig = useDocSlice('projectorRig'); const setProjectorRig = sliceSetter('projectorRig');
   // Global audio bed (ProjectData.audio → AudioMix): tracks/clips/buses that ride the main transport
   // playhead, played by the native engine (plugins/audio). Survives scene swaps.
   const audioMix = useDocSlice('audioMix'); const setAudioMix = sliceSetter('audioMix'); // docStore slice (W1)
@@ -464,6 +468,7 @@ const App: React.FC = () => {
   // Embedded 3D scene (split view): model GLB urls + selection/natural-size.
   const modelUrls = useModelUrls(scene3D.models);
   const selectedModelId = useSessionSlice('selectedModelId'); const setSelectedModelId = sessionSetter('selectedModelId'); // sessionStore slice (W1)
+  const selectedProjectorId = useSessionSlice('selectedProjectorId'); const setSelectedProjectorId = sessionSetter('selectedProjectorId');
   const [modelNaturalSizes, setModelNaturalSizes] = useState<Record<string, number>>({});
   const timeline = useDocSlice('timeline'); const setTimeline = sliceSetter('timeline'); // docStore slice (W1)
   // Per-scene decoupled timelines: the editor binds to ONE timeline at a time — the scene currently
@@ -599,9 +604,9 @@ const App: React.FC = () => {
   // COMMITTED state without needing a live mirror per slice. Because every writer of these slices
   // updates immutably, the references it holds are never mutated out from under it.
   const docRef = useRef<DocSnapshot>({
-    fixtures, surfaces, groups, scenes, timeline, cueBanks, stateMachine, audioMix, scene3D, globalBrightness,
+    fixtures, surfaces, groups, scenes, timeline, cueBanks, stateMachine, audioMix, scene3D, globalBrightness, projectorRig,
   });
-  docRef.current = { fixtures, surfaces, groups, scenes, timeline, cueBanks, stateMachine, audioMix, scene3D, globalBrightness };
+  docRef.current = { fixtures, surfaces, groups, scenes, timeline, cueBanks, stateMachine, audioMix, scene3D, globalBrightness, projectorRig };
 
   // Restore a snapshot by fanning its slices back out to the owning setters. Every imperative service
   // re-syncs FOR FREE off these setters — surfaceMedia/contentSource/timelineEngine and the GPU LED
@@ -620,6 +625,7 @@ const App: React.FC = () => {
     setAudioMix(d.audioMix);
     setScene3D(d.scene3D);
     setGlobalBrightness(d.globalBrightness);
+    setProjectorRig(d.projectorRig);
   }, []);
 
   // The SHOW_ENGINE gate lives here: broadcast/headless has no operator and no editor UI, so the undo
@@ -754,7 +760,7 @@ const App: React.FC = () => {
   const clipRef = useRef<{
     copy: () => 'fixtures' | 'surface' | 'model' | null;
     paste: () => 'fixtures' | 'surface' | 'model' | null;
-    del: () => 'fixtures' | 'surface' | 'model' | null;
+    del: () => 'fixtures' | 'surface' | 'model' | 'projector' | null;
   }>({ copy: () => null, paste: () => null, del: () => null });
 
   useEffect(() => {
@@ -884,9 +890,9 @@ const App: React.FC = () => {
   }, []);
 
   // --- Surfaces ---
-  const handleSelectSurface = (id: string | null) => { setSelectedSurfaceId(id); if (id) { setSelectedFixtureId(null); setSelectedFixtureIds([]); } };
+  const handleSelectSurface = (id: string | null) => { setSelectedSurfaceId(id); if (id) { setSelectedFixtureId(null); setSelectedFixtureIds([]); setSelectedProjectorId(null); } };
   // --- embedded 3D model handlers (App is the source of truth for the split-view scene panel) ---
-  const handleSelectModel = (id: string | null) => { setSelectedModelId(id); if (id) { setSelectedFixtureId(null); setSelectedFixtureIds([]); setSelectedSurfaceId(null); } };
+  const handleSelectModel = (id: string | null) => { setSelectedModelId(id); if (id) { setSelectedFixtureId(null); setSelectedFixtureIds([]); setSelectedSurfaceId(null); setSelectedProjectorId(null); } };
   const handleCommitModel = (id: string, t: ModelTransform) =>
     setScene3D(s => ({ ...s, models: (s.models ?? []).map(m => m.id === id ? { ...m, ...t } : m) }));
   const handleModelNaturalSize = (id: string, maxDim: number) =>
@@ -980,6 +986,19 @@ const App: React.FC = () => {
   };
   const handleUpdateModel = (id: string, patch: Partial<SceneModel>) => { setScene3D(s => ({ ...s, models: (s.models ?? []).map(m => m.id === id ? { ...m, ...patch } : m) })); };
   const handleRemoveModel = (id: string) => { recordHistory(); setScene3D(s => ({ ...s, models: (s.models ?? []).filter(m => m.id !== id) })); if (selectedModelId === id) setSelectedModelId(null); };
+  // ── PLACED PROJECTORS (plans/projector-library.md) ── planning and a calibration's starting point, never a calibration.
+  // `commit` is the gizmo's release (the drag already recorded history); `update` is every other edit.
+  const handleSelectProjector = (id: string | null) => { setSelectedProjectorId(id); if (id) { setSelectedFixtureId(null); setSelectedFixtureIds([]); setSelectedSurfaceId(null); setSelectedModelId(null); } };
+  const handleCommitProjector = (id: string, patch: Partial<PlacedProjector>) => setProjectorRig((r) => rigEdit.patchProjector(rigEdit.withModel(r, myProjectors.find(patch.modelId)), id, patch, venueRay));
+  const handleUpdateProjector = (id: string, patch: Partial<PlacedProjector>) => { recordHistory(); handleCommitProjector(id, patch); };
+  const handleAddProjector = () => {
+    recordHistory();
+    const id = crypto.randomUUID();
+    setProjectorRig((r) => rigEdit.addProjector(r, id, nextNumberedName('Projector', r.projectors), venueRay));
+    handleSelectProjector(id);
+  };
+  const handleRemoveProjector = (id: string) => { recordHistory(); setProjectorRig((r) => rigEdit.removeProjector(r, id)); if (selectedProjectorId === id) setSelectedProjectorId(null); };
+  const handleSaveProjectorModel = (spec: ProjectorModelSpec, projectorId: string) => { recordHistory(); setProjectorRig((r) => rigEdit.saveModel(r, spec, projectorId, venueRay)); void myProjectors.save(spec); };
   // Maximize the 3D pane: shrink the 2D stage to a sliver so the 3D view + panel nearly fill the
   // area (recovers the old detached-window's near-fullscreen editing). Toggles back to the prior split.
   const MAX_3D_RATIO = 0.12;
@@ -1003,6 +1022,7 @@ const App: React.FC = () => {
     // half of that pair. Venue screens are big and easy to select by accident, so this was the common
     // case, not the corner one.
     setSelectedModelId(null);
+    setSelectedProjectorId(null);
     if (additive) {
       const has = selectedFixtureIds.includes(id);
       const next = has ? selectedFixtureIds.filter(x => x !== id) : [...selectedFixtureIds, id];
@@ -1019,7 +1039,7 @@ const App: React.FC = () => {
   const handleSelectFixtures = (ids: string[]) => {
     setSelectedFixtureIds(ids);
     setSelectedFixtureId(ids.length ? ids[ids.length - 1] : null);
-    if (ids.length) { setSelectedSurfaceId(null); setSelectedModelId(null); }
+    if (ids.length) { setSelectedSurfaceId(null); setSelectedModelId(null); setSelectedProjectorId(null); }
   };
   const handleSelectAllFixtures = () => handleSelectFixtures(fixtures.map(f => f.id));
   const handleAddSurface = () => {
@@ -1444,7 +1464,7 @@ const App: React.FC = () => {
    * projector output — that display goes dark, and the output binding is deliberately NOT undoable —
    * so the key must not become a quiet back door around a question the button asks.
    */
-  const handleDeleteSelection = (): 'fixtures' | 'surface' | 'model' | null => {
+  const handleDeleteSelection = (): 'fixtures' | 'surface' | 'model' | 'projector' | null => {
     const ids = selectedFixtureIds.length ? selectedFixtureIds : (selectedFixtureId ? [selectedFixtureId] : []);
     if (ids.length) {
       const doomed = new Set(ids);
@@ -1460,6 +1480,7 @@ const App: React.FC = () => {
     }
     if (selectedSurfaceId) { void handleRemoveSurface(selectedSurfaceId); return 'surface'; }
     if (selectedModelId) { handleRemoveModel(selectedModelId); return 'model'; }
+    if (selectedProjectorId && __ARTLUX_APP__ !== 'show') { handleRemoveProjector(selectedProjectorId); return 'projector'; }
     return null;
   };
 
@@ -2678,6 +2699,8 @@ const App: React.FC = () => {
       // Virtual production — written only once the show has a tracked camera or a lens, so a project that never
       // used VP saves byte-identically to before (and an older build has nothing to ignore).
       ...(vp.cameras.length || vp.lenses.length ? { vp } : {}),
+      // The same for placed projectors: nothing is written until there is one.
+      ...(projectorRig.projectors.length || projectorRig.models.length ? { projectorRig } : {}),
       audio: audioMix, // global audio bed (plugins/audio); AudioMix — normalizeAudioMix() on load
       assets,
       bakes,
@@ -2844,6 +2867,8 @@ const App: React.FC = () => {
         cameras: Array.isArray(data?.vp?.cameras) ? data.vp.cameras : [],
         lenses: Array.isArray(data?.vp?.lenses) ? data.vp.lenses : [],
       });
+      setProjectorRig(rigEdit.normalizeRig(data?.projectorRig));
+      setSelectedProjectorId(null);
       // Global audio bed. normalizeAudioMix defaults a missing/old field → empty bed (back-compat).
       setAudioMix(normalizeAudioMix(data?.audio));
       // Bind the editor to the CURRENT scene on open (the initial-state scene, else the first) and swap
@@ -3415,6 +3440,8 @@ const App: React.FC = () => {
       // pointing into a folder this project has no assets from), its house brightness, and its projector
       // tuning — and wrote every one of them into the fresh file.
       setScene3D(defaultScene3D());
+      setProjectorRig(rigEdit.emptyRig());
+      setSelectedProjectorId(null);
       setGlobalBrightness(1);
       setProjectorFpsCap(0);
       setProjectorBrightness(1);
@@ -3430,7 +3457,7 @@ const App: React.FC = () => {
       return {
           surfaces: st.surfaces, fixtures: st.fixtures, controllers: [], groups: [], scenes: [],
           cueBanks: st.cueBanks, stateMachine: defaultStateMachine(), projectorOutputs: [], outputSpans: [], assets: [], bakes: [],
-          timeline: emptyTl, audio: emptyMix, schedule: [], scene3D: defaultScene3D(),
+          timeline: emptyTl, audio: emptyMix, schedule: [], scene3D: defaultScene3D(), projectorRig: undefined,
           globalBrightness: 1, projectorFpsCap: 0, projectorBrightness: 1, reserveLockedRanges: false,
       };
   };
@@ -5525,8 +5552,8 @@ const App: React.FC = () => {
   // The auto-key arm, as editor data (panels read it through the store; see EditorData.autoKeyArmed).
   const autoKeyArmed = React.useSyncExternalStore(autoKey.subscribe, autoKey.isArmed, autoKey.isArmed);
   const editorSelection = useMemo(
-    () => buildSelection(selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, selectedFixtureKinds),
-    [selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, selectedFixtureKinds]);
+    () => buildSelection(selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, selectedFixtureKinds, selectedProjectorId),
+    [selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, selectedFixtureKinds, selectedProjectorId]);
 
   // ── PANEL WINDOWS (E5/W5) ───────────────────────────────────────────────────────────────────────
   // A panel in its own window (panel.tsx) reads the document from its own Show Host replica, and gets
@@ -5560,16 +5587,16 @@ const App: React.FC = () => {
   // that same guarantee, applied once for every panel instead of per component.
   const editorData: EditorData = useMemo(() => ({
     surfaces, fixtures, groups, controllers, templates, fixtureProfiles,
-    selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId,
+    selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, selectedProjectorId,
     selection: editorSelection,
-    projectorOutputs, displays, scene3D, modelNaturalSizes,
+    projectorOutputs, displays, scene3D, projectorRig, modelNaturalSizes,
     assets, currentProjectPath, projectRefs,
     timeline: activeTimeline, globalTimeline: timeline, scenes, cueBanks, stateMachine, activeSceneId,
     settings, patchPolicy, globalBrightness, projectorBrightness, isVideoPlaying, autoKeyArmed, colorPalette, audioMix,
   }), [
     surfaces, fixtures, groups, controllers, templates, fixtureProfiles,
-    selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, editorSelection,
-    projectorOutputs, displays, scene3D, modelNaturalSizes,
+    selectedSurfaceId, selectedFixtureId, selectedFixtureIds, selectedModelId, selectedProjectorId, editorSelection,
+    projectorOutputs, displays, scene3D, projectorRig, modelNaturalSizes,
     assets, currentProjectPath, projectRefs,
     activeTimeline, timeline, scenes, cueBanks, stateMachine, activeSceneId,
     settings, patchPolicy, globalBrightness, projectorBrightness, isVideoPlaying, autoKeyArmed, colorPalette, audioMix,
@@ -5617,6 +5644,8 @@ const App: React.FC = () => {
     onSelectModel: handleSelectModel,
     onCommitFixture3D: handleCommitFixtures,
     onCommitModel: handleCommitModel,
+    onSelectProjector: handleSelectProjector,
+    onCommitProjector: handleCommitProjector,
     onModelNaturalSize: handleModelNaturalSize,
     onSceneConfig: handleSceneConfig,
     onCalibPick: (world: [number, number, number], source?: string) => loadedCalibrationAuthoring()?.calibWorkspace.pick(world, source),
@@ -5692,6 +5721,11 @@ const App: React.FC = () => {
     removeModel: handleRemoveModel,
     updateModel: handleUpdateModel,
     commitModel: handleCommitModel,
+    addProjector: handleAddProjector,
+    selectProjector: handleSelectProjector,
+    updateProjector: handleUpdateProjector,
+    removeProjector: handleRemoveProjector,
+    saveProjectorModel: handleSaveProjectorModel,
     modelNaturalSize: handleModelNaturalSize,
     sceneConfig: handleSceneConfig,
     importAssets: handleImportAssets,
@@ -5841,6 +5875,11 @@ const App: React.FC = () => {
                                 calibPickMode={calib.pickMode}
                                 onCalibPick={sim3dHandlers.onCalibPick}
                                 projectorCalibs={projectorCalibs}
+                                projectorRig={projectorRig}
+                                selectedProjectorId={selectedProjectorId}
+                                // Show draws the machines and leaves them where the Calibrator put them.
+                                onSelectProjector={__ARTLUX_APP__ === 'show' ? undefined : sim3dHandlers.onSelectProjector}
+                                onCommitProjector={__ARTLUX_APP__ === 'show' ? undefined : sim3dHandlers.onCommitProjector}
                                 activePicks={sim3dActivePicks}
                                 selectedPick={calib.flow === 'board' ? null : calib.selectedPick}
                                 onSelectPick={calib.flow === 'board' ? undefined : sim3dHandlers.onSelectPick}

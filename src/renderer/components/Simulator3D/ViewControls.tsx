@@ -207,7 +207,7 @@ function boundsOf(scene: THREE.Object3D, fixtures: Fixture[], only: { fixtureIds
   const ids = only ? new Set(only.fixtureIds) : null;
   for (const f of fixtures) if (!ids || ids.has(f.id)) box.expandByPoint(effectivePos(f));
   scene.traverseVisible((o) => {
-    const id = o.userData?.modelId as string | undefined;
+    const id = (o.userData?.modelId ?? o.userData?.projectorId) as string | undefined;
     if (!id || (only && id !== only.modelId)) return;
     box.expandByObject(o);
   });

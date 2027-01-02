@@ -13849,6 +13849,34 @@ check(
   },
 );
 
+check(
+  'a placed projector is a plan: it never counts as a calibration, and Show cannot edit it',
+  'A planned position that carried poseRms would light the wall from a guess and say "calibrated". And every browser panel is registered by ' +
+  'one loop, so the list of projectors appeared in Show too until the loop was told (found by running the app, 2027-01-02).',
+  () => {
+    const problems = [], W = stripComments(read('plugins/calibration/src/ManualWizard.tsx')), C = stripComments(read('src/renderer/contexts/index.tsx')), A = stripComments(read('src/renderer/App.tsx'));
+    const from = W.slice(W.indexOf('const startFromPlaced'), W.indexOf('const refineLens'));
+    if (!/poseRms: undefined, poseSeeded: placed\.name/.test(from)) problems.push('startFromPlaced no longer stores the placed projector as a starting pose only');
+    if (/throwRatio \* |manualK\(/.test(from)) problems.push('startFromPlaced converts the lens itself instead of using shared/projectorOptics');
+    if (!/p\.mount === 'browser' && \(places \|\| p\.id !== 'core\.browser\.projectors'\)/.test(C) || !/if \(places\) panelRegistry\.register\(detachablePanel\('core\.inspector\.projector'\)\)/.test(C)) problems.push('contexts/index.tsx registers the projector panels in Show');
+    for (const h of ['onSelectProjector', 'onCommitProjector']) if (!A.includes(`${h}={__ARTLUX_APP__ === 'show' ? undefined : `)) problems.push(`App hands ${h} to the 3D view in Show`);
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the picture of a placed projector is added as light, and is never born without a map',
+  'The 3D view lays each projector\'s live picture on the wall. Without additive blending two soft edges show a dark band instead of one even ' +
+  'picture, in encoded light they show a bright one, and a material born mapless freezes on its first frame (blankMap.ts). None of it throws.',
+  () => {
+    const P = stripComments(read('src/renderer/components/Simulator3D/ProjectedPicture.tsx')), problems = [];
+    if (!/blending=\{THREE\.AdditiveBlending\}/.test(P)) problems.push('the picture is no longer additive');
+    if (!/isWebGPURenderer\(gl\) \? 1 : 2\.2/.test(P)) problems.push('the light share no longer follows the renderer\'s blending space');
+    if (!/map=\{blankMap\(\)\}/.test(P) || !/m\.map = tex \?\? blankMap\(\)/.test(P)) problems.push('the material can be without a map');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

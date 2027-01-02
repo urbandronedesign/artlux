@@ -102,6 +102,9 @@ either a *canonical programme doc still being read* (engine-decoupling, dockable
 
 ## Active plans
 
+> **[Projectors in the 3D scene, and a projector database](projector-library.md)** — 🚧 **Placing, the library and the start of a calibration built 2027-01-02, not committed**
+> (ArtLux Calibrator). Place real projector models in the venue, calibrate from that plan, add your own entries. Waits for the owner (its §10).
+
 > **[ArtLux Interactive — a new app for touch tables, pucks and live content](artlux-interactive.md)** — ⏳ **PLAN,
 > 2026-12-24, main choices made by the owner (a third app of the suite with its own block timeline; two pucks, table first; made for any subject); coding started: [build.md](artlux-interactive/build.md).** Start with [status.md](artlux-interactive/status.md). Schematics: [artlux-interactive/schematics.html](artlux-interactive/schematics.html).
 

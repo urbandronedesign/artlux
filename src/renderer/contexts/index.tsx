@@ -54,7 +54,9 @@ export function registerCoreWorkspace(): void {
   // ── Browser panels ─────────────────────────────────────────────────────────────────────────
   // Every browser panel that may also open in its own window is declared once, in ./detachable (E5/W5)
   // — and registered here by this loop, so it must not be registered again below.
-  for (const p of DETACHABLE_PANELS) if (p.mount === 'browser') panelRegistry.register(p);
+  // Placing projectors is the Calibrator's work (plans/projector-library.md): Show draws them and edits nothing.
+  const places = __ARTLUX_APP__ !== 'show';
+  for (const p of DETACHABLE_PANELS) if (p.mount === 'browser' && (places || p.id !== 'core.browser.projectors')) panelRegistry.register(p);
   // Browser-mounted flavours for contexts whose left column is a monitor rather than an outliner.
   panelRegistry.register({ id: 'core.browser.programPreview', mount: 'browser', title: 'Program', icon: <MonitorPlay size={12} />, Component: ProgramPreviewPanel });
 
@@ -91,6 +93,7 @@ export function registerCoreWorkspace(): void {
   panelRegistry.register(detachablePanel('core.inspector.fixture.layout3d'));
   panelRegistry.register(detachablePanel('core.inspector.fixture.position'));
   panelRegistry.register(detachablePanel('core.inspector.model.transform'));
+  if (places) panelRegistry.register(detachablePanel('core.inspector.projector'));
   // Rig-building for a multi-selection. Lives in the fixture column so it sits beside the 3D layout
   // it rearranges.
   panelRegistry.register(detachablePanel('core.inspector.fixture.arrange'));
@@ -265,12 +268,12 @@ export function registerCoreWorkspace(): void {
     // stage-beside-3D arrangement `tracking` used to provide, now a toggle instead of a rail entry.
     companion: VIEWPORT_STAGE_2D,
     bottom: VIEWPORT_TIMELINE,
-    browser: ['core.browser.models', 'core.browser.scene3dFixtures'],
+    browser: ['core.browser.models', 'core.browser.projectors', 'core.browser.scene3dFixtures'],
     // The WHOLE light-fixture loop lives here now: place it, position it, patch it, drive its
     // channels — with the timeline a Ctrl+T away to store what you just set. Patch, Routing and
     // Position joined the column so that loop needs no context switch.
     inspector: [
-      'core.inspector.model.transform',
+      'core.inspector.model.transform', 'core.inspector.projector',
       'core.inspector.fixture.profile', 'core.inspector.fixture.channels',
       'core.inspector.fixture.patch', 'core.inspector.fixture.routing',
       'core.inspector.fixture.position',
@@ -287,7 +290,8 @@ export function registerCoreWorkspace(): void {
     // 4: the two take panels arrived and the default dock tab changed with them.
     // 5: the Views panel (saved viewpoints, 3d-workbench Phase 1) joined the parameter column.
     // 6: the Rendering section (the engine's render settings) joined it, after Lighting.
-    layoutRev: 6,
+    // 7: Projectors (the list, and the selected one's card).
+    layoutRev: 7,
     hint: {
       en: 'The venue and the rig in 3D — place fixtures, aim them, track live blobs, and record takes from the Takes docks.',
       fr: 'Le lieu et le kit en 3D — placez les fixtures, visez, suivez les blobs, et enregistrez des takes depuis les docks Takes.',

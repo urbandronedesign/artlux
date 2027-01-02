@@ -88,6 +88,14 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['visibility', 'hide', 'show', 'eye'],
   },
   {
+    id: 'scene3d.add-projector',
+    title: 'Add projector',
+    short: 'Place a real video projector in the venue.',
+    body: 'Adds a projector with its real lens: throw, zoom and lens shift stop where the maker says they stop. Move it with the gizmo, link it to an output, and start the Manual calibration from it.',
+    group: '3D Scene',
+    keywords: ['projector', 'lens', 'throw', 'shift', 'beamer', 'video projector'],
+  },
+  {
     id: 'scene3d.add-plane',
     title: 'Add screen plane',
     short: 'Add a flat screen plane to the 3D scene.',

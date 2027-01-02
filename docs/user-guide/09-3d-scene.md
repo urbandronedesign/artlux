@@ -883,6 +883,50 @@ a wall, plus a floor, so you can bind the room and the screen separately.
 
 ---
 
+## Place a real projector
+
+*In ArtLux Calibrator. ArtLux Show draws the projectors and does not change them.*
+
+In the **3D** workbench, press **+** on the **Projectors** list. A projector appears in front of the scene with the light it
+throws, in violet. Violet is a plan; the green frustums are calibrated projectors.
+
+Its card, on the right:
+
+- **Model** and **Lens**: picked from the makers' own spec sheets. Everything below stops where that lens stops.
+- **Distance**: from the front of the machine to the screen. ArtLux measures it on the venue each time the projector moves
+  and the centre of its picture lands on something; where it lands on nothing, type it.
+- **Picture width**: type the width you want and the zoom follows. The range beside it is what the lens can do from there.
+- **Shift up** and **Shift right**: in percent of the whole picture, right as the projector looks. Some makers call half a
+  picture 100 %; for those, type half of what the machine shows.
+- **Mount**: *Hung upside down* turns the body over. The picture stays upright, as it does when the projector is set to
+  ceiling.
+- **Output**: the output this machine plays. An output belongs to one projector.
+
+Move and turn it with the gizmo or the numbers. The position is the front of the machine, at the lens. The body has the
+maker's size, and its lens sits where the maker's drawing puts it when the sheet says so; otherwise in the middle.
+
+**A projector that is not in the list.** Press **+** beside Model and type its sheet: resolution, body size, where the lens
+sits, and for each lens the throw ratio and the shift. Choose first how the sheet counts shift (100 % = a whole picture, or
+half). If the sheet prints *distance = ratio × width + offset*, type the offset too: it is the difference between a good
+start and a few percent of error at short throw. It is saved in the project, and on this machine under **My projectors** for
+the next one. The pencil edits a model; editing a maker's entry makes a copy.
+
+**Calibrate from it.** Set zoom and shift as they are on the real machine, and switch its digital keystone off. Then
+**Calibrate**, **Manual**, and in the Lens step **Start from it**. Your points start where this projector predicts. Nothing
+counts as calibrated until they have solved.
+
+**See its picture on the wall.** Give the projector an **Output**, and the 3D view lays that output's live picture on
+whatever the light meets: a wall, a screen, a model. It shows what the output plays, with its soft edge, so two projectors
+that share a wall add up as they will in the room. Something standing in the light catches the picture and throws a shadow,
+with edges a few centimetres to a few tens of centimetres coarse. Hide a projector with its eye to see the other one alone.
+Once an output is calibrated it draws the venue itself, and this picture goes away. The
+[two projectors example](../../examples/two-projectors/README.md) is a ready wall with a film on it.
+
+**What is not there yet:** brightness in lux and focus are not simulated, a picture is as bright as its file, and the limits of shift are checked one
+direction at a time. Many lenses reach less when shifted both ways at once.
+
+---
+
 ## Projectors named in Blender
 
 You usually know where the projectors will hang before you reach the venue. Put that in the Blender

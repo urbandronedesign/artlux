@@ -300,6 +300,10 @@ the background, and saving in Blender updates the venue in ArtLux a few seconds 
 **projector placed in the venue**, the starting point for calibrating it. See
 [3D scene](user-guide/09-3d-scene.md).
 
+**Real projectors** stand in the venue with their real lens: pick a model from the makers' sheets or type your own, place
+it, see its picture on the wall, and start the calibration from it (ArtLux Calibrator). See
+[Place a real projector](user-guide/09-3d-scene.md#place-a-real-projector).
+
 ## Projector outputs (projection mapping)
 Send any **Surface** to a real projector as its own **fullscreen output** — with **corner-pin** or
 **Bézier warp**, **soft-edge blend**, **per-screen gamma**, **MSAA**, and a **performance FPS cap**.

@@ -26,7 +26,7 @@ import type {
   Surface, Fixture, FixtureGroup, Controller, FixtureTemplate, FixtureProfile, AppSettings, PatchPolicy,
   Scene, CueBank, StateMachine, Timeline, AssetEntry, AssetType, NamedColor, AudioMix, ColorValue,
 } from '../types';
-import type { Scene3D, SceneModel, DisplayInfo, ProjectorOutput } from '../../../shared/protocol';
+import type { Scene3D, SceneModel, DisplayInfo, ProjectorOutput, ProjectorRig, PlacedProjector, ProjectorModelSpec } from '../../../shared/protocol';
 import type { ProjectRefs } from '../services/assetLibrary';
 import type { ModelTransform } from '../components/Simulator3D/ModelObject';
 
@@ -51,11 +51,13 @@ export interface EditorData {
   selectedFixtureId: string | null;   // primary — drives the inspector + the on-stage gizmo
   selectedFixtureIds: string[];       // the full set (grouping / batch ops)
   selectedModelId: string | null;
+  selectedProjectorId: string | null;
   selection: SelectionSnapshot;
   // outputs + 3D
   projectorOutputs: ProjectorOutput[];
   displays: DisplayInfo[];
   scene3D: Scene3D;
+  projectorRig: ProjectorRig;
   modelNaturalSizes: Record<string, number>;
   // media
   assets: AssetEntry[];
@@ -159,6 +161,13 @@ export interface EditorActions {
   removeModel(id: string): void;
   updateModel(id: string, patch: Partial<SceneModel>): void;
   commitModel(id: string, t: ModelTransform): void;
+  // Placed projectors (services/projectorRig): each call is one undo step.
+  addProjector(): void;
+  selectProjector(id: string | null): void;
+  updateProjector(id: string, patch: Partial<PlacedProjector>): void;
+  removeProjector(id: string): void;
+  /** Store a typed projector model in the project and put it on this projector. */
+  saveProjectorModel(spec: ProjectorModelSpec, projectorId: string): void;
   modelNaturalSize(id: string, maxDim: number): void;
   sceneConfig(patch: Partial<Scene3D>): void;
   // media
@@ -361,16 +370,19 @@ export function buildSelection(
   selectedFixtureIds: string[],
   selectedModelId: string | null,
   fixtureKinds: SelectedKinds = '',
+  selectedProjectorId: string | null = null,
 ): SelectionSnapshot {
   const ids: SelectionSnapshot['ids'] = {};
   if (selectedSurfaceId) ids.surface = [selectedSurfaceId];
   if (selectedFixtureIds.length) ids.fixture = selectedFixtureIds;
   else if (selectedFixtureId) ids.fixture = [selectedFixtureId];
   if (selectedModelId) ids.model = [selectedModelId];
+  if (selectedProjectorId) ids.projector = [selectedProjectorId];
   const primary: SelectionSnapshot['primary'] =
       selectedSurfaceId ? { kind: 'surface', id: selectedSurfaceId }
     : selectedFixtureId ? { kind: 'fixture', id: selectedFixtureId }
     : selectedModelId ? { kind: 'model', id: selectedModelId }
+    : selectedProjectorId ? { kind: 'projector', id: selectedProjectorId }
     : null;
   // The narrow fixture kinds ride ALONGSIDE 'fixture', never instead of it — a panel that applies to
   // any fixture (patch, routing, arrange) keeps working untouched, while one that applies to a single

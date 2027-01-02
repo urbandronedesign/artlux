@@ -626,7 +626,7 @@ export interface SettingsSectionRegistry<S = unknown> {
 // which is correct: `appliesTo` is a FILTER, not an XOR (see below).
 export type SelectionKind =
   | 'surface' | 'fixture' | 'fixture.pixel' | 'fixture.light' | 'group' | 'output' | 'model'
-  | 'clip' | 'trackingSource' | 'audioChannel';
+  | 'projector' | 'clip' | 'trackingSource' | 'audioChannel';
 
 export interface SelectionSnapshot {
   kinds: SelectionKind[];                              // every kind with a live selection

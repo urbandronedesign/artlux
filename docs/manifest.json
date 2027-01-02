@@ -58,7 +58,8 @@
     "lighting",
     "osc-arduino",
     "shader",
-    "state-machine"
+    "state-machine",
+    "two-projectors"
   ],
   "$referenceOrder": [
     "KEY ORDER IS THE READING ORDER, and src/main/docs.ts renders the operator sidebar in it. Do not",

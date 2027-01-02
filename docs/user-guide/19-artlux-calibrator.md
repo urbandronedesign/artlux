@@ -56,6 +56,9 @@ Blender, and whether ArtLux Show is installed for the hand-off.
 
 ## Calibration
 
+Placed the real projectors in the 3D workbench? The Manual mode can start from them:
+[Place a real projector](09-3d-scene.md#place-a-real-projector).
+
 Start from the Rig's main button, or **Recalibrate** a focused projector. The steps are on the right
 — **Manual**, **Auto-Align** or **Board**, chosen at the top of the column (see
 [Projector calibration](10-calibration.md) for what each does). The venue stays in the centre, where you

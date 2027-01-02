@@ -126,6 +126,13 @@ too small/complex for a board.
    fit. (mapamok frees the principal point unconditionally; that works because it is always pointed
    at a real 3D object. Making it conditional keeps a near-planar screen from fitting noise.)
 
+   **Starting from a projector placed in the 3D scene.** The Lens step lists the projectors of the 3D
+   workbench ([Place a real projector](user-guide/09-3d-scene.md#place-a-real-projector)) under **Projector
+   placed in the 3D scene**, the one linked to this output first. **Start from it** takes its lens at its
+   present zoom and shift, and its position, as a starting pose. Facing a flat wall, points alone cannot tell
+   zoom from distance, so set zoom and shift as they are on the machine, and untick auto-solve there.
+   Everything said below about a starting pose applies.
+
    **Starting from a projector placed in Blender.** If the venue file holds a camera whose name
    starts with `projector` (`projector_main`, `PROJECTOR-02`; see
    [Projectors named in Blender](user-guide/09-3d-scene.md#projectors-named-in-blender)), the Lens

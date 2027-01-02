@@ -10,7 +10,7 @@
 // changes. verify:invariants fails if a migrated slice reappears as a `useState` in App.tsx.
 //
 //   migrated: the whole undoable DocSnapshot — fixtures, surfaces, groups, scenes, timeline, cueBanks,
-//             stateMachine, audioMix, scene3D, globalBrightness — and the non-undoable project
+//             stateMachine, audioMix, scene3D, globalBrightness, projectorRig — and the non-undoable project
 //             slices: patchPolicy, lightingPoses, colorPalette, schedule, templates, controllers,
 //             assets, projectorOutputs, outputSpans, bakes.
 //   session:  selectedFixtureId, selectedFixtureIds, selectedSurfaceId, selectedModelId, activeSceneId,
@@ -31,7 +31,7 @@ import {
   type StateMachine, type AudioMix, type PatchPolicy, type NamedPose, type NamedColor, type FixtureTemplate,
   type Controller, type AssetEntry, type BakeEntry,
 } from '../types';
-import { defaultScene3D, type Scene3D, type ProjectorOutput, type OutputSpan, type VpProjectData } from '../../../shared/protocol';
+import { defaultScene3D, type Scene3D, type ProjectorOutput, type OutputSpan, type VpProjectData, type ProjectorRig } from '../../../shared/protocol';
 
 export interface DocSlices {
   // ── The undoable document — exactly App's DocSnapshot, so undo/redo snapshot these ten. ──
@@ -45,6 +45,8 @@ export interface DocSlices {
   audioMix: AudioMix;
   scene3D: Scene3D;
   globalBrightness: number;
+  /** Real projectors placed in the venue, and the models they use (services/projectorRig). ProjectData.projectorRig. */
+  projectorRig: ProjectorRig;
   // ── The rest of the project file: persisted, NOT undoable (DocSnapshot leaves them out on purpose). ──
   patchPolicy: PatchPolicy;
   lightingPoses: NamedPose[];
@@ -88,6 +90,7 @@ const INITIAL: DocSlices = {
   audioMix: defaultAudioMix(),
   scene3D: defaultScene3D(),
   globalBrightness: 1.0,
+  projectorRig: { projectors: [], models: [] },
   patchPolicy: { reserveLockedRanges: false },
   lightingPoses: [],
   colorPalette: [],
@@ -118,6 +121,8 @@ export interface SessionSlices {
   selectedSurfaceId: string | null;
   /** The selected 3D model. Selecting a fixture must also clear it (CLAUDE.md, 3D picking). */
   selectedModelId: string | null;
+  /** The selected placed projector. At most one of surface, fixtures, model and projector is selected. */
+  selectedProjectorId: string | null;
   /** The scene the timeline editor is bound to (null = the global timeline). */
   activeSceneId: string | null;
   /** The transport: drives timelineEngine.setPlaying. */
@@ -130,6 +135,7 @@ const INITIAL_SESSION: SessionSlices = {
   selectedFixtureIds: ['fix-1'],
   selectedSurfaceId: null,
   selectedModelId: null,
+  selectedProjectorId: null,
   activeSceneId: null,
   isVideoPlaying: true,
 };
@@ -147,7 +153,7 @@ export const docStore = createDocStore<DocSlices>(INITIAL);
  * learns the list from the editor's `hello` rather than from a second copy of it.
  */
 export const UNDOABLE_SLICES = [
-  'fixtures', 'surfaces', 'groups', 'scenes', 'timeline', 'cueBanks', 'stateMachine', 'audioMix', 'scene3D', 'globalBrightness',
+  'fixtures', 'surfaces', 'groups', 'scenes', 'timeline', 'cueBanks', 'stateMachine', 'audioMix', 'scene3D', 'globalBrightness', 'projectorRig',
 ] as const satisfies readonly (keyof DocSlices)[];
 export type UndoableDoc = Pick<DocSlices, (typeof UNDOABLE_SLICES)[number]>;
 
@@ -158,7 +164,7 @@ export type UndoableDoc = Pick<DocSlices, (typeof UNDOABLE_SLICES)[number]>;
  * The Show Host compares them against the last save, and learns the list from the editor's `hello`.
  */
 export const PROJECT_FILE_SLICES = [
-  'fixtures', 'surfaces', 'groups', 'scenes', 'timeline', 'cueBanks', 'stateMachine', 'audioMix', 'scene3D', 'globalBrightness',
+  'fixtures', 'surfaces', 'groups', 'scenes', 'timeline', 'cueBanks', 'stateMachine', 'audioMix', 'scene3D', 'globalBrightness', 'projectorRig',
   'patchPolicy', 'lightingPoses', 'colorPalette', 'schedule', 'controllers', 'assets', 'projectorOutputs', 'outputSpans', 'bakes',
   'projectorFpsCap', 'projectorBrightness', 'vp',
 ] as const satisfies readonly (keyof DocSlices)[];

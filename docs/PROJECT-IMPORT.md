@@ -260,7 +260,7 @@ clock, and made a house fade on `audio.master.gain` jump +9.6 dB on every GO.
   scene.
 - **`SurfaceContent.cameraDeviceId` is salted per machine and origin** — stripped, or the surface would
   be bound to a camera that cannot exist.
-- **`DocSnapshot` covers ten slices.** `assets` and `lightingPoses` are outside it, so an undo of an
+- **`DocSnapshot` covers eleven slices.** `assets` and `lightingPoses` are outside it, so an undo of an
   import leaves copied media and imported poses in place. The dialog states this.
 
 ## Verify

@@ -19,7 +19,7 @@
 // the monitors — Timing, DMX Monitor, Performance — whose live readings come through seams.
 
 import React from 'react';
-import { Activity, Box, Cable, Film, Gauge, Grid3x3, Hash, Image as ImageIcon, Layers, Library, Lightbulb, Move3d, Network, Radar, Route, SlidersHorizontal, Timer, Users } from 'lucide-react';
+import { Activity, Box, Cable, Film, Gauge, Grid3x3, Hash, Image as ImageIcon, Layers, Library, Lightbulb, Move3d, Network, Projector, Radar, Route, SlidersHorizontal, Timer, Users } from 'lucide-react';
 import type { PanelContribution } from '@artlux/sdk/renderer';
 import {
   SurfacesPanel, SurfacesHeaderActions, FixturesPanel, FixturesHeaderActions,
@@ -40,6 +40,7 @@ import {
   ModelsPanel, ModelsHeaderActions, Scene3DFixturesPanel, ModelTransformPanel,
   SceneLightingPanel, SceneRenderingPanel, SceneTrackingPanel, FixtureArrangePanel,
 } from './panels/scene3d';
+import { ProjectorsPanel, ProjectorsHeaderActions, ProjectorPanel } from './panels/projectors';
 import { TimingPanel, TimingHeaderActions } from './panels/timing';
 import { TimelineDock } from '../components/timeline/TimelineDock';
 
@@ -95,6 +96,9 @@ export const DETACHABLE_PANELS: PanelContribution[] = [
   { id: 'core.browser.models', mount: 'browser', detachable: true, title: 'Objects', icon: <Box size={12} />, grow: true, Component: ModelsPanel, HeaderActions: ModelsHeaderActions },
   { id: 'core.browser.scene3dFixtures', mount: 'browser', detachable: true, title: 'Fixtures', icon: <Lightbulb size={12} />, grow: true, Component: Scene3DFixturesPanel },
   { id: 'core.inspector.model.transform', mount: 'inspector', detachable: true, title: 'Model', icon: <Box size={12} />, appliesTo: ['model'], Component: ModelTransformPanel },
+  // The real projectors standing in the venue. Registered by the Calibrator and the combined app, not by Show.
+  { id: 'core.browser.projectors', mount: 'browser', detachable: true, title: 'Projectors', icon: <Projector size={12} />, Component: ProjectorsPanel, HeaderActions: ProjectorsHeaderActions },
+  { id: 'core.inspector.projector', mount: 'inspector', detachable: true, title: 'Projector', icon: <Projector size={12} />, appliesTo: ['projector'], Component: ProjectorPanel },
   { id: 'core.inspector.fixture.arrange', mount: 'inspector', detachable: true, title: 'Arrange', icon: <Grid3x3 size={12} />, appliesTo: ['fixture'], Component: FixtureArrangePanel },
   { id: 'core.inspector.scene.lighting', mount: 'inspector', detachable: true, title: 'Lighting', icon: <Lightbulb size={12} />, defaultOpen: false, Component: SceneLightingPanel },
   // The engine's render settings (scene3D.render) — beside Lighting: its everyday controls stay there.

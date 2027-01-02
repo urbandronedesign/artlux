@@ -11,12 +11,13 @@ const EMPTY_PROFILES: ReadonlyMap<string, FixtureProfile> = new Map();
 import { lightState, profileOf } from '../../services/fixtureKind';
 import * as placement from '../../services/fixturePlacement';
 import { PlacementPlane } from './PlacementPlane';
-import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS, RENDER_DEFAULTS, isSplatModel } from '../../../../shared/protocol';
+import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, type ProjectorRig, type PlacedProjector, ENV_MAP_DEFAULTS, RENDER_DEFAULTS, isSplatModel } from '../../../../shared/protocol';
 import { SplatObject } from './SplatObject';
 import { PickMarks } from './PickMarks';
 import { pointPick } from '../../services/pointPick';
 import { dragHandles } from '../../services/dragHandles';
 import { ProjectorFrustum } from './ProjectorFrustum';
+import { PlacedProjectors } from './ProjectorObject';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
 import { vpStore } from '@artlux/plugin-virtual-production/renderer';
@@ -127,6 +128,11 @@ interface Props {
   calibPickMode?: boolean;
   onCalibPick?: (world: [number, number, number], source?: string) => void;
   projectorCalibs?: Array<{ surfaceId: string; name?: string; calibration: ProjectorCalibration }>;
+  /** Real projectors placed in the venue (planned, not solved). No handlers = drawn only (Show). */
+  projectorRig?: ProjectorRig;
+  selectedProjectorId?: string | null;
+  onSelectProjector?: (id: string | null) => void;
+  onCommitProjector?: (id: string, patch: Partial<PlacedProjector>) => void;
   activePicks?: Array<{ world: [number, number, number] }>;
   selectedPick?: number | null;                       // highlight the correspondence being edited
   onSelectPick?: (i: number) => void;                 // click a numbered marker → select it for editing
@@ -371,7 +377,7 @@ const Simulator3D: React.FC<Props> = ({
   fixtures, selectedFixtureId, selectedFixtureIds = [], scene3D = defaultScene3D(), modelUrls = {},
   selectedModelId = null,
   fixtureProfiles = EMPTY_PROFILES, onSelectFixture, onSelectFixtures, onSelectModel, onCommitFixture3D, onCommitModel, onModelNaturalSize, onRecordHistory, onSceneConfig,
-  calibPickMode = false, onCalibPick, projectorCalibs = [], activePicks = [], selectedPick = null, onSelectPick, onMovePick, onMovePickEnd,
+  calibPickMode = false, onCalibPick, projectorCalibs = [], projectorRig, selectedProjectorId = null, onSelectProjector, onCommitProjector, activePicks = [], selectedPick = null, onSelectPick, onMovePick, onMovePickEnd,
   paused = false,
 }) => {
   const [mode, setMode] = useState<Mode>('translate');
@@ -932,7 +938,7 @@ const Simulator3D: React.FC<Props> = ({
         {...(quad ? { events: multiViewEvents } : {})}
         // G1-3b: while a scan tool asks for a point, a click that misses keeps it waiting — it must not deselect the scan
         // (which closes its card and drops the pick: seen on the first real three-click floor).
-        onPointerMissed={() => { if (pointPick.current()) return; onSelectFixture(''); onSelectModel?.(null); }}
+        onPointerMissed={() => { if (pointPick.current()) return; onSelectFixture(''); onSelectModel?.(null); onSelectProjector?.(null); }}
       >
         <color attach="background" args={['#0d0d0d']} />
         {/* Not while paused: a hidden canvas must draw nothing at all, which is the whole point of the
@@ -1029,6 +1035,8 @@ const Simulator3D: React.FC<Props> = ({
             </Suspense>
           </ModelBoundary>
         ) : null)}
+        {projectorRig && <PlacedProjectors rig={projectorRig} selectedId={selectedProjectorId} mode={mode} space={gizmoSpace} picking={calibPickMode || !!viewFrom}
+          onSelect={onSelectProjector} onCommit={onCommitProjector} onRecordHistory={onRecordHistory} />}
         {/* The frustum you are looking THROUGH is skipped: from its own apex it collapses to lines
             radiating out of the camera, drawn over everything it is meant to help you judge. */}
         {projectorCalibs.filter((p) => p.surfaceId !== viewFrom?.surfaceId).map(({ surfaceId, calibration }) => (
@@ -1144,7 +1152,7 @@ const Simulator3D: React.FC<Props> = ({
         {renderedLook && backdropGizmo && scene3D.environmentMap?.backdrop === 'grounded' && onSceneConfig && !calibPickMode && !viewFrom &&
           <BackdropGizmo env={scene3D.environmentMap} onSceneConfig={onSceneConfig} onRecordHistory={onRecordHistory} />}
         {quad && <MultiView orbitEnabled={dragPick == null && !viewFrom} />}
-        <FrameController fixtures={fixtures} selectedFixtureIds={gizmoFixtures.map((f) => f.id)} selectedModelId={selectedModelId ?? null} view={shownView} />
+        <FrameController fixtures={fixtures} selectedFixtureIds={gizmoFixtures.map((f) => f.id)} selectedModelId={selectedModelId ?? selectedProjectorId ?? null} view={shownView} />
         {/* drei's GizmoViewport builds its axis-head sprites through `gl.capabilities.getMaxAnisotropy()`,
             which only a WebGLRenderer has — on the WebGPU path it throws during render, and because that
             happens inside the Canvas it takes the whole viewport down rather than just the widget. The

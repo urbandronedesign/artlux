@@ -13,6 +13,7 @@ import { manualK, lensFromK, reprojectionErrors, lensConstraint } from './manual
 import { cameraCenter, reproject } from './cvCamera';
 import { hasPickingPose } from './pickingPose';
 import { useFileProjectors, throwRatioOf, cvPoseOf } from '@/components/Simulator3D/modelScreens'; // host module — the ONE projector rule
+import { usePlacedProjectors, projectorK, placedPose } from '@/services/placedProjectors'; // host module — the ONE lens conversion
 import type { MeshLook } from './ProjectorScene';
 
 interface Props {
@@ -204,6 +205,30 @@ export const ManualWizard: React.FC<Props> = (props) => {
     if (picks.length >= 4) void calibWorkspace.solvePose(surfaceId, picks);
   };
 
+  // START FROM A PROJECTOR PLACED IN THE SCENE (the 3D context's Projectors list). The same seed as above with what a
+  // venue file cannot carry: this lens, its present zoom and its shift. On a flat wall that knowledge is what fixes the
+  // distance (plans/projector-library.md §11). The one linked to this output is offered first.
+  const placedList = usePlacedProjectors();
+  const [placedPick, setPlacedPick] = useState<string | null>(null);
+  const placedSel = placedList.find((x) => x.placed.id === placedPick) ?? placedList.find((x) => x.placed.outputId === surfaceId) ?? placedList[0];
+  const startFromPlaced = () => {
+    const r = raster.w > 0 ? raster : ctl.projectorRaster();
+    if (!placedSel) return;
+    if (r.w === 0) { addLog('✗ projector raster unknown — is the output window open?'); return; }
+    const { placed, model, lens } = placedSel;
+    const k = projectorK(model, lens, placed, [r.w, r.h]), l = lensFromK(k, r.w, r.h), pose = placedPose(lens, placed);
+    setThrowRatio(+l.throwRatio.toFixed(3)); setShiftH(l.shiftH); setShiftV(l.shiftV);
+    calibHost.storeCalibration(surfaceId, {
+      intrinsics: k, distortion: [0, 0, 0, 0, 0], imageSize: [r.w, r.h],
+      throwRatio: l.throwRatio, lensShift: [l.shiftH, l.shiftV], intrinsicsSource: 'manual', intrinsicsRms: undefined,
+      rotation: pose.rotation, translation: pose.translation, poseRms: undefined, poseSeeded: placed.name,
+      poseSeed: { from: placed.name, rotation: pose.rotation, translation: pose.translation },
+    });
+    setPrevLens(null);
+    addLog(`✓ started from ${placed.name} — ${model.name}, ${lens.name}, throw ${l.throwRatio.toFixed(2)}`);
+    if (picks.length >= 4) void calibWorkspace.solvePose(surfaceId, picks);
+  };
+
   // Single-view lens refine over the picks (manual K as seed, principal point + aspect held — one
   // view of near-coplanar points cannot constrain them). Kept behind ≥8 points and an explicit
   // keep/revert so a degenerate spread can't silently wreck a working lens.
@@ -352,6 +377,21 @@ export const ManualWizard: React.FC<Props> = (props) => {
             {cal?.intrinsicsRms != null && (cal.intrinsicsSource == null || cal.intrinsicsSource === 'board') && (
               <div className="text-fg-2 flex items-start gap-1.5"><Check size={12} className="text-ok shrink-0 mt-0.5" /> A board-calibrated lens already exists — you can skip this and go straight to Points.</div>
             )}
+            {placedList.length > 0 && (
+              <div className="space-y-1.5 border-t border-line-1 pt-2">
+                <div className="text-fg-2">Projector placed in the 3D scene</div>
+                <div className="flex items-center gap-1.5">
+                  <select value={placedSel?.placed.id ?? ''} onChange={(e) => setPlacedPick(e.target.value)} aria-label="Projector placed in the 3D scene"
+                    className="flex-1 min-w-0 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent">
+                    {placedList.map(({ placed, model, lens }) => <option key={placed.id} value={placed.id}>{placed.name} · {model.name} · {lens.name}</option>)}
+                  </select>
+                  <button onClick={startFromPlaced} disabled={raster.w === 0}
+                    className="px-2 py-1 rounded bg-accent text-black hover:bg-accent-hover disabled:opacity-40 font-medium">Start from it</button>
+                </div>
+                <p className="text-fg-3 text-micro">Takes its lens, its zoom and shift, and where it stands. Set them as they are on the real machine first, and switch its digital keystone off.</p>
+                {cal?.poseSeeded && !poseSolved && <div className="text-fg-2 flex items-start gap-1"><Check size={11} className="text-ok shrink-0 mt-0.5" /><span>Starting from <b>{cal.poseSeeded}</b> — not calibrated until the points solve.</span></div>}
+              </div>
+            )}
             {fileProjectors.length > 0 && (
               <div className="space-y-1.5 border-t border-line-1 pt-2">
                 <div className="text-fg-2">Projector placed in the venue file</div>
@@ -398,7 +438,7 @@ export const ManualWizard: React.FC<Props> = (props) => {
         {step === 'pose' && (
           <>
             {hasPickingPose(cal) ? (
-              <p className="text-fg-3 leading-relaxed">{!poseSolved && cal?.poseSeeded ? <>Starting from <b>{cal.poseSeeded}</b>, the projector placed in the venue file: </> : <>Now that a pose exists, </>}just <b>click a vertex on the model</b> (3D view, right): the new point lands where the solve <i>predicts</i> that vertex is on the projection — then <b>drag it</b> onto the real feature and watch the fit tighten. Keep spreading points across the raster <b>and across depth</b>.</p>
+              <p className="text-fg-3 leading-relaxed">{!poseSolved && cal?.poseSeeded ? <>Starting from <b>{cal.poseSeeded}</b>, the placed projector: </> : <>Now that a pose exists, </>}just <b>click a vertex on the model</b> (3D view, right): the new point lands where the solve <i>predicts</i> that vertex is on the projection — then <b>drag it</b> onto the real feature and watch the fit tighten. Keep spreading points across the raster <b>and across depth</b>.</p>
             ) : (
               <p className="text-fg-3 leading-relaxed">On the <b>projector</b>, put the crosshair on a distinct physical feature (click or arrow keys — a corner, an edge), then click the same point on the model in the <b>3D view (right)</b> — the model click pairs with wherever the crosshair is, no confirmation needed. It snaps to the nearest vertex (hold <b>Alt</b> for free pick). ≥4 points solve the position{lensAuto ? <>; from <b>6</b>, the lens solves itself too</> : null} — spread them across the raster <b>and across depth</b>.</p>
             )}

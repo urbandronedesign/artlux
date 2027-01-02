@@ -763,6 +763,8 @@ function remapSurface(s: Surface, maps: Maps, layers: Map<string, string> | null
   // `effectId` / `paletteId`, which are indices into EFFECT_NAMES / PALETTE_NAMES. Build-coupled,
   // not project-coupled, so all three carry across unchanged. (`shaderSource` / `shaderGraph` are
   // the operator's own GLSL, inline in the content, and travel with it by value.)
+  // `modelId`, `lensId` and `outputId` (PlacedProjector, ProjectData.projectorRig) are not carried either: placed
+  // projectors are the building's hardware, as the outputs they play are, so nothing here reads projectorRig.
   // `lensProfileId` (TrackedCamera, ProjectData.vp) is not carried by an import at all: tracked cameras are
   // the stage's hardware, not part of a show copied between projects, so nothing here reads ProjectData.vp
   // and the reference never leaves its own project's `vp.lenses`.

@@ -1,0 +1,216 @@
+{
+  "maker": "Optoma",
+  "models": [
+    {
+      "name": "ZU1100",
+      "chip": [1920, 1200],
+      "lumens": 9600,
+      "size": [484, 208, 529],
+      "weightKg": 21,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "half",
+      "defaultLens": "BX-CTA06",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/51687b1f-d2f4-41d3-bfaf-cdf4dfee071d.pdf", "https://region-resource.optoma.com/products/import/Documents/b5ca30fa-3863-487e-a589-ca8513eb1370.pdf"],
+      "lenses": [
+        {"name": "BX-CTA17", "ratio": [0.65, 0.75], "table": [[60, 0.83, 0.96], [100, 1.4, 1.63], [200, 2.84, 3.29], [300, 4.28, 4.96], [500, 7.17, 8.29]], "out": 103, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA15", "ratio": [0.75, 0.95], "table": [[60, 0.96, 1.22], [100, 1.61, 2.05], [200, 3.25, 4.13], [300, 4.89, 6.21], [500, 8.17, 10.38]], "out": 68.9, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA01", "ratio": [0.95, 1.22], "table": [[60, 1.22, 1.57], [100, 2.05, 2.64], [200, 4.13, 5.31], [300, 6.21, 7.98], [500, 10.37, 13.33]], "out": 61.6, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA06", "ratio": [1.22, 1.52], "table": [[60, 1.56, 1.95], [100, 2.62, 3.28], [200, 5.28, 6.61], [300, 7.95, 9.93], [500, 13.27, 16.58]], "out": 80.9, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA03", "ratio": [1.52, 2.92], "table": [[60, 1.94, 3.76], [100, 3.27, 6.3], [200, 6.6, 12.65], [300, 9.93, 19.0], [500, 16.59, 31.7]], "out": 81.4, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA13", "ratio": [2.9, 5.5], "table": [[60, 3.78, 7.05], [100, 6.21, 11.67], [200, 12.29, 23.22], [300, 18.37, 34.77], [500, 30.53, 57.86]], "out": 109.1, "shiftV": [-100, 100], "shiftH": [-30, 30]}
+      ]
+    },
+    {
+      "name": "ZU1300",
+      "chip": [1920, 1200],
+      "lumens": 12000,
+      "size": [484, 208, 529],
+      "weightKg": 21,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "half",
+      "defaultLens": "BX-CTA06",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/d5f75bf5-a7c4-42d5-921e-d4da418c57c1.pdf", "https://region-resource.optoma.com/products/import/Documents/49e823fd-132d-4bfa-b130-49b69a41e885.pdf"],
+      "lenses": [
+        {"name": "BX-CTA17", "ratio": [0.65, 0.75], "table": [[60, 0.83, 0.96], [100, 1.4, 1.63], [200, 2.84, 3.29], [300, 4.28, 4.96], [500, 7.17, 8.29]], "out": 103, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA15", "ratio": [0.75, 0.95], "table": [[60, 0.96, 1.22], [100, 1.61, 2.05], [200, 3.25, 4.13], [300, 4.89, 6.21], [500, 8.17, 10.38]], "out": 68.9, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA01", "ratio": [0.95, 1.22], "table": [[60, 1.22, 1.57], [100, 2.05, 2.64], [200, 4.13, 5.31], [300, 6.21, 7.98], [500, 10.37, 13.33]], "out": 61.6, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA06", "ratio": [1.22, 1.52], "table": [[60, 1.56, 1.95], [100, 2.62, 3.28], [200, 5.28, 6.61], [300, 7.95, 9.93], [500, 13.27, 16.58]], "out": 80.9, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA03", "ratio": [1.52, 2.92], "table": [[60, 1.94, 3.76], [100, 3.27, 6.3], [200, 6.6, 12.65], [300, 9.93, 19.0], [500, 16.59, 31.7]], "out": 81.4, "shiftV": [-100, 100], "shiftH": [-30, 30]},
+        {"name": "BX-CTA13", "ratio": [2.9, 5.5], "table": [[60, 3.78, 7.05], [100, 6.21, 11.67], [200, 12.29, 23.22], [300, 18.37, 34.77], [500, 30.53, 57.86]], "out": 109.1, "shiftV": [-100, 100], "shiftH": [-30, 30]}
+      ]
+    },
+    {
+      "name": "ZU1700",
+      "chip": [1920, 1200],
+      "lumens": 14500,
+      "size": [650, 251, 682],
+      "weightKg": 50,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "half",
+      "defaultLens": "BX-CTA20",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/87976a43-d226-4070-9208-42864369964f.pdf", "https://region-resource.optoma.com/products/import/Documents/03cb5068-6463-4604-8d77-65e32f01bdf7.pdf"],
+      "lenses": [
+        {"name": "BX-CTA11", "ratio": [0.65, 0.75], "table": [[60, 0.81, 0.94], [100, 1.38, 1.61], [200, 2.82, 3.26], [300, 4.25, 4.92], [500, 7.12, 8.23]], "out": 132.1, "shiftV": [-102, 102], "shiftH": [-48, 48]},
+        {"name": "BX-CTA18", "ratio": [0.84, 1.02], "table": [[60, 1.09, 1.32], [100, 1.81, 2.2], [200, 3.62, 4.39], [300, 5.43, 6.59], [500, 9.05, 10.98]], "out": 103.1, "shiftV": [-27, 27], "shiftH": [-11, 11]},
+        {"name": "BX-CTA19", "ratio": [1.02, 1.36], "table": [[60, 1.32, 1.76], [100, 2.2, 2.93], [200, 4.39, 5.86], [300, 6.59, 8.79], [500, 10.98, 14.65]], "out": 56.5, "shiftV": [-27, 27], "shiftH": [-11, 11]},
+        {"name": "BX-CTA20", "ratio": [1.2, 1.5], "table": [[60, 1.6, 2.0], [100, 2.67, 3.34], [200, 5.34, 6.68], [300, 8.01, 10.02], [500, 13.35, 16.69]], "out": 106.9, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA21", "ratio": [1.5, 2.0], "table": [[60, 1.96, 2.61], [100, 3.27, 4.35], [200, 6.55, 8.7], [300, 9.82, 13.05], [500, 16.37, 21.75]], "out": 92.1, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA22", "ratio": [2.0, 4.0], "table": [[60, 2.52, 5.09], [100, 4.2, 8.49], [200, 8.4, 16.97], [300, 12.6, 25.46], [500, 21.0, 42.43]], "out": 126.3, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA23", "ratio": [4.0, 7.2], "table": [[60, 5.1, 9.23], [100, 8.51, 15.38], [200, 17.02, 30.76], [300, 25.52, 46.14], [500, 42.54, 76.89]], "out": 151.3, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA27", "ratio": [7.2, 10.8], "table": [[60, 9.35, 14.02], [100, 15.53, 23.32], [200, 31.0, 46.57], [300, 46.46, 69.83], [500, 77.39, 116.33]], "out": 223.2, "shiftV": [-120, 120], "shiftH": [-50, 50]}
+      ]
+    },
+    {
+      "name": "ZU1900",
+      "chip": [1920, 1200],
+      "lumens": 16000,
+      "size": [650, 251, 682],
+      "weightKg": 50,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "half",
+      "defaultLens": "BX-CTA20",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/87976a43-d226-4070-9208-42864369964f.pdf", "https://region-resource.optoma.com/products/import/Documents/ea631263-189f-4eaf-852f-d2d3545c2be1.pdf"],
+      "lenses": [
+        {"name": "BX-CTA11", "ratio": [0.65, 0.75], "table": [[60, 0.81, 0.94], [100, 1.38, 1.61], [200, 2.82, 3.26], [300, 4.25, 4.92], [500, 7.12, 8.23]], "out": 132.1, "shiftV": [-102, 102], "shiftH": [-48, 48]},
+        {"name": "BX-CTA18", "ratio": [0.84, 1.02], "table": [[60, 1.09, 1.32], [100, 1.81, 2.2], [200, 3.62, 4.39], [300, 5.43, 6.59], [500, 9.05, 10.98]], "out": 103.1, "shiftV": [-27, 27], "shiftH": [-11, 11]},
+        {"name": "BX-CTA19", "ratio": [1.02, 1.36], "table": [[60, 1.32, 1.76], [100, 2.2, 2.93], [200, 4.39, 5.86], [300, 6.59, 8.79], [500, 10.98, 14.65]], "out": 56.5, "shiftV": [-27, 27], "shiftH": [-11, 11]},
+        {"name": "BX-CTA20", "ratio": [1.2, 1.5], "table": [[60, 1.6, 2.0], [100, 2.67, 3.34], [200, 5.34, 6.68], [300, 8.01, 10.02], [500, 13.35, 16.69]], "out": 106.9, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA21", "ratio": [1.5, 2.0], "table": [[60, 1.96, 2.61], [100, 3.27, 4.35], [200, 6.55, 8.7], [300, 9.82, 13.05], [500, 16.37, 21.75]], "out": 92.1, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA22", "ratio": [2.0, 4.0], "table": [[60, 2.52, 5.09], [100, 4.2, 8.49], [200, 8.4, 16.97], [300, 12.6, 25.46], [500, 21.0, 42.43]], "out": 126.3, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA23", "ratio": [4.0, 7.2], "table": [[60, 5.1, 9.23], [100, 8.51, 15.38], [200, 17.02, 30.76], [300, 25.52, 46.14], [500, 42.54, 76.89]], "out": 151.3, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA27", "ratio": [7.2, 10.8], "table": [[60, 9.35, 14.02], [100, 15.53, 23.32], [200, 31.0, 46.57], [300, 46.46, 69.83], [500, 77.39, 116.33]], "out": 223.2, "shiftV": [-120, 120], "shiftH": [-50, 50]}
+      ]
+    },
+    {
+      "name": "ZU2200",
+      "chip": [1920, 1200],
+      "lumens": 18500,
+      "size": [650, 251, 682],
+      "weightKg": 54,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "half",
+      "defaultLens": "BX-CTA20",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/87976a43-d226-4070-9208-42864369964f.pdf", "https://region-resource.optoma.com/products/import/Documents/59f9b1e8-e2b7-4ebd-a1a7-869500a14b84.pdf"],
+      "lenses": [
+        {"name": "BX-CTA11", "ratio": [0.65, 0.75], "table": [[60, 0.81, 0.94], [100, 1.38, 1.61], [200, 2.82, 3.26], [300, 4.25, 4.92], [500, 7.12, 8.23]], "out": 132.1, "shiftV": [-102, 102], "shiftH": [-48, 48]},
+        {"name": "BX-CTA18", "ratio": [0.84, 1.02], "table": [[60, 1.09, 1.32], [100, 1.81, 2.2], [200, 3.62, 4.39], [300, 5.43, 6.59], [500, 9.05, 10.98]], "out": 103.1, "shiftV": [-27, 27], "shiftH": [-11, 11]},
+        {"name": "BX-CTA19", "ratio": [1.02, 1.36], "table": [[60, 1.32, 1.76], [100, 2.2, 2.93], [200, 4.39, 5.86], [300, 6.59, 8.79], [500, 10.98, 14.65]], "out": 56.5, "shiftV": [-27, 27], "shiftH": [-11, 11]},
+        {"name": "BX-CTA20", "ratio": [1.2, 1.5], "table": [[60, 1.6, 2.0], [100, 2.67, 3.34], [200, 5.34, 6.68], [300, 8.01, 10.02], [500, 13.35, 16.69]], "out": 106.9, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA21", "ratio": [1.5, 2.0], "table": [[60, 1.96, 2.61], [100, 3.27, 4.35], [200, 6.55, 8.7], [300, 9.82, 13.05], [500, 16.37, 21.75]], "out": 92.1, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA22", "ratio": [2.0, 4.0], "table": [[60, 2.52, 5.09], [100, 4.2, 8.49], [200, 8.4, 16.97], [300, 12.6, 25.46], [500, 21.0, 42.43]], "out": 126.3, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA23", "ratio": [4.0, 7.2], "table": [[60, 5.1, 9.23], [100, 8.51, 15.38], [200, 17.02, 30.76], [300, 25.52, 46.14], [500, 42.54, 76.89]], "out": 151.3, "shiftV": [-120, 120], "shiftH": [-50, 50]},
+        {"name": "BX-CTA27", "ratio": [7.2, 10.8], "table": [[60, 9.35, 14.02], [100, 15.53, 23.32], [200, 31.0, 46.57], [300, 46.46, 69.83], [500, 77.39, 116.33]], "out": 223.2, "shiftV": [-120, 120], "shiftH": [-50, 50]}
+      ]
+    },
+    {
+      "name": "ZU1050",
+      "chip": [1920, 1200],
+      "lumens": 9500,
+      "size": [484, 185, 509],
+      "weightKg": 23.4,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "full",
+      "defaultLens": "A06",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/aa53149e-1778-4146-99ac-1b70ef44b027.pdf", "https://region-resource.optoma.com/products/import/Documents/81379604-7e3b-4fc7-b134-5db244cd7fac.pdf", "https://region-resource.optoma.com/products/import/Documents/34ac37d1-8371-4fcb-a29a-df5c20f60505.pdf", "https://region-resource.optoma.com/products/import/Documents/fa92bf33-21a7-449b-9304-89c0a3da969a.pdf"],
+      "lenses": [
+        {"name": "A15", "ratio": [0.75, 0.95], "table": [[60, 0.97, 1.23], [100, 1.61, 2.04], [200, 3.23, 4.09], [300, 4.85, 6.13]], "out": 62.9, "shiftV": [-50, 50], "shiftH": [-15, 15]},
+        {"name": "A01", "ratio": [0.95, 1.22], "table": [[60, 1.23, 1.57], [100, 2.05, 2.63], [200, 4.09, 5.25], [300, 6.14, 7.88]], "out": 61.6, "shiftV": [-50, 50], "shiftH": [-15, 15]},
+        {"name": "A06", "ratio": [1.22, 1.52], "table": [[60, 1.57, 1.96], [100, 2.62, 3.27], [200, 5.26, 6.55], [300, 7.88, 9.82]], "out": 80.6, "shiftV": [-50, 50], "shiftH": [-15, 15]},
+        {"name": "A03", "ratio": [1.52, 2.92], "table": [[60, 1.96, 3.77], [100, 3.27, 6.29], [200, 6.55, 12.58], [300, 9.82, 18.87]], "out": 81.4, "shiftV": [-50, 50], "shiftH": [-15, 15]},
+        {"name": "A13", "ratio": [2.9, 5.5], "table": [[60, 3.74, 7.1], [100, 6.24, 11.83], [200, 12.5, 23.71], [300, 18.73, 35.54]], "out": 109.1, "shiftV": [-50, 50], "shiftH": [-15, 15]}
+      ]
+    },
+    {
+      "name": "ZU720T",
+      "chip": [1920, 1200],
+      "lumens": 7500,
+      "size": [486, 154, 376],
+      "weightKg": 12.9,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "full",
+      "defaultLens": "Built-in lens",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/9f20e8dc-cd49-44cb-81cf-906b163f37cb.pdf", "https://region-resource.optoma.com/products/import/Documents/821381a0-7362-4224-bb18-fe75ff27ca1a.pdf"],
+      "lenses": [
+        {"name": "Built-in lens", "ratio": [1.4, 2.5], "table": [[60, 1.78, 3.26], [100, 2.99, 5.46], [200, 6.02, 10.96], [300, 9.06, 16.47]], "shiftV": [-55, 55], "shiftH": [-25, 25]}
+      ]
+    },
+    {
+      "name": "ZU720TST",
+      "chip": [1920, 1200],
+      "lumens": 7000,
+      "size": [486, 154, 376],
+      "weightKg": 12.9,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "full",
+      "defaultLens": "Built-in lens",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/cefa049d-6c24-4c18-b8f5-14d48461fcff.pdf", "https://region-resource.optoma.com/products/import/Documents/9f20e8dc-cd49-44cb-81cf-906b163f37cb.pdf"],
+      "lenses": [
+        {"name": "Built-in lens", "ratio": [0.75, 0.95], "shiftV": [-50, 50], "shiftH": [-15, 15]}
+      ]
+    },
+    {
+      "name": "ZU920T",
+      "chip": [1920, 1200],
+      "lumens": 9800,
+      "size": [486, 176, 432.5],
+      "weightKg": 14,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "full",
+      "defaultLens": "Built-in lens",
+      "source": ["https://region-resource.optoma.com/products/documents/0IpD9LHLfKhvLaojoVAVdxCNA9M3l5rcQIXIfU8B.pdf", "https://region-resource.optoma.com/products/import/Documents/75b47b1b-b783-4c50-bfe0-7c1472392427.pdf"],
+      "lenses": [
+        {"name": "Built-in lens", "ratio": [1.25, 2.0], "table": [[60, 1.6, 2.57], [100, 2.71, 4.32], [200, 5.46, 8.69], [300, 8.22, 13.06]], "shiftV": [-55, 55], "shiftH": [-25, 25]}
+      ]
+    },
+    {
+      "name": "ZU506T",
+      "chip": [1920, 1200],
+      "lumens": 5000,
+      "size": [374, 117, 302],
+      "weightKg": 5.5,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "full",
+      "defaultLens": "Built-in lens",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/bf72b049-884c-454d-8014-8a2a74f03927.pdf", "https://region-resource.optoma.com/products/import/Documents/bb42e994-c666-4a27-ad9e-8425a062077f.pdf"],
+      "lenses": [
+        {"name": "Built-in lens", "ratio": [1.4, 2.24], "table": [[60, 1.811, 2.896], [100, 3.014, 4.825], [150, 4.523, 7.236], [200, 6.032, 9.65]], "shiftV": [49, 57], "shiftH": [0, 0]}
+      ]
+    },
+    {
+      "name": "ZU607T",
+      "chip": [1920, 1200],
+      "lumens": 6500,
+      "size": [374, 117, 302],
+      "weightKg": 6.3,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "lens",
+      "shiftBasis": "full",
+      "defaultLens": "Built-in lens",
+      "source": ["https://region-resource.optoma.com/products/import/Documents/80ae7bb1-53fa-45d2-b243-bbaeb215462c.pdf", "https://region-resource.optoma.com/products/import/Documents/039f4f2f-99f8-4bab-8203-08e240b08d6b.pdf"],
+      "lenses": [
+        {"name": "Built-in lens", "ratio": [1.2, 1.92], "table": [[60, 1.551, 2.481], [100, 2.585, 4.136], [150, 3.877, 6.203], [200, 5.169, 8.272]], "shiftV": [50, 70], "shiftH": [-10, 10]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,450 @@
+{
+  "version": "1.2",
+  "timestamp": "2027-01-02T00:00:00.000Z",
+  "globalBrightness": 1,
+  "surfaces": [
+    {
+      "id": "srf_film",
+      "name": "Film",
+      "x": 0.05,
+      "y": 0.05,
+      "width": 0.9,
+      "height": 0.5,
+      "rotation": 0,
+      "zIndex": 0,
+      "content": {
+        "type": "VIDEO",
+        "url": "assets/video/wall.mp4",
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_left",
+      "name": "Film left",
+      "x": 0.05,
+      "y": 0.62,
+      "width": 0.44,
+      "height": 0.275,
+      "rotation": 0,
+      "zIndex": 1,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0,
+          "y": 0.191358,
+          "w": 0.555556,
+          "h": 0.617284
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_right",
+      "name": "Film right",
+      "x": 0.51,
+      "y": 0.62,
+      "width": 0.44,
+      "height": 0.275,
+      "rotation": 0,
+      "zIndex": 2,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.444444,
+          "y": 0.191358,
+          "w": 0.555556,
+          "h": 0.617284
+        },
+        "opacity": 1
+      }
+    }
+  ],
+  "fixtures": [],
+  "controllers": [],
+  "groups": [],
+  "scenes": [],
+  "cueBanks": [],
+  "schedule": [],
+  "assets": [
+    {
+      "id": "asset_wall",
+      "name": "wall",
+      "type": "video",
+      "path": "assets/video/wall.mp4"
+    }
+  ],
+  "scene3D": {
+    "models": [
+      {
+        "id": "mdl_wall",
+        "name": "Wall",
+        "kind": "plane",
+        "path": "",
+        "position": {
+          "x": 0,
+          "y": 2.1,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "scaleXYZ": [
+          5.625,
+          4.2,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "lightIntensity": 1,
+    "environment": true,
+    "exposure": 1,
+    "gridVisible": true,
+    "trackingViz": false,
+    "trackingZones": [],
+    "views": [
+      {
+        "id": "view_room",
+        "name": "The whole room",
+        "kind": "persp",
+        "position": [
+          -7.5,
+          4.8,
+          12
+        ],
+        "target": [
+          0,
+          2,
+          3
+        ]
+      },
+      {
+        "id": "view_audience",
+        "name": "From the audience",
+        "kind": "persp",
+        "position": [
+          0,
+          1.7,
+          9.5
+        ],
+        "target": [
+          0,
+          2.1,
+          0
+        ]
+      }
+    ]
+  },
+  "timeline": {
+    "layers": [],
+    "clips": [],
+    "duration": 20,
+    "fps": 30,
+    "markers": [],
+    "inPoint": null,
+    "outPoint": null,
+    "loop": true,
+    "automation": []
+  },
+  "projectorOutputs": [
+    {
+      "surfaceId": "srf_left",
+      "name": "Left",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.2,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_right",
+      "name": "Right",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.2,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    }
+  ],
+  "projectorRig": {
+    "projectors": [
+      {
+        "id": "prj_left",
+        "name": "Left",
+        "modelId": "panasonic-pt-rz14k",
+        "lensId": "et-d3lew10",
+        "outputId": "srf_left",
+        "position": {
+          "x": -2,
+          "y": 3.9,
+          "z": 8.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "zoom": 0.239838,
+        "shift": [
+          0,
+          -0.576
+        ],
+        "mount": "ceiling",
+        "throwDist": 8.5,
+        "visible": true
+      },
+      {
+        "id": "prj_right",
+        "name": "Right",
+        "modelId": "panasonic-pt-rz14k",
+        "lensId": "et-d3lew10",
+        "outputId": "srf_right",
+        "position": {
+          "x": 2,
+          "y": 3.9,
+          "z": 8.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "zoom": 0.239838,
+        "shift": [
+          0,
+          -0.576
+        ],
+        "mount": "ceiling",
+        "throwDist": 8.5,
+        "visible": true
+      }
+    ],
+    "models": [
+      {
+        "id": "panasonic-pt-rz14k",
+        "maker": "Panasonic",
+        "name": "PT-RZ14K",
+        "chip": [
+          1920,
+          1200
+        ],
+        "lumens": 14000,
+        "size": [
+          0.55,
+          0.22,
+          0.57
+        ],
+        "weightKg": 35,
+        "lensAt": [
+          0,
+          0.11
+        ],
+        "source": "https://docs.connect.panasonic.com/projector/products/rz14k/resources/pdf/PT-RZ14KG_STS_02(sec).pdf",
+        "lenses": [
+          {
+            "id": "et-d3les20",
+            "name": "ET-D3LES20",
+            "wide": [
+              2.0252398995242515,
+              0.0388
+            ],
+            "tele": [
+              2.942694564616756,
+              0.0058
+            ],
+            "shiftV": [
+              -0.66,
+              0.66
+            ],
+            "shiftH": [
+              -0.24,
+              0.24
+            ],
+            "out": 0.122
+          },
+          {
+            "id": "et-d3lew300",
+            "name": "ET-D3LEW300",
+            "wide": [
+              0.9338462073094531,
+              0.24480000000000002
+            ],
+            "tele": [
+              1.1303088643845318,
+              0.2489
+            ],
+            "shiftV": [
+              -0.52,
+              0.52
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.272
+          },
+          {
+            "id": "et-d3lew60",
+            "name": "ET-D3LEW60",
+            "wide": [
+              1.129011691978874,
+              0.15639999999999998
+            ],
+            "tele": [
+              1.3527149695727663,
+              0.1394
+            ],
+            "shiftV": [
+              -0.52,
+              0.52
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.213
+          },
+          {
+            "id": "et-d3lew10",
+            "name": "ET-D3LEW10",
+            "wide": [
+              1.5404511941006926,
+              0.1243
+            ],
+            "tele": [
+              2.105192889618431,
+              0.1085
+            ],
+            "shiftV": [
+              -0.66,
+              0.66
+            ],
+            "shiftH": [
+              -0.24,
+              0.24
+            ],
+            "out": 0.211
+          },
+          {
+            "id": "et-d3let30",
+            "name": "ET-D3LET30",
+            "wide": [
+              2.9162794174469973,
+              0.0529
+            ],
+            "tele": [
+              5.672299080413183,
+              -0.010200000000000015
+            ],
+            "shiftV": [
+              -0.66,
+              0.66
+            ],
+            "shiftH": [
+              -0.24,
+              0.24
+            ],
+            "out": 0.179
+          },
+          {
+            "id": "et-d3let40",
+            "name": "ET-D3LET40",
+            "wide": [
+              5.58998759503599,
+              -0.032299999999999995
+            ],
+            "tele": [
+              8.96181037639717,
+              -0.04959999999999998
+            ],
+            "shiftV": [
+              -0.66,
+              0.66
+            ],
+            "shiftH": [
+              -0.24,
+              0.24
+            ],
+            "out": 0.135
+          },
+          {
+            "id": "et-d3let80",
+            "name": "ET-D3LET80",
+            "wide": [
+              8.942470715076453,
+              -0.12319999999999998
+            ],
+            "tele": [
+              16.754868415296677,
+              -0.0968
+            ],
+            "shiftV": [
+              -0.66,
+              0.66
+            ],
+            "shiftH": [
+              -0.24,
+              0.24
+            ],
+            "out": 0.263
+          }
+        ]
+      }
+    ]
+  },
+  "projectorFpsCap": 0,
+  "projectorBrightness": 1
+}

@@ -816,6 +816,54 @@ export interface ProjectorBlend {
   rigIds: string[];
 }
 
+// ─── PLACED PROJECTORS (plans/projector-library.md) ───
+// Real machines standing in the venue: what they are (a model with its lenses) and where they hang. Planning data and
+// the calibration's starting point; NEVER a calibration. What the numbers mean, and every conversion: projectorOptics.ts.
+
+/** One lens ON one body (makers publish these numbers per pair). `wide`/`tele`: [a, b] of distance = a · width + b, metres. */
+export interface ProjectorLensSpec {
+  id: string;
+  name: string;
+  wide: [number, number];
+  tele: [number, number];          // the same as `wide` for a fixed lens
+  shiftV: [number, number];        // share of the FULL picture height, + = picture up
+  shiftH: [number, number];        // share of the FULL picture width, + = picture to the right as the projector looks
+  out?: number;                    // how far it sticks out of the body, metres (drawn, not computed with)
+  ratioOnly?: boolean;             // no distance table behind it: the throw may be a few percent off
+}
+
+export interface ProjectorModelSpec {
+  id: string;
+  maker: string;
+  name: string;
+  chip: [number, number];          // the imaging chip's pixels, not the signal's
+  lumens?: number;
+  size?: [number, number, number]; // body width, height, depth, metres
+  lensAt?: [number, number];       // lens axis on the front, metres: right of the middle (as it looks), above the underside
+  weightKg?: number;
+  source?: string;                 // where the numbers come from
+  custom?: boolean;                // typed by the operator
+  lenses: ProjectorLensSpec[];
+}
+
+export interface PlacedProjector {
+  id: string;
+  name: string;
+  modelId: string;
+  lensId: string;
+  outputId?: string;               // the ProjectorOutput.surfaceId it plays, once known
+  position: { x: number; y: number; z: number };   // the front of the body, on the lens axis
+  rotation: { x: number; y: number; z: number };   // degrees, Euler XYZ; 0 looks along −Z
+  zoom: number;                    // 0 = widest … 1 = longest throw
+  shift: [number, number];         // [h, v], same units and signs as the lens limits
+  mount: 'table' | 'ceiling';      // ceiling: the body hangs upside down and flips its own picture
+  throwDist: number;               // metres from the front to the screen; measured on the venue when the picture hits it
+  visible: boolean;
+}
+
+/** ProjectData.projectorRig. `models` embeds every model in use, so the rig opens the same on any machine. */
+export interface ProjectorRig { projectors: PlacedProjector[]; models: ProjectorModelSpec[] }
+
 // One Surface routed to a physical projector as its own fullscreen output.
 export interface ProjectorOutput {
   surfaceId: string;
@@ -1823,6 +1871,7 @@ export interface ProjectData {
   // migrate, and an older build opens such a file and ignores it. Behaviour lives in plugins/virtual-production;
   // the FreeD sockets live in the native engine (Rule 1: the pose never crosses IPC on the show path).
   vp?: VpProjectData;
+  projectorRig?: ProjectorRig; // real projectors placed in the venue; absent until the first one
   projectorOutputs?: ProjectorOutput[]; // per-surface fullscreen projector mappings
   outputSpans?: OutputSpan[]; // authoring metadata: how a source surface was cut into SLICE surfaces
   projectorFpsCap?: number; // performance mode: cap projector output fps (0 = uncapped/vsync)
@@ -1957,6 +2006,7 @@ export interface Prefs {
   /** Blender executable for native .blend import; absent = auto-detect (main/blendImport.ts). */
   blenderPath?: string;
   fixtureTemplates?: unknown[]; // saved fixture library (S4)
+  projectorModels?: unknown[]; // projectors typed on this machine (services/myProjectors checks them)
   /** Per-modal drag offset (px translate from centered), keyed by a stable modal id.
       Workspace ergonomics — persisted in prefs (not the project) so it survives restarts. */
   modalPositions?: Record<string, { x: number; y: number }>;

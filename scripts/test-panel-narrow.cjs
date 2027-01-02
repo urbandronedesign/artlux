@@ -51,7 +51,7 @@ const PANELS = [
   ['core.inspector.fixture.position', LIGHT],
   ['core.browser.timing'], ['core.dock.monitor'], ['core.dock.perf'], ['core.dock.fixtureLibrary'],
   ['core.dock.fixtureWiring', PIXEL], ['core.dock.routing'],
-  ['core.browser.models'], ['core.browser.scene3dFixtures'], ['core.inspector.model.transform'],
+  ['core.browser.models'], ['core.browser.projectors'], ['core.browser.scene3dFixtures'], ['core.inspector.model.transform'],
   ['core.inspector.fixture.arrange', PIXEL], ['core.inspector.scene.lighting'], ['core.inspector.scene.tracking'],
   ['core.viewport.machine'], ['core.dock.lightingTakes'], ['core.dock.trackingTakes'],
   ['core.browser.media'], ['core.dock.media'], ['core.viewport.preferences'],
