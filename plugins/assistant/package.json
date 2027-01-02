@@ -1,0 +1,17 @@
+{
+  "name": "@artlux/plugin-assistant",
+  "version": "0.0.0",
+  "private": true,
+  "description": "First-party ArtLux plugin: lets an AI assistant on this PC (the LlmOnLan client, Claude Code) read the open project over MCP. Off by default, with a key, never in a broadcast. The tools themselves are contributed by the host and by other plugins.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./main": "./src/main.ts",
+    "./renderer": "./src/renderer.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@artlux/assistant-door": "*",
+    "@artlux/sdk": "*"
+  }
+}

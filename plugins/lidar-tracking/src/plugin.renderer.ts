@@ -17,6 +17,7 @@ import * as trackingStore from './trackingStore';
 import type { TrackingSnapshot } from './trackingStore';
 import * as zones from './zones';
 import * as people from './people';
+import { explainZoneTrigger } from './zoneWords';
 import { ZONE_TRIGGER_SOURCE, zoneTriggerFires, describeZoneTrigger, type ZoneTriggerParams } from './zoneTriggers';
 import { ZoneTriggerInspector } from './ZoneTriggerInspector';
 import * as trackingDrawable from './trackingDrawable';
@@ -170,6 +171,7 @@ export const plugin: RendererPlugin = {
       source: ZONE_TRIGGER_SOURCE,
       label: 'Trigger zone',
       describe: (p) => describeZoneTrigger(p as ZoneTriggerParams),
+      explain: (p) => explainZoneTrigger(p as ZoneTriggerParams, zones.getZones()),
       fires: (p, c) => zoneTriggerFires(p as ZoneTriggerParams, c),
       Inspector: ZoneTriggerInspector,
     });

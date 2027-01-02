@@ -7,6 +7,8 @@ computing, and the show PC does none. Generation is a **preparation** tool: resu
 [plans/virtual-production.md](../plans/virtual-production.md) §9.0. See also
 [VIRTUAL-PRODUCTION.md](VIRTUAL-PRODUCTION.md).
 
+A chat program that reads the project is something else: see [ASSISTANT.md](ASSISTANT.md).
+
 The farm is in the combined ArtLux app only. ArtLux Show plays shows and does not have it.
 
 ## What a farm machine is

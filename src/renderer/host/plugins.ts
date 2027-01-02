@@ -9,7 +9,7 @@ import {
   contentSourceRegistry, clipKindRegistry, projectorChannelRegistry,
   settingsSectionRegistry, panelRegistry, contextRegistry, sceneVizRegistry, projectorPanelRegistry, statusItemRegistry,
   smTriggerRegistry,
-  trackingSurfaceRegistry,
+  trackingSurfaceRegistry, assistantToolRegistry,
   videoCodecRegistry, automationTargetRegistry,
 } from './registries';
 import { timeline } from '../services/timeline';
@@ -36,6 +36,7 @@ import { plugin as audio } from '@artlux/plugin-audio/renderer';
 import { bakeRendererPlugin } from '@artlux/plugin-bake/renderer';
 import { plugin as aiFarm } from '@artlux/plugin-ai-farm/renderer';
 import { plugin as virtualProduction } from '@artlux/plugin-virtual-production/renderer';
+import { plugin as assistant } from '@artlux/plugin-assistant/renderer';
 
 // WHICH PLUGINS THIS APP CARRIES (shared/appIdentity.ts), tested on the literal so the bundler can drop
 // the rest. ArtLux Show keeps the calibration plugin: its PLAYBACK half is how a calibrated output shows
@@ -44,7 +45,7 @@ import { plugin as virtualProduction } from '@artlux/plugin-virtual-production/r
 // shaders (the UV checker and the test cards are shader surfaces).
 const FIRST_PARTY: RendererPlugin[] =
   __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, mp4, shader]
-  : [lidarTracking, ndi, calibration, spout, syphon, hap, mp4, mediapipe, augmenta, text, shader, showControl, audio, bakeRendererPlugin, virtualProduction, aiFarm];
+  : [lidarTracking, ndi, calibration, spout, syphon, hap, mp4, mediapipe, augmenta, text, shader, showControl, audio, bakeRendererPlugin, virtualProduction, aiFarm, assistant];
 
 // EVERY PLUGIN ACTIVATES. The launch profile no longer decides that, because calibration is two
 // halves and only one of them is expensive:
@@ -137,6 +138,7 @@ function makeContext(win: 'main' | 'projector', host: RendererHostServices): Ren
     statusItems: statusItemRegistry,
     smTriggers: smTriggerRegistry,
     trackingSurfaces: trackingSurfaceRegistry,
+    assistantTools: assistantToolRegistry,
     projectorPanels: projectorPanelRegistry,
     videoCodecs: videoCodecRegistry,
     automationTargets: automationTargetRegistry,

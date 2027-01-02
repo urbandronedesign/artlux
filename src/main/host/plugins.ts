@@ -28,6 +28,7 @@ import { plugin as audio } from '@artlux/plugin-audio/main';
 import { plugin as shader } from '@artlux/plugin-shader/main';
 import { bakeMainPlugin } from '@artlux/plugin-bake/main';
 import { plugin as virtualProduction } from '@artlux/plugin-virtual-production/main';
+import { plugin as assistant } from '@artlux/plugin-assistant/main';
 
 // WHICH PLUGINS THIS APP CARRIES (shared/appIdentity.ts). Tested on `__ARTLUX_APP__` itself so the
 // condition folds at build time and an excluded plugin's code is DROPPED from the bundle, not skipped:
@@ -36,8 +37,8 @@ import { plugin as virtualProduction } from '@artlux/plugin-virtual-production/m
 //   suite       everything, as before the split.
 const FIRST_PARTY: MainPlugin[] =
   __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, shader]
-  : __ARTLUX_APP__ === 'show' ? [ndi, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction]
-  : [ndi, calibration, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction, aiFarm]; // ai-farm: suite only (VP6-2 is preparation, not show)
+  : __ARTLUX_APP__ === 'show' ? [ndi, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction, assistant]
+  : [ndi, calibration, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction, assistant, aiFarm]; // ai-farm: suite only (VP6-2 is preparation, not show)
 
 let activated = false;
 let deactivated = false;

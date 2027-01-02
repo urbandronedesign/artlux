@@ -13817,6 +13817,38 @@ check(
   },
 );
 
+// ── The assistant: what reads a show over MCP (plugins/assistant, packages/assistant-door) ───────
+check(
+  'the assistant is never open in an unattended show, and is carried by every list that needs it',
+  'A broadcast has nobody to see who reads it, and the Calibrator\'s night jobs run in broadcast too. And the plugin stands in three ' +
+  'lists kept by hand (main, renderer, UI): left out of one, the switch is there and nothing answers, or the door is open and no switch shows it.',
+  () => {
+    const problems = [], M = stripComments(read('plugins/assistant/src/plugin.main.ts')), K = stripComments(read('plugins/assistant/src/keeper.ts'));
+    for (const flag of ['--broadcast', '--headless']) if (!M.includes(`process.argv.includes('${flag}') ? '`)) problems.push(`plugin.main.ts no longer bars ${flag}`);
+    if (!/barred: BARRED/.test(M)) problems.push('plugin.main.ts no longer hands BARRED to the keeper');
+    if (!/if \(door \|\| o\.barred \|\| over\) return;/.test(K)) problems.push('keeper.ts opens the door without asking if this launch is barred');
+    const main = read('src/main/host/plugins.ts'), R = read('src/renderer/host/plugins.ts'), U = read('src/renderer/host/pluginUi.ts');
+    if ((main.match(/virtualProduction, assistant\b/g) ?? []).length !== 2) problems.push('src/main/host/plugins.ts does not carry the assistant in both ArtLux Show and the combined app');
+    if (!/aiFarm, assistant\];/.test(R) || !/aiFarm, assistant\];/.test(U)) problems.push('a renderer list (host/plugins.ts, host/pluginUi.ts) does not carry the assistant');
+    if (!/if \(__ARTLUX_APP__ !== 'calibrator'\) registerShowTools\(/.test(read('src/renderer/App.tsx'))) problems.push('App no longer registers the tools of Show');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'an assistant is told no address, no folder and no secret, and its switch is never in a project',
+  'What it is told goes to the machine where its model runs. Every answer passes scrub(); the tools do not read the tablet\'s PIN or a key; ' +
+  'and a switch kept in the settings or the project would let somebody else\'s show open a door on this PC.',
+  () => {
+    const problems = [], R = stripComments(read('plugins/assistant/src/plugin.renderer.ts')), T = stripComments(read('src/renderer/assistant/showTools.ts')), M = stripComments(read('plugins/assistant/src/plugin.main.ts'));
+    if (!/text: scrub\(await t\.run\(args\)\)/.test(R) || (R.match(/\btext: /g) ?? []).length !== (R.match(/text: scrub\(/g) ?? []).length + 1) problems.push('plugin.renderer.ts lets an answer out without scrub()');
+    if (/\.ip\b|\bpin\b|\.plugins\b|oscSenders|\.port\b/i.test(T)) problems.push('showTools.ts reads an address, a port, a PIN or the settings of a plugin');
+    if (!/path\.join\(app\.getPath\('userData'\), 'assistant\.json'\)/.test(M)) problems.push('the switch and the key are no longer kept in userData/assistant.json');
+    if (/onChange\(/.test(stripComments(read('plugins/assistant/src/AssistantSettings.tsx')).replace(/onChange=\{/g, ''))) problems.push('the Preferences section writes into AppSettings');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

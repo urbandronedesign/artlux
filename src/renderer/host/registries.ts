@@ -19,6 +19,7 @@ import type {
   StatusItemContribution, StatusItemRegistry,
   SmTriggerContribution, SmTriggerRegistry,
   TrackingSurfaceContribution, TrackingSurfaceRegistry,
+  AssistantTool, AssistantToolRegistry,
   ProjectorPanelContribution, ProjectorPanelRegistry,
   VideoCodecContribution, VideoCodecRegistry,
   AutomationTargetProvider, AutomationTargetRegistry,
@@ -155,6 +156,13 @@ export const trackingSurfaceRegistry: TrackingSurfaceRegistry = {
   register(s) { trackingSurfaces.set(s.key, s); },
   get(key) { return trackingSurfaces.get(key); },
   all() { return [...trackingSurfaces.values()]; },
+};
+
+// ── Assistant tools ───────────────────────────────────────────────────────────────────────
+const assistantTools = new Map<string, AssistantTool>();
+export const assistantToolRegistry: AssistantToolRegistry = {
+  register(t) { assistantTools.set(t.name, t); },
+  all() { return [...assistantTools.values()]; },
 };
 
 // ── Video codecs (pluggable decoders for non-<video> file content, e.g. HAP) ────────────────

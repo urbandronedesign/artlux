@@ -932,6 +932,9 @@ export interface SmTriggerContribution {
   fires(params: Record<string, unknown>, ctx: SmTriggerEvalContext): boolean;
   /** One-line summary of a configured trigger, for the graph editor's edge label. */
   describe?(params: Record<string, unknown>): string;
+  /** The same as a plain sentence, for somebody who does not see the graph (the assistant). `missing`: what the trigger names and
+   *  the project does not have, so that it can never fire. Absent: `describe` is used, and nothing is known to be missing. */
+  explain?(params: Record<string, unknown>): { text: string; missing: string[] };
   /** Params editor mounted in the transition inspector. Omit for a parameterless trigger. */
   Inspector?: ComponentType<{ params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void }>;
 }
@@ -940,6 +943,27 @@ export interface SmTriggerRegistry {
   register(t: SmTriggerContribution): void;
   get(source: string): SmTriggerContribution | undefined;
   all(): SmTriggerContribution[];
+}
+
+// ─── Assistant tools (what an AI assistant on this PC may ask) ───────────────────────────────
+// The assistant plugin (docs/ASSISTANT.md) holds the door and knows no tool. The host registers those of the project; a plugin
+// registers what only it knows. FEW AND SMALL: every chat carries the whole list, and a small model chooses badly among many
+// (8 tools and about 3,500 tokens for an app, plans/app-mcp.md §4). Read-only today: a tool must change nothing.
+export interface AssistantTool {
+  name: string;               // one short verb, unique — e.g. 'look'
+  title: string;
+  /** What it does and when to use it, with one example of its arguments. */
+  description: string;
+  /** JSON Schema of an object. */
+  inputSchema: Record<string, unknown>;
+  /** The answer, in plain sentences. Throw an Error whose message says what to do instead. Addresses and folders are removed
+   *  from what comes back, but do not write them: no PIN, no key, and a file by its name only. */
+  run(args: Record<string, unknown>): string | Promise<string>;
+}
+
+export interface AssistantToolRegistry {
+  register(t: AssistantTool): void;
+  all(): AssistantTool[];
 }
 
 // ─── Tracking surfaces (points a trigger zone can count) ──────────────────────────────────────
@@ -1460,6 +1484,8 @@ export interface RendererPluginContext<C = unknown, SurfaceT = unknown, Clip = u
   statusItems: StatusItemRegistry;
   smTriggers: SmTriggerRegistry;
   trackingSurfaces: TrackingSurfaceRegistry;
+  /** What an AI assistant may ask (see AssistantTool). Served by the assistant plugin, when the person has turned it on. */
+  assistantTools: AssistantToolRegistry;
   projectorPanels: ProjectorPanelRegistry;
   videoCodecs: VideoCodecRegistry;
   automationTargets: AutomationTargetRegistry;

@@ -62,6 +62,7 @@ The rules most tasks need: [CLAUDE.md](../CLAUDE.md). The long ones: [CONTRIBUTO
 | Camera pose tracking (MediaPipe BlazePose) | [docs/MEDIAPIPE.md](MEDIAPIPE.md) |
 | **Virtual production — tracked cinema cameras (VIVE Mars / FreeD → the engine)** | [docs/VIRTUAL-PRODUCTION.md](VIRTUAL-PRODUCTION.md) · plan: [plans/virtual-production.md](../plans/virtual-production.md) |
 | **AI farm — ComfyUI machines behind ComfyQ, dispatched from main (VP6-2); results + provenance into `assets/`** | [docs/AI-FARM.md](AI-FARM.md) |
+| **Assistant — an AI chat program on this PC reads the open project (MCP)** | [docs/ASSISTANT.md](ASSISTANT.md) |
 | Augmenta optical tracking (OSC v2) | [docs/AUGMENTA.md](AUGMENTA.md) |
 | **Tablet show-control remote + scheduler + project playlist** | [docs/SHOW-CONTROL.md](SHOW-CONTROL.md) |
 | Assets / portable projects | [docs/ASSETS.md](ASSETS.md) |

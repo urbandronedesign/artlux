@@ -39,7 +39,7 @@ const APP = process.env.ARTLUX_APP ?? 'suite';
 // What each app carries — mirrors FIRST_PARTY in src/main/host/plugins.ts and src/renderer/host/plugins.ts.
 const CARRIES = {
   suite: null, // everything
-  show: { renderer: null, main: ['ndi', 'spout', 'syphon', 'hap', 'show-control', 'audio', 'shader', 'bake', 'virtual-production'] },
+  show: { renderer: null, main: ['ndi', 'spout', 'syphon', 'hap', 'show-control', 'audio', 'shader', 'bake', 'virtual-production', 'assistant'] },
   calibrator: { renderer: ['calibration', 'hap', 'mp4', 'shader'], main: ['calibration', 'hap', 'shader'] },
 }[APP];
 if (CARRIES === undefined) { console.error(`ARTLUX_APP must be suite, show or calibrator — got "${APP}"`); process.exit(2); }
@@ -95,6 +95,7 @@ const CHECKS = [
   { plugin: 'mp4',            where: 'renderer', marker: 'an MP4 with no decoded frame yet', note: 'mp4Codec module (renderer-only)' },
   { plugin: 'mediapipe',      where: 'renderer', marker: 'mediapipe] subscriber', note: 'poseStore subscriber log (renderer-only)' },
   { plugin: 'augmenta',       where: 'renderer', marker: 'augmenta] subscriber', note: 'augmentaStore subscriber log (renderer-only)' },
+  { plugin: 'assistant',      where: 'main',     marker: 'Copy key`', note: 'the keeper of the door (main)' },
   { plugin: 'show-control',   where: 'renderer', marker: 'showctl:command',      note: 'command intake channel (plugin.renderer)' },
   { plugin: 'show-control',   where: 'main',     marker: '[show-control] tablet server at', note: 'server listen log (main)' },
   // The farm dispatcher holds the machine list, the consent state and every in-flight job in ONE Farm

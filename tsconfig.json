@@ -128,6 +128,18 @@
       "@artlux/plugin-shader/ui": [
         "./plugins/shader/src/ui.ts"
       ],
+      "@artlux/assistant-door": [
+        "./packages/assistant-door/src/index.ts"
+      ],
+      "@artlux/plugin-assistant/main": [
+        "./plugins/assistant/src/main.ts"
+      ],
+      "@artlux/plugin-assistant/renderer": [
+        "./plugins/assistant/src/renderer.ts"
+      ],
+      "@artlux/plugin-assistant/ui": [
+        "./plugins/assistant/src/ui.ts"
+      ],
       "@artlux/plugin-ai-farm/main": [
         "./plugins/ai-farm/src/main.ts"
       ],

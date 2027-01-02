@@ -50,6 +50,11 @@ const sdkAliases = [
   { find: '@artlux/plugin-ai-farm/main', replacement: resolve(__dirname, 'plugins/ai-farm/src/main.ts') },
   { find: '@artlux/plugin-ai-farm/renderer', replacement: resolve(__dirname, 'plugins/ai-farm/src/renderer.ts') },
   { find: '@artlux/plugin-ai-farm/ui', replacement: resolve(__dirname, 'plugins/ai-farm/src/ui.ts') },
+  // The assistant spans both processes (the door in main, the tools in the editor window). The door is shared with ArtLux Interactive.
+  { find: '@artlux/assistant-door', replacement: resolve(__dirname, 'packages/assistant-door/src/index.ts') },
+  { find: '@artlux/plugin-assistant/main', replacement: resolve(__dirname, 'plugins/assistant/src/main.ts') },
+  { find: '@artlux/plugin-assistant/renderer', replacement: resolve(__dirname, 'plugins/assistant/src/renderer.ts') },
+  { find: '@artlux/plugin-assistant/ui', replacement: resolve(__dirname, 'plugins/assistant/src/ui.ts') },
   // Show-control spans both processes (HTTP/SSE server in main + UI in renderer) → explicit subpaths.
   { find: '@artlux/plugin-show-control/main', replacement: resolve(__dirname, 'plugins/show-control/src/main.ts') },
   { find: '@artlux/plugin-show-control/renderer', replacement: resolve(__dirname, 'plugins/show-control/src/renderer.ts') },

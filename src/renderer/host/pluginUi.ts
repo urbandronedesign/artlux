@@ -29,13 +29,14 @@ import { ui as mp4 } from '@artlux/plugin-mp4/ui';
 import { ui as audio } from '@artlux/plugin-audio/ui';
 import { ui as showControl } from '@artlux/plugin-show-control/ui';
 import { ui as aiFarm } from '@artlux/plugin-ai-farm/ui';
+import { ui as assistant } from '@artlux/plugin-assistant/ui';
 
 // What only a RUNTIME knows (Spout's and Syphon's "cannot run here", an imported font's load state, a
 // shader's compile log and the GPU's limits) is published by that runtime in the editor and read by
 // the UI half through `live` — never from the runtime's module, which in a panel window is an idle copy.
 // The Calibrator carries only the shader plugin of these (its test cards are shader surfaces).
 const FIRST_PARTY_UI: RendererPluginUi[] =
-  __ARTLUX_APP__ === 'calibrator' ? [shader, mp4] : [augmenta, mediapipe, lidarTracking, ndi, spout, syphon, text, shader, mp4, audio, showControl, aiFarm];
+  __ARTLUX_APP__ === 'calibrator' ? [shader, mp4] : [augmenta, mediapipe, lidarTracking, ndi, spout, syphon, text, shader, mp4, audio, showControl, aiFarm, assistant];
 
 let activated: RendererPluginUiContext['window'] | null = null;
 
