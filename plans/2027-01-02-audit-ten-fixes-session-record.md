@@ -1,7 +1,8 @@
 # 2027-01-02: the code audit and its ten fixes
 
 Branch `dev`, from `a2459c36` to `e60203c9`: 13 commits, all pushed, all GitHub checks green. Nothing was released or installed.
-Then two more faults that the owner met on the first run, at the [end](#after-it-two-faults-met-by-the-owner).
+Then two more faults that the owner met on the first run, at the [end](#after-it-two-faults-met-by-the-owner): three more commits,
+`ca389b5b`, `9f5dec57` and `6d2e8905`, pushed the same day.
 Before this: [the LiDAR room](2026-12-31-interactive-lidar-room-session-record.md).
 
 ## In one minute
@@ -95,6 +96,11 @@ New or longer tests: `test:engine-recover`, `test:asset-paths`, `test:led-gate`,
 
 Both are older than this session.
 
+| Fault | Commit |
+|---|---|
+| Closing the app crashed | `ca389b5b` |
+| The image was lost when warping was wanted | `9f5dec57` |
+
 **Closing the app crashed.** The sound module has a thread of its own since 2026-11-22 (`a3aea9ac`), and nothing ended it. Windows
 logged a crash at each quit, after everything was saved and the lights were off. The thread is detached now. `main` does not have
 this thread; the release candidates since then have it.
@@ -108,3 +114,35 @@ session was open. Now the app takes an output while one of these tools is up, an
 - `npm run test:engine-output-tools` holds both faults. *Mute* follows the same rule but is not in the test.
 - An open calibration session keeps its output in the app, with the softer picture, until the session is closed.
 - **Lesson:** a test of quitting has to look at the exit code. Mine looked at the lights only, and Windows had logged the crash seven times.
+
+### To warp an output
+
+1. Open **Proj** and press the gear on the row of the output.
+2. Tick **Bézier warp** for a curved wall. For a flat one, leave it off and pull the four corners.
+3. Press **Align**, pull the points on the output, then press **Esc**.
+
+**Calibrate projector**, the round button in the same row, is another thing: it measures with a camera. ArtLux Show does not have it; the
+app of `npm run dev` does. If it was pressed by mistake, close the calibration. Until then the picture stays softer.
+
+### For the next session: how it works
+
+| Part | Where | Keep in mind |
+|---|---|---|
+| Who shows the output | `setProjectorTools` in `nativeLink.ts`, filled by `App.tsx` | A new tool that is drawn in the app's projector window has to be added there, or the engine covers it |
+| The picture of a Virtual camera, a feed or a Key in the app | the frame pump in `App.tsx`, `isStreamed` in `ProjectorApp.tsx` | It is the preview of the engine, at most 960 pixels wide. Without an engine it is the card with the name |
+| An open calibration | the same pump (`showsVenue`) | The picture is held back only while the window really draws the 3D venue |
+| The thread of the sound module | `control::start` in `native/audio-engine/src/core.h` | Detached. Keep no thread object that is destroyed at exit |
+
+After a change in `core.h`: close the app, then `npm run build:audio`. The sound tests in `native/audio-engine/` need `node gen-wav.js` first,
+and `test-offline.js` needs the folder of the repository as its argument.
+
+### Checks of the two fixes
+
+| Check | Result |
+|---|---|
+| `npm run verify`, with two new guards | pass |
+| `npm run test:engine-output-tools` | pass; with the old sound module it fails with the error code of the owner's crash |
+| The seven sound tests, sound through the engine, the Camera View | pass |
+| GitHub, on `6d2e8905` | started at the push; look with `gh run list --branch dev` |
+
+Not tested: a real projector or fullscreen, *Mute*, a slice of a Virtual camera, and the packaged apps with these two fixes.
