@@ -34,7 +34,7 @@ export const AssistantSettings: React.FC<{ settings: unknown; onChange: (patch: 
     <div className="space-y-3 text-xs text-fg-2">
       <p className="text-micro text-fg-3 leading-snug">
         Lets an AI assistant on this PC, such as the LlmOnLan client or Claude Code, read the open project, find faults in it and
-        search the manual. It cannot change, play or save anything. Names and settings of the project go to the machine where the
+        search the manual. It cannot play or save anything, and it changes nothing by itself. Names and settings of the project go to the machine where the
         assistant&apos;s model runs.
       </p>
 
@@ -54,6 +54,12 @@ export const AssistantSettings: React.FC<{ settings: unknown; onChange: (patch: 
         <input type="checkbox" checked={now.atStart} onChange={(e) => act({ atStart: e.target.checked })} />
         <span>Turn it on when the app starts</span>
       </label>
+      {__ARTLUX_APP__ !== 'show' && (
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-0.5" checked={now.propose} onChange={(e) => act({ propose: e.target.checked })} />
+          <span>Let it propose changes to the projectors, people and screens of the 3D scene. Each one waits on a card until you press Accept, and Undo takes it back.</span>
+        </label>
+      )}
       <div className="flex items-center gap-2">
         <span>Port</span>
         <input className="num w-20 bg-surface-2 border border-line-1 rounded text-fg-1 px-1 py-0.5" inputMode="numeric" value={port}

@@ -829,6 +829,8 @@ export interface ProjectorLensSpec {
   shiftV: [number, number];        // share of the FULL picture height, + = picture up
   shiftH: [number, number];        // share of the FULL picture width, + = picture to the right as the projector looks
   out?: number;                    // how far it sticks out of the body, metres (drawn, not computed with)
+  fNumber?: [number, number];      // at the shortest and the longest throw; absent: the maker does not print it
+  focal?: [number, number];        // focal length, mm, as printed; without it the chip's size gives it
   ratioOnly?: boolean;             // no distance table behind it: the throw may be a few percent off
 }
 
@@ -837,6 +839,7 @@ export interface ProjectorModelSpec {
   maker: string;
   name: string;
   chip: [number, number];          // the imaging chip's pixels, not the signal's
+  chipInch?: number;               // the chip's diagonal, inches: how sharp the picture is off its focus hangs on it
   lumens?: number;
   size?: [number, number, number]; // body width, height, depth, metres
   lensAt?: [number, number];       // lens axis on the front, metres: right of the middle (as it looks), above the underside
@@ -858,11 +861,21 @@ export interface PlacedProjector {
   shift: [number, number];         // [h, v], same units and signs as the lens limits
   mount: 'table' | 'ceiling';      // ceiling: the body hangs upside down and flips its own picture
   throwDist: number;               // metres from the front to the screen; measured on the venue when the picture hits it
+  focus?: number;                  // metres from the front where the picture is sharp; absent: at throwDist
   visible: boolean;
 }
 
+/** Someone standing in the light: `position` is where their feet are. They shadow the picture and light nothing else. */
+export interface RigPerson { id: string; name: string; position: { x: number; y: number; z: number }; height: number }
+
 /** ProjectData.projectorRig. `models` embeds every model in use, so the rig opens the same on any machine. */
-export interface ProjectorRig { projectors: PlacedProjector[]; models: ProjectorModelSpec[] }
+export interface ProjectorRig {
+  projectors: PlacedProjector[];
+  models: ProjectorModelSpec[];
+  /** What the light view counts with: the share of light the surfaces send back (0..1), and the lux of the room's own light. */
+  light?: { reflectance: number; ambient: number };
+  people?: RigPerson[];
+}
 
 // One Surface routed to a physical projector as its own fullscreen output.
 export interface ProjectorOutput {
@@ -1165,6 +1178,8 @@ export interface CalibReference {
   // The drift score of this calibration on the day it was accepted — day zero, so later runs are
   // compared against how good it actually was, not against an ideal it never reached.
   baseline: { rmsPx: number; rmsMm: number };
+  /** `calibMark` of the solve these probes came from (plugins/calibration checkHistory.ts). Absent in files from before 2027. */
+  calibration?: string;
 }
 
 // Thresholds for the "auto-apply only if it validates better" policy. Every default here is

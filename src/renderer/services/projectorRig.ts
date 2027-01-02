@@ -2,7 +2,7 @@
 // scripts/test-projector-optics.cjs runs them. Two rules live here because a caller would forget them: a placement
 // always stays inside its lens (zoom, shift), and the project always carries the models it uses.
 
-import type { PlacedProjector, ProjectorModelSpec, ProjectorRig } from '../../../shared/protocol';
+import type { PlacedProjector, ProjectorModelSpec, ProjectorRig, RigPerson } from '../../../shared/protocol';
 import { clampShift, modelProblems, pictureRay, resolveProjector, throwLine } from '../../../shared/projectorOptics';
 import { FIRST_PROJECTOR, SHIPPED_PROJECTORS } from '../../../shared/projectorModels';
 
@@ -23,7 +23,7 @@ export const withModel = (rig: ProjectorRig, m: ProjectorModelSpec | undefined):
   (m && !allModels(rig).some((x) => x.id === m.id) ? { ...rig, models: [...rig.models, m] } : rig);
 
 // Keep what is used and what the operator typed; a shipped model nobody uses any more need not stay in the file.
-const embed = (rig: ProjectorRig): ProjectorRig => {
+export const embed = (rig: ProjectorRig): ProjectorRig => {
   const used = new Set(rig.projectors.map((p) => p.modelId));
   return { ...rig, models: allModels(rig).filter((m) => m.custom || used.has(m.id)) };
 };
@@ -41,7 +41,8 @@ export function measureThrow(rig: ProjectorRig, p: PlacedProjector, ray: RayFn |
 
 export function patchProjector(rig: ProjectorRig, id: string, patch: Partial<PlacedProjector>, ray: RayFn | null = null): ProjectorRig {
   const old = rig.projectors.find((p) => p.id === id);
-  if (!old) return rig;
+  // Someone standing in the room is moved by the same gizmo; of its patch they take the place alone: people stay upright.
+  if (!old) return patch.position && rig.people?.some((q) => q.id === id) ? patchPerson(rig, id, { position: patch.position }) : rig;
   let p: PlacedProjector = { ...old, ...patch, id };
   // One output is one machine: linking it here takes it from whichever projector had it.
   const others = (q: PlacedProjector) => (patch.outputId && q.outputId === patch.outputId ? { ...q, outputId: undefined } : q);
@@ -66,7 +67,19 @@ export function addProjector(rig: ProjectorRig, id: string, name: string, ray: R
 }
 
 export const removeProjector = (rig: ProjectorRig, id: string): ProjectorRig =>
-  embed({ ...rig, projectors: rig.projectors.filter((p) => p.id !== id) });
+  embed({ ...rig, projectors: rig.projectors.filter((p) => p.id !== id), ...(rig.people ? { people: rig.people.filter((q) => q.id !== id) } : {}) });
+
+export const LIGHT = { reflectance: 0.8, ambient: 0 };
+const share = (v: unknown, lo: number, hi: number, or: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+export const patchLight = (rig: ProjectorRig, patch: Partial<typeof LIGHT>): ProjectorRig => {
+  const l = { ...LIGHT, ...rig.light, ...patch };
+  return { ...rig, light: { reflectance: share(l.reflectance, 0.01, 1, LIGHT.reflectance), ambient: share(l.ambient, 0, 100000, 0) } };
+};
+
+export const addPerson = (rig: ProjectorRig, id: string, name: string): ProjectorRig =>
+  ({ ...rig, people: [...(rig.people ?? []), { id, name, position: { x: (rig.people?.length ?? 0) * 0.8, y: 0, z: 2 }, height: 1.8 }] });
+export const patchPerson = (rig: ProjectorRig, id: string, patch: Partial<RigPerson>): ProjectorRig =>
+  ({ ...rig, people: (rig.people ?? []).map((q) => (q.id === id ? { ...q, ...patch, id, height: share(patch.height ?? q.height, 0.5, 2.5, 1.8) } : q)) });
 
 /** Store a typed model and put it on `onto`. Every projector using it is brought back inside its limits. */
 export function saveModel(rig: ProjectorRig, spec: ProjectorModelSpec, onto: string | null, ray: RayFn | null = null): ProjectorRig {
@@ -82,13 +95,17 @@ export function normalizeRig(raw: unknown): ProjectorRig {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<ProjectorRig>;
   const vec = (v: unknown): v is PlacedProjector['position'] => { const o = v as PlacedProjector['position']; return !!o && [o.x, o.y, o.z].every(Number.isFinite); };
   const usable = (m: ProjectorModelSpec) => { try { return !!m.id && modelProblems(m).length === 0; } catch { return false; } };
+  const people = (Array.isArray(r.people) ? r.people : []).filter((q) => q && q.id && vec(q.position)).map((q) => ({ ...q, name: String(q.name ?? 'Person'), height: share(q.height, 0.5, 2.5, 1.8) }));
   return {
     projectors: (Array.isArray(r.projectors) ? r.projectors : []).filter((p) => p && p.id && vec(p.position) && vec(p.rotation)).map((p) => ({
       ...p, name: String(p.name ?? 'Projector'), mount: p.mount === 'ceiling' ? 'ceiling' : 'table', visible: p.visible !== false,
       zoom: Number.isFinite(p.zoom) ? Math.min(1, Math.max(0, p.zoom)) : 0,
       shift: Array.isArray(p.shift) && p.shift.length === 2 && p.shift.every(Number.isFinite) ? p.shift : [0, 0],
       throwDist: Number.isFinite(p.throwDist) && p.throwDist > 0 ? p.throwDist : 5,
+      focus: typeof p.focus === 'number' && p.focus > 0 ? p.focus : undefined,
     })),
     models: (Array.isArray(r.models) ? r.models : []).filter((m) => m && usable(m)),
+    ...(r.light && typeof r.light === 'object' ? { light: patchLight(emptyRig(), r.light).light } : {}),
+    ...(people.length ? { people } : {}),
   };
 }

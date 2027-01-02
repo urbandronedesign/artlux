@@ -13,6 +13,8 @@ export interface KeeperOptions {
   /** The port of a PC that has chosen none. */
   port: number;
   about: About;
+  /** What the model is told instead, when the person allows proposals. */
+  proposing?: string;
   /** Not null: this launch never opens the door, and this is why. */
   barred: string | null;
   ask: (q: AssistantAsk) => void;
@@ -20,7 +22,7 @@ export interface KeeperOptions {
   /** How long the editor window may take for an answer, and how long after the last request it still says "connected". */
   patienceMs?: number; quietMs?: number;
 }
-interface Kept { port: number; key: string; atStart: boolean }
+interface Kept { port: number; key: string; atStart: boolean; propose: boolean }
 
 const isPort = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 1023 && (v as number) < 65536;
 /** A name a program gives itself is data, and may lie: one short line, and nothing that is only the name of a library. */
@@ -31,14 +33,14 @@ export function called(c: Client): string | null {
 
 export function createKeeper(o: KeeperOptions) {
   const patience = o.patienceMs ?? 10_000, quiet = o.quietMs ?? 600_000;
-  let kept: Kept = { port: o.port, key: '', atStart: false };
+  let kept: Kept = { port: o.port, key: '', atStart: false, propose: false };
   try {
     const k = JSON.parse(fs.readFileSync(o.file, 'utf8')) as Partial<Kept>;
-    kept = { port: isPort(k.port) ? k.port : o.port, key: typeof k.key === 'string' && /^[\w-]{43}$/.test(k.key) ? k.key : '', atStart: k.atStart === true };
+    kept = { port: isPort(k.port) ? k.port : o.port, key: typeof k.key === 'string' && /^[\w-]{43}$/.test(k.key) ? k.key : '', atStart: k.atStart === true, propose: k.propose === true };
   } catch { /* The first time, or damaged: a new key, and it stays off. */ }
 
   let door: Door | null = null, over = false, silence: ReturnType<typeof setTimeout> | undefined;
-  let now: AssistantNow = { state: 'off', port: kept.port, atStart: kept.atStart, who: null, trouble: null, barred: o.barred };
+  let now: AssistantNow = { state: 'off', port: kept.port, atStart: kept.atStart, propose: kept.propose, who: null, trouble: null, barred: o.barred };
   const set = (c: Partial<AssistantNow>): void => {
     const next = { ...now, ...c };
     if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; o.tell(now); }
@@ -49,7 +51,7 @@ export function createKeeper(o: KeeperOptions) {
     fs.writeFileSync(half, JSON.stringify(next, null, 2), { mode: 0o600 });
     fs.renameSync(half, o.file);
     kept = next;
-    set({ port: kept.port, atStart: kept.atStart });
+    set({ port: kept.port, atStart: kept.atStart, propose: kept.propose });
   };
   const withKey = (): string => { if (!kept.key) keep({ key: randomBytes(32).toString('base64url') }); return kept.key; };
 
@@ -68,11 +70,15 @@ export function createKeeper(o: KeeperOptions) {
   });
   const said = (e: unknown) => ({ text: e instanceof Error ? e.message : String(e), isError: true });
   async function tools(): Promise<Tools> {
-    const a = await ask({ do: 'list' }), list: ToolShown[] = 'list' in a ? a.list : [];
+    const a = await ask({ do: 'list' }), every: ToolShown[] = 'list' in a ? a.list : [];
+    // A tool that proposes is not even named until the person allows it, and is refused to who asks for it all the same.
+    const list = every.filter((t) => !t.proposes || kept.propose);
     return {
-      // Reading only (plans/app-mcp.md, phase 2): said here once for every tool, so that no contribution can claim less or more.
-      list: list.map((t) => ({ ...t, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } })),
+      ...(kept.propose && every.some((t) => t.proposes) && o.proposing ? { instructions: o.proposing } : {}),
+      // Said here once for every tool, so that no contribution can claim less or more. A proposal changes nothing either, but it puts a card on the screen.
+      list: list.map(({ proposes, ...t }) => ({ ...t, annotations: { readOnlyHint: !proposes, destructiveHint: false, idempotentHint: !proposes, openWorldHint: false } })),
       async call(name, args, signal) {
+        if (every.some((t) => t.name === name && t.proposes) && !kept.propose) return said(new Error('The person has not allowed proposals: Preferences, Assistant, in the app.'));
         try { const r = await ask({ do: 'call', name, args: args ?? {} }, signal); return 'text' in r ? { text: r.text, isError: r.isError } : said('No answer'); }
         catch (e) { return said(e); }
       },
@@ -122,6 +128,7 @@ export function createKeeper(o: KeeperOptions) {
           else if (a === 'new-key') { const was = !!door; keep({ key: randomBytes(32).toString('base64url') }); off(); if (was) await on(); }
           else if (typeof a === 'object' && a !== null) {
             if ('atStart' in a) keep({ atStart: a.atStart === true });
+            else if ('propose' in a) keep({ propose: a.propose === true });
             else if (isPort(a.port) && a.port !== kept.port) { const was = !!door || now.trouble !== null; off(); keep({ port: a.port }); if (was) await on(); }
           }
         } catch (e) { set({ trouble: e instanceof Error ? e.message : String(e) }); }

@@ -4,6 +4,7 @@
     {
       "name": "PT-RZ14K",
       "chip": [1920, 1200],
+      "chipInch": 0.8,
       "lumens": 14000,
       "size": [550, 220, 570],
       "weightKg": 35,
@@ -27,6 +28,7 @@
     {
       "name": "PT-RZ990",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 9400,
       "size": [498, 180, 538],
       "weightKg": 22.2,
@@ -52,6 +54,7 @@
     {
       "name": "PT-RZ890",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 8500,
       "size": [498, 180, 538],
       "weightKg": 22.2,
@@ -77,6 +80,7 @@
     {
       "name": "PT-RZ790",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 7000,
       "size": [498, 180, 538],
       "weightKg": 21.3,
@@ -102,6 +106,7 @@
     {
       "name": "PT-MZ20K",
       "chip": [1920, 1200],
+      "chipInch": 1.0,
       "lumens": 20000,
       "size": [650, 185, 440],
       "weightKg": 23,
@@ -126,6 +131,7 @@
     {
       "name": "PT-REQ12",
       "chip": [1920, 1200],
+      "chipInch": 0.8,
       "lumens": 12000,
       "size": [498, 196, 538],
       "weightKg": 27,
@@ -149,6 +155,7 @@
     {
       "name": "PT-REQ15",
       "chip": [1920, 1200],
+      "chipInch": 0.8,
       "lumens": 15000,
       "size": [498, 196, 538],
       "weightKg": 27,
@@ -172,6 +179,7 @@
     {
       "name": "PT-RQ35K2",
       "chip": [1920, 1200],
+      "chipInch": 0.96,
       "lumens": 30500,
       "size": [598, 353, 780],
       "weightKg": 69.8,
@@ -197,6 +205,7 @@
     {
       "name": "PT-RZ34K2",
       "chip": [1920, 1200],
+      "chipInch": 0.96,
       "lumens": 30500,
       "size": [598, 353, 780],
       "weightKg": 68.6,
@@ -222,6 +231,7 @@
     {
       "name": "PT-MZ882",
       "chip": [1920, 1200],
+      "chipInch": 0.76,
       "lumens": 8200,
       "size": [561, 190, 437],
       "lensAt": [0, 87],

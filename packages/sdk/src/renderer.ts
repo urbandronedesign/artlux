@@ -948,7 +948,7 @@ export interface SmTriggerRegistry {
 // ─── Assistant tools (what an AI assistant on this PC may ask) ───────────────────────────────
 // The assistant plugin (docs/ASSISTANT.md) holds the door and knows no tool. The host registers those of the project; a plugin
 // registers what only it knows. FEW AND SMALL: every chat carries the whole list, and a small model chooses badly among many
-// (8 tools and about 3,500 tokens for an app, plans/app-mcp.md §4). Read-only today: a tool must change nothing.
+// (8 tools and about 3,500 tokens for an app, plans/app-mcp.md §4). A tool changes NOTHING by itself.
 export interface AssistantTool {
   name: string;               // one short verb, unique — e.g. 'look'
   title: string;
@@ -956,6 +956,8 @@ export interface AssistantTool {
   description: string;
   /** JSON Schema of an object. */
   inputSchema: Record<string, unknown>;
+  /** It shows the person a change to accept or refuse. Offered only when they have allowed proposals in Preferences. */
+  proposes?: boolean;
   /** The answer, in plain sentences. Throw an Error whose message says what to do instead. Addresses and folders are removed
    *  from what comes back, but do not write them: no PIN, no key, and a file by its name only. */
   run(args: Record<string, unknown>): string | Promise<string>;

@@ -19,6 +19,9 @@ async function write(edit: (l: ProjectorModelSpec[]) => ProjectorModelSpec[]): P
   set(next);
 }
 
+export const all = (): ProjectorModelSpec[] => list;
+/** The list is read when it is first shown; who needs it without showing it (the assistant) asks for it. */
+export const ready = (): Promise<void> => load().then(set).catch(() => { /* the shipped list is still there */ });
 export const find = (id: string | undefined): ProjectorModelSpec | undefined => list.find((m) => m.id === id);
 export const save = (m: ProjectorModelSpec): Promise<void> => write((l) => [...l.filter((x) => x.id !== m.id), { ...m, custom: true }]);
 export const forget = (id: string): Promise<void> => write((l) => l.filter((x) => x.id !== id));

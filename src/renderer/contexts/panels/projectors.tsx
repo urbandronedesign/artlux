@@ -3,18 +3,20 @@
 //
 // Reads useEditorPick and writes through useEditorActions, and holds no three: both panels may sit in a window.
 
-import React, { useState } from 'react';
-import { Eye, EyeOff, Pencil, Plus, Projector as ProjectorIcon, Trash2 } from 'lucide-react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import { Eye, EyeOff, Library, Pencil, PersonStanding, Plus, Projector as ProjectorIcon, Search, Trash2, X } from 'lucide-react';
 import { useEditorActions, useEditorPick } from '../../state/EditorStore';
 import { Button, Field, Select } from '../../components/ui';
 import { NumInput } from '../../components/ui/NumberField';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { VectorField } from '../../components/ui/VectorField';
 import { help } from '../../services/helpBus';
-import { allModels } from '../../services/projectorRig';
+import { LIGHT, allModels } from '../../services/projectorRig';
 import { forget, useMyProjectors } from '../../services/myProjectors';
+import { searchProjectors } from '../../services/projectorSearch';
 import { modelProblems, resolveProjector, shiftFromSheet, shiftLimits, widthAt, zoomFor } from '../../../../shared/projectorOptics';
-import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec } from '../../../../shared/protocol';
+import { focusOf } from '../../../../shared/projectionLight';
+import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, RigPerson } from '../../../../shared/protocol';
 
 const numCls = 'num w-20 bg-surface-0 border border-line-1 rounded-sm px-1.5 py-1 text-right text-fg-1 focus:border-accent';
 const txtCls = 'flex-1 min-w-0 bg-surface-0 border border-line-1 rounded-sm px-1.5 py-1 text-fg-1 focus:border-accent';
@@ -41,12 +43,73 @@ const byMaker = (list: ProjectorModelSpec[]): Array<[string, ProjectorModelSpec[
   return [...m].sort(([a], [b]) => (a === MINE ? -1 : b === MINE ? 1 : a.localeCompare(b)));
 };
 
+// The library is open or not for the header's + and the list under it: two components of one panel, so of one window.
+let libraryOpen = false;
+const librarySubs = new Set<() => void>();
+const setLibrary = (on: boolean) => { libraryOpen = on; librarySubs.forEach((f) => f()); };
+const useLibraryOpen = () => useSyncExternalStore((f) => { librarySubs.add(f); return () => { librarySubs.delete(f); }; }, () => libraryOpen);
+
+const newModel = (): ProjectorModelSpec => ({ id: crypto.randomUUID(), maker: '', name: '', chip: [1920, 1200], custom: true, lenses: [newLens()] });
+const ratios = (l: ProjectorLensSpec): string => (Math.abs(l.wide[0] - l.tele[0]) < 0.005 ? l.wide[0].toFixed(2) : `${l.wide[0].toFixed(2)}–${l.tele[0].toFixed(2)}`);
+
+/** Every projector there is, with its lenses: find one by a few letters of its name, choose the lens, press the name. */
+const ProjectorLibrary: React.FC<{ list: ProjectorModelSpec[]; selectedId?: string; verb: string; onPick: (m: ProjectorModelSpec, lensId: string) => void; onNew?: () => void; onClose: () => void }> = ({ list, selectedId, verb, onPick, onNew, onClose }) => {
+  const [words, setWords] = useState(''), [light, setLight] = useState(0), [lenses, setLenses] = useState<Record<string, string>>({});
+  const found = useMemo(() => searchProjectors(list, words, light), [list, words, light]);
+  let maker = '';
+  return (
+    <div className="rounded border border-line-1 bg-surface-1 p-1.5 space-y-1.5 text-mini" role="dialog" aria-label="Projector library">
+      <div className="flex items-center gap-1.5">
+        <div className="flex-1 min-w-0 flex items-center gap-1.5 bg-surface-0 border border-line-1 rounded-sm px-1.5 focus-within:border-accent">
+          <Search size={12} className="text-fg-3 shrink-0" />
+          <input autoFocus value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} placeholder="Maker, model or lens" aria-label="Search the projector library"
+            className="flex-1 min-w-0 bg-transparent py-1 text-fg-1 placeholder:text-fg-3 focus:outline-none" />
+        </div>
+        <button onClick={onClose} title="Close the library" aria-label="Close the library" className="text-fg-3 hover:text-fg-1"><X size={13} /></button>
+      </div>
+      <Num label="At least lm" value={light} step={1000} min={0} title="Hide projectors with less light than this" onChange={setLight} />
+      <div className="max-h-72 overflow-y-auto -mx-0.5 px-0.5">
+        {found.map((m) => {
+          const group = m.custom ? MINE : m.maker, head = group !== maker; maker = group;
+          const lens = m.lenses.find((l) => l.id === lenses[m.id]) ?? m.lenses[0];
+          return (
+            <React.Fragment key={m.id}>
+              {head && <div className="text-fg-3 text-micro uppercase tracking-wider pt-1.5 pb-0.5">{group}</div>}
+              <div className={`rounded-sm px-1 py-1 ${m.id === selectedId ? 'bg-accent/15' : ''}`}>
+                <button className="w-full flex items-baseline gap-1.5 text-left" title={`${verb}: ${m.maker} ${m.name}`} onClick={() => onPick(m, lens.id)}>
+                  <span className="text-fg-1 truncate flex-1">{m.name}</span>
+                  <span className="num text-fg-3 text-micro shrink-0">{m.lumens ? `${m.lumens.toLocaleString('en')} lm · ` : ''}{m.chip[0]}×{m.chip[1]}</span>
+                </button>
+                <select value={lens.id} aria-label={`Lens for ${m.name}`} onChange={(e) => setLenses((x) => ({ ...x, [m.id]: e.target.value }))}
+                  className="w-full bg-surface-0 border border-line-1 rounded-sm px-1 py-0.5 text-micro text-fg-2 focus:border-accent focus:outline-none">
+                  {m.lenses.map((l) => <option key={l.id} value={l.id}>{l.name} · throw {ratios(l)} · shift up {Math.round(l.shiftV[1] * 100)} %</option>)}
+                </select>
+              </div>
+            </React.Fragment>
+          );
+        })}
+        {!found.length && <div className="text-fg-3 px-1 py-2">No projector like this in the library. Try fewer letters{onNew ? ', or type it from its spec sheet.' : '.'}</div>}
+      </div>
+      <div className="flex items-center justify-between text-fg-3">
+        <span>{found.length} of {list.length}</span>
+        {onNew && <button onClick={onNew} title="Type a projector from its spec sheet" className="inline-flex items-center gap-1 text-fg-2 hover:text-fg-1"><Plus size={11} /> New model</button>}
+      </div>
+    </div>
+  );
+};
+
 export const ProjectorsPanel: React.FC = () => {
   const { projectorRig, selectedProjectorId } = useEditorPick('projectorRig', 'selectedProjectorId');
   const a = useEditorActions();
+  const open = useLibraryOpen(), mine = useMyProjectors(), list = useMemo(() => allModels(projectorRig, mine), [projectorRig, mine]);
+  const [draft, setDraft] = useState<ProjectorModelSpec | null>(null);
   return (
     <div className="p-1 space-y-0.5">
-      {projectorRig.projectors.length === 0 && <div className="text-fg-3 italic px-2 py-1">No projectors: add one with +</div>}
+      {open && !draft && <ProjectorLibrary list={list} verb="Place in the scene" onClose={() => setLibrary(false)} onNew={() => setDraft(newModel())} onPick={(m, lensId) => { a.addProjector(m.id, lensId); setLibrary(false); }} />}
+      {open && draft && <div className="rounded border border-line-1 bg-surface-1 p-1.5"><ModelForm draft={draft} onCancel={() => setDraft(null)} onSave={(m) => { a.addProjector(undefined, undefined, m); setDraft(null); setLibrary(false); }} /></div>}
+      {projectorRig.projectors.length === 0 && !open && (
+        <button onClick={() => setLibrary(true)} className="w-full flex items-center gap-1.5 text-left text-fg-2 px-2 py-1 text-mini"><Library size={12} /> Place a projector from the library</button>
+      )}
       {projectorRig.projectors.map((p) => {
         const r = resolveProjector(projectorRig.models, p);
         return (
@@ -63,16 +126,41 @@ export const ProjectorsPanel: React.FC = () => {
           </div>
         );
       })}
+      {projectorRig.people?.map((q) => (
+        <div key={q.id} role="button" tabIndex={0} onClick={() => a.selectProjector(q.id)}
+          onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); a.selectProjector(q.id); } }}
+          className={`flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer text-mini group ${selectedProjectorId === q.id ? 'bg-accent/15 text-accent' : 'text-fg-2 hover:bg-surface-3'}`}>
+          <PersonStanding size={12} className="shrink-0" />
+          <span className="flex-1 truncate">{q.name}</span>
+          <button onClick={(e) => { e.stopPropagation(); a.removeProjector(q.id); }} title="Remove" className="text-fg-3 hover:text-danger opacity-0 group-hover:opacity-100 focus:opacity-100"><Trash2 size={11} /></button>
+        </div>
+      ))}
+      {projectorRig.projectors.length > 0 && (
+        <div className="px-2 pt-2 space-y-1.5">
+          <Tooltip id="scene3d.fit-pictures">
+            <Button size="sm" className="w-full" onClick={() => a.fitPictures()} {...help('scene3d.fit-pictures')}>Fit the pictures</Button>
+          </Tooltip>
+          <Num label="Surfaces reflect %" value={Math.round((projectorRig.light ?? LIGHT).reflectance * 100)} step={5} min={1} title="Share of the light the walls send back: about 80 for matt white paint, 50 for light grey, 5 for black cloth. Used for cd/m²"
+            onChange={(v) => a.rigLight({ reflectance: v / 100 })} />
+          <Num label="Light in the room lux" value={(projectorRig.light ?? LIGHT).ambient} step={5} min={0} title="What falls on the walls with every projector off: 0 to 5 in a dark hall, about 300 in a lit office. Used for contrast"
+            onChange={(ambient) => a.rigLight({ ambient })} />
+        </div>
+      )}
     </div>
   );
 };
 
 export const ProjectorsHeaderActions: React.FC = () => {
-  const a = useEditorActions();
+  const a = useEditorActions(), open = useLibraryOpen();
   return (
-    <Tooltip id="scene3d.add-projector">
-      <button onClick={() => a.addProjector()} title="Add a projector" className="text-fg-2 hover:text-fg-1" {...help('scene3d.add-projector')}><Plus size={14} /></button>
+    <>
+    <Tooltip id="scene3d.add-person">
+      <button onClick={() => a.addPerson()} title="Add a person" aria-label="Add a person" className="text-fg-2 hover:text-fg-1 mr-1.5" {...help('scene3d.add-person')}><PersonStanding size={14} /></button>
     </Tooltip>
+    <Tooltip id="scene3d.add-projector">
+      <button onClick={() => setLibrary(!open)} title="Add a projector from the library" aria-expanded={open} className={open ? 'text-accent' : 'text-fg-2 hover:text-fg-1'} {...help('scene3d.add-projector')}><Plus size={14} /></button>
+    </Tooltip>
+    </>
   );
 };
 
@@ -82,7 +170,10 @@ export const ProjectorPanel: React.FC = () => {
   const mine = useMyProjectors();
   // Keyed by the projector it was opened on, so selecting another one never leaves this form over it.
   const [form, setForm] = useState<{ for: string; draft: ProjectorModelSpec } | null>(null);
+  const [library, setLib] = useState<string | null>(null);
   const p = projectorRig.projectors.find((x) => x.id === selectedProjectorId);
+  const person = projectorRig.people?.find((x) => x.id === selectedProjectorId);
+  if (person) return <PersonCard q={person} set={(patch) => a.updatePerson(person.id, patch)} />;
   if (!p) return null;
   const r = resolveProjector(projectorRig.models, p);
   const set = (patch: Partial<PlacedProjector>) => a.updateProjector(p.id, patch);
@@ -92,7 +183,7 @@ export const ProjectorPanel: React.FC = () => {
   }
   // Editing a shipped model makes a copy: the maker's numbers stay what the maker printed.
   const edit = () => r && setForm({ for: p.id, draft: r.model.custom ? structuredClone(r.model) : { ...structuredClone(r.model), id: crypto.randomUUID(), name: `${r.model.name} (edited)`, custom: true } });
-  const create = () => setForm({ for: p.id, draft: { id: crypto.randomUUID(), maker: '', name: '', chip: [1920, 1200], custom: true, lenses: [newLens()] } });
+  const create = () => { setLib(null); setForm({ for: p.id, draft: newModel() }); };
 
   return (
     <div className="space-y-2 text-mini">
@@ -104,14 +195,17 @@ export const ProjectorPanel: React.FC = () => {
             <optgroup key={maker} label={maker}>{list.map((m) => <option key={m.id} value={m.id}>{m.name}{m.lumens ? ` · ${Math.round(m.lumens / 100) / 10}k lm` : ''}</option>)}</optgroup>
           ))}
         </Select>
+        <button onClick={() => setLib(library === p.id ? null : p.id)} title="Search the library" aria-label="Search the library" className={library === p.id ? 'text-accent' : 'text-fg-3 hover:text-fg-1'}><Search size={12} /></button>
         {r && <button onClick={edit} title="Edit these specs" aria-label="Edit these specs" className="text-fg-3 hover:text-fg-1"><Pencil size={12} /></button>}
         <button onClick={create} title="New projector model" aria-label="New projector model" className="text-fg-3 hover:text-fg-1"><Plus size={13} /></button>
       </Field>
+      {library === p.id && <ProjectorLibrary list={allModels(projectorRig, mine)} selectedId={p.modelId} verb="Use" onClose={() => setLib(null)} onNew={create} onPick={(m, lensId) => { set({ modelId: m.id, lensId }); setLib(null); }} />}
       {r && <Optics p={p} model={r.model} lens={r.lens} set={set} />}
       <Field label="Output" labelWidth="w-16">
         <Select value={p.outputId ?? ''} aria-label="Output this projector plays" className="min-w-0" onChange={(e) => set({ outputId: e.target.value || undefined })}>
           <option value="">Not linked</option>
-          {projectorOutputs.map((o) => <option key={o.surfaceId} value={o.surfaceId}>{o.name || surfaces.find((s) => s.id === o.surfaceId)?.name || o.surfaceId}</option>)}
+          {/* Undo takes back a surface and not its output, which redo needs again: such an output plays nothing and is not offered. */}
+          {projectorOutputs.filter((o) => surfaces.some((s) => s.id === o.surfaceId)).map((o) => <option key={o.surfaceId} value={o.surfaceId}>{o.name || surfaces.find((s) => s.id === o.surfaceId)?.name || o.surfaceId}</option>)}
         </Select>
       </Field>
       <Field label="Mount" labelWidth="w-16">
@@ -127,10 +221,19 @@ export const ProjectorPanel: React.FC = () => {
   );
 };
 
+const PersonCard: React.FC<{ q: RigPerson; set: (patch: Partial<RigPerson>) => void }> = ({ q, set }) => (
+  <div className="space-y-2 text-mini">
+    <Field label="Name" labelWidth="w-16"><Text label="Person's name" value={q.name} onCommit={(name) => set({ name })} /></Field>
+    <Num label="Height m" value={r2(q.height)} step={0.05} min={0.5} onChange={(height) => set({ height })} />
+    <VectorField label="Position" unit="m" step={0.1} commit="blur" axes={(['x', 'y', 'z'] as const).map((k) => ({ key: k.toUpperCase(), value: +q.position[k].toFixed(3), onChange: (v) => set({ position: { ...q.position, [k]: v } }) }))} />
+    <p className="text-fg-3 text-micro">Stands in the projectors' light and throws a shadow. Move them with the gizmo to find where a visitor hides the picture.</p>
+  </div>
+);
+
 const Optics: React.FC<{ p: PlacedProjector; model: ProjectorModelSpec; lens: ProjectorLensSpec; set: (patch: Partial<PlacedProjector>) => void }> = ({ p, model, lens, set }) => {
   const width = widthAt(lens, p.zoom, p.throwDist), widest = widthAt(lens, 0, p.throwDist), smallest = widthAt(lens, 1, p.throwDist);
   const lim = shiftLimits(lens, p.mount), pc = (v: number) => Math.round(v * 100);
-  const fixed = widest - smallest < 0.001;
+  const fixed = widest - smallest < 0.001, sharp = focusOf(model, lens, p), m = (v: number) => (v === Infinity ? 'infinity' : `${Math.max(0, v).toFixed(1)} m`);
   return (
     <>
       <Field label="Lens" labelWidth="w-16">
@@ -145,6 +248,9 @@ const Optics: React.FC<{ p: PlacedProjector; model: ProjectorModelSpec; lens: Pr
       <Num label="Zoom %" value={r2(p.zoom * 100)} min={0} title="0 = widest picture, 100 = smallest" onChange={(z) => set({ zoom: z / 100 })} />
       <Num label="Shift up %" value={+(p.shift[1] * 100).toFixed(1)} title="Share of the full picture height; negative moves the picture down" onChange={(v) => set({ shift: [p.shift[0], v / 100] })}>{pc(lim.v[0])} to {pc(lim.v[1])}</Num>
       <Num label="Shift right %" value={+(p.shift[0] * 100).toFixed(1)} title="Share of the full picture width, as the projector looks; negative moves the picture left" onChange={(v) => set({ shift: [v / 100, p.shift[1]] })}>{pc(lim.h[0])} to {pc(lim.h[1])}</Num>
+      <Num label="Focus m" value={r2(p.focus ?? p.throwDist)} step={0.1} min={0.1} title="From the front of the projector to where its picture is sharp. Type the distance to the screen to follow the screen again."
+        onChange={(v) => set({ focus: Math.abs(v - p.throwDist) < 0.005 ? undefined : v })}>{p.focus == null ? 'at the screen' : ''}</Num>
+      <p className="text-fg-3 text-micro">{sharp ? `Sharp to the pixel from ${m(sharp.near)} to ${m(sharp.far)}.` : 'The maker does not print this lens\'s F-number, so its blur is not shown. Add it with the pencil if you know it.'}</p>
       <div className="text-fg-2">Picture: <span className="num text-fg-1">{r2(width)} × {r2(width * model.chip[1] / model.chip[0])} m</span>
         <span className="text-fg-3"> · {model.chip[0]}×{model.chip[1]}{model.lumens ? ` · ${model.lumens.toLocaleString('en')} lm` : ''}</span>
       </div>
@@ -176,6 +282,7 @@ const ModelForm: React.FC<{ draft: ProjectorModelSpec; onForget?: () => void; on
       {text('Maker', m.maker, (maker) => patch({ maker }))}
       {text('Model', m.name, (name) => patch({ name }))}
       <VectorField label="Resolution" step={1} axes={[{ key: 'W', value: m.chip[0], onChange: (v) => patch({ chip: [Math.round(v), m.chip[1]] }) }, { key: 'H', value: m.chip[1], onChange: (v) => patch({ chip: [m.chip[0], Math.round(v)] }) }]} />
+      <Num label="Chip size in" value={m.chipInch ?? 0} step={0.01} min={0} title="The chip's diagonal in inches, as printed (for example 0.67). Needed for focus; 0 = not known" onChange={(v) => patch({ chipInch: v || undefined })} />
       <Num label="Light lm" value={m.lumens ?? 0} step={500} min={0} onChange={(v) => patch({ lumens: v || undefined })} />
       <VectorField label="Body" unit="m" step={0.01} min={0.01} axes={['W', 'H', 'D'].map((key, i) => ({ key, title: ['Width', 'Height', 'Depth'][i], value: size[i], onChange: (v: number) => patch({ size: size.map((s, j) => (j === i ? v : s)) as [number, number, number] }) }))} />
       <VectorField label="Lens at" unit="m" step={0.01} axes={[
@@ -201,6 +308,10 @@ const ModelForm: React.FC<{ draft: ProjectorModelSpec; onForget?: () => void; on
           <VectorField label="Offset" unit="m" step={0.01} axes={[
             { key: '↓', title: 'Only if the sheet prints: distance = ratio × width + offset. Otherwise 0.', value: l.wide[1], onChange: (v) => lens(l.id, { wide: [l.wide[0], v] }) },
             { key: '↑', title: 'The same, for the longest throw', value: l.tele[1], onChange: (v) => lens(l.id, { tele: [l.tele[0], v] }) },
+          ]} />
+          <VectorField label="F-number" step={0.1} min={0} axes={[
+            { key: '↓', title: 'At the shortest throw, as printed. Needed for focus; 0 = not known', value: l.fNumber?.[0] ?? 0, onChange: (v) => lens(l.id, { fNumber: v > 0 ? [v, l.fNumber?.[1] ?? v] : undefined }) },
+            { key: '↑', title: 'At the longest throw', value: l.fNumber?.[1] ?? 0, onChange: (v) => lens(l.id, { fNumber: v > 0 ? [l.fNumber?.[0] ?? v, v] : undefined }) },
           ]} />
           <VectorField label="Shift V" unit="%" step={1} axes={[
             { key: '↓', title: 'Most the picture moves down', value: shown(0 - l.shiftV[0]), onChange: (v) => lens(l.id, { shiftV: [0 - v * one, l.shiftV[1]] }) },

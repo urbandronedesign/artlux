@@ -102,6 +102,8 @@ either a *canonical programme doc still being read* (engine-decoupling, dockable
 
 ## Active plans
 
+> **[The Calibrator's assistant: its three limits](calibrator-assistant-limits.md)** — 🚧 **The last check, the farm's trial and the proposals with a card and undo are done, 2027-01-02; the movement check and the site trial are a plan.** Proposals with a card and undo, telling if a projector has moved, trials with a real AI chat and a real projector
+>
 > **[Projectors in the 3D scene, and a projector database](projector-library.md)** — 🚧 **Placing, the library and the start of a calibration built 2027-01-02, not committed**
 > (ArtLux Calibrator). Place real projector models in the venue, calibrate from that plan, add your own entries. Waits for the owner (its §10).
 

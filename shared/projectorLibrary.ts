@@ -20,6 +20,9 @@ export interface LibraryLens {
   table?: ThrowRow[];
   /** How far the lens sticks out of the body, mm: drawn in 3D, and added when distances count from the lens. */
   out?: number;
+  /** F-number and focal length (mm) as printed, [shortest throw, longest]. Left out when the maker does not print them. */
+  fNumber?: [number, number];
+  focal?: [number, number];
   /** Percent as printed, [down, up] and [left, right], downwards and leftwards negative. */
   shiftV: [number, number];
   shiftH: [number, number];
@@ -28,6 +31,8 @@ export interface LibraryLens {
 export interface LibraryModel {
   name: string;
   chip: [number, number];
+  /** The chip's diagonal, inches, as printed. */
+  chipInch?: number;
   lumens: number;
   /** Body without protruding parts, mm: width, height, depth. */
   size: [number, number, number];
@@ -77,6 +82,7 @@ function toLens(m: LibraryModel, l: LibraryLens): ProjectorLensSpec {
     id: slug(l.name), name: l.name, wide: [ends[0][0], ends[0][1] + b0], tele: [ends[1][0], ends[1][1] + b0],
     shiftV: pc(l.shiftV), shiftH: pc(l.shiftH),
     ...(l.out ? { out: l.out / 1000 } : {}),
+    ...(l.fNumber ? { fNumber: l.fNumber } : {}), ...(l.focal ? { focal: l.focal } : {}),
     ...(l.line || (l.table?.length ?? 0) > 1 ? {} : { ratioOnly: true }),
   };
 }
@@ -86,7 +92,7 @@ export function toSpecs(file: LibraryFile): ProjectorModelSpec[] {
   return file.models.map((m) => {
     const lenses = m.lenses.map((l) => toLens(m, l)), first = slug(m.defaultLens);
     return {
-      id: `${slug(file.maker)}-${slug(m.name)}`, maker: file.maker, name: m.name, chip: m.chip, lumens: m.lumens,
+      id: `${slug(file.maker)}-${slug(m.name)}`, maker: file.maker, name: m.name, chip: m.chip, ...(m.chipInch ? { chipInch: m.chipInch } : {}), lumens: m.lumens,
       size: m.size.map(mm) as [number, number, number], ...(m.weightKg ? { weightKg: m.weightKg } : {}),
       ...(m.lensAt ? { lensAt: m.lensAt.map(mm) as [number, number] } : {}),
       source: m.source[0],

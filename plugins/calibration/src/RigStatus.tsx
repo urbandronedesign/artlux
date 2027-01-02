@@ -12,7 +12,7 @@ import * as session from './calibSession';
 import * as calibWorkspace from './calibWorkspace';
 import { isStale, rigOutputs } from './blendStale';
 import { useOutputs, useSurfaces, useScene, outputName, rigState } from './useHostData';
-import { signOffStale } from './SignoffPanel';
+import { signOffStale } from './signOff';
 import { MachineCheck } from './MachineCheck';
 
 export const RigStatus: React.FC = () => {

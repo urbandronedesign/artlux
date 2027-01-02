@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
-import type { PlacedProjector, ProjectorOutput, ProjectorRig } from '../../../../shared/protocol';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { PlacedProjector, ProjectorRig, RigPerson } from '../../../../shared/protocol';
 import { projectorK, resolveProjector, throwLine } from '../../../../shared/projectorOptics';
 import { useDocSlice } from '../../state/docStore';
-import { ProjectedPicture, venueObjects } from './ProjectedPicture';
+import { ProjectedLight, venueObjects, type LitProjector } from './ProjectedPicture';
+import { registerDepthCaster, unregisterDepthCaster } from './projectorDepth';
 import { setVenueRay } from '../../services/venueRay';
+import { useWaiting } from '../../assistant/proposalStore';
+import { modelScaleXYZ } from '../../../../shared/protocol';
 
 const DEG = Math.PI / 180;
 // PLANNED is violet: green / teal / grey already mean a SOLVED projector (ProjectorFrustum), and the native view
@@ -15,8 +19,6 @@ const PLANNED = '#8f6bd8', PLANNED_SELECTED = '#c9b2ff';
 
 interface ItemProps {
   p: PlacedProjector;
-  /** What it plays, while that is a flat picture (a calibrated output draws the venue instead). */
-  output?: ProjectorOutput;
   rig: ProjectorRig;
   selected: boolean;
   mode: string;
@@ -31,13 +33,16 @@ const NO_RAY = () => null;
 
 // The machine, to the maker's measures: body, lens where the drawing puts it, as far out as it sticks. The details
 // (feet, grilles, edges) are only there so that its front, its top and its size read at a glance; they are no maker's CAD.
-const Body = React.memo(({ w, h, d, cx, cy, lensR, out, color, selected, noPick }: { w: number; h: number; d: number; cx: number; cy: number; lensR: number; out: number; color: string; selected: boolean; noPick: boolean }) => {
+const Body = React.memo(({ id, w, h, d, cx, cy, lensR, out, color, selected, noPick }: { id: string; w: number; h: number; d: number; cx: number; cy: number; lensR: number; out: number; color: string; selected: boolean; noPick: boolean }) => {
   const edges = useMemo(() => { const b = new THREE.BoxGeometry(w, h, d), e = new THREE.EdgesGeometry(b); b.dispose(); return e; }, [w, h, d]);
   useEffect(() => () => edges.dispose(), [edges]);
+  // The box alone stands in other projectors' light: the details would cost a draw each in every shadow map and change no shadow.
+  const box = useRef<THREE.Mesh>(null);
+  useEffect(() => { if (box.current) registerDepthCaster(id, box.current, true); return () => unregisterDepthCaster(id); }, [id]);
   const slats = [-2, -1, 0, 1, 2], foot = Math.min(w, d) * 0.07;
   return (
     <group position={[cx, cy, d / 2]}>
-      <mesh {...(noPick ? { raycast: NO_RAY } : {})}>
+      <mesh ref={box} {...(noPick ? { raycast: NO_RAY } : {})}>
         <boxGeometry args={[w, h, d]} />
         <meshStandardMaterial color="#34343a" roughness={0.75} metalness={0.1} emissive={color} emissiveIntensity={selected ? 0.1 : 0.03} />
       </mesh>
@@ -65,7 +70,7 @@ const Body = React.memo(({ w, h, d, cx, cy, lensR, out, color, selected, noPick 
 // A projector standing in the venue: its body, and the light it would throw as far as its screen. Everything is drawn
 // in the body's own axes (origin = the front of the body, −Z forward), so a gizmo drag moves the light with it and
 // nothing is recomputed per frame.
-const ProjectorObject: React.FC<ItemProps> = ({ p, output, rig, selected, mode, space, picking, onSelect, onCommit, onRecordHistory }) => {
+const ProjectorObject: React.FC<ItemProps> = ({ p, rig, selected, mode, space, picking, onSelect, onCommit, onRecordHistory }) => {
   const group = useMemo(() => new THREE.Group(), []);
   const controls = useRef<any>(null);
   const r = useMemo(() => resolveProjector(rig.models, p), [rig.models, p]);
@@ -118,16 +123,16 @@ const ProjectorObject: React.FC<ItemProps> = ({ p, output, rig, selected, mode, 
         {/* `projectorId` lets "zoom to selected" find the machine without its light. */}
         <group userData={{ projectorId: p.id }} rotation={[0, 0, p.mount === 'ceiling' ? Math.PI : 0]}
           onClick={(e: ThreeEvent<MouseEvent>) => { if (picking || !onSelect || e.delta > 2) return; e.stopPropagation(); onSelect(p.id); }}>
-          <Body w={w} h={h} d={d} cx={cx} cy={cy} lensR={lensR} out={r.lens.out ?? 0.05} color={color} selected={selected} noPick={!!noPick} />
+          <Body id={p.id} w={w} h={h} d={d} cx={cx} cy={cy} lensR={lensR} out={r.lens.out ?? 0.05} color={color} selected={selected} noPick={!!noPick} />
         </group>
         {cone && (
           // engineLine: the engine's 3D window draws the light too (engineView.tsx).
-          <lineSegments geometry={cone} raycast={() => null} userData={{ engineLine: true }}>
+          // A rig of many: the outlines of all beams hide the picture that they are about, so only the selected one shows its own.
+          (selected || rig.projectors.length <= 4) && <lineSegments geometry={cone} raycast={() => null} userData={{ engineLine: true }}>
             <lineBasicMaterial color={color} toneMapped={false} />
           </lineSegments>
         )}
       </primitive>
-      {output && !picking && <ProjectedPicture p={p} model={r.model} lens={r.lens} output={output} />}
       {gizmo && <TransformControls ref={controls} object={group} mode={mode as 'translate' | 'rotate'} space={space} size={0.8} />}
     </>
   );
@@ -149,13 +154,94 @@ const VenueRay: React.FC = () => {
   return null;
 };
 
-export const PlacedProjectors: React.FC<Omit<ItemProps, 'p' | 'output' | 'selected'> & { selectedId: string | null }> = ({ selectedId, ...rest }) => {
+// Someone in the room, to see where they would stand in the light and what their shadow hides. One shape, so one draw in
+// each shadow map: legs, trunk, arms and head, 1.8 m tall and scaled from there.
+let figure: THREE.BufferGeometry | null = null;
+const figureGeometry = (): THREE.BufferGeometry => {
+  if (figure) return figure;
+  const limb = (r: number, len: number, x: number, y: number) => new THREE.CapsuleGeometry(r, len, 6, 14).translate(x, y, 0);
+  const parts = [limb(0.075, 0.72, -0.1, 0.435), limb(0.075, 0.72, 0.1, 0.435), limb(0.16, 0.36, 0, 1.13), limb(0.05, 0.52, -0.25, 1.1), limb(0.05, 0.52, 0.25, 1.1), new THREE.SphereGeometry(0.115, 20, 14).translate(0, 1.685, 0)];
+  figure = mergeGeometries(parts) ?? parts[2];
+  return figure;
+};
+
+const PersonObject: React.FC<{ q: RigPerson; selected: boolean } & Pick<ItemProps, 'mode' | 'space' | 'picking' | 'onSelect' | 'onCommit' | 'onRecordHistory'>> = ({ q, selected, mode, space, picking, onSelect, onCommit, onRecordHistory }) => {
+  const group = useMemo(() => new THREE.Group(), []), body = useRef<THREE.Mesh>(null), controls = useRef<any>(null);
+  useEffect(() => { group.position.set(q.position.x, q.position.y, q.position.z); }, [group, q.position]);
+  useEffect(() => { if (body.current) registerDepthCaster(q.id, body.current, true); return () => unregisterDepthCaster(q.id); }, [q.id]);
+  const moved = useRef(false), gizmo = selected && !picking && !!onCommit && mode === 'translate';
+  useEffect(() => {
+    const c = controls.current;
+    if (!c || !gizmo) return;
+    const down = () => { moved.current = false; };
+    const change = () => { if (!moved.current) { moved.current = true; onRecordHistory(); } };
+    const up = () => { const at = group.position; if (moved.current) onCommit?.(q.id, { position: { x: at.x, y: at.y, z: at.z } }); };
+    c.addEventListener('mouseDown', down); c.addEventListener('objectChange', change); c.addEventListener('mouseUp', up);
+    return () => { c.removeEventListener('mouseDown', down); c.removeEventListener('objectChange', change); c.removeEventListener('mouseUp', up); };
+  }, [gizmo, group, q.id, onCommit, onRecordHistory]);
+  return (
+    <>
+      <primitive object={group}>
+        <mesh ref={body} geometry={figureGeometry()} scale={q.height / 1.8} userData={{ projectorId: q.id }} {...(picking || !onSelect ? { raycast: NO_RAY } : {})}
+          onClick={(e: ThreeEvent<MouseEvent>) => { if (picking || !onSelect || e.delta > 2) return; e.stopPropagation(); onSelect(q.id); }}>
+          <meshStandardMaterial color="#5a5a62" roughness={0.9} emissive={PLANNED} emissiveIntensity={selected ? 0.25 : 0} />
+        </mesh>
+      </primitive>
+      {gizmo && <TransformControls ref={controls} object={group} mode="translate" space={space} size={0.8} />}
+    </>
+  );
+};
+
+// What an assistant proposes, drawn before anything is accepted: bodies, light and screens as orange lines, nothing to click.
+const PROPOSED = '#f0a040';
+const Lines: React.FC<{ at: { x: number; y: number; z: number }; turn: { x: number; y: number; z: number }; points: number[] }> = ({ at, turn, points }) => {
+  const g = useMemo(() => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); return b; }, [points]);
+  useEffect(() => () => g.dispose(), [g]);
+  return (
+    <lineSegments geometry={g} raycast={NO_RAY} position={[at.x, at.y, at.z]} rotation={[turn.x * DEG, turn.y * DEG, turn.z * DEG]} userData={{ engineLine: true }}>
+      <lineBasicMaterial color={PROPOSED} toneMapped={false} />
+    </lineSegments>
+  );
+};
+const boxLines = (w: number, h: number, d: number, c: number[]): number[] => {
+  const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]], at = (i: number, z: number) => [c[0] + (k[i % 4][0] * w) / 2, c[1] + (k[i % 4][1] * h) / 2, c[2] + (z * d) / 2];
+  return [0, 1, 2, 3].flatMap((i) => [...at(i, -1), ...at(i + 1, -1), ...at(i, 1), ...at(i + 1, 1), ...at(i, -1), ...at(i, 1)]);
+};
+const Proposed: React.FC<{ rig: ProjectorRig }> = ({ rig }) => {
+  const w = useWaiting();
+  const drawn = useMemo(() => {
+    if (!w) return [];
+    const old = new Map(rig.projectors.map((p) => [p.id, JSON.stringify(p)]));
+    const machines = w.rig.projectors.filter((p) => old.get(p.id) !== JSON.stringify(p)), many = machines.length > 4;
+    return [
+      ...machines.flatMap((p) => {
+        const r = resolveProjector(w.rig.models, p); if (!r) return [];
+        const K = projectorK(r.model, r.lens, p, r.model.chip), { b } = throwLine(r.lens, p.zoom), depth = Math.max(0.01, p.throwDist - b), s = p.mount === 'ceiling' ? -1 : 1;
+        const c = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => [((u * r.model.chip[0] - K[2]) / K[0]) * depth, -((v * r.model.chip[1] - K[5]) / K[4]) * depth, -b - depth]);
+        const [bw, bh, bd] = r.model.size ?? [0.5, 0.2, 0.5], [lx, ly] = r.model.lensAt ?? [0, bh / 2];
+        return [{ id: p.id, at: p.position, turn: p.rotation, points: [...boxLines(bw, bh, bd, [-lx * s, (bh / 2 - ly) * s, bd / 2]), ...(many ? [] : c.flatMap((x) => [0, 0, -b, ...x])), ...c.flatMap((x, i) => [...x, ...c[(i + 1) % 4]])] }];
+      }),
+      ...w.models.filter((m) => m.kind === 'plane').map((m) => { const [sx, sy] = modelScaleXYZ(m); return { id: m.id, at: m.position, turn: m.rotation, points: boxLines((16 / 9) * sx, sy, 0.01, [0, 0, 0]) }; }),
+    ];
+  }, [w, rig]);
+  return <>{drawn.map((d) => <Lines key={`${w?.n}${d.id}`} at={d.at} turn={d.turn} points={d.points} />)}</>;
+};
+
+export const PlacedProjectors: React.FC<Omit<ItemProps, 'p' | 'selected'> & { selectedId: string | null }> = ({ selectedId, ...rest }) => {
   const outputs = useDocSlice('projectorOutputs');
-  const playing = (p: PlacedProjector) => outputs.find((o) => o.surfaceId === p.outputId && !(o.useCalibration && o.calibration?.poseRms != null));
+  const { projectors, models, people = [] } = rest.rig;
+  // A calibrated output draws the venue itself, so its flat picture stays away; its light still counts in lux.
+  const list = useMemo(() => projectors.filter((p) => p.visible).flatMap((p): LitProjector[] => {
+    const r = resolveProjector(models, p);
+    return r ? [{ p, ...r, output: outputs.find((o) => o.surfaceId === p.outputId && !(o.useCalibration && o.calibration?.poseRms != null)) }] : [];
+  }), [projectors, models, outputs]);
   return (
     <>
       <VenueRay />
-      {rest.rig.projectors.map((p) => <ProjectorObject key={p.id} p={p} output={playing(p)} selected={p.id === selectedId} {...rest} />)}
+      <Proposed rig={rest.rig} />
+      {rest.rig.projectors.map((p) => <ProjectorObject key={p.id} p={p} selected={p.id === selectedId} {...rest} />)}
+      {people.map((q) => <PersonObject key={q.id} q={q} selected={q.id === selectedId} {...rest} />)}
+      {!rest.picking && list.length > 0 && <ProjectedLight list={list} />}
     </>
   );
 };

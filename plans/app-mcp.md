@@ -1,6 +1,6 @@
 # An MCP server for each ArtLux app, used with LlmOnLan
 
-> **Status:** 2027-01-02, **phases 0b, 1 and 2 are built, without `see`.** 0a and 3 to 6 each need the owner's yes.
+> **Status:** 2027-01-02, **phases 0b, 1, 2 and 3 are built, without `see`.** 0a and 4 to 6 each need the owner's yes.
 > Read for it: this tree at `2f3c02fc`, and LlmOnLan's `main` on 2027-01-02 (client v0.2.38). Nothing was run.
 > **Decided by the owner, 2027-01-02:** it becomes a plugin in Interactive too.
 > **Challenged the same day** against how the apps really handle plugins (§3). Result: a plugin in each app, **on one small shared
@@ -218,6 +218,27 @@ must say so; counting over a cut list was right only because the names had a pat
 **The same questions again, now through the real app and its door:** 36 of 36 right (the three projects with their faults, 30 questions; the
 generated one, 6). Most answers took 5 to 15 s, the slowest 44 s. Each was read, not only matched by a pattern. This was the farm's model asked directly,
 still **not through the LlmOnLan client**, and still not on a real project.
+
+### Added 2027-01-02: projectors, still read only
+
+Tried on [the immersive room](../examples/immersive-room/README.md), 14 placed projectors, over HTTP in the real app: each answer in 0.6 to 2.4 s.
+
+- `look` has a part `rig`, `check` finds faults of a rig, `find` knows the projector library, and **`design`** plans a screen or a room. All
+  of it asks `shared/projectionPlan.ts`, as the script `scripts/plan-room.cjs` does.
+- **Where it stops:** `design` says where 14 machines go, and the person cannot have them placed by the assistant. The project came from
+  the script. Placing them from a chat is phase 5 (`propose`), which needs the owner's yes.
+- Not tried with a language model on the other side: the calls were made by a script.
+
+### Result of phase 3
+
+- The Calibrator has `look`, `check`, `find`, `design` from the core, and `calibration` from its own plugin. One address and one key with Show.
+- **The same file reads differently there.** The core leaves out lights, scenes and states: the plugins that know their triggers are not in the
+  Calibrator, so a healthy show would have been full of faults.
+- **The bar is met:** a large error, an old blend and a display that is gone, put into one rig, are all found (`npm run test:assistant`).
+- Left out: `see` (the camera), and drift, which only a check with the camera measures. The answer says so.
+
+> **Next for the Calibrator:** [calibrator-assistant-limits.md](calibrator-assistant-limits.md), for proposals, moved projectors and
+> real trials. Its phases A and C (proposals) are built, and B is passed with the farm's model.
 
 ## 7. Not known yet
 

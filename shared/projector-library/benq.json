@@ -4,6 +4,7 @@
     {
       "name": "LU9800",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 10000,
       "size": [500, 211, 587.3],
       "weightKg": 26.8,
@@ -14,19 +15,20 @@
       "defaultLens": "LS1SDA",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LU9800/LU9800_UM_EN_211108160338.pdf", "https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LU9800/LU9800_IG_EN_230414192456.pdf", "https://www.benq.com/en-us/business/projector/lu9800/specifications.html"],
       "lenses": [
-        {"name": "LS1ST3A", "ratio": [0.77, 1.1], "table": [[50, 0.83, 1.18], [100, 1.66, 2.37], [200, 3.32, 4.74], [300, 4.98, 7.11], [500, 8.29, 11.85]], "out": 67.6, "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1ST3A", "ratio": [0.77, 1.1], "table": [[50, 0.83, 1.18], [100, 1.66, 2.37], [200, 3.32, 4.74], [300, 4.98, 7.11], [500, 8.29, 11.85]], "out": 67.6, "fNumber": [2.1, 2.6], "focal": [11.45, 16.32], "shiftV": [-15, 55], "shiftH": [-5, 5]},
         {"name": "LS1ST2A", "ratio": [1.1, 1.3], "table": [[50, 1.18, 1.4], [100, 2.37, 2.8], [200, 4.74, 5.6], [300, 7.11, 8.4], [500, 11.85, 14.0]], "out": 53.6, "shiftV": [-15, 55], "shiftH": [-5, 5]},
         {"name": "LS1ST1A", "ratio": [1.25, 1.6], "table": [[50, 1.35, 1.72], [100, 2.69, 3.45], [200, 5.38, 6.89], [300, 8.08, 10.34], [500, 13.46, 17.23]], "out": 55.9, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1SDA", "ratio": [1.54, 1.93], "table": [[50, 1.66, 2.08], [100, 3.32, 4.16], [200, 6.63, 8.31], [300, 9.95, 12.47], [500, 16.59, 20.79]], "out": 43.2, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT0", "ratio": [1.93, 2.9], "table": [[50, 2.08, 3.12], [100, 4.16, 6.25], [200, 8.31, 12.49], [300, 12.47, 18.74], [500, 20.79, 31.23]], "out": 1.5, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT1", "ratio": [2.22, 3.67], "table": [[50, 2.39, 3.95], [100, 4.78, 7.9], [200, 9.56, 15.81], [300, 14.35, 23.71], [500, 23.91, 39.52]], "out": 22.6, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT2", "ratio": [3.58, 5.38], "table": [[50, 3.86, 5.79], [100, 7.71, 11.59], [200, 15.42, 23.18], [300, 23.13, 34.76], [500, 38.56, 57.94]], "out": 39.4, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT3", "ratio": [5.31, 8.26], "table": [[50, 5.72, 8.9], [100, 11.44, 17.79], [200, 22.87, 35.58], [300, 34.31, 53.37], [500, 57.19, 88.96]], "out": 80.1, "shiftV": [-15, 55], "shiftH": [-5, 5]}
+        {"name": "LS1SDA", "ratio": [1.54, 1.93], "table": [[50, 1.66, 2.08], [100, 3.32, 4.16], [200, 6.63, 8.31], [300, 9.95, 12.47], [500, 16.59, 20.79]], "out": 43.2, "fNumber": [2.02, 2.4], "focal": [22.84, 28.61], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT0", "ratio": [1.93, 2.9], "table": [[50, 2.08, 3.12], [100, 4.16, 6.25], [200, 8.31, 12.49], [300, 12.47, 18.74], [500, 20.79, 31.23]], "out": 1.5, "fNumber": [2.5, 3.1], "focal": [28.5, 42.75], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT1", "ratio": [2.22, 3.67], "table": [[50, 2.39, 3.95], [100, 4.78, 7.9], [200, 9.56, 15.81], [300, 14.35, 23.71], [500, 23.91, 39.52]], "out": 22.6, "fNumber": [1.86, 2.48], "focal": [32.9, 54.2], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT2", "ratio": [3.58, 5.38], "table": [[50, 3.86, 5.79], [100, 7.71, 11.59], [200, 15.42, 23.18], [300, 23.13, 34.76], [500, 38.56, 57.94]], "out": 39.4, "fNumber": [1.85, 2.41], "focal": [52.8, 79.1], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT3", "ratio": [5.31, 8.26], "table": [[50, 5.72, 8.9], [100, 11.44, 17.79], [200, 22.87, 35.58], [300, 34.31, 53.37], [500, 57.19, 88.96]], "out": 80.1, "fNumber": [1.85, 2.48], "focal": [78.5, 121.9], "shiftV": [-15, 55], "shiftH": [-5, 5]}
       ]
     },
     {
       "name": "LU9750",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 8500,
       "size": [500, 211, 587.3],
       "weightKg": 26.4,
@@ -37,14 +39,14 @@
       "defaultLens": "LS1SDA",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LU9800/LU9800_UM_EN_211108160338.pdf", "https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LU9800/LU9800_IG_EN_230414192456.pdf", "https://www.benq.com/en-us/business/projector/lu9750/specifications.html"],
       "lenses": [
-        {"name": "LS1ST3A", "ratio": [0.77, 1.1], "table": [[50, 0.83, 1.18], [100, 1.66, 2.37], [200, 3.32, 4.74], [300, 4.98, 7.11], [500, 8.29, 11.85]], "out": 67.6, "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1ST3A", "ratio": [0.77, 1.1], "table": [[50, 0.83, 1.18], [100, 1.66, 2.37], [200, 3.32, 4.74], [300, 4.98, 7.11], [500, 8.29, 11.85]], "out": 67.6, "fNumber": [2.1, 2.6], "focal": [11.45, 16.32], "shiftV": [-15, 55], "shiftH": [-5, 5]},
         {"name": "LS1ST2A", "ratio": [1.1, 1.3], "table": [[50, 1.18, 1.4], [100, 2.37, 2.8], [200, 4.74, 5.6], [300, 7.11, 8.4], [500, 11.85, 14.0]], "out": 53.6, "shiftV": [-15, 55], "shiftH": [-5, 5]},
         {"name": "LS1ST1A", "ratio": [1.25, 1.6], "table": [[50, 1.35, 1.72], [100, 2.69, 3.45], [200, 5.38, 6.89], [300, 8.08, 10.34], [500, 13.46, 17.23]], "out": 55.9, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1SDA", "ratio": [1.54, 1.93], "table": [[50, 1.66, 2.08], [100, 3.32, 4.16], [200, 6.63, 8.31], [300, 9.95, 12.47], [500, 16.59, 20.79]], "out": 43.2, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT0", "ratio": [1.93, 2.9], "table": [[50, 2.08, 3.12], [100, 4.16, 6.25], [200, 8.31, 12.49], [300, 12.47, 18.74], [500, 20.79, 31.23]], "out": 1.5, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT1", "ratio": [2.22, 3.67], "table": [[50, 2.39, 3.95], [100, 4.78, 7.9], [200, 9.56, 15.81], [300, 14.35, 23.71], [500, 23.91, 39.52]], "out": 22.6, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT2", "ratio": [3.58, 5.38], "table": [[50, 3.86, 5.79], [100, 7.71, 11.59], [200, 15.42, 23.18], [300, 23.13, 34.76], [500, 38.56, 57.94]], "out": 39.4, "shiftV": [-15, 55], "shiftH": [-5, 5]},
-        {"name": "LS1LT3", "ratio": [5.31, 8.26], "table": [[50, 5.72, 8.9], [100, 11.44, 17.79], [200, 22.87, 35.58], [300, 34.31, 53.37], [500, 57.19, 88.96]], "out": 80.1, "shiftV": [-15, 55], "shiftH": [-5, 5]}
+        {"name": "LS1SDA", "ratio": [1.54, 1.93], "table": [[50, 1.66, 2.08], [100, 3.32, 4.16], [200, 6.63, 8.31], [300, 9.95, 12.47], [500, 16.59, 20.79]], "out": 43.2, "fNumber": [2.02, 2.4], "focal": [22.84, 28.61], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT0", "ratio": [1.93, 2.9], "table": [[50, 2.08, 3.12], [100, 4.16, 6.25], [200, 8.31, 12.49], [300, 12.47, 18.74], [500, 20.79, 31.23]], "out": 1.5, "fNumber": [2.5, 3.1], "focal": [28.5, 42.75], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT1", "ratio": [2.22, 3.67], "table": [[50, 2.39, 3.95], [100, 4.78, 7.9], [200, 9.56, 15.81], [300, 14.35, 23.71], [500, 23.91, 39.52]], "out": 22.6, "fNumber": [1.86, 2.48], "focal": [32.9, 54.2], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT2", "ratio": [3.58, 5.38], "table": [[50, 3.86, 5.79], [100, 7.71, 11.59], [200, 15.42, 23.18], [300, 23.13, 34.76], [500, 38.56, 57.94]], "out": 39.4, "fNumber": [1.85, 2.41], "focal": [52.8, 79.1], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "LS1LT3", "ratio": [5.31, 8.26], "table": [[50, 5.72, 8.9], [100, 11.44, 17.79], [200, 22.87, 35.58], [300, 34.31, 53.37], [500, 57.19, 88.96]], "out": 80.1, "fNumber": [1.85, 2.48], "focal": [78.5, 121.9], "shiftV": [-15, 55], "shiftH": [-5, 5]}
       ]
     },
     {
@@ -60,7 +62,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/Projector/UserManual/LK952/LK952_UM_EN_181101175528.pdf", "https://www.benq.com/en-us/business/projector/lk952/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.36, 2.18], "table": [[30, 0.903, 1.448], [100, 3.011, 4.826], [200, 6.022, 9.652], [300, 9.032, 14.478]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [1.36, 2.18], "table": [[30, 0.903, 1.448], [100, 3.011, 4.826], [200, 6.022, 9.652], [300, 9.032, 14.478]], "fNumber": [1.81, 2.1], "focal": [14.3, 22.9], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -76,7 +78,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/Projector/UserManual/LK952/LK952_UM_EN_181101175528.pdf", "https://www.benq.com/en-us/business/projector/lk953st/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.538, 0.591], [100, 1.793, 1.97], [200, 3.586, 3.941], [300, 5.38, 5.911]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.538, 0.591], [100, 1.793, 1.97], [200, 3.586, 3.941], [300, 5.38, 5.911]], "fNumber": [1.83, 1.86], "focal": [8.6, 9.4], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -92,7 +94,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LK954ST/LK954ST_UM_EN_231204133327.pdf", "https://www.benq.eu/en-uk/business/projector/lk954st/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.538, 0.591], [100, 1.793, 1.97], [200, 3.586, 3.941], [300, 5.38, 5.911]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.538, 0.591], [100, 1.793, 1.97], [200, 3.586, 3.941], [300, 5.38, 5.911]], "fNumber": [1.83, 1.86], "focal": [8.6, 9.4], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -108,7 +110,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR%20FOR%20BUSINESS/UserManual/LK936ST/LK936ST_UM_EN_241101130452.pdf", "https://www.benq.com/en-us/business/projector/lk936st/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.538, 0.591], [100, 1.793, 1.97], [200, 3.586, 3.941], [300, 5.38, 5.911]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.538, 0.591], [100, 1.793, 1.97], [200, 3.586, 3.941], [300, 5.38, 5.911]], "fNumber": [1.83, 1.86], "focal": [8.6, 9.4], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -124,7 +126,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR%20FOR%20BUSINESS/UserManual/LU935/UM_EN_241101130700.pdf", "https://www.benq.com/en-us/business/projector/lu935/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.36, 2.18], "table": [[30, 0.879, 1.409], [100, 2.929, 4.696], [200, 5.859, 9.391], [300, 8.788, 14.087]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [1.36, 2.18], "table": [[30, 0.879, 1.409], [100, 2.929, 4.696], [200, 5.859, 9.391], [300, 8.788, 14.087]], "fNumber": [1.81, 2.1], "focal": [14.3, 22.9], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -140,7 +142,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR%20FOR%20BUSINESS/UserManual/LU935/UM_EN_241101130700.pdf", "https://www.benq.com/en-us/business/projector/lu935st/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.523, 0.575], [100, 1.745, 1.917], [200, 3.489, 3.834], [300, 5.234, 5.751]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [0.81, 0.89], "table": [[30, 0.523, 0.575], [100, 1.745, 1.917], [200, 3.489, 3.834], [300, 5.234, 5.751]], "fNumber": [1.83, 1.86], "focal": [8.6, 9.4], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -156,7 +158,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LH710/UM_EN_231206090515.pdf", "https://www.benq.com/en-us/business/projector/lu930/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.36, 2.18], "table": [[30, 0.879, 1.409], [100, 2.929, 4.696], [200, 5.859, 9.391], [300, 8.788, 14.087]], "shiftV": [-60, 60], "shiftH": [-23, 23]}
+        {"name": "Built-in lens", "ratio": [1.36, 2.18], "table": [[30, 0.879, 1.409], [100, 2.929, 4.696], [200, 5.859, 9.391], [300, 8.788, 14.087]], "fNumber": [1.81, 2.1], "focal": [14.3, 22.9], "shiftV": [-60, 60], "shiftH": [-23, 23]}
       ]
     },
     {
@@ -172,7 +174,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://esupportdownload.benq.com/esupport/PROJECTOR/UserManual/LH710/UM_EN_231206090515.pdf", "https://www.benq.com/en-us/business/projector/lu710/specifications.html"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.13, 1.46], "table": [[30, 0.73, 0.943], [100, 2.434, 3.145], [200, 4.868, 6.289], [300, 7.302, 9.434]], "shiftV": [50, 50], "shiftH": [0, 0]}
+        {"name": "Built-in lens", "ratio": [1.13, 1.46], "table": [[30, 0.73, 0.943], [100, 2.434, 3.145], [200, 4.868, 6.289], [300, 7.302, 9.434]], "fNumber": [1.94, 2.07], "focal": [11.9, 15.5], "shiftV": [50, 50], "shiftH": [0, 0]}
       ]
     }
   ]

@@ -5,7 +5,7 @@ import { scrub } from './scrub';
 import type { AssistantAnswer, AssistantAsk } from './types';
 
 export async function answer(tools: AssistantToolRegistry, q: AssistantAsk): Promise<AssistantAnswer> {
-  if (q.do === 'list') return { id: q.id, list: tools.all().map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema })) };
+  if (q.do === 'list') return { id: q.id, list: tools.all().map(({ name, title, description, inputSchema, proposes }) => ({ name, title, description, inputSchema, ...(proposes && { proposes }) })) };
   const t = tools.all().find((x) => x.name === q.name);
   if (!t) return { id: q.id, text: `There is no tool ${q.name}.`, isError: true };
   try {

@@ -218,6 +218,13 @@ export const plugin: RendererPlugin = {
     // and a panel on every projector window that both decline to work is worse than their absence.
     if (!isAuthoringLaunch()) return;
 
+    // For an AI assistant on this PC, when the person has turned it on. The code loads with the first question.
+    if (ctx.window === 'main') ctx.assistantTools.register({
+      name: 'calibration', title: 'Calibration',
+      description: 'The calibration of the real projectors: which are calibrated and how exactly, on which display, when each was last checked for movement and with what result, old blends, the sign-off, what this PC has for it, the faults, and the next thing to do. Call it first for every question about alignment, blending or calibration. It starts nothing. Example: {}',
+      inputSchema: { type: 'object', properties: {} }, run: () => loadAuthoring().then((m) => m.readCalibration()),
+    });
+
     // The calibration WORKBENCH (ROADMAP Stage 2b, closed 2026-07-23). The wizards lived here all
     // along but App mounted them and held their state, because a Stage-coupled workspace had no mount
     // point; the `calib` context is one. The host declares that context (rail slot, title, the 3D as

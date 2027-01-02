@@ -20,7 +20,7 @@
     "verify": "npm run verify:invariants && npm run verify:docs && npm run verify:color && npm run verify:projectors && npx tsc -p tsconfig.json --noEmit",
     "verify:invariants": "node scripts/verify-invariants.cjs",
     "verify:color": "node scripts/test-color-engine.cjs",
-    "verify:projectors": "node scripts/test-projector-optics.cjs",
+    "verify:projectors": "node scripts/test-projector-optics.cjs && node scripts/test-projection-plan.cjs",
     "ix": "node scripts/ix-check.cjs",
     "dev:interactive": "electron-vite dev -c electron.vite.interactive.config.ts --entry dist/interactive/main/index.js",
     "build:interactive": "electron-vite build -c electron.vite.interactive.config.ts",

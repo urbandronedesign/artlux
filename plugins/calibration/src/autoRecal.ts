@@ -29,6 +29,7 @@ import { runDriftCheck, type DriftScore, EMPTY_SCORE } from './driftCheck';
 import { pickProbes } from './driftScore';
 import { validateSolve, type Verdict } from './validateSolve';
 import { computeResiduals } from './residuals';
+import { calibMark, referenceIsOld } from './checkHistory';
 import type { MarkerlessResult } from './markerlessController';
 import { hasVenueMeshes } from './venueRaycast';
 
@@ -115,13 +116,14 @@ const referenceFor = (surfaceId: string): CalibReference | undefined =>
 
 /** Build a reference from a fresh scan — what an accepted solve stores for tomorrow's check. */
 export function referenceFrom(
-  surfaceId: string, denseMap: { proj: number[]; world: number[] }, raster: [number, number], baselineMm: number, baselinePx: number,
+  surfaceId: string, denseMap: { proj: number[]; world: number[] }, raster: [number, number], baselineMm: number, baselinePx: number, calibration: ProjectorCalibration,
 ): CalibReference {
   return {
     surfaceId,
     capturedAt: new Date().toISOString(),
     probes: pickProbes(denseMap, raster),
     baseline: { rmsPx: baselinePx, rmsMm: baselineMm },
+    calibration: calibMark(calibration),
   };
 }
 
@@ -158,7 +160,7 @@ export function commissionFromScan(surfaceId: string, r: MarkerlessResult): void
   // Baseline is its OWN reprojection residual — later runs are judged against what it actually
   // achieved, not against an ideal it never reached.
   const res = computeResiduals(r.denseMap, r.calibration);
-  storeReference(referenceFrom(surfaceId, r.denseMap, r.calibration.imageSize, 0, res.stats.rms));
+  storeReference(referenceFrom(surfaceId, r.denseMap, r.calibration.imageSize, 0, res.stats.rms, r.calibration));
 }
 
 export interface RunOptions {
@@ -201,6 +203,16 @@ export async function run(opts: RunOptions = {}): Promise<RunReport> {
 
   running = true;
   const results: SurfaceResult[] = [];
+  // Which calibration a line is about, taken BEFORE a full run may replace it (checkHistory.ts reads it back).
+  const about = (o: ProjectorOutput) => {
+    const ref = referenceFor(o.surfaceId);
+    return { surfaceId: o.surfaceId, calibration: calibMark(o.calibration!), oldReference: !!ref && referenceIsOld(ref, o.calibration!) };
+  };
+  // A camera that does not work stops every projector: each gets its line, or the log shows a run that says nothing.
+  const bailAll = (reason: string): RunReport => {
+    for (const o of targets) void calibNative.calibAuditAppend({ ts: new Date().toISOString(), event: 'surface', ...about(o), outcome: 'aborted', detail: reason });
+    return bail(reason);
+  };
   let anchorRms: number | null = null;
   // The in-flight marker: if this process dies mid-run (watchdog relaunch, power cut), its presence
   // at the next activation is the ONLY evidence a run started and never finished — the project file
@@ -217,20 +229,20 @@ export async function run(opts: RunOptions = {}): Promise<RunReport> {
         width: profile.width, height: profile.height, fps: profile.fps, fourcc: profile.fourcc,
       } as Parameters<typeof cam.start>[0]);
     } catch (e) {
-      return bail(`camera would not open: ${(e as Error).message}`);
+      return bailAll(`camera would not open: ${(e as Error).message}`);
     }
     // start() resolving is not proof of a live feed — OpenCV will happily open a device another app
     // holds and then hand back all-black frames (see docs/CALIBRATION.md). Demand a real frame.
     for (const [k, v] of Object.entries(profile.props ?? {})) await cam.setProp(k, v);
-    if (!(await cam.grab())) return bail('camera opened but delivered no frame');
+    if (!(await cam.grab())) return bailAll('camera opened but delivered no frame');
 
     for (const out of targets) {
-      const sid = out.surfaceId;
+      const sid = out.surfaceId, said = about(out);
       const push = (r: SurfaceResult) => {
         results.push(r);
         log(`${sid}: ${r.outcome} — ${r.detail}`);
         void calibNative.calibAuditAppend({
-          ts: new Date().toISOString(), event: 'surface', surfaceId: sid,
+          ts: new Date().toISOString(), event: 'surface', ...said,
           outcome: r.outcome, detail: r.detail,
           driftMm: r.drift?.rmsMm ?? null, matched: r.drift?.matched ?? null, expected: r.drift?.expected ?? null,
           reason: r.verdict && 'reason' in r.verdict ? r.verdict.reason : null,
@@ -352,7 +364,7 @@ async function applyAccepted(
   await blendController.captureScan(surfaceId, solved.calibration.imageSize, solved.denseMap);
   const ref = referenceFrom(surfaceId, solved.denseMap, solved.calibration.imageSize,
     Number.isFinite(score.rmsMm) ? score.rmsMm : oldRef.baseline.rmsMm,
-    Number.isFinite(score.rmsPx) ? score.rmsPx : oldRef.baseline.rmsPx);
+    Number.isFinite(score.rmsPx) ? score.rmsPx : oldRef.baseline.rmsPx, solved.calibration);
   storeReference(ref);
 
   // One projector moving invalidates the whole rig's blend — its share of the overlap changed.

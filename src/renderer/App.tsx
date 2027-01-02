@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, timelineStart, timelineEnd, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
-import type { ProjectorCalibration, VpProjectData, ProjectData, PlacedProjector, ProjectorModelSpec } from '../../shared/protocol';
+import type { ProjectorCalibration, VpProjectData, ProjectData, PlacedProjector, ProjectorModelSpec, ProjectorRig, RigPerson } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
 import { vpStore, newVpDocument } from '@artlux/plugin-virtual-production/renderer';
 import { resolveVpProjectedScene, withoutVpWorld, vpHideInner } from './services/vpProjection';
@@ -99,6 +99,10 @@ import { openHelp } from './services/helpNav';
 import { openShortcuts } from './services/shortcutsNav';
 import { activateRendererPlugins } from './host/plugins';
 import { registerShowTools } from './assistant/register';
+import { ProposalCard } from './assistant/ProposalCard';
+import { deskMark } from './assistant/proposals';
+import * as proposalStore from './assistant/proposalStore';
+import { fitPictures } from './services/pictureFit';
 import { ownerPluginLive, localPluginLive } from './live/pluginLive';
 import { setEnabled as mp4SetEnabled } from '@artlux/plugin-mp4';
 import type { RendererHostServices, AutomationTargetProvider, AutomationTargetDef } from '@artlux/sdk/renderer';
@@ -991,13 +995,48 @@ const App: React.FC = () => {
   const handleSelectProjector = (id: string | null) => { setSelectedProjectorId(id); if (id) { setSelectedFixtureId(null); setSelectedFixtureIds([]); setSelectedSurfaceId(null); setSelectedModelId(null); } };
   const handleCommitProjector = (id: string, patch: Partial<PlacedProjector>) => setProjectorRig((r) => rigEdit.patchProjector(rigEdit.withModel(r, myProjectors.find(patch.modelId)), id, patch, venueRay));
   const handleUpdateProjector = (id: string, patch: Partial<PlacedProjector>) => { recordHistory(); handleCommitProjector(id, patch); };
-  const handleAddProjector = () => {
+  const handleAddProjector = (modelId?: string, lensId?: string, typed?: ProjectorModelSpec) => {
     recordHistory();
-    const id = crypto.randomUUID();
-    setProjectorRig((r) => rigEdit.addProjector(r, id, nextNumberedName('Projector', r.projectors), venueRay));
+    const id = crypto.randomUUID(), model = typed?.id ?? modelId;
+    setProjectorRig((r) => {
+      let next = rigEdit.addProjector(rigEdit.withModel(r, typed ?? myProjectors.find(modelId)), id, nextNumberedName('Projector', r.projectors), venueRay, model);
+      if (typed) next = rigEdit.saveModel(next, typed, id, venueRay);
+      return lensId ? rigEdit.patchProjector(next, id, { lensId }, venueRay) : next;
+    });
+    if (typed) void myProjectors.save(typed);
     handleSelectProjector(id);
   };
+  /** Each placed projector gets the part of the picture that lands where it points, and its soft edge. Missing outputs are made, switched off. */
+  const handleFitPictures = () => {
+    const f = fitPictures({ surfaces, outputs: projectorOutputs, rig: projectorRig, models: scene3D.models ?? [] }, generateId);
+    if (f.made + f.fitted === 0) { toastRef.current.info('No picture to fit', f.alone.length ? `${f.alone.join(', ')}: not square in front of a flat screen.` : 'Place a projector in front of a flat screen first.'); return; }
+    recordHistory();
+    setSurfaces(f.surfaces); setProjectorOutputs(f.outputs); setProjectorRig(f.rig);
+    toastRef.current.success('Pictures fitted', `${f.fitted ? `${f.fitted} fitted` : ''}${f.fitted && f.made ? ', ' : ''}${f.made ? `${f.made} new, switched off` : ''}.${f.alone.length ? ` Left alone, because they do not look square at a flat screen: ${f.alone.join(', ')}.` : ''}`);
+  };
+  // ── A PROPOSAL OF THE ASSISTANT (assistant/proposals.ts) ── only what undo gives back, as one step, and only on the project it was made for.
+  const handleAcceptProposal = () => {
+    const p = proposalStore.current(); if (!p) return;
+    if (deskMark({ models: scene3D.models ?? [], rig: projectorRig }) !== p.mark) {
+      proposalStore.settle('Your last proposal was NOT applied: the project had been changed since. Read it again.');
+      toastRef.current.info('The proposal no longer fits', 'The scene was changed since it was made. Nothing was applied.'); return;
+    }
+    recordHistory();
+    setScene3D((s) => ({ ...s, models: p.models })); setProjectorRig(p.rig);
+    if (selectedProjectorId && ![...p.rig.projectors, ...(p.rig.people ?? [])].some((x) => x.id === selectedProjectorId)) setSelectedProjectorId(null);
+    if (selectedModelId && !p.models.some((m) => m.id === selectedModelId)) setSelectedModelId(null);
+    proposalStore.settle('The person ACCEPTED your last proposal: it is in the project now.');
+  };
+  const handleRefuseProposal = () => proposalStore.settle('The person REFUSED your last proposal: nothing was changed. Ask them what they want instead.');
   const handleRemoveProjector = (id: string) => { recordHistory(); setProjectorRig((r) => rigEdit.removeProjector(r, id)); if (selectedProjectorId === id) setSelectedProjectorId(null); };
+  const handleAddPerson = () => {
+    recordHistory();
+    const id = crypto.randomUUID();
+    setProjectorRig((r) => rigEdit.addPerson(r, id, nextNumberedName('Person', r.people ?? [])));
+    handleSelectProjector(id);
+  };
+  const handleUpdatePerson = (id: string, patch: Partial<RigPerson>) => { recordHistory(); setProjectorRig((r) => rigEdit.patchPerson(r, id, patch)); };
+  const handleRigLight = (patch: Partial<NonNullable<ProjectorRig['light']>>) => { recordHistory(); setProjectorRig((r) => rigEdit.patchLight(r, patch)); };
   const handleSaveProjectorModel = (spec: ProjectorModelSpec, projectorId: string) => { recordHistory(); setProjectorRig((r) => rigEdit.saveModel(r, spec, projectorId, venueRay)); void myProjectors.save(spec); };
   // Maximize the 3D pane: shrink the 2D stage to a sliver so the 3D view + panel nearly fill the
   // area (recovers the old detached-window's near-fullscreen editing). Toggles back to the prior split.
@@ -2700,7 +2739,7 @@ const App: React.FC = () => {
       // used VP saves byte-identically to before (and an older build has nothing to ignore).
       ...(vp.cameras.length || vp.lenses.length ? { vp } : {}),
       // The same for placed projectors: nothing is written until there is one.
-      ...(projectorRig.projectors.length || projectorRig.models.length ? { projectorRig } : {}),
+      ...(projectorRig.projectors.length || projectorRig.models.length || projectorRig.people?.length ? { projectorRig } : {}),
       audio: audioMix, // global audio bed (plugins/audio); AudioMix — normalizeAudioMix() on load
       assets,
       bakes,
@@ -4401,8 +4440,8 @@ const App: React.FC = () => {
   // Activate first-party plugins (main window) before any compositing/OSC: this registers the LiDAR
   // plugin's TRACKING content source + blob ingestion and the calibration back-channel tap.
   useEffect(() => {
-    // What an AI assistant may ask about the project. The Calibrator does not carry the assistant yet.
-    if (__ARTLUX_APP__ !== 'calibrator') registerShowTools(() => buildProjectDataRef.current() as unknown as ProjectData, pluginHost);
+    // What an AI assistant may ask about the project. In the Calibrator: only what that app shows (register.ts).
+    registerShowTools(() => buildProjectDataRef.current() as unknown as ProjectData, pluginHost);
     activateRendererPlugins('main', pluginHost, { owner: ownerPluginLive, view: localPluginLive });
     timelineEngine.recompileAutomation(); // providers only exist now — anything compiled before this saw no namespaces
   }, [pluginHost]);
@@ -5725,6 +5764,10 @@ const App: React.FC = () => {
     selectProjector: handleSelectProjector,
     updateProjector: handleUpdateProjector,
     removeProjector: handleRemoveProjector,
+    fitPictures: handleFitPictures,
+    addPerson: handleAddPerson,
+    updatePerson: handleUpdatePerson,
+    rigLight: handleRigLight,
     saveProjectorModel: handleSaveProjectorModel,
     modelNaturalSize: handleModelNaturalSize,
     sceneConfig: handleSceneConfig,
@@ -6048,6 +6091,8 @@ const App: React.FC = () => {
             <p.Component onClose={() => setOpenModals((s) => { const n = new Set(s); n.delete(p.id); return n; })} />
           </ErrorBoundary>
         : null)}
+
+      {__ARTLUX_APP__ !== 'show' && <ProposalCard onAccept={handleAcceptProposal} onRefuse={handleRefuseProposal} />}
 
       {/* A copy runs in main while the operator keeps working, so it says so for as long as it lasts (a toast would be
           gone after seconds). Bottom centre: the toasts and the update card own the right corner. */}

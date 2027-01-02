@@ -56,6 +56,8 @@ Blender, and whether ArtLux Show is installed for the hand-off.
 
 ## Calibration
 
+**To place projectors by hand**, open the **3D** workbench and press **+** on the **Projectors** list: the projector library opens.
+
 Placed the real projectors in the 3D workbench? The Manual mode can start from them:
 [Place a real projector](09-3d-scene.md#place-a-real-projector).
 
@@ -99,6 +101,12 @@ ArtLux Show saves, hands the machine to ArtLux Calibrator, which checks (or reca
 on its own and then hands the machine back to the show. The projectors are dark or show markers for the
 length of the check — typically a few seconds to a few minutes. If ArtLux Calibrator is not installed on
 the show machine, the check is skipped and the show keeps playing; the machine log says so.
+
+## Ask an assistant
+
+An AI chat program on the same PC can read the open project: which projector is next, why an overlap is bright, which projectors a room
+needs. Turn it on in **Preferences ▸ Assistant**. It reads, and it starts no calibration. If you allow it, it
+proposes where projectors go, and you accept or refuse on a card. See [Assistant](../ASSISTANT.md).
 
 ## What the Calibrator does not have
 

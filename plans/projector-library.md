@@ -352,6 +352,16 @@ the sheets found elsewhere do not say what their shift percentages count.
 **Open:** nothing has been tried on a real projector. The combined limit of both shifts (an octagon on most lenses) is not modelled.
 §3b is not repeated on the real solver. Auto-Align still ignores the lens.
 
+### Added later on 2027-01-02, not committed
+
+- **Light, focus, shadows** (phase 4): one light per pixel and projector (`Simulator3D/beamMaterial.ts`), from `shared/projectionLight.ts`; a lux view with a
+  probe; focus per projector; people who throw shadows. Seen in the app on WebGPU and on the WebGL fallback. In the immersive room the probe reads
+  379 lux on floor and wall, as planned.
+- **The planner** (`shared/projectionPlan.ts`, `scripts/plan-room.cjs`): what every beam does, and a room from its size with one setting for all
+  machines. Example: `examples/immersive-room`. Skill: `projection-design`.
+- **Open:** no F-number for Panasonic and most Epson lenses, so their blur is unknown. The focal lengths of BenQ LS1ST1A and LS1ST2A contradict
+  their throw ratios, as if the names were swapped: check the sheet before using either. Nothing was tried on a real projector.
+
 ## Sources
 
 **Products:** [Mapping Matter projectors](https://help.disguise.one/cloud/mapping-matter/projectors),

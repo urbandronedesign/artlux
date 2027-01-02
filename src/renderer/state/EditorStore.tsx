@@ -26,7 +26,7 @@ import type {
   Surface, Fixture, FixtureGroup, Controller, FixtureTemplate, FixtureProfile, AppSettings, PatchPolicy,
   Scene, CueBank, StateMachine, Timeline, AssetEntry, AssetType, NamedColor, AudioMix, ColorValue,
 } from '../types';
-import type { Scene3D, SceneModel, DisplayInfo, ProjectorOutput, ProjectorRig, PlacedProjector, ProjectorModelSpec } from '../../../shared/protocol';
+import type { Scene3D, SceneModel, DisplayInfo, ProjectorOutput, ProjectorRig, PlacedProjector, ProjectorModelSpec, RigPerson } from '../../../shared/protocol';
 import type { ProjectRefs } from '../services/assetLibrary';
 import type { ModelTransform } from '../components/Simulator3D/ModelObject';
 
@@ -162,10 +162,18 @@ export interface EditorActions {
   updateModel(id: string, patch: Partial<SceneModel>): void;
   commitModel(id: string, t: ModelTransform): void;
   // Placed projectors (services/projectorRig): each call is one undo step.
-  addProjector(): void;
+  /** From the library, or a model just typed. Without words: the first of the library. */
+  addProjector(modelId?: string, lensId?: string, typed?: ProjectorModelSpec): void;
+  /** Cut the picture and the soft edges to where the projectors stand; make the outputs that are missing, off. */
+  fitPictures(): void;
   selectProjector(id: string | null): void;
   updateProjector(id: string, patch: Partial<PlacedProjector>): void;
+  /** A projector, or someone standing in the room. */
   removeProjector(id: string): void;
+  addPerson(): void;
+  updatePerson(id: string, patch: Partial<RigPerson>): void;
+  /** What the light view counts with: the surfaces' reflectance (0..1) and the room's own lux. */
+  rigLight(patch: Partial<NonNullable<ProjectorRig['light']>>): void;
   /** Store a typed projector model in the project and put it on this projector. */
   saveProjectorModel(spec: ProjectorModelSpec, projectorId: string): void;
   modelNaturalSize(id: string, maxDim: number): void;

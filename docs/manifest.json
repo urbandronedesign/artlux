@@ -53,6 +53,7 @@
   ],
   "examples": [
     "audio",
+    "immersive-room",
     "interactive-show",
     "lidar-tracking",
     "lighting",

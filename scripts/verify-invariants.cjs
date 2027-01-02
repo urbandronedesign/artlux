@@ -13829,8 +13829,9 @@ check(
     if (!/if \(door \|\| o\.barred \|\| over\) return;/.test(K)) problems.push('keeper.ts opens the door without asking if this launch is barred');
     const main = read('src/main/host/plugins.ts'), R = read('src/renderer/host/plugins.ts'), U = read('src/renderer/host/pluginUi.ts');
     if ((main.match(/virtualProduction, assistant\b/g) ?? []).length !== 2) problems.push('src/main/host/plugins.ts does not carry the assistant in both ArtLux Show and the combined app');
+    if (!/\[calibration, hap, shader, assistant\]/.test(main) || !/\[calibration, hap, mp4, shader, assistant\]/.test(R) || !/\[shader, mp4, assistant\]/.test(U)) problems.push('a list of ArtLux Calibrator (main, renderer, panels) does not carry the assistant');
     if (!/aiFarm, assistant\];/.test(R) || !/aiFarm, assistant\];/.test(U)) problems.push('a renderer list (host/plugins.ts, host/pluginUi.ts) does not carry the assistant');
-    if (!/if \(__ARTLUX_APP__ !== 'calibrator'\) registerShowTools\(/.test(read('src/renderer/App.tsx'))) problems.push('App no longer registers the tools of Show');
+    if (!/(?<!calibrator'\) )registerShowTools\(\(\) => buildProjectDataRef/.test(read('src/renderer/App.tsx'))) problems.push('App no longer registers the tools of Show');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -13869,10 +13870,51 @@ check(
   'The 3D view lays each projector\'s live picture on the wall. Without additive blending two soft edges show a dark band instead of one even ' +
   'picture, in encoded light they show a bright one, and a material born mapless freezes on its first frame (blankMap.ts). None of it throws.',
   () => {
-    const P = stripComments(read('src/renderer/components/Simulator3D/ProjectedPicture.tsx')), problems = [];
-    if (!/blending=\{THREE\.AdditiveBlending\}/.test(P)) problems.push('the picture is no longer additive');
-    if (!/isWebGPURenderer\(gl\) \? 1 : 2\.2/.test(P)) problems.push('the light share no longer follows the renderer\'s blending space');
-    if (!/map=\{blankMap\(\)\}/.test(P) || !/m\.map = tex \?\? blankMap\(\)/.test(P)) problems.push('the material can be without a map');
+    const P = stripComments(read('src/renderer/components/Simulator3D/beamMaterial.ts')), problems = [];
+    const picture = P.slice(P.indexOf('function pictureNodes'), P.indexOf('function luxNodes'));
+    if (!/const ADD = \{[^}]*AdditiveBlending/.test(P) || (P.match(/OVER, (?:\.\.\.)?ADD/g) ?? []).length !== 2) problems.push('the picture is no longer additive in both renderers');
+    if (!/encoded\(sum[^;]*lightOf\(uBeam, uDepth\)\) \* shareOf\(uBeam, p\)/.test(P)) problems.push('on WebGL the soft edge is no longer applied after encoding');
+    if (!/mat\.map = blankMap\(\)/.test(picture) || !/const t = tex \?\? blankMap\(\)/.test(picture)) problems.push('the material can be without a map');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'people and machines standing in the light stay out of the venue',
+  'They cast shadows through the same depth pass as the venue. If registeredCasters() returned them, a visitor would be baked into a calibration ' +
+  'file and measured as the wall a projector throws on; on the venue\'s own layer they would also shadow projected mapping. Nothing throws.',
+  () => {
+    const D = stripComments(read('src/renderer/components/Simulator3D/projectorDepth.ts')), O = stripComments(read('src/renderer/components/Simulator3D/ProjectorObject.tsx')), problems = [];
+    if (!/function registeredCasters[\s\S]{0,120}?filter\(\(\[, c\]\) => !c\.extra\)/.test(D)) problems.push('registeredCasters() no longer leaves them out');
+    if (!/layers\.set\(extra \? EXTRA_LAYER : DEPTH_LAYER\)/.test(D) || !/if \(extras\) cam\.layers\.enable\(EXTRA_LAYER\); else cam\.layers\.disable\(EXTRA_LAYER\)/.test(D)) problems.push('they share the venue\'s depth layer');
+    if ((O.match(/registerDepthCaster\([^;]*, true\)/g) ?? []).length !== 2) problems.push('a body or a person registers as venue');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'each line of a movement check says which calibration it is about',
+  'The log of the checks is one file for the whole PC, and two projects made from one template share their surface ids. Without the mark of the calibration, "in place" of one project was the answer for another, and an old check stood for a new calibration.',
+  () => {
+    const R = stripComments(read('plugins/calibration/src/autoRecal.ts')), problems = [];
+    const lines = R.match(/event: 'surface'[^}]*/g) ?? [];
+    if (lines.length < 2 || lines.some((l) => !/\.\.\.(said|about\(o\))/.test(l))) problems.push('a line of the log is written without about()');
+    if (!/calibration: calibMark\(o\.calibration!\), oldReference:/.test(R)) problems.push('about() no longer carries the mark of the calibration');
+    if (!/calibration: calibMark\(calibration\)/.test(R)) problems.push('a stored scan no longer says which calibration it belongs to');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a proposal of the assistant changes only what undo gives back, and only when the person accepts it',
+  'Outputs, displays and calibration are not in the undo history. A proposal that touched one could not be taken back, and could light a real projector from a chat. And a card that is accepted after the scene changed would put the old scene back.',
+  () => {
+    const P = stripComments(read('src/renderer/assistant/proposals.ts')), A = stripComments(read('src/renderer/App.tsx')), K = stripComments(read('plugins/assistant/src/keeper.ts')), problems = [];
+    if (!/runEdits\([^)]*\): Desk &/.test(P) || !/interface Desk \{[^}]*models[^}]*rig[^}]*\}/.test(P) || /interface Desk \{[^}]*(outputs|surfaces|calib)/i.test(P)) problems.push('a proposal carries more than the models and the rig');
+    const H = /const handleAcceptProposal = \(\) => \{([\s\S]*?)\n  \};/.exec(A)?.[1] ?? '';
+    if (!/deskMark\([\s\S]*!== p\.mark[\s\S]*return;[\s\S]*recordHistory\(\);[\s\S]*setScene3D/.test(H)) problems.push('Accept no longer compares the project first, or records no undo step before it changes');
+    if (/setProjectorOutputs|setSurfaces|setProjectorCalib|saveProject|handleSave/.test(H)) problems.push('Accept touches outputs, surfaces, calibration or the file');
+    if (!/filter\(\(t\) => !t\.proposes \|\| kept\.propose\)/.test(K) || !/propose: k\.propose === true/.test(K)) problems.push('proposals are no longer off until the person allows them');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -63,6 +63,11 @@ export type DepthRenderer = {
  * nothing about how anything else sees them. Nothing else in the app uses layers at all.
  */
 const DEPTH_LAYER = 7;
+/**
+ * What stands in the light without being the venue: placed projectors' bodies, people. Only a request that asks for
+ * them (`extras`) sees this layer, so projected mapping and the calibration bake never meet a visitor.
+ */
+const EXTRA_LAYER = 8;
 
 /**
  * Metres. The range the packed distance is normalised over — NOT a clip plane, and deliberately not
@@ -116,6 +121,8 @@ interface Caster {
   object: THREE.Object3D;
   /** Last world matrix this caster was rendered with — the change detector, see markGeometry(). */
   seen: Float32Array;
+  /** Not the venue: see EXTRA_LAYER. */
+  extra: boolean;
 }
 
 const casters = new Map<string, Caster>();
@@ -153,11 +160,11 @@ let geomRev = 0;
  * geometry, not an outer wrapper: the pass compares its world matrix to decide whether anything
  * moved, and re-registering on a new object identity is what tells it a GLB finished loading.
  */
-export function registerDepthCaster(id: string, object: THREE.Object3D): void {
+export function registerDepthCaster(id: string, object: THREE.Object3D, extra = false): void {
   const prev = casters.get(id);
   if (prev?.object === object) return;
   if (prev) detachProxies(prev.object);
-  casters.set(id, { object, seen: new Float32Array(16) });
+  casters.set(id, { object, seen: new Float32Array(16), extra });
   casterEpoch++;
 }
 
@@ -168,7 +175,11 @@ export function registerDepthCaster(id: string, object: THREE.Object3D): void {
  * disagrees with the preview about what is in front of what.
  */
 export function registeredCasters(): Array<{ id: string; object: THREE.Object3D }> {
-  return [...casters.entries()].map(([id, c]) => ({ id, object: c.object }));
+  return [...casters.entries()].filter(([, c]) => !c.extra).map(([id, c]) => ({ id, object: c.object }));
+}
+/** The others: what stands in the light without being the venue. */
+export function extraCasters(): Array<{ id: string; object: THREE.Object3D }> {
+  return [...casters.entries()].filter(([, c]) => c.extra).map(([id, c]) => ({ id, object: c.object }));
 }
 
 export function unregisterDepthCaster(id: string): void {
@@ -183,7 +194,7 @@ export function unregisterDepthCaster(id: string): void {
 }
 
 /** Marks a mesh as one of ours, so re-registering a caster never proxies a proxy. */
-const PROXY_FLAG = 'artluxDepthProxy';
+export const PROXY_FLAG = 'artluxDepthProxy';
 
 /**
  * Give every mesh under `root` a depth-only PROXY: a sibling mesh sharing its geometry, carrying the
@@ -201,7 +212,7 @@ const PROXY_FLAG = 'artluxDepthProxy';
  * Parented to the caster mesh, so the world matrix tracks for free — no mirroring, and it stays true
  * for a GLB whose parts move independently.
  */
-function attachProxies(root: THREE.Object3D, material: THREE.Material): void {
+function attachProxies(root: THREE.Object3D, material: THREE.Material, extra: boolean): void {
   const add: Array<[THREE.Mesh, THREE.Mesh]> = [];
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -210,7 +221,7 @@ function attachProxies(root: THREE.Object3D, material: THREE.Material): void {
     if (mesh.children.some((c) => c.userData[PROXY_FLAG])) return;  // already has one
     const proxy = new THREE.Mesh(mesh.geometry, material);
     proxy.userData[PROXY_FLAG] = true;
-    proxy.layers.set(DEPTH_LAYER);   // ONLY layer 7 — invisible to the main camera and the raycaster
+    proxy.layers.set(extra ? EXTRA_LAYER : DEPTH_LAYER);   // ONLY that layer — invisible to the main camera and the raycaster
     proxy.raycast = () => { /* never pickable — see Simulator3D's pick-priority rules */ };
     proxy.frustumCulled = false;
     add.push([mesh, proxy]);
@@ -230,6 +241,7 @@ interface Request {
   /** Identity of the PROJECTOR, not of the model — this is what groups meshes onto one pass. */
   key: string;
   viewProj: number[];
+  extras: boolean;
   accept(tex: THREE.Texture | null): void;
   /** What `accept` was last given, so an unchanged map costs nothing per frame. */
   last: THREE.Texture | null;
@@ -244,16 +256,17 @@ const requests = new Map<string, Request>();
  */
 export function setDepthRequest(
   id: string,
-  req: { viewProj: readonly number[]; accept(tex: THREE.Texture | null): void } | null,
+  req: { viewProj: readonly number[]; extras?: boolean; accept(tex: THREE.Texture | null): void } | null,
 ): void {
   if (!req || req.viewProj.length !== 16) { requests.delete(id); return; }
-  const key = req.viewProj.join(',');
+  const key = (req.extras ? 'x,' : '') + req.viewProj.join(',');
   const prev = requests.get(id);
   // Keep `last` across an update that did not change the projector, so a re-render of the consuming
   // component does not re-push an identical texture into the material.
   requests.set(id, {
     key,
     viewProj: [...req.viewProj],
+    extras: !!req.extras,
     accept: req.accept,
     last: prev?.key === key ? prev.last : null,
   });
@@ -489,7 +502,7 @@ export function renderProjectorDepth(gl: DepthRenderer, scene: THREE.Scene): voi
     if (warm === 'cold') {
       warm = 'warming';
       const depth = getDepthMaterial(true);
-      for (const c of casters.values()) attachProxies(c.object, depth);
+      for (const c of casters.values()) attachProxies(c.object, depth, c.extra);
       const compiler = gl as unknown as { compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<unknown> };
       const done = () => { warm = 'ready'; };
       // No compileAsync (older three) → go straight to ready rather than never rendering at all.
@@ -518,18 +531,18 @@ export function renderProjectorDepth(gl: DepthRenderer, scene: THREE.Scene): voi
 
   if (casterMatricesChanged()) geomRev++;
 
-  const wanted = new Map<string, number[]>();
-  for (const r of requests.values()) if (!wanted.has(r.key)) wanted.set(r.key, r.viewProj);
+  const wanted = new Map<string, Request>();
+  for (const r of requests.values()) if (!wanted.has(r.key)) wanted.set(r.key, r);
 
   let rendered = 0;
-  for (const [key, viewProj] of wanted) {
+  for (const [key, { viewProj, extras }] of wanted) {
     let e = store.get(key);
     if (!e) { e = { rts: [makeTarget(), makeTarget()], write: 0, pending: null, ready: null, viewProj, casterEpoch: -1, geomRev: -1, age: REFRESH_FRAMES }; store.set(key, e); }
     if (e.casterEpoch === casterEpoch && e.geomRev === geomRev && e.age < REFRESH_FRAMES) { e.age++; continue; }
     e.casterEpoch = casterEpoch; e.geomRev = geomRev; e.age = 0;
     if (rendered === 0) beginPass(gl, scene);
     rendered++;
-    drawDepth(gl, scene, e.rts[e.write], viewProj);
+    drawDepth(gl, scene, e.rts[e.write], viewProj, extras);
     e.pending = e.rts[e.write];
     e.write = e.write === 0 ? 1 : 0;
   }
@@ -564,7 +577,7 @@ function beginPass(gl: DepthRenderer, scene: THREE.Scene): void {
     background: scene.background,
   };
   const depth = getDepthMaterial(isWebGPURenderer(gl));
-  for (const c of casters.values()) attachProxies(c.object, depth);
+  for (const c of casters.values()) attachProxies(c.object, depth, c.extra);
   // THE BACKGROUND WOULD DESTROY THE MAP. three paints scene.background into whatever target it is
   // rendering to, ignoring the clear colour — and the projector window's scene has a solid black
   // background. Black unpacks to zero, i.e. "a surface 0 m from the projector", so every fragment in
@@ -576,8 +589,9 @@ function beginPass(gl: DepthRenderer, scene: THREE.Scene): void {
   gl.setClearColor(0xffffff, 1);
 }
 
-function drawDepth(gl: DepthRenderer, scene: THREE.Scene, rt: THREE.WebGLRenderTarget, viewProj: number[]): void {
+function drawDepth(gl: DepthRenderer, scene: THREE.Scene, rt: THREE.WebGLRenderTarget, viewProj: number[], extras: boolean): void {
   const cam = getDepthCamera();
+  if (extras) cam.layers.enable(EXTRA_LAYER); else cam.layers.disable(EXTRA_LAYER);
   cam.projectionMatrix.fromArray(viewProj);
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   gl.setRenderTarget(rt);

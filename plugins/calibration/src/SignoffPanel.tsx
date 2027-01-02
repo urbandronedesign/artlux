@@ -17,6 +17,7 @@ import { beforeHandOff } from '@/services/handOffChecks'; // the SAME checks Fil
 import { testTargets, uvCheckerContent } from '@/services/testSource'; // host helpers — the ONE definition, shared with the open
 import { getHost, getRig, patchRig, exportRigMpcdi, saveProject } from './calibHost';
 import { useOutputs, useScene, useSurfaces, type SurfaceLite } from './useHostData';
+import { signOffStale } from './signOff';
 import * as rigUi from './rigUi';
 
 const CHECKS = [
@@ -28,16 +29,6 @@ const CHECKS = [
 ];
 
 type Source = 'show' | 'fhd' | '4k';
-
-/** A sign-off no longer describes the rig: a projector recalibrated or re-blended after it, or the rig changed. */
-export function signOffStale(s: CalibSignOff, outputs: ProjectorOutput[]): boolean {
-  const live = outputs.filter((o) => o.enabled && o.calibration?.poseRms != null);
-  if (live.length !== s.rig.length) return true;
-  return live.some((o) => {
-    const r = s.rig.find((x) => x.surfaceId === o.surfaceId);
-    return !r || r.calibratedAt !== o.calibration?.calibratedAt || r.blendSolvedAt !== o.blend?.solvedAt;
-  });
-}
 
 function currentSource(backup: Record<string, unknown> | undefined, surfaces: SurfaceLite[]): Source {
   if (!backup) return 'show';

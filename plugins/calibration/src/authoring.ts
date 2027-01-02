@@ -22,6 +22,8 @@ export { RigStatus } from './RigStatus';
 export { BlendPanel } from './BlendPanel';
 export { SignoffPanel } from './SignoffPanel';
 export { CalibInspector } from './CalibInspector';
+/** What the assistant's tool answers (plugin.renderer.ts registers it). */
+export { readCalibration } from './assistantTool';
 export * as calibWorkspace from './calibWorkspace';
 export * as autoRecal from './autoRecal';
 export * as calibController from './calibController';

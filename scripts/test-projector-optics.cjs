@@ -10,7 +10,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-optics-'));
 const entry = path.join(WORK, 'entry.ts'), bundle = path.join(WORK, 'bundle.cjs');
-fs.writeFileSync(entry, ['shared/projectorOptics', 'shared/projectorLibrary', 'shared/projectorModels', 'src/renderer/services/projectorRig'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, f).replace(/\\/g, '/'))};`).join('\n'), 'utf8');
+fs.writeFileSync(entry, ['shared/projectorOptics', 'shared/projectorLibrary', 'shared/projectorModels', 'shared/projectionLight', 'src/renderer/services/projectorRig', 'src/renderer/services/lightView'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, f).replace(/\\/g, '/'))};`).join('\n'), 'utf8');
 require('esbuild').buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'error', absWorkingDir: ROOT });
 const O = require(bundle);
 fs.rmSync(WORK, { recursive: true, force: true });
@@ -135,6 +135,46 @@ const empty = JSON.stringify(O.emptyRig());
 for (const junk of [undefined, null, 5, { projectors: 3, models: [null, { id: 'q', lenses: [{}] }] }]) ok(JSON.stringify(O.normalizeRig(junk)) === empty, `junk file: ${JSON.stringify(junk)}`);
 ok(O.normalizeRig({ projectors: rig.projectors, models: [] }).projectors.length === 2, 'a projector whose model is missing is kept');
 ok(O.removeProjector(O.removeProjector(rig, 'a'), 'b').models.every((m) => m.custom), 'unused shipped models leave the file, typed ones stay');
+
+// 8 — LIGHT, FOCUS, SHADER MATRIX (shared/projectionLight.ts)
+const L8 = O.toSpecs(O.LIBRARY_FILES.find((f) => f.maker === 'Vivitek')).find((m) => m.name === 'DU7299Z'), l8 = L8.lenses.find((l) => l.name === 'D86-1519');
+const p8 = { id: 'p', name: 'p', modelId: L8.id, lensId: l8.id, position: { x: 1, y: 3, z: 6 }, rotation: { x: -12, y: 25, z: 3 }, zoom: 0.4, shift: [0.1, -0.3], mount: 'table', throwDist: 7, visible: true };
+const beam8 = O.beamOf(L8, l8, p8, { left: 0.2, top: 0.1 });
+// Lux summed over a slanted wall gives the lumens back.
+{ const bare = O.beamOf(L8, l8, p8), N = 200, n = [0.3, 0.1, 0.94], k = Math.hypot(...n), nn = n.map((v) => v / k); let lm = 0;
+  const hit = (u, v) => { const d = bare.ray(u, v), c = bare.from, t = -(c[0] * nn[0] + c[1] * nn[1] + (c[2] + 2) * nn[2]) / (d[0] * nn[0] + d[1] * nn[1] + d[2] * nn[2]); return [0, 1, 2].map((i) => c[i] + d[i] * t); };
+  const sub = (a, b) => a.map((v, i) => v - b[i]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) lm += bare.at(hit((i + .5) / N, (j + .5) / N), nn).lux * Math.hypot(...cross(sub(hit((i + 1) / N, j / N), hit(i / N, j / N)), sub(hit(i / N, (j + 1) / N), hit(i / N, j / N))));
+  near(lm, L8.lumens, L8.lumens * 0.003, 'lux over a wall adds up to the lumens'); }
+// The shaders see the same place and the same lux: beamMaterial.ts computes perMetre · cos · range / w³ from this matrix.
+for (const gpu of [true, false]) for (const [u, v, r] of [[0.02, 0.9, 3], [0.5, 0.5, 7], [0.8, 0.1, 12]]) {
+  const d = beam8.ray(u, v), q = [0, 1, 2].map((i) => beam8.from[i] + d[i] * r), m = O.beamMatrix(L8, l8, p8, gpu);
+  const c = [0, 1, 2, 3].map((i) => m[i] * q[0] + m[4 + i] * q[1] + m[8 + i] * q[2] + m[12 + i]), at = beam8.at(q, [0, 0, 1]);
+  near(c[0] / c[3] / 2 + 0.5, u, 1e-6, 'matrix: across'); near(0.5 - c[1] / c[3] / 2, v, 1e-6, 'matrix: down');
+  near(beam8.perMetre * Math.abs(d[2]) * r / c[3] ** 3 * O.edgeShare(u, v, { left: 0.2, top: 0.1 }), at.lux, at.lux * 1e-6, 'the shader formula is the lux');
+  ok(c[2] > (gpu ? 0 : -c[3]) && c[2] < c[3], 'the point is inside the depth range');
+}
+{ const front = [1, 3, 6].map((v, i) => v - O.rotationOf(p8.rotation)[i * 3 + 2] * (l8.out ?? 0.05) * 0.9), m = O.beamMatrix(L8, l8, p8, true);
+  ok(m[2] * front[0] + m[6] * front[1] + m[10] * front[2] + m[14] < 0, 'a projector does not stand in its own light'); }
+// Focus: the printed focal length, and the one the chip and the throw give, are one lens.
+for (const f of O.LIBRARY_FILES) for (const m of f.models) for (const l of m.lenses) {
+  if (l.fNumber) ok(l.fNumber[0] > 1 && l.fNumber[1] < 6 && l.fNumber[0] <= l.fNumber[1] && !!(l.focal || m.chipInch), `${m.name} ${l.name}: F-number ${l.fNumber}`);
+  if (l.focal && m.chipInch) for (const i of [0, 1]) near(l.focal[i] / (m.chipInch * 25.4 * m.chip[0] / Math.hypot(...m.chip)) / l.ratio[i], 1, 0.1, `${f.maker} ${m.name} ${l.name}: focal length against chip and throw`);
+}
+{ const f = O.focusOf(L8, l8, { ...p8, focus: 6 }), { a, b } = O.throwLine(l8, p8.zoom);
+  near(f.blur(6), 0, 1e-12, 'sharp at its focus');
+  for (const d of [f.near, f.far]) near(f.blur(d), (d - b) / (a * 1920), 1e-9, 'at the ends of the sharp range the blur is one pixel');
+  ok(f.near < 6 && f.far > 6, 'the focus lies in its range');
+  // 24.9 mm at F2.17: an opening of 11.5 mm, so 3 m behind a 6 m focus a point is 5.7 mm wide.
+  near(f.blur(9), 0.0057, 0.0003, 'blur by hand');
+  ok(O.focusOf({ ...L8, chipInch: undefined }, { ...l8, focal: undefined }, p8) === null && O.focusOf(L8, { ...l8, fNumber: undefined }, p8) === null, 'no numbers on the sheet: no answer'); }
+near(O.luminance(1000, 0.8), 254.65, 0.01, 'cd/m2 of a matt white wall');
+let r8 = O.addPerson(O.patchLight(rig, { ambient: 20 }), 'who', 'Person 1');
+r8 = O.patchProjector(r8, 'who', { position: { x: 1, y: 0, z: 2 }, rotation: { x: 9, y: 9, z: 9 } });
+ok(r8.people[0].position.z === 2 && !('rotation' in r8.people[0]) && r8.light.reflectance === 0.8, 'the gizmo moves a person and leaves them upright');
+ok(JSON.stringify(O.normalizeRig(JSON.parse(JSON.stringify(r8)))) === JSON.stringify(r8), 'people and light survive save and open');
+ok(O.removeProjector(r8, 'who').people.length === 0, 'a person can be removed');
+ok(O.scaleTop(437) === 500 && O.scaleTop(1000) === 1000 && O.scaleTop(0) === 100, 'the scale ends on a round number');
 
 if (bad) { console.error(`\n${bad} of ${n} projector optics checks failed`); process.exit(1); }
 console.log(`✓ projector optics: ${n} checks`);

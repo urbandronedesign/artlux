@@ -1,0 +1,1562 @@
+{
+  "version": "1.2",
+  "timestamp": "2027-01-02T00:00:00.000Z",
+  "globalBrightness": 1,
+  "surfaces": [
+    {
+      "id": "srf_film",
+      "name": "Film",
+      "x": 0.02,
+      "y": 0.02,
+      "width": 0.5,
+      "height": 0.166667,
+      "rotation": 0,
+      "zIndex": 0,
+      "content": {
+        "type": "VIDEO",
+        "url": "assets/video/room.webm",
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_north_1",
+      "name": "North 1",
+      "x": 0.02,
+      "y": 0.4,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 1,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.333333,
+          "y": 0,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_north_2",
+      "name": "North 2",
+      "x": 0.215,
+      "y": 0.4,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 2,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.451425,
+          "y": 0,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_east_1",
+      "name": "East 1",
+      "x": 0.41000000000000003,
+      "y": 0.4,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 3,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.666667,
+          "y": 0,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_east_2",
+      "name": "East 2",
+      "x": 0.605,
+      "y": 0.4,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 4,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.784758,
+          "y": 0,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_south_1",
+      "name": "South 1",
+      "x": 0.8,
+      "y": 0.4,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 5,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.333333,
+          "y": 0.403579,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_south_2",
+      "name": "South 2",
+      "x": 0.02,
+      "y": 0.6000000000000001,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 6,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.451425,
+          "y": 0.403579,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_west_1",
+      "name": "West 1",
+      "x": 0.215,
+      "y": 0.6000000000000001,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 7,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.666667,
+          "y": 0.403579,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_west_2",
+      "name": "West 2",
+      "x": 0.41000000000000003,
+      "y": 0.6000000000000001,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 8,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.784758,
+          "y": 0.403579,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_floor_1_1",
+      "name": "Floor 1-1",
+      "x": 0.605,
+      "y": 0.6000000000000001,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 9,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_floor_1_2",
+      "name": "Floor 1-2",
+      "x": 0.8,
+      "y": 0.6000000000000001,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 10,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.118091,
+          "y": 0,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_floor_2_1",
+      "name": "Floor 2-1",
+      "x": 0.02,
+      "y": 0.8,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 11,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0,
+          "y": 0.298211,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_floor_2_2",
+      "name": "Floor 2-2",
+      "x": 0.215,
+      "y": 0.8,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 12,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.118091,
+          "y": 0.298211,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_floor_3_1",
+      "name": "Floor 3-1",
+      "x": 0.41000000000000003,
+      "y": 0.8,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 13,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0,
+          "y": 0.596421,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    },
+    {
+      "id": "srf_floor_3_2",
+      "name": "Floor 3-2",
+      "x": 0.605,
+      "y": 0.8,
+      "width": 0.18,
+      "height": 0.18,
+      "rotation": 0,
+      "zIndex": 14,
+      "content": {
+        "type": "SLICE",
+        "sliceOf": "srf_film",
+        "sliceRect": {
+          "x": 0.118091,
+          "y": 0.596421,
+          "w": 0.215242,
+          "h": 0.403579
+        },
+        "opacity": 1
+      }
+    }
+  ],
+  "fixtures": [],
+  "controllers": [],
+  "groups": [],
+  "scenes": [],
+  "cueBanks": [],
+  "schedule": [],
+  "assets": [
+    {
+      "id": "asset_film",
+      "name": "room",
+      "type": "video",
+      "path": "assets/video/room.webm"
+    }
+  ],
+  "scene3D": {
+    "models": [
+      {
+        "id": "scr_north",
+        "name": "North wall",
+        "kind": "plane",
+        "path": "",
+        "position": {
+          "x": 0,
+          "y": 2,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "scaleXYZ": [
+          5.625,
+          4,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "id": "scr_east",
+        "name": "East wall",
+        "kind": "plane",
+        "path": "",
+        "position": {
+          "x": 5,
+          "y": 2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": -90,
+          "z": 0
+        },
+        "scale": 1,
+        "scaleXYZ": [
+          5.625,
+          4,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "id": "scr_south",
+        "name": "South wall",
+        "kind": "plane",
+        "path": "",
+        "position": {
+          "x": 0,
+          "y": 2,
+          "z": 5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": 1,
+        "scaleXYZ": [
+          5.625,
+          4,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "id": "scr_west",
+        "name": "West wall",
+        "kind": "plane",
+        "path": "",
+        "position": {
+          "x": -5,
+          "y": 2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": 1,
+        "scaleXYZ": [
+          5.625,
+          4,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "id": "scr_floor",
+        "name": "Floor",
+        "kind": "plane",
+        "path": "",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "scaleXYZ": [
+          5.625,
+          10,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "lightIntensity": 1,
+    "environment": true,
+    "exposure": 1,
+    "gridVisible": false,
+    "trackingViz": false,
+    "trackingZones": [],
+    "views": [
+      {
+        "id": "view_above",
+        "name": "The whole room",
+        "kind": "persp",
+        "position": [
+          5.5,
+          11.5,
+          10.5
+        ],
+        "target": [
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "view_inside",
+        "name": "A visitor",
+        "kind": "persp",
+        "position": [
+          3.2,
+          1.7,
+          4
+        ],
+        "target": [
+          -1.2,
+          1.5,
+          -3
+        ]
+      }
+    ]
+  },
+  "timeline": {
+    "layers": [],
+    "clips": [],
+    "duration": 20,
+    "fps": 30,
+    "markers": [],
+    "inPoint": null,
+    "outPoint": null,
+    "loop": true,
+    "automation": []
+  },
+  "projectorOutputs": [
+    {
+      "surfaceId": "srf_north_1",
+      "name": "North 1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_north_2",
+      "name": "North 2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_east_1",
+      "name": "East 1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_east_2",
+      "name": "East 2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_south_1",
+      "name": "South 1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_south_2",
+      "name": "South 2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_west_1",
+      "name": "West 1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_west_2",
+      "name": "West 2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_floor_1_1",
+      "name": "Floor 1-1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0,
+        "bottom": 0.26108374384236444,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_floor_1_2",
+      "name": "Floor 1-2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0,
+        "bottom": 0.26108374384236444,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_floor_2_1",
+      "name": "Floor 2-1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0.26108374384236444,
+        "bottom": 0.26108374384236444,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_floor_2_2",
+      "name": "Floor 2-2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0.26108374384236444,
+        "bottom": 0.26108374384236444,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_floor_3_1",
+      "name": "Floor 3-1",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0,
+        "right": 0.45135467980295546,
+        "top": 0.26108374384236444,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    },
+    {
+      "surfaceId": "srf_floor_3_2",
+      "name": "Floor 3-2",
+      "enabled": false,
+      "displayId": null,
+      "cornerPin": {
+        "tl": [
+          0,
+          0
+        ],
+        "tr": [
+          1,
+          0
+        ],
+        "br": [
+          1,
+          1
+        ],
+        "bl": [
+          0,
+          1
+        ]
+      },
+      "warp": null,
+      "gamma": 1,
+      "softEdge": {
+        "left": 0.45135467980295546,
+        "right": 0,
+        "top": 0.26108374384236444,
+        "bottom": 0,
+        "gamma": 2.2
+      }
+    }
+  ],
+  "projectorRig": {
+    "projectors": [
+      {
+        "id": "prj_north_1",
+        "name": "North 1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_north_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -1.782,
+          "y": 4.25,
+          "z": -0.658
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_north_2",
+        "name": "North 2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_north_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 1.782,
+          "y": 4.25,
+          "z": -0.658
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_east_1",
+        "name": "East 1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_east_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 0.658,
+          "y": 4.25,
+          "z": -1.782
+        },
+        "rotation": {
+          "x": 0,
+          "y": -90,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_east_2",
+        "name": "East 2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_east_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 0.658,
+          "y": 4.25,
+          "z": 1.782
+        },
+        "rotation": {
+          "x": 0,
+          "y": -90,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_south_1",
+        "name": "South 1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_south_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 1.782,
+          "y": 4.25,
+          "z": 0.658
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_south_2",
+        "name": "South 2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_south_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -1.782,
+          "y": 4.25,
+          "z": 0.658
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_west_1",
+        "name": "West 1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_west_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -0.658,
+          "y": 4.25,
+          "z": 1.782
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_west_2",
+        "name": "West 2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_west_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -0.658,
+          "y": 4.25,
+          "z": -1.782
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "shift": [
+          0,
+          -0.55419
+        ]
+      },
+      {
+        "id": "prj_floor_1_1",
+        "name": "Floor 1-1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_floor_1_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -1.782,
+          "y": 4.342,
+          "z": -3
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "prj_floor_1_2",
+        "name": "Floor 1-2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_floor_1_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 1.782,
+          "y": 4.342,
+          "z": -3
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "prj_floor_2_1",
+        "name": "Floor 2-1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_floor_2_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -2.482,
+          "y": 4.342,
+          "z": 0
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0.10776,
+          0
+        ]
+      },
+      {
+        "id": "prj_floor_2_2",
+        "name": "Floor 2-2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_floor_2_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 2.482,
+          "y": 4.342,
+          "z": 0
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          -0.10776,
+          0
+        ]
+      },
+      {
+        "id": "prj_floor_3_1",
+        "name": "Floor 3-1",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_floor_3_1",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": -1.782,
+          "y": 4.342,
+          "z": 3
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "prj_floor_3_2",
+        "name": "Floor 3-2",
+        "modelId": "epson-eb-pu2010b",
+        "lensId": "elplu04",
+        "outputId": "srf_floor_3_2",
+        "mount": "ceiling",
+        "visible": true,
+        "zoom": 0,
+        "throwDist": 4.342,
+        "position": {
+          "x": 1.782,
+          "y": 4.342,
+          "z": 3
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "shift": [
+          0,
+          0
+        ]
+      }
+    ],
+    "models": [
+      {
+        "id": "epson-eb-pu2010b",
+        "maker": "Epson",
+        "name": "EB-PU2010B",
+        "chip": [
+          1920,
+          1200
+        ],
+        "chipInch": 1,
+        "lumens": 10000,
+        "size": [
+          0.545,
+          0.164,
+          0.436
+        ],
+        "weightKg": 16.8,
+        "lensAt": [
+          0,
+          0.063
+        ],
+        "source": "https://files.support.epson.com/pdf/specs/specifications_ebpu2010series_en_r106.pdf",
+        "lenses": [
+          {
+            "id": "elplm15",
+            "name": "ELPLM15",
+            "wide": [
+              1.6017340012596104,
+              -0.0288
+            ],
+            "tele": [
+              2.5859879382655158,
+              -0.027199999999999995
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.053,
+            "fNumber": [
+              1.8,
+              2.3
+            ],
+            "focal": [
+              36,
+              57.4
+            ]
+          },
+          {
+            "id": "elplu03-u03s",
+            "name": "ELPLU03/U03S",
+            "wide": [
+              0.48748426125292493,
+              0.054099999999999995
+            ],
+            "tele": [
+              0.5849811135035099,
+              0.05619999999999999
+            ],
+            "shiftV": [
+              -0.24,
+              0.24
+            ],
+            "shiftH": [
+              -0.1,
+              0.1
+            ],
+            "out": 0.089
+          },
+          {
+            "id": "elplu04",
+            "name": "ELPLU04",
+            "wide": [
+              0.6592644295039556,
+              0.059500000000000004
+            ],
+            "tele": [
+              0.7939029397547634,
+              0.06080000000000001
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.116
+          },
+          {
+            "id": "elplw05",
+            "name": "ELPLW05",
+            "wide": [
+              0.7892602325047356,
+              -0.022600000000000002
+            ],
+            "tele": [
+              1.0910362037565462,
+              -0.0020000000000000018
+            ],
+            "shiftV": [
+              -0.24,
+              0.24
+            ],
+            "shiftH": [
+              -0.1,
+              0.1
+            ],
+            "out": 0.056
+          },
+          {
+            "id": "elplw08",
+            "name": "ELPLW08",
+            "wide": [
+              0.872828963005237,
+              0.07780000000000001
+            ],
+            "tele": [
+              1.225674714007354,
+              0.066
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.117
+          },
+          {
+            "id": "elplw06",
+            "name": "ELPLW06",
+            "wide": [
+              1.2117465922572705,
+              0.013899999999999996
+            ],
+            "tele": [
+              1.6481610737598889,
+              0.019099999999999992
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.089
+          },
+          {
+            "id": "elplm08",
+            "name": "ELPLM08",
+            "wide": [
+              1.0724653747564348,
+              -0.0029999999999999957
+            ],
+            "tele": [
+              1.7178016825103066,
+              0.002599999999999998
+            ],
+            "shiftV": [
+              -0.24,
+              0.24
+            ],
+            "shiftH": [
+              -0.1,
+              0.1
+            ],
+            "out": 0.048
+          },
+          {
+            "id": "elplm10",
+            "name": "ELPLM10",
+            "wide": [
+              2.4745629642648472,
+              -0.037099999999999994
+            ],
+            "tele": [
+              3.7605928725225635,
+              -0.0358
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.095
+          },
+          {
+            "id": "elplm11",
+            "name": "ELPLM11",
+            "wide": [
+              3.625954362271756,
+              -0.1396
+            ],
+            "tele": [
+              5.492322676782954,
+              -0.13649999999999998
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.099
+          },
+          {
+            "id": "elpll08",
+            "name": "ELPLL08",
+            "wide": [
+              5.380897702782286,
+              -0.21619999999999998
+            ],
+            "tele": [
+              7.525828452295155,
+              -0.2191
+            ],
+            "shiftV": [
+              -0.6,
+              0.6
+            ],
+            "shiftH": [
+              -0.18,
+              0.18
+            ],
+            "out": 0.099
+          }
+        ]
+      }
+    ]
+  },
+  "projectorFpsCap": 0,
+  "projectorBrightness": 1
+}

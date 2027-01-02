@@ -8,8 +8,8 @@ the light they throw, and the film where it lands. Nothing has to be connected.
 | | |
 |---|---|
 | **Project** | [`two-projectors.artlux`](two-projectors.artlux), for ArtLux Calibrator; ArtLux Show opens it too, and only displays the projectors |
-| **Projectors** | two Panasonic PT-RZ14K with the ET-D3LEW10 lens, hung upside down 8.5 m from the wall, lens at 3.9 m |
-| **Pictures** | 5 × 3.125 m each, 1 m shared, 9 × 3.125 m together |
+| **Projectors** | two Panasonic PT-RZ14K with the ET-D3LEW10 lens, hung upside down about 10.15 m from the wall, lens at about 4.2 m, 4 m apart |
+| **Pictures** | about 6 × 3.75 m each, 2 m shared, 10 × 3.76 m together: the whole width of the wall. A narrow strip at its top and bottom stays dark |
 | **Film** | a 20-second 1920×1080 loop; its top and bottom are left out, so that it keeps its proportions |
 
 ## Look at it
@@ -24,8 +24,10 @@ the light they throw, and the film where it lands. Nothing has to be connected.
 In ArtLux Calibrator, click a projector and change its card:
 
 - **Distance** or the gizmo: move a machine back, and its picture grows until you correct the zoom.
-- **Lens**: with the ET-D3LES20 the same picture needs more distance, and the card says what the lens can do from here.
-- **Shift up**: this rig uses 58 % of the 66 % the lens has. Hang the machines higher and you see where it ends.
+- **Lens**: with another lens the same picture needs another distance, and the card says what that lens can do from here.
+- **Fit the pictures**, under the list: after you moved a machine, it cuts the film and the soft edges again for where the
+  pictures are now.
+- **Shift up**: this rig uses 57.6 % of the 66 % the lens has. Hang the machines higher and you see where it ends.
 
 Another film: select the **Film** surface and choose its file. Both halves follow.
 
@@ -38,5 +40,5 @@ in **Test & sign-off**. To calibrate from these positions, see
 
 ## Other sizes
 
-`make-project.cjs` holds the wall, the picture width, the overlap and the distance at its top, and calculates the rest from
-the maker's lens data: `node make-project.cjs`. It stops when the lens cannot do it.
+`make-project.cjs` holds the wall, the two positions, the zoom and the shift at its top, and calculates the film and the soft edges
+from them: `node make-project.cjs`.

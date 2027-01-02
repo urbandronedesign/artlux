@@ -4,6 +4,7 @@
     {
       "name": "ZU1100",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 9600,
       "size": [484, 208, 529],
       "weightKg": 21,
@@ -25,6 +26,7 @@
     {
       "name": "ZU1300",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 12000,
       "size": [484, 208, 529],
       "weightKg": 21,
@@ -46,6 +48,7 @@
     {
       "name": "ZU1700",
       "chip": [1920, 1200],
+      "chipInch": 0.96,
       "lumens": 14500,
       "size": [650, 251, 682],
       "weightKg": 50,
@@ -69,6 +72,7 @@
     {
       "name": "ZU1900",
       "chip": [1920, 1200],
+      "chipInch": 0.96,
       "lumens": 16000,
       "size": [650, 251, 682],
       "weightKg": 50,
@@ -92,6 +96,7 @@
     {
       "name": "ZU2200",
       "chip": [1920, 1200],
+      "chipInch": 0.96,
       "lumens": 18500,
       "size": [650, 251, 682],
       "weightKg": 54,
@@ -115,6 +120,7 @@
     {
       "name": "ZU1050",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 9500,
       "size": [484, 185, 509],
       "weightKg": 23.4,
@@ -151,6 +157,7 @@
     {
       "name": "ZU720TST",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 7000,
       "size": [486, 154, 376],
       "weightKg": 12.9,
@@ -177,12 +184,13 @@
       "defaultLens": "Built-in lens",
       "source": ["https://region-resource.optoma.com/products/documents/0IpD9LHLfKhvLaojoVAVdxCNA9M3l5rcQIXIfU8B.pdf", "https://region-resource.optoma.com/products/import/Documents/75b47b1b-b783-4c50-bfe0-7c1472392427.pdf"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.25, 2.0], "table": [[60, 1.6, 2.57], [100, 2.71, 4.32], [200, 5.46, 8.69], [300, 8.22, 13.06]], "shiftV": [-55, 55], "shiftH": [-25, 25]}
+        {"name": "Built-in lens", "ratio": [1.25, 2.0], "table": [[60, 1.6, 2.57], [100, 2.71, 4.32], [200, 5.46, 8.69], [300, 8.22, 13.06]], "fNumber": [3.0, 3.1], "focal": [18.72, 29.59], "shiftV": [-55, 55], "shiftH": [-25, 25]}
       ]
     },
     {
       "name": "ZU506T",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 5000,
       "size": [374, 117, 302],
       "weightKg": 5.5,
@@ -193,12 +201,13 @@
       "defaultLens": "Built-in lens",
       "source": ["https://region-resource.optoma.com/products/import/Documents/bf72b049-884c-454d-8014-8a2a74f03927.pdf", "https://region-resource.optoma.com/products/import/Documents/bb42e994-c666-4a27-ad9e-8425a062077f.pdf"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.4, 2.24], "table": [[60, 1.811, 2.896], [100, 3.014, 4.825], [150, 4.523, 7.236], [200, 6.032, 9.65]], "shiftV": [49, 57], "shiftH": [0, 0]}
+        {"name": "Built-in lens", "ratio": [1.4, 2.24], "table": [[60, 1.811, 2.896], [100, 3.014, 4.825], [150, 4.523, 7.236], [200, 6.032, 9.65]], "fNumber": [2.5, 3.26], "focal": [20.91, 32.62], "shiftV": [49, 57], "shiftH": [0, 0]}
       ]
     },
     {
       "name": "ZU607T",
       "chip": [1920, 1200],
+      "chipInch": 0.67,
       "lumens": 6500,
       "size": [374, 117, 302],
       "weightKg": 6.3,
@@ -209,7 +218,7 @@
       "defaultLens": "Built-in lens",
       "source": ["https://region-resource.optoma.com/products/import/Documents/80ae7bb1-53fa-45d2-b243-bbaeb215462c.pdf", "https://region-resource.optoma.com/products/import/Documents/039f4f2f-99f8-4bab-8203-08e240b08d6b.pdf"],
       "lenses": [
-        {"name": "Built-in lens", "ratio": [1.2, 1.92], "table": [[60, 1.551, 2.481], [100, 2.585, 4.136], [150, 3.877, 6.203], [200, 5.169, 8.272]], "shiftV": [50, 70], "shiftH": [-10, 10]}
+        {"name": "Built-in lens", "ratio": [1.2, 1.92], "table": [[60, 1.551, 2.481], [100, 2.585, 4.136], [150, 3.877, 6.203], [200, 5.169, 8.272]], "fNumber": [2.3, 3.0], "focal": [17.63, 27.9], "shiftV": [50, 70], "shiftH": [-10, 10]}
       ]
     }
   ]

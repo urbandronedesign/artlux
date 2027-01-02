@@ -40,7 +40,7 @@ const APP = process.env.ARTLUX_APP ?? 'suite';
 const CARRIES = {
   suite: null, // everything
   show: { renderer: null, main: ['ndi', 'spout', 'syphon', 'hap', 'show-control', 'audio', 'shader', 'bake', 'virtual-production', 'assistant'] },
-  calibrator: { renderer: ['calibration', 'hap', 'mp4', 'shader'], main: ['calibration', 'hap', 'shader'] },
+  calibrator: { renderer: ['calibration', 'hap', 'mp4', 'shader', 'assistant'], main: ['calibration', 'hap', 'shader', 'assistant'] },
 }[APP];
 if (CARRIES === undefined) { console.error(`ARTLUX_APP must be suite, show or calibrator — got "${APP}"`); process.exit(2); }
 const carried = (plugin, where) => !CARRIES || !CARRIES[where] || CARRIES[where].includes(plugin);

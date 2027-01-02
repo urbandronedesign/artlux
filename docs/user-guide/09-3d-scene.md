@@ -887,12 +887,13 @@ a wall, plus a floor, so you can bind the room and the screen separately.
 
 *In ArtLux Calibrator. ArtLux Show draws the projectors and does not change them.*
 
-In the **3D** workbench, press **+** on the **Projectors** list. A projector appears in front of the scene with the light it
+In the **3D** workbench, press **+** on the **Projectors** list. The **library** opens: search it by maker, model or lens, hide
+the weak ones with **At least lm**, choose the lens, and press a projector. It appears in front of the scene with the light it
 throws, in violet. Violet is a plan; the green frustums are calibrated projectors.
 
 Its card, on the right:
 
-- **Model** and **Lens**: picked from the makers' own spec sheets. Everything below stops where that lens stops.
+- **Model** and **Lens**: picked from the makers' own spec sheets. The magnifier beside Model searches the library for another one. Everything below stops where that lens stops.
 - **Distance**: from the front of the machine to the screen. ArtLux measures it on the venue each time the projector moves
   and the centre of its picture lands on something; where it lands on nothing, type it.
 - **Picture width**: type the width you want and the zoom follows. The range beside it is what the lens can do from there.
@@ -905,7 +906,7 @@ Its card, on the right:
 Move and turn it with the gizmo or the numbers. The position is the front of the machine, at the lens. The body has the
 maker's size, and its lens sits where the maker's drawing puts it when the sheet says so; otherwise in the middle.
 
-**A projector that is not in the list.** Press **+** beside Model and type its sheet: resolution, body size, where the lens
+**A projector that is not in the library.** Press **New model** in the library, or **+** beside Model, and type its sheet: resolution, body size, where the lens
 sits, and for each lens the throw ratio and the shift. Choose first how the sheet counts shift (100 % = a whole picture, or
 half). If the sheet prints *distance = ratio × width + offset*, type the offset too: it is the difference between a good
 start and a few percent of error at short throw. It is saved in the project, and on this machine under **My projectors** for
@@ -917,13 +918,41 @@ counts as calibrated until they have solved.
 
 **See its picture on the wall.** Give the projector an **Output**, and the 3D view lays that output's live picture on
 whatever the light meets: a wall, a screen, a model. It shows what the output plays, with its soft edge, so two projectors
-that share a wall add up as they will in the room. Something standing in the light catches the picture and throws a shadow,
-with edges a few centimetres to a few tens of centimetres coarse. Hide a projector with its eye to see the other one alone.
+that share a wall add up as they will in the room. Beside each other they are as bright as their lux: the brightest one's
+white is white, a weaker or more distant one is darker. Hide a projector with its eye to see the other one alone.
 Once an output is calibrated it draws the venue itself, and this picture goes away. The
 [two projectors example](../../examples/two-projectors/README.md) is a ready wall with a film on it.
 
-**What is not there yet:** brightness in lux and focus are not simulated, a picture is as bright as its file, and the limits of shift are checked one
-direction at a time. Many lenses reach less when shifted both ways at once.
+**Fit the pictures.** One picture over several projectors: place them in front of a flat screen, then press **Fit the
+pictures** under the list. ArtLux works out where each picture lands, gives each projector its part of the picture, and sets a
+soft edge as wide as the overlap. A projector without an output gets a new one, switched off, so no display is covered. Press
+it again after you moved a machine. A projector that looks at a slant, or past every flat screen, is left alone and named.
+Outputs are not part of undo: to go back, move the projector back and press it again.
+
+**See the shadows.** Whatever stands in the light throws a shadow: the venue, the other projectors, and people. Press the
+person beside **+** on the **Projectors** list to stand someone in the room, 1.8 m tall unless you type another height, and move
+them with the gizmo. Their shadow shows where a visitor hides the picture.
+
+**Read the light in lux.** Press the sun in the 3D view's toolbar. Every surface takes the colour of its light, all projectors
+together, each showing a full white picture; the scale is in the corner. Point at a surface to read:
+
+- **lux**: the light that falls there. One projector's lumens spread over its picture.
+- **cd/m²**: how bright the surface looks, from the lux and **Surfaces reflect %** (under the Projectors list). About 80 for
+  matt white paint, 50 for light grey.
+- **contrast**: white against black, once you give **Light in the room lux**. It is what washes a picture out.
+- for each projector, its own lux, the size of one pixel there, and whether the picture is sharp.
+
+The lumens are the maker's: a new machine on its brightest setting. Age, a quieter mode and a wide lens all take some away, so
+expect less on site.
+
+**Set the focus.** A projector is sharp at one distance, by default its screen. Type another in **Focus**, for example the middle
+of a deep set; the card says from where to where the picture stays sharp to the pixel, and the 3D view blurs it elsewhere. This
+needs the lens's F-number, which not every maker prints; without it the card says so and the picture is drawn sharp everywhere.
+You can add it with the pencil, along with the size of the chip.
+
+**What is not there yet:** light that bounces from one surface to another, a real lens's darker and softer corners, and the
+room's own light in the picture (it counts in the contrast only). The limits of shift are checked one direction at a time; many
+lenses reach less when shifted both ways at once.
 
 ---
 

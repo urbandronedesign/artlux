@@ -36,7 +36,7 @@ import { plugin as assistant } from '@artlux/plugin-assistant/main';
 //   calibrator  only what alignment needs: calibration, the HAP codec and shaders for the test source.
 //   suite       everything, as before the split.
 const FIRST_PARTY: MainPlugin[] =
-  __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, shader]
+  __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, shader, assistant]
   : __ARTLUX_APP__ === 'show' ? [ndi, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction, assistant]
   : [ndi, calibration, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction, assistant, aiFarm]; // ai-farm: suite only (VP6-2 is preparation, not show)
 

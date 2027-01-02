@@ -44,7 +44,7 @@ import { plugin as assistant } from '@artlux/plugin-assistant/renderer';
 // ArtLux Calibrator carries what alignment and its test sources need: calibration, the video codecs, and
 // shaders (the UV checker and the test cards are shader surfaces).
 const FIRST_PARTY: RendererPlugin[] =
-  __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, mp4, shader]
+  __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, mp4, shader, assistant]
   : [lidarTracking, ndi, calibration, spout, syphon, hap, mp4, mediapipe, augmenta, text, shader, showControl, audio, bakeRendererPlugin, virtualProduction, aiFarm, assistant];
 
 // EVERY PLUGIN ACTIVATES. The launch profile no longer decides that, because calibration is two

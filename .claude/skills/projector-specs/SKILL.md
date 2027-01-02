@@ -68,7 +68,10 @@ convention: the code converts.
 - `chip`: the pixels of the imaging chip. A pixel-shifting "4K" projector with a 1920×1200 chip has chip `[1920, 1200]`.
 - `lensAt`: lens axis from the middle of the body (+ right as the projector looks; on a front view drawing that is the
   LEFT side of the page) and from the underside without feet, mm. Leave it out when the drawing does not give it.
-- `line`, `table`, `out`, `weightKg`, `lensAt`: leave out when not printed. All others are required.
+- `chipInch` (on the model: the chip's diagonal, inches), `fNumber` and `focal` (on the lens: F-number and focal length in mm,
+  [shortest throw, longest]): the 3D view works out focus from them. The test compares the focal length with chip and throw
+  ratio; if they differ by more than a tenth, the sheet's lens names are mixed up: leave `fNumber` and `focal` out.
+- `line`, `table`, `out`, `weightKg`, `lensAt`, `chipInch`, `fNumber`, `focal`: leave out when not printed. All others are required.
 - A projector with a built-in lens has one lens, named "Built-in lens".
 
 ## Check

@@ -2,7 +2,7 @@ import React, { Suspense, useState, useMemo, useCallback, useEffect, useLayoutEf
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei';
 import type * as THREE from 'three';
-import { Move3d, Rotate3d, Maximize, BoxSelect, Video, Globe, Box, Magnet, Scan, Cuboid, LayoutGrid, Crosshair, ChevronDown, Sparkles, Ruler, AppWindow } from 'lucide-react';
+import { Move3d, Rotate3d, Maximize, BoxSelect, Video, Globe, Box, Magnet, Scan, Cuboid, LayoutGrid, Crosshair, ChevronDown, Sparkles, Ruler, AppWindow, Sun } from 'lucide-react';
 import { Button } from '../ui';
 import { Fixture, Vec3, Euler3, FixtureProfile } from '../../types';
 
@@ -18,6 +18,8 @@ import { pointPick } from '../../services/pointPick';
 import { dragHandles } from '../../services/dragHandles';
 import { ProjectorFrustum } from './ProjectorFrustum';
 import { PlacedProjectors } from './ProjectorObject';
+import { LightLegend } from './LightLegend';
+import { setLightView, useLightView } from '../../services/lightView';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
 import { vpStore } from '@artlux/plugin-virtual-production/renderer';
@@ -682,6 +684,7 @@ const Simulator3D: React.FC<Props> = ({
   const savedViews = scene3D.views ?? [];
   // How the venue is drawn (item 6): Shaded / Wireframe / X-ray. Fixtures always draw as they are.
   const displayMode = useSyncExternalStore(subscribeDisplayMode, getDisplayMode);
+  const { on: lightOn } = useLightView();
   const onPickView = async (value: string) => {
     if (value === '__save') {
       const pose = capturePose();
@@ -846,6 +849,8 @@ const Simulator3D: React.FC<Props> = ({
         <span className="text-micro text-fg-3 -ml-0.5 mr-0.5 select-none">{displayLabel(displayMode)}</span>
         {/* RENDERED — the lighting-simulation look, its own toggle (it was unfindable as a 4th cycle step). */}
         <ToolBtn active={displayMode === 'rendered'} title={`Rendered look${keyHint('scene3d.toggleRendered')} — solid beams to the floor, pools of light, shadows and glow, for lighting simulation (colours are tone-mapped: use Shaded to judge content). One view, WebGPU`} helpId="scene3d.rendered" onClick={toggleRendered}><Sparkles size={14} /></ToolBtn>
+        {/* LIGHT — only once a projector stands in the scene: without one it would show a black room. */}
+        {!!projectorRig?.projectors.length && <ToolBtn active={lightOn} title="Light view: how much light the placed projectors put on each surface, in lux. Point at a surface to read it" helpId="scene3d.light-view" onClick={() => setLightView({ on: !lightOn })}><Sun size={14} /></ToolBtn>}
         <ToolBtn active={false} title={`Zoom extents${keyHint('scene3d.zoomExtents')} — frame every model and fixture (zoom to the selection: ${keymap.resolve('scene3d.zoomSelected').map(formatChord).join(' / ')})`} helpId="scene3d.zoom-extents" onClick={() => requestFrame('extents')}><Scan size={14} /></ToolBtn>
         {/* LOOK THROUGH A PROJECTOR. Only calibrated outputs can offer a viewpoint, so the control
             appears once one exists rather than sitting there empty. The choice is stored on the
@@ -1178,6 +1183,8 @@ const Simulator3D: React.FC<Props> = ({
             pass plus a blur chain every frame. A bloom for this viewport would be three's own
             PostProcessing + a TSL bloom node. Scene3D.glow is still read from old projects and ignored. */}
       </Canvas>
+
+      {lightOn && !!projectorRig?.projectors.length && !engineCovers && <LightLegend rig={projectorRig} />}
 
       {/* FOUR-VIEW CHROME: a title per pane (double-click → that view, maximised) and the dividers. DOM over
           the canvas, pointer-transparent except the titles, so it never steals a pick. */}

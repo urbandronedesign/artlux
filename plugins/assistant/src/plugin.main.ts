@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import type { MainPlugin, MainPluginContext } from '@artlux/sdk/main';
 import { APP_DISPLAY_NAME, ARTLUX_CHANNEL } from '../../../shared/appIdentity';
 import { createKeeper, type Keeper } from './keeper';
-import { INSTRUCTIONS } from './words';
+import { INSTRUCTIONS, INSTRUCTIONS_CALIBRATOR, proposing } from './words';
 import type { AssistantAct, AssistantAnswer, AssistantCopy } from './types';
 
 // ArtLux Dev has a profile of its own and may run beside the stable app: two apps cannot have one port. 41870 is ArtLux Interactive.
@@ -26,7 +26,8 @@ export const plugin: MainPlugin = {
   activate({ ipc }: MainPluginContext): void {
     keeper = createKeeper({
       file: path.join(app.getPath('userData'), 'assistant.json'), port: PORT, barred: BARRED,
-      about: { info: { name: ARTLUX_CHANNEL === 'dev' ? 'artlux-dev' : 'artlux-show', title: APP_DISPLAY_NAME, version: app.getVersion() }, instructions: INSTRUCTIONS },
+      about: { info: { name: ARTLUX_CHANNEL === 'dev' ? 'artlux-dev' : 'artlux-show', title: APP_DISPLAY_NAME, version: app.getVersion() }, instructions: __ARTLUX_APP__ === 'calibrator' ? INSTRUCTIONS_CALIBRATOR : INSTRUCTIONS },
+      proposing: proposing(__ARTLUX_APP__ === 'calibrator' ? INSTRUCTIONS_CALIBRATOR : INSTRUCTIONS),
       ask: (q) => ipc.send('assistant:ask', q),
       tell: (n) => ipc.send('assistant:changed', n),
     });

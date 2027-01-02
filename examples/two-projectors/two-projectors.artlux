@@ -9,7 +9,7 @@
       "x": 0.05,
       "y": 0.05,
       "width": 0.9,
-      "height": 0.5,
+      "height": 0.50625,
       "rotation": 0,
       "zIndex": 0,
       "content": {
@@ -32,9 +32,9 @@
         "sliceOf": "srf_film",
         "sliceRect": {
           "x": 0,
-          "y": 0.191358,
-          "w": 0.555556,
-          "h": 0.617284
+          "y": 0.168199,
+          "w": 0.600074,
+          "h": 0.666749
         },
         "opacity": 1
       }
@@ -52,10 +52,10 @@
         "type": "SLICE",
         "sliceOf": "srf_film",
         "sliceRect": {
-          "x": 0.444444,
-          "y": 0.191358,
-          "w": 0.555556,
-          "h": 0.617284
+          "x": 0.400893,
+          "y": 0.165053,
+          "w": 0.599107,
+          "h": 0.665674
         },
         "opacity": 1
       }
@@ -179,7 +179,7 @@
       "gamma": 1,
       "softEdge": {
         "left": 0,
-        "right": 0.2,
+        "right": 0.331926,
         "top": 0,
         "bottom": 0,
         "gamma": 2.2
@@ -211,7 +211,7 @@
       "warp": null,
       "gamma": 1,
       "softEdge": {
-        "left": 0.2,
+        "left": 0.332462,
         "right": 0,
         "top": 0,
         "bottom": 0,
@@ -220,58 +220,6 @@
     }
   ],
   "projectorRig": {
-    "projectors": [
-      {
-        "id": "prj_left",
-        "name": "Left",
-        "modelId": "panasonic-pt-rz14k",
-        "lensId": "et-d3lew10",
-        "outputId": "srf_left",
-        "position": {
-          "x": -2,
-          "y": 3.9,
-          "z": 8.5
-        },
-        "rotation": {
-          "x": 0,
-          "y": 0,
-          "z": 0
-        },
-        "zoom": 0.239838,
-        "shift": [
-          0,
-          -0.576
-        ],
-        "mount": "ceiling",
-        "throwDist": 8.5,
-        "visible": true
-      },
-      {
-        "id": "prj_right",
-        "name": "Right",
-        "modelId": "panasonic-pt-rz14k",
-        "lensId": "et-d3lew10",
-        "outputId": "srf_right",
-        "position": {
-          "x": 2,
-          "y": 3.9,
-          "z": 8.5
-        },
-        "rotation": {
-          "x": 0,
-          "y": 0,
-          "z": 0
-        },
-        "zoom": 0.239838,
-        "shift": [
-          0,
-          -0.576
-        ],
-        "mount": "ceiling",
-        "throwDist": 8.5,
-        "visible": true
-      }
-    ],
     "models": [
       {
         "id": "panasonic-pt-rz14k",
@@ -281,6 +229,7 @@
           1920,
           1200
         ],
+        "chipInch": 0.8,
         "lumens": 14000,
         "size": [
           0.55,
@@ -442,6 +391,58 @@
             "out": 0.263
           }
         ]
+      }
+    ],
+    "projectors": [
+      {
+        "id": "prj_left",
+        "name": "Left",
+        "modelId": "panasonic-pt-rz14k",
+        "lensId": "et-d3lew10",
+        "outputId": "srf_left",
+        "position": {
+          "x": -2,
+          "y": 4.203212918781208,
+          "z": 10.166840271740007
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "zoom": 0.239838,
+        "shift": [
+          0,
+          -0.576
+        ],
+        "mount": "ceiling",
+        "throwDist": 10.167,
+        "visible": true
+      },
+      {
+        "id": "prj_right",
+        "name": "Right",
+        "modelId": "panasonic-pt-rz14k",
+        "lensId": "et-d3lew10",
+        "outputId": "srf_right",
+        "position": {
+          "x": 2,
+          "y": 4.220433037896322,
+          "z": 10.150646084381469
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "zoom": 0.239838,
+        "shift": [
+          0,
+          -0.576
+        ],
+        "mount": "ceiling",
+        "throwDist": 10.151,
+        "visible": true
       }
     ]
   },
