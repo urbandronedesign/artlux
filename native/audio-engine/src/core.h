@@ -1530,8 +1530,6 @@ std::mutex m;
 std::deque<std::function<void()>> q;
 bool stopping = false;
 HANDLE wake = nullptr;      // auto-reset: a task was posted
-std::thread th;
-
 void post(std::function<void()> f) {
   { std::lock_guard<std::mutex> lk(m); q.push_back(std::move(f)); }
   SetEvent(wake);
@@ -1560,7 +1558,12 @@ void start() {
   wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   std::promise<void> ready;
   auto f = ready.get_future();
-  th = std::thread(loop, &ready);
+  // DETACHED, and never kept in a namespace-scope std::thread: nothing ends this loop before the process does, and the
+  // destructor of a std::thread that was never joined is std::terminate. That was a crash report on every quit of
+  // 2026-11-22 … 2027-01-02 (0xc0000409 in audio_engine.node, after all the real teardown). Joining it from a static
+  // destructor is no way out: that runs under the loader lock. The same doctrine as gEngine above — register nothing
+  // that runs at exit; close() is the orderly teardown, on a live process.
+  std::thread(loop, &ready).detach();
   f.wait();   // the message manager exists before any engine call is posted
 }
 #endif
