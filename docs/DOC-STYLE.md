@@ -184,5 +184,5 @@ of this; every screenshot did not.
 reader can go and check it.
 
 **Prefer a hand-authored SVG diagram to a screenshot.** Diagrams do not rot when the shell moves.
-Screenshots are hand-made here and nothing measures whether they are current — see CLAUDE.md's third
-documentation rule, including what must be redacted before one is committed.
+Screenshots are hand-made here and nothing measures whether they are current — see the third
+[documentation rule](CONTRIBUTOR-RULES.md#the-documentation-rule), including what must be redacted before one is committed.

@@ -230,19 +230,20 @@ const GUIDE_DIR = path.join(ROOT, ...manifest.guideDir.split('/'));
 // ── 7. The two PROSE indexes still cover everything ───────────────────────────────────────────────────
 // docs/manifest.json replaced the two MECHANICAL indexes (build-docs-html's PAGES and docs.ts's
 // REFERENCE_PAGES). Two hand-written navigational tables remain because a human reads them as prose, not
-// as data: CLAUDE.md's documentation index and the user guide's contents table. Both were complete on
+// as data: docs/INDEX.md (until 2027-01-02 a table in CLAUDE.md, which every session loads) and the user guide's contents table. Both were complete on
 // 2026-07-29 — this pins them there, so a new chapter cannot be invisible from the place people look.
 {
-  const claude = read(path.join(ROOT, 'CLAUDE.md'));
+  const index = read(path.join(ROOT, 'docs', 'INDEX.md'));
+  if (!read(path.join(ROOT, 'CLAUDE.md')).includes('(docs/INDEX.md)')) fail('index', 'CLAUDE.md no longer points to docs/INDEX.md');
   for (const f of Object.keys(manifest.reference)) {
-    if (!claude.includes(f)) fail('index', `docs/${f} is in no row of CLAUDE.md's documentation index`);
+    if (!index.includes(f)) fail('index', `docs/${f} is in no row of docs/INDEX.md`);
   }
   const guideReadme = read(path.join(GUIDE_DIR, 'README.md'));
   for (const f of manifest.guide) {
     if (f === 'README.md') continue;
     if (!guideReadme.includes(f)) fail('index', `${manifest.guideDir}/${f} is not linked from the guide's contents table`);
   }
-  pass('the CLAUDE.md index and the guide contents table cover every page');
+  pass('docs/INDEX.md and the guide contents table cover every page');
 }
 
 // ── 8. The manifest actually ships ────────────────────────────────────────────────────────────────────
