@@ -102,7 +102,7 @@ import { registerShowTools } from './assistant/register';
 import { ProposalCard } from './assistant/ProposalCard';
 import { deskMark } from './assistant/proposals';
 import * as proposalStore from './assistant/proposalStore';
-import { fitPictures } from './services/pictureFit';
+import { fitPictures, wrapPictures } from './services/pictureFit';
 import { ownerPluginLive, localPluginLive } from './live/pluginLive';
 import { setEnabled as mp4SetEnabled } from '@artlux/plugin-mp4';
 import type { RendererHostServices, AutomationTargetProvider, AutomationTargetDef } from '@artlux/sdk/renderer';
@@ -121,7 +121,7 @@ import { useHistory } from './hooks/useHistory';
 import { useToast, useConfirm } from './components/ui';
 import * as bakeStore from './services/bakeStore';
 import * as rigEdit from './services/projectorRig';
-import { venueRay } from './services/venueRay';
+import { venueHit, venueRay } from './services/venueRay';
 import * as myProjectors from './services/myProjectors';
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
@@ -1007,7 +1007,13 @@ const App: React.FC = () => {
     handleSelectProjector(id);
   };
   /** Each placed projector gets the part of the picture that lands where it points, and its soft edge. Missing outputs are made, switched off. */
-  const handleFitPictures = () => {
+  const handleFitPictures = (on?: { modelId: string; surfaceId: string }) => {
+    if (on) {
+      const w = wrapPictures(projectorRig, on.modelId, on.surfaceId, venueHit);
+      if (!w.fitted) { toastRef.current.info('No picture to fit', 'No projector that is shown throws its light on this model.'); return; }
+      recordHistory(); setProjectorRig(w.rig);
+      toastRef.current.success('Pictures fitted', `${w.fitted} on the model.${w.others.length ? ` Not reached by: ${w.others.join(', ')}.` : ''}`); return;
+    }
     const f = fitPictures({ surfaces, outputs: projectorOutputs, rig: projectorRig, models: scene3D.models ?? [] }, generateId);
     if (f.made + f.fitted === 0) { toastRef.current.info('No picture to fit', f.alone.length ? `${f.alone.join(', ')}: not square in front of a flat screen.` : 'Place a projector in front of a flat screen first.'); return; }
     recordHistory();

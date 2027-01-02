@@ -3,9 +3,10 @@
 // Pure; App applies it.
 
 import { defaultProjectorOutput, defaultSoftEdge, type ProjectorOutput, type ProjectorRig, type SceneModel } from '../../../shared/protocol';
-import { coverOf, pictureLayout, within, type Rect } from '@artlux/projection';
+import { aimOf, beamOf, coverOf, movedSince, pictureLayout, resolveProjector, within, type Rect } from '@artlux/projection';
 import type { Surface, SurfaceContent } from '../types';
 import { uvCheckerContent } from './testSource';
+import type { VenueHitFn } from './venueRay';
 
 export interface Fit { surfaces: Surface[]; outputs: ProjectorOutput[]; rig: ProjectorRig; made: number; fitted: number; /** Names of those that look at a slant or past every flat screen. */ alone: string[] }
 
@@ -43,5 +44,30 @@ export function fitPictures(d: { surfaces: Surface[]; outputs: ProjectorOutput[]
       if (p.outputId !== id) projectors = projectors.map((x) => (x.id === p.id ? { ...x, outputId: id } : x));
     }
   }
+  // Flat again: what a model wore before is over for those that lie on a screen now.
+  projectors = projectors.map((p) => { if (!p.wrap || layout.alone.includes(p.id) || !p.visible) return p; const { wrap: _, ...flat } = p; return flat; });
   return { surfaces, outputs, rig: { ...d.rig, projectors }, made, fitted, alone: layout.alone.map((id) => byId(id).name) };
+}
+
+// ── ON A MODEL ── (packages/projection/src/wrap.ts). Nothing is made but the note of where each projector stands now: it belongs to the
+// rig, so undo takes it back, and outputs and displays stay as they are. For the simulation: no real output plays it.
+
+/** Every visible projector whose light meets the model shows it. `others`: names of those that do not reach it. */
+export function wrapPictures(rig: ProjectorRig, modelId: string, surfaceId: string, hit: VenueHitFn): { rig: ProjectorRig; fitted: number; others: string[] } {
+  const others: string[] = []; let fitted = 0;
+  const projectors = rig.projectors.map((p) => {
+    const r = p.visible && resolveProjector(rig.models, p); if (!r) return p;
+    const b = beamOf(r.model, r.lens, p), n = 5;
+    let meets = false;
+    for (let i = 0; i < n * n && !meets; i++) meets = hit(b.from, b.ray(((i % n) + 0.5) / n, (Math.floor(i / n) + 0.5) / n))?.id === modelId;
+    if (meets) { fitted++; return { ...p, wrap: { modelId, surfaceId, from: aimOf(p) } }; }
+    others.push(p.name); if (p.wrap?.modelId !== modelId) return p;
+    const { wrap: _, ...flat } = p; return flat;
+  });
+  return { rig: { ...rig, projectors }, fitted, others };
+}
+/** What the list shows: the model and the picture in use, and who was moved since. */
+export function wrapState(rig: ProjectorRig): { modelId: string; surfaceId: string; moved: string[] } | null {
+  const on = rig.projectors.filter((p) => p.wrap); if (!on.length) return null;
+  return { modelId: on[0].wrap!.modelId, surfaceId: on[0].wrap!.surfaceId, moved: on.filter(movedSince).map((p) => p.name) };
 }

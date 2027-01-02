@@ -85,6 +85,7 @@ function flippedUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   c.drawRange = { ...g.drawRange };
   c.boundingBox = g.boundingBox?.clone() ?? null;
   c.boundingSphere = g.boundingSphere?.clone() ?? null;
+  c.userData = { vUp: true };   // whoever reads its uv must not turn it over once more (wrapBake.ts)
   flippedCache.set(g, c);
   return c;
 }

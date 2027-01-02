@@ -13,6 +13,7 @@ import { VectorField } from '../../components/ui/VectorField';
 import { help } from '../../services/helpBus';
 import { LIGHT, allModels } from '../../services/projectorRig';
 import { forget, useMyProjectors } from '../../services/myProjectors';
+import { wrapState } from '../../services/pictureFit';
 import { searchProjectors } from '../../services/projectorSearch';
 import { modelProblems, resolveProjector, shiftFromSheet, shiftLimits, widthAt, zoomFor, focusOf } from '@artlux/projection';
 import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, RigPerson } from '../../../../shared/protocol';
@@ -97,6 +98,42 @@ const ProjectorLibrary: React.FC<{ list: ProjectorModelSpec[]; selectedId?: stri
   );
 };
 
+/** Flat on a screen, or following a model: what "Fit the pictures" is about to do. */
+const FitPictures: React.FC = () => {
+  const { projectorRig, scene3D, surfaces, projectorOutputs } = useEditorPick('projectorRig', 'scene3D', 'surfaces', 'projectorOutputs'), a = useEditorActions();
+  const now = useMemo(() => wrapState(projectorRig), [projectorRig]);
+  const models = (scene3D.models ?? []).filter((m) => (m.kind ?? 'mesh') === 'mesh' && !m.vpWorld);
+  // The whole picture, not the part that one projector plays.
+  const pictures = surfaces.filter((s) => s.content?.type !== 'SLICE'), cut = surfaces.find((s) => s.content?.type === 'SLICE' && projectorOutputs.some((o) => o.surfaceId === s.id))?.content?.sliceOf;
+  const [model, setModel] = useState<string | null>(null), [picture, setPicture] = useState<string | null>(null);
+  const on = models.find((m) => m.id === (model ?? now?.modelId)), shown = pictures.find((s) => s.id === (picture ?? now?.surfaceId)) ?? pictures.find((s) => s.id === (on?.surfaceId ?? cut)) ?? pictures[0];
+  const sel = 'w-32 shrink-0 bg-surface-0 border border-line-1 rounded-sm px-1 py-1 text-fg-1 focus:border-accent focus:outline-none';
+  return (
+    <>
+      {models.length > 0 && (
+        <label className="flex items-center justify-between gap-2 text-mini" title="Flat screens: each projector gets its part of a flat picture. A model: each shows what the model wears, as seen from where it stands">
+          <span className="text-fg-2">Pictures on</span>
+          <select value={on?.id ?? ''} onChange={(e) => setModel(e.target.value)} className={sel}>
+            <option value="">Flat screens</option>
+            {models.map((m) => <option key={m.id} value={m.id}>{m.name ?? m.id}</option>)}
+          </select>
+        </label>
+      )}
+      {on && (
+        <label className="flex items-center justify-between gap-2 text-mini" title="The surface that the model wears through its own UV map">
+          <span className="text-fg-2">Picture</span>
+          <select value={shown?.id ?? ''} onChange={(e) => setPicture(e.target.value)} className={sel}>{pictures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        </label>
+      )}
+      <Tooltip id="scene3d.fit-pictures">
+        <Button size="sm" className="w-full" disabled={!!on && !shown} onClick={() => a.fitPictures(on && shown ? { modelId: on.id, surfaceId: shown.id } : undefined)} {...help('scene3d.fit-pictures')}>Fit the pictures</Button>
+      </Tooltip>
+      {now && <p className="text-micro text-fg-3">Planned on the model, for the simulation only: a real output plays it after its calibration.</p>}
+      {!!now?.moved.length && <p className="text-micro text-warn" role="status">Moved since the pictures were fitted: {now.moved.join(', ')}. Press again.</p>}
+    </>
+  );
+};
+
 export const ProjectorsPanel: React.FC = () => {
   const { projectorRig, selectedProjectorId } = useEditorPick('projectorRig', 'selectedProjectorId');
   const a = useEditorActions();
@@ -136,9 +173,7 @@ export const ProjectorsPanel: React.FC = () => {
       ))}
       {projectorRig.projectors.length > 0 && (
         <div className="px-2 pt-2 space-y-1.5">
-          <Tooltip id="scene3d.fit-pictures">
-            <Button size="sm" className="w-full" onClick={() => a.fitPictures()} {...help('scene3d.fit-pictures')}>Fit the pictures</Button>
-          </Tooltip>
+          <FitPictures />
           <Num label="Surfaces reflect %" value={Math.round((projectorRig.light ?? LIGHT).reflectance * 100)} step={5} min={1} title="Share of the light the walls send back: about 80 for matt white paint, 50 for light grey, 5 for black cloth. Used for cd/m²"
             onChange={(v) => a.rigLight({ reflectance: v / 100 })} />
           <Num label="Light in the room lux" value={(projectorRig.light ?? LIGHT).ambient} step={5} min={0} title="What falls on the walls with every projector off: 0 to 5 in a dark hall, about 300 in a lit office. Used for contrast"

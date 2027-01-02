@@ -28,12 +28,14 @@ export interface BeamLight {
   blur: THREE.Vector2;
   aspect: number;
   depth: THREE.Texture | null;
+  /** The picture follows a model (wrapBake.ts): for each pixel its place in the picture, its share of the light, and whether it shows anything. */
+  wrap?: THREE.Texture | null;
 }
 export interface PictureMaterial { material: THREE.Material; set(b: BeamLight, tex: THREE.Texture | null): void }
 export interface LuxMaterial { material: THREE.Material; set(b: BeamLight[], max: number): void }
 
-/** WebGPU gives a stage 16 textures; each projector needs its depth map. */
-export const MAX_BEAMS_PER_MESH = 14;
+/** WebGPU gives a stage 16 textures; each projector needs its depth map, and one more when its picture follows a model. */
+export const MAX_MAPS_PER_MESH = 14;
 export const SHADOW_SIZE = 1024;
 const TAPS = 12;
 // A sunflower's seeds: an even disc whatever the count.
@@ -41,6 +43,9 @@ const DISC = Array.from({ length: TAPS }, (_, i) => { const r = Math.sqrt((i + 0
 const BASE_BIAS = 0.008;
 
 let far: THREE.DataTexture | null = null;
+let bare: THREE.DataTexture | null = null;
+// Float and NEAREST like the real one: a material keeps the kind of reading that its first texture needed.
+const noWrap = () => { if (!bare) { bare = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); bare.needsUpdate = true; } return bare; };
 const noDepth = () => { if (!far) { far = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); far.needsUpdate = true; } return far; };
 
 // Drawn over the very surface it lies on: pulled a hair towards the eye, or the two would flicker.
@@ -52,14 +57,16 @@ type Texel = ReturnType<ReturnType<NonNullable<ReturnType<typeof nodes>>['tsl'][
 /** three's types forget that what sample() returns is still a texture node. */
 const level0 = (t: Texel): Texel => (t as unknown as { level(n: number): Texel }).level(0);
 
-function beamNodes() {
+function beamNodes(wrapped = false) {
   const mods = nodes();
   if (!mods) throw new Error('beamMaterial: node modules unavailable');
   const { uniform, texture, vec2, vec4, float, positionWorld, step, abs, dot, cross, dFdx, dFdy, normalize, length, max, min, clamp, floor, fract, mix, sqrt } = mods.tsl;
   const u = { matrix: uniform(new THREE.Matrix4()), eye: uniform(new THREE.Vector3()), perMetre: uniform(0), edge: uniform(new THREE.Vector4()), texel: uniform(0), hasDepth: uniform(0) };
-  const base0 = texture(noDepth());
+  const base0 = texture(noDepth()), wrap0 = wrapped ? texture(noWrap()) : null;
   return {
     mods,
+    /** What the pixel at a place of the picture (from its left and top) shows: place in the source, share of the light. */
+    wrapAt: (p: unknown) => { const q = p as ReturnType<typeof vec2>, t = level0(wrap0!.sample(vec2(q.x, float(1).sub(q.y)))); return vec4(t.xy, t.z.mul(t.w).mul(step(float(0), q.x)).mul(step(q.x, float(1))).mul(step(float(0), q.y)).mul(step(q.y, float(1))), 0); },
     /** To be called inside an Fn: the variables it makes are written there, before the caller's branch. */
     at() {
       const clip = u.matrix.mul(vec4(positionWorld, float(1))).toVar(), w = max(clip.w, float(1e-4)).toVar();
@@ -87,15 +94,15 @@ function beamNodes() {
     set(b: BeamLight) {
       u.matrix.value.copy(b.matrix); u.eye.value.copy(b.eye); u.perMetre.value = b.perMetre; u.edge.value.copy(b.edge); u.texel.value = b.texel;
       // Only the binding changes here. Flagging the material too would rebuild it each time the pass swaps its two targets.
-      base0.value = b.depth ?? noDepth(); u.hasDepth.value = b.depth ? 1 : 0;
+      base0.value = b.depth ?? noDepth(); if (wrap0) wrap0.value = b.wrap ?? noWrap(); u.hasDepth.value = b.depth ? 1 : 0;
     },
   };
 }
 
 // Most of a wall lies outside most projectors, so every beam is worked out behind a branch: 14 of them on a full screen are
 // the difference between a view that turns and one that stutters.
-function pictureNodes(sharp: boolean): PictureMaterial {
-  const n = beamNodes(), { uniform, texture, vec2, vec3, float, abs, Fn, If } = n.mods.tsl;
+function pictureNodes(sharp: boolean, wrapped: boolean): PictureMaterial {
+  const n = beamNodes(wrapped), { uniform, texture, vec2, vec3, float, abs, Fn, If } = n.mods.tsl;
   const blur = uniform(new THREE.Vector2()), aspect = uniform(1), repeat = uniform(new THREE.Vector2(1, 1)), offset = uniform(new THREE.Vector2()), on = uniform(0);
   const map = texture(blankMap());
   const mat = new n.mods.webgpu.MeshBasicNodeMaterial();
@@ -106,7 +113,9 @@ function pictureNodes(sharp: boolean): PictureMaterial {
     If(b.inside.mul(on).greaterThan(0.5), () => {
       const uv = vec2(b.at.x, float(1).sub(b.at.y)), r = blur.x.mul(abs(b.w.sub(blur.y))).div(blur.y.mul(b.w)), disc = vec2(r, r.mul(aspect));
       const taps = sharp ? [[0, 0] as const] : DISC;
-      for (const [x, y] of taps) out.addAssign(level0(map.sample((sharp ? uv : uv.add(disc.mul(vec2(x, y)))).mul(repeat).add(offset))).rgb);
+      // Out of focus, a point gets the light of several pixels of the projector: each shows its own place of the source.
+      if (wrapped) for (const [x, y] of taps) { const m = n.wrapAt(sharp ? b.at : b.at.add(disc.mul(vec2(x, y)))).toVar(); out.addAssign(level0(map.sample(m.xy.mul(repeat).add(offset))).rgb.mul(m.z)); }
+      else for (const [x, y] of taps) out.addAssign(level0(map.sample((sharp ? uv : uv.add(disc.mul(vec2(x, y)))).mul(repeat).add(offset))).rgb);
       // Linear light is added here, so a share of the light is that share.
       out.assign(out.div(taps.length).mul(b.light()));
     });
@@ -115,7 +124,7 @@ function pictureNodes(sharp: boolean): PictureMaterial {
   return {
     material: mat as unknown as THREE.Material,
     set(b, tex) {
-      n.set(b); blur.value.copy(b.blur); aspect.value = b.aspect; on.value = tex ? 1 : 0;
+      n.set(b); blur.value.copy(b.blur); aspect.value = b.aspect; on.value = tex && (!wrapped || b.wrap) ? 1 : 0;
       const t = tex ?? blankMap();
       if (map.value !== t) { map.value = t; mat.map = t; mat.needsUpdate = true; }
       repeat.value.copy(t.repeat); offset.value.copy(t.offset);
@@ -123,14 +132,14 @@ function pictureNodes(sharp: boolean): PictureMaterial {
   };
 }
 
-function luxNodes(count: number): LuxMaterial {
+function luxNodes(wrapped: boolean[]): LuxMaterial {
   const mods = nodes()!, { uniform, vec3, float, clamp, mix, Fn, If } = mods.tsl;
-  const beams = Array.from({ length: count }, beamNodes), top = uniform(1);
+  const beams = wrapped.map((w) => beamNodes(w)), top = uniform(1);
   const mat = new mods.webgpu.MeshBasicNodeMaterial();
   Object.assign(mat, OVER);
   mat.colorNode = Fn(() => {
     const sum = float(0).toVar();
-    for (const n of beams) { const b = n.at(); If(b.inside.greaterThan(0.5), () => { sum.addAssign(b.light()); }); }
+    beams.forEach((n, i) => { const b = n.at(); If(b.inside.greaterThan(0.5), () => { sum.addAssign(wrapped[i] ? b.light().mul(n.wrapAt(b.at).z) : b.light()); }); });
     const t = clamp(sum.div(top), float(0), float(1)).mul(LIGHT_STOPS.length - 1), stop = LIGHT_STOPS.map((h) => new THREE.Color(h)).map((c) => vec3(c.r, c.g, c.b));
     let col = stop[0];
     for (let i = 1; i < stop.length; i++) col = mix(col, stop[i], clamp(t.sub(i - 1), float(0), float(1))) as never;
@@ -163,6 +172,7 @@ float lightOf(Beam b, sampler2D map) {
   if (c.z < -c.w || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 0.0;
   return b.perMetre * face * range / (w * w * w) * mix(1.0, lit, b.hasDepth);
 }
+vec4 wrapAt(sampler2D map, vec2 p) { vec4 t = texture2D(map, vec2(p.x, 1.0 - p.y)); return p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 ? vec4(0.0) : vec4(t.xy, t.z * t.w, 0.0); }
 vec3 encoded(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`;
 const glBeam = () => ({ value: { matrix: new THREE.Matrix4(), eye: new THREE.Vector3(), perMetre: 0, edge: new THREE.Vector4(), texel: 0, hasDepth: 0 } });
 const fill = (u: ReturnType<typeof glBeam>, map: { value: THREE.Texture }, b: BeamLight) => {
@@ -170,20 +180,21 @@ const fill = (u: ReturnType<typeof glBeam>, map: { value: THREE.Texture }, b: Be
   map.value = b.depth ?? noDepth();
 };
 
-function pictureGlsl(sharp: boolean): PictureMaterial {
-  const uniforms = { uBeam: glBeam(), uDepth: { value: noDepth() as THREE.Texture }, uMap: { value: blankMap() as THREE.Texture }, uBlur: { value: new THREE.Vector2() }, uAspect: { value: 1 }, uRepeat: { value: new THREE.Vector2(1, 1) }, uOffset: { value: new THREE.Vector2() }, uOn: { value: 0 } };
+function pictureGlsl(sharp: boolean, wrapped: boolean): PictureMaterial {
+  const uniforms = { uBeam: glBeam(), uDepth: { value: noDepth() as THREE.Texture }, uMap: { value: blankMap() as THREE.Texture }, uBlur: { value: new THREE.Vector2() }, uAspect: { value: 1 }, uRepeat: { value: new THREE.Vector2(1, 1) }, uOffset: { value: new THREE.Vector2() }, uOn: { value: 0 }, uWrap: { value: noWrap() as THREE.Texture } };
   const taps = sharp ? [[0, 0]] : DISC;
   const material = new THREE.ShaderMaterial({
     ...OVER, ...ADD, uniforms, vertexShader: VERT,
-    fragmentShader: `uniform sampler2D uDepth, uMap; uniform vec2 uBlur, uRepeat, uOffset; uniform float uAspect, uOn;${FRAG}
+    fragmentShader: `uniform sampler2D uDepth, uMap, uWrap; uniform vec2 uBlur, uRepeat, uOffset; uniform float uAspect, uOn;${FRAG}
 uniform Beam uBeam;
 void main() {
   float w; vec2 p = placeOf(uBeam, w); p.y = 1.0 - p.y;
-  float r = uBlur.x * abs(w - uBlur.y) / max(uBlur.y * w, 1e-5); vec3 sum = vec3(0.0);
-  ${taps.map(([x, y]) => `sum += texture2D(uMap, (p + vec2(${x.toFixed(4)} * r, ${y.toFixed(4)} * r * uAspect)) * uRepeat + uOffset).rgb;`).join('\n  ')}
+  float r = uBlur.x * abs(w - uBlur.y) / max(uBlur.y * w, 1e-5); vec3 sum = vec3(0.0); vec4 m; float share = 0.0;
+  ${wrapped ? taps.map(([x, y]) => `m = wrapAt(uWrap, vec2(p.x + ${x.toFixed(4)} * r, 1.0 - p.y + ${y.toFixed(4)} * r * uAspect)); share += m.z; sum += texture2D(uMap, m.xy * uRepeat + uOffset).rgb * step(1e-4, m.z);`).join('\n  ')
+    : taps.map(([x, y]) => `sum += texture2D(uMap, (p + vec2(${x.toFixed(4)} * r, ${y.toFixed(4)} * r * uAspect)) * uRepeat + uOffset).rgb;`).join('\n  ')}
   p.y = 1.0 - p.y;
   // This canvas adds ENCODED values: the share of the soft edge goes on after encoding, so that two halves make one whole.
-  gl_FragColor = vec4(encoded(sum / ${taps.length.toFixed(1)} * lightOf(uBeam, uDepth)) * shareOf(uBeam, p) * uOn, 1.0);
+  gl_FragColor = vec4(encoded(sum / ${taps.length.toFixed(1)} * lightOf(uBeam, uDepth)) * shareOf(uBeam, p) * ${wrapped ? `share / ${taps.length.toFixed(1)}` : '1.0'} * uOn, 1.0);
 }`,
   });
   return {
@@ -191,33 +202,34 @@ void main() {
     set(b, tex) {
       fill(uniforms.uBeam, uniforms.uDepth, b);
       const t = tex ?? blankMap();
-      uniforms.uMap.value = t; uniforms.uOn.value = tex ? 1 : 0; uniforms.uBlur.value.copy(b.blur); uniforms.uAspect.value = b.aspect;
+      uniforms.uMap.value = t; uniforms.uOn.value = tex && (!wrapped || b.wrap) ? 1 : 0; uniforms.uWrap.value = b.wrap ?? noWrap(); uniforms.uBlur.value.copy(b.blur); uniforms.uAspect.value = b.aspect;
       uniforms.uRepeat.value.copy(t.repeat); uniforms.uOffset.value.copy(t.offset);
     },
   };
 }
 
-function luxGlsl(count: number): LuxMaterial {
-  const at = Array.from({ length: count }, (_, i) => i), uniforms: Record<string, { value: unknown }> = { uTop: { value: 1 } };
-  const beams = at.map(glBeam), maps = at.map(() => ({ value: noDepth() as THREE.Texture }));
-  at.forEach((i) => { uniforms[`uBeam${i}`] = beams[i]; uniforms[`uDepth${i}`] = maps[i]; });
+function luxGlsl(wrapped: boolean[]): LuxMaterial {
+  const at = wrapped.map((_, i) => i), uniforms: Record<string, { value: unknown }> = { uTop: { value: 1 } };
+  const beams = at.map(glBeam), maps = at.map(() => ({ value: noDepth() as THREE.Texture })), wraps = at.map(() => ({ value: noWrap() as THREE.Texture }));
+  at.forEach((i) => { uniforms[`uBeam${i}`] = beams[i]; uniforms[`uDepth${i}`] = maps[i]; if (wrapped[i]) uniforms[`uWrap${i}`] = wraps[i]; });
   const hex = LIGHT_STOPS.map((h) => new THREE.Color(h)).map((c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`);
   const material = new THREE.ShaderMaterial({
     ...OVER, uniforms, vertexShader: VERT,
     fragmentShader: `uniform float uTop;${FRAG}
-${at.map((i) => `uniform Beam uBeam${i}; uniform sampler2D uDepth${i};`).join('\n')}
+${at.map((i) => `uniform Beam uBeam${i}; uniform sampler2D uDepth${i};${wrapped[i] ? ` uniform sampler2D uWrap${i};` : ''}`).join('\n')}
 void main() {
   float sum = 0.0, w; vec2 p;
-  ${at.map((i) => `p = placeOf(uBeam${i}, w); sum += lightOf(uBeam${i}, uDepth${i}) * shareOf(uBeam${i}, p);`).join('\n  ')}
+  ${at.map((i) => `p = placeOf(uBeam${i}, w); sum += lightOf(uBeam${i}, uDepth${i}) * shareOf(uBeam${i}, p)${wrapped[i] ? ` * wrapAt(uWrap${i}, p).z` : ''};`).join('\n  ')}
   float t = clamp(sum / uTop, 0.0, 1.0) * ${(hex.length - 1).toFixed(1)}; vec3 c = ${hex[0]};
   ${hex.slice(1).map((h, i) => `c = mix(c, ${h}, clamp(t - ${i.toFixed(1)}, 0.0, 1.0));`).join('\n  ')}
   gl_FragColor = vec4(encoded(c), 1.0);
 }`,
   });
-  return { material, set(list, max) { uniforms.uTop.value = max; list.forEach((b, i) => fill(beams[i], maps[i], b)); } };
+  return { material, set(list, max) { uniforms.uTop.value = max; list.forEach((b, i) => { fill(beams[i], maps[i], b); wraps[i].value = b.wrap ?? noWrap(); }); } };
 }
 
 // The choice comes from the renderer that will draw it, never from "are the node modules loaded" (projectedMapping.ts has the story).
 /** `sharp`: the sheet cannot say how blurred it is, so the picture is read once instead of over a disc. */
-export const makePictureMaterial = (gpu: boolean, sharp: boolean): PictureMaterial => (gpu ? pictureNodes(sharp) : pictureGlsl(sharp));
-export const makeLuxMaterial = (gpu: boolean, count: number): LuxMaterial => (gpu ? luxNodes(count) : luxGlsl(count));
+export const makePictureMaterial = (gpu: boolean, sharp: boolean, wrapped: boolean): PictureMaterial => (gpu ? pictureNodes(sharp, wrapped) : pictureGlsl(sharp, wrapped));
+/** One entry per projector: does its picture follow a model? */
+export const makeLuxMaterial = (gpu: boolean, wrapped: boolean[]): LuxMaterial => (gpu ? luxNodes(wrapped) : luxGlsl(wrapped));

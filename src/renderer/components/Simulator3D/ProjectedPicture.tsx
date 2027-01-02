@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, ProjectorOutput } from '../../../../shared/protocol';
-import { projectorK, throwLine, beamMatrix, beamOf, focusOf, opening } from '@artlux/projection';
+import { projectorK, throwLine, asFitted, beamMatrix, beamOf, focusOf, opening, stacks } from '@artlux/projection';
 import { PROXY_FLAG, extraCasters, registeredCasters, setDepthRequest } from './projectorDepth';
 import { isWebGPURenderer } from './renderer3d';
 import { useSurfaceTexture } from './useSurfaceTexture';
-import { MAX_BEAMS_PER_MESH, SHADOW_SIZE, makeLuxMaterial, makePictureMaterial, type BeamLight, type LuxMaterial, type PictureMaterial } from './beamMaterial';
+import { MAX_MAPS_PER_MESH, SHADOW_SIZE, makeLuxMaterial, makePictureMaterial, type BeamLight, type LuxMaterial, type PictureMaterial } from './beamMaterial';
+import { bakeWraps, wrapShare, MAX_WRAPS, type WrapJob, type WrapMap } from './wrapBake';
 import { scaleTop, setLightView, setProbe, useLightView, type Probe } from '../../services/lightView';
 
 // WHAT PLACED PROJECTORS THROW on whatever their light meets: the live picture of each one's output, or (light view) the lux
@@ -19,8 +20,9 @@ import { scaleTop, setLightView, setProbe, useLightView, type Probe } from '../.
 
 const LOOK_EVERY = 10;    // frames between two looks at which meshes there are
 const PROBE_EVERY = 6;
+const STILL_FOR = 2;       // looks without a change before the maps of the pictures on a model are made again: not while something is dragged
 
-export interface LitProjector { p: PlacedProjector; model: ProjectorModelSpec; lens: ProjectorLensSpec; output?: ProjectorOutput }
+export interface LitProjector { p: PlacedProjector; model: ProjectorModelSpec; lens: ProjectorLensSpec; output?: ProjectorOutput; /** The machine as it was when its picture was fitted on a model. */ fitted?: { model: ProjectorModelSpec; lens: ProjectorLensSpec }; /** Its output draws the venue already. */ calibrated?: boolean }
 
 const shown = (x: THREE.Object3D, scene: THREE.Object3D): boolean => {
   for (let n: THREE.Object3D | null = x; n; n = n.parent) { if (!n.visible) return false; if (n === scene) return true; }
@@ -39,14 +41,14 @@ const middleLux = (q: LitProjector): number => {
 };
 
 /** `pictures`: by the side they are drawn on, made when the first mesh needs one. Null while nothing is to be drawn. */
-interface Live extends BeamLight { id: string; frustum: THREE.Frustum; tex: THREE.Texture | null; pictures: Map<THREE.Side, PictureMaterial> | null; sharp: boolean }
+interface Live extends BeamLight { id: string; frustum: THREE.Frustum; tex: THREE.Texture | null; pictures: Map<THREE.Side, PictureMaterial> | null; sharp: boolean; wrapped: boolean }
 
 /** One projector's numbers, kept in `lives` for the frame loop; asks for its depth map and borrows its output's picture. */
 const Feed: React.FC<{ q: LitProjector; lux: boolean; brightest: number; lives: Map<string, Live>; gpu: boolean }> = ({ q, lux, brightest, lives, gpu }) => {
-  const { p, model, lens, output } = q, e = output?.softEdge;
+  const { p, model, lens, output } = q, wrapped = !!p.wrap, e = wrapped ? undefined : output?.softEdge;
   const live = useMemo<Live>(() => ({
     id: p.id, matrix: new THREE.Matrix4(), eye: new THREE.Vector3(), perMetre: 0, edge: new THREE.Vector4(), texel: 0, blur: new THREE.Vector2(), aspect: 1,
-    depth: null, frustum: new THREE.Frustum(), tex: null, pictures: null, sharp: true,
+    depth: null, frustum: new THREE.Frustum(), tex: null, pictures: null, sharp: true, wrapped: false,
   }), [p.id]);
   const matrix = useMemo(() => beamMatrix(model, lens, p, gpu), [model, lens, p, gpu]);
   const known = focusOf(model, lens, p) != null;
@@ -73,23 +75,46 @@ const Feed: React.FC<{ q: LitProjector; lux: boolean; brightest: number; lives: 
     const made = new Map<THREE.Side, PictureMaterial>();
     live.pictures = made; live.sharp = !known;
     return () => { live.pictures = null; made.forEach((m) => m.material.dispose()); };
-  }, [live, lux, gpu, known]);
-  useSurfaceTexture(lux ? null : output?.surfaceId, (t) => { live.tex = t; });
+  }, [live, lux, gpu, known, wrapped]);
+  live.wrapped = wrapped;
+  useSurfaceTexture(lux ? null : p.wrap ? p.wrap.surfaceId : output?.surfaceId, (t) => { live.tex = t; });
   return null;
 };
 
 interface Copy { mesh: THREE.Mesh; src: THREE.Mesh }
 
-export const ProjectedLight: React.FC<{ list: LitProjector[] }> = ({ list }) => {
+/** `planes`: the flat screens, whose uv counts from the bottom already. */
+export const ProjectedLight: React.FC<{ list: LitProjector[]; planes: ReadonlySet<string> }> = ({ list, planes }) => {
   const scene = useThree((s) => s.scene), gl = useThree((s) => s.gl), gpu = isWebGPURenderer(gl);
   const { on: lux, max } = useLightView();
   const lives = useMemo(() => new Map<string, Live>(), []);
   const root = useMemo(() => { const g = new THREE.Group(); g.userData.projectedLight = true; return g; }, []);
-  const shining = useMemo(() => (lux ? list : list.filter((q) => q.output)), [list, lux]);
+  const shining = useMemo(() => (lux ? list : list.filter((q) => q.output || (q.p.wrap && !q.calibrated))), [list, lux]);
   const brightest = useMemo(() => Math.max(0, ...shining.map(middleLux)), [shining]);
   useEffect(() => {
     setLightView({ max: scaleTop(Math.max(0, ...list.map(middleLux)) * 1.25), unknown: list.filter((q) => !q.model.lumens).map((q) => q.p.name) });
   }, [list]);
+
+  // ── pictures that follow a model ── made from where each was fitted, and again when the venue changes.
+  const jobs = useMemo<WrapJob[]>(() => {
+    const on = list.filter((q) => q.p.wrap).map((q) => ({ ...q, ...q.fitted, p: asFitted(q.p) })).slice(0, MAX_WRAPS), stack = stacks(on);
+    return on.map((q, i) => ({ id: q.p.id, viewProj: beamMatrix(q.model, q.lens, q.p, false), modelId: q.p.wrap!.modelId, aspect: q.model.chip[0] / q.model.chip[1], stack: stack[i] }));
+  }, [list]);
+  const wraps = useRef({ maps: new Map<string, WrapMap>(), made: '', seen: '', still: 0 });
+  const dropWraps = () => { wraps.current.maps.forEach((m) => m.texture.dispose()); wraps.current.maps.clear(); };
+  useEffect(() => dropWraps, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const lookAtWraps = () => {
+    const w = wraps.current;
+    if (!jobs.length) { if (w.maps.size) { dropWraps(); w.made = ''; } return; }
+    const venue = registeredCasters().filter((c) => !c.object.userData.vpWorld && shown(c.object, scene)), mark = [JSON.stringify(jobs)];
+    for (const v of venue) { v.object.updateWorldMatrix(true, false); let n = 0, points = 0; v.object.traverseVisible((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData[PROXY_FLAG]) { n++; points += m.geometry.attributes.position?.count ?? 0; } }); mark.push(v.id, `${n}/${points}`, v.object.matrixWorld.elements.map((x) => x.toFixed(4)).join()); }
+    const now = mark.join('|');
+    if (now !== w.seen) { w.seen = now; w.still = 0; return; }
+    if (now === w.made || ++w.still < STILL_FOR) return;
+    w.made = now;
+    const maps = bakeWraps(jobs, venue, (id, g) => !planes.has(id) && !g.userData.vUp);
+    dropWraps(); w.maps = maps ?? new Map();
+  };
 
   const copies = useRef(new Map<string, Copy>()), lux$ = useRef(new Map<string, LuxMaterial>()), meshes = useRef<Array<{ mesh: THREE.Mesh; owner: string }>>([]), frame = useRef(0);
   const box = useMemo(() => new THREE.Box3(), []);
@@ -102,6 +127,7 @@ export const ProjectedLight: React.FC<{ list: LitProjector[] }> = ({ list }) => 
   useFrame(() => {
     if (!lives.size && !lux) { if (copies.current.size) clear(); return; }
     if (frame.current++ % LOOK_EVERY === 0) {
+      lookAtWraps();
       meshes.current = [];
       const take = (root2: THREE.Object3D, owner: string) => root2.traverseVisible((o) => {
         const m = o as THREE.Mesh;
@@ -129,6 +155,7 @@ export const ProjectedLight: React.FC<{ list: LitProjector[] }> = ({ list }) => 
       c.mesh.matrixWorld.copy(src.matrixWorld); c.mesh.renderOrder = order;
       keep.add(key);
     };
+    for (const l of lives.values()) l.wrap = l.wrapped ? wraps.current.maps.get(l.id)?.texture ?? null : null;
     for (const l of lives.values()) l.pictures?.forEach((m) => m.set(l, l.tex));
     const used = new Set<string>();
     let capped = false;
@@ -145,16 +172,18 @@ export const ProjectedLight: React.FC<{ list: LitProjector[] }> = ({ list }) => 
         for (const l of reach) {
           if (!l.pictures || !l.tex) continue;
           let m = l.pictures.get(side);
-          if (!m) { m = makePictureMaterial(gpu, l.sharp); m.material.side = side; m.set(l, l.tex); l.pictures.set(side, m); }
+          if (!m) { m = makePictureMaterial(gpu, l.sharp, l.wrapped); m.material.side = side; m.set(l, l.tex); l.pictures.set(side, m); }
           place(`${mesh.uuid}|${l.id}`, mesh, m.material, 2);
         }
         continue;
       }
-      if (reach.length > MAX_BEAMS_PER_MESH) { capped = true; reach.sort((a, b) => b.perMetre - a.perMetre).length = MAX_BEAMS_PER_MESH; }
-      const key = `${side}|${reach.map((l) => l.id).sort().join('|')}`;
+      const maps = () => reach.reduce((n, l) => n + (l.wrapped ? 2 : 1), 0);
+      if (maps() > MAX_MAPS_PER_MESH) { capped = true; reach.sort((a, b) => b.perMetre - a.perMetre); while (maps() > MAX_MAPS_PER_MESH) reach.pop(); }
+      reach.sort((a, b) => (a.id < b.id ? -1 : 1));
+      const key = `${side}|${reach.map((l) => l.id + (l.wrapped ? '*' : '')).join('|')}`;
       let m = lux$.current.get(key);
-      if (!m) { m = makeLuxMaterial(gpu, reach.length); m.material.side = side; lux$.current.set(key, m); }
-      if (!used.has(key)) { m.set(reach.sort((a, b) => (a.id < b.id ? -1 : 1)), max); used.add(key); }
+      if (!m) { m = makeLuxMaterial(gpu, reach.map((l) => l.wrapped)); m.material.side = side; lux$.current.set(key, m); }
+      if (!used.has(key)) { m.set(reach, max); used.add(key); }
       place(mesh.uuid, mesh, m.material, 1);
     }
     if (lux) setLightView({ capped });
@@ -166,17 +195,17 @@ export const ProjectedLight: React.FC<{ list: LitProjector[] }> = ({ list }) => 
     <>
       <primitive object={root} />
       {shining.map((q) => <Feed key={q.p.id} q={q} lux={lux} brightest={brightest} lives={lives} gpu={gpu} />)}
-      {lux && <LightProbe list={list} />}
+      {lux && <LightProbe list={list} wraps={wraps} />}
     </>
   );
 };
 
 /** The numbers under the pointer, by the same formula and with real shadow rays. */
-const LightProbe: React.FC<{ list: LitProjector[] }> = ({ list }) => {
+const LightProbe: React.FC<{ list: LitProjector[]; wraps: React.RefObject<{ maps: Map<string, WrapMap> }> }> = ({ list, wraps }) => {
   const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene);
   const over = useRef(false), moved = useRef(true), frame = useRef(0);
   const ray = useMemo(() => new THREE.Raycaster(), []);
-  const beams = useMemo(() => list.map((q) => ({ q, beam: beamOf(q.model, q.lens, q.p, q.output?.softEdge), focus: focusOf(q.model, q.lens, q.p) })), [list]);
+  const beams = useMemo(() => list.map((q) => ({ q, beam: beamOf(q.model, q.lens, q.p, q.p.wrap ? null : q.output?.softEdge), focus: focusOf(q.model, q.lens, q.p) })), [list]);
   useEffect(() => {
     const el = gl.domElement, move = () => { over.current = true; moved.current = true; }, out = () => { over.current = false; setProbe(null); };
     el.addEventListener('pointermove', move); el.addEventListener('pointerleave', out);
@@ -195,6 +224,7 @@ const LightProbe: React.FC<{ list: LitProjector[] }> = ({ list }) => {
     for (const { q: pr, beam, focus } of beams) {
       const at = beam.at(q, [n.x, n.y, n.z]);
       if (!at) continue;
+      if (pr.p.wrap) { const m = wraps.current.maps.get(pr.p.id); at.lux *= m ? wrapShare(m, at.u, at.v) : 0; }
       const from = new THREE.Vector3(...beam.from);
       // Past its own front, and a centimetre short of the point.
       ray.near = Math.max(0, (pr.lens.out ?? 0.05) - throwLine(pr.lens, pr.p.zoom).b); ray.far = at.range - 0.01;

@@ -10,7 +10,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-optics-'));
 const entry = path.join(WORK, 'entry.ts'), bundle = path.join(WORK, 'bundle.cjs');
-fs.writeFileSync(entry, ['packages/projection/src/index.ts', 'src/renderer/services/projectorRig', 'src/renderer/services/lightView'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, f).replace(/\\/g, '/'))};`).join('\n'), 'utf8');
+fs.writeFileSync(entry, ['packages/projection/src/index.ts', 'src/renderer/services/projectorRig', 'src/renderer/services/lightView', 'src/renderer/services/pictureFit'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, f).replace(/\\/g, '/'))};`).join('\n'), 'utf8');
 require('esbuild').buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'error', absWorkingDir: ROOT });
 const O = require(bundle);
 fs.rmSync(WORK, { recursive: true, force: true });
@@ -175,6 +175,21 @@ ok(r8.people[0].position.z === 2 && !('rotation' in r8.people[0]) && r8.light.re
 ok(JSON.stringify(O.normalizeRig(JSON.parse(JSON.stringify(r8)))) === JSON.stringify(r8), 'people and light survive save and open');
 ok(O.removeProjector(r8, 'who').people.length === 0, 'a person can be removed');
 ok(O.scaleTop(437) === 500 && O.scaleTop(1000) === 1000 && O.scaleTop(0) === 100, 'the scale ends on a round number');
+
+// ── a picture on a model (packages/projection/src/wrap.ts, services/pictureFit.ts) ──
+{ const put = (id, x, more) => ({ ...p8, id, name: id, visible: true, position: { x, y: 2, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, shift: [0, 0], ...more }), q = (p) => ({ p, model: L8, lens: l8 });
+  const a = put('a', 0), b = put('b', 0.05), c = put('c', 3);
+  ok(JSON.stringify(O.stacks([a, b, c].map(q))) === '[0,0,1]', `two machines on one picture are a stack, the neighbour is not: ${JSON.stringify(O.stacks([a, b, c].map(q)))}`);
+  ok(JSON.stringify(O.stacks([c, a, b].map(q))) === '[0,1,1]', 'whatever their order');
+  const w = { projectors: [a, c], models: [{ ...L8, lenses: [l8] }] }; w.models[0].id = a.modelId; w.models[0].lenses[0] = { ...l8, id: a.lensId };
+  const got = O.wrapPictures(w, 'house', 'pic', (o) => ({ distance: 5, id: o[0] < 1 ? 'house' : 'tree' })), [a2, c2] = got.rig.projectors;
+  ok(got.fitted === 1 && got.others.join() === 'c' && a2.wrap.surfaceId === 'pic' && !c2.wrap, 'only who reaches the model gets its picture');
+  ok(!O.movedSince(a2) && O.wrapState(got.rig).moved.length === 0, 'just fitted: not moved');
+  const far = { ...a2, position: { ...a2.position, x: 0.5 } };
+  ok(O.movedSince(far) && O.asFitted(far).position.x === 0 && far.position.x === 0.5, 'moved: known, and its picture stays as it was fitted');
+  ok(!O.movedSince({ ...a2, name: 'other', throwDist: 9, focus: 3 }), 'a name or the focus is no move');
+  ok(JSON.stringify(O.normalizeRig(JSON.parse(JSON.stringify(got.rig)))) === JSON.stringify(got.rig), 'the fit survives save and open');
+}
 
 if (bad) { console.error(`\n${bad} of ${n} projector optics checks failed`); process.exit(1); }
 console.log(`✓ projector optics: ${n} checks`);

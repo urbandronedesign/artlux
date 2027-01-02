@@ -153,6 +153,19 @@ class BakeCamera extends THREE.Camera {
   updateProjectionMatrix(): void { /* the projection is supplied, not derived */ }
 }
 
+/** Every mesh of a caster that a bake may draw: one rule for all of them. */
+export function eachVenueMesh(root: THREE.Object3D, use: (mesh: THREE.Mesh) => void): void {
+  root.updateWorldMatrix(true, true);
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!(mesh as { isMesh?: boolean }).isMesh) return;
+    // The depth pass's proxies live in the same trees and must not be baked as if geometry.
+    if (mesh.userData['artluxDepthProxy']) return;
+    if (!mesh.visible) return;                    // a hidden model is not lit, so it is not baked
+    use(mesh);
+  });
+}
+
 // ── The pass both bakes share ───────────────────────────────────────────────────────────────────
 
 /**
@@ -191,13 +204,7 @@ function offscreenPass(
       // other's coordinates.
       const material = materialFor(c.id);
       materials.push(material);
-      c.object.updateWorldMatrix(true, true);
-      c.object.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!(mesh as { isMesh?: boolean }).isMesh) return;
-        // The depth pass's proxies live in the same trees and must not be baked as if geometry.
-        if (mesh.userData['artluxDepthProxy']) return;
-        if (!mesh.visible) return;                    // a hidden model is not lit, so it is not baked
+      eachVenueMesh(c.object, (mesh) => {
         const m = new THREE.Mesh(mesh.geometry, material);
         m.matrixAutoUpdate = false;
         m.matrix.copy(mesh.matrixWorld);

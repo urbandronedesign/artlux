@@ -849,6 +849,15 @@ export interface ProjectorModelSpec {
   lenses: ProjectorLensSpec[];
 }
 
+/** Where a projector stood, and how its lens was set, when its picture was worked out. */
+export interface ProjectorAim {
+  modelId: string; lensId: string;
+  position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number };
+  zoom: number; shift: [number, number]; mount: 'table' | 'ceiling'; throwDist: number;
+}
+/** PLANNED, never a calibration: this projector shows what the model `modelId` would wear of the surface `surfaceId`, as seen from `from`. */
+export interface ProjectorWrap { modelId: string; surfaceId: string; from: ProjectorAim }
+
 export interface PlacedProjector {
   id: string;
   name: string;
@@ -863,6 +872,7 @@ export interface PlacedProjector {
   throwDist: number;               // metres from the front to the screen; measured on the venue when the picture hits it
   focus?: number;                  // metres from the front where the picture is sharp; absent: at throwDist
   visible: boolean;
+  wrap?: ProjectorWrap;            // its picture follows a model instead of lying flat; for the simulation
 }
 
 /** Someone standing in the light: `position` is where their feet are. They shadow the picture and light nothing else. */

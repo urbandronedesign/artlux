@@ -13900,6 +13900,23 @@ check(
 );
 
 check(
+  'a picture planned on a model stays a plan, is read pixel by pixel, and is turned the right way up once',
+  'The map of a placed projector says for each pixel which place of the picture it shows. Blended between two pixels it smears the picture from a column to the wall behind; ' +
+  'a model that wears content already has its uv turned over, and turning it twice shows the picture upside down; and a map that reached an output or a calibration would be a real projector playing a guess. Nothing throws.',
+  () => {
+    const W = stripComments(read('src/renderer/components/Simulator3D/wrapBake.ts')), P = stripComments(read('src/renderer/components/Simulator3D/ProjectedPicture.tsx')), M = stripComments(read('src/renderer/components/Simulator3D/modelScreens.ts')), F = stripComments(read('src/renderer/services/pictureFit.ts')), problems = [];
+    if (!/texture\.minFilter = texture\.magFilter = THREE\.NearestFilter/.test(W)) problems.push('the map is no longer read pixel by pixel');
+    if (!/userData = \{ vUp: true \}/.test(M) || !/!g\.userData\.vUp/.test(P)) problems.push('a model that wears content is turned over twice');
+    const w = F.slice(F.indexOf('export function wrapPictures'), F.indexOf('export function wrapState'));
+    if (!w || /outputs|calibration|enabled/.test(w)) problems.push('fitting on a model touches outputs, which undo does not take back');
+    if (!/p: asFitted\(q\.p\)/.test(P)) problems.push('the map is made from where the projector stands now, so a moved one never shows its error');
+    const users = ['src/renderer/projector/ProjectorApp.tsx', 'plugins/calibration/src/mpcdiData.ts', 'plugins/calibration/src/ProjectorScene.tsx'].filter((f) => /wrapBake|\.wrap\b/.test(stripComments(read(f))));
+    if (users.length) problems.push(`a planned picture reaches a real output or a calibration file: ${users.join(', ')}`);
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'people and machines standing in the light stay out of the venue',
   'They cast shadows through the same depth pass as the venue. If registeredCasters() returned them, a visitor would be baked into a calibration ' +
   'file and measured as the wall a projector throws on; on the venue\'s own layer they would also shadow projected mapping. Nothing throws.',

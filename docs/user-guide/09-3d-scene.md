@@ -929,6 +929,22 @@ soft edge as wide as the overlap. A projector without an output gets a new one, 
 it again after you moved a machine. A projector that looks at a slant, or past every flat screen, is left alone and named.
 Outputs are not part of undo: to go back, move the projector back and press it again.
 
+**Fit the pictures on a building or an object.** A flat picture is right at one depth only: on a building, a line breaks between
+a column and the wall behind it. Load the model, with a UV map that fits your picture ([show content on an
+object](#show-content-on-an-object)), and place the projectors. Under the list, choose the model in **Pictures on**, choose the
+surface to show in **Picture**, and press **Fit the pictures**:
+
+- Each projector shows its own view of the picture, so that the picture lands on the edges of the model.
+- Where pictures overlap, the light is shared out on the model itself, and a part that one projector cannot reach gets all of its
+  light from the other. Projectors that stand on the same picture to make it brighter still add up.
+- The light falls on this model only, not on the ground or the houses around it.
+
+If you move a projector afterwards, the picture breaks as it would on site, and the list names the projector. Press the button
+again to fit it. To go back to a flat picture, choose **Flat screens** and press the button, or undo.
+
+This is for the simulation only. A real output keeps its flat picture until it is calibrated; then it draws the model by
+itself. At most 15 projectors can be fitted on models.
+
 **See the shadows.** Whatever stands in the light throws a shadow: the venue, the other projectors, and people. Press the
 person beside **+** on the **Projectors** list to stand someone in the room, 1.8 m tall unless you type another height, and move
 them with the gizmo. Their shadow shows where a visitor hides the picture.

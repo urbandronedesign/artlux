@@ -164,8 +164,9 @@ export interface EditorActions {
   // Placed projectors (services/projectorRig): each call is one undo step.
   /** From the library, or a model just typed. Without words: the first of the library. */
   addProjector(modelId?: string, lensId?: string, typed?: ProjectorModelSpec): void;
-  /** Cut the picture and the soft edges to where the projectors stand; make the outputs that are missing, off. */
-  fitPictures(): void;
+  /** Cut the picture and the soft edges to where the projectors stand; make the outputs that are missing, off.
+   *  `on`: each shows what this model wears of this surface instead, as seen from where it stands (services/pictureFit wrapPictures). */
+  fitPictures(on?: { modelId: string; surfaceId: string }): void;
   selectProjector(id: string | null): void;
   updateProjector(id: string, patch: Partial<PlacedProjector>): void;
   /** A projector, or someone standing in the room. */

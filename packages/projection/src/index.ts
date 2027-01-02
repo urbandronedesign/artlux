@@ -5,3 +5,4 @@ export * from './library.ts';
 export * from './models.ts';
 export * from './light.ts';
 export * from './plan.ts';
+export * from './wrap.ts';

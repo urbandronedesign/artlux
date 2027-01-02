@@ -10,7 +10,7 @@
 import type { AssistantTool } from '@artlux/sdk/renderer';
 import type { AssetEntry, DocChunk, FixtureProfileSummary, ProjectData, ProjectorModelSpec, ProjectorOutput, ProjectorRig, SceneModel, TrackingZone } from '../../../shared/protocol';
 import { isFilePath, mapAssetPaths } from '../../../shared/assetPaths';
-import { softEdgeWords, bestRoom, findSetups, reportRig, type RigReport, type Room, SHIPPED_PROJECTORS } from '@artlux/projection';
+import { movedSince, softEdgeWords, bestRoom, findSetups, reportRig, type RigReport, type Room, SHIPPED_PROJECTORS } from '@artlux/projection';
 import type { AudioMix, Controller, Cue, CueBank, Fixture, FixtureGroup, Scene, SmTransition, SmTrigger, StateMachine, Surface, SurfaceContent, Timeline, VideoClip } from '../types';
 import { crossKindPatches, destKey, findCollisions, fixtureFootprint, fixtureSpans, resolveDest, universeCapacity, type DestDefaults, type ProfileMap } from '../services/addressing';
 import { isLight } from '../services/fixtureKind';
@@ -152,7 +152,7 @@ const screenLine = (s: RigReport['screens'][number]): string => `- screen ${q(s.
 function rigLines(d: Doc): string[] {
   const rep = beams(d);
   return [...d.rig.projectors.map((p) => {
-    const m = rep.machines.find((x) => x.id === p.id), where = `at ${at(p.position)}, hung ${p.mount === 'ceiling' ? 'upside down' : 'upright'}`;
+    const m = rep.machines.find((x) => x.id === p.id), where = `at ${at(p.position)}, hung ${p.mount === 'ceiling' ? 'upside down' : 'upright'}${p.wrap ? `; PLANNED, in the simulation only: its picture follows the model ${q(byId(d.models, p.wrap.modelId)?.name ?? 'that is no longer there')}, its overlaps are evened out there instead of by a soft edge${movedSince(p) ? ', and it was MOVED since, so the picture no longer fits until the person presses Fit the pictures again' : ''}` : ''}`;
     return m ? `- placed projector ${q(p.name)}: ${m.model} with the lens ${m.lens}${m.lumens ? `, ${m.lumens} lumens` : ''}, ${where}; picture ${m2(m.picture[0])} x ${m2(m.picture[1])} from ${m2(m.throwDist)}; lights ${m.lights.map(q).join(', ') || 'no screen'}; lens shift used: ${pct(m.shiftUsed[0])} sideways, ${pct(m.shiftUsed[1])} up or down of what the lens can`
       : `- placed projector ${q(p.name)}, ${where}: ${p.visible ? 'its model is not in the project' : 'hidden, so it is not counted'}`;
   }), ...rep.screens.map(screenLine), ...overlapLines(d, rep), ...(rep.unseen.length ? [`Not calculated, because only flat screens are: ${rep.unseen.map(q).join(', ')}`] : [])];
@@ -164,7 +164,9 @@ function rigFaults(d: Doc, faults: string[], maybe: string[]): void {
   for (const [a, b] of rep.touching) faults.push(`The placed projectors ${q(a)} and ${q(b)} stand in each other, or nearer than 10 cm.`);
   for (const m of rep.machines) {
     for (const b of m.blockedBy) faults.push(`The body of ${q(b.name)} stands in the light of ${q(m.name)}: ${b.share < 0.01 ? 'under 1%' : pct(b.share)} of its picture is lost.`);
-    if (!m.lights.length) maybe.push(`The light of the placed projector ${q(m.name)} falls on no flat screen.`);
+    const own = byId(d.rig.projectors, m.id);
+    if (own?.wrap) { if (movedSince(own)) maybe.push(`The placed projector ${q(m.name)} was moved since its picture was fitted on the model, so the picture no longer fits.`); }
+    else if (!m.lights.length) maybe.push(`The light of the placed projector ${q(m.name)} falls on no flat screen.`);
     if (Math.max(...m.shiftUsed) > 1.001) faults.push(`The placed projector ${q(m.name)} needs more lens shift than its lens has.`);
   }
   for (const s of rep.screens) {

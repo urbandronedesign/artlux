@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlacedProjector, ProjectorRig, RigPerson } from '../../../../shared/protocol';
-import { projectorK, resolveProjector, throwLine } from '@artlux/projection';
+import { asFitted, projectorK, resolveProjector, throwLine } from '@artlux/projection';
 import { useDocSlice } from '../../state/docStore';
 import { ProjectedLight, venueObjects, type LitProjector } from './ProjectedPicture';
-import { registerDepthCaster, unregisterDepthCaster } from './projectorDepth';
-import { setVenueRay } from '../../services/venueRay';
+import { registerDepthCaster, registeredCasters, unregisterDepthCaster } from './projectorDepth';
+import { setVenueHit } from '../../services/venueRay';
 import { useWaiting } from '../../assistant/proposalStore';
 import { modelScaleXYZ } from '../../../../shared/protocol';
 
@@ -143,13 +143,15 @@ const VenueRay: React.FC = () => {
   const scene = useThree((s) => s.scene);
   useEffect(() => {
     const ray = new THREE.Raycaster();
-    setVenueRay((o, d) => {
+    setVenueHit((o, d) => {
       const shown = venueObjects(scene);
       shown.forEach((x) => x.updateWorldMatrix(true, true));
       ray.set(new THREE.Vector3(...o), new THREE.Vector3(...d));
-      return ray.intersectObjects(shown, true)[0]?.distance ?? null;
+      const hit = ray.intersectObjects(shown, true)[0]; if (!hit) return null;
+      const of = registeredCasters().find((c) => { for (let n: THREE.Object3D | null = hit.object; n; n = n.parent) if (n === c.object) return true; return false; });
+      return { distance: hit.distance, id: of?.id ?? '' };
     });
-    return () => setVenueRay(null);
+    return () => setVenueHit(null);
   }, [scene]);
   return null;
 };
@@ -228,20 +230,24 @@ const Proposed: React.FC<{ rig: ProjectorRig }> = ({ rig }) => {
 };
 
 export const PlacedProjectors: React.FC<Omit<ItemProps, 'p' | 'selected'> & { selectedId: string | null }> = ({ selectedId, ...rest }) => {
-  const outputs = useDocSlice('projectorOutputs');
+  const outputs = useDocSlice('projectorOutputs'), scene3D = useDocSlice('scene3D'), surfaces = useDocSlice('surfaces');
+  const wearable = useMemo(() => new Set([...(scene3D.models ?? []).map((m) => m.id), ...surfaces.map((s) => s.id)]), [scene3D.models, surfaces]);
+  const planes = useMemo(() => new Set((scene3D.models ?? []).filter((m) => m.kind === 'plane').map((m) => m.id)), [scene3D.models]);
   const { projectors, models, people = [] } = rest.rig;
   // A calibrated output draws the venue itself, so its flat picture stays away; its light still counts in lux.
   const list = useMemo(() => projectors.filter((p) => p.visible).flatMap((p): LitProjector[] => {
     const r = resolveProjector(models, p);
-    return r ? [{ p, ...r, output: outputs.find((o) => o.surfaceId === p.outputId && !(o.useCalibration && o.calibration?.poseRms != null)) }] : [];
-  }), [projectors, models, outputs]);
+    // The model or the picture is gone from the project: the flat picture is back.
+    if (p.wrap && !(wearable.has(p.wrap.modelId) && wearable.has(p.wrap.surfaceId))) p = { ...p, wrap: undefined };
+    return r ? [{ p, ...r, fitted: p.wrap && (resolveProjector(models, asFitted(p)) ?? r), calibrated: outputs.some((o) => o.surfaceId === p.outputId && o.useCalibration && o.calibration?.poseRms != null), output: outputs.find((o) => o.surfaceId === p.outputId && !(o.useCalibration && o.calibration?.poseRms != null)) }] : [];
+  }), [projectors, models, outputs, wearable]);
   return (
     <>
       <VenueRay />
       <Proposed rig={rest.rig} />
       {rest.rig.projectors.map((p) => <ProjectorObject key={p.id} p={p} selected={p.id === selectedId} {...rest} />)}
       {people.map((q) => <PersonObject key={q.id} q={q} selected={q.id === selectedId} {...rest} />)}
-      {!rest.picking && list.length > 0 && <ProjectedLight list={list} />}
+      {!rest.picking && list.length > 0 && <ProjectedLight list={list} planes={planes} />}
     </>
   );
 };

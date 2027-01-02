@@ -98,8 +98,8 @@ export const scene3dHelp: HelpEntry[] = [
   {
     id: 'scene3d.fit-pictures',
     title: 'Fit the pictures',
-    short: 'Give each projector the part of the picture that lands where it points.',
-    body: 'Calculates from where the projectors stand which part of the picture each one shows, and how wide its soft edge is. Press it again after you move one. A projector without an output gets one, switched off, with a test picture to replace by yours. Projectors that look at a slant are left alone. Undo does not take back the outputs and soft edges.',
+    short: 'Give each projector the part of the picture that lands where it points, on a flat screen or on a model.',
+    body: 'Calculates from where the projectors stand which part of the picture each one shows, and how wide its soft edge is. Press it again after you move one. A projector without an output gets one, switched off, with a test picture to replace by yours. Projectors that look at a slant are left alone. Undo does not take back the outputs and soft edges. With a model chosen in Pictures on, each projector shows what the model wears, as seen from where it stands, and overlaps are evened out on the model. That is for the simulation only, and undo takes it back.',
     group: '3D Scene',
     keywords: ['fit', 'slice', 'soft edge', 'overlap', 'blend', 'output', 'projector'],
   },
