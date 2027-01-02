@@ -7931,6 +7931,22 @@ check(
 );
 
 check(
+  'ArtLux Calibrator never asks for the audio plugin it is built without',
+  'The Calibrator has no audio plugin in main (src/main/host/plugins.ts), so an invoke on an audio: channel is refused ' +
+  'and main logs "No handler registered" with a stack. Nothing breaks on screen, and the log of every launch starts with ' +
+  'errors that are not faults (found 2027-01-02).',
+  () => {
+    const calList = (read('src/main/host/plugins.ts').match(/__ARTLUX_APP__ === 'calibrator' \? \[([^\]]*)\]/) || [])[1];
+    if (calList == null) return 'src/main/host/plugins.ts has no Calibrator plugin list';
+    if (/\baudio\b/.test(calList)) return null;   // it carries the plugin now: asking is right
+    const problems = [];
+    if (!/if \(__ARTLUX_APP__ === 'calibrator'\) return;\s*window\.artlux\?\.pluginInvoke\?\.\('audio:available'\)/.test(read('src/renderer/App.tsx'))) problems.push('App.tsx asks audio:available in the Calibrator');
+    if (!/let absent = [^;\n]*__ARTLUX_APP__ === 'calibrator';/.test(read('plugins/shader/src/audioTap.ts'))) problems.push('the shader audio tap asks audio:getSpectrum in the Calibrator');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the UV checker is never the default shader, and its regeneration never enters the undo history',
   'Suite plan Phase 3, decision 13: the UV checker\'s code is GENERATED from the project and rewritten ' +
   'when the project changes. Two silent ways to get that wrong: put it first in STARTERS, and every ' +

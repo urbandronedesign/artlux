@@ -27,6 +27,7 @@ react-three-fiber, Rust (napi-rs), and a native engine in Rust (wgpu, Windows on
 
 ```bash
 npm run dev             # Show, with hot reload of the renderer
+npm run dev:calibrator  # the Calibrator, the same way; it shares Show's profile, so close Show first
 npm run verify          # guards, doc guards, type check: run it before every commit
 npm run build           # main + preload + renderer; needed after a new HTML entry, a dependency or a native change
 npm run build:native    # Rust crates → native/*/*.node (gitignored)

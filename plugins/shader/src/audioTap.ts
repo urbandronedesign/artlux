@@ -43,9 +43,10 @@ export function setDamping(bandFall: number, beatFall: number): void {
 
 let ipc: PluginIpc | null = null;
 let polling = false;
-// The audio plugin is not in this app at all (ArtLux Calibrator ships without it). Main plugins
-// register their IPC before any window loads, so a missing handler never turns up later: stop asking.
-let absent = false;
+// The audio plugin is not in this app at all. ArtLux Calibrator is built without it, so there the first ask is
+// never made: even one is an error with a stack in the log. Any other app finds out from the answer: main plugins
+// register their IPC before any window loads, so a missing handler never turns up later, and it stops asking.
+let absent = typeof __ARTLUX_APP__ !== 'undefined' && __ARTLUX_APP__ === 'calibrator';
 const bands = new Float32Array(BAND_COUNT);   // enveloped — what shaders read
 const raw = new Float32Array(BAND_COUNT);     // last value from the engine
 let level = 0;

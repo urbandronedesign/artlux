@@ -630,6 +630,7 @@ authoring loader); `ARTLUX_APP` / `HAS_CALIBRATION_AUTHORING` are fine for behav
 
 | | ArtLux Show | ArtLux Calibrator |
 |---|---|---|
+| Run with hot reload | `npm run dev` (the combined app, which has all of Show) | `npm run dev:calibrator` |
 | Build / package | `npm run package:show[:dir]` | `npm run package:calibrator[:dir]` |
 | Output | `release/show/` | `release/calibrator/` |
 | Calibration authoring | none — no authoring chunk, no `calib.node`, no OpenCV; `--calibrate` is logged and ignored | always on |

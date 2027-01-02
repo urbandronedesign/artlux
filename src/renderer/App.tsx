@@ -4880,7 +4880,9 @@ const App: React.FC = () => {
   // The native audio engine graceful-degrades into PERFECT SILENCE, so nothing else in the app announces
   // its absence — the mixer draws a healthy UI over a silent room. Probe once; an addon cannot appear
   // mid-session. On rejection we stay `null` and say NOTHING. Wave 3 acceptance test 0.3.
+  // Not in the Calibrator: it is built without the audio plugin, so nobody answers and main logs an error.
   useEffect(() => {
+      if (__ARTLUX_APP__ === 'calibrator') return;
       window.artlux?.pluginInvoke?.('audio:available')
           .then(v => setAudioAvailable(!!v))
           .catch(() => {});
