@@ -346,7 +346,7 @@ size, and a 3D body true to size.
   Typed projectors are kept in the preferences (`services/myProjectors.ts`), as fixture templates are.
 - **No drawing and no two-measurement entry in the form yet** (§4d), and no import or export of a library file.
 
-**In the library (2027-01-02):** Panasonic 10 models, Epson 16, Optoma 11, BenQ 10. Barco: none, its site refuses automated reading and
+**In the library (2027-01-02):** Panasonic 10 models, Epson 16, Optoma 11, BenQ 10, Vivitek 5. Barco: none, its site refuses automated reading and
 the sheets found elsewhere do not say what their shift percentages count.
 
 **Open:** nothing has been tried on a real projector. The combined limit of both shifts (an octagon on most lenses) is not modelled.

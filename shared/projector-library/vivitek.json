@@ -1,0 +1,125 @@
+{
+  "maker": "Vivitek",
+  "models": [
+    {
+      "name": "DU6198Z",
+      "chip": [1920, 1200],
+      "lumens": 8500,
+      "size": [500, 205, 580],
+      "weightKg": 26.4,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "front",
+      "shiftBasis": "full",
+      "defaultLens": "D86-1519",
+      "source": ["https://www.vivitekcorp.com/files/20230713112246925.pdf", "https://www.vivitekcorp.com/files/20231212152539513.pdf", "https://www.vivitekcorp.com/product_details/9F54FED0F6B2", "https://www.vivitekusa.com/productdetail/DU7299Z-BK/ (lens datasheet V02 2023-12-06; user manual v1.0; DU7299Z-BK datasheet)"],
+      "lenses": [
+        {"name": "D86-04705", "ratio": [0.47, 0.5], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-0711", "ratio": [0.77, 1.1], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1113", "ratio": [1.1, 1.3], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1216", "ratio": [1.25, 1.6], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1519", "ratio": [1.54, 1.93], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1929", "ratio": [1.93, 2.9], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D88-SMLZ01", "ratio": [2.22, 3.67], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D88-LOZ101", "ratio": [3.58, 5.38], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D88-LOZ201", "ratio": [5.31, 8.26], "shiftV": [-15, 55], "shiftH": [-5, 5]}
+      ]
+    },
+    {
+      "name": "DU6298Z",
+      "chip": [1920, 1200],
+      "lumens": 10000,
+      "size": [500, 205, 580],
+      "weightKg": 26.8,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "front",
+      "shiftBasis": "full",
+      "defaultLens": "D86-1519",
+      "source": ["https://www.vivitekcorp.com/files/20230713112246925.pdf", "https://www.vivitekcorp.com/files/20231212152539513.pdf", "https://www.vivitekcorp.com/product_details/9F54FED0F6B2", "https://www.vivitekusa.com/productdetail/DU7299Z-BK/ (lens datasheet V02 2023-12-06; user manual v1.0; DU7299Z-BK datasheet)"],
+      "lenses": [
+        {"name": "D86-04705", "ratio": [0.47, 0.5], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-0711", "ratio": [0.77, 1.1], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1113", "ratio": [1.1, 1.3], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1216", "ratio": [1.25, 1.6], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1519", "ratio": [1.54, 1.93], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D86-1929", "ratio": [1.93, 2.9], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D88-SMLZ01", "ratio": [2.22, 3.67], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D88-LOZ101", "ratio": [3.58, 5.38], "shiftV": [-15, 55], "shiftH": [-5, 5]},
+        {"name": "D88-LOZ201", "ratio": [5.31, 8.26], "shiftV": [-15, 55], "shiftH": [-5, 5]}
+      ]
+    },
+    {
+      "name": "DU7099Z",
+      "chip": [1920, 1200],
+      "lumens": 7600,
+      "size": [470, 202, 517],
+      "weightKg": 20.6,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "front",
+      "shiftBasis": "full",
+      "defaultLens": "D86-1519",
+      "source": ["https://www.vivitekusa.com/productdetail/DU7299Z-BK/ (lens datasheet V02 2023-12-06; user manual v1.0; DU7299Z-BK datasheet)", "https://www.vivitekcorp.com/files/20231123172155482.pdf"],
+      "lenses": [
+        {"name": "D86-04705", "ratio": [0.47, 0.5], "shiftV": [-50, 70], "shiftH": [-5, 5]},
+        {"name": "D86-0711", "ratio": [0.77, 1.1], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1113", "ratio": [1.1, 1.3], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1216", "ratio": [1.25, 1.6], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1519", "ratio": [1.54, 1.93], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1929", "ratio": [1.93, 2.9], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-SMLZ01", "ratio": [2.22, 3.67], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-LOZ101", "ratio": [3.58, 5.38], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-LOZ201", "ratio": [5.31, 8.26], "shiftV": [-50, 70], "shiftH": [-15, 15]}
+      ]
+    },
+    {
+      "name": "DU7199Z",
+      "chip": [1920, 1200],
+      "lumens": 8600,
+      "size": [470, 202, 517],
+      "weightKg": 20.6,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "front",
+      "shiftBasis": "full",
+      "defaultLens": "D86-1519",
+      "source": ["https://www.vivitekusa.com/productdetail/DU7299Z-BK/ (lens datasheet V02 2023-12-06; user manual v1.0; DU7299Z-BK datasheet)", "https://www.vivitekcorp.com/files/20231123172155482.pdf"],
+      "lenses": [
+        {"name": "D86-04705", "ratio": [0.47, 0.5], "shiftV": [-50, 70], "shiftH": [-5, 5]},
+        {"name": "D86-0711", "ratio": [0.77, 1.1], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1113", "ratio": [1.1, 1.3], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1216", "ratio": [1.25, 1.6], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1519", "ratio": [1.54, 1.93], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1929", "ratio": [1.93, 2.9], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-SMLZ01", "ratio": [2.22, 3.67], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-LOZ101", "ratio": [3.58, 5.38], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-LOZ201", "ratio": [5.31, 8.26], "shiftV": [-50, 70], "shiftH": [-15, 15]}
+      ]
+    },
+    {
+      "name": "DU7299Z",
+      "chip": [1920, 1200],
+      "lumens": 9600,
+      "size": [470, 202, 517],
+      "weightKg": 23.5,
+      "per": "diagonal-in",
+      "aspect": [16, 10],
+      "from": "front",
+      "shiftBasis": "full",
+      "defaultLens": "D86-1519",
+      "source": ["https://www.vivitekusa.com/productdetail/DU7299Z-BK/ (lens datasheet V02 2023-12-06; user manual v1.0; DU7299Z-BK datasheet)", "https://www.vivitekcorp.com/files/20231123172155482.pdf"],
+      "lenses": [
+        {"name": "D86-04705", "ratio": [0.47, 0.5], "shiftV": [-50, 70], "shiftH": [-5, 5]},
+        {"name": "D86-0711", "ratio": [0.77, 1.1], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1113", "ratio": [1.1, 1.3], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1216", "ratio": [1.25, 1.6], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1519", "ratio": [1.54, 1.93], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D86-1929", "ratio": [1.93, 2.9], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-SMLZ01", "ratio": [2.22, 3.67], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-LOZ101", "ratio": [3.58, 5.38], "shiftV": [-50, 70], "shiftH": [-15, 15]},
+        {"name": "D88-LOZ201", "ratio": [5.31, 8.26], "shiftV": [-50, 70], "shiftH": [-15, 15]}
+      ]
+    }
+  ]
+}
