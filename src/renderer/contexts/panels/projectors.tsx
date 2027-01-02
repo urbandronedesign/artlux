@@ -14,8 +14,7 @@ import { help } from '../../services/helpBus';
 import { LIGHT, allModels } from '../../services/projectorRig';
 import { forget, useMyProjectors } from '../../services/myProjectors';
 import { searchProjectors } from '../../services/projectorSearch';
-import { modelProblems, resolveProjector, shiftFromSheet, shiftLimits, widthAt, zoomFor } from '../../../../shared/projectorOptics';
-import { focusOf } from '../../../../shared/projectionLight';
+import { modelProblems, resolveProjector, shiftFromSheet, shiftLimits, widthAt, zoomFor, focusOf } from '@artlux/projection';
 import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, RigPerson } from '../../../../shared/protocol';
 
 const numCls = 'num w-20 bg-surface-0 border border-line-1 rounded-sm px-1.5 py-1 text-right text-fg-1 focus:border-accent';

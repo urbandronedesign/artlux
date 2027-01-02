@@ -1,0 +1,12 @@
+{
+  "name": "@artlux/projection",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Projectors, lenses and the light they throw: the makers' library, the lens arithmetic, lux and focus, and the planner of a wall or a room. Pure: it knows nothing of an app, its project file or its 3D view.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

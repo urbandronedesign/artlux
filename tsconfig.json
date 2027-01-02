@@ -32,6 +32,9 @@
       "@artlux/sdk/renderer": [
         "./packages/sdk/src/renderer.ts"
       ],
+      "@artlux/projection": [
+        "./packages/projection/src/index.ts"
+      ],
       "@artlux/tracking": [
         "./packages/tracking/src/index.ts"
       ],

@@ -818,7 +818,7 @@ export interface ProjectorBlend {
 
 // ─── PLACED PROJECTORS (plans/projector-library.md) ───
 // Real machines standing in the venue: what they are (a model with its lenses) and where they hang. Planning data and
-// the calibration's starting point; NEVER a calibration. What the numbers mean, and every conversion: projectorOptics.ts.
+// the calibration's starting point; NEVER a calibration. What the numbers mean, and every conversion: packages/projection.
 
 /** One lens ON one body (makers publish these numbers per pair). `wide`/`tele`: [a, b] of distance = a · width + b, metres. */
 export interface ProjectorLensSpec {

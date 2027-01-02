@@ -5,7 +5,7 @@ description: Design a projection setup before a job - choose projectors and lens
 
 # Projection design → a rig that can be hung
 
-The numbers come from the planner (`shared/projectionPlan.ts`) and the library, never from memory. A plausible plan that
+The numbers come from the planner (`packages/projection/src/plan.ts`) and the library, never from memory. A plausible plan that
 was not calculated fails on site, in front of a crew.
 
 ## What a good plan is, in this order

@@ -1,13 +1,13 @@
 // Everything that must be true of ArtLux Interactive before a change is accepted: `npm run ix [package…]`.
 // Three independent parts, run at the same time: types, borders between packages, tests.
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path');
-/** Shared with ArtLux Show. */ const SHARED = ['tracking', 'assistant-door'];
+/** Shared with ArtLux Show. */ const SHARED = ['tracking', 'assistant-door', 'projection'];
 const root = path.join(__dirname, '..'), only = process.argv.slice(2).map(n => SHARED.includes(n) ? n : n.replace(/^(ix-)?/, 'ix-'));
-const pk = path.join(root, 'packages'), /* The settings of Show check the types of `tracking`; those of Interactive, which are stricter, check `assistant-door`. */ all = fs.readdirSync(pk).filter(d => d.startsWith('ix-') || SHARED.includes(d));
+const pk = path.join(root, 'packages'), /* The settings of Show check the types of `tracking` and `projection`; those of Interactive, which are stricter, check `assistant-door`. */ all = fs.readdirSync(pk).filter(d => d.startsWith('ix-') || SHARED.includes(d));
 
 // Who may import whom. A package not listed here fails, so a new one is a decision, not an accident.
 const MAY = {
-  'tracking': [], 'assistant-door': [],
+  'tracking': [], 'assistant-door': [], 'projection': [],
   'ix-contracts': [], 'ix-logic': ['ix-contracts'], 'ix-graph': ['ix-contracts'], 'ix-project': ['ix-contracts'], 'ix-table': ['ix-contracts'], 'ix-room': ['ix-contracts'],
   'ix-play': ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-room', 'ix-table'], 'ix-files': [], 'ix-mcp': ['ix-blocks', 'ix-help', 'ix-contracts', 'ix-project', 'ix-logic', 'ix-graph', 'ix-play', 'ix-files', 'ix-content', 'ix-code', 'ix-show', 'ix-puck'],
   'ix-engine': ['ix-contracts', 'ix-room'],
@@ -22,7 +22,7 @@ const MAY = {
   'ix-chat': ['ix-contracts', 'ix-project', 'ix-mcp', 'ix-help'],
   'ix-puck': ['ix-contracts', 'ix-play'], 'ix-canvas': ['ix-contracts', 'ix-project', 'ix-graph', 'ix-puck', 'ix-help', 'ix-content', 'ix-code', 'ix-show'], 'ix-draw': ['ix-contracts'], 'ix-scene': ['ix-contracts', 'ix-graph', 'ix-puck', 'ix-draw'],
 };
-const PURE = ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-project', 'ix-table', 'ix-room', 'ix-play', 'ix-help', 'ix-show', 'tracking'];
+const PURE = ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-project', 'ix-table', 'ix-room', 'ix-play', 'ix-help', 'ix-show', 'tracking', 'projection'];
 // Of a pure package: the files that are not. `disk`: an export of its own, for the main process. `dates`: it turns a time that was handed in into a date, and asks no clock.
 const BUT = { 'ix-show': { 'src/folder.ts': 'disk', 'src/hours.ts': 'dates', 'src/show.d.ts': 'disk' } };
 // What would make the same input give another result, or tie the package to a window.
@@ -47,7 +47,7 @@ function borders() {
       for (const m of src.matchAll(/(?<!['"])\b(?:from|import)\s*\(?\s*['"]([^'"\s]+)['"]/g)) {
         const t = m[1], ix = /^@artlux\/(ix-[a-z]+)/.exec(t);
         if (ix) { if (ix[1] !== p && !MAY[p].includes(ix[1])) bad.push(`${rel}:${at(m.index)} may not import ${ix[1]}`); }
-        else if (/^@artlux\/tracking\b/.test(t)) bad.push(`${rel}:${at(m.index)} may import ${t} only through a door (DOORS)`);
+        else if (/^@artlux\/(tracking|projection)\b/.test(t)) bad.push(`${rel}:${at(m.index)} may import ${t} only through a door (DOORS)`);
         else if (t.startsWith('.')) { const to = path.resolve(path.dirname(f), t); if (!to.startsWith(path.join(pk, p) + path.sep)) bad.push(`${rel}:${at(m.index)} reaches outside its package: ${t}`); }
         else if (pure && !(test && t.startsWith('node:'))) bad.push(`${rel}:${at(m.index)} a pure package may not import ${t}`);
       }

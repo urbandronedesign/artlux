@@ -13858,7 +13858,7 @@ check(
     const problems = [], W = stripComments(read('plugins/calibration/src/ManualWizard.tsx')), C = stripComments(read('src/renderer/contexts/index.tsx')), A = stripComments(read('src/renderer/App.tsx'));
     const from = W.slice(W.indexOf('const startFromPlaced'), W.indexOf('const refineLens'));
     if (!/poseRms: undefined, poseSeeded: placed\.name/.test(from)) problems.push('startFromPlaced no longer stores the placed projector as a starting pose only');
-    if (/throwRatio \* |manualK\(/.test(from)) problems.push('startFromPlaced converts the lens itself instead of using shared/projectorOptics');
+    if (/throwRatio \* |manualK\(/.test(from)) problems.push('startFromPlaced converts the lens itself instead of using packages/projection');
     if (!/p\.mount === 'browser' && \(places \|\| p\.id !== 'core\.browser\.projectors'\)/.test(C) || !/if \(places\) panelRegistry\.register\(detachablePanel\('core\.inspector\.projector'\)\)/.test(C)) problems.push('contexts/index.tsx registers the projector panels in Show');
     for (const h of ['onSelectProjector', 'onCommitProjector']) if (!A.includes(`${h}={__ARTLUX_APP__ === 'show' ? undefined : `)) problems.push(`App hands ${h} to the 3D view in Show`);
     return problems.length ? problems.join('; ') : null;

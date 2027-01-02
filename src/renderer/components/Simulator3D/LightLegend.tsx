@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { LIGHT_STOPS, subscribeProbe, useLightView, type Probe } from '../../services/lightView';
 import { LIGHT } from '../../services/projectorRig';
-import { luminance } from '../../../../shared/projectionLight';
+import { luminance } from '@artlux/projection';
 import type { ProjectorRig } from '../../../../shared/protocol';
 
 // The light view's scale, and what the light does under the pointer. The probe line is written straight into its node: it

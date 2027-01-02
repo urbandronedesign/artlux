@@ -7,8 +7,7 @@
 import { nextNumberedName } from '@artlux/sdk/renderer';
 import type { PlacedProjector, ProjectorModelSpec, ProjectorOutput, ProjectorRig, SceneModel } from '../../../shared/protocol';
 import { defaultProjectorOutput, defaultSoftEdge, modelBindings } from '../../../shared/protocol';
-import { bestRoom, faceScreen, fillScreen, findSetups, pictureLayout, reportRig, screenRay, screenSize, type RigReport, type Setup } from '../../../shared/projectionPlan';
-import { resolveProjector, widthAt, zoomFor } from '../../../shared/projectorOptics';
+import { bestRoom, faceScreen, fillScreen, findSetups, pictureLayout, reportRig, screenRay, screenSize, type RigReport, type Setup, resolveProjector, widthAt, zoomFor } from '@artlux/projection';
 import * as rigEdit from '../services/projectorRig';
 
 export interface Desk { models: SceneModel[]; rig: ProjectorRig }

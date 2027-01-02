@@ -1,9 +1,9 @@
-// FROM WHERE THE PROJECTORS STAND TO WHAT EACH ONE PLAYS: the part of the picture, and the soft edge (shared/projectionPlan.ts
+// FROM WHERE THE PROJECTORS STAND TO WHAT EACH ONE PLAYS: the part of the picture, and the soft edge (packages/projection/src/plan.ts
 // pictureLayout). A person presses "Fit the pictures"; an assistant cannot, because outputs are not in undo. New outputs are OFF.
 // Pure; App applies it.
 
 import { defaultProjectorOutput, defaultSoftEdge, type ProjectorOutput, type ProjectorRig, type SceneModel } from '../../../shared/protocol';
-import { coverOf, pictureLayout, within, type Rect } from '../../../shared/projectionPlan';
+import { coverOf, pictureLayout, within, type Rect } from '@artlux/projection';
 import type { Surface, SurfaceContent } from '../types';
 import { uvCheckerContent } from './testSource';
 

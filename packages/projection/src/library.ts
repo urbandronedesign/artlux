@@ -1,11 +1,11 @@
-// A LIBRARY FILE (shared/projector-library/<maker>.json) → ProjectorModelSpec.
+// A LIBRARY FILE (library/<maker>.json) → ProjectorModelSpec.
 //
 // The files hold what the maker PRINTED, in the maker's own units and conventions, so an entry can be compared with its
 // sheet by eye; every conversion is here. How to add one: .claude/skills/projector-specs/SKILL.md. Checked by
 // scripts/test-projector-optics.cjs, which recomputes each printed distance table.
 
-import type { ProjectorLensSpec, ProjectorModelSpec } from './protocol';
-import { shiftFromSheet } from './projectorOptics';
+import type { ProjectorLensSpec, ProjectorModelSpec } from './types.ts';
+import { shiftFromSheet } from './optics.ts';
 
 /** One row of a printed distance table, metres: `size` in the file's `per` unit, shortest and longest distance. */
 export type ThrowRow = [size: number, wide: number, tele: number];

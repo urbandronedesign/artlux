@@ -3,8 +3,7 @@
 // always stays inside its lens (zoom, shift), and the project always carries the models it uses.
 
 import type { PlacedProjector, ProjectorModelSpec, ProjectorRig, RigPerson } from '../../../shared/protocol';
-import { clampShift, modelProblems, pictureRay, resolveProjector, throwLine } from '../../../shared/projectorOptics';
-import { FIRST_PROJECTOR, SHIPPED_PROJECTORS } from '../../../shared/projectorModels';
+import { clampShift, modelProblems, pictureRay, resolveProjector, throwLine, FIRST_PROJECTOR, SHIPPED_PROJECTORS } from '@artlux/projection';
 
 /** Distance along a ray to the venue, or null when it hits nothing. The 3D view answers (services/venueRay). */
 export type RayFn = (origin: [number, number, number], dir: [number, number, number]) => number | null;

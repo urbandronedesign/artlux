@@ -1,6 +1,6 @@
 ---
 name: projector-specs
-description: Read a video projector maker's own spec sheets and add its projectors and lenses to ArtLux's projector library (shared/projector-library/<maker>.json). Use when asked to add, update or check projectors, lenses, throw ratios, lens shift or body sizes in the library.
+description: Read a video projector maker's own spec sheets and add its projectors and lenses to ArtLux's projector library (packages/projection/library/<maker>.json). Use when asked to add, update or check projectors, lenses, throw ratios, lens shift or body sizes in the library.
 ---
 
 # Projector specs → the library
@@ -52,7 +52,7 @@ Then lens shift per lens, chip resolution, light output, body W × H × D, weigh
 
 ## The file
 
-`shared/projector-library/<maker>.json`, one object per maker; types and comments in `shared/projectorLibrary.ts`, a complete
+`packages/projection/library/<maker>.json`, one object per maker; types and comments in `packages/projection/src/library.ts`, a complete
 example in `panasonic.json`. Keep its layout: one line per field, one line per lens. Values as printed, in the maker's
 convention: the code converts.
 
@@ -80,7 +80,7 @@ convention: the code converts.
 and bounds the rest. **Never change a number to make it pass**: a failure means something was read wrong (units, column,
 convention) or the sheet has a misprint. Go back to the document; if it cannot be settled, leave that lens out.
 
-Then import the file in `shared/projectorModels.ts` if it is a new maker, and run `npm run verify`.
+Then import the file in `packages/projection/src/models.ts` if it is a new maker, and run `npm run verify`.
 
 ## Report
 

@@ -7,7 +7,7 @@
 
 import type { CalibRig, DisplayInfo, ProjectorOutput } from '../../../shared/protocol';
 import { WINDOWED_DISPLAY } from '../../../shared/protocol';
-import { softEdgeWords } from '../../../shared/projectionLight';
+import { softEdgeWords } from '@artlux/projection';
 import { isStale } from './blendStale';
 import { getHost } from './calibHost';
 import { calibAuditTail } from './calibNative';

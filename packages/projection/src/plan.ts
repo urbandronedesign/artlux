@@ -2,13 +2,11 @@
 // and does anything stand in the way (reportRig); which machine of the library can make a picture from a place (findSetups).
 //
 // Pure. The assistant's tools answer from it and scripts/plan-room.cjs builds rooms with it. It sees what is exactly known:
-// flat screens (SceneModel kind 'plane') and the machines' own bodies. A mesh model is NOT seen, and the report says so.
+// flat screens (SceneItem kind 'plane') and the machines' own bodies. A mesh model is NOT seen, and the report says so.
 
-import { isMeshModel } from './protocol';
-import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, ProjectorOutput, ProjectorRig, SceneModel } from './protocol';
-import { modelScaleXYZ } from './protocol';
-import { clampShift, resolveProjector, rotationOf, shiftLimits, throwLine, zoomFor } from './projectorOptics';
-import { beamOf, type Beam, type Lit, type V3 } from './projectionLight';
+import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, OutputEdge, Rig, RoomScreen, SceneItem } from './types.ts';
+import { clampShift, resolveProjector, rotationOf, shiftLimits, throwLine, zoomFor } from './optics.ts';
+import { beamOf, type Beam, type Lit, type V3 } from './light.ts';
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -40,7 +38,10 @@ function apart(a: Box, b: Box, gap: number): boolean {
 }
 
 interface Screen { id: string; name: string; c: V3; x: V3; y: V3; n: V3; w: number; h: number }
-function screenOf(m: SceneModel): Screen {
+const isMeshModel = (m: SceneItem): boolean => (m.kind ?? 'mesh') === 'mesh';
+/** A scale of 0 would make a screen without a size. */
+const modelScaleXYZ = (m: SceneItem): [number, number, number] => { const s = m.scale > 0 ? m.scale : 1; return m.scaleXYZ ? [m.scaleXYZ[0] || 1e-4, m.scaleXYZ[1] || 1e-4, m.scaleXYZ[2] || 1e-4] : [s, s, s]; };
+function screenOf(m: SceneItem): Screen {
   const r = rotationOf(m.rotation), [sx, sy] = modelScaleXYZ(m);
   return { id: m.id, name: m.name ?? m.id, c: [m.position.x, m.position.y, m.position.z], x: axis(r, 0), y: axis(r, 1), n: axis(r, 2), w: (16 / 9) * sx, h: sy };
 }
@@ -100,7 +101,7 @@ function pixelOn(beam: Beam, chip: readonly [number, number], lit: Lit, q: V3, n
 /** Nearer than this, two machines cannot be hung, cooled or reached. */
 export const GAP = 0.1;
 
-export function reportRig(models: SceneModel[], rig: ProjectorRig, outputs: ProjectorOutput[] = []): RigReport {
+export function reportRig(models: SceneItem[], rig: Rig, outputs: OutputEdge[] = []): RigReport {
   const shown = models.filter((m) => m.visible !== false && !m.vpWorld), screens = shown.filter((m) => m.kind === 'plane').map(screenOf);
   const unknown: string[] = [], all = rig.projectors.filter((p) => p.visible).flatMap((p) => {
     const r = resolveProjector(rig.models, p); if (!r) { unknown.push(p.name); return []; }
@@ -222,7 +223,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** The picture of one side with the spare around it, metres, and its place in the film. */
 export interface SidePicture { side: string; name: string; w: number; h: number; screen: [number, number]; cols: number; rows: number; overlap: [number, number]; map: Rect }
 export interface RoomPlan {
-  models: SceneModel[]; projectors: PlacedProjector[]; machines: ProjectorModelSpec[]; tiles: Tile[]; pictures: SidePicture[];
+  models: RoomScreen[]; projectors: PlacedProjector[]; machines: ProjectorModelSpec[]; tiles: Tile[]; pictures: SidePicture[];
   /** The film: the room unfolded, every side at ONE scale, so nothing is stretched and a metre is a metre everywhere. Metres. */
   film: [number, number];
   /** Free height the hung machines need, metres above the floor. */
@@ -263,7 +264,7 @@ export function planRoom(room: Room, s: Setup, lensHeight: number, spare = 0.03)
     plan.models.push({
       id: `scr_${side.key}`, name: down ? side.name : `${side.name} wall`, kind: 'plane', path: '', position: { x: mm(mx), y: down ? 0 : side.h / 2, z: mm(mz) },
       rotation: { x: down ? -90 : 0, y: side.yaw ?? 0, z: 0 }, scale: 1, scaleXYZ: [side.w / (16 / 9), side.h, 1], visible: true,
-    } as SceneModel);
+    });
     const ov: [number, number] = [cols > 1 ? (cols * pw - tw) / ((cols - 1) * pw) : 0, rows > 1 ? (rows * ph - th) / ((rows - 1) * ph) : 0];
     const fw = cols > 1 ? tw : pw, fh = rows > 1 ? th : ph;
     plan.pictures.push({ side: side.key, name: side.name, w: fw, h: fh, screen: [side.w, side.h], cols, rows, overlap: ov, map: { x: 0, y: 0, w: 1, h: 1 } });
@@ -325,7 +326,7 @@ export interface RoomResult { setup: Setup; total: number; plan: RoomPlan; repor
 export function bestRoom(models: readonly ProjectorModelSpec[], room: Room, lensHeight: number, wish: Pick<Wish, 'minLux' | 'maxPixelMm'> = {}): (RoomResult & { others: Array<{ setup: Setup; total: number }> }) | null {
   const others = findRoomSetups(models, room, lensHeight, wish); let best: RoomResult | null = null;
   for (const { setup, total } of others.slice(0, 12)) {
-    const plan = planRoom(room, setup, lensHeight), report = reportRig(plan.models, { projectors: plan.projectors, models: plan.machines }, plan.tiles.map((t) => ({ surfaceId: t.id, softEdge: t.edge }) as unknown as ProjectorOutput));
+    const plan = planRoom(room, setup, lensHeight), report = reportRig(plan.models, { projectors: plan.projectors, models: plan.machines }, plan.tiles.map((t) => ({ surfaceId: t.id, softEdge: t.edge })));
     const faults = planFaults(plan, report);
     if (!best || faults.length < best.faults.length) best = { setup, total, plan, report, faults };
     if (!faults.length) break;
@@ -339,7 +340,7 @@ export interface PicturePart { projector: string; /** Of the picture of all mach
 export interface ScreenPicture { screen: string; name: string; /** Metres: all its pictures together. */ size: [number, number]; parts: PicturePart[] }
 /** Which machines light which screen, which part of one common picture each must show, and how wide each soft edge is.
  *  `alone`: a machine that looks at a slant, from behind, or past every flat screen. Its picture is no upright rectangle there, so nothing can be cut for it. */
-export function pictureLayout(models: SceneModel[], rig: ProjectorRig): { screens: ScreenPicture[]; alone: string[] } {
+export function pictureLayout(models: SceneItem[], rig: Rig): { screens: ScreenPicture[]; alone: string[] } {
   const screens = models.filter((m) => m.visible !== false && !m.vpWorld && m.kind === 'plane').map(screenOf), alone: string[] = [];
   const at = new Map<string, Array<{ id: string; l: number; r: number; t: number; b: number }>>();
   for (const p of rig.projectors.filter((q) => q.visible)) {
@@ -384,19 +385,19 @@ export function coverOf(aspect: number, size: readonly [number, number]): Rect {
 export const within = (o: Rect, r: Rect): Rect => ({ x: o.x + r.x * o.w, y: o.y + r.y * o.h, w: r.w * o.w, h: r.h * o.h });
 
 /** Distance along a ray to the nearest flat screen. What services/venueRay.ts answers from the 3D view, for a screen that is not drawn yet. */
-export const screenRay = (models: SceneModel[]) => {
+export const screenRay = (models: SceneItem[]) => {
   const screens = models.filter((m) => m.visible !== false && !m.vpWorld && m.kind === 'plane').map(screenOf);
   return (o: V3, d: V3): number | null => { const t = Math.min(Infinity, ...screens.map((s) => hitScreen(s, o, d) ?? Infinity)); return t < Infinity ? t : null; };
 };
 /** A machine that looks square at a flat screen with its picture on the middle of it. `up`: the lens above (+) the middle, metres along the
  *  screen; lens shift brings the picture back, never a tilt. `along`: the picture that far to the right of the middle. */
-export function faceScreen(m: SceneModel, distance: number, picture: [number, number], up = 0, along = 0, pictureUp = 0): Pick<PlacedProjector, 'position' | 'rotation' | 'shift'> {
+export function faceScreen(m: SceneItem, distance: number, picture: [number, number], up = 0, along = 0, pictureUp = 0): Pick<PlacedProjector, 'position' | 'rotation' | 'shift'> {
   const s = screenOf(m), at = [0, 1, 2].map((i) => mm(s.c[i] + s.n[i] * distance + s.x[i] * along + s.y[i] * up));
   return { position: { x: at[0], y: at[1], z: at[2] }, rotation: { ...m.rotation }, shift: [0, Math.round(((pictureUp - up) / picture[1]) * 1e5) / 1e5 + 0] };
 }
-export const screenSize = (m: SceneModel): [number, number] => { const s = screenOf(m); return [s.w, s.h]; };
+export const screenSize = (m: SceneItem): [number, number] => { const s = screenOf(m); return [s.w, s.h]; };
 /** A grid of one setting that fills a flat screen. */
-export function fillScreen(m: SceneModel, s: Setup, up = 0): Array<Pick<PlacedProjector, 'position' | 'rotation' | 'shift' | 'zoom' | 'throwDist' | 'mount'>> {
+export function fillScreen(m: SceneItem, s: Setup, up = 0): Array<Pick<PlacedProjector, 'position' | 'rotation' | 'shift' | 'zoom' | 'throwDist' | 'mount'>> {
   const [w, h] = screenSize(m), [cols, rows] = gridFor(s, w, h), [pw, ph] = s.picture, step = (n: number, need: number, one: number) => (n > 1 ? (need + 0.06 - one) / (n - 1) : 0), dx = step(cols, w, pw), dy = step(rows, h, ph);
   return Array.from({ length: rows * cols }, (_, i) => {
     const c = i % cols, r = Math.floor(i / cols), along = (c - (cols - 1) / 2) * dx, pictureUp = ((rows - 1) / 2 - r) * dy, place = faceScreen(m, s.distance, s.picture, rows > 1 ? pictureUp : up, along, pictureUp);

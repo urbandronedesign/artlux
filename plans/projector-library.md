@@ -175,7 +175,7 @@ Why it is shaped this way:
 
 ### 4b. One module for the optics
 
-`shared/projectorOptics.ts`: pure functions, no three.js, tested in Node. The only place that turns maker numbers into a lens:
+`packages/projection/src/optics.ts`: pure functions, no three.js, tested in Node. The only place that turns maker numbers into a lens:
 
 - printed shift → our fraction, for each convention; zoom → `a` and `b`; optics + raster → `K`;
 - distance ↔ picture width; position of the body ↔ optical centre;
@@ -330,8 +330,8 @@ size, and a 3D body true to size.
 
 | Part | Where |
 |---|---|
-| Lens arithmetic and its test (distance tables recomputed, corners checked against three.js) | `shared/projectorOptics.ts`, `scripts/test-projector-optics.cjs` (`npm run verify:projectors`, in `verify`) |
-| The library: what the maker printed, one file per maker | `shared/projector-library/`, converted by `shared/projectorLibrary.ts` |
+| Lens arithmetic and its test (distance tables recomputed, corners checked against three.js) | `packages/projection/src/optics.ts`, `scripts/test-projector-optics.cjs` (`npm run verify:projectors`, in `verify`) |
+| The library: what the maker printed, one file per maker | `packages/projection/library/`, converted by `packages/projection/src/library.ts` |
 | How entries are made | `.claude/skills/projector-specs/SKILL.md` |
 | The document: one undoable slice, saved as `ProjectData.projectorRig` | `services/projectorRig.ts` |
 | List, card and form; the machine and its light in 3D | `contexts/panels/projectors.tsx`, `Simulator3D/ProjectorObject.tsx` |
@@ -354,10 +354,10 @@ the sheets found elsewhere do not say what their shift percentages count.
 
 ### Added later on 2027-01-02, not committed
 
-- **Light, focus, shadows** (phase 4): one light per pixel and projector (`Simulator3D/beamMaterial.ts`), from `shared/projectionLight.ts`; a lux view with a
+- **Light, focus, shadows** (phase 4): one light per pixel and projector (`Simulator3D/beamMaterial.ts`), from `packages/projection/src/light.ts`; a lux view with a
   probe; focus per projector; people who throw shadows. Seen in the app on WebGPU and on the WebGL fallback. In the immersive room the probe reads
   379 lux on floor and wall, as planned.
-- **The planner** (`shared/projectionPlan.ts`, `scripts/plan-room.cjs`): what every beam does, and a room from its size with one setting for all
+- **The planner** (`packages/projection/src/plan.ts`, `scripts/plan-room.cjs`): what every beam does, and a room from its size with one setting for all
   machines. Example: `examples/immersive-room`. Skill: `projection-design`.
 - **Open:** no F-number for Panasonic and most Epson lenses, so their blur is unknown. The focal lengths of BenQ LS1ST1A and LS1ST2A contradict
   their throw ratios, as if the names were swapped: check the sheet before using either. Nothing was tried on a real projector.

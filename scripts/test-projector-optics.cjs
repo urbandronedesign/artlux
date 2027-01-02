@@ -1,4 +1,4 @@
-// Does shared/projectorOptics.ts reproduce the maker's own distance table, and does a placed projector become the
+// Does packages/projection reproduce the maker's own distance table, and does a placed projector become the
 // right K and pose?   node scripts/test-projector-optics.cjs
 //
 // Pure arithmetic, about a second. A wrong sign here throws nothing and draws a plausible cone; it is found on the wall.
@@ -10,7 +10,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-optics-'));
 const entry = path.join(WORK, 'entry.ts'), bundle = path.join(WORK, 'bundle.cjs');
-fs.writeFileSync(entry, ['shared/projectorOptics', 'shared/projectorLibrary', 'shared/projectorModels', 'shared/projectionLight', 'src/renderer/services/projectorRig', 'src/renderer/services/lightView'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, f).replace(/\\/g, '/'))};`).join('\n'), 'utf8');
+fs.writeFileSync(entry, ['packages/projection/src/index.ts', 'src/renderer/services/projectorRig', 'src/renderer/services/lightView'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, f).replace(/\\/g, '/'))};`).join('\n'), 'utf8');
 require('esbuild').buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'error', absWorkingDir: ROOT });
 const O = require(bundle);
 fs.rmSync(WORK, { recursive: true, force: true });
@@ -136,7 +136,7 @@ for (const junk of [undefined, null, 5, { projectors: 3, models: [null, { id: 'q
 ok(O.normalizeRig({ projectors: rig.projectors, models: [] }).projectors.length === 2, 'a projector whose model is missing is kept');
 ok(O.removeProjector(O.removeProjector(rig, 'a'), 'b').models.every((m) => m.custom), 'unused shipped models leave the file, typed ones stay');
 
-// 8 — LIGHT, FOCUS, SHADER MATRIX (shared/projectionLight.ts)
+// 8 — LIGHT, FOCUS, SHADER MATRIX (light.ts)
 const L8 = O.toSpecs(O.LIBRARY_FILES.find((f) => f.maker === 'Vivitek')).find((m) => m.name === 'DU7299Z'), l8 = L8.lenses.find((l) => l.name === 'D86-1519');
 const p8 = { id: 'p', name: 'p', modelId: L8.id, lensId: l8.id, position: { x: 1, y: 3, z: 6 }, rotation: { x: -12, y: 25, z: 3 }, zoom: 0.4, shift: [0.1, -0.3], mount: 'table', throwDist: 7, visible: true };
 const beam8 = O.beamOf(L8, l8, p8, { left: 0.2, top: 0.1 });

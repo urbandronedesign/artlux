@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlacedProjector, ProjectorRig, RigPerson } from '../../../../shared/protocol';
-import { projectorK, resolveProjector, throwLine } from '../../../../shared/projectorOptics';
+import { projectorK, resolveProjector, throwLine } from '@artlux/projection';
 import { useDocSlice } from '../../state/docStore';
 import { ProjectedLight, venueObjects, type LitProjector } from './ProjectedPicture';
 import { registerDepthCaster, unregisterDepthCaster } from './projectorDepth';

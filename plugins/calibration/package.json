@@ -11,6 +11,7 @@
     "./authoring": "./src/authoring.ts"
   },
   "dependencies": {
+    "@artlux/projection": "*",
     "@artlux/sdk": "*"
   }
 }

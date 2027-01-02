@@ -224,7 +224,7 @@ still **not through the LlmOnLan client**, and still not on a real project.
 Tried on [the immersive room](../examples/immersive-room/README.md), 14 placed projectors, over HTTP in the real app: each answer in 0.6 to 2.4 s.
 
 - `look` has a part `rig`, `check` finds faults of a rig, `find` knows the projector library, and **`design`** plans a screen or a room. All
-  of it asks `shared/projectionPlan.ts`, as the script `scripts/plan-room.cjs` does.
+  of it asks `packages/projection/src/plan.ts`, as the script `scripts/plan-room.cjs` does.
 - **Where it stops:** `design` says where 14 machines go, and the person cannot have them placed by the assistant. The project came from
   the script. Placing them from a chat is phase 5 (`propose`), which needs the owner's yes.
 - Not tried with a language model on the other side: the calls were made by a script.

@@ -15,7 +15,7 @@
 // PLACEMENT. `position` is the measuring point: the front of the body, on the lens axis. At rotation 0 the projector
 // looks along −Z with +Y up, like a three camera. Rotation is Euler XYZ in degrees, like every venue model.
 
-import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec } from './protocol';
+import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec } from './types.ts';
 
 const DEG = Math.PI / 180;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

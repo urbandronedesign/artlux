@@ -7,7 +7,7 @@ import { LIGHT_STOPS } from '../../services/lightView';
 // THE LIGHT OF PLACED PROJECTORS, per pixel of the 3D view. Two materials: one projector's picture, added to what it falls on,
 // and the lux of all of them together in false colours. Each exists twice, in nodes for WebGPU and in GLSL for the fallback.
 //
-// The arithmetic is shared/projectionLight.ts put into a shader:  lux = perMetre · cos(incidence) · range / depth³  (its
+// The arithmetic is packages/projection/src/light.ts put into a shader:  lux = perMetre · cos(incidence) · range / depth³  (its
 // 1 / (range² · cos³) with cos = depth / range), and the matrix is its beamMatrix. Checked there and by test-projector-optics.
 //
 // SHADOWS come from the depth pass (projectorDepth.ts). Its four nearest texels are compared one by one and then blended by

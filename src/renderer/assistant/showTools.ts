@@ -10,9 +10,7 @@
 import type { AssistantTool } from '@artlux/sdk/renderer';
 import type { AssetEntry, DocChunk, FixtureProfileSummary, ProjectData, ProjectorModelSpec, ProjectorOutput, ProjectorRig, SceneModel, TrackingZone } from '../../../shared/protocol';
 import { isFilePath, mapAssetPaths } from '../../../shared/assetPaths';
-import { softEdgeWords } from '../../../shared/projectionLight';
-import { bestRoom, findSetups, reportRig, type RigReport, type Room } from '../../../shared/projectionPlan';
-import { SHIPPED_PROJECTORS } from '../../../shared/projectorModels';
+import { softEdgeWords, bestRoom, findSetups, reportRig, type RigReport, type Room, SHIPPED_PROJECTORS } from '@artlux/projection';
 import type { AudioMix, Controller, Cue, CueBank, Fixture, FixtureGroup, Scene, SmTransition, SmTrigger, StateMachine, Surface, SurfaceContent, Timeline, VideoClip } from '../types';
 import { crossKindPatches, destKey, findCollisions, fixtureFootprint, fixtureSpans, resolveDest, universeCapacity, type DestDefaults, type ProfileMap } from '../services/addressing';
 import { isLight } from '../services/fixtureKind';

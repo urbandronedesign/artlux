@@ -1,4 +1,4 @@
-// Does shared/projectionPlan.ts light a room evenly and without distortion, and does it see what is wrong with a rig?
+// Does packages/projection/src/plan.ts light a room evenly and without distortion, and does it see what is wrong with a rig?
 //   node scripts/test-projection-plan.cjs      Pure arithmetic, a few seconds.
 const { load } = require('./plan-room.cjs');
 const O = load();

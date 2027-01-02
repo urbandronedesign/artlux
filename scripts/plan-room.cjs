@@ -1,12 +1,12 @@
 // A room of screens with its projectors, from its size → an .artlux project.   node scripts/plan-room.cjs --help
 //
-// The arithmetic is shared/projectionPlan.ts, the same that the app's assistant answers from. This script chooses nothing silently:
+// The arithmetic is packages/projection, the same that the app's assistant answers from. This script chooses nothing silently:
 // it prints the candidates, what it took, and what every beam does in the finished room.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 function load() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-room-')), out = path.join(dir, 'o.cjs');
-  const contents = ['projectionPlan', 'projectionLight', 'projectorModels', 'projectorOptics'].map((f) => `export * from ${JSON.stringify(path.join(ROOT, 'shared', f).replace(/\\/g, '/'))};`).join('\n');
+  const contents = `export * from ${JSON.stringify(path.join(ROOT, 'packages/projection/src/index.ts').replace(/\\/g, '/'))};`;
   require('esbuild').buildSync({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error' });
   const m = require(out); fs.rmSync(dir, { recursive: true, force: true }); return m;
 }

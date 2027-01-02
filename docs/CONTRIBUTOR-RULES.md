@@ -146,6 +146,7 @@ src/renderer/        React UI + the frame-generation loop
 shared/              protocol.ts (IPC contract + `ArtluxApi` + shared types), frameCodec.ts
 native/              Rust/C++ napi crates: output-engine, spout-receiver, hap, calib, ndi, nvwarp
 packages/sdk/        @artlux/sdk — internal plugin SDK (subpaths /main, /renderer)
+packages/projection/ @artlux/projection — projectors, lenses, lux, focus, the room planner and the makers' library. Pure, for any app
 plugins/             first-party plugins: lidar-tracking, ndi
 engine/              the NATIVE engine (plans/native-engine.md, E0+): Cargo workspace, wgpu pinned; ON by default on Windows (src/main/engineHost.ts; docs/DEVELOPMENT.md, docs/BRANCHES.md)
 docs/                topic docs (see index above)

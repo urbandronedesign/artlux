@@ -3,14 +3,14 @@
 //   node make-project.cjs
 //
 // The wall and the places of the machines are the inputs. Which part of the film each one shows and how wide its soft edge is
-// are calculated from them with ArtLux's own optics (shared/projectionPlan.ts pictureLayout), as the button "Fit the pictures" does.
+// are calculated from them with ArtLux's own optics (packages/projection, pictureLayout), as the button "Fit the pictures" does.
 const { writeFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 
 const ROOT = resolve(__dirname, '../..');
 const WORK = mkdtempSync(join(tmpdir(), 'artlux-two-'));
-const entry = ['shared/projectorOptics', 'shared/projectorModels', 'shared/projectionPlan'].map((f) => `export * from ${JSON.stringify(join(ROOT, f).replace(/\\/g, '/'))};`).join('\n');
+const entry = `export * from ${JSON.stringify(join(ROOT, 'packages/projection/src/index.ts').replace(/\\/g, '/'))};`;
 require('esbuild').buildSync({ stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: join(WORK, 'o.cjs'), logLevel: 'error' });
 const O = require(join(WORK, 'o.cjs'));
 rmSync(WORK, { recursive: true, force: true });

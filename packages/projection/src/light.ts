@@ -1,6 +1,6 @@
 // WHAT A PROJECTOR PUTS ON A POINT: where in its picture the point lies, how much light it gets, how large a pixel is there.
 //
-// Pure, like projectorOptics.ts, and built on it. The 3D view, the planner (projectionPlan.ts) and the assistant's tools all ask
+// Pure, like optics.ts, and built on it. The 3D view, the planner (plan.ts) and the assistant's tools all ask
 // here, so that a lux on the screen and a lux in a report are one number.
 //
 // LUX = lumens per square metre, for a full white picture. Every pixel of a flat-field projector carries the same share of the
@@ -8,8 +8,8 @@
 // distance and its angle:  E = lumens / A1 · cos(incidence) / (r² · cos³(ray to lens axis)).  The printed lumens are what a new
 // machine gives in its brightest mode; the loss of a lens, of age and of real uniformity are not in it.
 
-import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, SoftEdge } from './protocol';
-import { opticalCentre, projectorK, rotationOf, throwLine } from './projectorOptics';
+import type { PlacedProjector, ProjectorLensSpec, ProjectorModelSpec, EdgeSpec } from './types.ts';
+import { opticalCentre, projectorK, rotationOf, throwLine } from './optics.ts';
 
 export type V3 = [number, number, number];
 export interface Lit {
@@ -27,11 +27,11 @@ export interface Lit {
 
 const ramp = (d: number, w: number): number => (w <= 0 ? 1 : Math.min(1, Math.max(0, d / w)));
 /** The share of the light at a place in the picture: the straight ramps of projector/blendGlsl.ts. */
-export const edgeShare = (u: number, v: number, e?: Partial<SoftEdge> | null): number =>
+export const edgeShare = (u: number, v: number, e?: Partial<EdgeSpec> | null): number =>
   (e ? ramp(u, e.left ?? 0) * ramp(1 - u, e.right ?? 0) * ramp(v, e.top ?? 0) * ramp(1 - v, e.bottom ?? 0) : 1);
 
 /** A placed projector made ready for many points. */
-export function beamOf(model: ProjectorModelSpec, lens: ProjectorLensSpec, p: PlacedProjector, edge?: Partial<SoftEdge> | null) {
+export function beamOf(model: ProjectorModelSpec, lens: ProjectorLensSpec, p: PlacedProjector, edge?: Partial<EdgeSpec> | null) {
   const [cw, ch] = model.chip, K = projectorK(model, lens, p, model.chip), m = rotationOf(p.rotation);
   const from = opticalCentre(lens, p), { b } = throwLine(lens, p.zoom);
   const perMetre = (model.lumens ?? 0) / ((cw / K[0]) * (ch / K[4]));   // lumens on each square metre of the plane at 1 m
