@@ -14,7 +14,7 @@ import { apart, createTools, rehearseApart } from '@artlux/ix-mcp';
 import type { Host } from '@artlux/ix-mcp';
 import { applyEdits, checkProject } from '@artlux/ix-project';
 import { addressOf, CLAUDE_MODELS, CLAUDE_URL, createCheck, createTalk, listModels, SYSTEM, Trouble, wordsOf } from '../src/index.ts';
-import type { Limits, Model } from '../src/index.ts';
+import type { Check, Limits, Model } from '../src/index.ts';
 import { firstPiece, FRESH, WISHES } from './wishes.ts';
 import type { Wish } from './wishes.ts';
 
@@ -24,7 +24,7 @@ export interface Said { say: string; words: string; end: string; tools: string[]
 const worker = new URL('../../ix-mcp/src/worker.ts', import.meta.url), simulate = apart(worker), rehearse = rehearseApart(worker), check = createCheck(simulate);
 
 /** One wish in a chat of its own, with the same tools, checks and limits as in the app. */
-export async function tryWish(model: Model, wish: Wish, o: { limits?: Partial<Limits>; onText?: (t: string) => void; onTool?: (name: string) => void; signal?: AbortSignal } = {}): Promise<Result> {
+export async function tryWish(model: Model, wish: Wish, o: { limits?: Partial<Limits>; onText?: (t: string) => void; onTool?: (name: string) => void; signal?: AbortSignal; /** What is asked of a proposal. Absent: what the app asks, with its limit of time. */ check?: Check } = {}): Promise<Result> {
   const was = await firstPiece(), start = performance.now();
   let made: Project | null = null, words = '', n = 0, first: number | undefined, proposal: number | undefined, edited: unknown = null, refused: string[] = [];
   const log: Said[] = [], since = () => Math.round((performance.now() - start) / 100) / 10;
@@ -33,7 +33,7 @@ export async function tryWish(model: Model, wish: Wish, o: { limits?: Partial<Li
       const r = applyEdits(on, edits, libraryPins); if (!r.ok) return r;
       const files = new Set<string>(); checkProject(was, libraryPins, f => { files.add(f); return true; });
       const missing: string[] = []; checkProject(r.project, libraryPins, f => { if (!files.has(f)) missing.push(f); return true; });
-      const bad = await check(on, r.project, missing); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` };
+      const bad = await (o.check ?? check)(on, r.project, missing); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` };
       made = r.project; edited = edits; proposal ??= since(); return { ok: true, id: `p${++n}` };
     } } as Host;
   const tools = createTools(host, { simulate, rehearse }), talk = createTalk({ model, system: SYSTEM, tools: async () => tools, ...(o.limits && { limits: o.limits }) }), done = (at: number, why: string): Result => ({ at, seconds: Math.round((performance.now() - start) / 1000), why, ...(first !== undefined && { first }), ...(proposal !== undefined && { proposal }), log });

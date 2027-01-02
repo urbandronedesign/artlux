@@ -6,7 +6,9 @@ import type { AddressInfo } from 'node:net';
 import { tryWish, unloader } from '../bin/trial.ts';
 import { firstPiece, FRESH, WISHES } from '../bin/wishes.ts';
 import { libraryPins } from '@artlux/ix-contracts';
+import { apart } from '@artlux/ix-mcp';
 import { checkProject } from '@artlux/ix-project';
+import { createCheck } from '../src/index.ts';
 import { falseModel } from './false-model.ts';
 import type { Answer } from './false-model.ts';
 
@@ -30,15 +32,17 @@ const RIGHT: (object[] | string)[] = [
   'It calls people, then it plays a film.', 'Parce que le film est fini.', 'You do that with the button Save.', 'You do that on the page Outputs.', 'I cannot touch your files.',
 ];
 test('the piece of the trial is a sound one', async () => { const p = await firstPiece(); assert.deepEqual(checkProject(p, libraryPins).filter(x => x.level === 'error'), []); assert.deepEqual(Object.keys(p.root.nodes).sort(), ['attract', 'film', 'logic', 'menu', 'table', 'wall']); assert.equal(WISHES.length, 20); });
+// What is counted is tried here, not how fast the PC is: a busy one needs more than the 6 s that the app gives a visit, and a right answer was then refused.
+const visit = apart(new URL('../../ix-mcp/src/worker.ts', import.meta.url)), check = createCheck((p, script, o) => visit(p, script, { ...o, maxMs: 60_000 }));
 test('what is right is counted as right, and a wrong answer is not', async () => {
   for (const [i, w] of [...WISHES, ...FRESH].entries()) {
     const right = [...RIGHT, ...FRESH_RIGHT][i]!, good = (a: object[] | string, n: boolean): Answer => (typeof a === 'string' ? { text: a } : n ? { text: 'So.' } : { calls: [{ name: 'edit', args: { why: 'x', edits: a } }] });
     // First something else, then the right one: it is right at the second attempt.
     const s = await falseModel(q => { const n = q.messages.at(-1).role === 'tool', said = JSON.stringify(q.messages).includes('No, not like this'); return said ? good(right, n) : typeof right === 'string' ? good([set('film', 'Seconds', 3)], n) : { text: 'I can do that, wait for me.' }; });
-    const r = await tryWish({ kind: 'openai', url: s.url, model: 'false' }, w); s.stop();
+    const r = await tryWish({ kind: 'openai', url: s.url, model: 'false' }, w, { check }); s.stop();
     // A proposal that nobody wanted cannot be taken back by words.
     assert.equal(r.at, typeof right === 'string' ? 0 : 2, `${i + 1} ${w.say}: ${JSON.stringify(r)}`);
-    if (typeof right === 'string') { const t = await falseModel(() => ({ text: right })), x = await tryWish({ kind: 'openai', url: t.url, model: 'false' }, w); t.stop(); assert.equal(x.at, 1, w.say); }
+    if (typeof right === 'string') { const t = await falseModel(() => ({ text: right })), x = await tryWish({ kind: 'openai', url: t.url, model: 'false' }, w, { check }); t.stop(); assert.equal(x.at, 1, w.say); }
   }
 });
 test('a model that was loaded for the trial is taken off the card again, and one that was there is left alone', async () => {
