@@ -4,8 +4,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { LEGACY, MAX_MESSAGE, MODERN, serve } from '@artlux/ix-mcp';
-import type { Tools } from '@artlux/ix-mcp';
+import { LEGACY, MAX_MESSAGE, MODERN, serve } from './protocol.ts';
+import type { About, Tools } from './protocol.ts';
 
 export const HOST = '127.0.0.1', PATH = '/mcp';
 const MAX_WAITING = 32, LINGER = 500, META = 'io.modelcontextprotocol/';
@@ -19,7 +19,7 @@ export interface Door { port: number; close(): void }
 export interface Client { known: boolean; begins: boolean; name?: string; title?: string; /** The header User-Agent: each request has it, also one that does not say the name. */ agent: string }
 /** A program, for `tools`. `id`: the same as long as it is the same one. Null: it could be one of several. */
 export type Caller = { id: string; name: string | null } | null;
-export interface DoorOptions { key: string; /** 0: any that is free. */ port: number; /** Somebody with the key is here. What it gives is handed to `tools`. */ heard: (c: Client) => Caller; tools: (who: Caller) => Promise<Tools> }
+export interface DoorOptions { about: About; /** Where the person finds the key, for a program that has none or a wrong one: "In ArtLux Interactive: Assistant, Key, Copy". */ keyAt: string; key: string; /** 0: any that is free. */ port: number; /** Somebody with the key is here. What it gives is handed to `tools`. */ heard: (c: Client) => Caller; tools: (who: Caller) => Promise<Tools> }
 
 /** The same time for every wrong key: both sides are made equally long first. */
 function sameKey(given: string, key: string): boolean {
@@ -74,7 +74,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     if (req.headers.origin !== undefined) return refuse(res, 403, 'Not for web pages');
     if (req.headers.host !== `${HOST}:${port}`) return refuse(res, 403, 'Wrong host');
     // Before the path and the rest: whoever has no key learns nothing.
-    if (!sameKey(/^Bearer +(\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '', o.key)) return refuse(res, 401, 'The key is missing or wrong. In ArtLux Interactive: Assistant, Key, Copy', { 'WWW-Authenticate': 'Bearer' });
+    if (!sameKey(/^Bearer +(\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '', o.key)) return refuse(res, 401, `The key is missing or wrong. ${o.keyAt}`, { 'WWW-Authenticate': 'Bearer' });
     if (req.url !== PATH) return refuse(res, 404, 'Nothing here');
     if (req.method !== 'POST') return refuse(res, 405, 'Only POST', { Allow: 'POST' });
     if (!/^application\/json *(;|$)/i.test(req.headers['content-type'] ?? '')) return refuse(res, 415, 'Only application/json');
@@ -94,7 +94,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
       const tools = await o.tools(who);
       await new Promise<void>(done => {
         let begin: (text: string) => void = () => {};
-        const one = serve(tools, { onMessage: f => { begin = f; }, send: t => { const a = JSON.parse(t) as Obj; say(res, statusOf(a, modern), a); done(); } }, true);
+        const one = serve(tools, { onMessage: f => { begin = f; }, send: t => { const a = JSON.parse(t) as Obj; say(res, statusOf(a, modern), a); done(); } }, o.about, true);
         // Nobody waits any more: what is being computed is stopped, and a change that is not made yet is not made.
         res.once('close', () => { one.stop(); done(); });
         if (res.destroyed) done(); else begin(text);

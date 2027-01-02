@@ -6,6 +6,7 @@ import { pinsOfNode } from '@artlux/ix-project';
 import { CODES, digest, hasCode } from './outline.ts';
 import type { Eye } from './eyes.ts';
 import { find } from './say.ts';
+import { mimeOf } from '@artlux/assistant-door/protocol';
 import type { Listed } from './drawn.ts';
 import type { Move } from './simulate.ts';
 import { id, line, middle, only, plural, quote, refuse, some, value } from './text.ts';
@@ -165,9 +166,6 @@ export function writing(p: Project, a: WriteArgs): { /** The screen of the room 
   return { ...(spot && { on: spot.output }), edits, at: `${path}/${me}`, fresh: !f, scene: { use, ...codeScene({ ...was, ...set }), inputs: read.in, outputs: read.out, events: read.events }, also };
 }
 
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Null: no picture that we give on. A large one comes as JPEG. */
-export const mimeOf = (b: Uint8Array): 'image/png' | 'image/jpeg' | null => (PNG.every((x, i) => b[i] === x) ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : null);
 export const pngOf = (b: Uint8Array | undefined): Uint8Array | undefined => (b && b.length <= MAX_PNG && mimeOf(b) ? b : undefined);
 export function saidOf(scene: TryScene, r: Tried): { text: string; png?: Uint8Array } {
   const png = pngOf(r.png), code = scene.code.split('\n');

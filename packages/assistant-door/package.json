@@ -1,0 +1,13 @@
+{
+  "name": "@artlux/assistant-door",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The door for an assistant that ArtLux Show and ArtLux Interactive share: MCP, and MCP over HTTP on this PC only, with its key. It knows nothing of either app.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./protocol": "./src/protocol.ts"
+  }
+}

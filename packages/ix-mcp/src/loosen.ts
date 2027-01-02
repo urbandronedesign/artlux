@@ -1,24 +1,18 @@
 // What a model writes that is not what the schema says, and can only mean one thing: it is taken here, before the call is looked at.
 // A right call passes through as it is. What could mean two things is left alone, so that the check says what to write.
+import { nameIn } from '@artlux/assistant-door/protocol';
 import { DOS, SUGAR } from './edit.ts';
 import { outputNames } from './say.ts';
 import { MOVE, VERBS, WITH } from './simulate.ts';
 import { id, quote, Refusal, some, wrong } from './text.ts';
 import type { Schema } from './text.ts';
 import type { Project } from '@artlux/ix-contracts';
+export { toolName } from '@artlux/assistant-door/protocol';
 
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** A JSON text that holds an object, as the object; anything else as it came. */
 const opened = (v: unknown): unknown => { if (typeof v === 'string' && /^\s*\{/.test(v)) try { const o: unknown = JSON.parse(v); if (isObject(o)) return o; } catch { /* The check says what it should be. */ } return v; };
-/** "RenameNode", "rename_node", "rename-node": the same name. */
-const squash = (s: string) => s.toLowerCase().replace(/[_-]/g, '');
-const nameIn = (v: unknown, names: readonly string[]): string | undefined => { if (typeof v !== 'string') return undefined; const hits = names.filter(n => squash(n) === squash(v)); return hits.length === 1 ? hits[0] : undefined; };
-
-/** The tool that is meant: also with other capitals, without the _, or behind "functions." or "mcp__server__". Undefined: none. */
-export function toolName(name: string, names: readonly string[]): string | undefined {
-  return names.includes(name) ? name : nameIn(name.replace(/^mcp__.*__/, '').replace(/^.*[./]/, ''), names);
-}
 
 // ── the fields of a call ────────────────────────────────────────────
 /** A text that is only a number, also "0,5". "1,000" may mean a thousand: it stays a text. */

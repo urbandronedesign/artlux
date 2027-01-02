@@ -1,12 +1,13 @@
 // Everything that must be true of ArtLux Interactive before a change is accepted: `npm run ix [package…]`.
 // Three independent parts, run at the same time: types, borders between packages, tests.
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..'), only = process.argv.slice(2).map(n => n === 'tracking' ? n : n.replace(/^(ix-)?/, 'ix-'));
-const pk = path.join(root, 'packages'), /* `tracking` is shared with ArtLux Show, whose settings check its types. */ all = fs.readdirSync(pk).filter(d => d.startsWith('ix-') || d === 'tracking');
+/** Shared with ArtLux Show. */ const SHARED = ['tracking', 'assistant-door'];
+const root = path.join(__dirname, '..'), only = process.argv.slice(2).map(n => SHARED.includes(n) ? n : n.replace(/^(ix-)?/, 'ix-'));
+const pk = path.join(root, 'packages'), /* The settings of Show check the types of `tracking`; those of Interactive, which are stricter, check `assistant-door`. */ all = fs.readdirSync(pk).filter(d => d.startsWith('ix-') || SHARED.includes(d));
 
 // Who may import whom. A package not listed here fails, so a new one is a decision, not an accident.
 const MAY = {
-  'tracking': [],
+  'tracking': [], 'assistant-door': [],
   'ix-contracts': [], 'ix-logic': ['ix-contracts'], 'ix-graph': ['ix-contracts'], 'ix-project': ['ix-contracts'], 'ix-table': ['ix-contracts'], 'ix-room': ['ix-contracts'],
   'ix-play': ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-room', 'ix-table'], 'ix-files': [], 'ix-mcp': ['ix-blocks', 'ix-help', 'ix-contracts', 'ix-project', 'ix-logic', 'ix-graph', 'ix-play', 'ix-files', 'ix-content', 'ix-code', 'ix-show', 'ix-puck'],
   'ix-engine': ['ix-contracts', 'ix-room'],

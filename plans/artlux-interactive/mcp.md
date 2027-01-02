@@ -409,7 +409,7 @@ assistant ──HTTP, 127.0.0.1 + key──► main process ──messages──
 | **Code** | `write_code`, `try_code` | **built.** In the real app `try_code` gives a picture, the line of a fault, and ends an endless loop. No model has used the real page yet |
 | **Later** | A picture of the table, templates, the [skills](tools-and-templates.md#8-claude-skills) | |
 
-**Where:** `src/interactive/main/door.ts` (HTTP), `main/assistant.ts` (the tools on the open piece), `renderer/assistant.tsx` and `proposal.ts`. Tests: `tests/interactive/app-assistant.test.ts`, and `assistant.cjs` in the real app.
+**Where:** `packages/assistant-door` (HTTP and the protocol, shared with Show), `main/assistant.ts` (the tools on the open piece), `renderer/assistant.tsx` and `proposal.ts`. Tests: `tests/interactive/app-assistant.test.ts`, and `assistant.cjs` in the real app.
 
 **Finished when:** three requests, written by someone who did not make the tools, succeed without a second explanation; a change made by hand in the middle is never lost; and in public nothing answers.
 

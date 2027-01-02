@@ -9,5 +9,5 @@ export type { ShowDesk, ShowProposal, ShowSeen } from './schedule.ts';
 export { withoutPaths } from './text.ts';
 export type { Eye, LookAt, Pictured, PictureAsk, Reference } from './eyes.ts';
 export type { Drawn, See, Seen, Tried, TryCode, TryScene } from './code.ts';
-export { serve, LEGACY, MODERN, MAX_MESSAGE } from './protocol.ts';
+export { ABOUT, serve, LEGACY, MODERN, MAX_MESSAGE } from './protocol.ts';
 export type { Transport } from './protocol.ts';

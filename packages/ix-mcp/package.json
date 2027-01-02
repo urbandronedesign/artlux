@@ -14,6 +14,7 @@
     "./trace": "./src/trace.ts"
   },
   "dependencies": {
+    "@artlux/assistant-door": "*",
     "@artlux/ix-blocks": "*",
     "@artlux/ix-code": "*",
     "@artlux/ix-content": "*",

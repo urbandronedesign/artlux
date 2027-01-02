@@ -9,7 +9,7 @@ import { chmod, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
-import { apart, createTools, rehearseApart } from '@artlux/ix-mcp';
+import { ABOUT, apart, createTools, rehearseApart } from '@artlux/ix-mcp';
 import type { Host, LookAt, See, ShowDesk, ShowProposal, Tools, TryCode } from '@artlux/ix-mcp';
 import type { ShowAnswer, ShowAsk } from '@artlux/ix-show';
 import { plain } from '@artlux/ix-mcp/border';
@@ -19,8 +19,8 @@ import { applyEdits, checkProject, openProject } from '@artlux/ix-project';
 import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided, ShowCard } from '../preload/assistant.ts';
 import { listReferences, projectsBeside, readFolder, smallFile, weighFile, weighFiles } from '@artlux/ix-files';
 import { hasFile, listAssets, why, writeSafe } from './files.ts';
-import { HOST, openDoor, PATH } from './door.ts';
-import type { Caller, Client, Door } from './door.ts';
+import { HOST, openDoor, PATH } from '@artlux/assistant-door';
+import type { Caller, Client, Door } from '@artlux/assistant-door';
 import type { GivenDesk } from './given.ts';
 /** What stands inside the films is read once, and is there at the next look: an assistant never waits for all of them. */
 const later = () => {};
@@ -277,7 +277,7 @@ export function createAssistant(o: AssistantOptions) {
     const { port } = kept;
     try {
       if (!kept.key) await keep({ key: newKey() });
-      door = await openDoor({ key: kept.key, port, tools: toolsFor, heard });
+      door = await openDoor({ about: ABOUT, keyAt: 'In ArtLux Interactive: Assistant, Key, Copy', key: kept.key, port, tools: toolsFor, heard });
       // Claude Code runs this at each connection, so the key is never in its settings. The number of the port is in the name: whoever listens on another port is never told the key.
       const file = keyFile(port);
       writeFileSync(file, JSON.stringify({ Authorization: `Bearer ${kept.key}` }), { mode: 0o600 });
