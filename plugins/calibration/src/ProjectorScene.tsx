@@ -296,7 +296,7 @@ const ProjectorModel: React.FC<{ model: SceneModel; url: string; meshLook?: Mesh
     assignContentMaterials(cloned, screens, hasContent ? material : null, screenMats, swapRef.current!);
   }, [cloned, screens, screenMats, hasContent, material]);
   // The flipped screen geometries belong to THIS clone — release them when the file swaps or unmounts.
-  useEffect(() => () => disposeContentSwap(swapRef.current!), [cloned]);
+  useEffect(() => () => disposeContentSwap(swapRef.current!, cloned), [cloned]);
 
   useEffect(() => () => { wireMatRef.current?.dispose(); edgeMatRef.current?.dispose(); ptsMatRef.current?.dispose(); }, []);
 

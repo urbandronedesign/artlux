@@ -4167,6 +4167,26 @@ check(
   },
 );
 
+// ── 3D: a content swap that ends gives the meshes back ─────────────────────────────
+check(
+  'ending a content swap restores the meshes before it forgets them',
+  'modelScreens.ts turns v over once by putting a flipped twin of the geometry on each mesh that wears content. ' +
+  'disposeContentSwap used to clear its record and leave the twin on the mesh; the next assignment then took the twin ' +
+  'for the authored geometry and flipped it AGAIN. React StrictMode does exactly that in every dev run (effect, cleanup, ' +
+  'effect, on one clone), so a surface bound to a whole model showed upside down, with nothing logged.',
+  () => {
+    const problems = [];
+    const code = stripComments(read('src/renderer/components/Simulator3D/modelScreens.ts'));
+    const body = (/function disposeContentSwap\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(code) ?? [])[1] ?? '';
+    const back = body.search(/mesh\.geometry\s*=/), forget = body.search(/geos\.clear\(/);
+    if (back < 0 || forget < 0 || back > forget || !/mesh\.material\s*=/.test(body)) problems.push('disposeContentSwap does not put material and geometry back before it clears');
+    for (const f of ['src/renderer/components/Simulator3D/ModelObject.tsx', 'plugins/calibration/src/ProjectorScene.tsx']) {
+      if (!/disposeContentSwap\(swapRef\.current!, cloned\)/.test(stripComments(read(f)))) problems.push(`${f} ends the swap without naming the clone it restores`);
+    }
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 // ── 3D: the ImageBitmap flip is per-BACKEND ───────────────────────────────────────────────────
 check(
   'the ImageBitmap flip compensation asks which backend is live',

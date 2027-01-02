@@ -38,8 +38,17 @@ export interface ContentSwap {
   geos: Map<string, THREE.BufferGeometry>;                          // mesh uuid → its authored geometry
 }
 export const newContentSwap = (): ContentSwap => ({ mats: new Map(), geos: new Map() });
-/** Forget a swap. The flipped geometries are NOT disposed: they are shared per source (see flippedUv). */
-export function disposeContentSwap(s: ContentSwap): void {
+/** End a swap: every mesh gets its own material and geometry BACK, then the record is forgotten. Forgetting alone left
+ *  the meshes wearing the flipped twin, and the next assignment took that twin for the authored geometry and flipped it
+ *  again: content upside down (React StrictMode runs every effect, its cleanup, and the effect again, on one clone).
+ *  The flipped geometries are NOT disposed: they are shared per source (see flippedUv). */
+export function disposeContentSwap(s: ContentSwap, root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const mat = s.mats.get(mesh.uuid), geo = s.geos.get(mesh.uuid);
+    if (mat) mesh.material = mat;
+    if (geo) mesh.geometry = geo;
+  });
   s.mats.clear();
   s.geos.clear();
 }

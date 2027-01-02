@@ -133,8 +133,8 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
     const want = projected ? projMatRef.current!.material : layerMatRef.current!;
     assignContentMaterials(cloned, screens, layered ? want : null, screenMats, swapRef.current!);
   }, [cloned, screens, screenMats, model.layerId, model.surfaceId, projected]);
-  // The flipped screen geometries belong to THIS clone — release them when the file swaps or unmounts.
-  useEffect(() => () => disposeContentSwap(swapRef.current!), [cloned]);
+  // The swap belongs to THIS clone: put its own materials and geometry back when the file swaps or unmounts.
+  useEffect(() => () => disposeContentSwap(swapRef.current!, cloned), [cloned]);
 
   useEffect(() => () => { layerMatRef.current?.dispose(); projMatRef.current?.dispose(); }, []);
 
